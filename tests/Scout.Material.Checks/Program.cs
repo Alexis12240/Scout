@@ -32,7 +32,7 @@ internal static class Program
      throw new Exception($"{mode}: '{key}' debe estar congelado (IsFrozen == true) para evitar sobrecarga de composición.");
    }
    byte expectedAlpha=76;
-   var dialog=Scout.ConfirmDialog.Create(owner,"¿Salir de Scout?");
+   var dialog=Scout.ConfirmDialog.Create(owner,new("¿Salir de Scout?","","Salir"));
    Check(dialog,"confirmación "+mode,expectedAlpha);
    var popup=new Scout.TrayPopup{Width=250,Height=400};
    Check(popup,"bandeja "+mode,expectedAlpha);
@@ -45,7 +45,101 @@ internal static class Program
   CheckGlassShaderAndSnapshotGuards();
   CheckSixPaletteGlassContrast(app.Resources);
   CheckAdaptiveGlass(app.Resources);
+  CheckBlackGlass(app.Resources);
+  CheckBackdropCopy();
+  CheckTintedButton();
+  CheckGlassFrame();
+  CheckEffectsRun();
   app.Shutdown();
+ }
+ // The still bar and the same bar inside the joined glass are described to the shader with the same numbers.
+ static void CheckGlassFrame()
+ {
+  const int radii=Scout.Glass.GlassFrame.Radii,shape=Scout.Glass.GlassFrame.Shape,lens=Scout.Glass.GlassFrame.Lens,rims=Scout.Glass.GlassFrame.Rims;
+  var material=new Scout.Glass.GlassMaterial(null,3.4,0.8,0.18,0.45,0.35,new Scout.Glass.GlassTouch(new Point(100,20),Scout.Glass.GlassTouch.Pressed));
+  var bar=new Scout.Glass.IslandGlass(Scout.Glass.IslandPose.Rest(new Rect(0,0,760,74),37),material);
+  var absent=new Scout.Glass.IslandGlass(Scout.Glass.IslandPose.None,default);
+  foreach(double power in new[]{0.15,0.72,1.0})foreach(double scale in new[]{1.0,1.5,2.0})
+  {
+   var optics=new Scout.Glass.GlassOptics(power,1);
+   var still=Scout.Glass.GlassFrame.Still(bar,optics,scale);
+   var joined=new Scout.Glass.GlassFrame(bar,absent,absent,optics).Joined(new Size(780,94),scale,new Vector(10,10));
+   if(still[radii].X!=joined[radii].X||still[radii].W!=joined[radii].W||still[shape].Z!=joined[shape].Z||still[shape].W!=joined[shape].W
+    ||still[lens].X!=joined[lens].X||still[lens].W!=joined[lens].W||still[rims].X!=joined[rims].X||still[Scout.Glass.GlassFrame.Ends].X!=joined[Scout.Glass.GlassFrame.Ends].X)
+    throw new Exception($"La barra quieta y la barra en la fusión no se describen igual (fuerza {power}, escala {scale}).");
+   if(joined[Scout.Glass.GlassFrame.BarBox]!=new System.Windows.Media.Media3D.Point4D(390,47,380,37)||joined[Scout.Glass.GlassFrame.PanelBox].X>-1000)
+    throw new Exception("Una isla no está donde se dibuja, o una que falta sí aparece.");
+   if(still[Scout.Glass.GlassFrame.Touch].X!=100||joined[Scout.Glass.GlassFrame.Touch].X!=110||joined[Scout.Glass.GlassFrame.Touch].Y!=30||still[Scout.Glass.GlassFrame.Touched].X!=joined[Scout.Glass.GlassFrame.Touched].X)
+    throw new Exception("La luz del toque no cae en el mismo punto con la isla quieta y en la fusión.");
+  }
+  var light=new Scout.Glass.TouchLight();
+  light.Aim(new Point(50,10),Scout.Glass.GlassTouch.Pressed);
+  for(int i=0;i<9;i++)light.Advance(0.01);
+  if(light.Power!=Scout.Glass.GlassTouch.Pressed||light.At!=new Point(50,10)||!light.Settled)throw new Exception("La luz del toque no llega a los 86 ms, o no nace bajo el puntero.");
+  light.Aim(new Point(150,10),0);light.Advance(0.15);
+  if(light.Power is <=0.07 or >=0.09||light.At.X is <=50 or >=150)throw new Exception("La luz del toque no se va en 300 ms o no sigue al puntero.");
+  var size=new Size(760,74);
+  if(Scout.Glass.GlassTouch.On(size,new Point(10,10),0.16).Power!=0.16||Math.Abs(Scout.Glass.GlassTouch.On(size,new Point(10,90),0.16).Power-0.056)>1e-9||Scout.Glass.GlassTouch.On(size,new Point(10,400),0.16).Power!=0)
+   throw new Exception("La isla vecina recibe la luz al 35 %, y nada si está lejos.");
+  Console.WriteLine("PASS: la isla quieta y la misma isla en la fusión comparten la descripción del cuadro");
+ }
+ // Every step that WPF takes to put an effect on screen, short of drawing it: the cloud has no graphics card.
+ static void CheckEffectsRun()
+ {
+  var appRoot=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../../../../src/Scout.App"));
+  PixelShader Load(string file)
+  {
+   var shader=new PixelShader();
+   using(var stream=File.OpenRead(Path.Combine(appRoot,"Glass",file)))shader.SetStreamSource(stream);
+   shader.Freeze();return shader;
+  }
+  var optics=new Scout.Glass.GlassOptics(1,1);
+  Scout.Glass.IslandGlass Island(Brush? tint,double top)=>new(Scout.Glass.IslandPose.Rest(new Rect(0,top,760,74),37),new Scout.Glass.GlassMaterial(tint,3.4,0.8,0.18,0.45,0.35,default));
+  var gradient=new LinearGradientBrush(Colors.Black,Colors.Transparent,90);gradient.Freeze();
+  var still=new Scout.Glass.LiquidGlassEffect(Load("LiquidGlass.ps"));
+  var joined=new Scout.Glass.LiquidFusionEffect(Load("LiquidFusion.ps"));
+  foreach(var tint in new Brush?[]{Brushes.Black,gradient,null})
+  {
+   still.Show(Island(tint,0),optics,1.5);
+   if(still.Ramp is not ImageBrush{ImageSource.Width:3})throw new Exception("La isla quieta no lleva una columna de tinte.");
+   joined.Show(new Scout.Glass.GlassFrame(Island(tint,0),new(Scout.Glass.IslandPose.None,default),Island(tint,86),optics),new Size(780,200),1.5,new Vector(10,10));
+   if(joined.Ramp is not ImageBrush{ImageSource.Width:9})throw new Exception("La fusión no lleva tres columnas de tinte.");
+  }
+  var icon=new System.Windows.Shapes.Path{Width=20,Height=20,Data=Geometry.Parse("M4 3h5v14h-5z"),Fill=Brushes.White};
+  icon.Measure(new Size(20,20));icon.Arrange(new Rect(0,0,20,20));
+  Scout.Glass.IconBend.Start(icon,Load("IconBend.ps"),[(0,1),(100,0)],[(0,1.3),(100,1)]);
+  if(icon.Effect is not Scout.Glass.IconBend)throw new Exception("El icono no recibió el doblez.");
+  Console.WriteLine("PASS: los tres efectos del cristal se crean y reciben sus valores");
+ }
+ // The main button follows the light behind it, and its text stays readable at both ends with the six accents.
+ static void CheckTintedButton()
+ {
+  if(Math.Abs(Scout.Glass.TintedLight.Amount(0)+.08)>1e-9||Math.Abs(Scout.Glass.TintedLight.Amount(1)-.12)>1e-9||Math.Abs(Scout.Glass.TintedLight.Amount(.5))>1e-9)
+   throw new Exception("Botón teñido: la luz del fondo no va de 8 % de negro a 12 % de blanco.");
+  const int width=20,height=6;var pixels=new int[width*height];
+  for(int i=0;i<pixels.Length;i++)pixels[i]=i%width<width/2?0:0xFFFFFF;
+  var pin=GCHandle.Alloc(pixels,GCHandleType.Pinned);
+  try
+  {
+   var light=new double[5];var at=pin.AddrOfPinnedObject();
+   if(!Scout.Glass.TintedLight.Read(at,width*4,width,height,0,0,width,height,light)||light[0]>.001||Math.Abs(light[2]-.5)>.001||light[4]<.999)throw new Exception("Botón teñido: columnas mal leídas.");
+   if(Scout.Glass.TintedLight.Read(at,width*4,width,height,1,0,width+1,height,light))throw new Exception("Botón teñido: leyó fuera de la copia.");
+  }
+  finally{pin.Free();}
+  double worst=99;
+  foreach(string brand in Scout.ThemePalette.BrandPalettes)
+  {
+   var (fill,ink)=Scout.AccentTheme.OnGlass(((SolidColorBrush)Scout.BrandArt.Paint(brand)).Color);
+   if(Scout.AccentTheme.Contrast(fill,Color.FromRgb(84,84,84))<3)throw new Exception(brand+": el botón principal no se separa del panel.");
+   foreach(double amount in new[]{-.08,0,.12})
+   {
+    byte tone=(byte)(amount<0?0:255);double a=Math.Abs(amount);byte Mix(byte c)=>(byte)Math.Round(c+(tone-c)*a);
+    double contrast=Scout.AccentTheme.Contrast(Color.FromRgb(Mix(fill.R),Mix(fill.G),Mix(fill.B)),ink);worst=Math.Min(worst,contrast);
+    if(contrast<4.5)throw new Exception($"{brand}: la letra del botón principal baja a {contrast:F2}.");
+   }
+  }
+  if(Scout.AccentTheme.Contrast(Color.FromRgb(0xC0,0x34,0x2B),Colors.White)<4.5)throw new Exception("La letra blanca no se lee sobre el rojo.");
+  Console.WriteLine($"PASS Botón teñido: sigue la luz del fondo y su letra no baja de {worst:F2} a 1 con ningún acento.");
  }
  static void CheckAdaptiveGlass(ResourceDictionary resources)
  {
@@ -60,21 +154,19 @@ internal static class Program
    Scout.ThemePalette.Apply(resources,dark?"Oscuro":"Claro","ShellCyan",new(!dark,false));
    var text=((SolidColorBrush)resources["Muted"]).Color;
    var source=new LinearGradientBrush();foreach(var stop in stops)source.GradientStops.Add(new GradientStop(stop,0.5));
-   for(int backdrop=0;backdrop<=255;backdrop+=5)foreach(double busy in new[]{0.0,0.5,1.0})
+   for(int backdrop=0;backdrop<=255;backdrop+=5)
    {
-    var adapted=Scout.Glass.GlassContrast.Adapt(source,dark,text,backdrop,busy,0.15);
+    var adapted=Scout.Glass.GlassContrast.Adapt(source,dark,text,backdrop);
     if(!adapted.IsFrozen)throw new Exception("El tinte adaptable debe estar congelado.");
     foreach(var stop in adapted.GradientStops)
     {
      double contrast=Scout.AccentTheme.Contrast(text,Over(stop.Color,backdrop));
      if(contrast<4.4)throw new Exception($"Texto secundario ilegible: tema {(dark?"oscuro":"claro")}, fondo {backdrop}, contraste {contrast:0.00}.");
     }
-    if(busy==1.0)for(int i=0;i<stops.Length;i++)if(adapted.GradientStops[i].Color.A<stops[i].A)throw new Exception("Sobre texto el tinte no puede bajar del elegido.");
+    for(int i=0;i<stops.Length;i++)if(adapted.GradientStops[i].Color.A<stops[i].A)throw new Exception("El tinte no puede bajar del elegido.");
    }
-   var calm=Scout.Glass.GlassContrast.Adapt(source,dark,text,dark?0:255,0.0,0.15);
-   if(calm.GradientStops[0].Color.A>=stops[0].A)throw new Exception("Sobre un fondo liso y seguro el cristal debe dejar pasar más.");
    var bar=new LinearGradientBrush();bar.GradientStops.Add(new GradientStop(stops[2],0.2));bar.GradientStops.Add(new GradientStop(stops[2],0.9));
-   var kept=Scout.Glass.GlassContrast.Adapt(bar,dark,text,dark?255:0,1.0,0.0,0.68);
+   var kept=Scout.Glass.GlassContrast.Adapt(bar,dark,text,dark?255:0,0.68);
    if(kept.GradientStops[0].Color.A<=stops[2].A||kept.GradientStops[1].Color.A!=stops[2].A)throw new Exception("La barra se cierra detrás del texto y conserva el cristal claro debajo.");
   }
   var pixels=new int[240*60];
@@ -92,27 +184,82 @@ internal static class Program
   finally{Marshal.FreeHGlobal(memory);}
   Console.WriteLine("PASS: cristal adaptable, contraste sobre todo fondo y lectura de la escena");
  }
+ static void CheckBackdropCopy()
+ {
+  var copy=new Scout.Glass.BackdropCopy();
+  const int stride=64,rows=48,flat=0x1FC87B;
+  var pixels=new int[stride*rows];Array.Fill(pixels,flat);
+  foreach(var (w,h) in new[]{(64,48),(33,7),(1,1)})
+  {
+   copy.Update(pixels,stride,0,0,w,h,3);
+   if(copy.Width!=(w+1)/2||copy.Height!=(h+1)/2)throw new Exception($"Copia de {w}x{h} con medidas {copy.Width}x{copy.Height}.");
+   if(copy.Pixels.Any(pixel=>(pixel&0xFFFFFF)!=flat))throw new Exception("Un color parejo debe salir igual de la copia.");
+  }
+  // What lies outside the area, as past the edge of the desktop, must not leak in.
+  for(int i=0;i<pixels.Length;i++)if(i%stride<16)pixels[i]=0;
+  copy.Update(pixels,stride,16,0,48,rows,3);
+  if(copy.Pixels.Any(pixel=>(pixel&0xFFFFFF)!=flat))throw new Exception("La copia mezcla píxeles de fuera de su zona.");
+  // The finest pattern a screen can show comes out smooth: this is the grain that text left on the panel.
+  for(int i=0;i<pixels.Length;i++)pixels[i]=(i%stride/2)%2==0?0xFFFFFF:0;
+  copy.Update(pixels,stride,0,0,stride,rows,3);
+  for(int x=9;x<copy.Width-8;x++)
+   if(Math.Abs((copy.Pixels[10*copy.Width+x]&255)-(copy.Pixels[10*copy.Width+x-1]&255))>3)throw new Exception("La copia deja grano sobre un dibujo fino.");
+  if(Scout.Glass.BackdropCopy.Rest(3,3)!=0||Math.Abs(Scout.Glass.BackdropCopy.Rest(5,3)-4)>1e-9)throw new Exception("El desenfoque que falta está mal calculado.");
+  Console.WriteLine("PASS: copia reducida pareja, sin mezclar lo de fuera y sin grano");
+ }
+ static void CheckBlackGlass(ResourceDictionary resources)
+ {
+  Scout.ThemePalette.Apply(resources,"Oscuro","ShellCyan",new(false,false));
+  var ink=((SolidColorBrush)resources["Ink"]).Color;var muted=((SolidColorBrush)resources["Muted"]).Color;
+  double Alpha(LinearGradientBrush brush,double at)
+  {
+   var stops=brush.GradientStops;
+   for(int i=1;i<stops.Count;i++)if(at<=stops[i].Offset)
+    return stops[i].Offset==stops[i-1].Offset?stops[i].Color.A:stops[i-1].Color.A+(stops[i].Color.A-stops[i-1].Color.A)*(at-stops[i-1].Offset)/(stops[i].Offset-stops[i-1].Offset);
+   return stops[^1].Color.A;
+  }
+  double OnWhite(Color text,double alpha){byte level=(byte)Math.Ceiling(255-alpha);return Scout.AccentTheme.Contrast(text,Color.FromRgb(level,level,level));}
+  var pieces=new(string Name,Func<int,LinearGradientBrush> Make,double TextBottom)[]
+  {
+   ("barra",Scout.Glass.BlackGlass.Bar,Scout.Glass.BlackGlass.BarTextBottom),("panel",Scout.Glass.BlackGlass.Panel,1),
+   ("widgets",Scout.Glass.BlackGlass.Widgets,0),("ventana",tint=>Scout.Glass.BlackGlass.Window(tint,620),0)
+  };
+  foreach(var (name,make,textBottom) in pieces)foreach(int tint in new[]{30,60,85})
+  {
+   var brush=make(tint);
+   if(!brush.IsFrozen)throw new Exception($"{name}: el tinte debe estar congelado.");
+   if(brush.GradientStops.Any(stop=>stop.Color.R+stop.Color.G+stop.Color.B!=0))throw new Exception($"{name}: el tinte debe ser negro puro.");
+   if(brush.GradientStops[0].Color.A!=Scout.Glass.BlackGlass.ScaleAlpha(240,tint))throw new Exception($"{name}: todas las piezas empiezan igual de negras arriba.");
+   for(int i=1;i<brush.GradientStops.Count;i++)
+    if(brush.GradientStops[i].Color.A>brush.GradientStops[i-1].Color.A||brush.GradientStops[i].Offset<brush.GradientStops[i-1].Offset)throw new Exception($"{name}: el tinte solo puede abrirse hacia abajo.");
+   if(tint==60)for(double at=0;at<=textBottom;at+=0.01)
+    if(OnWhite(muted,Alpha(brush,at))<4.5||at<=0.30&&OnWhite(ink,Alpha(brush,at))<7)throw new Exception($"{name}: texto ilegible sobre blanco al {at:P0}.");
+  }
+  foreach(double height in new[]{120.0,480.0,900.0})
+  {
+   var window=Scout.Glass.BlackGlass.Window(60,height);
+   if(height>=200&&Math.Abs(window.GradientStops[1].Offset*height-40)>0.01)throw new Exception("El negro de arriba de una ventana mide 40 px, sin importar su altura.");
+  }
+  Console.WriteLine("PASS: negro en degradado, igual arriba en todas las piezas y legible sobre blanco");
+ }
  static void CheckGlassShaderAndSnapshotGuards()
  {
   var appRoot=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../../../../src/Scout.App"));
 
-  // M-02: Precompiled ps_3_0 bytecode exists, is embedded, and loads cleanly into WPF PixelShader.
-  var psPath=Path.Combine(appRoot,"Glass","LiquidGlass.ps");
-  if(!File.Exists(psPath))throw new Exception($"Falta el bytecode precompilado: {psPath}");
-  var bytes=File.ReadAllBytes(psPath);
-  if(bytes.Length<256||bytes.Length>65536)throw new Exception($"Tamaño inesperado de LiquidGlass.ps: {bytes.Length} bytes.");
-  var shader=new PixelShader();
-  using(var stream=new MemoryStream(bytes,writable:false))shader.SetStreamSource(stream);
-  shader.Freeze();
-  if(!shader.IsFrozen)throw new Exception("PixelShader cargado desde LiquidGlass.ps no quedó congelado.");
-
+  // M-02: the two programs of the glass are the current text, compiled, embedded, and load into WPF.
+  var compiler=Marshal.GetDelegateForFunctionPointer<Scout.Glass.GlassShader.Compiler>(NativeLibrary.GetExport(
+   NativeLibrary.Load(Path.Combine(Path.GetDirectoryName(typeof(Application).Assembly.Location)!,"D3DCompiler_47_cor3.dll")),"D3DCompile"));
   var csproj=File.ReadAllText(Path.Combine(appRoot,"Scout.App.csproj"));
-  if(!csproj.Contains("Glass/LiquidGlass.ps",StringComparison.Ordinal))
-   throw new Exception("Scout.App.csproj no incrusta Glass/LiquidGlass.ps como EmbeddedResource.");
-
-  var effectSource=File.ReadAllText(Path.Combine(appRoot,"Glass","LiquidGlassEffect.cs"));
-  if(!effectSource.Contains("GetManifestResourceStream",StringComparison.Ordinal)||!effectSource.Contains("LiquidGlass.ps",StringComparison.Ordinal))
-   throw new Exception("LiquidGlassEffect.cs no carga el shader precompilado desde ManifestResourceStream.");
+  foreach(var program in new[]{Scout.Glass.GlassShader.Rest,Scout.Glass.GlassShader.Joined,Scout.Glass.IconBend.Program})
+  {
+   var file=program.Resource["Scout.Glass.".Length..];
+   var bytes=File.ReadAllBytes(Path.Combine(appRoot,"Glass",file));
+   if(!bytes.AsSpan().SequenceEqual(program.Compile(compiler)))throw new Exception($"{file} no corresponde a su texto: vuelve a compilarlo.");
+   var shader=new PixelShader();
+   using(var stream=new MemoryStream(bytes,writable:false))shader.SetStreamSource(stream);
+   shader.Freeze();
+   if(!csproj.Contains($"LogicalName=\"{program.Resource}\"",StringComparison.Ordinal))throw new Exception($"Scout.App.csproj no incrusta {file}.");
+  }
 
   // M-03 & M-06: LiquidBackdropCapture defaults to WDA_EXCLUDEFROMCAPTURE (real-time live refraction)
   // and exposes Pre-Show Snapshot + Snipping pause lifecycle without redundant GPU Array.Copy.
@@ -151,7 +298,18 @@ internal static class Program
   if(!captured)
    throw new Exception("LiquidBackdropCapture.SelfTestNativeCapture falló: StretchBlt/CreateDIBSection no devolvió éxito.");
 
-  Console.WriteLine($"PASS M-01/M-02/M-03/M-06 guards: GlassControlFill/Rim congelados, LiquidGlass.ps ({bytes.Length} B) cargado en PixelShader, refracción en tiempo real (DefaultUseExcludeFromCapture = true) + PreShowSnapshot + NativeDibBuffer SelfTestNativeCapture OK (nonZeroPixels={nonZeroPixels}/1024).");
+  // The cloud has no graphics card and never turns the glass on, so the effects of the real app are created here on purpose.
+  foreach(var (type,resource) in new[]{("LiquidGlassEffect","LiquidGlass.ps"),("LiquidFusionEffect","LiquidFusion.ps")})
+  {
+   var shader=new PixelShader();
+   using(var stream=scoutAsm.GetManifestResourceStream("Scout.Glass."+resource)!)shader.SetStreamSource(stream);
+   shader.Freeze();
+   var effectType=scoutAsm.GetType("Scout.Glass."+type,throwOnError:true)!;
+   var effect=Activator.CreateInstance(effectType,shader)!;
+   if(effectType.GetProperty("Ramp")!.GetValue(effect) is not ImageBrush{ImageSource.Width:>0})throw new Exception($"{type} nace sin el dibujo de su tinte.");
+  }
+
+  Console.WriteLine($"PASS M-01/M-02/M-03/M-06 guards: GlassControlFill/Rim congelados, los dos programas del cristal corresponden a su texto, refracción en tiempo real (DefaultUseExcludeFromCapture = true) + PreShowSnapshot + NativeDibBuffer SelfTestNativeCapture OK (nonZeroPixels={nonZeroPixels}/1024).");
  }
  static void CheckSixPaletteGlassContrast(ResourceDictionary resources)
  {
@@ -190,9 +348,10 @@ internal static class Program
   {
    Scout.ThemePalette.Apply(resources,mode,"ShellCyan",new(false,false));window.SetMaterial(true,opacity);
    DwmGetWindowAttribute(hwnd,20,out var dark,4);DwmGetWindowAttribute(hwnd,38,out var backdrop,4);
-   var color=((SolidColorBrush)window.Surface.Background).Color;
+   var color=window.Surface.Background is LinearGradientBrush black?black.GradientStops[0].Color:((SolidColorBrush)window.Surface.Background).Color;
    if(dark!=(mode=="Oscuro"?1:0)||backdrop!=3)throw new Exception("DWM no sigue el tema/material al cambiar sin cerrar ventana.");
-   if(color.A!=(byte)(opacity*255/100)||color.R!=Scout.ThemePalette.SurfaceColor.R)throw new Exception("Tinte no sigue el valor elegido o el tema actual.");
+   bool follows=mode=="Oscuro"?color.A==Scout.Glass.BlackGlass.ScaleAlpha(240,opacity)&&color.R==0:color.A==(byte)(opacity*255/100)&&color.R==Scout.ThemePalette.SurfaceColor.R;
+   if(!follows)throw new Exception("Tinte no sigue el valor elegido o el tema actual.");
    window.Surface.Width=420;window.Surface.Height=180;window.Surface.Measure(new Size(420,180));window.Surface.Arrange(new Rect(0,0,420,180));window.Surface.UpdateLayout();
    var bitmap=new RenderTargetBitmap(420,180,96,96,PixelFormats.Pbgra32);bitmap.Render(window.Surface);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var output=System.IO.File.Create(System.IO.Path.Combine(AppContext.BaseDirectory,$"material-transition-{mode}-{opacity}.png"));encoder.Save(output);
@@ -218,15 +377,20 @@ internal static class Program
   DwmGetWindowAttribute(hwnd,35,out var caption,4);
   if(caption==opaqueCaption)throw new Exception(name+": color de caption opaco no restablecido, 0x"+caption.ToString("X8"));
   if(window.Background is not SolidColorBrush background||background.Color.A!=0)throw new Exception(name+": fondo WPF opaco sobre DWM.");
-  if(window.Surface.Background is not SolidColorBrush tint||tint.Color.A!=expectedAlpha)throw new Exception(name+": tinte de superficie incorrecto.");
   window.Surface.Width=420;window.Surface.Height=180;window.Surface.Measure(new Size(420,180));window.Surface.Arrange(new Rect(0,0,420,180));window.Surface.UpdateLayout();
   var bitmap=new RenderTargetBitmap(420,180,96,96,PixelFormats.Pbgra32);bitmap.Render(window.Surface);
   var pixels=new byte[420*180*4];bitmap.CopyPixels(pixels,420*4,0);
   // Interior points away from labels/borders: no WPF overlay in the first 22 px.
-  if(pixels[(10*420+10)*4+3]!=expectedAlpha||pixels[(50*420+10)*4+3]!=expectedAlpha)throw new Exception(name+": franja WPF sobre el material.");
+  int Seen(int y)=>pixels[(y*420+10)*4+3];
+  if(Scout.ThemePalette.IsDark)
+  {
+   if(window.Surface.Background is not LinearGradientBrush black||black.GradientStops[0].Color.A!=Scout.Glass.BlackGlass.ScaleAlpha(240,30))throw new Exception(name+": falta el negro en degradado.");
+   if(Math.Abs(Seen(10)-black.GradientStops[0].Color.A)>1||Seen(50)>Seen(10)||Seen(170)>=Seen(50))throw new Exception($"{name}: el negro no se abre hacia abajo ({Seen(10)}, {Seen(50)}, {Seen(170)}).");
+  }
+  else if(window.Surface.Background is not SolidColorBrush tint||tint.Color.A!=expectedAlpha||Seen(10)!=expectedAlpha||Seen(50)!=expectedAlpha)throw new Exception(name+": franja WPF sobre el material.");
   window.SetMaterial(false,30);
   if(((SolidColorBrush)window.Surface.Background).Color.A!=255)throw new Exception(name+": no respeta fondo sólido.");
   window.SetMaterial(true,30);
-  Console.WriteLine("PASS "+name+": sin caption ni franja WPF, tinte uniforme, preferencia sólida/cristal y recuperación.");
+  Console.WriteLine("PASS "+name+": sin caption ni franja WPF, tinte correcto, preferencia sólida/cristal y recuperación.");
  }
 }

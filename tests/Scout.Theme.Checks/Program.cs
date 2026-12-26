@@ -49,23 +49,21 @@ internal static class Program
    if(((SolidColorBrush)retainedText.Foreground).Color!=Paint("Ink"))throw new Exception("Vista abierta conserva tinta del tema anterior.");
    if(((SolidColorBrush)retainedSurface.Background).Color!=Paint("RaisedBrush"))throw new Exception("Superficie abierta conserva tema anterior.");
    if(Scout.AccentTheme.Contrast(accent,Paint("SurfaceBrush"))<4.5)throw new Exception(mode+color+": acento ilegible sobre superficie.");
-   foreach(var text in new[]{"Ink","Muted"})foreach(var background in new[]{"SurfaceBrush","RaisedBrush","SelectionBrush","HoverBrush"})if(Scout.AccentTheme.Contrast(Paint(text),Paint(background))<4.5)throw new Exception(mode+color+": contraste insuficiente en "+text+"/"+background);
+   foreach(var text in new[]{"Ink","Muted"})foreach(var background in new[]{"SurfaceBrush","RaisedBrush","MenuBrush","SelectionBrush","HoverBrush"})if(Scout.AccentTheme.Contrast(Paint(text),Paint(background))<4.5)throw new Exception(mode+color+": contraste insuficiente en "+text+"/"+background);
    foreach(var key in new[]{"Accent","AccentHover","AccentPressed"})if(Scout.AccentTheme.Contrast(Paint(key),ink)<4.5)throw new Exception(color+": contraste insuficiente en "+key);
-   if(((SolidColorBrush)primary.Background).Color!=accent||((SolidColorBrush)primary.Foreground).Color!=ink)throw new Exception(color+": botón existente no se actualiza.");
+   if(((SolidColorBrush)primary.Background).Color!=Paint("ButtonAccent")||((SolidColorBrush)primary.Foreground).Color!=Paint("ButtonAccentInk")||Scout.AccentTheme.Contrast(Paint("ButtonAccent"),Paint("ButtonAccentInk"))<4.5)throw new Exception(color+": botón existente no se actualiza.");
    foreach(var control in new Control[]{toggle,input,combo})if(((SolidColorBrush)control.Foreground).Color!=Paint("Ink"))throw new Exception("Control foreground stale: "+control.GetType().Name);
    var track=(Border)toggle.Template.FindName("Track",toggle);
    if(((SolidColorBrush)track.Background).Color!=accent)throw new Exception(color+": switch existente no se actualiza.");
    var disabledChrome=(Border)disabled.Template.FindName("Chrome",disabled);
-   if(disabledChrome.Opacity!=.85)throw new Exception("Estado disabled perdido en PrimaryButton.");
-   if(((SolidColorBrush)disabledChrome.Background).Color!=Paint("RaisedBrush"))throw new Exception(mode+color+": PrimaryButton disabled debe usar RaisedBrush.");
-   if(((SolidColorBrush)disabledChrome.BorderBrush).Color!=Paint("BorderBrush"))throw new Exception(mode+color+": PrimaryButton disabled debe usar BorderBrush.");
-   if(((SolidColorBrush)disabled.Foreground).Color!=Paint("Muted"))throw new Exception(mode+color+": PrimaryButton disabled debe usar Muted.");
-   if(Scout.AccentTheme.Contrast(Paint("Muted"),Paint("RaisedBrush"))<4.5)throw new Exception(mode+color+": PrimaryButton disabled sin contraste legible.");
+   // A button that cannot be used keeps no accent: the color would promise something.
+   if(disabled.Opacity!=.45||((SolidColorBrush)disabledChrome.Background).Color!=Paint("ButtonDisabled")||((SolidColorBrush)disabled.Foreground).Color!=Paint("Ink"))throw new Exception(mode+color+": PrimaryButton apagado conserva color.");
+   if(((SolidColorBrush)secondary.Background).Color!=Paint("ButtonFill"))throw new Exception(mode+color+": un botón con nombre se quedó sin relleno.");
    var expanderToggle=(ToggleButton)expander.Template.FindName("ExpanderToggle",expander);
    if(expanderToggle is null||((SolidColorBrush)expanderToggle.Foreground).Color!=Paint("Ink"))throw new Exception(mode+color+": ExpanderToggle no propaga Ink.");
    var sliderTrack=(Track)slider.Template.FindName("PART_Track",slider);if(sliderTrack.Thumb is null||sliderTrack.DecreaseRepeatButton is null||sliderTrack.IncreaseRepeatButton is null)throw new Exception("Slider perdió partes nativas.");
    slider.Value=72;Layout(surface,CanvasWidth,CanvasHeight);if(sliderTrack.Value!=72)throw new Exception("Slider no sincroniza valor.");slider.Value=35;
-   var popup=(Popup)combo.Template.FindName("PART_Popup",combo);if(((SolidColorBrush)((Border)popup.Child).Background).Color!=Paint("RaisedBrush"))throw new Exception("Popup existente conserva superficie del tema anterior.");if(popup is null||combo.SelectedItem as string!="Inter")throw new Exception("ComboBox perdió selección o popup.");
+   var popup=(Popup)combo.Template.FindName("PART_Popup",combo);if(((SolidColorBrush)((Border)combo.Template.FindName("DropSurface",combo)).Background).Color!=Paint("MenuBrush"))throw new Exception("Popup existente conserva superficie del tema anterior.");if(popup is null||combo.SelectedItem as string!="Inter")throw new Exception("ComboBox perdió selección o popup.");
    toggle.Toggle();Layout(surface,CanvasWidth,CanvasHeight);if(toggle.IsChecked!=false||((FrameworkElement)toggle.Template.FindName("Thumb",toggle)).HorizontalAlignment!=HorizontalAlignment.Left)throw new Exception("Switch no apaga.");toggle.Toggle();Layout(surface,CanvasWidth,CanvasHeight);
    input.IsInactiveSelectionHighlightEnabled=true;input.SelectAll();Layout(surface,CanvasWidth,CanvasHeight);
    if(((SolidColorBrush)input.SelectionTextBrush).Color!=Paint("Ink")||input.SelectionOpacity>.5)throw new Exception(color+": selección puede tapar el texto.");
@@ -89,16 +87,423 @@ internal static class Program
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"theme-"+mode+"-"+color+".png"));encoder.Save(stream);
    Console.WriteLine($"PASS {mode} {color}: recursos dinámicos en controles existentes, contraste >=4.5 en normal/hover/pressed, switch, slider, selección, expander y disabled.");
   }
-  if(((SolidColorBrush)primary.Background).Color!=Paint("Accent"))throw new Exception("Se perdió actualización dinámica.");
+  if(((SolidColorBrush)primary.Background).Color!=Paint("ButtonAccent"))throw new Exception("Se perdió actualización dinámica.");
   Scout.ThemePalette.Apply(app.Resources,"Oscuro","ShellCyan",new(false,true));Layout(surface,CanvasWidth,CanvasHeight);
   var hcChrome=(Border)disabled.Template.FindName("Chrome",disabled);
-  if(((SolidColorBrush)hcChrome.Background).Color!=Paint("RaisedBrush")||((SolidColorBrush)hcChrome.BorderBrush).Color!=Paint("BorderBrush")||((SolidColorBrush)disabled.Foreground).Color!=Paint("Muted"))throw new Exception("Alto contraste: PrimaryButton disabled perdió colores del sistema.");
+  if(((SolidColorBrush)hcChrome.Background).Color!=Paint("ButtonDisabled")||((SolidColorBrush)hcChrome.BorderBrush).Color!=SystemColors.WindowTextColor||((SolidColorBrush)disabled.Foreground).Color!=Paint("Ink"))throw new Exception("Alto contraste: PrimaryButton disabled perdió colores del sistema.");
   var hcExpander=(ToggleButton)expander.Template.FindName("ExpanderToggle",expander);
   if(((SolidColorBrush)hcExpander.Foreground).Color!=Paint("Ink"))throw new Exception("Alto contraste: Expander perdió Ink.");
   Console.WriteLine("PASS HighContrast: PrimaryButton disabled y Expander usan colores de alto contraste.");
+  Scout.ThemePalette.Apply(app.Resources,"Oscuro","ShellCyan",new(false,false));
+  RenderButtons();
+  RenderResults();
+  RenderEdges();
+  RenderWidgets();
+  PageIconChecks.Run();
+  RenderNotice();
+  RenderWebFrames();
+  RenderNews();
+  RenderCopied();
+  HearCopies();
+  RenderAgenda();
+  KeepCalendar();
+  RenderSwitches();
   host.Close();app.Shutdown();
+  // One sheet with every family in every state, over the darkest and the lightest panel there is.
+  void RenderButtons()
+  {
+   var sheet=new StackPanel{Orientation=Orientation.Vertical};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   foreach(byte level in new byte[]{8,84})
+   {
+    var grid=new System.Windows.Controls.Primitives.UniformGrid{Columns=4,Margin=new Thickness(20,12,20,12)};
+    foreach(var family in new[]{"PrimaryButton","SecondaryButton","QuietButton","LabelButton","DestroyButton","LargePrimaryButton","LargeButton"})
+     for(int state=0;state<4;state++)
+     {
+      object content=family switch{"DestroyButton"=>"Mandar a la papelera","QuietButton"=>"Volver","LabelButton"=>"3 de 12","PrimaryButton" or "LargePrimaryButton"=>"Abrir",_=>"Vista previa"};
+      var button=new Button{Content=content,Tag=state,IsEnabled=state!=3,HorizontalAlignment=HorizontalAlignment.Center};button.SetResourceReference(FrameworkElement.StyleProperty,family);grid.Children.Add(button);
+     }
+    sheet.Children.Add(new Border{Background=new SolidColorBrush(Color.FromRgb(level,level,level)),Child=grid});
+   }
+   host.Content=sheet;Layout(sheet,640,680);
+   foreach(var button in sheet.Children.OfType<Border>().SelectMany(row=>((Panel)row.Child).Children.OfType<Button>()))
+   {
+    if(button.Template.FindName("Chrome",button) is not Border||button.Template.FindName("Light",button) is not Border light)throw new Exception("Un botón perdió sus capas.");
+    if(button.ActualHeight<32)throw new Exception("Un botón responde en menos de 32 de alto: "+button.ActualHeight);
+    // The pointer cannot be moved here, so its light is set as the triggers would.
+    bool main=button.Template.FindName("Behind",button) is Border;
+    if((int)button.Tag is 1 or 2)light.Opacity=main?(int)button.Tag*.08:(double)button.FindResource((int)button.Tag==1?"ButtonHoverLight":"ButtonPressLight");
+    if(main&&(int)button.Tag==2)((Border)button.Template.FindName("Halo",button)).Opacity=1;
+   }
+   Layout(sheet,640,680);
+   var bitmap=new RenderTargetBitmap(1280,1360,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"buttons.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Botones: todas las familias conservan sus capas y responden en 32 de alto o más.");
+  }
+  // The rows as the launcher draws them: the tall one selected, and with the selection already on another row.
+  void RenderResults()
+  {
+   var list=XDocument.Load(Path.Combine(root,"MainWindow.xaml")).Descendants(w+"ListBox").Single(e=>(string?)e.Attribute(x+"Name")=="Results");
+   var source=new XElement(w+"ListBox",new XAttribute(XNamespace.Xmlns+"x",x.NamespaceName),list.Element(w+"ListBox.Resources"),list.Element(w+"ListBox.ItemTemplate"));
+   source.Descendants().Attributes("Click").Remove();
+   source.Descendants(w+"Setter").Where(e=>((string?)e.Attribute("Property"))?.StartsWith("glass:")==true).Remove();
+   var sheet=new StackPanel();sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   var lists=new List<ListBox>();
+   foreach(int selected in new[]{0,1})
+   {
+    var rows=(ListBox)XamlReader.Parse(source.ToString());rows.Background=Brushes.Transparent;rows.BorderThickness=new Thickness(0);
+    rows.ItemsSource=new[]{new TestRow("Presupuesto 2026.xlsx","Documentos","Archivo",true),new TestRow("Presupuesto viejo.xlsx","Documentos","Archivo",false),new TestRow("Presupuestos","Documentos","Carpeta",false)};
+    rows.SelectedIndex=selected;lists.Add(rows);
+    sheet.Children.Add(new Border{Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Padding=new Thickness(0,12,0,12),Child=rows});
+   }
+   host.Content=sheet;Layout(sheet,640,440);
+   for(int i=0;i<lists.Count;i++)
+   {
+    var heights=Enumerable.Range(0,3).Select(n=>((FrameworkElement)lists[i].ItemContainerGenerator.ContainerFromIndex(n)).ActualHeight).ToArray();
+    if(heights[0]<70||heights[1]>=60||heights[1]!=heights[2])throw new Exception("La mejor coincidencia no es la única fila alta: "+string.Join(", ",heights));
+    var shown=Find<Button>(lists[i]).Where(b=>Shown(b)).ToArray();
+    if(shown.Length!=1)throw new Exception("La fila alta debe enseñar un solo botón y enseña "+shown.Length);
+    bool tinted=((SolidColorBrush)shown[0].Background).Color==Paint("ButtonAccent");
+    if(tinted!=(i==0))throw new Exception("El botón de la fila alta lleva color solo mientras está elegida.");
+   }
+   var bitmap=new RenderTargetBitmap(1280,880,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"results.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Resultados: una sola fila alta, con un botón que lleva color mientras está elegida.");
+  }
+  // The widgets with everything to say, and with nothing: then only the shortcuts are left and the window is short.
+  void RenderWidgets()
+  {
+   var now=new DateTime(2026,12,26,11,5,0);
+   // A made-up icon, kept and read back: the first page has its own and the rest keep their drawing.
+   string iconFolder=Path.Combine(AppContext.BaseDirectory,"icons-check");if(Directory.Exists(iconFolder))Directory.Delete(iconFolder,true);
+   var pages=Scout.Core.WebWidgetCatalog.Presets;var drawing=new DrawingVisual();
+   using(var context=drawing.RenderOpen()){context.DrawEllipse(Brushes.SeaGreen,null,new Point(16,16),16,16);context.DrawEllipse(Brushes.White,null,new Point(16,16),7,7);}
+   var picture=new RenderTargetBitmap(32,32,96,96,PixelFormats.Pbgra32);picture.Render(drawing);
+   var pictureEncoder=new PngBitmapEncoder();pictureEncoder.Frames.Add(BitmapFrame.Create(picture));using var png=new MemoryStream();pictureEncoder.Save(png);
+   if(!new Scout.PageIcons(iconFolder).Keep(pages[0],png.ToArray()))throw new Exception("No se guardó el icono de la página.");
+   if(new Scout.PageIcons(iconFolder).Keep(pages[1],[1,2,3]))throw new Exception("Se guardó un icono que no se puede leer.");
+   File.WriteAllBytes(Path.Combine(iconFolder,pages[2].Id+".png"),[4,5,6]);
+   var icons=new Scout.PageIcons(iconFolder);icons.Load(pages);
+   if(icons.Find(pages[0]) is null||pages.Skip(1).Any(page=>icons.Find(page) is not null))throw new Exception("Los iconos guardados no se leen bien.");
+   if(Scout.PageIcons.Owner("https://calendar.google.com/calendar/u/0/r")?.Id!="google-calendar"||Scout.PageIcons.Owner("https://accounts.google.com/signin") is not null||Scout.PageIcons.Owner("https://outlook.live.com/mail/") is not null)throw new Exception("Un icono se le daría a otra página.");
+   if(!Scout.PageIcons.HasCount("(3) WhatsApp")||Scout.PageIcons.HasCount("WhatsApp"))throw new Exception("No se distingue el icono con número.");
+   Scout.WidgetsContent Fill(bool full)
+   {
+    var widgets=new Scout.WidgetsContent{Width=400,Margin=new Thickness(16),VerticalAlignment=VerticalAlignment.Top};
+    widgets.ShowShortcuts([..Scout.Core.WebWidgetCatalog.Presets.Take(4)],full?null:icons.Find);
+    if(!full)return widgets;
+    widgets.ShowTask(new(Scout.ScoutTaskKind.Meaning,"Análisis semántico","144 de 214 documentos",144/214d,Others:2),false);
+    var clock=now;var timer=new Scout.ScoutTimer(()=>clock);timer.Start(TimeSpan.FromMinutes(25),"estudio");clock=clock.AddSeconds(396);widgets.ShowTimer(timer);
+    widgets.ShowReading(new(@"C:\Documentos\Informe de actividades del segundo semestre.pdf",3,12,now.AddDays(-1).ToUniversalTime()),now);
+    widgets.ShowMachine(new("C",121L<<30,476L<<30,.41,TimeSpan.FromMinutes(130)));
+    return widgets;
+   }
+   var full=Fill(true);var empty=Fill(false);
+   var row=new StackPanel{Orientation=Orientation.Horizontal};row.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   foreach(var widgets in new[]{full,empty})row.Children.Add(new Border{CornerRadius=new CornerRadius(30),Margin=new Thickness(16),VerticalAlignment=VerticalAlignment.Top,Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=widgets});
+   var sheet=new Border{Background=new SolidColorBrush(Color.FromRgb(70,80,96)),Child=row};
+   host.Content=sheet;Layout(sheet,930,740);
+   if(empty.ActualHeight>165||full.ActualHeight<560||full.ActualHeight>670)throw new Exception($"La ventana de widgets mide {full.ActualHeight} llena y {empty.ActualHeight} vacía.");
+   foreach(var widgets in new[]{full,empty})
+   {
+    var buttons=Find<Button>(widgets).Where(b=>Shown(b)).ToArray();
+    if(buttons.Length!=(ReferenceEquals(widgets,full)?10:5))throw new Exception("Los widgets enseñan "+buttons.Length+" botones.");
+    if(buttons.Any(b=>b.ActualHeight<32||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))))throw new Exception("Un botón de los widgets es chico o no tiene nombre.");
+   }
+   foreach(var page in Scout.Core.WebWidgetCatalog.Presets.Take(4))if(!Find<TextBlock>(empty).Any(t=>t.Text==page.Title&&t.ActualHeight>0))throw new Exception("Falta el nombre de "+page.Title);
+   if(Find<Image>(empty).Count(i=>i.ActualWidth==22)!=1||Find<Image>(full).Any())throw new Exception("Cada acceso lleva el icono de su página, o su dibujo si no lo tiene.");
+   {
+    // The cross asks to remove the timer, and without a timer its card goes away.
+    int removed=0;full.TimerRemoveRequested+=()=>removed++;
+    full.TimerRemove.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+    var gone=new Scout.WidgetsContent();var left=new Scout.ScoutTimer(()=>now);left.Start(TimeSpan.FromMinutes(5),null);gone.ShowTimer(left);bool shown=gone.TimerSection.Visibility==Visibility.Visible;left.Clear();gone.ShowTimer(left);
+    if(removed!=1||!shown||gone.TimerSection.Visibility!=Visibility.Collapsed)throw new Exception("La equis no quita el temporizador.");
+   }
+   if(Find<Slider>(full).Any())throw new Exception("Volumen y brillo ya no van en los widgets.");
+   full.ShowTask(new(Scout.ScoutTaskKind.Files,"Índice de archivos","Buscando cambios",null),false);
+   if(Find<TextBlock>(full).Any(t=>t.Text.EndsWith('%')&&t.Text.Length<6))throw new Exception("Sin dato real no debe haber porcentaje.");
+   full.ShowTask(new(Scout.ScoutTaskKind.Meaning,"Análisis semántico","144 de 214 documentos",144/214d,Others:2),false);Layout(sheet,930,740);
+   var bitmap=new RenderTargetBitmap(1860,1480,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"widgets.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Widgets: llena y vacía, sin volumen ni reproductor, y sin porcentaje cuando no hay dato.");
+  }
+  // The fifth icon with one page and with two, what the capsule says, and the news inside the widgets.
+  void RenderNews()
+  {
+   var pages=Scout.Core.WebWidgetCatalog.Presets;
+   var one=new Scout.NewsBell();one.Show(pages[0],null,3,false);
+   var two=new Scout.NewsBell();two.Show(null,null,5,false);
+   var many=new Scout.NewsBell();many.Show(pages[3],null,120,false);
+   int pressed=0;foreach(var bell in new[]{one,two,many})bell.Pressed+=()=>pressed++;
+   var said=new Scout.NoticeContent();said.Show(new("ChatGlyph",pages[0].Title,Scout.WebNap.Words(pages[0],3,false),"Abrir"));
+   var widgets=new Scout.WidgetsContent{Width=400};
+   widgets.ShowNews([new(pages[0],Scout.WebNap.Words(pages[0],3,false)),new(pages[3],Scout.WebNap.Words(pages[3],2,false))],_=>null);
+   widgets.ShowShortcuts([..pages.Take(4)]);
+   Border Black(FrameworkElement child,double radius)=>new(){CornerRadius=new CornerRadius(radius),Margin=new Thickness(12),HorizontalAlignment=HorizontalAlignment.Left,Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=child};
+   var bells=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(12),Children={one,two,many}};
+   var sheet=new StackPanel{Background=new SolidColorBrush(Color.FromRgb(70,80,96)),Children={Black(bells,30),Black(new Border{Width=349,Child=said},31),Black(widgets,30)}};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   host.Content=sheet;Layout(sheet,424,560);
+   if(one.Number!="3"||two.Number!="5"||many.Number!="99+")throw new Exception("La cuenta del icono de avisos no es la suya.");
+   foreach(var bell in new[]{one,two,many})
+   {
+    if(bell.Button.ActualHeight<32||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(bell.Button)))throw new Exception("El icono de avisos es chico o no tiene nombre.");
+    bell.Button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   }
+   if(pressed!=3)throw new Exception("El icono de avisos no responde.");
+   string? opened=null;widgets.WebOpened+=page=>opened=page.Id;
+   Find<Button>(widgets).First(b=>System.Windows.Automation.AutomationProperties.GetName(b).Contains("sin leer")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   if(opened!=pages[0].Id)throw new Exception("La novedad no abre su página.");
+   var bitmap=new RenderTargetBitmap(848,1120,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"news.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Avisos web: un solo icono con su cuenta, la cápsula y las novedades de la lista.");
+  }
+  // What was copied, in its rows: a path, a link, a text of several lines and one that does not fit.
+  void RenderCopied()
+  {
+   var texts=new Scout.CopiedTexts();
+   foreach(string text in new[]{"Comprar café y pilas AA",new string('x',300),"Hola:\n\n  te mando el avance del informe\n  y las fotos","https://es.wikipedia.org/wiki/Vidrio",@"C:\Documentos\Informe de actividades del segundo semestre.pdf"})texts.Add(text);
+   var widgets=new Scout.WidgetsContent{Width=400};widgets.ShowShortcuts([..Scout.Core.WebWidgetCatalog.Presets.Take(4)]);
+   widgets.ShowCopied([]);
+   var sheet=new Border{Background=new SolidColorBrush(Color.FromRgb(70,80,96)),Child=new Border{CornerRadius=new CornerRadius(30),Margin=new Thickness(12),VerticalAlignment=VerticalAlignment.Top,Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=widgets}};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   host.Content=sheet;Layout(sheet,424,480);double empty=widgets.ActualHeight;
+   widgets.ShowCopied(texts.Items);Layout(sheet,424,480);
+   if(empty>165||widgets.ActualHeight>450)throw new Exception($"Lo copiado mide {widgets.ActualHeight}, y vacío {empty}.");
+   var rows=Find<Button>(widgets).Where(b=>System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Volver a copiar")).ToArray();
+   if(rows.Length!=5||rows.Any(b=>b.ActualHeight<36||b.ActualHeight>52))throw new Exception("Las filas de lo copiado no son cinco o no miden lo suyo: "+string.Join(", ",rows.Select(b=>b.ActualHeight)));
+   string? again=null;widgets.CopyAgain=text=>{again=text;return true;};
+   rows[1].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   if(again!=texts.Items[1]||Find<TextBlock>(rows[1]).Count(t=>t.Text=="Copiado")!=1)throw new Exception("Tocar una fila no la vuelve a copiar o no lo dice.");
+   var bitmap=new RenderTargetBitmap(848,960,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"copied.png"));encoder.Save(stream);
+   widgets.CopiedCleared+=texts.Clear;texts.Changed+=()=>widgets.ShowCopied(texts.Items);
+   Find<Button>(widgets).Single(b=>b.Content as string=="Vaciar").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   if(texts.Items.Count>0||Find<Button>(widgets).Any(b=>System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Volver a copiar")))throw new Exception("Vaciar no borra lo copiado.");
+   Console.WriteLine("PASS Copiado: cinco filas, volver a copiar y vaciar.");
+  }
+  // The next appointment with a place, with a call, and without a calendar.
+  void RenderAgenda()
+  {
+   var now=new DateTimeOffset(new DateTime(2026,12,26,11,5,0,DateTimeKind.Local));
+   var place=new Scout.WidgetsContent{Width=400};place.ShowAgenda(new("a","Asesoría de residencia",now.AddMinutes(25),"Sala 4"),now,"",true);
+   var call=new Scout.WidgetsContent{Width=400};call.ShowAgenda(new("b","Revisión del proyecto con un título que no cabe en la tarjeta",now.AddMinutes(8),"",Call:"https://meet.google.com/abc-defg-hij"),now,"Te aviso a las 11:12",false);
+   var ask=new Scout.WidgetsContent{Width=400};ask.AskForCalendar("Falta conectar tu calendario.");
+   var none=new Scout.WidgetsContent{Width=400};none.HideAgenda();
+   var said=new Scout.NoticeContent();said.Show(new("CalendarGlyph","Asesoría de residencia","en 10 minutos · Sala 4","Ver mapa"));
+   var sheet=new StackPanel{Background=new SolidColorBrush(Color.FromRgb(70,80,96))};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   var all=new[]{place,call,ask,none};
+   foreach(var widgets in all){widgets.ShowShortcuts([]);sheet.Children.Add(new Border{CornerRadius=new CornerRadius(30),Margin=new Thickness(12),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=widgets});}
+   sheet.Children.Insert(0,new Border{Width=349,CornerRadius=new CornerRadius(31),Margin=new Thickness(12),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=said});
+   host.Content=sheet;Layout(sheet,424,1120);
+   string Seen(FrameworkElement from)=>string.Join("|",Find<Button>(from).Where(b=>Shown(b)&&b.Content is string).Select(b=>(string)b.Content));
+   if(Seen(place)!="Ver mapa|Posponer"||Seen(call)!="Entrar"||Seen(ask)!="Conectar"||Seen(none)!="")throw new Exception($"Los botones de la cita no son los suyos: {Seen(place)}, {Seen(call)}, {Seen(ask)}, {Seen(none)}");
+   if(all.SelectMany(widgets=>Find<Button>(widgets)).Any(b=>Shown(b)&&b.ActualHeight<32))throw new Exception("Un botón de la cita es chico.");
+   int asked=0,opened=0,later=0;ask.CalendarRequested+=()=>asked++;place.AppointmentOpened+=_=>opened++;place.AppointmentPostponed+=_=>later++;
+   foreach(var button in Find<Button>(place).Concat(Find<Button>(ask)).Where(b=>Shown(b)&&b.Content is string).ToArray())button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   if((asked,opened,later)!=(1,1,1))throw new Exception("Un botón de la cita no responde.");
+   var bitmap=new RenderTargetBitmap(848,2240,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"agenda.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Cita: con lugar, con videollamada, sin calendario y sin citas.");
+  }
+  // The widgets in Settings, and the notices of the computer and the tasks.
+  void RenderSwitches()
+  {
+   var off=new List<string>();int asked=0;
+   Scout.WidgetSwitch On(string name,bool on,Func<bool>? may=null)=>new(on,value=>{if(!value)off.Add(name);},may);
+   var switches=new Scout.WidgetSwitches([Scout.Core.UiStrings.SettingsWidgetOn,Scout.Core.UiStrings.SettingsWidgetTells,Scout.Core.UiStrings.SettingsWidgetQuotes],
+   [
+    new(null,"WhatsApp Web",On("whatsapp",true,()=>++asked>1),On("avisar",true),On("texto",false)),
+    new(null,"Spotify",On("spotify",true),null,null),
+    new(null,"Google Calendar",On("calendar",false),On("avisar",true),On("texto",false))
+   ]);
+   var notices=new[]{new Scout.Notice("CheckGlyph","Análisis semántico listo","214 documentos","Ver"),new Scout.Notice("WarningGlyph","Queda 15 % de batería","unos 40 minutos","Ajustes",Warns:true),new Scout.Notice("WarningGlyph","El disco C está casi lleno","42 GB libres","Ajustes",Warns:true)}
+    .Select(said=>{var content=new Scout.NoticeContent();content.Show(said);return content;}).ToArray();
+   var sheet=new StackPanel{Background=new SolidColorBrush(Color.FromRgb(70,80,96))};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   foreach(var notice in notices)sheet.Children.Add(new Border{Width=349,CornerRadius=new CornerRadius(31),Margin=new Thickness(12,12,12,0),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=notice});
+   sheet.Children.Add(new Border{Margin=new Thickness(12),Padding=new Thickness(16),CornerRadius=new CornerRadius(18),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=switches});
+   host.Content=sheet;Layout(sheet,560,440);
+   var checks=Find<CheckBox>(switches).ToArray();
+   if(checks.Length!=7||checks.Any(c=>string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(c))||c.ActualHeight<20))throw new Exception("Los interruptores de los widgets no son siete, o alguno es chico o no tiene nombre.");
+   if(!checks[1].IsEnabled||checks[5].IsEnabled)throw new Exception("Avisar solo cuenta con el widget encendido.");
+   checks[0].IsChecked=false;
+   if(checks[0].IsChecked!=true||off.Count>0||!checks[1].IsEnabled)throw new Exception("Decir que no debía dejar la página encendida.");
+   checks[0].IsChecked=false;checks[3].IsChecked=false;
+   if(!off.SequenceEqual(["whatsapp","spotify"])||asked!=2||checks[1].IsEnabled)throw new Exception("Apagar un widget no se nota.");
+   checks[0].IsChecked=true;Layout(sheet,560,440);
+   if(!notices.Select(n=>((SolidColorBrush)((System.Windows.Shapes.Path)n.FindName("Icon")).Fill).Color==Color.FromRgb(0xFF,0xB9,0x30)).SequenceEqual([false,true,true]))throw new Exception("El ámbar va solo en el icono de lo que advierte.");
+   var bitmap=new RenderTargetBitmap(1120,880,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"switches.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Interruptores: encender, avisar y texto, preguntando antes de cerrar una sesión, y avisos del equipo.");
+  }
+  // The link of the calendar: checked before it is kept, encrypted by Windows, read again without a connection, and forgotten.
+  void KeepCalendar()
+  {
+   string folder=Path.Combine(AppContext.BaseDirectory,"calendar-check");if(Directory.Exists(folder))Directory.Delete(folder,true);
+   const string link="https://calendario.example/ical/secreto-123/basic.ics";
+   var web=new FakeWeb();
+   var feed=new Scout.CalendarFeed(folder,web);
+   var problems=System.Threading.Tasks.Task.Run(async()=>
+   {
+    var found=new List<Scout.CalendarProblem>{await feed.Connect("hola"),await feed.Connect("http://calendario.example/a.ics")};
+    web.Answer="<!DOCTYPE html>";found.Add(await feed.Connect(link));
+    web.Status=System.Net.HttpStatusCode.NotFound;found.Add(await feed.Connect(link));
+    web.Status=null;found.Add(await feed.Connect(link));
+    return found;
+   }).Result;
+   if(!problems.SequenceEqual([Scout.CalendarProblem.NotALink,Scout.CalendarProblem.NotALink,Scout.CalendarProblem.NotACalendar,Scout.CalendarProblem.Refused,Scout.CalendarProblem.Offline]))throw new Exception("Las fallas del calendario se dicen mal: "+string.Join(", ",problems));
+   if(feed.Connected||Directory.Exists(folder))throw new Exception("Se guardó un enlace que no sirve.");
+   web.Status=System.Net.HttpStatusCode.OK;web.Answer="BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nSUMMARY:Cita secreta\r\nDTSTART:"+DateTime.UtcNow.AddHours(3).ToString("yyyyMMdd'T'HHmmss'Z'")+"\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+   if(System.Threading.Tasks.Task.Run(()=>feed.Connect(link.Replace("https:","webcal:"))).Result!=Scout.CalendarProblem.None||feed.Agenda.Count!=1)throw new Exception("No se leyó el calendario.");
+   var files=Directory.GetFiles(folder);
+   if(files.Length!=2||files.Any(file=>System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(file)).Contains("secret")))throw new Exception("El enlace o las citas quedaron a la vista en el disco.");
+   web.Status=null;
+   var later=new Scout.CalendarFeed(folder,web);
+   System.Threading.Tasks.Task.Run(async()=>{await later.Load();await later.Refresh();}).Wait();
+   if(!later.Connected||later.Agenda.Count!=1||later.Problem!=Scout.CalendarProblem.Offline||later.ReadAt is null)throw new Exception("Sin conexión no se usa lo último que se leyó.");
+   System.Threading.Tasks.Task.Run(later.Forget).Wait();
+   if(later.Connected||later.Agenda.Count>0||Directory.GetFiles(folder).Length>0)throw new Exception("Desconectar no borra el calendario.");
+   Console.WriteLine("PASS Calendario: enlace comprobado, cifrado, leído sin conexión y borrado al desconectar.");
+  }
+  // The clipboard of Windows for real: what is copied is heard, and what carries the mark of a password is not.
+  void HearCopies()
+  {
+   var heard=new System.Collections.Concurrent.ConcurrentQueue<string>();
+   void Copy(string text,string? mark=null,int value=0)
+   {
+    var data=new DataObject();data.SetData(DataFormats.UnicodeText,text);
+    if(mark is not null)data.SetData(mark,new MemoryStream(BitConverter.GetBytes(value)));
+    Clipboard.SetDataObject(data,true);System.Threading.Thread.Sleep(400);
+   }
+   using(new Scout.ClipboardWatch((text,_)=>heard.Enqueue(text)))
+   {
+    System.Threading.Thread.Sleep(600);
+    Copy("uno");
+    Copy("secreto a","ExcludeClipboardContentFromMonitorProcessing",1);
+    Copy("secreto b","CanIncludeInClipboardHistory",0);
+    Copy("secreto c","Clipboard Viewer Ignore",1);
+    Copy("dos","CanIncludeInClipboardHistory",1);
+    // Many in a row: listening must never make a copy fail.
+    for(int n=0;n<25;n++)Clipboard.SetDataObject("tres",true);
+    System.Threading.Thread.Sleep(600);
+   }
+   System.Threading.Thread.Sleep(400);
+   Copy("después");
+   string all=string.Join("|",heard.Distinct());
+   if(all!="uno|dos|tres")throw new Exception("Del portapapeles se oyó: "+all);
+   Console.WriteLine("PASS Portapapeles: oye lo copiado, respeta las marcas de contraseña y calla al apagarse.");
+  }
+  // The window of a web page in what it says by itself, and with a page, which here is only a grey block.
+  void RenderWebFrames()
+  {
+   var sheet=new StackPanel{Orientation=Orientation.Horizontal,Background=new SolidColorBrush(Color.FromRgb(70,80,96))};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   var frames=new List<Scout.WebWidgetFrame>();
+   foreach(var (state,width) in new[]{(Scout.WebPageState.Opening,320),(Scout.WebPageState.Offline,320),(Scout.WebPageState.Ready,400)})
+   {
+    var frame=new Scout.WebWidgetFrame();frame.ShowPage(Scout.Core.WebWidgetCatalog.Presets[frames.Count],null);frame.ShowState(state);frames.Add(frame);
+    if(state==Scout.WebPageState.Ready){frame.ShowPinned(true);((Border)frame.Slot).Background=new SolidColorBrush(Color.FromRgb(96,100,108));}
+    sheet.Children.Add(new Border{Width=width,Height=360,CornerRadius=new CornerRadius(28),Margin=new Thickness(12),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=frame});
+   }
+   host.Content=sheet;Layout(sheet,1112,384);
+   int closed=0;
+   foreach(var frame in frames)
+   {
+    var shown=Find<Button>(frame).Where(b=>Shown(b)).ToArray();
+    if(shown.Length!=(ReferenceEquals(frame,frames[1])?4:3))throw new Exception("La ventanita web enseña "+shown.Length+" botones.");
+    if(shown.Any(b=>b.ActualHeight<30||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))&&b.Content is not string))throw new Exception("Un botón de la ventanita es chico o no tiene nombre.");
+    if(frame.Slot.ActualWidth<290||frame.Slot.ActualHeight<280)throw new Exception("La página quedó sin espacio.");
+    frame.CloseRequested+=()=>closed++;
+    shown.Single(b=>b.Name=="CloseButton").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   }
+   if(closed!=3)throw new Exception("La equis de la ventanita no cierra.");
+   var bitmap=new RenderTargetBitmap(2224,768,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"web-widget.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Ventanita web: abriendo, sin conexión y con página, con sus botones.");
+  }
+  // The capsule of the timer, and one whose texts do not fit.
+  void RenderNotice()
+  {
+   var sheet=new StackPanel{Background=new SolidColorBrush(Color.FromRgb(70,80,96))};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   int acted=0,dismissed=0;
+   foreach(var notice in new Scout.Notice[]{new("TimerGlyph","Se acabó el tiempo","25 minutos · estudio","5 más",Stays:true),new("TimerGlyph","Se acabó el tiempo","1 hora y 30 minutos · repaso general de todo el semestre, hace 12 min","5 más",Stays:true)})
+   {
+    var said=new Scout.NoticeContent();said.Show(notice);said.Acted+=()=>acted++;said.Dismissed+=()=>dismissed++;
+    sheet.Children.Add(new Border{Width=349,Height=62,CornerRadius=new CornerRadius(31),Margin=new Thickness(16),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=said});
+   }
+   host.Content=sheet;Layout(sheet,381,188);
+   foreach(var said in Find<Scout.NoticeContent>(sheet))
+   {
+    var button=Find<Button>(said).Single();
+    if(button.ActualHeight<32||button.TranslatePoint(new Point(button.ActualWidth,0),said).X>349-10)throw new Exception("El botón del aviso no cabe.");
+    if(Find<TextBlock>(said).Where(t=>t.Text.Length>0).Any(t=>t.ActualHeight<12))throw new Exception("El aviso perdió un texto.");
+    button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   }
+   if(acted!=2||dismissed!=0)throw new Exception("El botón del aviso no debe quitarlo sin hacer lo suyo.");
+   var bitmap=new RenderTargetBitmap(762,376,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"notice.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Aviso: icono, dos líneas y un botón, también con textos largos.");
+  }
+  // A list cut at both ends, and the same list resting at the top, inside a window that asks for the band.
+  void RenderEdges()
+  {
+   ListBox Rows()
+   {
+    var rows=new ListBox{Height=200,Background=Brushes.Transparent,BorderThickness=new Thickness(0),ItemsSource=Enumerable.Range(1,40).Select(n=>"Presupuesto "+n+".xlsx").ToArray()};
+    ScrollViewer.SetHorizontalScrollBarVisibility(rows,ScrollBarVisibility.Disabled);VirtualizingPanel.SetScrollUnit(rows,ScrollUnit.Pixel);return rows;
+   }
+   var middle=Rows();var start=Rows();var none=Rows();var fits=Rows();fits.ItemsSource=new[]{"Una","Dos"};Scout.Glass.ScrollEdge.SetSize(none,0);
+   var sheet=new StackPanel{Background=new SolidColorBrush(Color.FromRgb(20,20,20))};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   foreach(var rows in new[]{middle,start,none,fits})sheet.Children.Add(new Border{Margin=new Thickness(12),Child=rows});
+   Scout.Glass.ScrollEdge.SetSize(sheet,24);
+   host.Content=sheet;Layout(sheet,420,900);
+   Find<ScrollViewer>(middle).First().ScrollToVerticalOffset(210);Layout(sheet,420,900);
+   LinearGradientBrush? MaskOf(ListBox rows)
+   {
+    var viewer=Find<ScrollViewer>(rows).First();
+    if(viewer.OpacityMask is not null)throw new Exception("La máscara tapa también la barra de desplazamiento.");
+    return Find<ScrollContentPresenter>(viewer).First().OpacityMask as LinearGradientBrush;
+   }
+   byte At(LinearGradientBrush mask,double offset)=>mask.GradientStops.Single(stop=>Math.Abs(stop.Offset-offset)<1e-6).Color.A;
+   var both=MaskOf(middle)??throw new Exception("Una lista a medio recorrido no se disuelve.");
+   if(At(both,0)!=0||At(both,1)!=0)throw new Exception("La orilla no llega a cero.");
+   var band=both.GradientStops.Where(stop=>stop.Offset<.5).Max(stop=>stop.Offset)*both.EndPoint.Y;
+   if(Math.Abs(band-24)>.5)throw new Exception("La franja mide "+band+" y no 24.");
+   var top=MaskOf(start)??throw new Exception("La lista que sigue abajo no se disuelve.");
+   if(At(top,0)!=255||At(top,1)!=0)throw new Exception("Arriba del todo la primera fila debe verse completa.");
+   if(MaskOf(none) is not null||MaskOf(fits) is not null)throw new Exception("Hay máscara donde no toca.");
+   var bitmap=new RenderTargetBitmap(840,1800,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"edges.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Orillas: 24 de franja hasta cero, primera fila completa y barra de desplazamiento intacta.");
+  }
+  // The window is never shown, so IsVisible is always false here.
+  static bool Shown(DependencyObject? node)
+  {
+   for(;node is not null;node=VisualTreeHelper.GetParent(node))if(node is UIElement{Visibility:not Visibility.Visible} and not Window)return false;
+   return true;
+  }
+  static IEnumerable<T> Find<T>(DependencyObject parent) where T:DependencyObject
+  {
+   for(int i=0;i<VisualTreeHelper.GetChildrenCount(parent);i++)
+   {
+    var child=VisualTreeHelper.GetChild(parent,i);if(child is T match)yield return match;
+    foreach(var inner in Find<T>(child))yield return inner;
+   }
+  }
   Color Paint(string key)=>((SolidColorBrush)app.Resources[key]).Color;
  }
  static void Layout(FrameworkElement root,double width,double height){root.Measure(new Size(width,height));root.Arrange(new Rect(0,0,width,height));root.UpdateLayout();System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(()=>{},System.Windows.Threading.DispatcherPriority.ContextIdle);}
+ sealed class TestRow(string title,string place,string kind,bool best)
+ {
+  public string Title=>title;public string Subtitle=>place;public string Kind=>kind;public string? HoverPath=>null;
+  public string BestDetail=>place+" · 12 dic 2026";public string BestAction=>"Abrir";public bool IsBest=>best;public bool IsToggle=>false;public bool ToggleChecked=>false;
+  public Scout.Core.Hit Hit{get;}=new(title,"C:/"+title,place,"",kind);
+  public ImageSource? Icon=>null;public Geometry VectorIcon{get;}=Geometry.Parse("M6,2 L15,2 L20,7 L20,22 L6,22 Z M15,2 L15,7 L20,7");public bool FilledIcon=>false;public string? StateBadgeText=>null;
+  public Visibility FallbackVisibility=>Visibility.Visible;public Visibility KindVisibility=>Visibility.Visible;public Visibility BestActionVisibility=>Visibility.Visible;
+  public Visibility RunningVisibility=>Visibility.Collapsed;public Visibility StateBadgeVisibility=>Visibility.Collapsed;public Visibility ToggleVisibility=>Visibility.Collapsed;
+ }
+ /// <summary>Stands for the internet; without a status there is no connection.</summary>
+ sealed class FakeWeb : System.Net.Http.HttpMessageHandler
+ {
+  internal System.Net.HttpStatusCode? Status=System.Net.HttpStatusCode.OK;internal string Answer="";
+  protected override System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request,System.Threading.CancellationToken cancel)
+   =>Status is {} status?System.Threading.Tasks.Task.FromResult(new System.Net.Http.HttpResponseMessage(status){Content=new System.Net.Http.StringContent(Answer)}):throw new System.Net.Http.HttpRequestException("Sin conexión.");
+ }
  sealed class TestToggle : CheckBox{internal void Toggle()=>OnToggle();}
 }

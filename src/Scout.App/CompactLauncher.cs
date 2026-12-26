@@ -37,7 +37,7 @@ public partial class MainWindow
                 if(settings.WindowLeft>UnsetWindowCoordinate&&settings.WindowTop>UnsetWindowCoordinate)WindowStartupLocation=WindowStartupLocation.Manual;
                 RestoreWindow();
             }
-            if(ModeChoice.SelectedIndex<0)ModeChoice.SelectedIndex=0;
+            EnsureMode();
         }
         ApplyLauncherLayout(allowMotion:false);
     }
@@ -89,7 +89,7 @@ public partial class MainWindow
             FooterRow.Height=hideMode?new GridLength(0):new GridLength(FooterHeight);
             LauncherPanel.Visibility=(!collapsingResults&&(compact||compactMenu))||webVisible||internalPageOpen||previewOpen?Visibility.Collapsed:Visibility.Visible;
             Footer.Visibility=hideMode?Visibility.Collapsed:Visibility.Visible;
-            ModeChoice.Visibility=Visibility.Collapsed;
+            ShowFilters();
             ModeColumn.Width=new GridLength(0);
             // Keep SettingsButton right next to DictateButton in BOTH compact and expanded modes.
             SettingsButton.Visibility=internalPageOpen?Visibility.Collapsed:Visibility.Visible;

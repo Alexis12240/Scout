@@ -83,45 +83,32 @@ public partial class MascotWizardView : UserControl
     /// <summary>Re-runs the read-only <see cref="WindowsSearchAdvisor.Inspect"/> check and updates Step 2.</summary>
     public void RefreshWindowsSearchStatus()
     {
-        bool en = IsEnglish;
         WindowsSearchStatus status = windowsSearchAdvisor.Inspect();
 
         if (!status.ServiceInstalled || status.StartMode == WindowsSearchStartMode.NotInstalled)
         {
-            WSearchStatusText.Text = en
-                ? "Windows Search (WSearch) is not installed. No duplicate indexing detected."
-                : "Windows Search (WSearch) no está instalado. No hay riesgo de indexación duplicada.";
+            WSearchStatusText.Text = T(UiStrings.WizardSearchAbsent);
             WSearchActionButton.Visibility = Visibility.Collapsed;
             return;
         }
 
         if (status.CanOfferOptInDisable)
         {
-            WSearchStatusText.Text = en
-                ? "Windows Search (WSearch) is active and may index in parallel with Scout. You can optionally disable it (reversible, requires UAC)."
-                : "Windows Search (WSearch) está activo y puede indexar en paralelo con Scout. Puedes desactivarlo opcionalmente (reversible, requiere UAC).";
+            WSearchStatusText.Text = T(UiStrings.WizardSearchActive);
             nextWindowsSearchActionDisables = true;
-            WSearchActionButton.Content = en
-                ? "Disable Windows Search (UAC)"
-                : "Desactivar Windows Search (UAC)";
+            WSearchActionButton.Content = T(UiStrings.WizardSearchTurnOff);
             WSearchActionButton.Visibility = Visibility.Visible;
         }
         else if (status.StartMode == WindowsSearchStartMode.Disabled)
         {
-            WSearchStatusText.Text = en
-                ? "Windows Search (WSearch) is disabled and stopped. Scout indexes without competing with WSearch."
-                : "Windows Search (WSearch) está desactivado y detenido. Scout indexa sin competir con WSearch.";
+            WSearchStatusText.Text = T(UiStrings.WizardSearchOff);
             nextWindowsSearchActionDisables = false;
-            WSearchActionButton.Content = en
-                ? "Restore Windows Search (UAC)"
-                : "Restaurar Windows Search (UAC)";
+            WSearchActionButton.Content = T(UiStrings.WizardSearchTurnOn);
             WSearchActionButton.Visibility = Visibility.Visible;
         }
         else
         {
-            WSearchStatusText.Text = en
-                ? "Windows Search (WSearch) is stopped and set to Manual. No automatic duplicate indexing risk."
-                : "Windows Search (WSearch) está detenido en modo Manual. Sin riesgo automático de indexación duplicada.";
+            WSearchStatusText.Text = T(UiStrings.WizardSearchManual);
             WSearchActionButton.Visibility = Visibility.Collapsed;
         }
     }
@@ -129,15 +116,10 @@ public partial class MascotWizardView : UserControl
     /// <summary>Refreshes the "Hey Scout" wake-word enrollment indicator on Step 3.</summary>
     public void RefreshWakeProfileStatus()
     {
-        bool en = IsEnglish;
         bool enrolled = !string.IsNullOrWhiteSpace(settings.WakeWordProfileJson);
         WakeProfileStatusText.Text = enrolled
-            ? (en
-                ? "Voice profile enrolled (3 samples). You can re-train at any time."
-                : "Perfil de voz configurado (3 muestras). Puedes reentrenarlo cuando quieras.")
-            : (en
-                ? "Not trained yet. Raw audio is never stored."
-                : "Sin entrenar todavía. Nunca se guarda audio crudo.");
+            ? T(UiStrings.WizardVoiceKnown)
+            : T(UiStrings.WizardVoiceUnknown);
     }
 
     /// <summary>Syncs the embedded <see cref="MascotView"/> with the active Scout brand color.</summary>
@@ -156,7 +138,6 @@ public partial class MascotWizardView : UserControl
         UpdateStepPills();
     }
 
-    bool IsEnglish => language == "en-US";
 
     void OnLoaded(object sender, RoutedEventArgs e)
     {
@@ -200,12 +181,10 @@ public partial class MascotWizardView : UserControl
         isBinding = true;
         try
         {
-            bool en = IsEnglish;
-
             ThemeCombo.Items.Clear();
-            ThemeCombo.Items.Add(new ComboBoxItem { Tag = ThemeModes.System, Content = en ? "System (automatic)" : "Sistema (automático)" });
-            ThemeCombo.Items.Add(new ComboBoxItem { Tag = ThemeModes.Light, Content = en ? "Light" : "Claro" });
-            ThemeCombo.Items.Add(new ComboBoxItem { Tag = ThemeModes.Dark, Content = en ? "Dark" : "Oscuro" });
+            ThemeCombo.Items.Add(new ComboBoxItem { Tag = ThemeModes.System, Content = T(UiStrings.WizardThemeSystem) });
+            ThemeCombo.Items.Add(new ComboBoxItem { Tag = ThemeModes.Light, Content = T(UiStrings.WizardThemeLight) });
+            ThemeCombo.Items.Add(new ComboBoxItem { Tag = ThemeModes.Dark, Content = T(UiStrings.WizardThemeDark) });
 
             HotkeyCombo.Items.Clear();
             foreach (HotkeyPreset preset in Hotkeys.NonWindowsPresets)
@@ -218,9 +197,9 @@ public partial class MascotWizardView : UserControl
             }
 
             SpeechLanguageCombo.Items.Clear();
-            SpeechLanguageCombo.Items.Add(new ComboBoxItem { Tag = "auto", Content = en ? "Automatic detection" : "Detección automática" });
-            SpeechLanguageCombo.Items.Add(new ComboBoxItem { Tag = "es", Content = en ? "Spanish (es)" : "Español (es)" });
-            SpeechLanguageCombo.Items.Add(new ComboBoxItem { Tag = "en", Content = en ? "English (en)" : "Inglés (en)" });
+            SpeechLanguageCombo.Items.Add(new ComboBoxItem { Tag = "auto", Content = T(UiStrings.WizardLanguageAuto) });
+            SpeechLanguageCombo.Items.Add(new ComboBoxItem { Tag = "es", Content = T(UiStrings.WizardLanguageSpanish) });
+            SpeechLanguageCombo.Items.Add(new ComboBoxItem { Tag = "en", Content = T(UiStrings.WizardLanguageEnglish) });
 
             WebWidgetsPanel.Children.Clear();
             webWidgetCheckboxes.Clear();
@@ -230,8 +209,9 @@ public partial class MascotWizardView : UserControl
                 {
                     Content = preset.Title,
                     Tag = preset.Id,
-                    Margin = new Thickness(0, 3, 0, 5)
+                    Margin = new Thickness(0, 3, 32, 5)
                 };
+                cb.SetResourceReference(StyleProperty, "SettingsToggle");
                 cb.Checked += OnWebWidgetToggled;
                 cb.Unchecked += OnWebWidgetToggled;
                 WebWidgetsPanel.Children.Add(cb);
@@ -307,81 +287,56 @@ public partial class MascotWizardView : UserControl
         combo.SelectedIndex = Math.Clamp(defaultIndex, 0, combo.Items.Count - 1);
     }
 
+    string T(UiString text) => ScoutLocalization.Text(text, language);
+
     void ApplyLocalization()
     {
-        bool en = IsEnglish;
+        CloseButton.ToolTip = T(UiStrings.WizardSkip);
+        SkipButton.Content = T(UiStrings.WizardSkip);
+        BackButton.Content = T(UiStrings.WizardBack);
 
-        CloseButton.ToolTip = en ? "Skip" : "Omitir";
-        SkipButton.Content = en ? "Skip" : "Omitir";
-        BackButton.Content = en ? "Back" : "Anterior";
-
-        ThemeLabel.Text = en ? "Visual theme" : "Tema visual";
-        RefractionToggle.Content = en
-            ? "Liquid Glass optical refraction (opt-in)"
-            : "Refracción óptica Liquid Glass (opcional)";
-        RefractionNoteText.Text = en
-            ? "Off by default. When enabled, Scout locally captures the desktop backdrop behind the window for real-time refraction; no images ever leave your PC."
-            : "Desactivada por defecto. Al activarla, Scout captura localmente el fondo detrás de la ventana para calcular la refracción óptica en tiempo real; ninguna imagen sale de tu equipo.";
+        ThemeLabel.Text = T(UiStrings.WizardThemeLabel);
+        RefractionToggle.Content = T(UiStrings.WizardGlass);
+        RefractionNoteText.Text = T(UiStrings.WizardGlassNote);
 
         HotkeyLabel.Text = UiText.Get(UiStrings.SettingsShortcut);
-        HotkeyHintText.Text = en
-            ? "You can customize your shortcut anytime in Preferences."
-            : "Puedes cambiar el atajo en cualquier momento desde Preferencias.";
-        WSearchHeaderText.Text = en ? "Windows Search (WSearch) coexistence" : "Coexistencia con Windows Search (WSearch)";
+        HotkeyHintText.Text = T(UiStrings.WizardShortcutNote);
+        WSearchHeaderText.Text = T(UiStrings.WizardSearchHeader);
 
-        SpeechLanguageLabel.Text = en ? "Voice & dictation language" : "Idioma de dictado y voz";
-        SpeechEnhancerToggle.Content = en
-            ? "Local noise suppression (fast-dpdfnet)"
-            : "Supresión de ruido local (fast-dpdfnet)";
-        WakeWordToggle.Content = en
-            ? "Enable \"Hey Scout\" wake word"
-            : "Activar detección de voz «Hey Scout»";
-        WakeProfileTitleText.Text = en ? "\"Hey Scout\" voice profile" : "Perfil de voz «Hey Scout»";
-        EnrollVoiceButton.Content = en ? "Train (3 samples)" : "Entrenar (3 muestras)";
+        SpeechLanguageLabel.Text = T(UiStrings.WizardVoiceLanguage);
+        SpeechEnhancerToggle.Content = T(UiStrings.WizardNoise);
+        WakeWordToggle.Content = T(UiStrings.WizardWake);
+        WakeProfileTitleText.Text = T(UiStrings.WizardWakeProfile);
+        EnrollVoiceButton.Content = T(UiStrings.WizardWakeRecord);
 
-        MediaInfoTitleText.Text = en ? "Now Playing & quick sliders" : "Now Playing y controles rápidos";
-        MediaInfoBodyText.Text = en
-            ? "Control active media (SMTC), system volume, and screen brightness directly from Scout."
-            : "Controla tu música activa (SMTC), volumen y brillo directamente desde la barra de Scout.";
-        WebWidgetsLabel.Text = en ? "Optional Web Widgets (opt-in)" : "Widgets web opcionales (opt-in)";
-        WebWidgetsHintText.Text = en
-            ? "Automatically unloaded when idle to keep Scout lightweight."
-            : "Se descargan automáticamente tras inactividad para mantener Scout ligero.";
+        MediaInfoTitleText.Text = T(UiStrings.WizardMedia);
+        MediaInfoBodyText.Text = T(UiStrings.WizardMediaNote);
+        WebWidgetsLabel.Text = T(UiStrings.WizardWebWidgets);
+        WebWidgetsHintText.Text = T(UiStrings.WizardWebWidgetsNote);
     }
 
     void UpdateStepVisuals(bool triggerMascot)
     {
-        bool en = IsEnglish;
-
         Step1Panel.Visibility = currentStep == 0 ? Visibility.Visible : Visibility.Collapsed;
         Step2Panel.Visibility = currentStep == 1 ? Visibility.Visible : Visibility.Collapsed;
         Step3Panel.Visibility = currentStep == 2 ? Visibility.Visible : Visibility.Collapsed;
         Step4Panel.Visibility = currentStep == 3 ? Visibility.Visible : Visibility.Collapsed;
 
-        StepEyebrowText.Text = en
-            ? $"STEP {currentStep + 1} OF {TotalSteps}"
-            : $"PASO {currentStep + 1} DE {TotalSteps}";
+        StepEyebrowText.Text = ScoutLocalization.Get(UiStrings.WizardStep, language, currentStep + 1, TotalSteps);
 
         (StepTitleText.Text, StepSubtitleText.Text) = currentStep switch
         {
-            0 => en
-                ? ("Welcome to Scout", "Personalize appearance, shortcuts, voice, and widgets in under a minute.")
-                : ("Bienvenido a Scout", "Personaliza apariencia, atajos, voz y widgets en menos de un minuto."),
-            1 => en
-                ? ("Activation & System", "Pick a comfortable global shortcut and review Windows Search coexistence.")
-                : ("Activación y sistema", "Elige un atajo global cómodo y revisa la coexistencia con Windows Search."),
-            2 => en
-                ? ("Voice & \"Hey Scout\"", "Configure local dictation, noise suppression, and optional 3-sample wake word.")
-                : ("Voz y «Hey Scout»", "Configura dictado local, supresión de ruido y activación por voz en 3 muestras."),
-            _ => en
-                ? ("Widgets & Ready", "Choose optional Web Widgets and start searching with Scout.")
-                : ("Widgets y listo", "Elige widgets web opcionales y empieza a usar Scout.")
+            0 => (T(UiStrings.WizardTitleWelcome), T(UiStrings.WizardNoteWelcome)),
+            1 => (T(UiStrings.WizardTitleOpen), T(UiStrings.WizardNoteOpen)),
+            2 => (T(UiStrings.WizardTitleVoice), T(UiStrings.WizardNoteVoice)),
+            _ => (T(UiStrings.WizardTitleReady), T(UiStrings.WizardNoteReady))
         };
 
         BackButton.IsEnabled = currentStep > 0;
+        BackButton.Visibility = currentStep > 0 ? Visibility.Visible : Visibility.Collapsed;
         NextButton.Content = currentStep == TotalSteps - 1
-            ? (en ? "Finish" : "Finalizar")
-            : (en ? "Next" : "Siguiente");
+            ? T(UiStrings.WizardFinish)
+            : T(UiStrings.WizardNext);
 
         UpdateStepPills();
 
@@ -410,32 +365,11 @@ public partial class MascotWizardView : UserControl
 
     void UpdateStepPills()
     {
-        Border[] pills = [StepPill1, StepPill2, StepPill3, StepPill4];
-        TextBlock[] labels = [StepPill1Text, StepPill2Text, StepPill3Text, StepPill4Text];
-
-        for (int i = 0; i < pills.Length; i++)
+        Border[] dots = [StepPill1, StepPill2, StepPill3, StepPill4];
+        for (int i = 0; i < dots.Length; i++)
         {
-            bool completed = i < currentStep;
-            bool active = i == currentStep;
-
-            if (completed)
-            {
-                pills[i].SetResourceReference(Border.BackgroundProperty, "Accent");
-                pills[i].SetResourceReference(Border.BorderBrushProperty, "Accent");
-                labels[i].SetResourceReference(TextBlock.ForegroundProperty, "AccentInk");
-            }
-            else if (active)
-            {
-                pills[i].SetResourceReference(Border.BackgroundProperty, "AccentSoft");
-                pills[i].SetResourceReference(Border.BorderBrushProperty, "Accent");
-                labels[i].SetResourceReference(TextBlock.ForegroundProperty, "Ink");
-            }
-            else
-            {
-                pills[i].SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
-                pills[i].SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
-                labels[i].SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-            }
+            dots[i].Width = i == currentStep ? 22 : 8;
+            dots[i].Opacity = i == currentStep ? 0.95 : i < currentStep ? 0.6 : 0.3;
         }
     }
 

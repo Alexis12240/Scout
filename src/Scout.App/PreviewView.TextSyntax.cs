@@ -52,7 +52,9 @@ public partial class PreviewView
         primaryWashParagraphs.Clear();
         primaryMatchParagraph = null;
         currentMatchIndex = 0;
-        TextMatchBar.Visibility = Visibility.Collapsed;
+        TextLineLabel.Visibility = Visibility.Collapsed;
+        WrapButton.Visibility = Visibility.Collapsed;
+        CloseFind();
         var doc = new FlowDocument
         {
             PagePadding = new Thickness(4, 2, 4, 2),
@@ -169,73 +171,29 @@ public partial class PreviewView
         return null;
     }
 
-    internal static bool ContainsAnyTerm(string line, IReadOnlyList<string> terms)
+    internal static bool ContainsAnyTerm(string line, IReadOnlyList<string> terms) => Glass.MatchFinder.Contains(line, terms);
+
+    internal static List<(int Start, int Length)> FindTermSpans(string line, IReadOnlyList<string> terms) => Glass.MatchFinder.Find(line, terms);
+
+    // Amber in every document, so a match is never taken for a selection, which is blue in Windows.
+    static readonly Brush MatchBrush = Amber(0x59), CurrentMatchBrush = Amber(0xD9), MatchLineBrush = Amber(0x14);
+    static Brush Amber(byte alpha)
     {
-        foreach (var term in terms)
-            if (line.Contains(term, StringComparison.OrdinalIgnoreCase)) return true;
-        return false;
+        var brush = new SolidColorBrush(Color.FromArgb(alpha, 0xFF, 0xB9, 0x28));
+        brush.Freeze();
+        return brush;
     }
 
-    internal static List<(int Start, int Length)> FindTermSpans(string line, IReadOnlyList<string> terms)
-    {
-        var spans = new List<(int Start, int Length)>();
-        if (terms.Count == 0 || line.Length == 0) return spans;
-
-        int pos = 0;
-        while (pos < line.Length)
-        {
-            int bestStart = -1, bestLen = 0;
-            foreach (var term in terms)
-            {
-                if (string.IsNullOrEmpty(term)) continue;
-                int idx = line.IndexOf(term, pos, StringComparison.OrdinalIgnoreCase);
-                if (idx >= 0 && (bestStart < 0 || idx < bestStart || (idx == bestStart && term.Length > bestLen)))
-                {
-                    bestStart = idx;
-                    bestLen = term.Length;
-                }
-            }
-            if (bestStart < 0) break;
-            spans.Add((bestStart, bestLen));
-            pos = bestStart + bestLen;
-        }
-        return spans;
-    }
-
-    static (bool IsDark, bool HighContrast, Color AccentColor, Brush Inactive, Brush Active, Brush LineWash)? cachedHighlightBrushes;
-
-    internal static (Brush Inactive, Brush Active, Brush LineWash) CreateHighlightBrushes()
-    {
-        bool highContrast = ThemePalette.HighContrast;
-        bool isDark = ThemePalette.GlassIsDark;
-        if (highContrast)
-            return (SystemColors.HighlightBrush, SystemColors.HighlightBrush, SystemColors.ControlBrush);
-
-        var accent = (ThemePalette.OnGlass("Accent") as SolidColorBrush ?? ThemePalette.Brush("Accent")).Color;
-        if (cachedHighlightBrushes is { } cached
-            && cached.IsDark == isDark
-            && !cached.HighContrast
-            && cached.AccentColor == accent)
-        {
-            return (cached.Inactive, cached.Active, cached.LineWash);
-        }
-
-        var inactive = new SolidColorBrush(Color.FromArgb(0x45, accent.R, accent.G, accent.B));
-        inactive.Freeze();
-        var active = new SolidColorBrush(Color.FromArgb(0x88, accent.R, accent.G, accent.B));
-        active.Freeze();
-        var wash = new SolidColorBrush(Color.FromArgb(0x20, accent.R, accent.G, accent.B));
-        wash.Freeze();
-        cachedHighlightBrushes = (isDark, highContrast, accent, inactive, active, wash);
-        return (inactive, active, wash);
-    }
+    internal static (Brush Inactive, Brush Active, Brush LineWash) CreateHighlightBrushes() => ThemePalette.HighContrast
+        ? (SystemColors.HighlightBrush, SystemColors.HighlightBrush, SystemColors.ControlBrush)
+        : (MatchBrush, CurrentMatchBrush, MatchLineBrush);
 
     internal static void AppendRichRuns(
         InlineCollection inlines,
         IReadOnlyList<RichRun> runs,
         IReadOnlyList<string> terms,
         Brush inactiveMatchBrush,
-        List<Run>? matchRuns,
+        List<MatchMark>? marks,
         FontFamily? codeFont = null)
     {
         foreach (var rich in runs)
@@ -256,9 +214,8 @@ public partial class PreviewView
                 if (isMatch)
                 {
                     run.Background = inactiveMatchBrush;
-                    run.FontWeight = FontWeights.Bold;
                     if (ThemePalette.HighContrast) run.Foreground = SystemColors.HighlightTextBrush;
-                    matchRuns?.Add(run);
+                    marks?.Add(new MatchMark(run));
                 }
                 inlines.Add(run);
             }
@@ -287,12 +244,14 @@ public partial class PreviewView
         IReadOnlyList<SyntaxSpan> syntaxSpans,
         IReadOnlyList<(int Start, int Length)> matchSpans,
         Brush inactiveMatchBrush,
-        List<Run>? matchRuns,
+        List<MatchMark>? marks,
         List<(SyntaxKind Kind, Run Run)>? trackedSyntaxRuns = null)
     {
         if (lineText.Length == 0) return;
 
-        void EmitSegment(int start, int length, SyntaxKind kind, bool isMatch)
+        // A match can cross two colors of the code: it is painted in pieces, but it is still one.
+        int lastMatch = -1;
+        void EmitSegment(int start, int length, SyntaxKind kind, int match)
         {
             if (length <= 0) return;
             var run = new Run(lineText.Substring(start, length));
@@ -301,12 +260,16 @@ public partial class PreviewView
             if (IsItalicSyntax(kind)) run.FontStyle = FontStyles.Italic;
             if (kind is SyntaxKind.Keyword or SyntaxKind.Attribute) run.FontWeight = FontWeights.Medium;
 
-            if (isMatch)
+            if (match >= 0)
             {
                 run.Background = inactiveMatchBrush;
-                run.FontWeight = FontWeights.Bold;
                 if (ThemePalette.HighContrast) run.Foreground = SystemColors.HighlightTextBrush;
-                matchRuns?.Add(run);
+                if (marks is not null)
+                {
+                    if (match == lastMatch) marks[^1].Add(run, kind);
+                    else marks.Add(new MatchMark(run, kind));
+                }
+                lastMatch = match;
             }
             else if (syntaxBrush is not null)
             {
@@ -323,13 +286,14 @@ public partial class PreviewView
                 return;
             }
             int cursor = 0;
-            foreach (var (mStart, mLen) in matchSpans)
+            for (int match = 0; match < matchSpans.Count; match++)
             {
-                if (mStart > cursor) EmitSegment(cursor, mStart - cursor, SyntaxKind.Plain, false);
-                EmitSegment(mStart, mLen, SyntaxKind.Plain, true);
+                var (mStart, mLen) = matchSpans[match];
+                if (mStart > cursor) EmitSegment(cursor, mStart - cursor, SyntaxKind.Plain, -1);
+                EmitSegment(mStart, mLen, SyntaxKind.Plain, match);
                 cursor = mStart + mLen;
             }
-            if (cursor < lineText.Length) EmitSegment(cursor, lineText.Length - cursor, SyntaxKind.Plain, false);
+            if (cursor < lineText.Length) EmitSegment(cursor, lineText.Length - cursor, SyntaxKind.Plain, -1);
             return;
         }
 
@@ -350,21 +314,28 @@ public partial class PreviewView
                 int mEnd = mStart + mLen;
                 if (mStart >= sEnd) break;
                 if (mStart > cur)
-                    EmitSegment(cur, mStart - cur, syn.Kind, false);
+                    EmitSegment(cur, mStart - cur, syn.Kind, -1);
                 int hitStart = Math.Max(cur, mStart);
                 int hitEnd = Math.Min(sEnd, mEnd);
                 if (hitEnd > hitStart)
-                    EmitSegment(hitStart, hitEnd - hitStart, syn.Kind, true);
+                    EmitSegment(hitStart, hitEnd - hitStart, syn.Kind, scan);
                 cur = hitEnd;
                 if (mEnd <= sEnd) scan++;
                 else break;
             }
             if (cur < sEnd)
-                EmitSegment(cur, sEnd - cur, syn.Kind, false);
+                EmitSegment(cur, sEnd - cur, syn.Kind, -1);
         }
     }
 
-    async Task RenderRichTextDocumentAsync(string content, Hit hit, string query, CancellationToken token = default)
+    async Task ShowTextDocumentAsync(string content, Hit hit, string query)
+    {
+        await RenderRichTextDocumentAsync(content, hit, query, null, cancellation.Token);
+        if (!cancellation.IsCancellationRequested) OpenFind(query, (typed, token) => RenderRichTextDocumentAsync(content, hit, query, typed, token));
+    }
+
+    /// <param name="typed">What was written in the search of the document, or null for what was searched in Scout.</param>
+    async Task RenderRichTextDocumentAsync(string content, Hit hit, string query, string? typed, CancellationToken token)
     {
         textBarIsWordDocument = false;
         matchAnchors.Clear();
@@ -375,7 +346,20 @@ public partial class PreviewView
 
         string normalized = content.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
         string[] lines = normalized.Split('\n');
-        var matchInfo = LocateTextMatches(hit, normalized, lines, query);
+        // The line break at the end of a file does not start another line.
+        if (lines.Length > 1 && lines[^1].Length == 0) lines = lines[..^1];
+        TextMatchResult matchInfo;
+        if (typed is null)
+        {
+            matchInfo = LocateTextMatches(hit, normalized, lines, query);
+            matchInfo = matchInfo with { Terms = DocumentTerms(hit, query, terms => ContainsAnyTerm(normalized, terms)) };
+        }
+        else
+        {
+            var written = typed.Length > 0 ? new List<string> { typed } : [];
+            int first = written.Count > 0 ? Array.FindIndex(lines, line => ContainsAnyTerm(line, written)) : -1;
+            matchInfo = new(first >= 0 ? first + 1 : null, null, null, written);
+        }
 
         var language = CodeSyntaxHighlighter.DetectLanguage(hit.Path);
         bool isCode = SearchQuery.IsCode(hit.Path) || language != SyntaxLanguage.Plain;
@@ -473,7 +457,7 @@ public partial class PreviewView
                 primaryWashParagraphs.Add(paragraph);
             }
 
-            var localMatchRuns = new List<Run>();
+            var localMatchRuns = new List<MatchMark>();
             if (useSyntax && !slicedLongLine)
             {
                 AppendSyntaxHighlightedRuns(paragraph.Inlines, lineText, scratchSyntax, spans, inactiveMatchBrush, localMatchRuns, syntaxRuns);
@@ -482,8 +466,8 @@ public partial class PreviewView
             {
                 AppendSyntaxHighlightedRuns(paragraph.Inlines, lineText, [], spans, inactiveMatchBrush, localMatchRuns);
             }
-            foreach (var run in localMatchRuns)
-                matchAnchors.Add((paragraph, run, lineNumber, null));
+            foreach (var mark in localMatchRuns)
+                matchAnchors.Add((paragraph, mark, lineNumber, null));
 
             doc.Blocks.Add(paragraph);
             if ((lineNumber - windowStart) % 120 == 119)
@@ -502,62 +486,23 @@ public partial class PreviewView
 
         Text.Document = doc;
 
-        int? primaryDisplayLine = matchAnchors.Count > 0 ? matchAnchors[0].LineNumber : matchInfo.PrimaryLine;
-        if (primaryDisplayLine is int displayLine)
-        {
-            TextMatchBar.Visibility = Visibility.Visible;
-            TextLineLabel.Text = UiText.Get(UiStrings.PreviewCodeLine, displayLine);
-            TextLinePill.Visibility = Visibility.Visible;
-            TextJumpButton.Visibility = Visibility.Visible;
-            if (matchAnchors.Count > 0)
-            {
-                TextMatchLabel.Text = UiText.Get(UiStrings.PreviewMatchCount, matchAnchors.Count);
-                TextMatchPill.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                TextMatchPill.Visibility = Visibility.Collapsed;
-            }
-            _ = Dispatcher.BeginInvoke(new Action(() => JumpToTextMatch(0)), DispatcherPriority.Loaded);
-        }
-        else
-        {
-            TextMatchBar.Visibility = Visibility.Collapsed;
-        }
+        // Wide enough for its longest line, in the letter of the document, when the lines are not wrapped.
+        longestLine = Math.Min(20_000, lines.Skip(windowStart - 1).Take(windowEnd - windowStart + 1).Max(line => Math.Min(line.Length, maxSingleLineChars)) * (isCode ? 6.7 : 7.6) + 90);
+        WrapButton.Visibility = Visibility.Visible;
+        ShowWrap();
+        ShowFact(Counted(totalLines, UiStrings.PreviewOneLine, UiStrings.PreviewLines));
+
+        matchesArePartial = windowStart > 1 || windowEnd < totalLines;
+        // The result may point to a line in the middle of the document: that is where to start, not at the first word of the file.
+        int start = matchInfo.PrimaryLine is int primary ? matchAnchors.FindIndex(a => a.LineNumber >= primary) : 0;
+        TextLineLabel.Text = matchInfo.PrimaryLine is int line ? UiText.Get(UiStrings.PreviewCodeLine, line) : "";
+        TextLineLabel.Visibility = Visibility.Visible;
+        ShowFirstTextMatch(start, token);
 
         if (isCode && matchInfo.PrimaryLine is int codeStart)
         {
             int codeEnd = matchInfo.EndLine ?? codeStart;
-            Note.Text = UiText.Get(UiStrings.CodeLines, codeStart, codeEnd) + (matchInfo.Symbol is null ? "" : " · " + matchInfo.Symbol) + " · " + hit.Path;
+            Note.Text = UiText.Get(UiStrings.CodeLines, codeStart, codeEnd) + (matchInfo.Symbol is null ? "" : " · " + matchInfo.Symbol);
         }
-        else
-        {
-            Note.Text = hit.Path;
-        }
-    }
-
-    void JumpToTextMatch(int index)
-    {
-        if (matchAnchors.Count > 0)
-        {
-            if (currentMatchIndex >= 0 && currentMatchIndex < matchAnchors.Count)
-                matchAnchors[currentMatchIndex].Run.Background = inactiveMatchBrush;
-            currentMatchIndex = ((index % matchAnchors.Count) + matchAnchors.Count) % matchAnchors.Count;
-            var target = matchAnchors[currentMatchIndex];
-            target.Run.Background = activeMatchBrush;
-            if (!string.IsNullOrWhiteSpace(target.Label))
-                TextLineLabel.Text = UiText.Get(UiStrings.PillReasonSection, TruncateLabel(target.Label, 48));
-            else if (!textBarIsWordDocument && target.LineNumber > 0)
-                TextLineLabel.Text = UiText.Get(UiStrings.PreviewCodeLine, target.LineNumber);
-            target.Paragraph.BringIntoView();
-            return;
-        }
-        primaryMatchParagraph?.BringIntoView();
-    }
-
-    void TextJump_Click(object sender, RoutedEventArgs e)
-    {
-        if (matchAnchors.Count > 0) JumpToTextMatch(currentMatchIndex + 1);
-        else primaryMatchParagraph?.BringIntoView();
     }
 }
