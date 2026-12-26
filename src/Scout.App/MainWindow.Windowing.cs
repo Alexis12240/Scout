@@ -338,8 +338,6 @@ public partial class MainWindow
         bool FrostFromDesktop,
         bool HasBackdropCapture);
 
-    /// <summary>Relief setting at which the edge looks as designed.</summary>
-    const int DesignedRelief=72;
     LiquidRefractionSnapshot? lastLiquidRefractionSnapshot;
     BackdropSnapshot? lastBackdropSnapshot;
 
@@ -352,7 +350,8 @@ public partial class MainWindow
         int intensity=Math.Clamp(settings.LiquidGlassIntensity,0,100);
         int relief=Math.Clamp(settings.GlassRelief,0,100);
         settings.LiquidGlassIntensity=intensity;
-        settings.LiquidRefraction=intensity>=15;
+        var choice=new GlassChoice(tint,intensity,relief,settings.UseBackdrop,settings.FrostFromDesktop);
+        settings.LiquidRefraction=choice.Bends;
         bool isDark=LiquidBrushes.IsDark;
         bool transparency=WindowMaterial.TransparencyEnabled;
         bool unread=liquidBackdrop?.CannotRead==true;
@@ -378,10 +377,11 @@ public partial class MainWindow
         var barTint=LiquidBrushes.CreateBarGlass(tint);
         var panelTint=LiquidBrushes.CreatePanelGlass(tint);
         var glassBorder=LiquidBrushes.CreateGlassBorder();
-        var borderThickness=highContrast?new Thickness(2):new Thickness(0);
+        var look=choice.Look(highContrast,transparency,unread);
+        var borderThickness=look.Border;
 
         // With Windows' "Transparency effects" off, and wherever the desktop cannot be read, an almost solid black takes its place.
-        bool frosted=!highContrast&&(plain||!transparency||unread||intensity<15&&!settings.FrostFromDesktop);
+        bool frosted=look.Frosted;
         if(frosted)
         {
             barTint=panelTint=LiquidBrushes.CreateFrost(isDark,unread);
@@ -400,18 +400,17 @@ public partial class MainWindow
         if(frosted&&NowPlayingStrip is not null)NowPlayingStrip.GlassTint.Background=panelTint;
         SetLegibilityBaselines(adapt:!highContrast&&!frosted,isDark,barTint,panelTint);
 
-        double edge=highContrast?0.0:Math.Min(1.0,relief/(double)DesignedRelief);
+        double edge=look.Edge;
         BarRim.Flat=ResultsRim.Flat=frosted;
         if(NowPlayingStrip is not null)NowPlayingStrip.Rim.Flat=frosted;
         BarRim.Show(edge);
         ResultsRim.Show(edge);
         NowPlayingStrip?.ShowEdge(edge);
-        bool wantRefraction=(intensity>=15||settings.FrostFromDesktop)&&!plain&&!highContrast&&transparency;
-        glassLive=wantRefraction&&!unread;
+        glassLive=look.Live;
         if(!glassLive)BarGlow.Cancel();
-        if(wantRefraction&&liquidBackdrop is not null&&LiquidBackdropLens is not null)
+        if(look.Wanted&&liquidBackdrop is not null&&LiquidBackdropLens is not null)
         {
-            liquidBackdrop.Power=intensity>=15?intensity:0;
+            liquidBackdrop.Power=look.Power;
             LiquidBackdropLens.Visibility=Visibility.Visible;
             if(ResultsBackdropLens is not null)ResultsBackdropLens.Visibility=Visibility.Visible;
             NowPlayingStrip?.SetBackdropLensVisible(true);

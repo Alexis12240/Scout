@@ -448,10 +448,11 @@ public static class LiquidBrushes
     /// <summary>Returns a frozen Liquid Glass card/panel tint brush using <see cref="ActiveBackdropTint"/>.</summary>
     /// <summary>What takes the place of the glass when nothing behind it is read: almost solid, and dark like the glass.</summary>
     /// <param name="unread">The desktop cannot be read, instead of not wanting transparency: a little more solid.</param>
-    public static Brush CreateFrost(bool dark, bool unread = false)
+    /// <param name="plain">Without transparency; not given, what all of Scout has now.</param>
+    public static Brush CreateFrost(bool dark, bool unread = false, bool? plain = null)
     {
-        if (ThemePalette.Plain)
-            return Solid!;
+        if (plain ?? ThemePalette.Plain)
+            return CreateFrozenSolid(IsHighContrast ? SystemColors.WindowColor : ThemePalette.PlainColor);
         return CreateFrozenSolid(dark
             ? unread ? Color.FromArgb(245, 0, 0, 0) : Color.FromArgb(240, 0x0A, 0x0A, 0x0B)
             : Color.FromArgb(250, 247, 247, 247));
