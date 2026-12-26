@@ -46,6 +46,7 @@ public partial class MainWindow
         BarGlow.OnGlass=()=>glassLive;
         AttachPresence();
         SettingsButton.MouseRightButtonUp+=Settings_RightClick;
+        FollowTextSize();
         AttachTouch();
         LiquidPress.LitByIsland=button=>TouchAllowed&&liquidBackdrop?.ActiveBackend==LiquidGlassBackend.GpuShader&&Stage.IsAncestorOf(button);
         LiquidPress.Register();

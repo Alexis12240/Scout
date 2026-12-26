@@ -49,6 +49,7 @@ internal static class Program
         ScrollBars();
         Music();
         Sample();
+        LargeText();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -467,7 +468,7 @@ internal static class Program
         foreach (var piece in markup.DescendantsAndSelf().Where(e => e.Name.NamespaceName == "clr-namespace:Scout.Glass").ToList()) piece.Name = XName.Get(piece.Name.LocalName, "clr-namespace:Scout.Glass;assembly=Scout");
         var root = new XElement(w + "Grid", new XAttribute(XNamespace.Xmlns + "x", x.NamespaceName), markup);
         root.Elements().Single().SetAttributeValue("Visibility", null);
-        foreach (var handler in root.Descendants().Attributes().Where(a => a.Name.LocalName is "Click" or "KeyDown" or "ValueChanged").ToList()) handler.Remove();
+        foreach (var handler in root.Descendants().Attributes().Where(a => a.Name.LocalName is "Click" or "KeyDown" or "ValueChanged" or "MouseLeftButtonDown").ToList()) handler.Remove();
         var grid = (Grid)System.Windows.Markup.XamlReader.Parse(root.ToString());
         var result = (T)grid.Children[0];
         // The names belong to the grid that was read, so it stays as the parent.
@@ -659,6 +660,40 @@ internal static class Program
         Check(Tree(first).OfType<GlassRim>().Single().Opacity == 0, "sample: it follows the settings while they change");
         first.BackdropTint = 60; first.GlassRelief = 72; Pump(100);
         Draw(window, "common-11-glass-sample");
+        window.Close();
+    }
+
+    static void LargeText()
+    {
+        var rows = new StackPanel();
+        FrameworkElement Row(double height, params (string Text, double Size)[] lines)
+        {
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            foreach (var (line, size) in lines) text.Children.Add(new TextBlock { Text = line, FontSize = size, TextTrimming = TextTrimming.CharacterEllipsis });
+            var row = new Grid { Height = height, Margin = new Thickness(8, 0, 8, 0), Children = { text } };
+            rows.Children.Add(row);
+            return text;
+        }
+        // The heights and sizes of the rows of the launcher and of its menu.
+        var texts = new[] { Row(70, ("Informe de residencia", 17), ("Documento de Word en Descargas", 12.5)), Row(43, ("Presupuesto.xlsx", 14), ("Descargas", 11)), Row(36, ("Abrir con…", 14)) };
+        var field = new TextBox { FontSize = 20, Text = "informe", Padding = new Thickness(0), BorderThickness = new Thickness(0), FontFamily = (FontFamily)Application.Current.Resources["UiFont"] }; rows.Children.Add(field);
+        var icon = new Grid { Width = 30, Height = 38 }; rows.Children.Add(icon);
+        var preset = new Button { Width = 64, Content = "100 %", FontSize = 12 }; rows.Children.Add(preset);
+        var footer = Piece<Border>("Footer"); ((Grid)footer.Tag).Children.Remove(footer); footer.Height = 38 * TextScale.RowOf(2.25); rows.Children.Add(footer);
+        var window = Page(rows, 760, 520); Pump(200);
+        double[] before = texts.Select(text => text.ActualHeight).ToArray();
+        TextScale.SetFactor(rows, 2.25); Pump(200);
+        Check(texts.Zip(before).All(pair => pair.First.ActualHeight > pair.Second * 2.1), "text size: the text of the rows follows Windows");
+        Check(texts.All(text => ((FrameworkElement)text.Parent).ActualHeight >= text.DesiredSize.Height - 0.5 && text.ActualHeight <= ((FrameworkElement)text.Parent).ActualHeight), "text size: and at 225 % it still fits in its row");
+        Check(field.FontSize == 45, "text size: the search field grows, " + field.FontSize);
+        Check(field.ActualHeight <= 74, "text size: and still fits in the bar, " + field.ActualHeight);
+        Check(icon.Height == 38 && preset.Width > 64, "text size: icons keep their size, buttons with words do not");
+        Check(Tree(footer).OfType<Button>().Where(button => button.IsVisible).All(button => button.ActualHeight <= footer.ActualHeight), "text size: the buttons fit in the footer");
+        var late = new TextBlock { Text = "tarde", FontSize = 14 }; rows.Children.Add(late); Pump(50);
+        Check(late.LayoutTransform is ScaleTransform { ScaleX: 2.25 }, "text size: what is added later follows too");
+        Draw(window, "common-12-large-text");
+        TextScale.SetFactor(rows, 1); Pump(200);
+        Check(texts.Zip(before).All(pair => Math.Abs(pair.First.ActualHeight - pair.Second) < 0.5) && field.FontSize == 20 && preset.Width == 64, "text size: and everything goes back");
         window.Close();
     }
 

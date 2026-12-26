@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 
 namespace Scout.Glass;
@@ -21,10 +22,16 @@ internal sealed class LiquidMenuMorph
     // The rows come into focus together, once there is a menu to hold them.
     const double RowsFrom = 0.15, RowsTo = 0.33, RowsBlur = 6.0;
 
+    // The button and the menu are one piece of glass: one goes while the other comes, in the same place.
+    const double MeltSeconds = 0.06;
+    const double FoldMeltFrom = 0.6;
+
     readonly FrameworkElement menu;
     readonly FrameworkElement origin;
     readonly double corner;
     readonly bool keys;
+    readonly ContactShadow? shadow;
+    bool buttonGone;
     readonly UIElement? rows;
     BlurEffect? haze;
     readonly RectangleGeometry clip = new();
@@ -38,8 +45,9 @@ internal sealed class LiquidMenuMorph
     Rect closeFrom;
     Action? closed;
 
-    LiquidMenuMorph(FrameworkElement menu, FrameworkElement origin, double corner, bool keys, UIElement? rows)
+    LiquidMenuMorph(FrameworkElement menu, FrameworkElement origin, double corner, bool keys, UIElement? rows, ContactShadow? shadow)
     {
+        this.shadow = shadow;
         this.keys = keys;
         this.rows = keys ? null : rows;
         this.menu = menu;
@@ -49,10 +57,11 @@ internal sealed class LiquidMenuMorph
 
     /// <param name="keys">Asked for with the keyboard.</param>
     /// <param name="rows">What comes into focus while the menu grows.</param>
-    public static LiquidMenuMorph? Open(FrameworkElement menu, FrameworkElement origin, double corner, bool keys = false, UIElement? rows = null)
+    /// <param name="shadow">Its shadow, as large as the menu and outside it, which grows with it.</param>
+    public static LiquidMenuMorph? Open(FrameworkElement menu, FrameworkElement origin, double corner, bool keys = false, UIElement? rows = null, ContactShadow? shadow = null)
     {
         if (!ScoutMotion.Enabled || !origin.IsVisible) return null;
-        var morph = new LiquidMenuMorph(menu, origin, corner, keys, rows);
+        var morph = new LiquidMenuMorph(menu, origin, corner, keys, rows, shadow);
         morph.Begin();
         return morph;
     }
@@ -64,8 +73,56 @@ internal sealed class LiquidMenuMorph
         menu.RenderTransform = stretch;
         if (rows is not null)
             rows.Effect = haze = new BlurEffect { Radius = RowsBlur, RenderingBias = RenderingBias.Performance };
+        if (shadow is not null)
+        {
+            shadow.RenderTransform = stretch;
+            shadow.Opacity = 0.0;
+        }
+        menu.Unloaded += OnGone;
         clock.Reset();
         CompositionTarget.Rendering += OnFrame;
+    }
+
+    // Whatever way the menu goes, its button is there again.
+    void OnGone(object sender, RoutedEventArgs e) => Release();
+
+    /// <summary>Ends any animation with the whole menu in sight, and gives the button back.</summary>
+    public void Release()
+    {
+        Stop();
+        menu.Unloaded -= OnGone;
+        ShowButton(MeltSeconds);
+    }
+
+    void HideButton()
+    {
+        buttonGone = true;
+        origin.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.0, TimeSpan.FromSeconds(MeltSeconds)));
+    }
+
+    void ShowButton(double seconds)
+    {
+        if (!buttonGone)
+            return;
+        buttonGone = false;
+        // Without a target it goes to the opacity that the button has of its own.
+        origin.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation
+        {
+            Duration = TimeSpan.FromSeconds(seconds),
+            FillBehavior = FillBehavior.Stop
+        }, HandoffBehavior.SnapshotAndReplace);
+    }
+
+    /// <param name="there">How much of the menu is seen over its button.</param>
+    void Draw(Rect shape, double there)
+    {
+        clip.Rect = shape;
+        clip.RadiusX = clip.RadiusY = Math.Min(corner, Math.Min(shape.Width, shape.Height) / 2);
+        menu.Opacity = there;
+        if (shadow is null)
+            return;
+        shadow.Area = shape;
+        shadow.Opacity = there;
     }
 
     public void Stop()
@@ -75,6 +132,13 @@ internal sealed class LiquidMenuMorph
         CompositionTarget.Rendering -= OnFrame;
         menu.Clip = null;
         menu.RenderTransform = Transform.Identity;
+        menu.Opacity = 1.0;
+        if (shadow is not null)
+        {
+            shadow.RenderTransform = Transform.Identity;
+            shadow.Area = Rect.Empty;
+            shadow.Opacity = 1.0;
+        }
         ClearRows();
     }
 
@@ -129,17 +193,19 @@ internal sealed class LiquidMenuMorph
         {
             var done = closed;
             closed = null;
-            menu.Visibility = Visibility.Collapsed;
             Stop();
+            menu.Visibility = Visibility.Collapsed;
+            if (shadow is not null)
+                shadow.Visibility = Visibility.Collapsed;
             done?.Invoke();
             return;
         }
+        if (t >= FoldMeltFrom)
+            ShowButton(closeSeconds * (1.0 - FoldMeltFrom));
         // Height goes first and width follows: the opening, backwards.
         var shape = Shape(closeFrom, start!.Value, LiquidSpring.Smooth(t), LiquidSpring.Smooth(Math.Min(1.0, t * 1.35)));
-        clip.Rect = shape;
-        clip.RadiusX = clip.RadiusY = Math.Min(corner, Math.Min(shape.Width, shape.Height) / 2);
         stretch.ScaleX = stretch.ScaleY = 1.0;
-        menu.Opacity = 1.0 - LiquidSpring.Smooth((t - 0.6) / 0.4);
+        Draw(shape, 1.0 - LiquidSpring.Smooth((t - FoldMeltFrom) / (1.0 - FoldMeltFrom)));
     }
 
     void OnFrame(object? sender, EventArgs e)
@@ -167,7 +233,10 @@ internal sealed class LiquidMenuMorph
                 return;
             }
             start = seed;
+            HideButton();
             menu.RenderTransformOrigin = new Point((seed.X + seed.Width / 2) / end.Width, (seed.Y + seed.Height / 2) / end.Height);
+            if (shadow is not null)
+                shadow.RenderTransformOrigin = menu.RenderTransformOrigin;
         }
         time += elapsed;
         if (haze is not null)
@@ -185,8 +254,7 @@ internal sealed class LiquidMenuMorph
         double wide = keys ? even : Spring(time, WidthFrequency, WidthDamping);
         double tall = keys ? even : Spring(time, HeightFrequency, HeightDamping);
         var shape = Shape(start.Value, end, wide, tall);
-        clip.Rect = shape;
-        clip.RadiusX = clip.RadiusY = Math.Min(corner, Math.Min(shape.Width, shape.Height) / 2);
+        Draw(shape, LiquidSpring.Smooth(time / MeltSeconds));
         // A clip cannot show anything past the edge, so the overshoot is a slight stretch away from the button.
         stretch.ScaleX = 1.0 + Math.Max(0.0, wide - 1.0) * 0.4;
         stretch.ScaleY = 1.0 + Math.Max(0.0, tall - 1.0) * 0.4;
