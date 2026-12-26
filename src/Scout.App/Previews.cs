@@ -63,7 +63,7 @@ public partial class MainWindow
 
     // No disk access here: this runs on every selection change on the UI thread.
     // A changed file reaches the card through its new index preview text.
-    string SelectionCardSignature(ResultItem item) => PreviewSignature(item);
+    string SelectionCardSignature(ResultItem item) => ShowsBeside ? "beside\n" + item.Hit.Path + "\n" + QueryBox.Text : PreviewSignature(item);
     sealed record CardFileFacts(bool Exists, long Length, DateTime LastWriteLocal, long Stamp, string Extension);
 
     static CardFileFacts ReadCardFacts(string path)
@@ -109,33 +109,44 @@ public partial class MainWindow
     {
         previewCardCancellation?.Cancel();
         previewOpen = true;
+        // The one beside the list grows as it is, without reading the document again.
+        bool grows = preview is { Beside: true } && string.Equals(previewPath, hit.Path, StringComparison.OrdinalIgnoreCase);
         OpenPreviewPanel();
-        if (preview is not null && previewSignature == signature)
+        if (preview is not null && (grows || previewSignature == signature))
         {
-            PreviewHost.Children.Clear();
-            PreviewHost.Children.Add(preview);
+            preview.Beside = false;
+            previewSignature = signature;
+            HostPreview(preview, null);
             preview.ResumePlayback();
             preview.Focus();
             return;
         }
-        preview?.Dispose();
-        preview = new PreviewView(settings);
-        previewPath = hit.Path;
-        previewSignature = signature;
-        var view = preview;
-        view.CloseRequested += ClosePreview;
-        if (open is not null) view.OpenRequested += open;
-        view.MaximizeRequested += () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-        PreviewHost.Children.Clear();
-        PreviewHost.Children.Add(view);
+        var view = NewPreview(hit, signature, open);
+        HostPreview(view, null);
         view.Focus();
         await view.Load(hit, store, SearchQuery.Parse(QueryBox.Text).Text);
+    }
+
+    PreviewView NewPreview(Hit hit, string signature, Action? open)
+    {
+        preview?.Dispose();
+        var view = preview = new PreviewView(settings);
+        previewPath = hit.Path;
+        previewSignature = signature;
+        view.CloseRequested += () => { if (previewOpen) ClosePreview(); else LeaveBesidePreview(); };
+        if (open is not null) view.OpenRequested += open;
+        view.MaximizeRequested += () =>
+        {
+            if (view.Beside) ShowPreview().Observe("preview-grow");
+            else WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        };
+        return view;
     }
 
     void RefreshSelectionPreview()
     {
         if (previewOpen || webVisible || internalPageOpen) return;
-        if (Results.SelectedItem is not ResultItem { Hit.Kind: HitKinds.File })
+        if (Results.SelectedItem is not ResultItem candidate || !(candidate.Hit.Kind == HitKinds.File || ShowsBeside && CanShowBeside(candidate)))
         {
             preview?.Dispose();
             preview = null;
@@ -184,6 +195,7 @@ public partial class MainWindow
         previewSelectionTimer.Stop();
         previewCardCancellation?.Cancel();
         selectionCardSignature = null;
+        if (preview is { Beside: true }) preview.PausePlayback();
         PreviewHost.Visibility = Visibility.Collapsed;
         PreviewColumn.Width = new GridLength(0);
     }
@@ -194,6 +206,11 @@ public partial class MainWindow
         previewCardCancellation?.Dispose();
         var tokenSource = previewCardCancellation = new CancellationTokenSource();
         var token = tokenSource.Token;
+        if (ShowsBeside && Results.SelectedItem is ResultItem beside && CanShowBeside(beside) && !compact && !webVisible && !internalPageOpen)
+        {
+            await ShowBeside(beside, token);
+            return;
+        }
         if (Results.SelectedItem is not ResultItem item || item.Hit.Kind != HitKinds.File || compact || webVisible || internalPageOpen)
         {
             HidePreviewCard();
@@ -1153,6 +1170,7 @@ public partial class MainWindow
         previewSelectionTimer.Stop();
         previewCardCancellation?.Cancel();
         previewOpen = false;
+        if (StepBackBeside()) return;
         preview?.Dispose();
         preview = null;
         previewPath = previewSignature = null;
