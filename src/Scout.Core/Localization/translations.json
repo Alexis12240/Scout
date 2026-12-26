@@ -926,8 +926,8 @@
       "key": "Menu.Ntfs",
       "field": "MenuNtfs",
       "scope": "Scout.App",
-      "es-MX": "Indexación rápida NTFS…",
-      "en-US": "Fast NTFS indexing…"
+      "es-MX": "Lectura del disco…",
+      "en-US": "Disk reading…"
     },
     {
       "key": "Menu.Resume",
@@ -1885,8 +1885,8 @@
       "key": "Settings.Ntfs",
       "field": "SettingsNtfs",
       "scope": "Scout.App",
-      "es-MX": "Núcleo de indexación NTFS",
-      "en-US": "NTFS indexing core"
+      "es-MX": "Lectura rápida del disco",
+      "en-US": "Fast disk reading"
     },
     {
       "key": "Settings.NtfsHint",
@@ -8248,15 +8248,15 @@
       "key": "Command.scout-ntfs.Title",
       "field": "CommandScoutNtfsTitle",
       "scope": "Scout.Core",
-      "es-MX": "Núcleo de indexación NTFS",
-      "en-US": "NTFS indexing core"
+      "es-MX": "Lectura rápida del disco",
+      "en-US": "Fast disk reading"
     },
     {
       "key": "Command.scout-ntfs.Detail",
       "field": "CommandScoutNtfsDetail",
       "scope": "Scout.Core",
-      "es-MX": "Consulta el estado de MFT/USN y completa la preparación de Scout cuando haga falta.",
-      "en-US": "View MFT/USN status and complete Scout setup when needed."
+      "es-MX": "Mira cómo está y dale permiso si le falta.",
+      "en-US": "See how it is and give it permission if it needs it."
     },
     {
       "key": "Command.scout-storage.Title",
@@ -8990,8 +8990,8 @@
       "key": "Settings.NtfsHint.Brief",
       "field": "SettingsNtfsHintBrief",
       "scope": "Scout.App",
-      "es-MX": "Lectura rápida del disco (MFT/USN): estado y autorización.",
-      "en-US": "Fast disk reading (MFT/USN): status and authorization."
+      "es-MX": "Cómo está y si le falta algún permiso.",
+      "en-US": "How it is and whether it needs a permission."
     },
     {
       "key": "Settings.FavoritesHint.Brief",
@@ -13178,6 +13178,531 @@
       "scope": "Scout.App",
       "es-MX": "No se pudo guardar la imagen. Revisa que haya espacio en el disco.",
       "en-US": "The image could not be saved. Check that there is free disk space."
+    },
+    {
+      "key": "Disk.Title",
+      "field": "DiskTitle",
+      "scope": "Scout.App",
+      "es-MX": "Lectura del disco",
+      "en-US": "Disk reading"
+    },
+    {
+      "key": "Disk.Ready",
+      "field": "DiskReady",
+      "scope": "Scout.App",
+      "es-MX": "Conectada",
+      "en-US": "Connected"
+    },
+    {
+      "key": "Disk.ReadyWhy",
+      "field": "DiskReadyWhy",
+      "scope": "Scout.App",
+      "es-MX": "Scout se entera de lo que cambia sin recorrer tus carpetas.",
+      "en-US": "Scout learns what changes without going through your folders."
+    },
+    {
+      "key": "Disk.ReadySome",
+      "field": "DiskReadySome",
+      "scope": "Scout.App",
+      "es-MX": "Scout se entera solo de lo que cambia. Algunas carpetas no lo permiten y las recorre, que tarda más.",
+      "en-US": "Scout learns what changes on its own. Some folders do not allow it, so it goes through them, which takes longer."
+    },
+    {
+      "key": "Disk.NoFolders",
+      "field": "DiskNoFolders",
+      "scope": "Scout.App",
+      "es-MX": "Sin carpetas",
+      "en-US": "No folders"
+    },
+    {
+      "key": "Disk.NoFoldersWhy",
+      "field": "DiskNoFoldersWhy",
+      "scope": "Scout.App",
+      "es-MX": "Elige en qué carpetas busca Scout.",
+      "en-US": "Choose which folders Scout searches."
+    },
+    {
+      "key": "Disk.Compatible",
+      "field": "DiskCompatible",
+      "scope": "Scout.App",
+      "es-MX": "Funciona, un poco más lenta",
+      "en-US": "Working, a bit slower"
+    },
+    {
+      "key": "Disk.CompatibleWhy",
+      "field": "DiskCompatibleWhy",
+      "scope": "Scout.App",
+      "es-MX": "Tus carpetas están en unidades que no avisan de los cambios, así que Scout las recorre.",
+      "en-US": "Your folders are on drives that do not report changes, so Scout goes through them."
+    },
+    {
+      "key": "Disk.Missing",
+      "field": "DiskMissing",
+      "scope": "Scout.App",
+      "es-MX": "Falta prepararla",
+      "en-US": "Needs to be set up"
+    },
+    {
+      "key": "Disk.MissingWhy",
+      "field": "DiskMissingWhy",
+      "scope": "Scout.App",
+      "es-MX": "Windows te pedirá permiso una vez. Mientras tanto puedes buscar, pero Scout tarda más en ver los cambios.",
+      "en-US": "Windows will ask for permission once. Meanwhile you can search, but Scout takes longer to see changes."
+    },
+    {
+      "key": "Disk.Declined",
+      "field": "DiskDeclined",
+      "scope": "Scout.App",
+      "es-MX": "La última vez no se dio el permiso.",
+      "en-US": "Permission was not given last time."
+    },
+    {
+      "key": "Disk.Repair",
+      "field": "DiskRepair",
+      "scope": "Scout.App",
+      "es-MX": "Necesita una reparación",
+      "en-US": "Needs a repair"
+    },
+    {
+      "key": "Disk.Checking",
+      "field": "DiskChecking",
+      "scope": "Scout.App",
+      "es-MX": "Comprobando…",
+      "en-US": "Checking…"
+    },
+    {
+      "key": "Disk.CheckingWhy",
+      "field": "DiskCheckingWhy",
+      "scope": "Scout.App",
+      "es-MX": "Puedes buscar mientras tanto.",
+      "en-US": "You can search meanwhile."
+    },
+    {
+      "key": "Disk.Preparing",
+      "field": "DiskPreparing",
+      "scope": "Scout.App",
+      "es-MX": "Preparando…",
+      "en-US": "Setting up…"
+    },
+    {
+      "key": "Disk.PreparingWhy",
+      "field": "DiskPreparingWhy",
+      "scope": "Scout.App",
+      "es-MX": "Acepta el permiso de Windows si aparece.",
+      "en-US": "Accept the Windows permission if it appears."
+    },
+    {
+      "key": "Disk.PrepareAction",
+      "field": "DiskPrepareAction",
+      "scope": "Scout.App",
+      "es-MX": "Preparar",
+      "en-US": "Set up"
+    },
+    {
+      "key": "Disk.RepairAction",
+      "field": "DiskRepairAction",
+      "scope": "Scout.App",
+      "es-MX": "Reparar",
+      "en-US": "Repair"
+    },
+    {
+      "key": "Disk.Check",
+      "field": "DiskCheck",
+      "scope": "Scout.App",
+      "es-MX": "Comprobar la lectura del disco",
+      "en-US": "Check disk reading"
+    },
+    {
+      "key": "Disk.Component",
+      "field": "DiskComponent",
+      "scope": "Scout.App",
+      "es-MX": "Instalar el componente de lectura",
+      "en-US": "Install the reading component"
+    },
+    {
+      "key": "Updates.CheckShort",
+      "field": "UpdatesCheckShort",
+      "scope": "Scout.App",
+      "es-MX": "Buscar",
+      "en-US": "Check"
+    },
+    {
+      "key": "Updates.Yours",
+      "field": "UpdatesYours",
+      "scope": "Scout.App",
+      "es-MX": "Tienes Scout {0}.",
+      "en-US": "You have Scout {0}."
+    },
+    {
+      "key": "Updates.IsOut",
+      "field": "UpdatesIsOut",
+      "scope": "Scout.App",
+      "es-MX": "Scout {0} está disponible",
+      "en-US": "Scout {0} is available"
+    },
+    {
+      "key": "Updates.NotLooked",
+      "field": "UpdatesNotLooked",
+      "scope": "Scout.App",
+      "es-MX": "Busca si hay una versión nueva",
+      "en-US": "Check for a new version"
+    },
+    {
+      "key": "Updates.NoChannel",
+      "field": "UpdatesNoChannel",
+      "scope": "Scout.App",
+      "es-MX": "Esta copia de Scout no busca actualizaciones",
+      "en-US": "This copy of Scout does not check for updates"
+    },
+    {
+      "key": "Updates.CouldNot",
+      "field": "UpdatesCouldNot",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo comprobar",
+      "en-US": "Could not check"
+    },
+    {
+      "key": "Updates.CouldNotWhy",
+      "field": "UpdatesCouldNotWhy",
+      "scope": "Scout.App",
+      "es-MX": "Revisa tu conexión e inténtalo otra vez. Scout sigue funcionando.",
+      "en-US": "Check your connection and try again. Scout keeps working."
+    },
+    {
+      "key": "Updates.Promise",
+      "field": "UpdatesPromise",
+      "scope": "Scout.App",
+      "es-MX": "Scout te pregunta antes de instalar nada. Tus archivos, modelos y ajustes se conservan.",
+      "en-US": "Scout asks before installing anything. Your files, models and settings are kept."
+    },
+    {
+      "key": "Pending.Reading",
+      "field": "PendingReading",
+      "scope": "Scout.App",
+      "es-MX": "Revisando tus archivos…",
+      "en-US": "Checking your files…"
+    },
+    {
+      "key": "Pending.Failed",
+      "field": "PendingFailed",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo revisar la lista",
+      "en-US": "The list could not be checked"
+    },
+    {
+      "key": "Pending.FailedWhy",
+      "field": "PendingFailedWhy",
+      "scope": "Scout.App",
+      "es-MX": "Tus archivos no cambian. Vuelve a entrar para intentarlo otra vez.",
+      "en-US": "Your files are not changed. Open this again to retry."
+    },
+    {
+      "key": "Pending.None",
+      "field": "PendingNone",
+      "scope": "Scout.App",
+      "es-MX": "No hay archivos pendientes",
+      "en-US": "No pending files"
+    },
+    {
+      "key": "Pending.NoneWhy",
+      "field": "PendingNoneWhy",
+      "scope": "Scout.App",
+      "es-MX": "Scout ya leyó todo lo que puede leer.",
+      "en-US": "Scout has read everything it can."
+    },
+    {
+      "key": "Pending.One",
+      "field": "PendingOne",
+      "scope": "Scout.App",
+      "es-MX": "Un archivo por revisar",
+      "en-US": "One file to look at"
+    },
+    {
+      "key": "Pending.Many",
+      "field": "PendingMany",
+      "scope": "Scout.App",
+      "es-MX": "{0} archivos por revisar",
+      "en-US": "{0} files to look at"
+    },
+    {
+      "key": "Pending.ManyWhy",
+      "field": "PendingManyWhy",
+      "scope": "Scout.App",
+      "es-MX": "Los encuentras por su nombre. Falta leer lo que tienen dentro.",
+      "en-US": "You can find them by name. What is inside them has not been read."
+    },
+    {
+      "key": "Pending.More",
+      "field": "PendingMore",
+      "scope": "Scout.App",
+      "es-MX": "y {0} más",
+      "en-US": "and {0} more"
+    },
+    {
+      "key": "Pending.GroupFailed",
+      "field": "PendingGroupFailed",
+      "scope": "Scout.App",
+      "es-MX": "No se pudieron leer",
+      "en-US": "Could not be read"
+    },
+    {
+      "key": "Pending.GroupAccess",
+      "field": "PendingGroupAccess",
+      "scope": "Scout.App",
+      "es-MX": "Sin permiso para leerlos",
+      "en-US": "No permission to read them"
+    },
+    {
+      "key": "Pending.GroupAway",
+      "field": "PendingGroupAway",
+      "scope": "Scout.App",
+      "es-MX": "No están disponibles ahora",
+      "en-US": "Not available now"
+    },
+    {
+      "key": "Pending.GroupRetry",
+      "field": "PendingGroupRetry",
+      "scope": "Scout.App",
+      "es-MX": "Scout lo intentará otra vez",
+      "en-US": "Scout will try again"
+    },
+    {
+      "key": "Pending.GroupWaiting",
+      "field": "PendingGroupWaiting",
+      "scope": "Scout.App",
+      "es-MX": "Esperan su turno",
+      "en-US": "Waiting for their turn"
+    },
+    {
+      "key": "Pending.GroupKept",
+      "field": "PendingGroupKept",
+      "scope": "Scout.App",
+      "es-MX": "Se conserva lo último que se leyó",
+      "en-US": "The last text read is kept"
+    },
+    {
+      "key": "Pending.GroupExcluded",
+      "field": "PendingGroupExcluded",
+      "scope": "Scout.App",
+      "es-MX": "Excluidos en Ajustes",
+      "en-US": "Excluded in Settings"
+    },
+    {
+      "key": "FileStatus.Complete",
+      "field": "FileStatusComplete",
+      "scope": "Scout.App",
+      "es-MX": "Scout lee todo el texto de este archivo",
+      "en-US": "Scout reads all the text in this file"
+    },
+    {
+      "key": "FileStatus.CompleteWhy",
+      "field": "FileStatusCompleteWhy",
+      "scope": "Scout.App",
+      "es-MX": "Lo encuentras por su nombre y por lo que dice.",
+      "en-US": "You can find it by its name and by what it says."
+    },
+    {
+      "key": "FileStatus.Partial",
+      "field": "FileStatusPartial",
+      "scope": "Scout.App",
+      "es-MX": "Scout lee una parte de este archivo",
+      "en-US": "Scout reads part of this file"
+    },
+    {
+      "key": "FileStatus.PartialWhy",
+      "field": "FileStatusPartialWhy",
+      "scope": "Scout.App",
+      "es-MX": "Lo encuentras por su nombre y por esa parte.",
+      "en-US": "You can find it by its name and by that part."
+    },
+    {
+      "key": "FileStatus.Empty",
+      "field": "FileStatusEmpty",
+      "scope": "Scout.App",
+      "es-MX": "Este archivo no tiene texto que leer",
+      "en-US": "This file has no text to read"
+    },
+    {
+      "key": "FileStatus.Unsupported",
+      "field": "FileStatusUnsupported",
+      "scope": "Scout.App",
+      "es-MX": "De este tipo de archivo no se lee el texto",
+      "en-US": "Text is not read from this kind of file"
+    },
+    {
+      "key": "FileStatus.Skipped",
+      "field": "FileStatusSkipped",
+      "scope": "Scout.App",
+      "es-MX": "Scout no lee el texto de este archivo",
+      "en-US": "Scout does not read the text in this file"
+    },
+    {
+      "key": "FileStatus.ByName",
+      "field": "FileStatusByName",
+      "scope": "Scout.App",
+      "es-MX": "Lo encuentras por su nombre.",
+      "en-US": "You can find it by its name."
+    },
+    {
+      "key": "FileStatus.Stale",
+      "field": "FileStatusStale",
+      "scope": "Scout.App",
+      "es-MX": "Scout tiene que leerlo otra vez",
+      "en-US": "Scout has to read it again"
+    },
+    {
+      "key": "FileStatus.StaleWhy",
+      "field": "FileStatusStaleWhy",
+      "scope": "Scout.App",
+      "es-MX": "El archivo o la forma de leerlo cambió. Mientras tanto usa lo último que leyó.",
+      "en-US": "The file or the way of reading it changed. Meanwhile it uses the last text it read."
+    },
+    {
+      "key": "FileStatus.Waiting",
+      "field": "FileStatusWaiting",
+      "scope": "Scout.App",
+      "es-MX": "Scout todavía no lee este archivo",
+      "en-US": "Scout has not read this file yet"
+    },
+    {
+      "key": "FileStatus.WaitingWhy",
+      "field": "FileStatusWaitingWhy",
+      "scope": "Scout.App",
+      "es-MX": "Ya lo encuentras por su nombre. El texto espera su turno.",
+      "en-US": "You can already find it by its name. The text is waiting for its turn."
+    },
+    {
+      "key": "FileStatus.Outside",
+      "field": "FileStatusOutside",
+      "scope": "Scout.App",
+      "es-MX": "Este archivo no está en la búsqueda",
+      "en-US": "This file is not in the search"
+    },
+    {
+      "key": "FileStatus.OutsideWhy",
+      "field": "FileStatusOutsideWhy",
+      "scope": "Scout.App",
+      "es-MX": "Está fuera de tus carpetas o Scout aún no lo ha visto.",
+      "en-US": "It is outside your folders or Scout has not seen it yet."
+    },
+    {
+      "key": "FileStatus.Restricted",
+      "field": "FileStatusRestricted",
+      "scope": "Scout.App",
+      "es-MX": "Scout no puede leer este archivo",
+      "en-US": "Scout cannot read this file"
+    },
+    {
+      "key": "FileStatus.RestrictedWhy",
+      "field": "FileStatusRestrictedWhy",
+      "scope": "Scout.App",
+      "es-MX": "Windows o tus carpetas elegidas no lo permiten.",
+      "en-US": "Windows or your chosen folders do not allow it."
+    },
+    {
+      "key": "FileStatus.Missing",
+      "field": "FileStatusMissing",
+      "scope": "Scout.App",
+      "es-MX": "El archivo ya no está ahí",
+      "en-US": "The file is no longer there"
+    },
+    {
+      "key": "FileStatus.MissingWhy",
+      "field": "FileStatusMissingWhy",
+      "scope": "Scout.App",
+      "es-MX": "Se movió, cambió de nombre o se borró.",
+      "en-US": "It was moved, renamed or deleted."
+    },
+    {
+      "key": "FileStatus.Offline",
+      "field": "FileStatusOffline",
+      "scope": "Scout.App",
+      "es-MX": "El archivo no está disponible ahora",
+      "en-US": "The file is not available now"
+    },
+    {
+      "key": "FileStatus.OfflineWhy",
+      "field": "FileStatusOfflineWhy",
+      "scope": "Scout.App",
+      "es-MX": "Su unidad está desconectada o el archivo no está descargado. Scout no lo descarga.",
+      "en-US": "Its drive is disconnected or the file is not downloaded. Scout does not download it."
+    },
+    {
+      "key": "FileStatus.NotFile",
+      "field": "FileStatusNotFile",
+      "scope": "Scout.App",
+      "es-MX": "Aquí no hay un archivo que revisar",
+      "en-US": "There is no file to check here"
+    },
+    {
+      "key": "FileStatus.NotFileWhy",
+      "field": "FileStatusNotFileWhy",
+      "scope": "Scout.App",
+      "es-MX": "Solo se puede revisar un archivo a la vez.",
+      "en-US": "Only one file can be checked at a time."
+    },
+    {
+      "key": "FileStatus.TooLong",
+      "field": "FileStatusTooLong",
+      "scope": "Scout.App",
+      "es-MX": "Es muy largo y se lee solo el principio.",
+      "en-US": "It is very long, so only the beginning is read."
+    },
+    {
+      "key": "FileStatus.TooManyPages",
+      "field": "FileStatusTooManyPages",
+      "scope": "Scout.App",
+      "es-MX": "Tiene muchas páginas y se leen solo las primeras.",
+      "en-US": "It has many pages, so only the first ones are read."
+    },
+    {
+      "key": "FileStatus.TooBig",
+      "field": "FileStatusTooBig",
+      "scope": "Scout.App",
+      "es-MX": "Pesa más de lo que Scout lee. Lo encuentras por su nombre.",
+      "en-US": "It is larger than Scout reads. You can find it by its name."
+    },
+    {
+      "key": "FileStatus.NoText",
+      "field": "FileStatusNoText",
+      "scope": "Scout.App",
+      "es-MX": "No se encontró texto dentro del documento.",
+      "en-US": "No text was found inside the document."
+    },
+    {
+      "key": "FileStatus.Binary",
+      "field": "FileStatusBinary",
+      "scope": "Scout.App",
+      "es-MX": "Por dentro no es texto. Lo encuentras por su nombre.",
+      "en-US": "It is not text inside. You can find it by its name."
+    },
+    {
+      "key": "FileStatus.Failed",
+      "field": "FileStatusFailed",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo revisar el archivo. Inténtalo otra vez.",
+      "en-US": "The file could not be checked. Try again."
+    },
+    {
+      "key": "Legacy.NtfsTitle",
+      "field": "LegacyNtfsTitle",
+      "scope": "Scout.App",
+      "es-MX": "Núcleo de indexación NTFS",
+      "en-US": "NTFS indexing core"
+    },
+    {
+      "key": "Legacy.NtfsMenu",
+      "field": "LegacyNtfsMenu",
+      "scope": "Scout.App",
+      "es-MX": "Indexación rápida NTFS…",
+      "en-US": "Fast NTFS indexing…"
+    },
+    {
+      "key": "Result.Gone",
+      "field": "ResultGone",
+      "scope": "Scout.App",
+      "es-MX": "No se encontró en ese lugar. Puede haberse movido o borrado.",
+      "en-US": "It was not found there. It may have been moved or deleted."
     }
   ]
 }

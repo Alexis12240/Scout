@@ -43,6 +43,15 @@
       <TextBlock x:Name="MediaDetail" Style="{StaticResource TileDetail}" Margin="0,4,0,0"/>
      </StackPanel>
     </DockPanel></Border>
+    <Border x:Name="DiskCard" Style="{StaticResource Card}" Margin="0,8,0,0"><DockPanel>
+     <Button x:Name="DiskAction" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+     <local:StatusRing x:Name="DiskRing" DockPanel.Dock="Left" VerticalAlignment="Center"/>
+     <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+      <TextBlock x:Name="DiskTitle" Style="{StaticResource TileTitle}" Margin="0,0,0,2"/>
+      <TextBlock x:Name="DiskHeadline" Style="{StaticResource TileHeadline}"/>
+      <TextBlock x:Name="DiskDetail" Style="{StaticResource TileDetail}" Margin="0,4,0,0"/>
+     </StackPanel>
+    </DockPanel></Border>
     <Border x:Name="UpdateCard" Style="{StaticResource Card}" Margin="0,8,0,0" Visibility="Collapsed"><DockPanel>
      <Button x:Name="UpdateAction" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"/>
      <local:StatusRing x:Name="UpdateRing" DockPanel.Dock="Left" VerticalAlignment="Center"/>
@@ -55,7 +64,10 @@
     <Expander x:Name="TechnicalDetails" Header="{DynamicResource Ui.Surface.80}" Margin="0,12,0,8" Foreground="{DynamicResource Ink}" IsExpanded="False">
      <StackPanel Margin="0,12,0,0">
       <TextBlock x:Name="EngineLine" Foreground="{DynamicResource Muted}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,12"/>
-      <WrapPanel x:Name="TechnicalActions" Margin="0,0,0,12"/>
+      <WrapPanel x:Name="TechnicalActions" Margin="0,0,0,12">
+       <Button x:Name="DiskCheck" Content="{DynamicResource Ui.Disk.Check}" Margin="0,0,8,8"/>
+       <Button x:Name="DiskComponent" Content="{DynamicResource Ui.Disk.Component}" Margin="0,0,8,8" Visibility="Collapsed"/>
+      </WrapPanel>
       <Border Style="{StaticResource Card}" Margin="0,0,0,8"><StackPanel><TextBlock Text="{DynamicResource Ui.Surface.76}" Style="{StaticResource Label}"/><TextBlock x:Name="FileState" Style="{StaticResource Value}"/></StackPanel></Border>
       <Border Style="{StaticResource Card}" Margin="0,0,0,8"><StackPanel><TextBlock Text="{DynamicResource Ui.Status.TextSemantic}" Style="{StaticResource Label}"/><TextBlock x:Name="SemanticState" Style="{StaticResource Value}"/></StackPanel></Border>
       <Border Style="{StaticResource Card}" Margin="0,0,0,8"><StackPanel><TextBlock Text="{DynamicResource Ui.Status.Multimedia}" Style="{StaticResource Label}"/><TextBlock x:Name="MultimediaState" Style="{StaticResource Value}"/></StackPanel></Border>

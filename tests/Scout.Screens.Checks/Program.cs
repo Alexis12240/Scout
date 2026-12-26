@@ -32,6 +32,7 @@ internal static class Program
         Dialogs();
         FavoritesAndFolders();
         Status();
+        Internals();
         Pages();
         Tray();
         BrowserRow();
@@ -155,6 +156,7 @@ internal static class Program
         Area(page.SemanticTitle, page.SemanticHeadline, page.SemanticDetail, page.SemanticRing, page.SemanticAction, UiStrings.StatusTileMeaningTitle, UiStrings.StatusTileProcessing, UiText.Get(UiStrings.StatusTileDocuments, 144, 214), 144 / 214d, UiStrings.Pause);
         Area(page.MediaTitle, page.MediaHeadline, page.MediaDetail, page.MediaRing, page.MediaAction, UiStrings.StatusTileMediaTitle, UiStrings.StatusTilePaused, UiText.Get(UiStrings.StatusTilePdfPages, "35%"), 0.35, UiStrings.Resume);
         page.MediaRing.IsDimmed = page.MediaRing.IsPaused = true; page.SemanticRing.IsActive = true;
+        StatusDisk.Show(page, new(NtfsRuntimeState.Ready, 4, 0, 4, Service: NtfsServiceState.Running), false);
         page.HealthHeadline.Text = "Todo funciona"; page.EngineLine.Text = "Motor: CPU";
         var copy = new Button { Content = UiText.Get(UiStrings.StatusCopyReport), Margin = new Thickness(0) }; copy.SetResourceReference(FrameworkElement.StyleProperty, "QuietButton"); page.Actions.Children.Add(copy);
         return page;
@@ -171,7 +173,57 @@ internal static class Program
         Check(Equals(page.TechnicalDetails.Header, UiText.Get(UiStrings.All.Single(t => t.Key == "Surface.80"))), "status: the folded part has its name");
         page.TechnicalDetails.IsExpanded = true; Pump(500); Draw(window, "status-2-details");
         page.TechnicalDetails.BringIntoView(); page.Technical.BringIntoView(); Pump(300); Draw(window, "status-3-technical");
+        page.TechnicalDetails.IsExpanded = false;
+        void Disk(NtfsRuntimeState state, UiString says, UiString? does, bool preparing = false, bool component = false)
+        {
+            StatusDisk.Show(page, new(state, 4, 0, state == NtfsRuntimeState.Ready ? 4 : 0, Service: component ? NtfsServiceState.Running : NtfsServiceState.Missing), preparing);
+            Check(page.DiskHeadline.Text == UiText.Get(says) && (page.DiskAction.Visibility == Visibility.Visible) == (does is not null) && (does is null || Equals(page.DiskAction.Content, UiText.Get(does))), $"status: the disk says how it is and only offers what is missing: {state}");
+        }
+        Disk(NtfsRuntimeState.Ready, UiStrings.DiskReady, null, component: true); Check(page.DiskComponent.Visibility == Visibility.Collapsed, "status: the component is not offered twice");
+        Disk(NtfsRuntimeState.Ready, UiStrings.DiskReady, null); Check(page.DiskComponent.Visibility == Visibility.Visible, "status: without the component it is offered with the technical details");
+        Disk(NtfsRuntimeState.NoRoots, UiStrings.DiskNoFolders, null); Disk(NtfsRuntimeState.Compatible, UiStrings.DiskCompatible, null); Disk(NtfsRuntimeState.NotChecked, UiStrings.DiskChecking, null);
+        Disk(NtfsRuntimeState.AuthorizationRequired, UiStrings.DiskPreparing, null, preparing: true); Disk(NtfsRuntimeState.Faulted, UiStrings.DiskRepair, UiStrings.DiskRepairAction);
+        Disk(NtfsRuntimeState.AuthorizationRequired, UiStrings.DiskMissing, UiStrings.DiskPrepareAction); page.DiskCard.BringIntoView(); Pump(400); Draw(window, "status-4-disk");
         window.Close();
+    }
+
+    static void Internals()
+    {
+        void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        // Whether a file is read: every state has its sentence, and what the engine calls it stays folded.
+        foreach (var state in Enum.GetValues<DocumentInspectionState>()) foreach (var text in Enum.GetValues<DocumentTextState>())
+        {
+            var (says, why, _) = DocumentStatusPage.Describe(new(state, text, "char_limit"));
+            if (!UiText.Get(says).EndsWith('.') && UiText.Get(why).EndsWith('.')) continue;
+            Check(false, $"file status: {state}, {text} has its two sentences");
+        }
+        var file = DocumentStatusPage.Build(new(DocumentInspectionState.Available, DocumentTextState.Partial, "page_limit") { Name = "Tesis de óptica.pdf" }, "Revisión: 3 · versión de extracción: 9");
+        var window = Page(file, 700, 320); Draw(window, "page-file-status");
+        Check(!Tree(file).OfType<Button>().Any(b => b.IsVisible && b.Content is string) && !Tree(file).OfType<Expander>().Single().IsExpanded, "file status: one sentence, no second way back, and the technical part folded");
+        window.Close();
+
+        ExtractionPendingItem Item(string name, string why) => new(@"C:\Datos\" + name, why, "code", 1, 1, 1, 2, 1, "available");
+        var reading = PendingFilesPage.Read(["{\"path\":\"C:\\\\Datos\\\\Informe.docx\",\"phase\":\"lectura\",\"reason\":\"0x80\"}", "{\"path\":"],
+            [Item("Plano.dwg", "PendingExtraction"), Item("Contrato.pdf", "AccessDenied"), .. Enumerable.Range(1, 15).Select(i => Item($"Foto {i}.png", "RetryBackoff"))], "C:\\Datos\\Contrato.pdf\nx\ny\n\nC:\\Datos\\Clase.mp4\nx\ny");
+        Check(reading.Groups.Select(g => g.Paths.Count).SequenceEqual([1, 1, 16, 1]) && reading.Technical.Contains("0x80"), "pending files: each one is once, in the group that says why, and an unfinished line is left out");
+        string? shown = null; var pending = new PendingFilesPage(path => shown = path); window = Page(pending, 700, 620); Draw(window, "page-pending-0-reading");
+        pending.Show(reading); Pump(300); Draw(window, "page-pending-1");
+        Click(Buttons(pending).First(b => b.IsVisible)); Check(shown == @"C:\Datos\Informe.docx", "pending files: each row shows where its file is");
+        Check(Tree(pending).OfType<TextBlock>().Any(t => t.Text == UiText.Get(UiStrings.PendingMore, 4)), "pending files: a long group says how many more there are");
+        pending.Show(new([], "")); Pump(300); Draw(window, "page-pending-2-none"); window.Close();
+
+        var updates = new UpdatesPage("0.14.0"); window = Page(updates, 700, 300); Draw(window, "page-updates-1");
+        Check(updates.Check.IsVisible && !updates.Install.IsVisible && !updates.Notes.IsVisible, "updates: until it looks there is one button");
+        var offer = new ScoutUpdateRelease(1, "Scout", "win-x64", "0.14.1", new("https://example.com/scout.zip"), 61L << 20, new string('A', 64), new string('B', 64), new("https://example.com/"), DateTimeOffset.UnixEpoch, "");
+        void Snapshot(ScoutUpdateState state, ScoutUpdateRelease? release, string name) { updates.Show(new(state, null, null, release), null); Pump(400); Draw(window, "page-updates-" + name); }
+        Snapshot(ScoutUpdateState.UpToDate, null, "2-latest"); Check(updates.Card.Headline.Text == UiText.Get(UiStrings.UpdatesLatest) && updates.Card.Ring.Fraction == 1, "updates: the latest version has its check");
+        Snapshot(ScoutUpdateState.Available, offer, "3-available"); Check(!updates.Check.IsVisible && updates.Install.IsVisible && updates.Notes.IsVisible, "updates: with a version to see that is the only main button");
+        Snapshot(ScoutUpdateState.Failed, null, "4-failed"); Check(updates.Check.IsVisible && updates.Check.IsEnabled, "updates: a failure can be tried again");
+        window.Close();
+
+        bool closed = false; var sheet = ResultSheet.Build(BrandArt.Vector("ShellViolet"), "Bloc de notas", "Aplicación", "Aplicación del menú Inicio", [(UiStrings.Location, @"C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Notepad.lnk"), (UiStrings.Target, @"C:\Windows\notepad.exe")], () => { }, () => { }, () => closed = true);
+        window = Page(sheet, 520, 460); Draw(window, "page-result");
+        var buttons = Buttons(sheet); Click(buttons[0]); Check(closed && buttons.Length == 3, "result: back, open and show where it is"); window.Close();
     }
 
     static void Pages()
