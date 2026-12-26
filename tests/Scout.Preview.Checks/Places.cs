@@ -50,7 +50,13 @@ internal static partial class Program
             view.OpenRequested += () => whole = true;
             Visuals((DependencyObject)view.FindName("FolderPanel")).OfType<Button>().First().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(whole, "Folder: Open is asked to the list of results");
-            await Task.CompletedTask;
+            // Beside the list the path and the button are already in the list.
+            view.Width = 312;
+            view.Beside = true;
+            await Settle();
+            Check(!((UIElement)view.FindName("FolderTools")).IsVisible && ((TextBlock)view.FindName("Fact")).Text == "Carpeta · 7 elementos" && list.Items.OfType<PreviewView.PlaceEntry>().All(r => r.Detail.Length == 0), "Folder: beside the list it says what it is and what changed last, " + ((TextBlock)view.FindName("Fact")).Text);
+            Save(view, "AlLadoCarpeta");
+            view.Beside = false;
         });
         await See(store, empty, HitKinds.Folder, "Carpeta-vacia", view =>
         {

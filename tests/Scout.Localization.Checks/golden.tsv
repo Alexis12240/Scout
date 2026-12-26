@@ -1905,6 +1905,10 @@ K	Preview.FolderEmpty	es-MX	Esta carpeta está vacía
 K	Preview.FolderEmpty	en-US	This folder is empty
 K	Preview.FolderOutside	es-MX	Scout no busca en esta carpeta, por eso no enseña lo que tiene.
 K	Preview.FolderOutside	en-US	Scout does not search this folder, so its contents are not shown.
+K	Preview.FoundAt	es-MX	Aparece en {0}
+K	Preview.FoundAt	en-US	Found at {0}
+K	Preview.FoundByName	es-MX	Coincide por el nombre
+K	Preview.FoundByName	en-US	Matches by name
 K	Preview.HideSidebar	es-MX	Ocultar panel
 K	Preview.HideSidebar	en-US	Hide panel
 K	Preview.ImageBroken	es-MX	La imagen está dañada o no se puede leer.
@@ -1941,6 +1945,8 @@ K	Preview.OneItem	es-MX	1 elemento
 K	Preview.OneItem	en-US	1 item
 K	Preview.OneLine	es-MX	1 línea
 K	Preview.OneLine	en-US	1 line
+K	Preview.OneMatch	es-MX	1 coincidencia
+K	Preview.OneMatch	en-US	1 match
 K	Preview.OnePage	es-MX	1 página
 K	Preview.OnePage	en-US	1 page
 K	Preview.OneSheet	es-MX	1 hoja

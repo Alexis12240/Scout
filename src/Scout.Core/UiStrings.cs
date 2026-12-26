@@ -1666,6 +1666,9 @@ public static partial class UiStrings
     public static readonly UiString OpenWithDefaultApp=S("Preview.OpenDefaultAppHint","Abrir en aplicación predeterminada","Open in default app");
     public static readonly UiString PreviewJumpToMatch=S("Preview.JumpToMatch","Ir a coincidencia","Jump to match");
     public static readonly UiString PreviewMatchCount=S("Preview.MatchCount","{0} coincidencias","{0} matches");
+    public static readonly UiString PreviewOneMatch=S("Preview.OneMatch","1 coincidencia","1 match");
+    public static readonly UiString PreviewFoundAt=S("Preview.FoundAt","Aparece en {0}","Found at {0}");
+    public static readonly UiString PreviewFoundByName=S("Preview.FoundByName","Coincide por el nombre","Matches by name");
     public static readonly UiString PreviewCodeLine=S("Preview.CodeLine","Línea {0}","Line {0}");
     public static readonly UiString PreviewMatchedMoments=S("Preview.MatchedMoments","Momentos coincidentes:","Matched moments:");
     public static readonly UiString PreviewEmptyDocument=S("Preview.EmptyDocument","El documento no contiene texto legible.","The document contains no readable text.");

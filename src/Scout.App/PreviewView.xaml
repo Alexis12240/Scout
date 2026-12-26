@@ -92,7 +92,7 @@
     <StackPanel x:Name="NothingActions" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,18,0,0"><Button Style="{DynamicResource PrimaryButton}" Content="{DynamicResource Ui.Extra.38}" Click="NothingOpen_Click"/><Button Style="{DynamicResource SecondaryButton}" Margin="8,0,0,0" Content="{DynamicResource Ui.Menu.OpenWith}" Click="NothingOpenWith_Click"/></StackPanel>
    </StackPanel>
    <DockPanel x:Name="FolderPanel" Visibility="Collapsed">
-    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+    <DockPanel x:Name="FolderTools" DockPanel.Dock="Top" Margin="0,0,0,14">
      <Button DockPanel.Dock="Right" Style="{DynamicResource PrimaryButton}" Margin="16,0,0,0" Content="{DynamicResource Ui.Extra.38}" Click="PlaceOpen_Click"/>
      <TextBlock x:Name="FolderPath" FontSize="13" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
     </DockPanel>
@@ -121,6 +121,7 @@
    <Border x:Name="LoadingShape" Visibility="Collapsed" Background="#0FFFFFFF" CornerRadius="10" IsHitTestVisible="False"/>
    <local:VideoStage x:Name="Video" Visibility="Collapsed"/>
   </Grid>
+  <TextBlock x:Name="Place" Grid.Row="3" Visibility="Collapsed" FontSize="13" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,8,0,0"/>
   <TextBlock Grid.Row="3" x:Name="Note" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,8,0,0" FontSize="11"><TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
  </Grid>
 </UserControl>
