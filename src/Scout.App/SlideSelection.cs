@@ -50,7 +50,7 @@ internal sealed class SlideSelection
             if (e.Key == Key.C && Text.Length > 0) { Copy(); e.Handled = true; }
             else if (e.Key == Key.A) { All(); e.Handled = true; }
         };
-        var copy = new MenuItem { Header = UiText.Get(UiStrings.PdfCopySelection), InputGestureText = "Ctrl+C" };
+        var copy = new MenuItem { Header = UiText.Get(UiStrings.PdfCopySelection), InputGestureText = "Ctrl C" };
         copy.Click += (_, _) => Copy();
         var menu = new ContextMenu();
         menu.Items.Add(copy);

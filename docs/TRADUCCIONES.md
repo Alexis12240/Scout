@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2041 (`es-MX` / `en-US`)  
-- `Scout.App`: 1623 claves
+**Total de claves sincronizadas:** 2046 (`es-MX` / `en-US`)  
+- `Scout.App`: 1628 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -2096,4 +2096,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Favorite.Removed` | `Scout.App` | `FavoriteRemoved` | Quitado de favoritos. | Removed from favorites. |
 | `Suggestion.Hidden` | `Scout.App` | `SuggestionHidden` | Scout ya no lo sugiere. | Scout no longer suggests it. |
 | `Undo.Failed` | `Scout.App` | `UndoFailed` | No se pudo deshacer. | It could not be undone. |
+| `Edit.Cut` | `Scout.App` | `EditCut` | Cortar | Cut |
+| `Edit.Paste` | `Scout.App` | `EditPaste` | Pegar | Paste |
+| `Edit.SelectAll` | `Scout.App` | `EditSelectAll` | Seleccionar todo | Select all |
+| `Empty.NothingWith` | `Scout.App` | `EmptyNothingWith` | Nada con “{0}”. | Nothing with “{0}”. |
+| `Empty.Meant` | `Scout.App` | `EmptyMeant` | ¿Buscas “{0}”? | Did you mean “{0}”? |
 <!-- END_TRANSLATION_INDEX -->

@@ -40,6 +40,12 @@ internal static class Program
         Tray();
         BrowserRow();
         Notices();
+        Menus();
+        DropDown();
+        Levels();
+        Nothing();
+        Plain();
+        ScrollBars();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -419,6 +425,120 @@ internal static class Program
         window.Close();
     }
 
+    static void Menus()
+    {
+        MenuMaterial.Attach();
+        var field = new TextBox { Text = "presupuesto", Width = 240, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        var window = Page(field, 420, 320);
+        var glass = ((SolidColorBrush)ThemePalette.OnGlass("MenuBrush")!).Color;
+        Check(glass == Color.FromArgb(246, 24, 24, 24), "menus: gray 24 at 96 %");
+        T Open<T>(T popup, Action<bool> open) where T : Control
+        {
+            open(true); popup.UpdateLayout(); Pump(400);
+            return popup;
+        }
+        var menu = field.ContextMenu!; menu.PlacementTarget = field; menu.StaysOpen = true;
+        Open(menu, value => menu.IsOpen = value);
+        var rows = menu.Items.OfType<MenuItem>().ToArray();
+        Check(rows.Select(row => (string)row.Header).SequenceEqual(["Cortar", "Copiar", "Pegar", "Seleccionar todo"]), "menus: a field offers cut, copy, paste and select all");
+        Check(rows.All(row => row.ActualHeight == 36 && row.InputGestureText.StartsWith("Ctrl ")), "menus: rows of 36, each with its key");
+        Check(!rows[0].IsEnabled && rows[3].IsEnabled, "menus: without a selection there is nothing to cut, but everything can be selected");
+        field.SelectAll(); System.Windows.Input.CommandManager.InvalidateRequerySuggested(); Pump(100);
+        Check(rows[0].IsEnabled && rows[1].IsEnabled, "menus: with a selection it can be cut and copied");
+        Surface(menu, 12); DrawPopup((FrameworkElement)VisualTreeHelper.GetChild(menu, 0), "common-2-field-menu");
+        menu.IsOpen = false; Pump(100);
+
+        var hint = new ToolTip { Content = "Dictar búsqueda por voz", PlacementTarget = field };
+        Open(hint, value => hint.IsOpen = value);
+        Surface(hint, 10); DrawPopup((FrameworkElement)VisualTreeHelper.GetChild(hint, 0), "common-3-hint");
+        hint.IsOpen = false; Pump(100);
+        Check(hint.FontSize == 12.5 && ToolTipService.GetInitialShowDelay(field) == 500, "menus: a hint waits 500 ms and is written at 12.5");
+        window.Close();
+
+        void Surface(Control popup, double corner)
+        {
+            var border = Tree(popup).OfType<Border>().Single(b => b.Name == "Surface");
+            Check(((SolidColorBrush)border.Background).Color == glass && border.CornerRadius.TopLeft == corner, "menus: opened from the launcher they take its material, with a corner of " + corner);
+        }
+    }
+
+    static void DropDown()
+    {
+        var combo = new ComboBox { Width = 220, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, ItemsSource = new[] { "Como Windows", "Claro", "Oscuro" }, SelectedIndex = 2 };
+        var window = Page(combo, 420, 320); Draw(window, "common-4-dropdown-closed");
+        combo.IsDropDownOpen = true; Pump(400);
+        var surface = (Border)combo.Template.FindName("DropSurface", combo);
+        Check(((SolidColorBrush)surface.Background).Color == ((SolidColorBrush)ThemePalette.OnGlass("MenuBrush")!).Color && surface.ActualWidth >= combo.ActualWidth, "drop-down: it opens a menu as wide as its button or more");
+        var marks = Enumerable.Range(0, 3).Select(i => (ComboBoxItem)combo.ItemContainerGenerator.ContainerFromIndex(i)).Select(item => ((Viewbox)item.Template.FindName("Check", item)).IsVisible);
+        Check(marks.SequenceEqual([false, false, true]), "drop-down: only the current choice has a check");
+        DrawPopup((FrameworkElement)surface.Parent, "common-5-dropdown-open");
+        combo.IsDropDownOpen = false; window.Close();
+    }
+
+    static void Levels()
+    {
+        var shown = new StackPanel();
+        (string Title, int Value, bool Muted, string Hint)[] cases = [("Volumen", 64, false, ""), ("Volumen", 25, false, "Enter para aplicar 40 %"), ("Volumen · Silenciado", 0, true, "")];
+        foreach (var (title, value, muted, hint) in cases)
+        {
+            var panel = Piece<Border>("LevelPanel"); var names = (Grid)panel.Tag;
+            T Find<T>(string name) where T : class => (T)names.FindName(name);
+            Find<TextBlock>("LevelTitle").Text = title; Find<TextBlock>("LevelReadout").Text = value + " %"; Find<TextBlock>("LevelHint").Text = hint; Find<Slider>("LevelSlider").Value = value;
+            var icon = Find<Button>("LevelIcon"); icon.SetResourceReference(ContentControl.ContentProperty, MainWindow.LevelIconKey(false, value, muted)); icon.Opacity = muted ? 0.55 : 1;
+            foreach (var preset in Find<StackPanel>("LevelPresets").Children.OfType<Button>()) if ((string)preset.Tag == value.ToString()) preset.SetResourceReference(Control.BackgroundProperty, "ButtonCurrentFill");
+            LiquidThumb.SetIsEnabled(Find<Slider>("LevelSlider"), true);
+            shown.Children.Add(names);
+        }
+        var window = Page(shown, 740, 330); Pump(500); Draw(window, "common-6-levels");
+        foreach (Grid names in shown.Children)
+        {
+            var slider = (Slider)names.FindName("LevelSlider"); var icon = (Button)names.FindName("LevelIcon");
+            Check(slider.ActualHeight == 32 && icon.ActualWidth == 36 && icon.ActualHeight == 36 && ((Image)slider.Template.FindName("PART_Glass", slider)).Width == 28, "levels: 32 to press on the slider, a thumb of 28 and an icon of 36");
+            double Middle(FrameworkElement e) => Math.Round(e.TranslatePoint(new Point(0, e.ActualHeight / 2), names).Y);
+            Check(new[] { "LevelTitle", "LevelReadout", "LevelIcon" }.All(name => Math.Abs(Middle((FrameworkElement)names.FindName(name)) - Middle(slider)) <= 1), "levels: icon, name, slider and number share one line");
+        }
+        Check(MainWindow.LevelIconKey(false, 0, false) == "VolumeZeroMaterialIcon" && MainWindow.LevelIconKey(false, 50, false) == "VolumeLowMaterialIcon" && MainWindow.LevelIconKey(false, 51, false) == "VolumeMaterialIcon", "levels: the icon tells the level by itself");
+        window.Close();
+    }
+
+    static void Nothing()
+    {
+        var empty = Piece<StackPanel>("EmptyState"); var names = (Grid)empty.Tag;
+        ((TextBlock)names.FindName("EmptyStateTitle")).Text = UiText.Get(UiStrings.EmptyNothingWith, "presupesto");
+        var meant = (Button)names.FindName("EmptyMeantButton"); meant.Content = UiText.Get(UiStrings.EmptyMeant, "presupuesto"); meant.Visibility = Visibility.Visible;
+        ((TextBlock)names.FindName("EmptyStateDetail")).Text = UiText.Get(UiStrings.EmptyScopeHint);
+        var window = Page(names, 700, 200); Draw(window, "common-7-nothing");
+        Check(meant.IsVisible && ((Button)names.FindName("EmptyWebButton")).IsVisible, "nothing found: the word that was meant and the web are one click away");
+        window.Close();
+    }
+
+    static void Plain()
+    {
+        var resources = Application.Current.Resources;
+        ThemePalette.SetPlain(resources, true);
+        foreach (var (name, brush) in new (string, Brush)[] { ("bar", LiquidBrushes.CreateBarGlass(60)), ("panel", LiquidBrushes.CreatePanelGlass(60)), ("widgets", LiquidBrushes.CreateWidgetsGlass(60)), ("frost", LiquidBrushes.CreateFrost(true)), ("menu", LiquidBrushes.CreateMenuGlass()) })
+            Check(brush is SolidColorBrush { Color.A: 255 } solid && solid.Color.R < 64, "plain: without transparency nothing behind is seen and it stays dark: " + name);
+        Check(((SolidColorBrush)ThemePalette.OnGlass("MenuBrush")!).Color.A == 255, "plain: menus are opaque too");
+        ThemePalette.SetPlain(resources, false);
+        Check(LiquidBrushes.CreateBarGlass(60) is not SolidColorBrush && ((SolidColorBrush)ThemePalette.OnGlass("MenuBrush")!).Color.A == 246, "plain: turning it on again brings the glass back");
+    }
+
+    static void ScrollBars()
+    {
+        QuietScroll.Attach();
+        var list = new ListBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0), ItemsSource = Enumerable.Range(1, 40).Select(i => "Documento " + i).ToArray() };
+        var window = Page(list, 420, 320); Pump(400);
+        var viewer = Tree(list).OfType<ScrollViewer>().First(); var bar = (System.Windows.Controls.Primitives.ScrollBar)viewer.Template.FindName("PART_VerticalScrollBar", viewer);
+        var thumb = (FrameworkElement)bar.Template.FindName("ScrollThumb", bar);
+        Check(bar.IsVisible && thumb.Opacity == 0, "scroll bar: not seen at rest");
+        viewer.ScrollToVerticalOffset(8); Pump(350);
+        Check(thumb.Opacity == 1 && Tree(thumb).OfType<Border>().Single(b => b.Name == "Bar").ActualWidth == 3, "scroll bar: a line of 3 while the list moves");
+        Draw(window, "common-8-scroll-bar");
+        Pump(1500);
+        Check(thumb.Opacity == 0, "scroll bar: it leaves a second after the list stops");
+        window.Close();
+    }
+
     static Window Page(FrameworkElement content, double width, double height)
     {
         var host = new Border { Child = content, Padding = new Thickness(12, 16, 12, 12) };
@@ -484,9 +604,18 @@ internal static class Program
         timer.Start(); Dispatcher.PushFrame(frame);
     }
 
-    static void Draw(Window window, string name)
+    static void Draw(Window window, string name) => Draw((FrameworkElement)window.Content, name);
+
+    /// <summary>Without the room it keeps for its shadow, which would push the drawing off its canvas.</summary>
+    static void DrawPopup(FrameworkElement content, string name)
     {
-        var content = (FrameworkElement)window.Content; var size = new Rect(0, 0, content.ActualWidth, content.ActualHeight);
+        content.Margin = new Thickness(0); content.UpdateLayout(); Pump(100);
+        Draw(content, name);
+    }
+
+    static void Draw(FrameworkElement content, string name)
+    {
+        var size = new Rect(0, 0, content.ActualWidth, content.ActualHeight);
         var behind = new DrawingVisual();
         using (var dc = behind.RenderOpen())
         {

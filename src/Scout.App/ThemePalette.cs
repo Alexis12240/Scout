@@ -17,6 +17,23 @@ internal static class ThemePalette
     internal static bool GlassIsDark=>!HighContrast||IsDark;
     /// <summary>Colors of everything that lives on the launcher's glass. Its window merges them over the app's.</summary>
     internal static ResourceDictionary Glass {get;}=new();
+    /// <summary>The user turned transparency off: every surface of Scout is one opaque color and nothing behind it is read.</summary>
+    internal static bool Plain {get;private set;}
+    /// <summary>That color, for what is dark whatever the theme says.</summary>
+    internal static readonly Color PlainColor=Color.FromRgb(0x20,0x20,0x24);
+    internal static void SetPlain(ResourceDictionary resources,bool plain)
+    {
+        if(Plain==plain)return;
+        Plain=plain;
+        FillMenu(resources,IsDark);FillMenu(Glass,GlassIsDark);
+    }
+    /// <summary>Menus, submenus, drop-downs, hints and notices: almost solid, so they read over anything. On a plain panel they are lighter than it.</summary>
+    static void FillMenu(ResourceDictionary resources,bool isDark)
+    {
+        byte alpha=Plain?byte.MaxValue:(byte)246,level=!isDark?(byte)250:Plain?(byte)0x2C:(byte)24;
+        Put(resources,"MenuBrush",HighContrast?SystemColors.WindowColor:Color.FromArgb(alpha,level,level,level));
+        resources["MenuRim"]=HighContrast?SystemColors.WindowTextBrush:isDark?menuRimDark:menuRimLight;
+    }
     internal static object? OnGlass(string key)=>Glass.Contains(key)?Glass[key]:Application.Current?.TryFindResource(key);
     internal static Color ExtremeGlassSurface(bool isDark)=>isDark?Colors.Black:Colors.White;
     internal static bool MeetsGlassContrast(Color foreground,bool isDark,double minRatio=MinWcagContrast)=>AccentTheme.Contrast(foreground,ExtremeGlassSurface(isDark))>=minRatio;
@@ -106,7 +123,6 @@ internal static class ThemePalette
         Set("SurfaceBrush","#202024","#F6F7FA");Set("RaisedBrush","#2C2C2C","#FFFFFF");
         Set("Ink","#F0F1F4","#1D2633");Set("Muted","#B4B7C2","#555F6F");
         Set("BorderBrush","#687080","#858E9B");Set("ControlTrackBrush","#687080","#858E9B");
-        Set("ScrollThumbBrush","#818A9B","#6B7585");Set("ScrollHoverBrush","#A9B1BF","#4E596A");Set("ScrollActiveBrush","#CCD1DA","#354153");
         Set("PreviewCanvasBrush","#16171B","#E7EAF0");Set("IconSurfaceBrush","#343842","#E1E6EF");
         Set("WarningBrush","#FFD294","#85510A");
         if(HighContrast)
@@ -136,10 +152,20 @@ internal static class ThemePalette
             }
         }
         FillButtons(resources,isDark,brandColor);
+        FillMenu(resources,isDark);
         // Outside the glass these roles are the solid colors they always were.
         foreach(var (name,source) in new[]{("ChipBrush","RaisedBrush"),("FieldBrush","RaisedBrush"),("ChipLineBrush","BorderBrush"),("LineBrush","BorderBrush"),
             ("SelectionLineBrush","FocusBrush"),("FieldFocusBrush","FocusBrush"),("PlaceholderBrush","Muted"),("SelectedMutedBrush","Muted")})
             Put(resources,name,(Color)((SolidColorBrush)resources[source]).GetAnimationBaseValue(SolidColorBrush.ColorProperty));
+    }
+    /// <summary>The edge of a menu: some light above, almost nothing at the sides and more below.</summary>
+    static readonly LinearGradientBrush menuRimDark=CreateMenuRim(Colors.White,.20,.08,.38),menuRimLight=CreateMenuRim(Color.FromRgb(0x1D,0x26,0x33),.16,.16,.28);
+    static LinearGradientBrush CreateMenuRim(Color color,double top,double side,double bottom)
+    {
+        GradientStop At(double opacity,double offset)=>new(Color.FromArgb((byte)Math.Round(255*opacity),color.R,color.G,color.B),offset);
+        var brush=new LinearGradientBrush([At(top,0),At(side,.3),At(side,.7),At(bottom,1)],new Point(0,0),new Point(0,1));
+        brush.Freeze();
+        return brush;
     }
     static readonly LinearGradientBrush buttonRim=CreateButtonRim();
     static LinearGradientBrush CreateButtonRim()
@@ -154,9 +180,9 @@ internal static class ThemePalette
     {
         if(HighContrast)
         {
-            foreach(var key in new[]{"ButtonFill","ButtonLabelFill","ButtonDisabled"})Put(resources,key,SystemColors.WindowColor);
+            foreach(var key in new[]{"ButtonFill","ButtonCurrentFill","ButtonLabelFill","ButtonDisabled"})Put(resources,key,SystemColors.WindowColor);
             foreach(var key in new[]{"ButtonLine","ButtonLight","ButtonFocusBrush","DangerIcon","DangerInk"})Put(resources,key,SystemColors.WindowTextColor);
-            Put(resources,"DangerFill",SystemColors.WindowColor);
+            Put(resources,"DangerFill",SystemColors.WindowColor);Put(resources,"ScrollRailBrush",SystemColors.WindowColor);
             Put(resources,"ButtonAccent",SystemColors.HighlightColor);Put(resources,"ButtonAccentInk",SystemColors.HighlightTextColor);
             resources["ButtonHaloColor"]=SystemColors.HighlightColor;resources["ButtonRim"]=SystemColors.HighlightTextBrush;
             return;
@@ -164,7 +190,7 @@ internal static class ThemePalette
         // White over dark glass takes the color of what is behind; over a light window it is the ink, more diluted.
         var veil=isDark?Colors.White:Color.FromRgb(0x1D,0x26,0x33);
         void Veil(string key,double percent)=>Put(resources,key,Color.FromArgb((byte)Math.Round(percent*(isDark?2.55:1.65)),veil.R,veil.G,veil.B));
-        Veil("ButtonFill",13);Veil("ButtonLabelFill",10);Veil("ButtonDisabled",7);Veil("ButtonFocusBrush",92);
+        Veil("ButtonFill",13);Veil("ButtonCurrentFill",25);Veil("ButtonLabelFill",10);Veil("ButtonDisabled",7);Veil("ScrollRailBrush",10);Veil("ScrollThumbBrush",45);Veil("ScrollHoverBrush",60);Veil("ScrollActiveBrush",75);Veil("ButtonFocusBrush",92);
         Put(resources,"ButtonLine",Colors.Transparent);Put(resources,"ButtonLight",veil);
         // Red never goes in the text: it goes in the icon, or in the fill of the step that deletes.
         Put(resources,"DangerIcon",isDark?Color.FromRgb(0xFF,0x8C,0x84):Color.FromRgb(0xC0,0x34,0x2B));
