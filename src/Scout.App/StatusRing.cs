@@ -18,6 +18,7 @@ public sealed class StatusRing : Grid
     public static readonly DependencyProperty IsDimmedProperty=DependencyProperty.Register(nameof(IsDimmed),typeof(bool),typeof(StatusRing),Shown(false));
     public static readonly DependencyProperty IsPausedProperty=DependencyProperty.Register(nameof(IsPaused),typeof(bool),typeof(StatusRing),Shown(false));
     public static readonly DependencyProperty IsActiveProperty=DependencyProperty.Register(nameof(IsActive),typeof(bool),typeof(StatusRing),Shown(false));
+    public static readonly DependencyProperty SymbolProperty=DependencyProperty.Register(nameof(Symbol),typeof(string),typeof(StatusRing),Shown(""));
     public static readonly DependencyProperty AnimationsEnabledProperty=DependencyProperty.Register(nameof(AnimationsEnabled),typeof(bool),typeof(StatusRing),Shown(true));
     public double Fraction{get=>(double)GetValue(FractionProperty);set=>SetValue(FractionProperty,value);}
     /// <summary>Paused, disabled or "waiting" work keeps its share visible without the accent.</summary>
@@ -26,16 +27,19 @@ public sealed class StatusRing : Grid
     /// <summary>Work is running. The ring only turns when there is nothing to measure; with a share, the share tells it.</summary>
     public bool IsActive{get=>(bool)GetValue(IsActiveProperty);set=>SetValue(IsActiveProperty,value);}
     public bool AnimationsEnabled{get=>(bool)GetValue(AnimationsEnabledProperty);set=>SetValue(AnimationsEnabledProperty,value);}
+    /// <summary>The icon that stands in for the share when it is not a matter of how much: the key of its shape.</summary>
+    public string Symbol{get=>(string)GetValue(SymbolProperty);set=>SetValue(SymbolProperty,value);}
     // The light of the ring falls outside of its own room, over the card.
     readonly GlowRing ring=new(){Radius=27,Stroke=6,Margin=new Thickness(-9)};
     readonly TextBlock word=new(){FontSize=13,FontWeight=FontWeights.SemiBold,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+    readonly Path symbol=new();
     readonly Path mark=new(){StrokeThickness=2.4,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round};
 
     public StatusRing()
     {
         Width=Height=60;IsHitTestVisible=false;
         word.SetResourceReference(TextBlock.ForegroundProperty,"Ink");mark.SetResourceReference(Shape.StrokeProperty,"Ink");
-        Children.Add(ring);Children.Add(word);Children.Add(new Viewbox{Width=26,Height=26,Child=new Canvas{Width=24,Height=24,Children={mark}}});
+        Children.Add(ring);Children.Add(word);Children.Add(new Viewbox{Width=26,Height=26,Child=new Canvas{Width=24,Height=24,Children={mark}}});Children.Add(new Viewbox{Width=26,Height=26,Child=new Canvas{Width=24,Height=24,Children={symbol}}});symbol.SetResourceReference(Shape.FillProperty,"Ink");
         SetResourceReference(AnimationsEnabledProperty,"UseAnimations");
         Loaded+=(_,_)=>Update();IsVisibleChanged+=(_,_)=>Update();Update();
     }
@@ -58,6 +62,8 @@ public sealed class StatusRing : Grid
         // Out of sight it stops turning, so it costs nothing.
         if(unknown&&IsActive&&move)ring.Turn(true);else ring.Show(unknown?0:Fraction,move);
         mark.Data=IsPaused?PauseShape:done?CheckShape:null;
-        word.Text=mark.Data is null&&!(unknown&&IsActive)?Percent(Fraction):"";
+        bool stands=unknown&&!IsActive&&mark.Data is null&&Symbol.Length>0;
+        symbol.Data=stands?TryFindResource(Symbol) as Geometry:null;ring.Opacity=symbol.Data is null?1:0;
+        word.Text=mark.Data is null&&symbol.Data is null&&!(unknown&&IsActive)?Percent(Fraction):"";
     }
 }

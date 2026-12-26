@@ -281,9 +281,9 @@ internal sealed class PreferencesWindow : InternalPageWindow
         };
         Row(PreferenceSection.Shortcuts,UiStrings.SettingsKeyBridge,UiStrings.SettingsKeyBridgeHint,"\uE782",keyBridgeButton,"tecla windows auxiliar keybridge elevado uac");
         Toggle(PreferenceSection.General,UiStrings.SettingsStartup,UiStrings.SettingsStartupHint,"\uE72D",Startup,value=>Startup=value);
-        var ntfs=new Button{Content=UiText.Get(UiStrings.SettingsConfigure),MinWidth=112};
+        var ntfs=new Button{Content=UiText.Get(UiStrings.UpdateSee),MinWidth=112};
         ntfs.Click+=(_,_)=>{Flush();OpenNtfs?.Invoke();};
-        Row(PreferenceSection.Search,UiStrings.SettingsNtfs,UiStrings.SettingsNtfsHintBrief,"material:folder",ntfs,"MFT USN permisos disco");
+        Row(PreferenceSection.Search,UiStrings.SettingsNtfs,UiStrings.SettingsNtfsHintBrief,"material:folder",ntfs,"MFT USN NTFS núcleo indexación permisos disco");
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsCompact,UiStrings.SettingsCompactHint,"material:compact",Compact,value=>Compact=value);
         Toggle(PreferenceSection.Search,UiStrings.SettingsFavorites,UiStrings.SettingsFavoritesHintBrief,"material:star",AutoFavorites,value=>AutoFavorites=value);
         Toggle(PreferenceSection.Search,UiStrings.SettingsLearning,UiStrings.SettingsLearningHintBrief,"material:star",QueryLearning,value=>QueryLearning=value);
@@ -449,7 +449,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         UiText.Bind(backLabel,TextBlock.TextProperty,UiStrings.WindowBack);UiText.Bind(back,AutomationProperties.NameProperty,UiStrings.WindowBack);UiText.Bind(done,ContentControl.ContentProperty,UiStrings.SettingsDone);
         UiText.Bind(retrySave,ContentControl.ContentProperty,UiStrings.SettingsRetry);UiText.Bind(empty,TextBlock.TextProperty,UiStrings.SettingsEmpty);
         UiText.Bind(hint,TextBlock.TextProperty,UiStrings.SettingsFilter);UiText.Bind(saveStatus,TextBlock.TextProperty,UiStrings.SettingsAutoSave);
-        UiText.Bind(ntfs,ContentControl.ContentProperty,UiStrings.SettingsConfigure);UiText.Bind((TextBlock)((Panel)forgetQueries.Content).Children[1],TextBlock.TextProperty,UiStrings.SettingsForget);UiText.Bind(updates,ContentControl.ContentProperty,UiStrings.UpdatesCheck);
+        UiText.Bind(ntfs,ContentControl.ContentProperty,UiStrings.UpdateSee);UiText.Bind((TextBlock)((Panel)forgetQueries.Content).Children[1],TextBlock.TextProperty,UiStrings.SettingsForget);UiText.Bind(updates,ContentControl.ContentProperty,UiStrings.UpdatesCheck);
         UiText.Bind(mascotWizard,ContentControl.ContentProperty,UiStrings.SettingsMascotWizardOpen);UiText.Bind(whatsNew,ContentControl.ContentProperty,UiStrings.SettingsWhatsNewOpen);
     }
     const double SectionsWidth=200;

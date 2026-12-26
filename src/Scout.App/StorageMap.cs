@@ -7,11 +7,10 @@ using System.Windows.Media;
 
 namespace Scout;
 internal sealed record StorageMapPart(string Key,string Label,long Bytes);
-/// <summary>Cell map of a drive: each cell approximates an equal share of the
-/// drive, coloured by category. Partial measurements ease in as they arrive,
-/// a light sweep runs while the scan continues, and hover dims the other
-/// categories. Cells are drawn as a few grouped geometries per frame, and the
-/// map only animates while something is moving.</summary>
+/// <summary>The drive as one thin bar, each part with its color and its real share.
+/// Partial measurements ease in as they arrive, a light sweeps it while the scan
+/// continues, and pointing at a part dims the others. It only animates while
+/// something is moving.</summary>
 internal sealed class StorageMap:FrameworkElement
 {
     internal static readonly Dictionary<string,Color> ColorsByKey=new()
@@ -23,14 +22,13 @@ internal sealed class StorageMap:FrameworkElement
         ["Data"]=Color.FromRgb(65,137,184)
         ,["Trash"]=Color.FromRgb(224,96,111)
     };
-    const double Inset=8,PitchX=6,PitchY=10;
+    const double Thickness=10,Gap=3;
     IReadOnlyList<StorageMapPart> parts=[];string? selected,hover;
     // Eased display state: bytes per key and how strongly the focus dims others.
     readonly Dictionary<string,double> shown=new();readonly List<string> order=[];
     double focusShown;string? focusDrawn;double sweep=-1;
     TimeSpan lastFrame;bool hooked,scanning;
     readonly Dictionary<uint,SolidColorBrush> brushes=[];
-    double[] grain=[];int gridColumns,gridRows;Size gridSize;
 
     internal StorageMap()
     {
@@ -91,30 +89,17 @@ internal sealed class StorageMap:FrameworkElement
         string? focus=hover??selected;double step=dt*9;
         if(focus!=focusDrawn){focusShown=Math.Max(0,focusShown-step);if(focusShown==0)focusDrawn=focus;}
         else focusShown=Math.Clamp(focusShown+(focus is null?-step:step),0,1);
-        if(scanning)sweep=(sweep<0?0:sweep+dt/2.2)%1.15;
+        if(scanning)sweep=(sweep<0?0:sweep+dt/2.2)%1;
         InvalidateVisual();
         if(!scanning&&Settled())Unhook();
     }
 
-    (int Columns,int Rows,double CellWidth,double CellHeight) Grid(double width,double height)
-    {
-        int columns=Math.Max(1,(int)((width-Inset*2)/PitchX)),rows=Math.Max(1,(int)((height-Inset*2)/PitchY));
-        var size=new Size(width,height);
-        if(size!=gridSize||columns!=gridColumns||rows!=gridRows)
-        {
-            gridSize=size;gridColumns=columns;gridRows=rows;grain=new double[columns*rows];
-            for(int i=0;i<grain.Length;i++){uint h=(uint)(i*2654435761u);h^=h>>15;h*=0x2c1b3c6d;h^=h>>12;grain[i]=(h&1023)/1023.0;}
-        }
-        return(columns,rows,(width-Inset*2)/columns,(height-Inset*2)/rows);
-    }
+    /// <summary>The whole height answers to the pointer, because the bar itself is thin.</summary>
     internal string? HitCategory(Point point)
     {
         if(point.X<0||point.Y<0||point.X>=ActualWidth||point.Y>=ActualHeight)return null;
         double total=parts.Sum(p=>(double)p.Bytes);if(total<=0)return null;
-        if(point.X<Inset||point.Y<Inset||point.X>=ActualWidth-Inset||point.Y>=ActualHeight-Inset)return null;
-        var (columns,rows,_,_)=Grid(ActualWidth,ActualHeight);
-        int col=Math.Min(columns-1,(int)((point.X-Inset)/(ActualWidth-Inset*2)*columns)),row=Math.Min(rows-1,(int)((point.Y-Inset)/(ActualHeight-Inset*2)*rows));
-        double position=(col*rows+row+.5)/(columns*(double)rows)*total,cumulative=0;
+        double position=point.X/ActualWidth*total,cumulative=0;
         foreach(var part in parts){cumulative+=part.Bytes;if(position<cumulative)return part.Key;}
         return null;
     }
@@ -126,47 +111,27 @@ internal sealed class StorageMap:FrameworkElement
     }
     protected override void OnRender(DrawingContext dc)
     {
-        double width=ActualWidth,height=ActualHeight;
-        if(width<=0||height<=0)return;
-        var outer=new Rect(0,0,width,height);dc.PushClip(new RectangleGeometry(outer,9,9));
-        dc.DrawRectangle((Brush)FindResource("RaisedBrush"),null,outer);
-        // Cells approximate measured proportions; they do not represent individual files.
-        var (columns,rows,cellWidth,cellHeight)=Grid(width,height);
+        double width=ActualWidth,height=ActualHeight;if(width<=0||height<=0)return;
+        dc.DrawRectangle(Brushes.Transparent,null,new Rect(0,0,width,height));
+        var bar=new Rect(0,(height-Thickness)/2,width,Thickness);dc.PushClip(new RectangleGeometry(bar,Thickness/2,Thickness/2));
         double total=0;foreach(var key in order)total+=shown[key];
-        var cells=new Dictionary<SolidColorBrush,StreamGeometry>();var contexts=new Dictionary<SolidColorBrush,StreamGeometryContext>();
-        void Add(SolidColorBrush brush,Rect r)
+        // Before anything is known the bar is already there, empty.
+        if(total<=0)dc.DrawRectangle(Brush(Colors.White,.12),null,bar);
+        double left=0;
+        foreach(var key in order)
         {
-            if(!contexts.TryGetValue(brush,out var context)){var geometry=new StreamGeometry();context=geometry.Open();cells[brush]=geometry;contexts[brush]=context;}
-            context.BeginFigure(r.TopLeft,true,true);context.PolyLineTo(new[]{r.TopRight,r.BottomRight,r.BottomLeft},false,false);
+            if(total<=0)break;double share=shown[key]/total*width;if(share<=0)continue;
+            bool free=key=="Free";double alpha=free?.12:.95;
+            if(focusDrawn is not null&&key!=focusDrawn)alpha*=1-.7*focusShown;else if(focusDrawn==key&&free)alpha+=.16*focusShown;
+            alpha=Math.Round(alpha*48)/48;
+            dc.DrawRectangle(Brush(free?Colors.White:ColorsByKey.GetValueOrDefault(key,ColorsByKey["Other"]),alpha),null,new Rect(left,bar.Y,Math.Max(1,share-(share>Gap*2?Gap:0)),Thickness));left+=share;
         }
-        var focusColor=Color.FromRgb(128,132,142);
-        if(total>0)
+        if(sweep>=0)
         {
-            int n=columns*rows,partIndex=0;double boundary=order.Count>0?shown[order[0]]:0;
-            for(int col=0;col<columns;col++)
-            {
-                double band=sweep<0?0:Math.Max(0,1-Math.Abs(col/(double)columns-sweep+0.08)/0.08);
-                for(int row=0;row<rows;row++)
-                {
-                    int i=col*rows+row;double position=total*(i+.5)/n;
-                    // Positions increase monotonically: walk the categories once.
-                    while(partIndex<order.Count-1&&position>=boundary){partIndex++;boundary+=shown[order[partIndex]];}
-                    string key=order[partIndex];
-                    var color=ColorsByKey.GetValueOrDefault(key,ColorsByKey["Other"]);
-                    bool free=key=="Free";
-                    double alpha=free?0.09+grain[i]*0.06:0.62+grain[i]*0.26;
-                    if(focusDrawn is not null&&key!=focusDrawn)alpha*=1-0.72*focusShown;
-                    else if(focusDrawn==key&&!free)alpha=Math.Min(1,alpha+0.12*focusShown);
-                    if(band>0)alpha=Math.Min(1,alpha+band*(free?0.22:0.18));
-                    // Quantize alpha so a few brushes cover the whole map.
-                    alpha=Math.Round(alpha*24)/24;
-                    if(alpha<=0)continue;
-                    Add(Brush(free&&band>0?focusColor:color,alpha),new Rect(Inset+col*cellWidth,Inset+row*cellHeight,Math.Max(1,cellWidth-2),Math.Max(1,cellHeight-2)));
-                }
-            }
+            double band=width*.16,x=sweep*(width+band)-band;
+            dc.DrawRectangle(new LinearGradientBrush(new GradientStopCollection{new(Color.FromArgb(0,255,255,255),0),new(Color.FromArgb(130,255,255,255),.5),new(Color.FromArgb(0,255,255,255),1)},0),null,new Rect(x,bar.Y,band,Thickness));
         }
-        foreach(var (brush,geometry) in cells){contexts[brush].Close();geometry.Freeze();dc.DrawGeometry(brush,null,geometry);}
-        dc.Pop();dc.DrawRoundedRectangle(null,new Pen((Brush)FindResource("BorderBrush"),.6),outer,9,9);
+        dc.Pop();
     }
     protected override void OnMouseMove(MouseEventArgs e)
     {

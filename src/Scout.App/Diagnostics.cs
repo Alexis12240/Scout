@@ -145,50 +145,12 @@ public partial class MainWindow
         var stop=Add(UiStrings.StopTask,StopSemanticIndexing,buttons);var cancel=Add(UiStrings.CancelQuery,()=>{InvalidateSearch();queryCancellation?.Cancel();},buttons);
         var verify=Add(UiStrings.VerifyEngine,async()=>await VerifySemanticProfile());
         var retryMaintenance=Add(UiStrings.RetryMaintenance,RetryBackgroundMaintenance);
-        Add(UiStrings.PendingFiles,async()=>
-        {
-            if(!await EnsureIndexReady())return;
-            var view=new TextBox{IsReadOnly=true,AcceptsReturn=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Text=UiText.Get(UiStrings.ReadingFilesReasons)};
-            ShowInternalPage(UiText.Get(UiStrings.PendingFilesReasons),view);
-            try
-            {
-            var report=await Task.Run(()=>
-            {
-                string files="";
-                if(System.IO.File.Exists(store.IssueReportPath))
-                {
-                    var lines=new System.Text.StringBuilder();
-                    using var input=new System.IO.FileStream(store.IssueReportPath,System.IO.FileMode.Open,System.IO.FileAccess.Read,System.IO.FileShare.ReadWrite|System.IO.FileShare.Delete);
-                    using var reader=new System.IO.StreamReader(input);
-                    while(reader.ReadLine() is string line)
-                    {
-                        try{using var issue=System.Text.Json.JsonDocument.Parse(line);var r=issue.RootElement;lines.AppendLine(r.GetProperty("path").GetString()).AppendLine(r.GetProperty("phase").GetString()+": "+r.GetProperty("reason").GetString()).AppendLine();}
-                        catch(System.Text.Json.JsonException){ /* Last line may still be written by the scanner. */ }
-                    }
-                    files=lines.ToString();
-                }
-                string extractionPending="";
-                var pendingItems=store.PendingExtractionDetails(PendingFilesDisplayLimit);
-                if(pendingItems.Count>0)
-                {
-                    var pendingLines=new System.Text.StringBuilder();
-                    foreach(var item in pendingItems)
-                    {
-                        pendingLines.AppendLine(item.Path);
-                        pendingLines.AppendLine($"[{item.Classification}] {item.Reason} (stamp={item.Stamp}, body_stamp={item.BodyStamp}, v={item.BodyVersion}->{item.ExpectedVersion}, epoch={item.ContentEpoch}, availability={item.Availability})");
-                        pendingLines.AppendLine();
-                    }
-                    extractionPending=pendingLines.ToString();
-                }
-                string combinedCurrent=(files+extractionPending);
-                string jobs=indexReady?store.WorkGraph.PendingIssues(System.Linq.Enumerable.Concat(store.Documents(),store.MediaDocuments())):"";
-                return UiText.Get(UiStrings.CurrentLastCheckHeading)+(combinedCurrent.Length>0?combinedCurrent:UiText.Get(UiStrings.NoErrorsRecordedCheck))+UiText.Get(UiStrings.DeferredMediaTextHeading)+(jobs.Length>0?jobs:UiText.Get(UiStrings.NoDeferredErrorsRecorded))+UiText.Get(UiStrings.ExcludedFromChecking)+store.ScanExcluded+UiText.Get(UiStrings.EntriesFilesFoldersContents);
-            });
-            view.Text=report;
-            }
-            catch(Exception ex){view.Text=UiText.Get(UiStrings.CouldNotReadList)+ex.Message;}
-        });
-        string gpu=UiText.Get(UiStrings.GraphicsCardsReading),local=UiText.Get(UiStrings.LocalIndexReading),stored=UiText.Get(UiStrings.SemanticIndexReading);bool gpuRead=false,closed=false;
+        Add(UiStrings.PendingFiles,()=>ShowPendingFiles().Observe("pending-files"));
+        bool closed=false;
+        async Task Disk(Func<Task> run){try{await run();}finally{if(!closed)StatusDisk.Show(panel,ntfsRuntime.Snapshot,authorizingNtfs);}}
+        panel.DiskAction.Click+=async(_,_)=>await Disk(AuthorizeNtfs);panel.DiskComponent.Click+=async(_,_)=>await Disk(AuthorizeNtfs);
+        panel.DiskCheck.Click+=async(_,_)=>{panel.DiskCheck.IsEnabled=false;await Disk(CheckNtfsConnection);};
+        string gpu=UiText.Get(UiStrings.GraphicsCardsReading),local=UiText.Get(UiStrings.LocalIndexReading),stored=UiText.Get(UiStrings.SemanticIndexReading);bool gpuRead=false;
         long fileNames=-1,fileReady=0,filePending=0,fileRetained=0,fileBlocked=0;int? semanticCurrent=null,semanticDocuments=null;
         string tree=UiText.Get(UiStrings.ProcessTreeNoSample),treeMemory=UiText.Get(UiStrings.PendingSample);int? treePid=null;bool sampling=false;DateTime sampleTime=DateTime.MinValue;HealthFacts? health=null;
         async Task ReadGpu()
@@ -260,7 +222,8 @@ public partial class MainWindow
             if(!semanticBusy&&automaticSemanticRequested&&!settings.SemanticAutomaticPaused&&!automaticSemanticFailed)activities.Add(automaticWork.NextAttempt is {} next&&next>DateTimeOffset.UtcNow?UiText.Get(UiStrings.SemanticRetryScheduled,next.ToLocalTime()):UiText.Get(UiStrings.NextSemanticBatchPending));
             if(checkingSemanticProfile)activities.Add(UiText.Get(UiStrings.VerifyingEngineSavedIndex));
             summary.Text=activities.Count>0?string.Join(" · ",activities):semanticError.Length>0?UiText.Get(UiStrings.LastTaskEndedError):UiText.Get(UiStrings.NoActiveTasksSaved);
-            panel.FileState.Text=local.Replace(UiText.Get(UiStrings.StatusLocalIndexPrefix),"")+"\n"+indexPhase.Show()+UiText.Get(UiStrings.ExcludedEntriesFilesFolders,store.ScanExcluded)+"\n"+pdfTextStatus.Show();
+            panel.FileState.Text=local.Replace(UiText.Get(UiStrings.StatusLocalIndexPrefix),"")+"\n"+indexPhase.Show()+UiText.Get(UiStrings.ExcludedEntriesFilesFolders,store.ScanExcluded)+"\n"+pdfTextStatus.Show()+"\n"+NtfsRuntimeDetails();
+            StatusDisk.Show(panel,ntfsRuntime.Snapshot,authorizingNtfs);
             panel.SemanticState.Text=stored+"\n"+((semanticBusy||semanticTotal>0)?SemanticPercentages()+"\n"+semanticStatus:checkingSemanticProfile?UiText.Get(UiStrings.VerifyingProfileNotGenerating):UiText.Get(UiStrings.NoSemanticIndexingProgress))+"\n"+AutomaticSummary();
             panel.MultimediaState.Text=NativeMediaSummary()+(nativeMediaWarning.Show() is {Length:>0} warning?"\n"+warning:"");
             // "Search stays available" only matters while something is updating; idle, the tiles say it all.
@@ -277,7 +240,11 @@ public partial class MainWindow
             stop.Visibility=semanticBusy?Visibility.Visible:Visibility.Collapsed;cancel.Visibility=queryBusy?Visibility.Visible:Visibility.Collapsed;verify.Visibility=settings.SemanticEnabled&&!semanticBusy&&!queryBusy?Visibility.Visible:Visibility.Collapsed;stop.IsEnabled=semanticBusy;cancel.IsEnabled=queryBusy;verify.IsEnabled=settings.SemanticEnabled&&!semanticBusy&&!queryBusy&&!checkingSemanticProfile;
         }
         timer.Tick+=(_,_)=>Refresh();
-        panel.Loaded+=(_,_)=>{closed=false;Refresh();timer.Start();};
+        panel.Loaded+=(_,_)=>
+        {
+            closed=false;Refresh();timer.Start();
+            if(showDiskInStatus){showDiskInStatus=false;Dispatcher.BeginInvoke(new Action(panel.DiskCard.BringIntoView),DispatcherPriority.Loaded);}
+        };
         panel.Unloaded+=(_,_)=>{closed=true;timer.Stop();};
         return panel;
     }

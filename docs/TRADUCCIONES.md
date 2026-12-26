@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1882 (`es-MX` / `en-US`)  
-- `Scout.App`: 1466 claves
+**Total de claves sincronizadas:** 1972 (`es-MX` / `en-US`)  
+- `Scout.App`: 1556 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 122 claves
@@ -186,7 +186,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Menu.Preferences` | `Scout.App` | `MenuPreferences` | Preferencias · Apariencia y atajo… | Preferences · Appearance and shortcut… |
 | `Menu.Center` | `Scout.App` | `MenuCenter` | Centrar ventana | Center window |
 | `Menu.Index` | `Scout.App` | `MenuIndex` | Índice | Index |
-| `Menu.Ntfs` | `Scout.App` | `MenuNtfs` | Indexación rápida NTFS… | Fast NTFS indexing… |
+| `Menu.Ntfs` | `Scout.App` | `MenuNtfs` | Lectura del disco… | Disk reading… |
 | `Menu.Resume` | `Scout.App` | `MenuResume` | Reanudar indexación | Resume indexing |
 | `Menu.Pause` | `Scout.App` | `MenuPause` | Pausar indexación | Pause indexing |
 | `Menu.RefreshApps` | `Scout.App` | `MenuRefreshApps` | Actualizar lista de apps | Refresh app list |
@@ -323,7 +323,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.ShortcutHint` | `Scout.App` | `SettingsShortcutHint` | Pulsa modificadores y una tecla para cambiarlo. | Press modifiers and a key to change it. |
 | `Settings.Startup` | `Scout.App` | `SettingsStartup` | Inicio automático | Start with Windows |
 | `Settings.StartupHint` | `Scout.App` | `SettingsStartupHint` | Iniciar Scout al entrar en Windows. | Start Scout when you sign in to Windows. |
-| `Settings.Ntfs` | `Scout.App` | `SettingsNtfs` | Núcleo de indexación NTFS | NTFS indexing core |
+| `Settings.Ntfs` | `Scout.App` | `SettingsNtfs` | Lectura rápida del disco | Fast disk reading |
 | `Settings.NtfsHint` | `Scout.App` | `SettingsNtfsHint` | Componente integrado de Scout para MFT/USN. Consulta su estado o completa su autorización. | Scout's integrated MFT/USN component. Check its status or complete authorization. |
 | `Settings.Configure` | `Scout.App` | `SettingsConfigure` | Configurar… | Configure… |
 | `Settings.Compact` | `Scout.App` | `SettingsCompact` | Barra compacta | Compact bar |
@@ -1232,8 +1232,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Command.scout-semantic-settings.Detail` | `Scout.Core` | `CommandScoutSemanticSettingsDetail` | Dispositivo, alcance y procesamiento local. | Device, scope, and local processing. |
 | `Command.scout-favorites.Title` | `Scout.Core` | `CommandScoutFavoritesTitle` | Gestionar favoritos | Manage favorites |
 | `Command.scout-favorites.Detail` | `Scout.Core` | `CommandScoutFavoritesDetail` | Fijados y frecuentes. | Pinned and frequent items. |
-| `Command.scout-ntfs.Title` | `Scout.Core` | `CommandScoutNtfsTitle` | Núcleo de indexación NTFS | NTFS indexing core |
-| `Command.scout-ntfs.Detail` | `Scout.Core` | `CommandScoutNtfsDetail` | Consulta el estado de MFT/USN y completa la preparación de Scout cuando haga falta. | View MFT/USN status and complete Scout setup when needed. |
+| `Command.scout-ntfs.Title` | `Scout.Core` | `CommandScoutNtfsTitle` | Lectura rápida del disco | Fast disk reading |
+| `Command.scout-ntfs.Detail` | `Scout.Core` | `CommandScoutNtfsDetail` | Mira cómo está y dale permiso si le falta. | See how it is and give it permission if it needs it. |
 | `Command.scout-storage.Title` | `Scout.Core` | `CommandScoutStorageTitle` | Almacenamiento de Scout | Scout storage |
 | `Command.scout-storage.Detail` | `Scout.Core` | `CommandScoutStorageDetail` | Aplicación, índices y modelos. | Application, indexes, and models. |
 | `Command.scout-center.Title` | `Scout.Core` | `CommandScoutCenterTitle` | Centrar ventana de Scout | Center Scout window |
@@ -1338,7 +1338,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Command.win:clipboard.Title` | `Scout.Core` | `CommandWinClipboardTitle` | Configuración del portapapeles | Clipboard settings |
 | `Settings.LanguageHint.Brief` | `Scout.App` | `SettingsLanguageHintBrief` | Menús y mensajes de Scout. | Scout's menus and messages. |
 | `Updates.CheckHint` | `Scout.App` | `UpdatesCheckHint` | Consulta si hay una versión nueva. | See whether a new version is out. |
-| `Settings.NtfsHint.Brief` | `Scout.App` | `SettingsNtfsHintBrief` | Lectura rápida del disco (MFT/USN): estado y autorización. | Fast disk reading (MFT/USN): status and authorization. |
+| `Settings.NtfsHint.Brief` | `Scout.App` | `SettingsNtfsHintBrief` | Cómo está y si le falta algún permiso. | How it is and whether it needs a permission. |
 | `Settings.FavoritesHint.Brief` | `Scout.App` | `SettingsFavoritesHintBrief` | Según lo que abres desde Scout. | Based on what you open from Scout. |
 | `Settings.LearningHint.Brief` | `Scout.App` | `SettingsLearningHintBrief` | Sólo en este equipo, hasta 90 días. Al desactivarlo se borra. | Only on this PC, for up to 90 days. Turning it off erases it. |
 | `Settings.LocalSearchHint.Brief` | `Scout.App` | `SettingsLocalSearchHintBrief` | Borra lo aprendido de tus búsquedas. | Erase what Scout learned from your searches. |
@@ -1937,4 +1937,94 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Status.Page` | `Scout.App` | `StatusPage` | Estado | Status |
 | `Snapshot.Saved` | `Scout.App` | `SnapshotSaved` | Imagen guardada en Imágenes, carpeta Scout | Image saved in Pictures, Scout folder |
 | `Snapshot.Failed` | `Scout.App` | `SnapshotFailed` | No se pudo guardar la imagen. Revisa que haya espacio en el disco. | The image could not be saved. Check that there is free disk space. |
+| `Disk.Title` | `Scout.App` | `DiskTitle` | Lectura del disco | Disk reading |
+| `Disk.Ready` | `Scout.App` | `DiskReady` | Conectada | Connected |
+| `Disk.ReadyWhy` | `Scout.App` | `DiskReadyWhy` | Scout se entera de lo que cambia sin recorrer tus carpetas. | Scout learns what changes without going through your folders. |
+| `Disk.ReadySome` | `Scout.App` | `DiskReadySome` | Scout se entera solo de lo que cambia. Algunas carpetas no lo permiten y las recorre, que tarda más. | Scout learns what changes on its own. Some folders do not allow it, so it goes through them, which takes longer. |
+| `Disk.NoFolders` | `Scout.App` | `DiskNoFolders` | Sin carpetas | No folders |
+| `Disk.NoFoldersWhy` | `Scout.App` | `DiskNoFoldersWhy` | Elige en qué carpetas busca Scout. | Choose which folders Scout searches. |
+| `Disk.Compatible` | `Scout.App` | `DiskCompatible` | Funciona, un poco más lenta | Working, a bit slower |
+| `Disk.CompatibleWhy` | `Scout.App` | `DiskCompatibleWhy` | Tus carpetas están en unidades que no avisan de los cambios, así que Scout las recorre. | Your folders are on drives that do not report changes, so Scout goes through them. |
+| `Disk.Missing` | `Scout.App` | `DiskMissing` | Falta prepararla | Needs to be set up |
+| `Disk.MissingWhy` | `Scout.App` | `DiskMissingWhy` | Windows te pedirá permiso una vez. Mientras tanto puedes buscar, pero Scout tarda más en ver los cambios. | Windows will ask for permission once. Meanwhile you can search, but Scout takes longer to see changes. |
+| `Disk.Declined` | `Scout.App` | `DiskDeclined` | La última vez no se dio el permiso. | Permission was not given last time. |
+| `Disk.Repair` | `Scout.App` | `DiskRepair` | Necesita una reparación | Needs a repair |
+| `Disk.Checking` | `Scout.App` | `DiskChecking` | Comprobando… | Checking… |
+| `Disk.CheckingWhy` | `Scout.App` | `DiskCheckingWhy` | Puedes buscar mientras tanto. | You can search meanwhile. |
+| `Disk.Preparing` | `Scout.App` | `DiskPreparing` | Preparando… | Setting up… |
+| `Disk.PreparingWhy` | `Scout.App` | `DiskPreparingWhy` | Acepta el permiso de Windows si aparece. | Accept the Windows permission if it appears. |
+| `Disk.PrepareAction` | `Scout.App` | `DiskPrepareAction` | Preparar | Set up |
+| `Disk.RepairAction` | `Scout.App` | `DiskRepairAction` | Reparar | Repair |
+| `Disk.Check` | `Scout.App` | `DiskCheck` | Comprobar la lectura del disco | Check disk reading |
+| `Disk.Component` | `Scout.App` | `DiskComponent` | Instalar el componente de lectura | Install the reading component |
+| `Updates.CheckShort` | `Scout.App` | `UpdatesCheckShort` | Buscar | Check |
+| `Updates.Yours` | `Scout.App` | `UpdatesYours` | Tienes Scout {0}. | You have Scout {0}. |
+| `Updates.IsOut` | `Scout.App` | `UpdatesIsOut` | Scout {0} está disponible | Scout {0} is available |
+| `Updates.NotLooked` | `Scout.App` | `UpdatesNotLooked` | Busca si hay una versión nueva | Check for a new version |
+| `Updates.NoChannel` | `Scout.App` | `UpdatesNoChannel` | Esta copia de Scout no busca actualizaciones | This copy of Scout does not check for updates |
+| `Updates.CouldNot` | `Scout.App` | `UpdatesCouldNot` | No se pudo comprobar | Could not check |
+| `Updates.CouldNotWhy` | `Scout.App` | `UpdatesCouldNotWhy` | Revisa tu conexión e inténtalo otra vez. Scout sigue funcionando. | Check your connection and try again. Scout keeps working. |
+| `Updates.Promise` | `Scout.App` | `UpdatesPromise` | Scout te pregunta antes de instalar nada. Tus archivos, modelos y ajustes se conservan. | Scout asks before installing anything. Your files, models and settings are kept. |
+| `Pending.Reading` | `Scout.App` | `PendingReading` | Revisando tus archivos… | Checking your files… |
+| `Pending.Failed` | `Scout.App` | `PendingFailed` | No se pudo revisar la lista | The list could not be checked |
+| `Pending.FailedWhy` | `Scout.App` | `PendingFailedWhy` | Tus archivos no cambian. Vuelve a entrar para intentarlo otra vez. | Your files are not changed. Open this again to retry. |
+| `Pending.None` | `Scout.App` | `PendingNone` | No hay archivos pendientes | No pending files |
+| `Pending.NoneWhy` | `Scout.App` | `PendingNoneWhy` | Scout ya leyó todo lo que puede leer. | Scout has read everything it can. |
+| `Pending.One` | `Scout.App` | `PendingOne` | Un archivo por revisar | One file to look at |
+| `Pending.Many` | `Scout.App` | `PendingMany` | {0} archivos por revisar | {0} files to look at |
+| `Pending.ManyWhy` | `Scout.App` | `PendingManyWhy` | Los encuentras por su nombre. Falta leer lo que tienen dentro. | You can find them by name. What is inside them has not been read. |
+| `Pending.More` | `Scout.App` | `PendingMore` | y {0} más | and {0} more |
+| `Pending.GroupFailed` | `Scout.App` | `PendingGroupFailed` | No se pudieron leer | Could not be read |
+| `Pending.GroupAccess` | `Scout.App` | `PendingGroupAccess` | Sin permiso para leerlos | No permission to read them |
+| `Pending.GroupAway` | `Scout.App` | `PendingGroupAway` | No están disponibles ahora | Not available now |
+| `Pending.GroupRetry` | `Scout.App` | `PendingGroupRetry` | Scout lo intentará otra vez | Scout will try again |
+| `Pending.GroupWaiting` | `Scout.App` | `PendingGroupWaiting` | Esperan su turno | Waiting for their turn |
+| `Pending.GroupKept` | `Scout.App` | `PendingGroupKept` | Se conserva lo último que se leyó | The last text read is kept |
+| `Pending.GroupExcluded` | `Scout.App` | `PendingGroupExcluded` | Excluidos en Ajustes | Excluded in Settings |
+| `FileStatus.Complete` | `Scout.App` | `FileStatusComplete` | Scout lee todo el texto de este archivo | Scout reads all the text in this file |
+| `FileStatus.CompleteWhy` | `Scout.App` | `FileStatusCompleteWhy` | Lo encuentras por su nombre y por lo que dice. | You can find it by its name and by what it says. |
+| `FileStatus.Partial` | `Scout.App` | `FileStatusPartial` | Scout lee una parte de este archivo | Scout reads part of this file |
+| `FileStatus.PartialWhy` | `Scout.App` | `FileStatusPartialWhy` | Lo encuentras por su nombre y por esa parte. | You can find it by its name and by that part. |
+| `FileStatus.Empty` | `Scout.App` | `FileStatusEmpty` | Este archivo no tiene texto que leer | This file has no text to read |
+| `FileStatus.Unsupported` | `Scout.App` | `FileStatusUnsupported` | De este tipo de archivo no se lee el texto | Text is not read from this kind of file |
+| `FileStatus.Skipped` | `Scout.App` | `FileStatusSkipped` | Scout no lee el texto de este archivo | Scout does not read the text in this file |
+| `FileStatus.ByName` | `Scout.App` | `FileStatusByName` | Lo encuentras por su nombre. | You can find it by its name. |
+| `FileStatus.Stale` | `Scout.App` | `FileStatusStale` | Scout tiene que leerlo otra vez | Scout has to read it again |
+| `FileStatus.StaleWhy` | `Scout.App` | `FileStatusStaleWhy` | El archivo o la forma de leerlo cambió. Mientras tanto usa lo último que leyó. | The file or the way of reading it changed. Meanwhile it uses the last text it read. |
+| `FileStatus.Waiting` | `Scout.App` | `FileStatusWaiting` | Scout todavía no lee este archivo | Scout has not read this file yet |
+| `FileStatus.WaitingWhy` | `Scout.App` | `FileStatusWaitingWhy` | Ya lo encuentras por su nombre. El texto espera su turno. | You can already find it by its name. The text is waiting for its turn. |
+| `FileStatus.Outside` | `Scout.App` | `FileStatusOutside` | Este archivo no está en la búsqueda | This file is not in the search |
+| `FileStatus.OutsideWhy` | `Scout.App` | `FileStatusOutsideWhy` | Está fuera de tus carpetas o Scout aún no lo ha visto. | It is outside your folders or Scout has not seen it yet. |
+| `FileStatus.Restricted` | `Scout.App` | `FileStatusRestricted` | Scout no puede leer este archivo | Scout cannot read this file |
+| `FileStatus.RestrictedWhy` | `Scout.App` | `FileStatusRestrictedWhy` | Windows o tus carpetas elegidas no lo permiten. | Windows or your chosen folders do not allow it. |
+| `FileStatus.Missing` | `Scout.App` | `FileStatusMissing` | El archivo ya no está ahí | The file is no longer there |
+| `FileStatus.MissingWhy` | `Scout.App` | `FileStatusMissingWhy` | Se movió, cambió de nombre o se borró. | It was moved, renamed or deleted. |
+| `FileStatus.Offline` | `Scout.App` | `FileStatusOffline` | El archivo no está disponible ahora | The file is not available now |
+| `FileStatus.OfflineWhy` | `Scout.App` | `FileStatusOfflineWhy` | Su unidad está desconectada o el archivo no está descargado. Scout no lo descarga. | Its drive is disconnected or the file is not downloaded. Scout does not download it. |
+| `FileStatus.NotFile` | `Scout.App` | `FileStatusNotFile` | Aquí no hay un archivo que revisar | There is no file to check here |
+| `FileStatus.NotFileWhy` | `Scout.App` | `FileStatusNotFileWhy` | Solo se puede revisar un archivo a la vez. | Only one file can be checked at a time. |
+| `FileStatus.TooLong` | `Scout.App` | `FileStatusTooLong` | Es muy largo y se lee solo el principio. | It is very long, so only the beginning is read. |
+| `FileStatus.TooManyPages` | `Scout.App` | `FileStatusTooManyPages` | Tiene muchas páginas y se leen solo las primeras. | It has many pages, so only the first ones are read. |
+| `FileStatus.TooBig` | `Scout.App` | `FileStatusTooBig` | Pesa más de lo que Scout lee. Lo encuentras por su nombre. | It is larger than Scout reads. You can find it by its name. |
+| `FileStatus.NoText` | `Scout.App` | `FileStatusNoText` | No se encontró texto dentro del documento. | No text was found inside the document. |
+| `FileStatus.Binary` | `Scout.App` | `FileStatusBinary` | Por dentro no es texto. Lo encuentras por su nombre. | It is not text inside. You can find it by its name. |
+| `FileStatus.Failed` | `Scout.App` | `FileStatusFailed` | No se pudo revisar el archivo. Inténtalo otra vez. | The file could not be checked. Try again. |
+| `Legacy.NtfsTitle` | `Scout.App` | `LegacyNtfsTitle` | Núcleo de indexación NTFS | NTFS indexing core |
+| `Legacy.NtfsMenu` | `Scout.App` | `LegacyNtfsMenu` | Indexación rápida NTFS… | Fast NTFS indexing… |
+| `Result.Gone` | `Scout.App` | `ResultGone` | No se encontró en ese lugar. Puede haberse movido o borrado. | It was not found there. It may have been moved or deleted. |
+| `Storage.Left` | `Scout.App` | `StorageLeft` | Quedan {0} libres | {0} free |
+| `Storage.LeftOf` | `Scout.App` | `StorageLeftOf` | de {0} en el disco {1} | of {0} on drive {1} |
+| `Storage.DriveUnknown` | `Scout.App` | `StorageDriveUnknown` | No se pudo leer este disco | This drive could not be read |
+| `Storage.CleanTitle` | `Scout.App` | `StorageCleanTitle` | Libera espacio | Free up space |
+| `Storage.CleanWhy` | `Scout.App` | `StorageCleanWhy` | Revisa los archivos temporales y elige cuáles quitar. Van a la papelera. | Look through the temporary files and choose which to remove. They go to the Recycle Bin. |
+| `Storage.MoreKinds` | `Scout.App` | `StorageMoreKinds` | Ver {0} más | Show {0} more |
+| `Storage.SomeLeft` | `Scout.App` | `StorageSomeLeft` | Faltó revisar una parte del disco. | Part of the drive was not checked. |
+| `Storage.UsedAndFree` | `Scout.App` | `StorageUsedAndFree` | {0} usados · {1} libres | {0} used · {1} free |
+| `Storage.ProgramsNote` | `Scout.App` | `StorageProgramsNote` | El tamaño es el que informa cada programa y puede no ser exacto. | The size is the one each program reports and may not be exact. |
+| `Cleanup.Intro` | `Scout.App` | `CleanupIntro` | Elige qué quieres quitar. Va a la papelera y puedes recuperarlo. | Choose what to remove. It goes to the Recycle Bin and you can get it back. |
+| `Cleanup.Protects` | `Scout.App` | `CleanupProtects` | Qué no se toca | What is never touched |
+| `Cleanup.Bin` | `Scout.App` | `CleanupBin` | Abrir la papelera | Open the Recycle Bin |
+| `Cleanup.Nothing` | `Scout.App` | `CleanupNothing` | No hay nada que quitar. | There is nothing to remove. |
+| `Cleanup.FoundOne` | `Scout.App` | `CleanupFoundOne` | 1 archivo, {0} | 1 file, {0} |
+| `Cleanup.Found` | `Scout.App` | `CleanupFound` | {0} archivos, {1} en total | {0} files, {1} in total |
 <!-- END_TRANSLATION_INDEX -->
