@@ -11,6 +11,10 @@ using System.Windows.Threading;
 using Scout;
 using Scout.Core;
 using Scout.Glass;
+using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Fonts.Standard14Fonts;
+using UglyToad.PdfPig.Writer;
 
 // The search inside a document, on the real preview and with invented files.
 internal static class Program
@@ -28,6 +32,8 @@ internal static class Program
     [STAThread]
     static int Main()
     {
+        // The pages of a PDF are drawn by another process of this same program.
+        if (MediaVisualWorker.TryRun(Environment.GetCommandLineArgs()[1..]) is int worker) return worker;
         App.SuppressAutomaticStartup = true;
         renders = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "renders")).FullName;
         string root = Path.Combine(Path.GetTempPath(), "scout-preview-" + Guid.NewGuid().ToString("N"));
@@ -80,15 +86,16 @@ internal static class Program
     {
         string library = Directory.CreateDirectory(Path.Combine(root, "library")).FullName;
         string text = Path.Combine(library, "bitacora.txt"), code = Path.Combine(library, "Medidor.cs"), word = Path.Combine(library, "informe.docx"),
-            slides = Path.Combine(library, "avance.pptx"), sheet = Path.Combine(library, "gastos.xlsx");
+            slides = Path.Combine(library, "avance.pptx"), sheet = Path.Combine(library, "gastos.xlsx"), paper = Path.Combine(library, "manual.pdf");
         File.WriteAllLines(text, Enumerable.Range(1, 400).Select(i => i % 60 == 5 ? $"Línea {i}: la medición de la bomba quedó en {i} litros." : $"Línea {i}: sin novedad en el turno."));
         File.WriteAllLines(code, ["using System;", "", "// Guarda cada medicion del equipo", "class Medidor", "{", "    double medicion = 0.5;", "    string nombre = \"medicion inicial\";", "}"]);
         WriteWord(word);
         WriteSlides(slides);
         WriteSheets(sheet);
+        WritePdf(paper);
         var store = new IndexStore(Path.Combine(root, "scout.db"));
         store.ConfigureAccess([library]);
-        await store.UpdatePathsAsync([text, code, word, slides, sheet], [library]);
+        await store.UpdatePathsAsync([text, code, word, slides, sheet, paper], [library]);
         ShellPreviewHost.ActivationOverrideForTests = (_, _, _) => Task.FromResult(IntPtr.Zero);
 
         await With(store, text, "medicion", "Texto", async (view, find) =>
@@ -143,9 +150,54 @@ internal static class Program
             Press(view, Key.F3); await Settle();
             Check(Count(find) == "3 de 3" && Lit() == 1 && ((StackPanel)view.FindName("SheetTabsPanel")).Children.OfType<Button>().Last().FontWeight == FontWeights.SemiBold, "Excel: the next match opens its own sheet");
         });
+        await Reader(store, paper);
     }
 
-    static async Task With(IndexStore store, string path, string query, string name, Func<PreviewView, FindBar, Task> look)
+    static async Task Reader(IndexStore store, string paper)
+    {
+        await With(store, paper, "bomba", "PDF", async (view, find) =>
+        {
+            var pages = (ListBox)view.FindName("PdfPages");
+            var items = pages.Items.Cast<PdfPageItem>().ToArray();
+            await Until(() => Count(find) == "2 de 6", "PDF: it opens at the page of the result and counts the others, " + Count(find));
+            int Marked() => items.SelectMany(p => p.Highlights).Count(h => h.Line != Brushes.Transparent);
+            Check(items.Select(p => p.Found).SequenceEqual([1, 0, 0, 1, 0, 0, 2, 0, 0, 1, 0, 1]), "PDF: each page knows how many matches it has");
+            Check(Marked() == 1 && items[3].Highlights.Count == 1, "PDF: only the match being read has a border");
+            var viewer = Visuals(pages).OfType<ScrollViewer>().First();
+            Press(view, Key.F3); await Until(() => items[6].Image is not null, "PDF: F3 draws the page of the next match");
+            await Task.Delay(300);
+            Check(Count(find) == "3 de 6" && ((TextBox)view.FindName("PdfPageInput")).Text == "7", "PDF: the page number follows the match, " + ((TextBox)view.FindName("PdfPageInput")).Text);
+            Check(items[6].Highlights.Any(h => h.Fill is ImageBrush), "PDF: the letters are kept under the amber");
+            Click(view, "PdfSidebarButton");
+            await Task.Delay(900);
+            Save((FrameworkElement)view.Parent, "PDF-panel");
+            Click(view, "PdfSidebarButton");
+            Call(view, "SetPdfZoom", 2d, null); await Task.Delay(400);
+            Press(view, Key.F3); await Task.Delay(500);
+            var match = items[6].Highlights.Single(h => h.Line != Brushes.Transparent);
+            var card = (FrameworkElement)pages.ItemContainerGenerator.ContainerFromIndex(6);
+            var layer = Visuals(card).OfType<PdfSelectionLayer>().Single();
+            var place = layer.TransformToAncestor(viewer).Transform(new Point(match.X + match.Width / 2, match.Y + match.Height / 2));
+            Check(Count(find) == "4 de 6" && Math.Abs(place.X - viewer.ViewportWidth / 2) < 40 && Math.Abs(place.Y - viewer.ViewportHeight / 2) < 40, $"PDF: at 200 % the next match is centered both ways, {place.X:0},{place.Y:0} of {viewer.ViewportWidth:0}x{viewer.ViewportHeight:0}");
+            Call(view, "SetPdfZoom", 1d, null); Call(view, "TurnPdf"); await Task.Delay(600);
+            Check(items[6].ShownHeight < items[6].ShownWidth && items[6].Highlights.Count == 2, "PDF: a turned page keeps its matches");
+            Save((FrameworkElement)view.Parent, "PDF-girado");
+            Call(view, "TurnPdf"); Call(view, "TurnPdf"); Call(view, "TurnPdf"); await Task.Delay(400);
+            await Write(find, "valvula");
+            Check(Count(find) == "1 de 1" && items.Sum(p => p.Found) == 1, "PDF: another word is counted again, " + Count(find));
+            await Write(find, "zzz");
+            Check(Count(find) == "0" && items.All(p => p.Highlights.Count == 0), "PDF: without matches nothing stays painted");
+            await Write(find, "bomba"); await Task.Delay(500);
+        }, "Revisar la [bomba] antes de encender");
+    }
+
+    static async Task Until(Func<bool> done, string message)
+    {
+        for (int i = 0; i < 150 && !done(); i++) await Task.Delay(100);
+        Check(done(), message);
+    }
+
+    static async Task With(IndexStore store, string path, string query, string name, Func<PreviewView, FindBar, Task> look, string excerpt = "")
     {
         using var view = new PreviewView();
         var stage = new Border { Child = view, Background = new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x16)) };
@@ -155,7 +207,7 @@ internal static class Program
         window.SetResourceReference(TextElement.ForegroundProperty, "Ink");
         ScrollEdge.SetSize(window, 24);
         window.Show();
-        await view.Load(new Hit(Path.GetFileName(path), path, "", "", HitKinds.File), store, query);
+        await view.Load(new Hit(Path.GetFileName(path), path, "", excerpt, HitKinds.File), store, query);
         await Settle();
         var find = (FindBar)((ContentControl)view.FindName("FindHost")).Content;
         Check(find.IsVisible && find.Term == query, name + ": the search is in the tools with the word already written");
@@ -177,6 +229,8 @@ internal static class Program
     static void Press(UIElement target, Key key) => target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(target)!, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
     static Button[] Arrows(FindBar find) => Visuals(find).OfType<Button>().ToArray();
     static void Click(FindBar find, int arrow) => Arrows(find)[arrow].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    static void Click(PreviewView view, string button) => ((Button)view.FindName(button)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    static void Call(PreviewView view, string method, params object?[] with) => typeof(PreviewView).GetMethod(method, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(view, with);
     static string Count(FindBar find) => Visuals(find).OfType<TextBlock>().First(t => t.MinWidth > 0).Text;
 
     static bool IsAmber(Brush? brush, byte alpha) => brush is SolidColorBrush solid && solid.Color == Color.FromArgb(alpha, 0xFF, 0xB9, 0x28);
@@ -229,6 +283,30 @@ internal static class Program
         body.Append(P("Resultados", "Heading2")).Append(P("La última medición salió dentro de lo esperado."));
         body.Append("<w:tbl><w:tr><w:tc>" + P("Prueba") + "</w:tc><w:tc>" + P("Medición") + "</w:tc></w:tr><w:tr><w:tc>" + P("A") + "</w:tc><w:tc>" + P("12.4") + "</w:tc></w:tr></w:tbl>");
         Zip(path, ("word/document.xml", $"<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>{body}</w:body></w:document>"));
+    }
+
+    static void WritePdf(string path)
+    {
+        var writer = new PdfDocumentBuilder();
+        var font = writer.AddStandard14Font(Standard14Font.Helvetica);
+        var said = new Dictionary<int, string[]>
+        {
+            [1] = ["Esta guia explica como usar la bomba."], [4] = ["Revisar la bomba antes de encender."],
+            [7] = ["Primero se llena la bomba con agua limpia.", "Despues se cierra la valvula.", "", "", "Al final la bomba se seca y se guarda."],
+            [10] = ["La bomba no enciende: revisar el cable."], [12] = ["Garantia de la bomba."]
+        };
+        for (int number = 1; number <= 12; number++)
+        {
+            var page = writer.AddPage(PageSize.A4);
+            page.AddText("Capitulo " + number, 22, new PdfPoint(60, 760), font);
+            double y = 700;
+            foreach (string line in Enumerable.Repeat("Texto de relleno para que la pagina se parezca a un manual.", 9).Concat(said.GetValueOrDefault(number, [])).Concat(Enumerable.Repeat("Mas texto de relleno.", 6)))
+            {
+                if (line.Length > 0) page.AddText(line, 13, new PdfPoint(60, y), font);
+                y -= 26;
+            }
+        }
+        File.WriteAllBytes(path, writer.Build());
     }
 
     static void WriteSlides(string path)
