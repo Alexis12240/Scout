@@ -169,7 +169,8 @@ internal static class Program
             Check(Count(find) == "3 de 6" && ((TextBox)view.FindName("PdfPageInput")).Text == "7", "PDF: the page number follows the match, " + ((TextBox)view.FindName("PdfPageInput")).Text);
             Check(items[6].Highlights.Any(h => h.Fill is ImageBrush), "PDF: the letters are kept under the amber");
             Click(view, "PdfSidebarButton");
-            await Task.Delay(900);
+            await Until(() => items[6].Thumbnail is not null, "PDF: the panel draws a small picture of the page being read");
+            await Task.Delay(600);
             Save((FrameworkElement)view.Parent, "PDF-panel");
             Click(view, "PdfSidebarButton");
             Call(view, "SetPdfZoom", 2d, null); await Task.Delay(400);
