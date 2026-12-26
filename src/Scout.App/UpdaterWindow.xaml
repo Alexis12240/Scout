@@ -73,8 +73,7 @@
         <Path Data="M-25,145 L360,490 L610,500 L-25,340 Z" Fill="{DynamicResource AccentSoft}" Opacity="0.30" />
       </Canvas>
 
-      <!-- Liquid Glass specular polish & normal-mapped edge relief overlays -->
-      <Border x:Name="LiquidPolishLayer" Grid.RowSpan="2" CornerRadius="16" IsHitTestVisible="False" Opacity="0.85" />
+      <!-- Normal-mapped edge relief overlay -->
       <Border x:Name="LiquidReliefLayer" Grid.RowSpan="2" CornerRadius="16" IsHitTestVisible="False" />
       <Border x:Name="TopSpecularRim" Grid.Row="0" Height="1" VerticalAlignment="Top" Margin="18,0,18,0" IsHitTestVisible="False">
         <Border.Background>
