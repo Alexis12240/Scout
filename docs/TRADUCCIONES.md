@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2114 (`es-MX` / `en-US`)  
-- `Scout.App`: 1696 claves
+**Total de claves sincronizadas:** 2119 (`es-MX` / `en-US`)  
+- `Scout.App`: 1701 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1715,6 +1715,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Preview.OpenDefaultAppHint` | `Scout.App` | `OpenWithDefaultApp` | Abrir en aplicación predeterminada | Open in default app |
 | `Preview.JumpToMatch` | `Scout.App` | `PreviewJumpToMatch` | Ir a coincidencia | Jump to match |
 | `Preview.MatchCount` | `Scout.App` | `PreviewMatchCount` | {0} coincidencias | {0} matches |
+| `Preview.OneMatch` | `Scout.App` | `PreviewOneMatch` | 1 coincidencia | 1 match |
+| `Preview.FoundAt` | `Scout.App` | `PreviewFoundAt` | Aparece en {0} | Found at {0} |
+| `Preview.FoundByName` | `Scout.App` | `PreviewFoundByName` | Coincide por el nombre | Matches by name |
 | `Preview.CodeLine` | `Scout.App` | `PreviewCodeLine` | Línea {0} | Line {0} |
 | `Preview.MatchedMoments` | `Scout.App` | `PreviewMatchedMoments` | Momentos coincidentes: | Matched moments: |
 | `Preview.EmptyDocument` | `Scout.App` | `PreviewEmptyDocument` | El documento no contiene texto legible. | The document contains no readable text. |
@@ -2136,6 +2139,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `NowPlaying.Nothing` | `Scout.App` | `NowPlayingNothing` | No hay música sonando. | No music is playing. |
 | `Results.One` | `Scout.App` | `ResultsOne` | 1 resultado. | 1 result. |
 | `Results.Many` | `Scout.App` | `ResultsMany` | {0} resultados. | {0} results. |
+| `Settings.GlassPreview` | `Scout.App` | `SettingsGlassPreview` | Así se ve | How it looks |
+| `Settings.GlassPreviewHint` | `Scout.App` | `SettingsGlassPreviewHint` | La barra sobre un fondo de ejemplo. Cambia al mover lo de abajo. | The bar over a sample background. It changes as you move what is below. |
 | `Account.None` | `Scout.App` | `AccountNone` | Sin sesión | Not signed in |
 | `Account.In` | `Scout.App` | `AccountIn` | Con sesión | Signed in |
 | `Account.Opened` | `Scout.App` | `AccountOpened` | Ya la abriste | Already opened |

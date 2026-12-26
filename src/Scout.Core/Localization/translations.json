@@ -11626,6 +11626,27 @@
       "en-US": "{0} matches"
     },
     {
+      "key": "Preview.OneMatch",
+      "field": "PreviewOneMatch",
+      "scope": "Scout.App",
+      "es-MX": "1 coincidencia",
+      "en-US": "1 match"
+    },
+    {
+      "key": "Preview.FoundAt",
+      "field": "PreviewFoundAt",
+      "scope": "Scout.App",
+      "es-MX": "Aparece en {0}",
+      "en-US": "Found at {0}"
+    },
+    {
+      "key": "Preview.FoundByName",
+      "field": "PreviewFoundByName",
+      "scope": "Scout.App",
+      "es-MX": "Coincide por el nombre",
+      "en-US": "Matches by name"
+    },
+    {
       "key": "Preview.CodeLine",
       "field": "PreviewCodeLine",
       "scope": "Scout.App",
@@ -14571,6 +14592,20 @@
       "scope": "Scout.App",
       "es-MX": "{0} resultados.",
       "en-US": "{0} results."
+    },
+    {
+      "key": "Settings.GlassPreview",
+      "field": "SettingsGlassPreview",
+      "scope": "Scout.App",
+      "es-MX": "Así se ve",
+      "en-US": "How it looks"
+    },
+    {
+      "key": "Settings.GlassPreviewHint",
+      "field": "SettingsGlassPreviewHint",
+      "scope": "Scout.App",
+      "es-MX": "La barra sobre un fondo de ejemplo. Cambia al mover lo de abajo.",
+      "en-US": "The bar over a sample background. It changes as you move what is below."
     },
     {
       "key": "Account.None",

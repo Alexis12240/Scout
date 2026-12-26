@@ -25,6 +25,13 @@ public sealed class ContactShadow : FrameworkElement
     internal const double PanelRest=0.68,BarRest=0.45;
     /// <summary>8 % against the edge, whatever is behind.</summary>
     internal const double SolidRest=0.5;
+    /// <summary>The piece that casts it while it is not as large as the element; empty, all of it.</summary>
+    internal Rect Area
+    {
+        get=>area;
+        set{if(area==value)return;area=value;InvalidateVisual();}
+    }
+    Rect area=Rect.Empty;
     int level=11;
     double presence=1.0;
     /// <summary>Text behind the glass asks for more and a flat background for less; see <see cref="LiquidLegibility"/>.</summary>
@@ -58,16 +65,18 @@ public sealed class ContactShadow : FrameworkElement
     public ContactShadow(){IsHitTestVisible=false;Focusable=false;}
     protected override void OnRender(DrawingContext dc)
     {
-        if(LiquidBrushes.IsHighContrast||ActualWidth<20||ActualHeight<16)return;
+        var piece=area.IsEmpty?new Rect(RenderSize):area;
+        if(LiquidBrushes.IsHighContrast||piece.Width<20||piece.Height<16)return;
+        double radius=Math.Min(Radius,Math.Min(piece.Width,piece.Height)/2);
         var mask=new GeometryGroup{FillRule=FillRule.EvenOdd};
-        mask.Children.Add(new RectangleGeometry(new Rect(-8,-6,ActualWidth+16,ActualHeight+16)));
-        mask.Children.Add(new RectangleGeometry(new Rect(RenderSize),Radius,Radius));
+        mask.Children.Add(new RectangleGeometry(new Rect(piece.X-8,piece.Y-6,piece.Width+16,piece.Height+16)));
+        mask.Children.Add(new RectangleGeometry(piece,radius,radius));
         mask.Freeze();
         dc.PushClip(mask);
         var brushes=ShadowBrushes[Level]??=CreateShadowBrushes(Level/16.0);
         for(int i=7;i>=0;i--)
         {
-            dc.DrawRoundedRectangle(brushes[i],null,new Rect(-i,2-i,ActualWidth+i*2,ActualHeight+i*2),Radius+i,Radius+i);
+            dc.DrawRoundedRectangle(brushes[i],null,new Rect(piece.X-i,piece.Y+2-i,piece.Width+i*2,piece.Height+i*2),radius+i,radius+i);
         }
         dc.Pop();
     }

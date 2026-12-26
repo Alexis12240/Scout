@@ -33,7 +33,9 @@ public partial class PreviewView
         if (moments.Count == 0) primaryTime = hit.Media?.StartSeconds ?? mediaData.evidence.Media.FirstOrDefault(m => m.StartSeconds.HasValue)?.StartSeconds;
         ShowSurface(PreviewSurface.Video);
         if (suspended) Video.Suspend();
-        Video.Open(new Uri(hit.Path), TimeSpan.FromSeconds(primaryTime ?? 0), moments);
+        Video.Open(new Uri(hit.Path), TimeSpan.FromSeconds(primaryTime ?? 0), moments, play: !beside);
+        foundMoments = moments;
+        PaintPlace();
         if (await FilePictureAsync(hit.Path, cancellation.Token) is { } picture) Video.SetPicture(picture);
     }
 

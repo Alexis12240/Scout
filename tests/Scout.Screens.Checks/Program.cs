@@ -49,6 +49,8 @@ internal static class Program
         Plain();
         ScrollBars();
         Music();
+        Sample();
+        LargeText();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -101,6 +103,7 @@ internal static class Program
     static void Settings()
     {
         // What the panel gives to the pages inside it: its colors, its width and 16 around.
+        GlassPreview.Lens = false;
         var page = new PreferencesWindow(new ScoutSettings { BrandColor = "ShellViolet" }, PreferenceSection.Appearance, ["es-MX"], () => new TextBlock(), SampleStatus);
         var content = (FrameworkElement)page.Content; page.Content = null;
         var host = new Border { Child = content, Padding = new Thickness(12, 16, 12, 12) };
@@ -114,8 +117,14 @@ internal static class Program
         var glass = Tree(window).OfType<CheckBox>().Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == UiText.Get(UiStrings.SettingsTransparency));
         int sliders() => Tree(window).OfType<Slider>().Count(slider => slider.IsVisible);
         Check(sliders() == 3, "settings: with glass, its three sliders are at hand");
+        var sample = Tree(window).OfType<GlassSample>().Single();
+        Check(sample.IsVisible && sample.UseBackdrop && sample.BackdropTint == page.Tint && sample.LiquidGlassIntensity == page.LiquidGlassIntensity && sample.GlassRelief == page.GlassRelief, "settings: the sample shows the glass that is chosen");
+        void Move(string name, double value) => Tree(content).OfType<Slider>().Single(slider => slider.Name == name).Value = value;
+        int before = page.LiquidGlassIntensity;
+        Move("LiquidGlassIntensity", 0); Pump(80); Check(sample.LiquidGlassIntensity == 0, "settings: the sample follows the slider while it moves"); Draw(window, "settings-1-no-lens");
+        Move("LiquidGlassIntensity", before); Pump(80);
         glass.IsChecked = false; Pump(120);
-        Check(sliders() == 0, "settings: without glass its sliders leave"); Draw(window, "settings-1-solid");
+        Check(sliders() == 0 && sample.IsVisible && !sample.UseBackdrop, "settings: without glass its sliders leave and the sample turns solid"); Draw(window, "settings-1-solid");
         glass.IsChecked = true; Pump(120); Check(sliders() == 3, "settings: they come back as they were");
         double[] Ends() => Tree(content).OfType<FrameworkElement>().Where(c => c is CheckBox or ComboBox or Scout.Glass.LiquidSegments && c.IsVisible).Select(c => Math.Round(c.TranslatePoint(new Point(c.ActualWidth - (c is CheckBox ? 4 : 0), 0), content).X)).Distinct().ToArray();
         Check(Ends().Length == 1, "settings: every control ends on the same line: " + string.Join(", ", Ends()));
@@ -508,7 +517,7 @@ internal static class Program
         foreach (var piece in markup.DescendantsAndSelf().Where(e => e.Name.NamespaceName == "clr-namespace:Scout.Glass").ToList()) piece.Name = XName.Get(piece.Name.LocalName, "clr-namespace:Scout.Glass;assembly=Scout");
         var root = new XElement(w + "Grid", new XAttribute(XNamespace.Xmlns + "x", x.NamespaceName), markup);
         root.Elements().Single().SetAttributeValue("Visibility", null);
-        foreach (var handler in root.Descendants().Attributes().Where(a => a.Name.LocalName is "Click" or "KeyDown" or "ValueChanged").ToList()) handler.Remove();
+        foreach (var handler in root.Descendants().Attributes().Where(a => a.Name.LocalName is "Click" or "KeyDown" or "ValueChanged" or "MouseLeftButtonDown").ToList()) handler.Remove();
         var grid = (Grid)System.Windows.Markup.XamlReader.Parse(root.ToString());
         var result = (T)grid.Children[0];
         // The names belong to the grid that was read, so it stays as the parent.
@@ -675,6 +684,65 @@ internal static class Program
         Check(bar.HasTrack && title.Text == song.Title, "music: the last song stays when its application closes");
         Check(Tree(bar).OfType<Button>().Where(button => button.IsVisible).All(button => !button.IsEnabled), "music: and there is nothing left to press");
         Draw(window, "common-10-music-closed");
+        window.Close();
+    }
+
+    static void Sample()
+    {
+        static GlassLook Look(int intensity, bool transparency = true, bool frost = false, bool contrast = false, bool effects = true, bool unread = false)
+            => new GlassChoice(60, intensity, 72, transparency, frost).Look(contrast, effects, unread);
+        Check(Look(90) is { Live: true, Frosted: false, Power: 90, Edge: 1 }, "sample: glass as designed");
+        Check(Look(10) is { Live: false, Frosted: true } && Look(10, frost: true) is { Live: true, Power: 0 }, "sample: too little intensity is solid, or only blurs");
+        Check(Look(90, transparency: false) is { Live: false, Frosted: true } && Look(90, effects: false).Frosted && Look(90, contrast: true) is { Live: false, Frosted: false, Edge: 0 }, "sample: no glass without transparency or in high contrast");
+        Check(Look(90, unread: true) is { Wanted: true, Live: false, Frosted: true }, "sample: a desktop that cannot be read is solid until it can");
+
+        var rows = new StackPanel();
+        foreach (var (tint, intensity, transparency, frost) in new[] { (60, 90, true, false), (10, 0, true, true), (100, 90, true, false), (60, 90, false, false) })
+        {
+            var scene = new System.Windows.Shapes.Rectangle { Width = 420, Height = 76, Fill = new LinearGradientBrush(Colors.OrangeRed, Colors.DeepSkyBlue, 0) };
+            var sample = new GlassSample { Lens = false, Width = 340, Height = 48, Scene = scene, BackdropTint = tint, LiquidGlassIntensity = intensity, UseBackdrop = transparency, FrostFromDesktop = frost };
+            rows.Children.Add(new Grid { Children = { scene, sample } });
+        }
+        var window = Page(rows, 460, 340); Pump(300);
+        var first = Tree(rows).OfType<GlassSample>().First();
+        first.BackdropTint = 0; first.GlassRelief = 0; Pump(100);
+        Check(Tree(first).OfType<GlassRim>().Single().Opacity == 0, "sample: it follows the settings while they change");
+        first.BackdropTint = 60; first.GlassRelief = 72; Pump(100);
+        Draw(window, "common-11-glass-sample");
+        window.Close();
+    }
+
+    static void LargeText()
+    {
+        var rows = new StackPanel();
+        FrameworkElement Row(double height, params (string Text, double Size)[] lines)
+        {
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            foreach (var (line, size) in lines) text.Children.Add(new TextBlock { Text = line, FontSize = size, TextTrimming = TextTrimming.CharacterEllipsis });
+            var row = new Grid { Height = height, Margin = new Thickness(8, 0, 8, 0), Children = { text } };
+            rows.Children.Add(row);
+            return text;
+        }
+        // The heights and sizes of the rows of the launcher and of its menu.
+        var texts = new[] { Row(70, ("Informe de residencia", 17), ("Documento de Word en Descargas", 12.5)), Row(43, ("Presupuesto.xlsx", 14), ("Descargas", 11)), Row(36, ("Abrir con…", 14)) };
+        var field = new TextBox { FontSize = 20, Text = "informe", Padding = new Thickness(0), BorderThickness = new Thickness(0), FontFamily = (FontFamily)Application.Current.Resources["UiFont"] }; rows.Children.Add(field);
+        var icon = new Grid { Width = 30, Height = 38 }; rows.Children.Add(icon);
+        var preset = new Button { Width = 64, Content = "100 %", FontSize = 12 }; rows.Children.Add(preset);
+        var footer = Piece<Border>("Footer"); ((Grid)footer.Tag).Children.Remove(footer); footer.Height = 38 * TextScale.RowOf(2.25); rows.Children.Add(footer);
+        var window = Page(rows, 760, 520); Pump(200);
+        double[] before = texts.Select(text => text.ActualHeight).ToArray();
+        TextScale.SetFactor(rows, 2.25); Pump(200);
+        Check(texts.Zip(before).All(pair => pair.First.ActualHeight > pair.Second * 2.1), "text size: the text of the rows follows Windows");
+        Check(texts.All(text => ((FrameworkElement)text.Parent).ActualHeight >= text.DesiredSize.Height - 0.5 && text.ActualHeight <= ((FrameworkElement)text.Parent).ActualHeight), "text size: and at 225 % it still fits in its row");
+        Check(field.FontSize == 45, "text size: the search field grows, " + field.FontSize);
+        Check(field.ActualHeight <= 74, "text size: and still fits in the bar, " + field.ActualHeight);
+        Check(icon.Height == 38 && preset.Width > 64, "text size: icons keep their size, buttons with words do not");
+        Check(Tree(footer).OfType<Button>().Where(button => button.IsVisible).All(button => button.ActualHeight <= footer.ActualHeight), "text size: the buttons fit in the footer");
+        var late = new TextBlock { Text = "tarde", FontSize = 14 }; rows.Children.Add(late); Pump(50);
+        Check(late.LayoutTransform is ScaleTransform { ScaleX: 2.25 }, "text size: what is added later follows too");
+        Draw(window, "common-12-large-text");
+        TextScale.SetFactor(rows, 1); Pump(200);
+        Check(texts.Zip(before).All(pair => Math.Abs(pair.First.ActualHeight - pair.Second) < 0.5) && field.FontSize == 20 && preset.Width == 64, "text size: and everything goes back");
         window.Close();
     }
 

@@ -1666,6 +1666,9 @@ public static partial class UiStrings
     public static readonly UiString OpenWithDefaultApp=S("Preview.OpenDefaultAppHint","Abrir en aplicación predeterminada","Open in default app");
     public static readonly UiString PreviewJumpToMatch=S("Preview.JumpToMatch","Ir a coincidencia","Jump to match");
     public static readonly UiString PreviewMatchCount=S("Preview.MatchCount","{0} coincidencias","{0} matches");
+    public static readonly UiString PreviewOneMatch=S("Preview.OneMatch","1 coincidencia","1 match");
+    public static readonly UiString PreviewFoundAt=S("Preview.FoundAt","Aparece en {0}","Found at {0}");
+    public static readonly UiString PreviewFoundByName=S("Preview.FoundByName","Coincide por el nombre","Matches by name");
     public static readonly UiString PreviewCodeLine=S("Preview.CodeLine","Línea {0}","Line {0}");
     public static readonly UiString PreviewMatchedMoments=S("Preview.MatchedMoments","Momentos coincidentes:","Matched moments:");
     public static readonly UiString PreviewEmptyDocument=S("Preview.EmptyDocument","El documento no contiene texto legible.","The document contains no readable text.");
@@ -2087,6 +2090,8 @@ public static partial class UiStrings
     public static readonly UiString NowPlayingNothing=S("NowPlaying.Nothing","No hay música sonando.","No music is playing.");
     public static readonly UiString ResultsOne=S("Results.One","1 resultado.","1 result.");
     public static readonly UiString ResultsMany=S("Results.Many","{0} resultados.","{0} results.");
+    public static readonly UiString SettingsGlassPreview=S("Settings.GlassPreview","Así se ve","How it looks");
+    public static readonly UiString SettingsGlassPreviewHint=S("Settings.GlassPreviewHint","La barra sobre un fondo de ejemplo. Cambia al mover lo de abajo.","The bar over a sample background. It changes as you move what is below.");
     public static readonly UiString AccountNone=S("Account.None","Sin sesión","Not signed in");
     public static readonly UiString AccountIn=S("Account.In","Con sesión","Signed in");
     public static readonly UiString AccountOpened=S("Account.Opened","Ya la abriste","Already opened");

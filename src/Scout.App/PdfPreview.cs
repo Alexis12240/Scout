@@ -270,7 +270,7 @@ public partial class PreviewView
     void UpdatePdfPage()
     {
         UpdatePdfOcrAction();MarkCurrentPdfPage();
-        changingPdf=true;if(!PdfPageInput.IsKeyboardFocusWithin)PdfPageInput.Text=(pageIndex+1).ToString();PdfPageLabel.Text=UiText.Get(UiStrings.PageCountOf,pdfItems.Count);changingPdf=false;
+        changingPdf=true;if(!PdfPageInput.IsKeyboardFocusWithin)PdfPageInput.Text=(pageIndex+1).ToString();PdfPageLabel.Text=UiText.Get(UiStrings.PageCountOf,pdfItems.Count);changingPdf=false;PaintPlace();
     }
     void SchedulePdfRender(){if(pdfItems.Count==0||cancellation.IsCancellationRequested||suspended)return;if(pdfZoomActive){pdfZoomIdleTimer.Stop();pdfZoomIdleTimer.Start();return;}pdfRenderQueue.Request();if(!pdfRenderTimer.IsEnabled)pdfRenderTimer.Start();}
     void Pdf_Scrolled(object sender,ScrollChangedEventArgs e)

@@ -32,7 +32,13 @@ PR 38, 39, 40, 42, 44 y 46 (sombreador, `GlassFrame`, lados claros, movimiento, 
 - **Música:** títulos largos que se disuelven, última canción en pausa si se cierra su aplicación y aviso «No hay música sonando».
 - **Lector de pantalla:** dice cuántos resultados hay y cuál es el primero.
 
-Falta: subir la luz un 30 % sobre fondo negro (el manual pide verlo antes), texto de Windows hasta 225 %, que el botón se funda en su menú, y lo del back-end (hora y velocidad de la canción, sugerir nombres de archivos del índice).
+Encima, `feature/cristal-muestra` y `feature/cristal-menu-y-texto`:
+
+- **Una sola cuenta** de los ajustes del cristal (`GlassChoice`), para la barra y para la muestra de Ajustes (`GlassSample`).
+- **El botón se funda en su menú** en 60 ms y la sombra crece con él (`LiquidMenuMorph`, `ContactShadow.Area`).
+- **Texto de Windows hasta 225 %** en barra, resultados, pie, avisos y menús (`TextScale.Follow`); las filas crecen. El reproductor llega a 120 % porque su cápsula mide 64. Vista previa, widgets y Ajustes no lo siguen todavía.
+
+Falta: subir la luz un 30 % sobre fondo negro (el manual pide verlo antes), el texto grande en las demás pantallas, y lo del back-end (hora y velocidad de la canción, sugerir nombres de archivos del índice).
 
 ## Etapa 3 del manual, vista previa y video: en el código, sin unir y sin verse en la laptop
 
@@ -50,6 +56,7 @@ Cinco ramas apiladas. La primera sale de `feature/cristal-musica`; la del video 
 | 67 | `feature/cristal-excel` | Excel dibujado como es: `NumberLook` y `WorkbookLook` leen, `SheetBoard` dibuja solo lo que se ve y deja copiar celdas. Sin estilos en el archivo, se ve la cuadrícula de antes | Filtros; .xls y .ods siguen como antes |
 | 68 | `feature/cristal-lugares` | Carpeta con lo que cambió al último y ficha de aplicación con icono, versión y ubicación (`PreviewView.Places.cs`); Ctrl Espacio las abre con la misma cabecera | Versión de accesos que pasan por otro programa |
 | 71 | `feature/cristal-vista-pulida` | Sale de `feature/cristal-todo-junto`. Espacio abre el documento al lado de la lista, 55 y 45 % (`MainWindow.Beside.cs`, `PreviewView.Beside.cs`), y Esc regresa un paso cada vez. Excel: iconos y minigráficas (`SheetMarks`). Word: fórmulas en una línea (`OfficeMath`), alto de filas y texto al centro. PowerPoint: sombras. EMF y WMF en los tres (`OfficeMetafile`) | Fracciones y raíces apiladas, sombras de texto, reflejos |
+| 73 | `feature/cristal-al-seleccionar` | Sale de `feature/cristal-todo-junto`. Al seleccionar un archivo o una carpeta se ve el documento al lado de la lista, sin ficha ni botones repetidos, y abajo dónde está lo buscado (`PaintPlace`). Espacio lo amplía y Esc lo regresa. Los videos esperan quietos. Sin sitio para 320 px, la lista usa todo el ancho | Nada |
 
 Alexis autorizó cambiar `PdfPreview.cs`, `PdfEvidence.cs`, `PdfSelection.cs`, `PdfSelectionOcr.cs`, `PdfGestures.cs` y `HtmlPreview.cs`. La suite `Preview` abre la vista previa real con archivos inventados y deja sus dibujos en `interface-renders`; el video se prueba con una imagen en su lugar.
 
@@ -96,13 +103,13 @@ Nueve ramas apiladas; la primera sale de `feature/cristal-musica`. Se unen en es
 | 62 | `feature/cristal-bandeja` | Filas de 36, sin iconos | Abrirla desde la bandeja real |
 | 63 | `feature/cristal-navegador` | Una fila con solo el dominio y candado (`MainWindow.Browser.cs`, `WebAddress`) | Navegar en una página real |
 
-`feature/cristal-pulido-etapa-5` sale de `feature/cristal-todo-junto` y cierra lo que faltaba de la 41, la 50 y la 53. Alexis autorizó cambiar `Updates.Download.cs` (back-end): una carpeta de trabajo puede traer un `package.zip` a medias, se pide solo el resto y la huella siempre cubre el paquete completo. `Setup.Ui` corre en Actions con las animaciones de Windows encendidas, como en una PC normal.
+`feature/cristal-pulido-etapa-5` sale de `feature/cristal-todo-junto` y cierra lo que faltaba de la 41, la 50 y la 53. Alexis autorizó cambiar `Updates.Download.cs` (back-end): una carpeta de trabajo puede traer un `package.zip` a medias, se pide solo el resto y la huella siempre cubre el paquete completo. `Setup.Ui` corre en Actions con las animaciones de Windows encendidas, como en una PC normal. La muestra del cristal en Ajustes (`GlassPreview`) usa `GlassSample`, de `feature/cristal-muestra`, con un fondo inventado: el manual pide el mismo sombreador pero no dibuja la muestra.
 
 `Scout.Screens.Checks` abre estas pantallas en Windows con datos inventados y deja sus dibujos en `interface-renders`. Los fondos de esos dibujos son de mentira: no enseñan el cristal. El menú contextual y los desplegables no se tocaron, porque viven en `App.xaml` y `Theme.xaml`.
 
 ## La unión con el back-end: en una rama aparte, sin unir y sin verse en la laptop
 
-`feature/cristal-integracion` junta `feature/cristal-todo-junto` con `feature/scout-0.14.0-backend` (1904bd2). No se escribe en ninguna de las dos.
+`feature/cristal-integracion` junta `feature/cristal-todo-junto` (7e5d6c4) con `feature/scout-0.14.0-backend` (1904bd2). No se escribe en ninguna de las dos.
 
 - Sesión web: ventanitas, panel grande y navegador usan `WebProfile`. `WebWidgetProfile` solo guarda tamaños e iconos. Una página abierta vive en un solo lugar (`MainWindow.WebPages.cs`); apagarla en Ajustes cierra también esa cuenta en el navegador.
 - Música: si Windows no puede pausar una página, la isla se lo pide a la página.

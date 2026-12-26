@@ -36,7 +36,7 @@ public partial class MainWindow
         (UiString Label,string Icon,Action Run) binding=entry.Action switch
         {
             ResultAction.Open=>(PrimaryLabel(result),"ExternalIcon",async()=>await ExecuteItem(result)),
-            ResultAction.Preview=>(UiStrings.MenuPreview,"EyeIcon",async()=>await ToggleBesidePreview()),
+            ResultAction.Preview=>(UiStrings.MenuPreview,"EyeIcon",async()=>await ShowPreview()),
             ResultAction.Reveal=>(UiStrings.MenuLocation,"FolderIcon",()=>Guard(()=>{Launcher.Reveal(RevealTarget(result));Hide();})),
             ResultAction.OpenWith=>(UiStrings.MenuOpenWith,"AppWindowIcon",()=>Guard(()=>{Launcher.OpenWith(path);Remember(result);Hide();})),
             ResultAction.RunAsAdmin=>(UiStrings.MenuRunAsAdmin,"ShieldIcon",()=>Guard(()=>{if(Launcher.RunAsAdministrator(path)){Remember(result);Hide();}})),
