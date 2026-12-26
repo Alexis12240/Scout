@@ -2395,8 +2395,8 @@ K	Settings.System	es-MX	Sistema
 K	Settings.System	en-US	System
 K	Settings.Theme	es-MX	Tema
 K	Settings.Theme	en-US	Theme
-K	Settings.ThemeHint	es-MX	Elige claro, oscuro o el tema de Windows.
-K	Settings.ThemeHint	en-US	Choose light, dark, or the Windows theme.
+K	Settings.ThemeHint	es-MX	Elige claro, oscuro o el tema de Windows. La barra y los resultados siempre son oscuros.
+K	Settings.ThemeHint	en-US	Choose light, dark, or the Windows theme. The bar and results are always dark.
 K	Settings.Tint	es-MX	Oscurecimiento
 K	Settings.Tint	en-US	Glass tint
 K	Settings.TintAccessible	es-MX	Oscurecimiento del cristal
@@ -4081,8 +4081,8 @@ L	Elegir	es-MX	Elegir
 L	Elegir	en-US	Choose
 L	Elige archivos y revisa sus rutas antes de confirmar. Sólo se admiten archivos personales locales o temporales del usuario; se protegen Scout, modelos, bases de datos, ejecutables, claves y enlaces. Los temporales ofrecidos tienen al menos 7 días. Nada está seleccionado automáticamente. Máximo 100 archivos por operación. Enviar a la Papelera permite restaurarlos; no equivale a espacio liberado.	es-MX	Elige archivos y revisa sus rutas antes de confirmar. Sólo se admiten archivos personales locales o temporales del usuario; se protegen Scout, modelos, bases de datos, ejecutables, claves y enlaces. Los temporales ofrecidos tienen al menos 7 días. Nada está seleccionado automáticamente. Máximo 100 archivos por operación. Enviar a la Papelera permite restaurarlos; no equivale a espacio liberado.
 L	Elige archivos y revisa sus rutas antes de confirmar. Sólo se admiten archivos personales locales o temporales del usuario; se protegen Scout, modelos, bases de datos, ejecutables, claves y enlaces. Los temporales ofrecidos tienen al menos 7 días. Nada está seleccionado automáticamente. Máximo 100 archivos por operación. Enviar a la Papelera permite restaurarlos; no equivale a espacio liberado.	en-US	Choose files and review their paths before confirming. Only local personal files or user temporary files are allowed; Scout, models, databases, executables, keys, and links are protected. Suggested temporary files are at least 7 days old. Nothing is selected automatically. Maximum 100 files per operation. Moving to the Recycle Bin allows restoration; it does not mean space has been freed.
-L	Elige claro, oscuro o el tema de Windows.	es-MX	Elige claro, oscuro o el tema de Windows.
-L	Elige claro, oscuro o el tema de Windows.	en-US	Choose light, dark, or the Windows theme.
+L	Elige claro, oscuro o el tema de Windows. La barra y los resultados siempre son oscuros.	es-MX	Elige claro, oscuro o el tema de Windows. La barra y los resultados siempre son oscuros.
+L	Elige claro, oscuro o el tema de Windows. La barra y los resultados siempre son oscuros.	en-US	Choose light, dark, or the Windows theme. The bar and results are always dark.
 L	Elimina las asociaciones guardadas entre consultas y archivos.	es-MX	Elimina las asociaciones guardadas entre consultas y archivos.
 L	Elimina las asociaciones guardadas entre consultas y archivos.	en-US	Delete saved associations between queries and files.
 L	Energía	es-MX	Energía

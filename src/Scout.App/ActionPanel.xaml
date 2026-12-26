@@ -14,34 +14,19 @@
      <ControlTemplate TargetType="ListBoxItem">
       <Border x:Name="ItemChrome" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="11" ClipToBounds="True">
        <Grid>
-        <Border x:Name="TopSpecular" Height="1" VerticalAlignment="Top" Margin="10,0" Opacity="0" IsHitTestVisible="False">
-         <Border.Background>
-          <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-           <GradientStop Color="#00E3F3FF" Offset="0"/>
-           <GradientStop Color="#50E3F3FF" Offset="0.5"/>
-           <GradientStop Color="#00E3F3FF" Offset="1"/>
-          </LinearGradientBrush>
-         </Border.Background>
-        </Border>
-        <Border x:Name="SelectionPill" Width="3" Height="16" CornerRadius="1.5" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0" Background="{DynamicResource Accent}" Visibility="Collapsed" IsHitTestVisible="False"/>
         <ContentPresenter/>
        </Grid>
       </Border>
       <ControlTemplate.Triggers>
        <Trigger Property="IsMouseOver" Value="True">
-        <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource HoverBrush}"/>
-        <Setter TargetName="ItemChrome" Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-        <Setter TargetName="TopSpecular" Property="Opacity" Value="0.7"/>
+        <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource RowHoverBrush}"/>
+       </Trigger>
+       <Trigger Property="Tag" Value="open">
+        <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource ChipBrush}"/>
        </Trigger>
        <Trigger Property="IsSelected" Value="True">
         <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource SelectionBrush}"/>
-        <Setter TargetName="ItemChrome" Property="BorderBrush" Value="Transparent"/>
-        <Setter TargetName="SelectionPill" Property="Visibility" Value="Visible"/>
-        <Setter TargetName="TopSpecular" Property="Opacity" Value="1"/>
        </Trigger>
-       <DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True">
-        <Setter TargetName="TopSpecular" Property="Visibility" Value="Collapsed"/>
-       </DataTrigger>
        <Trigger Property="IsEnabled" Value="False">
         <Setter Property="Opacity" Value="0.45"/>
        </Trigger>
@@ -53,31 +38,19 @@
  </UserControl.Resources>
  <Border x:Name="PanelSurface" Background="Transparent" BorderThickness="0" Margin="0" CornerRadius="19" Padding="0" ClipToBounds="True">
   <Grid>
-   <Border x:Name="GlassReliefLayer" CornerRadius="19" IsHitTestVisible="False" Visibility="Collapsed"/>
-   <Border x:Name="GlassPolishLayer" CornerRadius="19" IsHitTestVisible="False" Visibility="Collapsed"/>
-   <Border x:Name="GlassShineLayer" CornerRadius="19" IsHitTestVisible="False" Visibility="Collapsed"/>
-   <Border x:Name="TopSpecularRim" Height="1" VerticalAlignment="Top" Margin="16,0,16,0" Visibility="Collapsed" IsHitTestVisible="False">
-    <Border.Background>
-     <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-      <GradientStop Color="#00E3F3FF" Offset="0"/>
-      <GradientStop Color="#54E3F3FF" Offset="0.5"/>
-      <GradientStop Color="#00E3F3FF" Offset="1"/>
-     </LinearGradientBrush>
-    </Border.Background>
-   </Border>
    <Grid Margin="12,10,12,9">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <Grid Margin="4,2,4,5"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
      <Image x:Name="HeadingIcon" Width="24" Height="24" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="Collapsed"/>
      <StackPanel Grid.Column="1" VerticalAlignment="Center"><TextBlock x:Name="Heading" Foreground="{DynamicResource Ink}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock x:Name="HeadingDetail" Foreground="{DynamicResource Muted}" FontSize="11" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/></StackPanel>
     </Grid>
-    <Border x:Name="SearchFrame" Grid.Row="1" Background="{DynamicResource RaisedBrush}" BorderThickness="1" CornerRadius="11" Margin="0,4,0,6">
+    <Border x:Name="SearchFrame" Grid.Row="1" Background="{DynamicResource FieldBrush}" BorderThickness="1" CornerRadius="11" Margin="0,4,0,6">
      <Border.Style>
       <Style TargetType="Border">
-       <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+       <Setter Property="BorderBrush" Value="{DynamicResource ChipLineBrush}"/>
        <Style.Triggers>
-        <Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}"/></Trigger>
-        <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}"/></Trigger>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource FieldFocusBrush}"/></Trigger>
+        <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource FieldFocusBrush}"/></Trigger>
        </Style.Triggers>
       </Style>
      </Border.Style>
@@ -91,7 +64,7 @@
     </Border>
     <ListBox x:Name="Choices" Grid.Row="2" MaxHeight="340" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Ink}" ItemContainerStyle="{StaticResource LiquidActionItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="False" VirtualizingPanel.ScrollUnit="Pixel" MouseLeftButtonUp="Choice_Click" AutomationProperties.Name="{DynamicResource Ui.Actions.Available}">
      <ListBox.Style><Style TargetType="ListBox"><Style.Triggers><Trigger Property="HasItems" Value="False"><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style></ListBox.Style>
-     <ListBox.GroupStyle><GroupStyle><GroupStyle.HeaderTemplate><DataTemplate><TextBlock Text="{Binding Name}" Foreground="{DynamicResource Muted}" FontSize="11" FontWeight="SemiBold" Margin="10,8,8,4"/></DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></ListBox.GroupStyle>
+     <ListBox.GroupStyle><GroupStyle><GroupStyle.HeaderTemplate><DataTemplate><Grid><TextBlock x:Name="Title" Text="{Binding Name}" Foreground="{DynamicResource Muted}" FontSize="11" FontWeight="SemiBold" Margin="10,8,8,4"/><Border x:Name="Line" Height="1" Margin="10,5" Background="{DynamicResource LineBrush}" Visibility="Collapsed"/></Grid><DataTemplate.Triggers><DataTrigger Binding="{Binding Name}" Value=""><Setter TargetName="Title" Property="Visibility" Value="Collapsed"/><Setter TargetName="Line" Property="Visibility" Value="Visible"/></DataTrigger></DataTemplate.Triggers></DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></ListBox.GroupStyle>
      <ListBox.ItemTemplate><DataTemplate><Grid Height="36" Margin="13,0,10,0"><Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <Path Data="{Binding Icon}" Width="17" Height="17" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Left" VerticalAlignment="Center">
        <Path.Style><Style TargetType="Path">
@@ -101,10 +74,11 @@
       </Path>
       <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
       <Border Grid.Column="2" VerticalAlignment="Center" Margin="10,0,0,0"><Border.Style><Style TargetType="Border" BasedOn="{StaticResource KeyChip}"><Setter Property="CornerRadius" Value="5"/><Style.Triggers><DataTrigger Binding="{Binding Shortcut}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style><TextBlock Text="{Binding Shortcut}" FontSize="10" Foreground="{DynamicResource Muted}"/></Border>
+      <Path Grid.Column="2" Data="M 0,0 L 4.5,4.5 L 0,9" Stroke="{DynamicResource Muted}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Right" VerticalAlignment="Center"><Path.Style><Style TargetType="Path"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Opens}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Path.Style></Path>
      </Grid></DataTemplate></ListBox.ItemTemplate>
     </ListBox>
     <StackPanel Grid.Row="2" Margin="8,14,8,18" AutomationProperties.Name="{DynamicResource Ui.Actions.EmptyAccessible}"><StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding HasItems,ElementName=Choices}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></StackPanel.Style><TextBlock Text="{DynamicResource Ui.Actions.Empty}" FontSize="13" Foreground="{DynamicResource Ink}"/><TextBlock Text="{DynamicResource Ui.Actions.EmptyHint}" FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,5,0,0" TextWrapping="Wrap"/></StackPanel>
-    <Border x:Name="Footer" Grid.Row="3" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Margin="0,5,0,0" Padding="8,7,8,0"><TextBlock Text="{DynamicResource Ui.Actions.Footer}" FontSize="11" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/></Border>
+    <Border x:Name="Footer" Grid.Row="3" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,5,0,0" Padding="8,7,8,0"><TextBlock Text="{DynamicResource Ui.Actions.Footer}" FontSize="11" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/></Border>
    </Grid>
   </Grid>
  </Border>

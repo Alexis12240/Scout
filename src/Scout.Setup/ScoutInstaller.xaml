@@ -300,13 +300,24 @@
             </Grid>
 
             <Grid x:Name="ProgressScreen" Visibility="Collapsed">
-              <StackPanel VerticalAlignment="Top" Margin="0,100,35,0">
+              <StackPanel x:Name="ProgressContent" VerticalAlignment="Top" Margin="0,100,35,0">
                 <TextBlock x:Name="ProgressTitle" Style="{StaticResource Heading}" Text="Instalando Scout" FontSize="42" FontWeight="Bold" Foreground="{DynamicResource HeadingBrush}" TextWrapping="Wrap" />
                 <TextBlock x:Name="ProgressDescription" Text="Preparando los componentes." FontSize="16" Foreground="{DynamicResource BodyBrush}" Margin="0,18,0,0" TextWrapping="Wrap" />
-                <Border x:Name="ProgressTrack" Height="13" CornerRadius="7" Background="{DynamicResource TrackBrush}" BorderBrush="{DynamicResource GlassCardBorder}" BorderThickness="1" Margin="0,70,0,0" ClipToBounds="True">
-                  <Grid><Border x:Name="ProgressFill" HorizontalAlignment="Left" Width="0" CornerRadius="7" Background="{DynamicResource Accent}" /></Grid>
-                </Border>
-                <DockPanel Margin="0,12,0,0"><TextBlock x:Name="PercentText" Text="0%" DockPanel.Dock="Right" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource StrongBrush}" /><TextBlock x:Name="StageText" Text="Preparando..." Margin="0,0,12,0" TextTrimming="CharacterEllipsis" FontSize="13" Foreground="{DynamicResource BodyBrush}" /></DockPanel>
+                <Grid Margin="-14,30,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                  <Viewbox x:Name="ProgressRingArea" Width="192" Stretch="Uniform"><Grid>
+                    <Border x:Name="ProgressRingHost" />
+                    <Canvas Width="256" Height="256" HorizontalAlignment="Center" VerticalAlignment="Center">
+                      <Canvas.LayoutTransform><ScaleTransform ScaleX="0.34" ScaleY="0.34" /></Canvas.LayoutTransform>
+                      <Path Data="{DynamicResource ScoutGeometry}" Fill="{DynamicResource Mark}" />
+                      <Path Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" />
+                    </Canvas>
+                  </Grid></Viewbox>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0">
+                    <TextBlock x:Name="PercentText" Text="0%" FontWeight="SemiBold" FontSize="44" Foreground="{DynamicResource StrongBrush}" />
+                    <TextBlock x:Name="StageText" HorizontalAlignment="Left" Text="Preparando..." Margin="0,2,12,0" TextTrimming="CharacterEllipsis" FontSize="13" Foreground="{DynamicResource BodyBrush}" />
+                  </StackPanel>
+                </Grid>
               </StackPanel>
               <Button x:Name="ProgressCancel" Height="52" Width="188" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,34,3" Content="Cancelar" Style="{StaticResource Secondary}" />
             </Grid>

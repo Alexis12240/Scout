@@ -27,12 +27,12 @@ public readonly record struct IslandPose(bool Visible, Rect Box, double Radius, 
 /// </summary>
 public static class LiquidIslandMotion
 {
-    public const double BarCornerRadius = 19.0;
-    public const double PlayerCornerRadius = 17.0;
+    public const double BarCornerRadius = 37.0;
+    public const double PlayerCornerRadius = 32.0;
     public const double PanelCornerRadius = 23.0;
 
     /// <summary>Resting distance between islands.</summary>
-    public const double Gap = 8.0;
+    public const double Gap = 12.0;
 
     /// <summary>Seconds of a whole motion. Long enough for the column to be seen stretching; content is readable well before.</summary>
     public const double PlayerOpenSeconds = 0.68, PlayerCloseSeconds = 0.46, PanelOpenSeconds = 0.56, PanelCloseSeconds = 0.36;
@@ -155,7 +155,10 @@ public static class LiquidIslandMotion
         double s = 1.0 - t;
         double gap = Mix(GapAt(t, hidden, PanelStretch), ClosingGapAt(s, hidden), closing);
         double start = Math.Min(upperWidth * 0.62, rest.Width);
-        double width = start + (rest.Width - start) * Smooth(t / 0.5);
+        // Only as wide as the straight part of the island above while they touch, or its corners would show beside the round ends.
+        double free = Mix(Smooth((t - Detach) / 0.26), 1.0 - Smooth(s / Swallow), closing);
+        double width = Math.Min(start + (rest.Width - start) * Smooth(t / 0.5),
+            Mix(Math.Min(rest.Width, upperWidth - 2.0 * BarCornerRadius), rest.Width, free));
         double neckWidth = Math.Min(width, upperWidth), top = upperBottom + gap;
         double fall = 1.0 - Sat(t / 0.78);
         double bottom = upperBottom - 3.0 + (rest.Bottom - upperBottom + 3.0) * (1.0 - fall * fall * fall) * Smooth(t / 0.22);

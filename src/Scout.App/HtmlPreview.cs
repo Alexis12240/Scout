@@ -28,7 +28,7 @@ internal sealed class HtmlPreview : UserControl,IDisposable
     void UpdateTheme()
     {
         if(disposed)return;Browser.DefaultBackgroundColor=ThemePalette.DrawingSurfaceColor;
-        if(Browser.CoreWebView2 is {} core)core.Profile.PreferredColorScheme=ThemePalette.IsDark?CoreWebView2PreferredColorScheme.Dark:CoreWebView2PreferredColorScheme.Light;
+        if(Browser.CoreWebView2 is {} core)core.Profile.PreferredColorScheme=ThemePalette.GlassIsDark?CoreWebView2PreferredColorScheme.Dark:CoreWebView2PreferredColorScheme.Light;
     }
     internal HtmlPreview()
     {

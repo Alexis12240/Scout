@@ -93,6 +93,7 @@ public partial class MainWindow : Window
         settings=ScoutSettings.Load();
         UiText.Configure(settings.UILanguage);
         Application.Current.Resources["UseAnimations"]=settings.UseAnimations;
+        Resources.MergedDictionaries.Add(ThemePalette.Glass);
         InitializeComponent();PerPixelAlpha.Prepare(this);Language=System.Windows.Markup.XmlLanguage.GetLanguage(UiText.Language);ApplyTypeface();
         ResultItem.OverridePath=null;
         ResultItem.Running=path=>RunningApps.TryMatch(runningApps,ShortcutMetadata.CachedTarget(path),out _);
@@ -206,12 +207,13 @@ public partial class MainWindow : Window
             {
                 CancelDictationSynchronously();
                 StopNowPlayingWaveAnimation(snapToIdle:true);
-                pendingSelectAllRevision=0;actionPanel?.Close();if(previewOpen)ClosePreview();thumbnailCache=null;thumbnailPath=null;
+                pendingSelectAllRevision=0;actionPanel?.Close();widgetsPanel?.Leave(atOnce:true);if(previewOpen)ClosePreview();thumbnailCache=null;thumbnailPath=null;
                 SuspendBrowserAndScheduleTeardown();
             }
         };
         Closing+=(_,e)=>{if(!exiting){e.Cancel=true;pendingSelectAllRevision=0;SaveBounds();Hide();}};
         Closed+=(_,_)=>UnregisterSystemPowerNotification();
+        LocationChanged+=(_,_)=>widgetsPanel?.Follow();SizeChanged+=(_,_)=>widgetsPanel?.Follow();
     }
     internal void ActivateExisting()=>ShowScout();
     void SelectQueryTextForActivation(long revision)
@@ -476,7 +478,7 @@ public partial class MainWindow : Window
     {RootFilter.Items.Clear();RootFilter.Items.Add(UiText.Get(UiStrings.SearchAllFolders));foreach(var root in settings.Roots)RootFilter.Items.Add(root);RootFilter.SelectedIndex=0;}
     void SearchHeader_MouseDown(object sender,MouseButtonEventArgs e){QueryBox.Focus();Keyboard.Focus(QueryBox);e.Handled=true;}
     void Query_Changed(object sender,TextChangedEventArgs e)
-    {if(Placeholder is null||internalPageOpen)return;UpdateQuickLevel();pendingSelectAllRevision=0;ResetResultPages();BrandMascot.Typing(QueryBox.Text.Length>0);Placeholder.Visibility=QueryBox.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;showSuggestions=false;UpdateLauncherLayout();ScheduleSearch();}
+    {if(Placeholder is null||internalPageOpen)return;UpdateQuickLevel();pendingSelectAllRevision=0;ResetResultPages();BrandMascot.Typing(QueryBox.Text.Length>0);Placeholder.Visibility=QueryBox.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;showSuggestions=false;UpdateLauncherLayout();if(QueryBox.IsKeyboardFocusWithin)LightCaret();CalmBarGlass(QueryBox.Text.Length>0);ScheduleSearch();}
     bool ForegroundRecentlyActive=>resultRefresh.RecentlyActive(searchTimer.IsEnabled);
     void ScheduleSearch(bool userTyped=true){long now=System.Diagnostics.Stopwatch.GetTimestamp();resultRefresh.NoteInput(now);ResourceGovernor.Process.NotifyInput();if(internalPageOpen)return;results.ResetUserSelection();if(userTyped)searchTiming.NoteInput(now);InvalidateSearch();searchTimer.Stop();searchTimer.Start();}
     void Root_Changed(object sender,SelectionChangedEventArgs e){ResetResultPages();if(IsLoaded)ScheduleSearch(userTyped:false);}
@@ -645,6 +647,7 @@ public partial class MainWindow : Window
         }
         if(exiting||!searchSession.TryPublish(SearchPublicationStage.Complete,()=>PublishResults(hits,selectedMode,query,true)))return;
         timingRun.Completed(Now());
+        if(!background&&BarGlow.TakeLit())DeliverAnswer();
         observationCandidates=hits.Count(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder);observationOutcome=documentFailure?SearchOutcome.Failed:SearchOutcome.Completed;
         }
         catch(OperationCanceledException){observationOutcome=SearchOutcome.Cancelled;}
@@ -912,7 +915,7 @@ public partial class MainWindow : Window
                     case "scout-exit":if(ConfirmDialog.Ask(this,UiText.Get(UiStrings.QuitScout)))ExitScout();return;
                 }
                 var message=await SystemActions.Execute(command,this,previous,AssistantIntentResolver.Resolve(QueryBox.Text));
-                if(message is not null){Remember(item);if(command.Id.StartsWith("volume-")||command.Id=="mute"){foreach(var row in results.Visible.Where(r=>r.Command?.Id.StartsWith("volume-")==true||r.Command?.Id=="mute"))row.SetFeedback(message);}else if(command.Id.StartsWith("brightness-")||QuickToggles.ReportsInRow(command.Id))item.SetFeedback(message);else if(message.Length>0)Notify(message);else Hide();}
+                if(message is not null){Remember(item);if(command.Id.StartsWith("volume-")||command.Id=="mute"){foreach(var row in results.Visible.Where(r=>r.Command?.Id.StartsWith("volume-")==true||r.Command?.Id=="mute"))row.SetFeedback(message);DeliverAnswer(item);}else if(command.Id.StartsWith("brightness-")||QuickToggles.ReportsInRow(command.Id)){item.SetFeedback(message);DeliverAnswer(item);}else if(message.Length>0)Notify(message);else Hide();}
                 return;
             }
             if(OpensInPreview(item.Hit)&&(!isDirectPath||storeFileAllowed)){EnsureMediaExtractionConfigured();await ShowPreview();Remember(item);if(previewOpen&&string.Equals(previewPath,item.Hit.Path,StringComparison.OrdinalIgnoreCase))await LearnQuerySelectionAsync(selectionQuery,item);return;}
@@ -1023,6 +1026,7 @@ public partial class MainWindow : Window
             {var currentQuery=SearchQuery.Parse(QueryBox.Text.Trim()).Text;if(currentQuery.Length>0)Add(UiStrings.MenuForgetQuery,UiStrings.MenuPrivacy,"CloseIcon",async()=>await ForgetQueryPreferencesAsync(currentQuery),always:true);}
             Add(UiStrings.KindSettings,UiStrings.MenuGeneral,"SettingsIcon",Preferences,"Ctrl+,");
             Add(UiStrings.TrayFavorites,UiStrings.MenuGeneral,"PinIcon",async()=>await ManageFavorites());
+            Add(UiStrings.MenuWidgets,UiStrings.MenuGeneral,"MusicIcon",()=>ToggleWidgets().Observe("widgets-open"),"Shift+F4");
             Add(UiStrings.MenuDiagnostics,UiStrings.MenuGeneral,"ActivityIcon",ShowDiagnostics);
             Add(UiStrings.MenuStorage,UiStrings.MenuGeneral,"MemoryIcon",()=>OpenPreferences(PreferenceSection.Storage));
             Add(UiStrings.SettingsWhatsNew,UiStrings.MenuGeneral,"InfoIcon",()=>ShowWhatsNew());
@@ -1044,6 +1048,10 @@ public partial class MainWindow : Window
 
             Add(UiStrings.TrayExit,UiStrings.KindApplication,"ExitIcon",ExitScout);
         }
+        entries=PanelAction.Nest(entries,(UiText.Get(UiStrings.MenuCopy),"CopyIcon"),(UiText.Get(UiStrings.MenuDetails),"InfoIcon"),(UiText.Get(UiStrings.MenuIndex),"DatabaseIcon"),(UiText.Get(UiStrings.MenuWebWidgets),"GlobeIcon"));
+        // Pinning follows the submenus under their line, without a heading for a single row.
+        string personal=UiText.Get(UiStrings.MenuPersonalize);
+        if(entries.Any(entry=>entry.Opens&&!entry.OnlyWhenSearching))entries=entries.Select(entry=>entry.Group==personal?entry with{Section=""}:entry).ToList();
         var subject=forResult?(ResultItem)Results.SelectedItem:null;
         actionPanel=new ActionPanel(wasCompact ? SettingsButton : ActionsButton,subject?.Title ?? UiText.Get(UiStrings.MenuActionsTitle),entries,wasCompact,
             subject is null?"":ResultLocation.Short(subject.Hit.Kind,subject.Hit.Path) is { Length: >0 } location?location:subject.Command is null?"":subject.Subtitle,subject?.Icon);
@@ -1087,6 +1095,7 @@ public partial class MainWindow : Window
                 return;
             }
             if(e.Key==Key.Escape&&activePreferences?.CloseOpenChoice()==true){e.Handled=true;return;}
+            if(e.Key==Key.F4&&Keyboard.Modifiers==ModifierKeys.Shift){e.Handled=true;if(!e.IsRepeat){actionPanel?.Close();await ToggleWidgets();}return;}
             if(actionPanel?.IsOpen==true)
             {
                 if(e.Key==Key.OemComma&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;actionPanel.Close();Preferences();}
@@ -1096,6 +1105,7 @@ public partial class MainWindow : Window
             if(internalPageOpen){if(e.Key==Key.Escape){e.Handled=true;BackInternalPage();}return;}
             if(e.Key==Key.OemComma&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;Preferences();return;}
             if(e.Key==Key.F4&&Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;ToggleNowPlaying();return;}
+            if(e.Key==Key.Escape&&widgetsPanel is {Leaving:false} widgets){e.Handled=true;widgets.Leave();return;}
             if(e.Key==Key.Escape){e.Handled=true;if(previewOpen){ClosePreview();return;}if(webVisible)ReturnToLauncher();else if(settings.CompactLauncher&&(QueryBox.Text.Length>0||showSuggestions)){QueryBox.Clear();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();}else Hide();return;}
             if(previewOpen)return;
             if((e.Key==Key.Space&&Keyboard.Modifiers==ModifierKeys.Control)||(e.Key==Key.Space&&Results.IsKeyboardFocusWithin)){e.Handled=true;EnsureMediaExtractionConfigured();await ShowPreview();return;}
@@ -1968,6 +1978,7 @@ public partial class MainWindow : Window
         {
             nowPlayingUserHidden=false;
             nowPlayingUserForced=true;
+            if(WidgetsShowPlayer)widgetsPanel!.Leave();
             NowPlayingStrip.SetExpanded(true);
             UpdateNowPlayingStripVisibility();
         }
@@ -2095,7 +2106,7 @@ public partial class MainWindow : Window
         nowPlayingUserForced=false;
         UpdateNowPlayingStripVisibility();
     }
-    void OpenPlayingSource()
+    internal void OpenPlayingSource()
     {
         var track=mediaWidgetService?.CurrentSnapshot;
         if(track is not {IsAvailable:true})return;
@@ -2115,7 +2126,7 @@ public partial class MainWindow : Window
         mediaWasPlaying=playing;
         if(changed||!hasMedia)mediaIdle.Stop();
         if(hasMedia&&!playing&&!nowPlayingUserHidden&&!mediaIdle.IsEnabled)mediaIdle.Start();
-        bool blocked=internalPageOpen||webVisible||actionPanelOpen;
+        bool blocked=internalPageOpen||webVisible||actionPanelOpen||WidgetsShowPlayer;
         bool show=!blocked&&(nowPlayingUserForced||(hasMedia&&!nowPlayingUserHidden));
         NowPlayingStrip.SetExpanded(show);
         if(!show&&!LiquidSpring.MotionEnabled)NowPlayingStrip.Visibility=Visibility.Collapsed;

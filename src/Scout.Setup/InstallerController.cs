@@ -42,6 +42,7 @@ internal sealed class InstallerController:IDisposable
     readonly List<SetupNotice> configurationWarnings=new();
     string ConfigurationWarning=>string.Join("\n",configurationWarnings.Select(w=>w.Text(english)));
     int percent;
+    readonly GlowRing progressRing=new GlowRing{Radius=74,Stroke=11};
     ViewState current;
     CancellationTokenSource cancellation;
     Task operation=Task.CompletedTask;
@@ -68,6 +69,8 @@ internal sealed class InstallerController:IDisposable
         SetPalette("Violet");
         applyingInitialPreferences = false;
 
+        progressRing.SetResourceReference(GlowRing.ColorBrushProperty, "Mark");
+        Get<Border>("ProgressRingHost").Child = progressRing;
         SetLanguage();
         Show(ViewState.Welcome, false);
 
@@ -82,8 +85,8 @@ internal sealed class InstallerController:IDisposable
             motion.Blink();
             pose.Start();
         };
-        window.SizeChanged += (_, _) => { UpdateResponsiveLayout(); UpdateProgressWidth(); };
-        Get<Grid>("AppSurface").SizeChanged += (_, _) => { UpdateResponsiveLayout(); UpdateProgressWidth(); };
+        window.SizeChanged += (_, _) => UpdateResponsiveLayout();
+        Get<Grid>("AppSurface").SizeChanged += (_, _) => UpdateResponsiveLayout();
         window.StateChanged += (_, _) => { UpdateResponsiveLayout(); WindowAppearance.RequestRoundedCorners(window); };
         window.Closing += OnClosing;
 
@@ -311,7 +314,7 @@ internal sealed class InstallerController:IDisposable
             Show(ViewState.Progress, true);
             pose.InstallBegin();
             percent = 0;
-            UpdateProgressWidth();
+            Get<TextBlock>("PercentText").Text = "0%"; progressRing.Show(0, false);
             Text("StageText", UiStrings.SetupStageValidating);
 
             string manifestPath = options.ManifestPath;
@@ -352,7 +355,7 @@ internal sealed class InstallerController:IDisposable
             if(launchAllowed)await PrepareNtfsAsync();
             try{await WindowsIntegration.ConfigureAsync(destination,color,Get<CheckBox>("CreateShortcut").IsChecked==true,Get<CheckBox>("StartWithWindows").IsChecked==true,ntfsAttempted,english?"en-US":"es-MX",languageChosenByUser);}
             catch(Exception error){configurationWarnings.Add(SetupNotice.FromException(error,UiStrings.SetupWindowsIntegrationPending));}
-            percent=100;UpdateProgressWidth(true);Get<TextBlock>("PercentText").Text="100%";pose.InstallFinished();
+            percent=100;ShowPercent();pose.InstallFinished();
             Show(ntfsPrepared&&keyboardPrepared?ViewState.Finish:ViewState.Permission,true);
             if(options.Update&&installed&&launchAllowed)LaunchScout();
         }
@@ -375,7 +378,7 @@ internal sealed class InstallerController:IDisposable
         // Within one run the bar only moves forward; restoring the previous
         // installation is the one phase allowed to bring it back.
         int reported=Math.Min(95,Math.Max(0,(int)(progress.Percent*0.95)));
-        percent=progress.Phase is InstallationPhase.RollingBack?reported:Math.Max(percent,reported);UpdateProgressWidth(true);Get<TextBlock>("PercentText").Text=percent+"%";
+        percent=progress.Phase is InstallationPhase.RollingBack?reported:Math.Max(percent,reported);ShowPercent();
         string stage=progress.Phase switch{
             InstallationPhase.Validating=>Tr(UiStrings.SetupStageValidating),InstallationPhase.Copying=>Tr(UiStrings.SetupStageCopying),
             InstallationPhase.Verifying=>Tr(UiStrings.SetupStageVerifying),InstallationPhase.Committing=>Tr(UiStrings.SetupStageCommitting),
@@ -506,6 +509,8 @@ internal sealed class InstallerController:IDisposable
             surface.ColumnDefinitions[0].Width = new GridLength(compact ? 0 : configuring ? 470 : 610, GridUnitType.Star);
             surface.ColumnDefinitions[1].Width = new GridLength(compact ? 1 : configuring ? 610 : 470, GridUnitType.Star);
             Get<Viewbox>("MascotArea").Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            Get<Viewbox>("ProgressRingArea").Width = compact ? 124 : 192;
+            Get<StackPanel>("ProgressContent").Margin = new Thickness(0, compact ? 16 : 72, 35, 0);
 
             Grid pages = Get<Grid>("PageHost");
             if (compact)
@@ -541,24 +546,12 @@ internal sealed class InstallerController:IDisposable
             Get<Border>("PathInputBorder").Height = 50 * Math.Min(1.5, 1 + (textScale - 1) * 0.35);
         }
 
-        // The engine reports copy, verification and activation in steps (45 -> 90 -> 95)
-        // and the fill used to jump to each one. It now glides toward the latest value;
-        // a resize repositions it at once.
-        private void UpdateProgressWidth() => UpdateProgressWidth(false);
-        private void UpdateProgressWidth(bool animate)
+        // The engine reports copy, verification and activation in steps (45 -> 90 -> 95);
+        // the ring glides toward the latest value instead of jumping to each one.
+        private void ShowPercent()
         {
-            var fill = Get<Border>("ProgressFill");
-            double track = Get<Border>("ProgressTrack").ActualWidth;
-            if (track <= 0) return;
-            double target = track * percent / 100.0;
-            if (!animate || !SystemParameters.ClientAreaAnimation)
-            {
-                fill.BeginAnimation(FrameworkElement.WidthProperty, null);
-                fill.Width = target;
-                return;
-            }
-            double from = double.IsNaN(fill.ActualWidth) ? 0 : fill.ActualWidth;
-            fill.BeginAnimation(FrameworkElement.WidthProperty, new DoubleAnimation(from, target, TimeSpan.FromMilliseconds(420)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+            Get<TextBlock>("PercentText").Text = percent + "%";
+            progressRing.Show(percent / 100.0, SystemParameters.ClientAreaAnimation);
         }
 
         private void Show(ViewState page, bool animate)

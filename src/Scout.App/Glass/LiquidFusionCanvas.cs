@@ -18,7 +18,7 @@ public sealed class LiquidFusionCanvas : FrameworkElement
 
     readonly Border host = new() { IsHitTestVisible = false, Focusable = false };
     readonly ImageBrush sceneCrop = LiquidBackdropCapture.CreateSceneBrush();
-    readonly Brush?[] rampSources = new Brush?[4];
+    readonly Brush?[] rampSources = new Brush?[3];
     LiquidFusionEffect? effect;
 
     public LiquidFusionCanvas()
@@ -53,30 +53,25 @@ public sealed class LiquidFusionCanvas : FrameworkElement
         return true;
     }
 
-    /// <summary>Sets the tints of bar, player and panel, and the polish common to all. Rebuilt only when one changes.</summary>
-    public void SetTints(Brush? bar, Brush? player, Brush? panel, Brush? polish)
+    /// <summary>Sets the tints of bar, player and panel. Rebuilt only when one changes.</summary>
+    public void SetTints(Brush? bar, Brush? player, Brush? panel)
     {
         if (effect is null || (ReferenceEquals(rampSources[0], bar) && ReferenceEquals(rampSources[1], player)
-            && ReferenceEquals(rampSources[2], panel) && ReferenceEquals(rampSources[3], polish)))
+            && ReferenceEquals(rampSources[2], panel)))
             return;
         rampSources[0] = bar;
         rampSources[1] = player;
         rampSources[2] = panel;
-        rampSources[3] = polish;
         // Three columns per island, so filtering at a column's centre never mixes in its neighbours.
         int[] pixels = new int[9 * RampRows];
         for (int row = 0; row < RampRows; row++)
         {
             double v = (row + 0.5) / RampRows;
-            Color shine = Sample(polish, v);
             for (int column = 0; column < 9; column++)
             {
                 Color tint = Sample(rampSources[column / 3], v);
-                double keep = 1.0 - shine.A / 255.0;
-                double a = shine.A + tint.A * keep;
-                double Channel(byte top, byte below) => top * shine.A / 255.0 + below * tint.A / 255.0 * keep;
-                pixels[row * 9 + column] = (int)Math.Round(a) << 24 | (int)Math.Round(Channel(shine.R, tint.R)) << 16
-                    | (int)Math.Round(Channel(shine.G, tint.G)) << 8 | (int)Math.Round(Channel(shine.B, tint.B));
+                int Channel(byte value) => (int)Math.Round(value * tint.A / 255.0);
+                pixels[row * 9 + column] = tint.A << 24 | Channel(tint.R) << 16 | Channel(tint.G) << 8 | Channel(tint.B);
             }
         }
         var bitmap = BitmapSource.Create(9, RampRows, 96, 96, PixelFormats.Pbgra32, null, pixels, 36);
@@ -109,7 +104,7 @@ public sealed class LiquidFusionCanvas : FrameworkElement
     }
 
     /// <summary>Shows the islands in the given poses.</summary>
-    public void Render(LiquidBackdropCapture? backdrop, in IslandPose bar, in IslandPose player, in IslandPose panel, double rimOpacity)
+    public void Render(LiquidBackdropCapture? backdrop, in IslandPose bar, in IslandPose player, in IslandPose panel, double barBlur, double panelBlur, double rimOpacity)
     {
         if (effect is null)
             return;
@@ -123,8 +118,8 @@ public sealed class LiquidFusionCanvas : FrameworkElement
             bar, player, panel,
             (backdrop?.Power ?? 0) * 0.01,
             backdrop is { Prism: true } ? backdrop.Dispersion : 0.0,
-            backdrop?.LightX ?? 0.5,
-            backdrop?.Relief ?? 0.0,
+            barBlur,
+            panelBlur,
             rimOpacity);
     }
 

@@ -398,5 +398,5 @@
 <PathGeometry Figures="M8.5 16.429a5 5 0 0 1 7 0"/>
 </GeometryGroup>
 <!-- One look for every keyboard key Scout shows: footer, action rows and hints. -->
-<Style x:Key="KeyChip" TargetType="Border"><Setter Property="Background" Value="{DynamicResource RaisedBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="4"/><Setter Property="Padding" Value="5,1"/></Style>
+<Style x:Key="KeyChip" TargetType="Border"><Setter Property="Background" Value="{DynamicResource ChipBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource ChipLineBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="4"/><Setter Property="Padding" Value="5,1"/></Style>
 </ResourceDictionary>

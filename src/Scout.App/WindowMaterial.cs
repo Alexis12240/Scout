@@ -25,6 +25,9 @@ internal static class WindowMaterial
 
     internal static void InvalidateSystemSettings()=>cachedTransparency=null;
 
+    /// <summary>Windows' own "Transparency effects" switch.</summary>
+    internal static bool TransparencyEnabled=>ReadTransparency(false);
+
     static bool ReadTransparency(bool refresh)
     {
         if(!refresh&&cachedTransparency is bool known)return known;

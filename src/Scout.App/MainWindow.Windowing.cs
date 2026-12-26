@@ -26,11 +26,8 @@ public partial class MainWindow
     internal int GlassTint=>settings.BackdropTint;
 
     LiquidBackdropCapture? liquidBackdrop;
-    IDisposable? liquidReliefAttachment;
-    IDisposable? liquidShineAttachment;
-    IDisposable? resultsReliefAttachment;
-    IDisposable? resultsShineAttachment;
     IDisposable? resultsScrollFadeAttachment;
+    bool glassLive;
     bool liquidGlassInitialized;
 
     bool windowDragging;
@@ -43,22 +40,18 @@ public partial class MainWindow
         AttachRoundedClip(BarLensMask,LiquidIslandMotion.BarCornerRadius);
         AttachRoundedClip(ResultsLensMask,LiquidIslandMotion.PanelCornerRadius);
 
-        if(LiquidPolishLayer is not null)LiquidPolishLayer.Background=LiquidBrushes.CreatePolish();
-        if(ResultsPolishLayer is not null)ResultsPolishLayer.Background=LiquidBrushes.CreatePolish();
-
-        AttachCursorShineHandlers();
+        BarGlow.Allowed=()=>glassLive&&!windowDragging;
+        LiquidPress.Register();
 
         LiquidRelief.IsMotionActive=()=>IslandsInMotion||windowDragging;
-        if(LiquidReliefLayer is not null)
-            liquidReliefAttachment=LiquidRelief.Attach(LiquidReliefLayer,cornerRadius:LiquidIslandMotion.BarCornerRadius,opacity:0.72);
-        if(ResultsReliefLayer is not null)
-            resultsReliefAttachment=LiquidRelief.Attach(ResultsReliefLayer,cornerRadius:LiquidIslandMotion.PanelCornerRadius,opacity:0.72);
 
         if(LiquidBackdropLens is not null)
         {
             liquidBackdrop=new LiquidBackdropCapture(this);
             liquidBackdrop.DragStateChanged+=OnLiquidBackdropDragStateChanged;
             liquidBackdrop.SceneChanged+=OnGlassSceneChanged;
+            liquidBackdrop.StateChanged+=OnGlassStateChanged;
+            AttachLegibility(liquidBackdrop);
             liquidBackdrop.AttachSurface(LiquidBackdropLens,isPrimary:true);
             if(ResultsBackdropLens is not null)liquidBackdrop.AttachSurface(ResultsBackdropLens,isPrimary:false);
             if(NowPlayingStrip?.BackdropLensBorder is {} npLens)liquidBackdrop.AttachSurface(npLens,isPrimary:false);
@@ -95,37 +88,16 @@ public partial class MainWindow
     void OnDragHandleMouseEnter(object sender,MouseEventArgs e)=>liquidBackdrop?.PrimeDragTiles();
     void OnDragHandleMouseLeave(object sender,MouseEventArgs e){if(dragSource is null)liquidBackdrop?.EndDrag();}
 
-    void AttachCursorShineHandlers()
-    {
-        if(liquidShineAttachment is null&&LiquidShineLayer is not null&&BarIsland is not null)
-            liquidShineAttachment=LiquidBrushes.AttachCursorShine(BarIsland,LiquidShineLayer,x=>{if(liquidBackdrop is not null)liquidBackdrop.LightX=x;});
-        if(resultsShineAttachment is null&&ResultsShineLayer is not null&&ResultsIsland is not null)
-            resultsShineAttachment=LiquidBrushes.AttachCursorShine(ResultsIsland,ResultsShineLayer,x=>{if(liquidBackdrop is not null)liquidBackdrop.LightX=x;});
-    }
-
-    void DetachCursorShineHandlers()
-    {
-        liquidShineAttachment?.Dispose();liquidShineAttachment=null;
-        resultsShineAttachment?.Dispose();resultsShineAttachment=null;
-    }
-
     void OnLiquidBackdropDragStateChanged(bool dragging)
     {
         if(windowDragging==dragging)return;
         windowDragging=dragging;
-        if(dragging)
-        {
-            DetachCursorShineHandlers();
-            return;
-        }
-
-        if(!exiting&&liquidGlassInitialized)
-        {
-            AttachCursorShineHandlers();
-        }
+        if(dragging)BarGlow.Cancel();
+        else if(queryBusy&&!exiting)BarGlow.SetSearching(true);
     }
 
     void OnGlassSceneChanged()=>Fusion.RefreshScene(liquidBackdrop);
+    void OnGlassStateChanged(object? sender,EventArgs e)=>widgetsPanel?.FollowCapture();
 
     // One clock moves every island, so the player and the results can part, merge or reverse in the same frame.
     IslandFrameClock islandClock;
@@ -310,8 +282,8 @@ public partial class MainWindow
         ResultsGlass.Opacity=ResultsShadow.Opacity=panelMoving?islandsFused?0.0:panel.Content:own;
         if(islandsFused)
         {
-            Fusion.SetTints(BarTint.Background,NowPlayingStrip.GlassTint.Background,ResultsTint.Background,LiquidPolishLayer.Background);
-            Fusion.Render(liquidBackdrop,bar,player,panel,LiquidReliefLayer.Opacity);
+            Fusion.SetTints(BarTint.Background,NowPlayingStrip.GlassTint.Background,ResultsTint.Background);
+            Fusion.Render(liquidBackdrop,bar,player,panel,barBlur,LiquidBackdropCapture.PanelBlur,BarRim.Opacity);
         }
         liquidBackdrop?.UpdateCrops();
     }
@@ -325,7 +297,8 @@ public partial class MainWindow
         int GlassRelief,
         bool UseBackdrop,
         bool FrostFromDesktop,
-        bool HasBackdropCapture);
+        bool HasBackdropCapture,
+        bool Transparency);
 
     readonly record struct BackdropSnapshot(
         bool UseBackdrop,
@@ -339,6 +312,8 @@ public partial class MainWindow
         bool FrostFromDesktop,
         bool HasBackdropCapture);
 
+    /// <summary>Relief setting at which the edge looks as designed.</summary>
+    const int DesignedRelief=72;
     LiquidRefractionSnapshot? lastLiquidRefractionSnapshot;
     BackdropSnapshot? lastBackdropSnapshot;
 
@@ -353,6 +328,7 @@ public partial class MainWindow
         settings.LiquidGlassIntensity=intensity;
         settings.LiquidRefraction=intensity>=15;
         bool isDark=LiquidBrushes.IsDark;
+        bool transparency=WindowMaterial.TransparencyEnabled;
         var snapshot=new LiquidRefractionSnapshot(
             highContrast,
             isDark,
@@ -362,26 +338,26 @@ public partial class MainWindow
             relief,
             settings.UseBackdrop,
             settings.FrostFromDesktop,
-            liquidBackdrop is not null);
+            liquidBackdrop is not null,
+            transparency);
         if(!force&&lastLiquidRefractionSnapshot==snapshot)return;
         lastLiquidRefractionSnapshot=snapshot;
 
         LiquidBrushes.ActiveBackdropTint=tint;
-        Brush hcSurface=Application.Current?.TryFindResource("SurfaceBrush") as Brush??LiquidBrushes.CreateTint(isDark,tint);
-        var barTint=highContrast?hcSurface:LiquidBrushes.CreateTint(isDark,tint);
-        var panelTint=highContrast?hcSurface:LiquidBrushes.CreatePanelTint(isDark,tint);
+        var barTint=LiquidBrushes.CreateBarGlass(tint);
+        var panelTint=LiquidBrushes.CreatePanelGlass(tint);
         var glassBorder=LiquidBrushes.CreateGlassBorder();
-        var polish=LiquidBrushes.CreatePolish();
         var borderThickness=highContrast?new Thickness(1):new Thickness(0);
 
-        if(!highContrast&&intensity<15&&!settings.FrostFromDesktop)
+        // With Windows' "Transparency effects" off the glass turns to frost and nothing behind it is read.
+        bool frosted=!highContrast&&(!transparency||intensity<15&&!settings.FrostFromDesktop);
+        if(frosted)
         {
             barTint=panelTint=LiquidBrushes.CreateFrost(isDark);
         }
         BarTint.Background=barTint;
         Surface.BorderThickness=borderThickness;
         Surface.BorderBrush=glassBorder;
-        if(LiquidPolishLayer is not null)LiquidPolishLayer.Background=polish;
 
         if(ResultsSurface is not null)
         {
@@ -389,15 +365,17 @@ public partial class MainWindow
             ResultsSurface.BorderThickness=borderThickness;
             ResultsSurface.BorderBrush=glassBorder;
         }
-        if(ResultsPolishLayer is not null)ResultsPolishLayer.Background=polish;
         NowPlayingStrip?.RefreshTheme();
+        if(frosted&&NowPlayingStrip is not null)NowPlayingStrip.GlassTint.Background=panelTint;
+        SetLegibilityBaselines(adapt:!highContrast&&!frosted,isDark,barTint,panelTint);
 
-        double edgeDepth=relief/100.0;
-        if(liquidBackdrop!=null)liquidBackdrop.Relief=edgeDepth;
-        double edgeOpacity=highContrast?0:LiquidRelief.MaxOpacity*edgeDepth;
-        LiquidReliefLayer.Opacity=ResultsReliefLayer.Opacity=edgeOpacity;
-        NowPlayingStrip?.SetEdgeOpacity(edgeOpacity);
-        bool wantRefraction=(intensity>=15||settings.FrostFromDesktop&&settings.UseBackdrop)&&!highContrast;
+        double edge=highContrast?0.0:Math.Min(1.0,relief/(double)DesignedRelief);
+        BarRim.Show(edge);
+        ResultsRim.Show(edge);
+        NowPlayingStrip?.ShowEdge(edge);
+        bool wantRefraction=(intensity>=15||settings.FrostFromDesktop&&settings.UseBackdrop)&&!highContrast&&transparency;
+        glassLive=wantRefraction;
+        if(!glassLive)BarGlow.Cancel();
         if(wantRefraction&&liquidBackdrop is not null&&LiquidBackdropLens is not null)
         {
             liquidBackdrop.Power=intensity>=15?intensity:0;
@@ -413,10 +391,12 @@ public partial class MainWindow
             if(ResultsBackdropLens is not null)ResultsBackdropLens.Visibility=Visibility.Collapsed;
             NowPlayingStrip?.SetBackdropLensVisible(false);
         }
+        RefreshWidgetsGlass();
     }
 
     void DisposeLiquidGlassShell()
     {
+        widgetsPanel?.Leave(atOnce:true);
         lastLiquidRefractionSnapshot=null;
         lastBackdropSnapshot=null;
         LiquidRelief.IsMotionActive=null;
@@ -435,13 +415,14 @@ public partial class MainWindow
         if(liquidBackdrop is not null)
         {
             liquidBackdrop.SceneChanged-=OnGlassSceneChanged;
+            liquidBackdrop.StateChanged-=OnGlassStateChanged;
+            DetachLegibility(liquidBackdrop);
             liquidBackdrop.DragStateChanged-=OnLiquidBackdropDragStateChanged;
             liquidBackdrop.Dispose();
             liquidBackdrop=null;
         }
-        liquidReliefAttachment?.Dispose();liquidReliefAttachment=null;
-        DetachCursorShineHandlers();
-        resultsReliefAttachment?.Dispose();resultsReliefAttachment=null;
+        StopBarBlur();
+        BarGlow.Cancel();
         resultsScrollFadeAttachment?.Dispose();resultsScrollFadeAttachment=null;
     }
 
@@ -632,40 +613,15 @@ public partial class MainWindow
             if(refreshDwm)ApplyBackdrop(forceDwm);
             return;
         }
-        bool wasDark=ThemePalette.IsDark;
         bool animate=lastAppliedThemeSnapshot.HasValue&&IsVisible&&ScoutMotion.Enabled&&!ThemePalette.HighContrast&&!environment.HighContrast;
-        var previousBar=BarTint.Background;
-        var previousPanel=ResultsTint.Background;
-        var previousPlayer=NowPlayingStrip?.GlassTint.Background;
         lastAppliedThemeSnapshot=snapshot;
         ThemePalette.Apply(Application.Current.Resources,settings.ThemeMode,settings.BrandColor,environment,animate);
         ApplyWindowMaterials(forceDwm);
-        if(animate&&wasDark!=ThemePalette.IsDark)
-        {
-            BlendGlass(BarTint,previousBar);
-            BlendGlass(ResultsTint,previousPanel);
-            if(NowPlayingStrip is not null)BlendGlass(NowPlayingStrip.GlassTint,previousPlayer);
-        }
         if(browser is not null)
         {
             browser.DefaultBackgroundColor=ThemePalette.DrawingSurfaceColor;
-            if(browser.CoreWebView2 is {} core)core.Profile.PreferredColorScheme=ThemePalette.IsDark?Microsoft.Web.WebView2.Core.CoreWebView2PreferredColorScheme.Dark:Microsoft.Web.WebView2.Core.CoreWebView2PreferredColorScheme.Light;
+            if(browser.CoreWebView2 is {} core)core.Profile.PreferredColorScheme=ThemePalette.GlassIsDark?Microsoft.Web.WebView2.Core.CoreWebView2PreferredColorScheme.Dark:Microsoft.Web.WebView2.Core.CoreWebView2PreferredColorScheme.Light;
         }
-    }
-    static void BlendGlass(Border layer,Brush? previous)
-    {
-        if(!layer.IsVisible||previous is not LinearGradientBrush from||layer.Background is not LinearGradientBrush target
-            ||from.GradientStops.Count!=target.GradientStops.Count)return;
-        var blend=target.Clone();
-        var ease=new CubicEase{EasingMode=EasingMode.EaseInOut};
-        for(int i=0;i<blend.GradientStops.Count;i++)
-        {
-            var stop=blend.GradientStops[i];
-            var transition=new ColorAnimation(from.GradientStops[i].Color,stop.Color,TimeSpan.FromMilliseconds(195+i*14))
-                {EasingFunction=ease,FillBehavior=FillBehavior.Stop};
-            stop.BeginAnimation(GradientStop.ColorProperty,transition);
-        }
-        layer.Background=blend;
     }
     void ApplyWindowMaterials(bool force=false)
     {

@@ -23,6 +23,7 @@ internal sealed class StorageView : UserControl
     readonly StackPanel categoryDetails=new();
     readonly StackPanel programs=new();
     readonly TextBlock note=new(){TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,16),FontSize=12};
+    readonly GlowRing diskRing=new(){Radius=22,Stroke=6,Margin=new Thickness(-8,-8,6,-8),Visibility=Visibility.Collapsed};
     readonly TextBlock diskSummary=new(){Margin=new Thickness(0,8,0,10),TextWrapping=TextWrapping.Wrap};
     readonly ComboBox volumes=new(){MinWidth=150,HorizontalAlignment=HorizontalAlignment.Left};
     readonly Grid segments=new(){Height=16};
@@ -57,8 +58,9 @@ internal sealed class StorageView : UserControl
             note.Text=partial.General is {} general?UiText.Get(UiStrings.StorageAnalyzing,general.Files):UiText.Get(UiStrings.StorageMeasuringCategories);
         }))));
         var panel=new StackPanel{Margin=new Thickness(20)};
-        var header=new Grid();header.ColumnDefinitions.Add(new());header.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
-        header.Children.Add(diskSummary);Grid.SetColumn(refresh,1);header.Children.Add(refresh);
+        var header=new Grid();header.ColumnDefinitions.Add(new(){Width=GridLength.Auto});header.ColumnDefinitions.Add(new());header.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
+        diskRing.SetResourceReference(GlowRing.ColorBrushProperty,"Accent");diskSummary.VerticalAlignment=VerticalAlignment.Center;
+        header.Children.Add(diskRing);Grid.SetColumn(diskSummary,1);header.Children.Add(diskSummary);Grid.SetColumn(refresh,2);header.Children.Add(refresh);
         refresh.VerticalAlignment=VerticalAlignment.Top;refresh.Margin=new Thickness(12,5,0,0);refresh.Padding=new Thickness(8,4,8,4);
         var overview=new StackPanel();overview.Children.Add(volumes);overview.Children.Add(header);overview.Children.Add(categoryHint);overview.Children.Add(map);overview.Children.Add(legend);overview.Children.Add(categoryDetails);
         card=new Border{Padding=new Thickness(0),Background=Brushes.Transparent,Child=overview};
@@ -233,10 +235,14 @@ internal sealed class StorageView : UserControl
         segments.Children.Clear();segments.ColumnDefinitions.Clear();if(!progressive)legend.Children.Clear();
         var volume=snapshot?.Volumes.FirstOrDefault(v=>v.Root==(volumes.SelectedItem as string))??snapshot?.Volumes.FirstOrDefault();
         if(volume?.TotalBytes is not {} total||volume.FreeBytes is not {} free||volume.UsedBytes is not {} used)
-        {diskSummary.Text=UiText.Get(UiStrings.StorageDrive)+" · "+UiText.Get(UiStrings.StorageUnknown);map.SetParts([]);return;}
+        {diskSummary.Text=UiText.Get(UiStrings.StorageDrive)+" · "+UiText.Get(UiStrings.StorageUnknown);diskRing.Visibility=Visibility.Collapsed;map.SetParts([]);return;}
         diskSummary.Inlines.Clear();diskSummary.Inlines.Add(new Run(StorageUsage.FormatBytes(used)){FontSize=23,FontWeight=FontWeights.SemiBold});
         diskSummary.Inlines.Add(new Run(" "+UiText.Get(UiStrings.StorageOfTotal,StorageUsage.FormatBytes(total))));
         diskSummary.ToolTip=volume.Root;
+        // The first figure stands at once; another drive makes the arc travel.
+        bool ringShown=diskRing.Visibility==Visibility.Visible;
+        diskRing.Visibility=Visibility.Visible;
+        diskRing.Show(total>0?Math.Round((double)used/total,2):0,ringShown&&diskRing.IsVisible&&ScoutMotion.Enabled);
         // Keep measured logical bytes distinct from physical drive occupancy.
         // The map is bounded to actual used space; labels retain measured values.
         var categories=snapshot?.General?.Categories.Where(c=>string.Equals(c.Root,volume.Root,StringComparison.OrdinalIgnoreCase)).ToArray();

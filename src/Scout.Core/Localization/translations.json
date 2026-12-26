@@ -1017,8 +1017,8 @@
       "key": "Settings.ThemeHint",
       "field": "SettingsThemeHint",
       "scope": "Scout.App",
-      "es-MX": "Elige claro, oscuro o el tema de Windows.",
-      "en-US": "Choose light, dark, or the Windows theme."
+      "es-MX": "Elige claro, oscuro o el tema de Windows. La barra y los resultados siempre son oscuros.",
+      "en-US": "Choose light, dark, or the Windows theme. The bar and results are always dark."
     },
     {
       "key": "Settings.Light",
@@ -11680,6 +11680,13 @@
       "scope": "Scout.App",
       "es-MX": "Elige los accesos que aparecerán en Acciones (Ctrl+K).",
       "en-US": "Choose which shortcuts appear in Actions (Ctrl+K)."
+    },
+    {
+      "key": "Menu.Widgets",
+      "field": "MenuWidgets",
+      "scope": "Scout.App",
+      "es-MX": "Widgets",
+      "en-US": "Widgets"
     },
     {
       "key": "Menu.WebWidgets",

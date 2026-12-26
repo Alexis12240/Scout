@@ -13,6 +13,11 @@ internal static class ThemePalette
     internal static event Action? Changed;
     internal static bool IsDark {get;private set;}=true;
     internal static bool HighContrast {get;private set;}
+    /// <summary>The launcher is dark glass whatever the theme says; only high contrast overrides it.</summary>
+    internal static bool GlassIsDark=>!HighContrast||IsDark;
+    /// <summary>Colors of everything that lives on the launcher's glass. Its window merges them over the app's.</summary>
+    internal static ResourceDictionary Glass {get;}=new();
+    internal static object? OnGlass(string key)=>Glass.Contains(key)?Glass[key]:Application.Current?.TryFindResource(key);
     internal static Color ExtremeGlassSurface(bool isDark)=>isDark?Colors.Black:Colors.White;
     internal static bool MeetsGlassContrast(Color foreground,bool isDark,double minRatio=MinWcagContrast)=>AccentTheme.Contrast(foreground,ExtremeGlassSurface(isDark))>=minRatio;
     internal static string Normalize(string? mode)=>mode is ThemeModes.Light or ThemeModes.Dark?mode:ThemeModes.System;
@@ -24,7 +29,8 @@ internal static class ThemePalette
     }
     internal static SolidColorBrush Brush(string key)=>(SolidColorBrush)Application.Current.FindResource(key);
     internal static Color SurfaceColor=>Application.Current?.TryFindResource("SurfaceBrush") is SolidColorBrush surface?surface.Color:Color.FromRgb(32,32,36);
-    internal static System.Drawing.Color DrawingSurfaceColor=>System.Drawing.Color.FromArgb(SurfaceColor.R,SurfaceColor.G,SurfaceColor.B);
+    /// <summary>What a web page shows before it paints; pages live on the launcher's glass.</summary>
+    internal static System.Drawing.Color DrawingSurfaceColor{get{var c=OnGlass("SurfaceBrush") is SolidColorBrush surface?surface.Color:SurfaceColor;return System.Drawing.Color.FromArgb(c.R,c.G,c.B);}}
     // Resource replacement invalidates the effective property, including cached
     // text glyph runs. Views must retain resource expressions, not brush values.
     internal static T UseTheme<T>(this T element,DependencyProperty property,string key) where T:FrameworkElement
@@ -56,13 +62,37 @@ internal static class ThemePalette
             resources["GlassControlFill"]=glassControlFill;
             resources["GlassControlRim"]=glassControlRim;
         }
-        IsDark=Normalize(mode) switch{ThemeModes.Light=>false,ThemeModes.Dark=>true,_=>!environment.SystemLight};
-        if(HighContrast)IsDark=AccentTheme.Contrast(SystemColors.WindowColor,Colors.White)>AccentTheme.Contrast(SystemColors.WindowColor,Colors.Black);
-        Color C(string dark,string light)=>(Color)ColorConverter.ConvertFromString(IsDark?dark:light);
+        bool dark=Normalize(mode) switch{ThemeModes.Light=>false,ThemeModes.Dark=>true,_=>!environment.SystemLight};
+        if(HighContrast)dark=AccentTheme.Contrast(SystemColors.WindowColor,Colors.White)>AccentTheme.Contrast(SystemColors.WindowColor,Colors.Black);
+        IsDark=dark;
+        Fill(resources,dark,brandColor,animate&&!HighContrast&&wasDark!=dark);
+        FillGlass(brandColor);
+        resources["ThemeIsDark"]=IsDark;resources["ThemeHighContrast"]=HighContrast;Changed?.Invoke();
+    }
+    static string? glassBrand;
+    static void FillGlass(string brandColor)
+    {
+        // Changing between light and dark does not touch the launcher.
+        if(!HighContrast&&glassBrand==brandColor)return;
+        glassBrand=HighContrast?null:brandColor;
+        Fill(Glass,GlassIsDark,brandColor,false);
+        Glass["RowCorner"]=new CornerRadius(13); // shares its centre with the corner of the results
+        if(HighContrast)return;
+        // White over the glass instead of paint: what is behind keeps showing through a row or a button.
+        void White(string key,int percent)=>Put(Glass,key,Color.FromArgb((byte)Math.Round(percent*2.55),255,255,255));
+        // Far from the selection, so a row under the pointer is never taken for a second selected one.
+        White("RowHoverBrush",4);
+        White("HoverBrush",10);White("SelectionBrush",16);White("ChipBrush",10);White("LineBrush",18);White("ControlTrackBrush",22);White("PlaceholderBrush",60);White("SelectedMutedBrush",92);White("FieldFocusBrush",35);
+        Put(Glass,"FieldBrush",Color.FromArgb(69,0,0,0));
+        Put(Glass,"ChipLineBrush",Colors.Transparent);Put(Glass,"SelectionLineBrush",Colors.Transparent);
+    }
+    static void Fill(ResourceDictionary resources,bool isDark,string brandColor,bool animate)
+    {
+        Color C(string dark,string light)=>(Color)ColorConverter.ConvertFromString(isDark?dark:light);
         void Set(string name,string dark,string light)
         {
             var color=C(dark,light);
-            if(animate&&!HighContrast&&wasDark!=IsDark&&name is ("Ink" or "Muted" or "RaisedBrush" or "SurfaceBrush")
+            if(animate&&name is ("Ink" or "Muted" or "RaisedBrush" or "SurfaceBrush")
                 &&resources[name] is SolidColorBrush previous)
             {
                 var brush=new SolidColorBrush(color);
@@ -84,12 +114,12 @@ internal static class ThemePalette
             foreach(var key in new[]{"SurfaceBrush","RaisedBrush","PreviewCanvasBrush","IconSurfaceBrush"})Put(resources,key,SystemColors.WindowColor);
             foreach(var key in new[]{"Ink","Muted","WarningBrush","BorderBrush","ControlTrackBrush","ScrollThumbBrush","ScrollHoverBrush","ScrollActiveBrush"})Put(resources,key,SystemColors.WindowTextColor);
         }
-        AccentTheme.Apply(resources,brandColor);
+        AccentTheme.Apply(resources,brandColor,isDark);
         if(!HighContrast&&resources["Accent"] is SolidColorBrush accentBrush)
         {
-            var glassSurface=ExtremeGlassSurface(IsDark);
+            var glassSurface=ExtremeGlassSurface(isDark);
             var accent=accentBrush.Color;
-            var target=IsDark?Colors.White:Colors.Black;
+            var target=isDark?Colors.White:Colors.Black;
             bool adjusted=false;
             while(AccentTheme.Contrast(accent,glassSurface)<MinWcagContrast&&accent!=target)
             {
@@ -105,6 +135,9 @@ internal static class ThemePalette
                 Put(resources,"FocusBrush",accent);
             }
         }
-        resources["ThemeIsDark"]=IsDark;resources["ThemeHighContrast"]=HighContrast;Changed?.Invoke();
+        // Outside the glass these roles are the solid colors they always were.
+        foreach(var (name,source) in new[]{("ChipBrush","RaisedBrush"),("FieldBrush","RaisedBrush"),("ChipLineBrush","BorderBrush"),("LineBrush","BorderBrush"),
+            ("SelectionLineBrush","FocusBrush"),("FieldFocusBrush","FocusBrush"),("PlaceholderBrush","Muted"),("SelectedMutedBrush","Muted")})
+            Put(resources,name,(Color)((SolidColorBrush)resources[source]).GetAnimationBaseValue(SolidColorBrush.ColorProperty));
     }
 }

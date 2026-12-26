@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace Scout.Glass;
+
+/// <summary>Keeps the text on one island readable while the desktop behind it changes: more tint and shadow over text or
+/// a clashing background, more clear glass over a calm one. The tint never drops below what the contrast needs.</summary>
+public sealed class LiquidLegibility
+{
+    // Rising to protect the text is quick; giving transparency back is slow, so video behind the glass does not pulse.
+    const double ProtectSeconds = 0.06;
+    const double RelaxSeconds = 0.30;
+    const double LevelStep = 8.0;
+    const int BusySteps = 6;
+
+    static readonly Dictionary<(Brush Base, int Level, int Busy, Color Text, double Relief, double TextBottom), Brush> cache = [];
+
+    readonly Border tint;
+    readonly ContactShadow? shadow;
+    readonly double relief, textBottom;
+    Brush? baseline;
+    Brush? shown;
+    bool dark;
+    Color text;
+    bool sampled;
+    double level, targetLevel, busy, targetBusy;
+    long holdUntil;
+
+    public LiquidLegibility(Border tint, ContactShadow? shadow, double relief, double textBottom = 1.0)
+    {
+        this.relief = relief;
+        this.textBottom = textBottom;
+        this.tint = tint;
+        this.shadow = shadow;
+    }
+
+    public bool Settled { get; private set; } = true;
+
+    /// <summary>The tint the user chose. Null turns the adaptation off, as in high contrast.</summary>
+    public void SetBaseline(Brush? brush, bool isDark, Color textColor)
+    {
+        if (dark != isDark)
+        {
+            // The theme change blends the glass by itself first.
+            sampled = false;
+            holdUntil = Environment.TickCount64 + 300;
+        }
+        baseline = brush as LinearGradientBrush;
+        dark = isDark;
+        text = textColor;
+        shown = null;
+        if (baseline is null)
+        {
+            Settled = true;
+            if (shadow is not null) shadow.Strength = 1.0;
+            return;
+        }
+        if (sampled) Show();
+    }
+
+    public void Observe(BackdropSample sample)
+    {
+        if (baseline is null || Environment.TickCount64 < holdUntil)
+        {
+            return;
+        }
+        double worst = dark ? sample.Brightest : sample.Darkest;
+        if (!sampled)
+        {
+            sampled = true;
+            level = targetLevel = worst;
+            busy = targetBusy = sample.Busy;
+            Show();
+            return;
+        }
+        // A dead band: noise, a blinking caret or a cursor behind the glass must not move it.
+        if (Math.Abs(worst - targetLevel) > 6.0) targetLevel = worst;
+        if (Math.Abs(sample.Busy - targetBusy) > 0.12) targetBusy = sample.Busy;
+        Settled = level == targetLevel && busy == targetBusy;
+        if (Settled && !ReferenceEquals(tint.Background, shown)) Show();
+    }
+
+    public void Advance(double seconds, bool animate)
+    {
+        if (Settled || baseline is null)
+        {
+            Settled = true;
+            return;
+        }
+        if (!animate)
+        {
+            level = targetLevel;
+            busy = targetBusy;
+        }
+        else
+        {
+            bool worse = dark ? targetLevel > level : targetLevel < level;
+            level = Approach(level, targetLevel, seconds, worse ? ProtectSeconds : RelaxSeconds, 1.0);
+            busy = Approach(busy, targetBusy, seconds, targetBusy > busy ? ProtectSeconds : RelaxSeconds, 0.02);
+        }
+        Settled = level == targetLevel && busy == targetBusy;
+        Show();
+    }
+
+    static double Approach(double value, double target, double seconds, double time, double snap)
+    {
+        value += (target - value) * (1.0 - Math.Exp(-Math.Max(0.0, seconds) / time));
+        return Math.Abs(target - value) <= snap ? target : value;
+    }
+
+    void Show()
+    {
+        if (baseline is not LinearGradientBrush source)
+        {
+            return;
+        }
+        // Rounded towards the unfavourable side, so a step never leaves the text short of contrast.
+        int step = dark ? (int)Math.Ceiling(level / LevelStep) : (int)Math.Floor(level / LevelStep);
+        int busyStep = (int)Math.Round(busy * BusySteps);
+        var key = ((Brush)source, step, busyStep, text, relief, textBottom);
+        if (!cache.TryGetValue(key, out var brush))
+        {
+            if (cache.Count > 512) cache.Clear();
+            brush = GlassContrast.Adapt(source, dark, text, Math.Clamp(step * LevelStep, 0.0, 255.0), busyStep / (double)BusySteps, relief, textBottom);
+            cache[key] = brush;
+        }
+        if (!ReferenceEquals(tint.Background, brush)) tint.Background = brush;
+        shown = brush;
+        if (shadow is not null) shadow.Strength = 0.55 + 0.9 * busyStep / BusySteps;
+    }
+}

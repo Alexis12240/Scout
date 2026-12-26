@@ -38,7 +38,7 @@ internal static partial class Program
                 Check(mainTint==popupTint&&mainTint.A==76&&dark==(mode=="Oscuro"?1:0)&&material==3,"main and already-open popup use matching 30% material and DWM theme: "+mode);
                 selector.ApplyTemplate();var dropdown=(System.Windows.Controls.Primitives.Popup)selector.Template.FindName("PART_Popup",selector);
                 var dropdownSurface=(Border)dropdown.Child;
-                Check(((SolidColorBrush)dropdownSurface.Background).Color==Scout.ThemePalette.Brush("RaisedBrush").Color,"existing theme selector popup surface follows palette: "+mode);
+                Check(((SolidColorBrush)dropdownSurface.Background).Color==((SolidColorBrush)Scout.ThemePalette.OnGlass("RaisedBrush")!).Color,"theme selector popup lives on the launcher and stays dark: "+mode);
                 var surface=(FrameworkElement)Get(window,"Surface")!;surface.Measure(new Size(800,620));surface.Arrange(new Rect(0,0,800,620));surface.UpdateLayout();
                 var bitmap=new RenderTargetBitmap(800,620,96,96,PixelFormats.Pbgra32);bitmap.Render(surface);
                 var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using(var file=File.Create(Path.Combine(root,"theme-live-"+mode+".png")))encoder.Save(file);

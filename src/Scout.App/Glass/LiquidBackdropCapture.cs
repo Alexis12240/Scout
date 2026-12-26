@@ -85,8 +85,7 @@ public sealed class LiquidBackdropCapture : IDisposable
     int power = 72;
     bool prism = true;
     double dispersion = LiquidGlassEffect.DefaultDispersion;
-    double lightX = 0.5;
-    double relief = 0.72;
+    double barBlur = 3.0;
     string? suspendReason;
     string? lastError;
     DragMonitorSnapshot? dragSnapshot;
@@ -315,6 +314,9 @@ public sealed class LiquidBackdropCapture : IDisposable
     /// <summary>Raised after the lenses were given a newer desktop frame or a new crop.</summary>
     public event Action? SceneChanged;
 
+    /// <summary>What lies behind one lens, a few times per second while the live scene is on.</summary>
+    public event Action<Border, BackdropSample>? BackdropSampled;
+
     /// <summary>True while the lenses are fed by the live desktop stream rather than by polled GDI captures.</summary>
     public bool IsStreaming => streaming;
 
@@ -398,24 +400,24 @@ public sealed class LiquidBackdropCapture : IDisposable
         }
     }
 
-    public double LightX
-    {
-        get => lightX;
-        set => lightX = Math.Clamp(value, 0.0, 1.0);
-    }
+    /// <summary>Blur of lists and the player, in DIPs: enough for the text behind to stop competing with theirs.</summary>
+    public const double PanelBlur = 8.0;
 
-    public double Relief
+    /// <summary>Blur of the primary surface, in DIPs.</summary>
+    public double BarBlur
     {
-        get => relief;
+        get => barBlur;
         set
         {
-            double clamped = Math.Clamp(value, 0.0, 1.0);
-            if (Math.Abs(relief - clamped) < 1e-4)
+            if (Math.Abs(barBlur - value) < 1e-3)
             {
                 return;
             }
-            relief = clamped;
-            RestyleSurfaces();
+            barBlur = value;
+            foreach (var surface in surfaces)
+            {
+                surface.RefreshBlur();
+            }
         }
     }
 
@@ -440,6 +442,13 @@ public sealed class LiquidBackdropCapture : IDisposable
                 : LiquidGlassBackend.ManagedFallback;
         }
     }
+
+    /// <summary>A second window beside the launcher whose glass reads the same scene, or zero.</summary>
+    internal IntPtr Companion { get; set; }
+
+    /// <summary>Gives a small window of the launcher the same visibility as the launcher itself: out of the picture its own
+    /// glass bends, or in sight while the user takes a screenshot (F8).</summary>
+    internal void Follow(IntPtr small) => SetWindowDisplayAffinity(small, affinityApplied ? WdaExcludeFromCapture : WdaNone);
 
     /// <summary>Registers a <see cref="Border"/> lens surface to receive refracted backdrop frames.</summary>
     public void AttachSurface(Border target, bool isPrimary = false)
@@ -1393,6 +1402,10 @@ public sealed class LiquidBackdropCapture : IDisposable
             return;
         }
         var bounds = Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
+        if (Companion != IntPtr.Zero && GetWindowRect(Companion, out var beside))
+        {
+            bounds = Drawing.Rectangle.Union(bounds, Drawing.Rectangle.FromLTRB(beside.Left, beside.Top, beside.Right, beside.Bottom));
+        }
         if (bounds.Width < 32 || bounds.Height < 32 || (long)bounds.Width * bounds.Height > MaxSurfacePixels)
         {
             return;
@@ -2293,8 +2306,7 @@ public sealed class LiquidBackdropCapture : IDisposable
         int lastShaderH = -1;
         int lastShaderPower = -1;
         double lastShaderDispersion = double.NaN;
-        double lastShaderLightX = double.NaN;
-        double lastShaderRelief = double.NaN;
+        double lastShaderBlur = double.NaN;
         double lastShaderCorner = double.NaN;
 
         public Surface(LiquidBackdropCapture owner, Border lens, bool isPrimary)
@@ -2369,15 +2381,16 @@ public sealed class LiquidBackdropCapture : IDisposable
                 return;
             }
             sceneBrush ??= CreateSceneBrush();
-            CropScene(sceneBrush, scene, region, Lens.PointToScreen(new Point()), Lens.PointToScreen(new Point(Lens.ActualWidth, Lens.ActualHeight)));
+            Point topLeft = Lens.PointToScreen(new Point());
+            Point bottomRight = Lens.PointToScreen(new Point(Lens.ActualWidth, Lens.ActualHeight));
+            CropScene(sceneBrush, scene, region, topLeft, bottomRight);
+            SampleBackdrop(scene, region, topLeft, bottomRight);
             var dpi = target.TransformToDevice;
             ConfigureShaderIfChanged(
                 (int)Math.Round(Lens.ActualWidth * dpi.M11),
                 (int)Math.Round(Lens.ActualHeight * dpi.M22),
                 owner.power,
                 owner.prism ? owner.dispersion : 0.0,
-                owner.lightX,
-                owner.relief,
                 Lens.CornerRadius.TopLeft * dpi.M11);
             if (!ReferenceEquals(Lens.Background, sceneBrush))
             {
@@ -2388,6 +2401,25 @@ public sealed class LiquidBackdropCapture : IDisposable
                 {
                     ResetBuffers();
                 }
+            }
+        }
+
+        const long SampleIntervalMs = 48;
+        long lastSampleTick;
+
+        // The scene is already in memory here: a sparse read costs microseconds and never waits for the graphics card.
+        void SampleBackdrop(WriteableBitmap scene, Drawing.Rectangle region, Point topLeft, Point bottomRight)
+        {
+            long now = Environment.TickCount64;
+            if (owner.BackdropSampled is not { } sampled || now - lastSampleTick < SampleIntervalMs)
+            {
+                return;
+            }
+            lastSampleTick = now;
+            if (BackdropSample.Read(scene.BackBuffer, scene.BackBufferStride, scene.PixelWidth, scene.PixelHeight,
+                (int)topLeft.X - region.X, (int)topLeft.Y - region.Y, (int)bottomRight.X - region.X, (int)bottomRight.Y - region.Y) is { } sample)
+            {
+                sampled(Lens, sample);
             }
         }
 
@@ -2501,7 +2533,7 @@ public sealed class LiquidBackdropCapture : IDisposable
             int ih = (int)Math.Round(h);
             int level = owner.power;
             double activeDispersion = owner.prism ? owner.dispersion : 0.0;
-            ConfigureShaderIfChanged(iw, ih, level, activeDispersion, owner.lightX, owner.relief, Lens.CornerRadius.TopLeft * dpi.M11);
+            ConfigureShaderIfChanged(iw, ih, level, activeDispersion, Lens.CornerRadius.TopLeft * dpi.M11);
 
             if (owner.IsGpuDirect)
             {
@@ -2584,8 +2616,6 @@ public sealed class LiquidBackdropCapture : IDisposable
             int h,
             int level,
             double activeDispersion,
-            double lightX,
-            double relief,
             double cornerRadiusDevicePixels)
         {
             if (glassEffect is null || level < MinGpuShaderPower)
@@ -2596,8 +2626,7 @@ public sealed class LiquidBackdropCapture : IDisposable
                 && lastShaderH == h
                 && lastShaderPower == level
                 && Math.Abs(lastShaderDispersion - activeDispersion) < 1e-4
-                && Math.Abs(lastShaderLightX - lightX) < 1e-4
-                && Math.Abs(lastShaderRelief - relief) < 1e-4
+                && Math.Abs(lastShaderBlur - Blur) < 1e-3
                 && Math.Abs(lastShaderCorner - cornerRadiusDevicePixels) < 1e-3)
             {
                 return;
@@ -2606,17 +2635,20 @@ public sealed class LiquidBackdropCapture : IDisposable
             lastShaderH = h;
             lastShaderPower = level;
             lastShaderDispersion = activeDispersion;
-            lastShaderLightX = lightX;
-            lastShaderRelief = relief;
+            lastShaderBlur = Blur;
             lastShaderCorner = cornerRadiusDevicePixels;
-            glassEffect.Configure(
-                w,
-                h,
-                level * 0.01,
-                activeDispersion,
-                lightX,
-                relief,
-                cornerRadiusDevicePixels);
+            double pixelsPerDip = VisualTreeHelper.GetDpi(Lens).DpiScaleX;
+            glassEffect.Configure(w, h, level * 0.01, activeDispersion, Blur * pixelsPerDip, cornerRadiusDevicePixels, pixelsPerDip);
+        }
+
+        double Blur => isPrimary ? owner.barBlur : PanelBlur;
+
+        public void RefreshBlur()
+        {
+            if (isPrimary && lastShaderW > 0)
+            {
+                ConfigureShaderIfChanged(lastShaderW, lastShaderH, lastShaderPower, lastShaderDispersion, lastShaderCorner);
+            }
         }
 
         /// <summary>
@@ -2683,7 +2715,7 @@ public sealed class LiquidBackdropCapture : IDisposable
 
             int level = owner.power;
             double activeDispersion = owner.prism ? owner.dispersion : 0.0;
-            ConfigureShaderIfChanged(w, h, level, activeDispersion, owner.lightX, owner.relief, Lens.CornerRadius.TopLeft * dpiX);
+            ConfigureShaderIfChanged(w, h, level, activeDispersion, Lens.CornerRadius.TopLeft * dpiX);
 
             int spread = activeDispersion > 0.01 && level > 0
                 ? Math.Min(2, (int)Math.Round(3.3 * dpiX * (level / 100.0) * activeDispersion))
@@ -2787,8 +2819,6 @@ public sealed class LiquidBackdropCapture : IDisposable
                 prepared.H,
                 prepared.Level,
                 prepared.ActiveDispersion,
-                owner.lightX,
-                owner.relief,
                 prepared.CornerRadiusDevicePixels);
         }
 

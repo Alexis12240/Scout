@@ -150,7 +150,7 @@ public static partial class UiStrings
     public static readonly UiString SettingsSemantic=S("Settings.Semantic","Semántica","Semantic");
     public static readonly UiString SettingsIdentity=S("Settings.Identity","Identidad","Identity");
     public static readonly UiString SettingsTheme=S("Settings.Theme","Tema","Theme");
-    public static readonly UiString SettingsThemeHint=S("Settings.ThemeHint","Elige claro, oscuro o el tema de Windows.","Choose light, dark, or the Windows theme.");
+    public static readonly UiString SettingsThemeHint=S("Settings.ThemeHint","Elige claro, oscuro o el tema de Windows. La barra y los resultados siempre son oscuros.","Choose light, dark, or the Windows theme. The bar and results are always dark.");
     public static readonly UiString SettingsLight=S("Settings.Light","Claro","Light");
     public static readonly UiString SettingsDark=S("Settings.Dark","Oscuro","Dark");
     public static readonly UiString SettingsSystem=S("Settings.System","Sistema","System");
@@ -1674,6 +1674,7 @@ public static partial class UiStrings
     public static readonly UiString SettingsWindowsSearchUnavailable=S("Settings.WindowsSearchUnavailable","No instalado","Not installed");
     public static readonly UiString SettingsWebWidgets=S("Settings.WebWidgets","Accesos web","Web shortcuts");
     public static readonly UiString SettingsWebWidgetsHint=S("Settings.WebWidgetsHint","Elige los accesos que aparecerán en Acciones (Ctrl+K).","Choose which shortcuts appear in Actions (Ctrl+K).");
+    public static readonly UiString MenuWidgets=S("Menu.Widgets","Widgets","Widgets");
     public static readonly UiString MenuWebWidgets=S("Menu.WebWidgets","Widgets web","Web widgets");
     public static readonly UiString SettingsMascotWizard=S("Settings.MascotWizard","Asistente de configuración (Mascota)","Setup wizard (Mascot)");
     public static readonly UiString SettingsMascotWizardHint=S("Settings.MascotWizardHint","Configura tema, atajo, voz y widgets en cuatro pasos guiados.","Configure theme, shortcut, voice, and widgets in four guided steps.");
