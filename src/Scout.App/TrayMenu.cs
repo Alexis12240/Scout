@@ -12,6 +12,8 @@ public partial class MainWindow
 {
     /// <summary>The same row height as the other menus of Scout.</summary>
     const double TrayRow=36;
+    /// <summary>Inside a menu WPF dresses its lines in the classic style unless they bring their own.</summary>
+    internal static Separator TrayLine()=>new(){Style=(Style)Application.Current.FindResource(typeof(Separator))};
     internal static MenuItem TrayRowItem(string label,bool main=false)=>new(){MinHeight=TrayRow,Padding=new Thickness(12,0,12,0),
         Header=new TextBlock{Text=label,FontSize=14,FontWeight=main?FontWeights.Medium:FontWeights.Normal,VerticalAlignment=VerticalAlignment.Center}.UseTheme(TextBlock.ForegroundProperty,"Ink")};
     TrayPopup? trayMenu;
@@ -40,10 +42,10 @@ public partial class MainWindow
         Add(UiStrings.TrayFavorites,()=>OpenDialog(async()=>await ManageFavorites()));
         Add(UiStrings.TrayAppearance,()=>OpenDialog(Preferences));
         Add(UiStrings.TrayFolders,()=>OpenDialog(async()=>await ChooseFolders()));
-        menu.Items.Add(new Separator());
+        menu.Items.Add(TrayLine());
         Add(indexingBusy ? UiStrings.TrayUpdating : UiStrings.TrayUpdate,()=>OpenDialog(async()=>{paused=false;await IndexNow();}));
         foreach(var control in SemanticControls())Add(control.Label,control.ShowsScout?()=>OpenDialog(control.Run):control.Run);
-        menu.Items.Add(new Separator());
+        menu.Items.Add(TrayLine());
         string version=typeof(MainWindow).Assembly.GetName().Version?.ToString(3)??"";
         var count=TrayRowItem(UiText.Get(UiStrings.TrayCount,version,indexCount));count.IsEnabled=false;menu.Items.Add(count);
         Add(UiStrings.AboutTitle,()=>OpenDialog(ShowScoutInformation));

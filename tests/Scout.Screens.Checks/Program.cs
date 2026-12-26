@@ -24,6 +24,7 @@ internal static class Program
         App.SuppressAutomaticStartup = true;
         var app = new App();
         app.InitializeComponent();
+        UiText.Configure("es-MX");
         ThemePalette.Apply(app.Resources, "Oscuro", "ShellViolet", new(false, false));
         Updater();
         Settings();
@@ -151,7 +152,9 @@ internal static class Program
         var window = Page(page, 740, 520); Pump(500); Draw(window, "status-1");
         Check(page.FileAction.ActualWidth > 0 && page.SemanticRing.ActualWidth == 60 && !page.EngineLine.IsVisible, "status: one card per area with its action, and the technical part stays folded");
         page.UpdateCard.Visibility = Visibility.Visible; page.UpdateHeadline.Text = "Descargando Scout 0.14.1"; page.UpdateDetail.Text = "62 % · 38 MB de 61 MB"; page.UpdateAction.Content = UiText.Get(UiStrings.UpdateSee); page.UpdateRing.Fraction = 0.62;
+        Check(Equals(page.TechnicalDetails.Header, UiText.Get(UiStrings.All.Single(t => t.Key == "Surface.80"))), "status: the folded part has its name");
         page.TechnicalDetails.IsExpanded = true; Pump(500); Draw(window, "status-2-details");
+        page.TechnicalDetails.BringIntoView(); page.Technical.BringIntoView(); Pump(300); Draw(window, "status-3-technical");
         window.Close();
     }
 
@@ -179,6 +182,8 @@ internal static class Program
         var wizard = new MascotWizardView(); wizard.LoadSettings(new ScoutSettings(), "es-MX"); window = Page(wizard, 720, 520); Draw(window, "wizard-1");
         var back = (Button)wizard.FindName("BackButton"); Check(!back.IsVisible, "wizard: the first step has nothing to go back to");
         for (int step = 2; step <= 4; step++) { Click((Button)wizard.FindName("NextButton")); Pump(300); Draw(window, "wizard-" + step); Check(back.IsVisible && ((Border)wizard.FindName("StepPill" + step)).Width == 22, "wizard: the long dot is step " + step); }
+        var next = (Button)wizard.FindName("NextButton");
+        Check(next.TranslatePoint(new Point(0, next.ActualHeight), window).Y < window.ActualHeight, "wizard: the last step fits without scrolling");
         window.Close();
 
         var about = AboutPage.Build("ShellViolet", "0.14.0", () => { }, () => { }); window = Page(about, 700, 560); Draw(window, "about-1");
@@ -192,7 +197,7 @@ internal static class Program
         popup.Surface.Padding = new Thickness(5); popup.Surface.Child = menu;
         void Row(UiString label, bool main = false) => menu.Items.Add(MainWindow.TrayRowItem(UiText.Get(label), main));
         Row(UiStrings.TrayOpen, true); Row(UiStrings.TrayDiagnostics); Row(UiStrings.TrayStorage); Row(UiStrings.TrayFavorites); Row(UiStrings.TrayAppearance); Row(UiStrings.TrayFolders);
-        menu.Items.Add(new Separator()); Row(UiStrings.TrayUpdate); menu.Items.Add(new Separator());
+        menu.Items.Add(MainWindow.TrayLine()); Row(UiStrings.TrayUpdate); menu.Items.Add(MainWindow.TrayLine());
         var count = MainWindow.TrayRowItem(UiText.Get(UiStrings.TrayCount, "0.14.0", 12480)); count.IsEnabled = false; menu.Items.Add(count);
         Row(UiStrings.AboutTitle); Row(UiStrings.TrayExit);
         Offscreen(popup); Pump(200); Draw(popup, "tray");
