@@ -98,7 +98,7 @@ internal static class Program
         foreach (var section in PreferenceSections.All.Where(value => value is not (PreferenceSection.Appearance or PreferenceSection.Storage)))
         {
             Tree(content).OfType<Button>().Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == UiText.Get(PreferenceSections.Label(section)) && b.Content is StackPanel).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-            Pump(200); Check(Ends().Length <= 1, $"settings: {section} keeps its controls on one line"); Draw(window, "settings-3-" + section);
+            Pump(200); Check(Ends().Length <= (section is PreferenceSection.Widgets ? 2 : 1), $"settings: {section} keeps its controls on one line (Widgets, in its two columns): " + string.Join(", ", Ends())); Draw(window, "settings-3-" + section);
         }
         var filter = Tree(content).OfType<TextBox>().Single(c => c.Name == "SettingsFilter"); filter.Text = "scout"; Pump(200);
         Draw(window, "settings-4-search");
