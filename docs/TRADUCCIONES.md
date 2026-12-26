@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1767 (`es-MX` / `en-US`)  
-- `Scout.App`: 1313 claves
+**Total de claves sincronizadas:** 1768 (`es-MX` / `en-US`)  
+- `Scout.App`: 1314 claves
 - `Scout.Core`: 328 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -801,6 +801,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `PreviewExtra.8` | `Scout.App` | `Reload` | Recargar | Reload |
 | `PreviewExtra.9` | `Scout.App` | `LoadingHTMLDocument` | Cargando documento HTML… | Loading HTML document… |
 | `PreviewExtra.10` | `Scout.App` | `LinkRequiresAnotherApplication` | Este enlace requiere otra aplicación. | This link requires another application. |
+| `Preview.PageOffline` | `Scout.App` | `PreviewPageOffline` | Este enlace va a internet y la vista previa funciona sin conexión. | This link goes online, and the preview works offline. |
 | `PreviewExtra.11` | `Scout.App` | `PreviewDoesNotSave` | La vista previa no guarda descargas. | The preview does not save downloads. |
 | `PreviewExtra.12` | `Scout.App` | `CouldNotLoadPage` | No se pudo cargar la página:  | Could not load page:  |
 | `PreviewExtra.13` | `Scout.App` | `ViewerStoppedReturnResults` | El visor se interrumpió. Vuelve a los resultados y abre el documento de nuevo. | The viewer stopped. Return to results and open the document again. |
