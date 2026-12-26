@@ -462,6 +462,7 @@ public partial class MainWindow : Window
         Action refreshDialogGlass=()=>{if(!exiting)dialog.ApplyGlassStyle(LiquidBrushes.CreateGlassBorder());};
         ThemePalette.Changed+=refreshDialogGlass;
         dialog.ApplyWindowsSearchPlan=ApplyWindowsSearchPlanAsync;
+        ConnectAgenda(dialog);
         dialog.IsKeyBridgeInstalled=IsKeyBridgeInstalledForCurrentApp;
         dialog.CanPrepareKeyBridge=CanPrepareKeyBridgeFromCurrentApp;
         dialog.ToggleKeyBridge=ToggleKeyBridgeOptInAsync;
