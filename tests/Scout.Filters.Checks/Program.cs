@@ -461,6 +461,24 @@ finally { SqliteConnection.ClearAllPools(); Directory.Delete(orderFolder, true);
         && tentativeWithDate.SoftHints.MatchesPreferredType("/fixture/guia.pdf")
         && tentativeWithDate.SoftHints.ApproximateDate is not null,
         "tentative type + natural date absorbs date into SoftDateHint and leaves clean topic 'motores'");
+
+    var whereSavedEs = FixedQ("¿dónde guardé el contrato de renta?");
+    Check(
+        whereSavedEs.Filters.Count == 0
+        && whereSavedEs.Text == "contrato de renta?",
+        "interrogative ES location wrapper '¿dónde guardé el ...' strips location filler cleanly");
+
+    var whereSavedEn = FixedQ("where did i save my resume?");
+    Check(
+        whereSavedEn.Filters.Count == 0
+        && whereSavedEn.Text == "resume?",
+        "interrogative EN location wrapper 'where did i save my ...' strips location filler cleanly");
+
+    var knowledgeQuestion = FixedQ("¿cómo funciona el motor?");
+    Check(
+        knowledgeQuestion.Filters.Count == 0
+        && knowledgeQuestion.Text == "¿cómo funciona el motor?",
+        "knowledge question '¿cómo funciona el motor?' is preserved intact");
 }
 
 Console.WriteLine($"{checks} structured filter checks passed; temporary catalogue only, no model or Windows acceptance.");

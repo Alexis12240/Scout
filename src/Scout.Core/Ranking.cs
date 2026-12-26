@@ -326,6 +326,57 @@ public static partial class Ranking
         return true;
     }
 
+    /// <summary>Raycast/Spotlight-style allocation-free acronym &amp; camelCase-initials matcher for filenames
+    /// (e.g. "cms" -&gt; "computeMotorSpeed.cs", "pa" -&gt; "Presupuesto_Anual.xlsx").</summary>
+    public static bool MatchesInitialism(ReadOnlySpan<char> rawFileName, ReadOnlySpan<char> normalizedQuery)
+    {
+        if (normalizedQuery.Length is < 2 or > 8)
+        {
+            return false;
+        }
+        for (int q = 0; q < normalizedQuery.Length; q++)
+        {
+            if (!char.IsLetter(normalizedQuery[q]))
+            {
+                return false;
+            }
+        }
+
+        int dot = rawFileName.LastIndexOf('.');
+        var stem = dot > 0 ? rawFileName.Slice(0, dot) : rawFileName;
+        if (stem.Length < normalizedQuery.Length)
+        {
+            return false;
+        }
+
+        Span<char> initials = stackalloc char[16];
+        int count = 0;
+        bool prevSep = true;
+        for (int i = 0; i < stem.Length && count < initials.Length; i++)
+        {
+            char c = stem[i];
+            if (!char.IsLetterOrDigit(c))
+            {
+                prevSep = true;
+                continue;
+            }
+
+            bool isCamelStart = !prevSep && i > 0 && char.IsUpper(c) && char.IsLower(stem[i - 1]);
+            if ((prevSep || isCamelStart) && char.IsLetter(c))
+            {
+                initials[count++] = char.ToLowerInvariant(c);
+            }
+            prevSep = false;
+        }
+
+        if (count < normalizedQuery.Length)
+        {
+            return false;
+        }
+
+        return initials.Slice(0, count).StartsWith(normalizedQuery, StringComparison.Ordinal);
+    }
+
     static readonly string[] AuxiliaryNames = ["activate ", "deactivate ", "uninstall", "desinstalar", "activation", "documentation", "release notes"];
 
     internal static int AuxiliaryPenalty(string normalizedTitle)
