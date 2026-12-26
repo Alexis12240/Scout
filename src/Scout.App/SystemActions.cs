@@ -39,7 +39,7 @@ internal static class SystemActions
         if(id=="close-active")
         {
             if(!Native.ValidExternal(previous))throw new InvalidOperationException(UiText.Get(UiStrings.NoValidPreviousWindow));
-            if(!Confirm(owner,UiText.Get(UiStrings.RequestCloseAppMay,previous.Title)))return null;
+            if(!ConfirmDialog.Ask(owner,new Question(UiText.Get(UiStrings.AskCloseOne,previous.Title),UiText.Get(UiStrings.AskCloseOneAfter),UiText.Get(UiStrings.AskCloseOneAction))))return null;
             if(!Native.RequestClose(previous))throw new InvalidOperationException(UiText.Get(UiStrings.WindowsDidNotAccept));
             return UiText.Get(UiStrings.PreviousWindowWasAsked);
         }
@@ -48,7 +48,7 @@ internal static class SystemActions
             if(id=="close-others" && !Native.ValidExternal(previous))throw new InvalidOperationException(UiText.Get(UiStrings.NoValidPreviousWindowKeep));
             var targets=Native.AppWindows().Where(t=>id!="close-others" || t.Handle!=previous.Handle).ToList();
             if(targets.Count==0)return UiText.Get(UiStrings.NoOtherWindowsClose);
-            if(!Confirm(owner,UiText.Get(UiStrings.RequestCloseWindowsApplications,targets.Count)))return null;
+            if(!ConfirmDialog.Ask(owner,new Question(UiText.Get(UiStrings.AskCloseMany,targets.Count),UiText.Get(UiStrings.AskCloseManyAfter),UiText.Get(UiStrings.AskCloseAction))))return null;
             var accepted=targets.Count(Native.RequestClose);
             return UiText.Get(UiStrings.CloseRequestsSent,accepted,targets.Count);
         }
@@ -67,7 +67,7 @@ internal static class SystemActions
             if(!ok)throw new InvalidOperationException(UiText.Get(UiStrings.CouldNotExecuteAction));
             return "";
         }
-        if(command.Confirm && !Confirm(owner,CommandLocalization.Confirmation(command,UiText.Language)))return null;
+        if(command.Confirm && !ConfirmDialog.Ask(owner,About(command)))return null;
         if(id is "restart" or "shutdown" or "signout")
         {
             var args=id=="signout" ? new[]{"/l"} : new[]{id=="restart" ? "/r" : "/s","/t","0"};
@@ -127,7 +127,12 @@ internal static class SystemActions
         // Null means cancellation; keep that distinction for usage history.
         return "";
     }
-    static bool Confirm(Window owner,string message)=>ConfirmDialog.Ask(owner,message);
+    // The command already has its verb and its sentence: they are the question, the button and what happens next.
+    internal static Question About(CommandSpec command)
+    {
+        string title=CommandLocalization.Title(command,UiText.Language);
+        return new(UiText.Language=="en-US"?title+"?":"¿"+title+"?",CommandLocalization.Detail(command,UiText.Language),title,Destroys:command.Id=="clipboard-clear");
+    }
     static async Task Run(string file,string[] args)
     {
         var info=new ProcessStartInfo(file){UseShellExecute=false,CreateNoWindow=true};

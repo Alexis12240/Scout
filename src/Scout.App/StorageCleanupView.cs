@@ -36,7 +36,7 @@ internal sealed class StorageCleanupView:UserControl
         SetResourceReference(ForegroundProperty,"Ink");SetResourceReference(FontFamilyProperty,"UiFont");
         this.policy=policy;this.read=read;this.changed=changed;this.recycle=recycle;
         // Scout's own confirmation, like every other one; it opens with Cancel focused, as the system box defaulted to No.
-        this.confirm=confirm??((count,bytes)=>ConfirmDialog.Ask(Window.GetWindow(this),UiText.Get(UiStrings.CleanupConfirm,count,StorageUsage.FormatBytes(bytes))));
+        this.confirm=confirm??((count,bytes)=>ConfirmDialog.Ask(Window.GetWindow(this),new Question(count==1?UiText.Get(UiStrings.AskRecycleOne):UiText.Get(UiStrings.AskRecycle,count),UiText.Get(UiStrings.AskRecycleAfter,StorageUsage.FormatBytes(bytes)),UiText.Get(UiStrings.AskRecycleAction),Destroys:true)));
         var panel=new StackPanel{Margin=new Thickness(20)};
         panel.Children.Add(new TextBlock{Text=UiText.Get(UiStrings.CleanupTitle),FontSize=20,FontWeight=FontWeights.SemiBold});
         panel.Children.Add(new TextBlock{Text=UiText.Get(UiStrings.CleanupExplanation),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,0)});panel.Children.Add(status);panel.Children.Add(list);
@@ -49,7 +49,7 @@ internal sealed class StorageCleanupView:UserControl
         foreach(string property in new[]{nameof(Row.Title),nameof(Row.Detail)}){var text=new FrameworkElementFactory(typeof(TextBlock));text.SetBinding(TextBlock.TextProperty,new Binding(property));text.SetValue(TextBlock.TextWrappingProperty,TextWrapping.Wrap);if(property==nameof(Row.Detail)){text.SetValue(TextBlock.FontSizeProperty,11d);text.SetResourceReference(TextBlock.ForegroundProperty,"Muted");}entry.AppendChild(text);}
         check.AppendChild(entry);list.ItemTemplate=new DataTemplate{VisualTree=check};list.ItemsSource=rows;
         ScrollViewer.SetHorizontalScrollBarVisibility(list,ScrollBarVisibility.Disabled);VirtualizingPanel.SetIsVirtualizing(list,true);VirtualizingPanel.SetVirtualizationMode(list,VirtualizationMode.Recycling);
-        send.Click+=async(_,_)=>await Commit();back.Content=UiText.Get(UiStrings.CleanupBack);back.Click+=(_,_)=>Back?.Invoke();UpdateSelection();
+        send.Click+=async(_,_)=>await Commit();back.SetResourceReference(StyleProperty,"QuietButton");back.Content=UiText.Get(UiStrings.CleanupBack);back.Click+=(_,_)=>Back?.Invoke();UpdateSelection();
         Loaded+=async(_,_)=>{if(!loaded){loaded=true;await LoadReview();}};Unloaded+=(_,_)=>lifetime.Cancel();
     }
     internal async Task LoadReview()
@@ -66,7 +66,7 @@ internal sealed class StorageCleanupView:UserControl
     }
     void UpdateSelection()
     {
-        int count=rows.Count(row=>row.Selected);send.Content=UiText.Get(UiStrings.CleanupSend,count);send.IsEnabled=!working&&count is >0 and <=100;
+        int count=rows.Count(row=>row.Selected);send.Content=ButtonContent.WithTrash(count==1?UiText.Get(UiStrings.CleanupSendOne):UiText.Get(UiStrings.CleanupSendMany,count));send.IsEnabled=!working&&count is >0 and <=100;
     }
     internal async Task Commit()
     {
