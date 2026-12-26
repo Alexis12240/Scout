@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -37,7 +38,8 @@ public partial class WidgetsPanel : Popup
     long trackReceived;
     byte[]? artBytes;
     int? pendingVolume,pendingBrightness;
-    bool writing;
+    bool writing,scrubbing;
+    TimeSpan scrubTarget;
 
     internal event Action? Finished;
     internal bool HasPlayer=>Player.Visibility==Visibility.Visible;
@@ -56,6 +58,12 @@ public partial class WidgetsPanel : Popup
         Contents.SizeChanged+=(_,_)=>{if(!ticking)Pose(growth);};
         clock.Tick+=(_,_)=>ShowPosition();
         Track.SizeChanged+=(_,_)=>ShowPosition();
+        Timeline.Background=Brushes.Transparent;
+        Timeline.Cursor=Cursors.Hand;
+        Timeline.MouseLeftButtonDown+=Timeline_MouseDown;
+        Timeline.MouseMove+=Timeline_MouseMove;
+        Timeline.MouseLeftButtonUp+=Timeline_MouseUp;
+        Timeline.LostMouseCapture+=(_,_)=>scrubbing=false;
         if(!SystemParameters.HighContrast){LiquidThumb.SetIsEnabled(Volume,true);LiquidThumb.SetIsEnabled(Brightness,true);}
         BuildWeb(web,openWeb);
         ShowLanguage();
@@ -273,11 +281,56 @@ public partial class WidgetsPanel : Popup
     {
         Timeline.Visibility=track.Duration>TimeSpan.Zero?Visibility.Visible:Visibility.Collapsed;
         if(track.Duration<=TimeSpan.Zero)return;
+        if(scrubbing)return;
         // Windows only reports the position now and then.
         var now=track.Position+(track.IsPlaying?TimeSpan.FromMilliseconds(Environment.TickCount64-trackReceived):TimeSpan.Zero);
         if(now>track.Duration)now=track.Duration;
         PositionText.Text=WidgetMath.FormatMediaTime(now);DurationText.Text=WidgetMath.FormatMediaTime(track.Duration);
         Elapsed.Width=Math.Max(0,Track.ActualWidth*(now/track.Duration));
+    }
+
+    void UpdateScrubFromPoint(Point point)
+    {
+        if(track.Duration<=TimeSpan.Zero||Track.ActualWidth<=0)return;
+        double ratio=Math.Clamp(point.X/Track.ActualWidth,0,1);
+        scrubTarget=TimeSpan.FromTicks((long)(track.Duration.Ticks*ratio));
+        PositionText.Text=WidgetMath.FormatMediaTime(scrubTarget);
+        Elapsed.Width=Math.Max(0,Track.ActualWidth*ratio);
+    }
+
+    void Timeline_MouseDown(object sender,MouseButtonEventArgs e)
+    {
+        if(track.Duration<=TimeSpan.Zero||Track.ActualWidth<=0)return;
+        scrubbing=true;
+        Timeline.CaptureMouse();
+        UpdateScrubFromPoint(e.GetPosition(Track));
+        e.Handled=true;
+    }
+
+    void Timeline_MouseMove(object sender,MouseEventArgs e)
+    {
+        if(!scrubbing)return;
+        UpdateScrubFromPoint(e.GetPosition(Track));
+    }
+
+    void Timeline_MouseUp(object sender,MouseButtonEventArgs e)
+    {
+        if(!scrubbing)return;
+        UpdateScrubFromPoint(e.GetPosition(Track));
+        scrubbing=false;
+        Timeline.ReleaseMouseCapture();
+        var target=scrubTarget;
+        track=track with {Position=target};
+        trackReceived=Environment.TickCount64;
+        ShowPosition();
+        SeekMediaAsync(target).Observe("widgets-seek");
+        e.Handled=true;
+    }
+
+    async Task SeekMediaAsync(TimeSpan target)
+    {
+        bool ok=media is not null && await Task.Run(()=>media.TrySeekAsync(target));
+        if(!ok)await owner.TrySeekPlayingWebTabAsync(target);
     }
 
     void ShowArt(byte[]? bytes)

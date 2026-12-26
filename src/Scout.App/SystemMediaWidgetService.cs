@@ -177,6 +177,19 @@ internal sealed class SystemMediaWidgetService : IDisposable
     internal Task<bool> TryPreviousAsync(CancellationToken cancellationToken = default) =>
         ExecuteTransportActionAsync(static s => s.TrySkipPreviousAsync().AsTask(), cancellationToken);
 
+    internal Task<bool> TrySeekAsync(TimeSpan position, CancellationToken cancellationToken = default) =>
+        ExecuteTransportActionAsync(s =>
+        {
+            var timeline = s.GetTimelineProperties();
+            var start = timeline?.StartTime ?? TimeSpan.Zero;
+            var end = timeline?.EndTime ?? TimeSpan.Zero;
+            var clamped = position < TimeSpan.Zero ? TimeSpan.Zero : position;
+            var target = start + clamped;
+            if (end > start && target > end)
+                target = end;
+            return s.TryChangePlaybackPositionAsync(target.Ticks).AsTask();
+        }, cancellationToken);
+
     async Task<bool> ExecuteTransportActionAsync(
         Func<GlobalSystemMediaTransportControlsSession, Task<bool>> action,
         CancellationToken cancellationToken)
