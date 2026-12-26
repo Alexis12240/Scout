@@ -22,16 +22,17 @@ Seis ramas apiladas, cada una sale de la anterior. Se unen en este orden, solo c
 
 ## Etapa 3 del manual, vista previa y video: en el código, sin unir y sin verse en la laptop
 
-Cuatro ramas apiladas. La primera sale de `feature/cristal-musica`; la del video reúne además `feature/cristal-iconos`.
+Cinco ramas apiladas. La primera sale de `feature/cristal-musica`; la del video reúne además `feature/cristal-iconos`.
 
 | PR | Rama | Qué trae | Falta del capítulo |
 |---|---|---|---|
-| 43 | `feature/cristal-buscar-documento` | Búsqueda en ámbar con cuenta, anterior y siguiente en texto, código, Word, Excel y PowerPoint (`MatchFinder`, `FindBar`, `PreviewView.Find.cs`) | HTML |
+| 43 | `feature/cristal-buscar-documento` | Búsqueda en ámbar con cuenta, anterior y siguiente en texto, código, Word, Excel y PowerPoint (`MatchFinder`, `FindBar`, `PreviewView.Find.cs`) | Nada |
 | 47 | `feature/cristal-lector-pdf` | Una fila de herramientas, búsqueda en todas las páginas (`PdfEvidence.SearchPages`, hasta 500), marcas y miniaturas (`PreviewView.PdfFind.cs`) | Medirlo con un PDF de cientos de páginas |
 | 48 | `feature/cristal-video` | Reproductor nuevo (`VideoStage`). `VideoGlass` usa el sombreador de la barra con una `VisualBrush` del video | Medir cuánto cuesta dibujar los controles. Si pesa, dejar la lente solo en los tres del centro |
-| 51 | `feature/cristal-herramientas` | Misma cabecera, papel blanco para Word y Excel, tamaño real en imágenes, diapositivas al lado, ajuste de líneas y salida para lo que no se puede ver (`PreviewView.Tools.cs`) | «Documento o código» en HTML; carpeta con sus elementos recientes; ficha de aplicación |
+| 51 | `feature/cristal-herramientas` | Misma cabecera, papel blanco para Word y Excel, tamaño real en imágenes, diapositivas al lado, ajuste de líneas y salida para lo que no se puede ver (`PreviewView.Tools.cs`) | Carpeta con sus elementos recientes; ficha de aplicación |
+| 64 | `feature/cristal-paginas-html` | Búsqueda en ámbar dentro de páginas HTML sin cambiar la página (`HtmlFind`), y «Documento» o «Código» (`PreviewView.Html.cs`) | El manual la pide sin conexión y hoy sí puede seguir enlaces de internet |
 
-Alexis autorizó cambiar `PdfPreview.cs`, `PdfEvidence.cs`, `PdfSelection.cs`, `PdfSelectionOcr.cs` y `PdfGestures.cs`. `HtmlPreview.cs` no. La suite `Preview` abre la vista previa real con archivos inventados y deja sus dibujos en `interface-renders`; el video se prueba con una imagen en su lugar.
+Alexis autorizó cambiar `PdfPreview.cs`, `PdfEvidence.cs`, `PdfSelection.cs`, `PdfSelectionOcr.cs`, `PdfGestures.cs` y `HtmlPreview.cs`. La suite `Preview` abre la vista previa real con archivos inventados y deja sus dibujos en `interface-renders`; el video se prueba con una imagen en su lugar.
 
 ## Dónde está todo
 
