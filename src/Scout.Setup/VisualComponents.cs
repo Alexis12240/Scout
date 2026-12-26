@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -21,140 +22,167 @@ using ShapePath = System.Windows.Shapes.Path;
 
 namespace Scout.Setup
 {
+    /// <summary>Installer and uninstaller are always dark, also with Windows in light. Only high contrast changes their
+    /// colours, and then every one comes from Windows.</summary>
     internal static class ScoutTheme
     {
-        private static readonly Dictionary<string, string[]> Colors = new Dictionary<string, string[]> {
-            {"WindowSurface", new[] {"#FBFAFF", "#11131E"}},
-            {"FrameStroke", new[] {"#DDD9E8", "#464057"}},
-            {"GradStart", new[] {"#F1EAFE", "#241D35"}},
-            {"GradMid", new[] {"#FCFAFF", "#191724"}},
-            {"GradEnd", new[] {"#FFFFFF", "#131521"}},
-            {"DecorFirst", new[] {"#FFFFFF", "#5F537E"}},
-            {"DecorSecond", new[] {"#DFCBFD", "#594477"}},
-            {"DecorThird", new[] {"#F4E9FD", "#45345F"}},
-            {"HeadingBrush", new[] {"#14243D", "#F7F4FF"}},
-            {"HeaderBrush", new[] {"#1B2740", "#F5F0FF"}},
-            {"BodyBrush", new[] {"#69738B", "#B9B4CC"}},
-            {"MutedBrush", new[] {"#858098", "#AAA4C0"}},
-            {"CaptionBrush", new[] {"#4F5870", "#CEC6E0"}},
-            {"SmallMutedBrush", new[] {"#9295A8", "#9F98B5"}},
-            {"StrongBrush", new[] {"#19253B", "#F2ECFF"}},
-            {"ChromeBrush", new[] {"#28344A", "#E9E4F8"}},
-            {"SecondarySurface", new[] {"#FCFBFF", "#262337"}},
-            {"SecondaryText", new[] {"#243047", "#EFEAFB"}},
-            {"PanelBorder", new[] {"#DED8EC", "#4B435C"}},
-            {"FieldSurface", new[] {"#FFFFFF", "#211F30"}},
-            {"FlyoutSurface", new[] {"#FFFEFF", "#252238"}},
-            {"InputText", new[] {"#656B80", "#C9C2DB"}},
-            {"DividerBrush", new[] {"#EAE5F0", "#393347"}},
-            {"TrackBrush", new[] {"#E7E3EF", "#3A3549"}},
-            {"ChoiceSelected", new[] {"#F7F3FC", "#393049"}},
-            {"ChoiceHover", new[] {"#F2EEFA", "#40334F"}},
-            {"SecondaryHover", new[] {"#F2EEFA", "#302C45"}},
-            {"SecondaryPressed", new[] {"#E6DFF5", "#3A3552"}},
-            {"SecondaryHoverBorder", new[] {"#C9C0DE", "#645A7A"}},
-            {"OptionHover", new[] {"#F2EEFA", "#342F49"}},
-            {"OptionPressed", new[] {"#E6DFF5", "#3F3958"}},
-            {"ChromeHover", new[] {"#EDE8F8", "#2F2B42"}},
-            {"ChromePressed", new[] {"#E0D8F2", "#3A3550"}},
-            {"FlyoutBorder", new[] {"#CBC3DF", "#5A5170"}}
-        };
-
-        internal static bool Dark { get; private set; }
-
-        private static bool ReadWindowsDarkMode()
-        {
-            try
-            {
-                object value = Registry.GetValue(
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-                    "AppsUseLightTheme", 1);
-                return Convert.ToInt32(value, CultureInfo.InvariantCulture) == 0;
-            }
-            catch { return false; }
-        }
+        private static bool applied, appliedContrast;
 
         internal static bool RefreshFromWindows()
         {
-            bool dark = ReadWindowsDarkMode();
-            bool highContrast = SystemParameters.HighContrast;
-            if (Application.Current.Resources.Contains("WindowSurface") &&
-                Application.Current.Resources.Contains("GlassFrameBorder") &&
-                dark == Dark)
-                return false;
-            Dark = dark;
-            foreach (KeyValuePair<string, string[]> entry in Colors)
-                Application.Current.Resources[entry.Key] =
-                    entry.Key.StartsWith("Grad", StringComparison.Ordinal)
-                    ? (object)(Color)ColorConverter.ConvertFromString(entry.Value[dark ? 1 : 0])
-                    : (object)(Brush)new BrushConverter().ConvertFromString(entry.Value[dark ? 1 : 0]);
+            bool contrast = SystemParameters.HighContrast;
+            if (applied && contrast == appliedContrast) return false;
+            applied = true;
+            appliedContrast = contrast;
 
-            ApplyLiquidGlassTokens(dark, highContrast);
+            Brush window = SystemColors.WindowBrush, text = SystemColors.WindowTextBrush, off = SystemColors.GrayTextBrush;
+            Brush button = SystemColors.ControlBrush, chosen = SystemColors.HighlightBrush, clear = Brushes.Transparent;
+            void Set(string key, Brush normal, Brush system) => Application.Current.Resources[key] = contrast ? system : normal;
+
+            Set("BaseBrush", Brushes.Black, window);
+            Set("TitleBrush", White(0.98), text);
+            Set("TextBrush", White(0.92), text);
+            Set("BodyBrush", White(0.78), text);
+            Set("DetailBrush", White(0.72), text);
+            Set("ButtonText", White(0.98), SystemColors.ControlTextBrush);
+            Set("OffText", White(0.45), off);
+            Set("NeutralFill", White(0.13), button);
+            Set("NeutralHover", White(0.19), button);
+            Set("NeutralPressed", White(0.25), button);
+            Set("NeutralOff", White(0.07), button);
+            Set("QuietHover", White(0.10), button);
+            Set("QuietPressed", White(0.16), button);
+            Set("PrimaryOff", White(0.10), button);
+            Set("Lighten", White(0.12), clear);
+            Set("Darken", Tone(Colors.Black, 0.12), clear);
+            Set("DangerFill", Tone(Color.FromRgb(0xC0, 0x34, 0x2B), 1), chosen);
+            Set("DangerText", Brushes.White, SystemColors.HighlightTextBrush);
+            Set("DangerHover", White(0.05), clear);
+            Set("DangerPressed", White(0.10), clear);
+            Set("CardFill", White(0.08), window);
+            Set("CardHover", White(0.12), window);
+            Set("CardChosen", White(0.16), window);
+            Set("CardLine", White(0.10), text);
+            Set("PanelFill", Tone(Color.FromRgb(0x1C, 0x1C, 0x22), 1), window);
+            Set("Scrim", Tone(Colors.Black, 0.55), Tone(Colors.Black, 0.55));
+            Set("SwitchOff", White(0.25), button);
+            Set("SwitchThumb", Brushes.White, text);
+            Set("FocusLine", White(0.92), text);
+            Set("EdgeBrush", clear, text);
+            Set("ChoiceLine", White(0.45), text);
+            Set("WarningIcon", Tone(Color.FromRgb(0xFF, 0xC0, 0x5A), 1), text);
+            Set("ErrorIcon", Tone(Color.FromRgb(0xFF, 0x8C, 0x84), 1), text);
             return true;
         }
 
-        private static void ApplyLiquidGlassTokens(bool dark, bool highContrast)
+        private static Brush White(double opacity) => Tone(Colors.White, opacity);
+
+        private static Brush Tone(Color color, double opacity)
         {
-            if (highContrast)
-            {
-                Application.Current.Resources["GlassFrameBorder"] = Application.Current.Resources["FrameStroke"];
-                Application.Current.Resources["GlassCardBorder"] = Application.Current.Resources["PanelBorder"];
-                Application.Current.Resources["GlassRimTop"] = Brushes.Transparent;
-                Application.Current.Resources["GlassPolishOverlay"] = Brushes.Transparent;
-                return;
-            }
-
-            Application.Current.Resources["GlassFrameBorder"] = dark
-                ? CreateFrozenLinear(new Point(0, 0), new Point(0, 1),
-                    (Color.FromArgb(0x4E, 0xE3, 0xF3, 0xFF), 0.0),
-                    (Color.FromArgb(0x28, 0xA8, 0xBE, 0xDC), 0.35),
-                    (Color.FromArgb(0x38, 0x46, 0x40, 0x57), 1.0))
-                : CreateFrozenLinear(new Point(0, 0), new Point(0, 1),
-                    (Color.FromArgb(0xF0, 0xFF, 0xFF, 0xFF), 0.0),
-                    (Color.FromArgb(0xD8, 0xDD, 0xD9, 0xE8), 0.45),
-                    (Color.FromArgb(0xE0, 0xC9, 0xC0, 0xDE), 1.0));
-
-            Application.Current.Resources["GlassCardBorder"] = dark
-                ? CreateFrozenLinear(new Point(0, 0), new Point(0, 1),
-                    (Color.FromArgb(0x42, 0xE3, 0xF3, 0xFF), 0.0),
-                    (Color.FromArgb(0x2A, 0x4B, 0x43, 0x5C), 1.0))
-                : CreateFrozenLinear(new Point(0, 0), new Point(0, 1),
-                    (Color.FromArgb(0xF5, 0xFF, 0xFF, 0xFF), 0.0),
-                    (Color.FromArgb(0xE0, 0xDE, 0xD8, 0xEC), 1.0));
-
-            Application.Current.Resources["GlassRimTop"] = dark
-                ? CreateFrozenLinear(new Point(0, 0), new Point(1, 0),
-                    (Color.FromArgb(0x00, 0xE3, 0xF3, 0xFF), 0.0),
-                    (Color.FromArgb(0x52, 0xE3, 0xF3, 0xFF), 0.5),
-                    (Color.FromArgb(0x00, 0xE3, 0xF3, 0xFF), 1.0))
-                : CreateFrozenLinear(new Point(0, 0), new Point(1, 0),
-                    (Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF), 0.0),
-                    (Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF), 0.5),
-                    (Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF), 1.0));
-
-            Application.Current.Resources["GlassPolishOverlay"] = dark
-                ? CreateFrozenLinear(new Point(0, 0), new Point(0, 1),
-                    (Color.FromArgb(0x24, 0xDC, 0xF3, 0xFF), 0.0),
-                    (Color.FromArgb(0x08, 0xBD, 0xD8, 0xFF), 0.06),
-                    (Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF), 0.22),
-                    (Color.FromArgb(0x18, 0x0A, 0x0D, 0x18), 0.84),
-                    (Color.FromArgb(0x16, 0xF8, 0xFD, 0xFF), 1.0))
-                : CreateFrozenLinear(new Point(0, 0), new Point(0, 1),
-                    (Color.FromArgb(0x5A, 0xFF, 0xFF, 0xFF), 0.0),
-                    (Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF), 0.07),
-                    (Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF), 0.22),
-                    (Color.FromArgb(0x0C, 0x1E, 0x29, 0x3B), 0.86),
-                    (Color.FromArgb(0x32, 0xFF, 0xFF, 0xFF), 1.0));
-        }
-
-        private static LinearGradientBrush CreateFrozenLinear(
-            Point start, Point end, params (Color Color, double Offset)[] stops)
-        {
-            LinearGradientBrush brush = new LinearGradientBrush { StartPoint = start, EndPoint = end };
-            foreach ((Color color, double offset) in stops)
-                brush.GradientStops.Add(new GradientStop(color, offset));
+            var brush = new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * opacity), color.R, color.G, color.B));
             brush.Freeze();
             return brush;
+        }
+    }
+
+    /// <summary>The colour the person chose, on everything that wears it: main button, switches, ring, mascot and the floor
+    /// of light at the bottom of the window.</summary>
+    internal sealed class SetupPalette
+    {
+        internal const string Default = "Violet";
+        internal sealed record Tones(string Name, Color Accent, Color Floor, Color[] Body);
+
+        private static readonly Dictionary<string, Tones> Known = new Tones[]
+        {
+            new("Violet", Rgb(0xB98AFF), Rgb(0x5A2DB4), new[] { Rgb(0xCF9FFF), Rgb(0xA768F3), Rgb(0x7439D0) }),
+            new("Cyan", Rgb(0x46D9EE), Rgb(0x0B6273), new[] { Rgb(0x91F1F9), Rgb(0x4AD9ED), Rgb(0x18AFC6) }),
+            new("Coral", Rgb(0xFF887E), Rgb(0x93394B), new[] { Rgb(0xFFB9A8), Rgb(0xFF857E), Rgb(0xD95776) }),
+            new("Amber", Rgb(0xFFC05A), Rgb(0x7D5210), new[] { Rgb(0xFFE4A2), Rgb(0xFFC25D), Rgb(0xECA240) })
+        }.ToDictionary(t => t.Name);
+
+        private static readonly Color Unlit = Rgb(0x23232B), OnAccent = Rgb(0x14141B);
+        private static readonly (double Alpha, double Offset)[] FloorStops =
+            { (0, 0.40), (24, 0.55), (54, 0.64), (92, 0.73), (139, 0.82), (194, 0.91), (255, 1.00) };
+        private static readonly (double Alpha, double Offset)[] PoolStops =
+            { (255, 0), (184, 0.15), (125, 0.30), (77, 0.45), (41, 0.60), (10, 0.80), (0, 1) };
+
+        private readonly SolidColorBrush accent = new SolidColorBrush();
+        private readonly LinearGradientBrush floor = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+        private readonly RadialGradientBrush pool = new RadialGradientBrush();
+        private readonly LinearGradientBrush body = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
+        private readonly ResourceDictionary resources;
+        private Tones tones = Known[Default];
+        private bool lit = true;
+
+        internal string Name => tones.Name;
+        internal static bool Contains(string name) => name != null && Known.ContainsKey(name);
+        internal static IEnumerable<Tones> All => Known.Values;
+
+        internal SetupPalette(ResourceDictionary resources)
+        {
+            this.resources = resources;
+            foreach ((double _, double offset) in FloorStops) floor.GradientStops.Add(new GradientStop(Colors.Transparent, offset));
+            foreach ((double _, double offset) in PoolStops) pool.GradientStops.Add(new GradientStop(Colors.Transparent, offset));
+            foreach (double offset in new[] { 0, 0.43, 1 }) body.GradientStops.Add(new GradientStop(Colors.Transparent, offset));
+            Refresh();
+        }
+
+        internal void Choose(string name, bool animate)
+        {
+            if (!Contains(name)) return;
+            tones = Known[name];
+            Paint(animate);
+        }
+
+        /// <summary>Without light the floor is grey: something did not finish. The mascot keeps its colour.</summary>
+        internal void Light(bool on, bool animate)
+        {
+            if (lit == on) return;
+            lit = on;
+            Paint(animate);
+        }
+
+        /// <summary>Call again when Windows enters or leaves high contrast.</summary>
+        internal void Refresh()
+        {
+            bool contrast = SystemParameters.HighContrast;
+            resources["Accent"] = contrast ? SystemColors.HighlightBrush : accent;
+            resources["AccentText"] = contrast ? SystemColors.HighlightTextBrush : new SolidColorBrush(OnAccent);
+            resources["FloorBrush"] = contrast ? Brushes.Transparent : floor;
+            resources["PoolBrush"] = contrast ? Brushes.Transparent : pool;
+            resources["MascotBrush"] = body;
+            Paint(false);
+        }
+
+        private void Paint(bool animate)
+        {
+            animate &= SystemParameters.ClientAreaAnimation;
+            Shade(accent, SolidColorBrush.ColorProperty, tones.Accent, animate);
+            Color ground = lit ? tones.Floor : Unlit;
+            for (int i = 0; i < FloorStops.Length; i++) Shade(floor.GradientStops[i], GradientStop.ColorProperty, WithAlpha(ground, FloorStops[i].Alpha), animate);
+            for (int i = 0; i < PoolStops.Length; i++) Shade(pool.GradientStops[i], GradientStop.ColorProperty, WithAlpha(tones.Accent, PoolStops[i].Alpha), animate);
+            for (int i = 0; i < tones.Body.Length; i++) Shade(body.GradientStops[i], GradientStop.ColorProperty, tones.Body[i], animate);
+        }
+
+        private static void Shade(Animatable target, DependencyProperty property, Color color, bool animate)
+        {
+            var from = (Color)target.GetValue(property);
+            target.SetValue(property, color);
+            target.BeginAnimation(property, !animate || from == color ? null
+                : new ColorAnimation(from, color, TimeSpan.FromMilliseconds(240)) { FillBehavior = FillBehavior.Stop });
+        }
+
+        private static Color WithAlpha(Color color, double alpha) => Color.FromArgb((byte)alpha, color.R, color.G, color.B);
+        private static Color Rgb(int value) => Color.FromRgb((byte)(value >> 16), (byte)(value >> 8), (byte)value);
+    }
+
+    /// <summary>A border whose ends are always half circles, also when the Windows text size makes it taller.</summary>
+    public sealed class Capsule : Border
+    {
+        protected override void OnRenderSizeChanged(SizeChangedInfo info)
+        {
+            base.OnRenderSizeChanged(info);
+            CornerRadius = new CornerRadius(info.NewSize.Height / 2);
         }
     }
 
@@ -236,6 +264,13 @@ namespace Scout.Setup
             if (baseSize >= 32) return 1.0 + (factor - 1.0) * 0.43;
             if (baseSize >= 18) return 1.0 + (factor - 1.0) * 0.76;
             return factor;
+        }
+
+        /// <summary>Changes the size a text has at 100 %, keeping what the person asked Windows for.</summary>
+        internal void Resize(TextBlock text, double size)
+        {
+            labels[text] = size;
+            text.FontSize = size * TypeFactor(size, Math.Max(1, applied));
         }
 
         internal bool Apply(double factor)
@@ -383,7 +418,7 @@ namespace Scout.Setup
             if (window == null) return;
             try
             {
-                int dark = ScoutTheme.Dark ? 1 : 0;
+                int dark = 1;
                 IntPtr hwnd = new WindowInteropHelper(window).Handle;
                 if (hwnd != IntPtr.Zero)
                     DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));
