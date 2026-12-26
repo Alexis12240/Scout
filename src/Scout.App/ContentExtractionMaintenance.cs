@@ -38,7 +38,7 @@ public partial class MainWindow
                 _ = RunAutomaticSemantics();
                 if (!exiting)
                 {
-                    await RefreshIndexedResults();
+                    if (IsVisible) await RefreshIndexedResults();
                     UpdateStatus();
                 }
                 // While there is anything left to read, keep the lane going turn

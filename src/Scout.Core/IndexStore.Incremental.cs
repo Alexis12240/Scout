@@ -501,74 +501,99 @@ public sealed partial class IndexStore
             while(attempted<maxFiles&&(visited==0||watch.Elapsed<budget))
             {
                 token.ThrowIfCancellationRequested();
-                (string Path,bool Repair)? next;bool priority;
-                try{next=Next(out priority);}
-                catch(SqliteException)when(token.IsCancellationRequested){throw new OperationCanceledException(token);}
-                if(next is not {} candidate){Consume(null,false);break;}
-                if(finished.Contains(candidate.Path))break;
-                Consume(candidate.Path,priority);visited++;
-                try
+                int waveLimit = budget < TimeSpan.FromMilliseconds(200)
+                    ? 1
+                    : Math.Min(maxFiles - attempted, Math.Clamp(ResourceGovernor.Process.Policy.BackgroundParallelism, 1, 4));
+                var wave = new List<(string Path, bool Priority, ExtractionRevision Revision)>(waveLimit);
+                while (wave.Count < waveLimit && (visited == 0 || watch.Elapsed < budget))
                 {
-                    var revision=CaptureExtractionRevision(candidate.Path,reader.Version(candidate.Path),candidate.Repair);
-                    if(revision is null||(!revision.Repair&&revision.BodyStamp==revision.Document.Stamp&&revision.Document.ContentVersion==revision.RequestedVersion)){finished.Add(candidate.Path);continue;}
-                    extractor??=new ExtractionCoordinator(this,reader,capacity:Math.Clamp(maxFiles,1,MaxExtractorCapacity));
-                    var result=await extractor.ExtractAsync(revision,token).ConfigureAwait(false);
-                    if(result.State==ExtractionCommitState.RevisionChanged)
+                    token.ThrowIfCancellationRequested();
+                    (string Path, bool Repair)? next; bool priority;
+                    try { next = Next(out priority); }
+                    catch (SqliteException) when (token.IsCancellationRequested) { throw new OperationCanceledException(token); }
+                    if (next is not { } candidate) { if (wave.Count == 0) Consume(null, false); break; }
+                    if (finished.Contains(candidate.Path) || wave.Any(w => string.Equals(w.Path, candidate.Path, StringComparison.OrdinalIgnoreCase))) break;
+                    Consume(candidate.Path, priority); visited++;
+                    var revision = CaptureExtractionRevision(candidate.Path, reader.Version(candidate.Path), candidate.Repair);
+                    if (revision is null || (!revision.Repair && revision.BodyStamp == revision.Document.Stamp && revision.Document.ContentVersion == revision.RequestedVersion))
                     {
-                        int count=revisionRetries.GetValueOrDefault(candidate.Path)+1;
-                        revisionRetries[candidate.Path]=count;
-                        if(count>=MaxRevisionChangedRetriesPerTurn){finished.Add(candidate.Path);attempted++;}
+                        finished.Add(candidate.Path);
                         continue;
                     }
-                    finished.Add(candidate.Path);
-                    if(result.State==ExtractionCommitState.RepairFailed)
+                    wave.Add((candidate.Path, priority, revision));
+                }
+                if (wave.Count == 0) break;
+
+                extractor ??= new ExtractionCoordinator(this, reader, capacity: Math.Clamp(maxFiles, 1, MaxExtractorCapacity));
+                var tasks = new Task<ExtractionCommitResult>[wave.Count];
+                for (int w = 0; w < wave.Count; w++)
+                {
+                    tasks[w] = extractor.ExtractAsync(wave[w].Revision, token);
+                }
+
+                for (int w = 0; w < wave.Count; w++)
+                {
+                    var (candPath, candPriority, revision) = wave[w];
+                    try
                     {
-                        long nowMs=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                        cachedWorkNodes = null; // RepairFailed just wrote the extract node; refresh cached graph state once.
-                        var workNodes=GetWorkNodes();
-                        long retryUntilMs=TryFindActiveWorkGraphBlock(workNodes,candidate.Path,revision.Document.Stamp,revision.Document.Bytes,revision.Document.RevisionEpoch,revision.RequestedVersion,nowMs,out var failedNode)
-                            ?(failedNode!.State=="dead_letter"?0:failedNode.RetryAtMs)
-                            :checked(nowMs+(long)TimeSpan.FromMinutes(30).TotalMilliseconds);
-                        string reason=string.IsNullOrEmpty(result.Reason)?"repair_failed":result.Reason;
-                        RecordTerminalSkip(candidate.Path,"repair_failed",reason,revision.Document.Stamp,revision.Document.Bytes,revision.Document.RevisionEpoch,revision.RequestedVersion,writeScanIssue:true,retryUntilMs:retryUntilMs);
-                        terminalSkips++;
-                    }
-                    else if(result.State==ExtractionCommitState.RetainedRepair)
-                    {
-                        string reason=string.IsNullOrEmpty(result.Reason)?"no_text":result.Reason;
-                        RecordExtractionDiagnostic("retained_repair",reason);
-                        terminalSkips++;
-                    }
-                    else if(result.State==ExtractionCommitState.AccessDenied)
-                    {
-                        string reason=string.IsNullOrEmpty(result.Reason)?"access_denied":result.Reason;
-                        RecordTerminalSkip(candidate.Path,"access_denied",reason,revision.Document.Stamp,revision.Document.Bytes,revision.Document.RevisionEpoch,revision.RequestedVersion,writeScanIssue:true);
-                        terminalSkips++;
-                    }
-                    else if(result.State==ExtractionCommitState.Deferred&&result.Reason=="durable-work-not-admitted")
-                    {
-                        long nowMs=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                        var workNodes=GetWorkNodes();
-                        if(TryFindActiveWorkGraphBlock(workNodes,candidate.Path,revision.Document.Stamp,revision.Document.Bytes,revision.Document.RevisionEpoch,revision.RequestedVersion,nowMs,out var node))
+                        var result = await tasks[w].ConfigureAwait(false);
+                        if (result.State == ExtractionCommitState.RevisionChanged)
                         {
-                            if(node!.State=="dead_letter")
+                            int count = revisionRetries.GetValueOrDefault(candPath) + 1;
+                            revisionRetries[candPath] = count;
+                            if (count >= MaxRevisionChangedRetriesPerTurn) { finished.Add(candPath); attempted++; }
+                            continue;
+                        }
+                        finished.Add(candPath);
+                        if (result.State == ExtractionCommitState.RepairFailed)
+                        {
+                            long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                            cachedWorkNodes = null;
+                            var workNodes = GetWorkNodes();
+                            long retryUntilMs = TryFindActiveWorkGraphBlock(workNodes, candPath, revision.Document.Stamp, revision.Document.Bytes, revision.Document.RevisionEpoch, revision.RequestedVersion, nowMs, out var failedNode)
+                                ? (failedNode!.State == "dead_letter" ? 0 : failedNode.RetryAtMs)
+                                : checked(nowMs + (long)TimeSpan.FromMinutes(30).TotalMilliseconds);
+                            string reason = string.IsNullOrEmpty(result.Reason) ? "repair_failed" : result.Reason;
+                            RecordTerminalSkip(candPath, "repair_failed", reason, revision.Document.Stamp, revision.Document.Bytes, revision.Document.RevisionEpoch, revision.RequestedVersion, writeScanIssue: true, retryUntilMs: retryUntilMs);
+                            terminalSkips++;
+                        }
+                        else if (result.State == ExtractionCommitState.RetainedRepair)
+                        {
+                            string reason = string.IsNullOrEmpty(result.Reason) ? "no_text" : result.Reason;
+                            RecordExtractionDiagnostic("retained_repair", reason);
+                            terminalSkips++;
+                        }
+                        else if (result.State == ExtractionCommitState.AccessDenied)
+                        {
+                            string reason = string.IsNullOrEmpty(result.Reason) ? "access_denied" : result.Reason;
+                            RecordTerminalSkip(candPath, "access_denied", reason, revision.Document.Stamp, revision.Document.Bytes, revision.Document.RevisionEpoch, revision.RequestedVersion, writeScanIssue: true);
+                            terminalSkips++;
+                        }
+                        else if (result.State == ExtractionCommitState.Deferred && result.Reason == "durable-work-not-admitted")
+                        {
+                            long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                            var workNodes = GetWorkNodes();
+                            if (TryFindActiveWorkGraphBlock(workNodes, candPath, revision.Document.Stamp, revision.Document.Bytes, revision.Document.RevisionEpoch, revision.RequestedVersion, nowMs, out var node))
                             {
-                                string reason=string.IsNullOrEmpty(node.Error)?"dead_letter":node.Error;
-                                RecordTerminalSkip(candidate.Path,"blocked_dead_letter",reason,revision.Document.Stamp,revision.Document.Bytes,revision.Document.RevisionEpoch,revision.RequestedVersion,writeScanIssue:true,retryUntilMs:0);
-                                terminalSkips++;
-                            }
-                            else if(node.State=="retry"&&node.RetryAtMs>nowMs)
-                            {
-                                string reason=string.IsNullOrEmpty(node.Error)?"retry_backoff":node.Error;
-                                RecordTerminalSkip(candidate.Path,"deferred_backoff",reason,revision.Document.Stamp,revision.Document.Bytes,revision.Document.RevisionEpoch,revision.RequestedVersion,writeScanIssue:false,retryUntilMs:node.RetryAtMs);
-                                terminalSkips++;
+                                if (node!.State == "dead_letter")
+                                {
+                                    string reason = string.IsNullOrEmpty(node.Error) ? "dead_letter" : node.Error;
+                                    RecordTerminalSkip(candPath, "blocked_dead_letter", reason, revision.Document.Stamp, revision.Document.Bytes, revision.Document.RevisionEpoch, revision.RequestedVersion, writeScanIssue: true, retryUntilMs: 0);
+                                    terminalSkips++;
+                                }
+                                else if (node.State == "retry" && node.RetryAtMs > nowMs)
+                                {
+                                    string reason = string.IsNullOrEmpty(node.Error) ? "retry_backoff" : node.Error;
+                                    RecordTerminalSkip(candPath, "deferred_backoff", reason, revision.Document.Stamp, revision.Document.Bytes, revision.Document.RevisionEpoch, revision.RequestedVersion, writeScanIssue: false, retryUntilMs: node.RetryAtMs);
+                                    terminalSkips++;
+                                }
                             }
                         }
+                        if (result.State is not (ExtractionCommitState.Deferred or ExtractionCommitState.AlreadyCurrent)) { attempted++; WorkThroughputMetrics.ObserveExtractedFile(DatabasePath); }
                     }
-                    if(result.State is not (ExtractionCommitState.Deferred or ExtractionCommitState.AlreadyCurrent)){attempted++;WorkThroughputMetrics.ObserveExtractedFile(DatabasePath);}
+                    // A cancelled turn returns its fresh file to the front of the queue.
+                    catch (OperationCanceledException) when (candPriority) { QueueExtractionPriority([candPath]); throw; }
                 }
-                // A cancelled turn returns its fresh file to the front of the queue.
-                catch(OperationCanceledException)when(priority){QueueExtractionPriority([candidate.Path]);throw;}
             }
         }
         catch(Exception ex) when(ex is not OperationCanceledException)

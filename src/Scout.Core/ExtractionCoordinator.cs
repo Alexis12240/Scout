@@ -7,7 +7,7 @@ public sealed record ExtractionNativeIdentity(string Volume, string NativeId, lo
 public sealed record ExtractionRevision(IndexedDocument Document, string FileId, string RevisionId,
     long BodyStamp, int RequestedVersion, bool Repair, ExtractionNativeIdentity? NativeIdentity);
 public enum ExtractionCommitState { Published, AlreadyCurrent, RevisionChanged, AccessDenied, RetainedRepair, RepairFailed, Deferred }
-public sealed record ExtractionCommitResult(ExtractionCommitState State, string Reason = "");
+public sealed record ExtractionCommitResult(ExtractionCommitState State, string Reason = "", ExtractionRevision? RebasedRevision = null);
 public sealed record ExtractionCoordinatorSnapshot(int Active, int Waiting, long Completed, long Cancelled,
     long Failed, long Rejected, bool Closing, string? LastFailureClass);
 
@@ -258,35 +258,43 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                                 }
                                 workToken.ThrowIfCancellationRequested();
                                 // Strong hashing remains explicit and bounded. When single-pass Loop Fusion
-                                // hashed the full open stream during extraction, commit that proof without
-                                // rewinding or re-reading the file; if an existing revision mismatched hash,
-                                // rebase the CAS onto the replacement revision created inside the same lock.
+                                // hashed the full open stream during extraction, fuse its catalog_content
+                                // commit into the same SQLite transaction as body/FTS publication (avoiding
+                                // a second fsync per file). Only when single-pass hash was unavailable do we
+                                // fall back to VerifyContentForExtractionAsync.
+                                ContentIdentity.Verified? fusedVerified = null;
                                 if (!string.IsNullOrWhiteSpace(content.Text) && source is not null)
                                 {
-                                    var (hashResult, replacementRevisionId, updatedEpoch, updatedBodyStamp) = verifiedFromRead is not null
-                                        ? await Task.Run(() => store.TryCommitPrecomputedContentForExtraction(doc, verifiedFromRead, "local-user", workToken), workToken).ConfigureAwait(false)
-                                        : await store.VerifyContentForExtractionAsync(doc, source, "local-user", ContentReader.MaxFileBytes, request.Revision.BodyStamp, workToken).ConfigureAwait(false);
-                                    if (hashResult.State == "access_denied")
+                                    if (verifiedFromRead is not null)
                                     {
-                                        result = new(ExtractionCommitState.AccessDenied);
+                                        fusedVerified = verifiedFromRead;
                                     }
-                                    else if (hashResult.State is "revision_changed" or "unavailable")
+                                    else
                                     {
-                                        result = new(ExtractionCommitState.RevisionChanged);
-                                    }
-                                    else if (replacementRevisionId is not null)
-                                    {
-                                        effectiveRevision = effectiveRevision with
+                                        var (hashResult, replacementRevisionId, updatedEpoch, updatedBodyStamp) =
+                                            await store.VerifyContentForExtractionAsync(doc, source, "local-user", ContentReader.MaxFileBytes, request.Revision.BodyStamp, workToken).ConfigureAwait(false);
+                                        if (hashResult.State == "access_denied")
                                         {
-                                            Document = doc with { RevisionEpoch = updatedEpoch },
-                                            RevisionId = replacementRevisionId,
-                                            BodyStamp = updatedBodyStamp
-                                        };
+                                            result = new(ExtractionCommitState.AccessDenied);
+                                        }
+                                        else if (hashResult.State is "revision_changed" or "unavailable")
+                                        {
+                                            result = new(ExtractionCommitState.RevisionChanged);
+                                        }
+                                        else if (replacementRevisionId is not null)
+                                        {
+                                            effectiveRevision = effectiveRevision with
+                                            {
+                                                Document = doc with { RevisionEpoch = updatedEpoch },
+                                                RevisionId = replacementRevisionId,
+                                                BodyStamp = updatedBodyStamp
+                                            };
+                                        }
                                     }
                                 }
                                 if (result is null)
                                 {
-                                    using var prepared = PreparedExtraction.Create(effectiveRevision, content, source);
+                                    using var prepared = PreparedExtraction.Create(effectiveRevision, content, source, fusedVerified, "local-user");
                                     writeBytes = Encoding.UTF8.GetByteCount(content.Text);
                                     if (writeBytes > 0)
                                     {
@@ -311,6 +319,7 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                     heartbeat.Check();
                     if (result?.State == ExtractionCommitState.Published)
                     {
+                        if (result.RebasedRevision is { } rebasedRevision) effectiveRevision = rebasedRevision;
                         heartbeat.Complete("body-fts-manifest-committed", () => store.IsMediaCurrent(effectiveRevision.Document));
                         claim = null;
                         if (!ReferenceEquals(effectiveRevision, request.Revision))
