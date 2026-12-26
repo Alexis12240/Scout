@@ -30,7 +30,9 @@ internal sealed class HtmlPreview : UserControl,IDisposable
     readonly CancellationTokenSource lifetime=new();
     void UpdateTheme()
     {
-        if(disposed)return;Browser.DefaultBackgroundColor=ThemePalette.DrawingSurfaceColor;
+        if(disposed)return;
+        // A page that names no background counts on white paper: over a dark one its dark letters are lost.
+        Browser.DefaultBackgroundColor=System.Drawing.Color.White;
         if(Browser.CoreWebView2 is {} core)core.Profile.PreferredColorScheme=ThemePalette.GlassIsDark?CoreWebView2PreferredColorScheme.Dark:CoreWebView2PreferredColorScheme.Light;
     }
     internal HtmlPreview()
