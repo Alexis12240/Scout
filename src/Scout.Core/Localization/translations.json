@@ -13850,6 +13850,20 @@
       "scope": "Scout.App",
       "es-MX": "Seleccionar todo",
       "en-US": "Select all"
+    },
+    {
+      "key": "Empty.NothingWith",
+      "field": "EmptyNothingWith",
+      "scope": "Scout.App",
+      "es-MX": "Nada con “{0}”.",
+      "en-US": "Nothing with “{0}”."
+    },
+    {
+      "key": "Empty.Meant",
+      "field": "EmptyMeant",
+      "scope": "Scout.App",
+      "es-MX": "¿Buscas “{0}”?",
+      "en-US": "Did you mean “{0}”?"
     }
   ]
 }
