@@ -57,6 +57,7 @@ public static partial class UiStrings
     public static readonly UiString FooterShortcutBusy=S("Footer.ShortcutBusy","Atajo ocupado: usa la bandeja","Shortcut unavailable: use the tray");
     public static readonly UiString FooterNtfsPending=S("Footer.NtfsPending","NTFS pendiente","NTFS pending");
     public static readonly UiString ActionRun=S("Action.Run","Ejecutar","Run");
+    public static readonly UiString ActionStart=S("Action.Start","Empezar","Start");
     public static readonly UiString ActionSearch=S("Action.Search","Buscar","Search");
     public static readonly UiString ActionOpen=S("Action.Open","Abrir","Open");
     public static readonly UiString ActionOpenEnter=S("Action.OpenEnter","Abrir  ↵","Open  ↵");
@@ -1674,6 +1675,15 @@ public static partial class UiStrings
     public static readonly UiString SettingsWindowsSearchUnavailable=S("Settings.WindowsSearchUnavailable","No instalado","Not installed");
     public static readonly UiString SettingsWebWidgets=S("Settings.WebWidgets","Accesos web","Web shortcuts");
     public static readonly UiString SettingsWebWidgetsHint=S("Settings.WebWidgetsHint","Elige los accesos que aparecerán en Acciones (Ctrl+K).","Choose which shortcuts appear in Actions (Ctrl+K).");
+    public static readonly UiString SettingsWidgetAgenda=S("Settings.WidgetAgenda","Tu siguiente cita","Your next appointment");
+    public static readonly UiString SettingsWidgetAgendaHint=S("Settings.WidgetAgendaHint","Pega la dirección secreta de tu calendario. En Google Calendar, desde la computadora: Configuración, tu calendario, «Integrar el calendario», «Dirección secreta en formato iCal». Quien tenga esa dirección puede ver tu calendario; Scout la guarda cifrada con tu usuario de Windows.","Paste the secret address of your calendar. In Google Calendar, on a computer: Settings, your calendar, “Integrate calendar”, “Secret address in iCal format”. Whoever has that address can see your calendar; Scout keeps it encrypted with your Windows user.");
+    public static readonly UiString SettingsCalendarLink=S("Settings.CalendarLink","Dirección secreta del calendario","Secret address of the calendar");
+    public static readonly UiString SettingsCalendarConnect=S("Settings.CalendarConnect","Conectar","Connect");
+    public static readonly UiString SettingsCalendarForget=S("Settings.CalendarForget","Desconectar","Disconnect");
+    public static readonly UiString SettingsCalendarFailed=S("Settings.CalendarFailed","No se pudo cambiar. Inténtalo otra vez.","It could not be changed. Try again.");
+    public static readonly UiString SettingsWidgetCopied=S("Settings.WidgetCopied","Lo último que copiaste","Last things you copied");
+    public static readonly UiString SettingsWidgetCopiedHint=S("Settings.WidgetCopiedHint","Enseña en los widgets los últimos cinco textos que copiaste.","Shows the last five texts you copied in the widgets.");
+    public static readonly UiString SettingsWidgetCopiedNote=S("Settings.WidgetCopiedNote","Los últimos cinco textos viven solo en la memoria y se borran al cerrar Scout. Un programa puede marcar una contraseña para que nadie la guarde, y Scout respeta esa marca. No todos la ponen: una contraseña copiada a mano desde una nota sí aparecería.","The last five texts live only in memory and are gone when Scout closes. A program can mark a password so nobody keeps it, and Scout respects that mark. Not all of them do: a password copied by hand from a note would show up.");
     public static readonly UiString MenuWidgets=S("Menu.Widgets","Widgets","Widgets");
     public static readonly UiString MenuWebWidgets=S("Menu.WebWidgets","Widgets web","Web widgets");
     public static readonly UiString SettingsMascotWizard=S("Settings.MascotWizard","Asistente de configuración (Mascota)","Setup wizard (Mascot)");

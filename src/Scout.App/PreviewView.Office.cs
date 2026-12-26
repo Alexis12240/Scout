@@ -939,11 +939,9 @@ public partial class PreviewView
             bool sheetHasMatch = excelMatches.Any(m => m.SheetIndex == sheetIdx);
             var tabBtn = new Button
             {
-                Content = model.Sheets[s].Name + (sheetHasMatch ? " •" : ""),
-                Padding = new Thickness(12, 6, 12, 6),
-                Margin = new Thickness(0, 0, 6, 0),
-                FontSize = 12
+                Content = model.Sheets[s].Name + (sheetHasMatch ? " •" : "")
             };
+            tabBtn.SetResourceReference(StyleProperty, "LabelButton");
             tabBtn.Click += (_, _) => SelectExcelSheet(sheetIdx);
             sheetTabButtons.Add(tabBtn);
             SheetTabsPanel.Children.Add(tabBtn);
@@ -985,15 +983,13 @@ public partial class PreviewView
             var btn = sheetTabButtons[i];
             if (i == sheetIndex)
             {
-                btn.SetResourceReference(Control.BackgroundProperty, "AccentSoft");
-                btn.SetResourceReference(Control.BorderBrushProperty, "FocusBrush");
+                btn.SetResourceReference(Control.BackgroundProperty, "SelectionBrush");
                 btn.FontWeight = FontWeights.SemiBold;
             }
             else
             {
-                btn.SetResourceReference(Control.BackgroundProperty, "RaisedBrush");
-                btn.SetResourceReference(Control.BorderBrushProperty, "BorderBrush");
-                btn.FontWeight = FontWeights.Normal;
+                btn.ClearValue(Control.BackgroundProperty);
+                btn.ClearValue(Control.FontWeightProperty);
             }
         }
 
@@ -1097,6 +1093,11 @@ public partial class PreviewView
         VirtualizingPanel.SetVirtualizationMode(list, VirtualizationMode.Recycling);
         VirtualizingPanel.SetScrollUnit(list, ScrollUnit.Pixel);
 
+        // The column letters stay fixed above: the rows end there with a line, and dissolve only at the bottom.
+        double edge = Glass.ScrollEdge.GetSize(this);
+        Glass.ScrollEdge.SetSize(list, edge);
+        Glass.ScrollEdge.SetHardTop(list, true);
+
         list.ItemContainerStyle = ExcelRowContainerStyle.Value;
 
         var rowHostFactory = new FrameworkElementFactory(typeof(Border));
@@ -1157,6 +1158,8 @@ public partial class PreviewView
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             Content = grid
         };
+        // Sideways the row numbers and the letters would fade along with the cells.
+        Glass.ScrollEdge.SetSize(horizontalScroller, 0);
         var sheetFrame = new Border
         {
             CornerRadius = new CornerRadius(8),
