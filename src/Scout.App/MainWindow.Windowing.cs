@@ -121,6 +121,7 @@ public partial class MainWindow
         {
             playerMoving=false;
             FitCompactHeight();
+            if(NowPlayingStrip.IsExpanded)Motion.Reveal(NowPlayingStrip);
             liquidBackdrop?.UpdateCrops();
             return;
         }
@@ -144,7 +145,7 @@ public partial class MainWindow
     {
         if(ResultsIsland is null||exiting)return;
         resultsCollapseCompleted=null;
-        if(!LiquidSpring.MotionEnabled){StopResultsIslandReveal();return;}
+        if(!LiquidSpring.MotionEnabled){StopResultsIslandReveal();Motion.Reveal(ResultsIsland);return;}
         if(!panelMoving)panelProgress=panelClosing=0.0;
         panelMoving=panelOpening=true;
         StartIslandMotion();
