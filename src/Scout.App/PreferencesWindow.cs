@@ -90,7 +90,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     bool restoringEngine;
     internal bool Smooth,Semantic,Backdrop,LiquidRefraction,WakeWordEnabled,SpeechEnhancerEnabled,UseWindowsKey,Startup,Compact,AutoFavorites,Animations,QueryLearning;
     internal string SpeechLanguage,MicrophoneId;
-    internal List<string> EnabledWebWidgets;
+    internal List<string> EnabledWebWidgets,EnabledOwnWidgets;
     internal bool FrostFromDesktop;
     internal int Tint,LiquidGlassIntensity,GlassRelief;
     Action? refreshGlassIntensityLabel;
@@ -151,7 +151,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Media=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))??new();
         FrostFromDesktop=settings.FrostFromDesktop;Smooth=settings.SmoothScrolling;Semantic=settings.SemanticEnabled;Backdrop=settings.UseBackdrop;LiquidRefraction=settings.LiquidRefraction;LiquidGlassIntensity=Math.Clamp(settings.LiquidGlassIntensity,0,100);if(LiquidGlassIntensity==0&&LiquidRefraction)LiquidGlassIntensity=65;LiquidRefraction=LiquidGlassIntensity>=15;
         WakeWordEnabled=settings.WakeWordEnabled;SpeechEnhancerEnabled=settings.SpeechEnhancerEnabled;SpeechLanguage=string.IsNullOrWhiteSpace(settings.SpeechLanguage)?"auto":settings.SpeechLanguage;MicrophoneId=settings.MicrophoneId??"";
-        EnabledWebWidgets=[..settings.EnabledWebWidgets];
+        EnabledWebWidgets=[..settings.EnabledWebWidgets];EnabledOwnWidgets=[..settings.EnabledOwnWidgets];
         hasVoiceProfile=!string.IsNullOrWhiteSpace(settings.WakeWordProfileJson);
         UseWindowsKey=settings.UseWindowsKey;
         Startup=settings.StartWithWindows;Compact=settings.CompactLauncher;AutoFavorites=settings.AutomaticFavorites;QueryLearning=settings.QueryLearningEnabled;Animations=settings.UseAnimations;Tint=settings.BackdropTint;
@@ -354,6 +354,9 @@ internal sealed class PreferencesWindow : InternalPageWindow
             widgetsPanel.Children.Add(new Border{Child=line,CornerRadius=new CornerRadius(15),Margin=new Thickness(3,3,3,3)}.UseTheme(Border.BackgroundProperty,"GlassControlFill"));
         }
         Row(PreferenceSection.Widgets,UiStrings.SettingsWebWidgets,UiStrings.SettingsWebWidgetsHint,"material:widgets",widgetsPanel,"whatsapp spotify apple music calendar widgets web");
+        // Said in sight, not in a tooltip: a password can end up in the list.
+        var copiedNote=new TextBlock{FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,0,0)};UiText.Bind(copiedNote,TextBlock.TextProperty,UiStrings.SettingsWidgetCopiedNote);
+        Toggle(PreferenceSection.Widgets,UiStrings.SettingsWidgetCopied,UiStrings.SettingsWidgetCopiedHint,"material:description",EnabledOwnWidgets.Contains(ScoutSettings.CopiedWidget),on=>{EnabledOwnWidgets.Remove(ScoutSettings.CopiedWidget);if(on)EnabledOwnWidgets.Add(ScoutSettings.CopiedWidget);},copiedNote);
         Toggle(PreferenceSection.Semantic,UiStrings.SettingsMeaning,UiStrings.SettingsMeaningHint,"material:sparkles",Semantic,value=>Semantic=value);
         Toggle(PreferenceSection.Semantic,UiStrings.SettingsOcr,UiStrings.SettingsOcrHintBrief,"material:image",Media.OcrEnabled,value=>Media.OcrEnabled=value);
         Toggle(PreferenceSection.Semantic,UiStrings.SettingsPdfOcr,UiStrings.SettingsPdfOcrHintBrief,"material:image",Media.PdfSelectiveOcrEnabled,value=>Media.PdfSelectiveOcrEnabled=value);
@@ -718,7 +721,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         settings.QueryLearningEnabled=QueryLearning;settings.AutomaticFavorites=AutoFavorites;settings.CompactLauncher=Compact;
         settings.GlassRelief=GlassRelief;settings.FrostFromDesktop=FrostFromDesktop;settings.BackdropTint=Tint;settings.UseBackdrop=Backdrop;settings.LiquidGlassIntensity=Math.Clamp(LiquidGlassIntensity,0,100);settings.LiquidRefraction=settings.LiquidGlassIntensity>=15;
         settings.WakeWordEnabled=WakeWordEnabled;settings.SpeechEnhancerEnabled=SpeechEnhancerEnabled;settings.SpeechLanguage=SpeechLanguage;settings.MicrophoneId=MicrophoneId;
-        settings.EnabledWebWidgets=[..EnabledWebWidgets];
+        settings.EnabledWebWidgets=[..EnabledWebWidgets];settings.EnabledOwnWidgets=[..EnabledOwnWidgets];
         settings.IconPack=IconPack;
         settings.BrandShape="Scout";settings.BrandColor=BrandColor;settings.SemanticEnabled=Semantic;
     }

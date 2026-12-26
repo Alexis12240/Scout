@@ -29,7 +29,8 @@ public partial class MainWindow
             WatchPages();
         };
         newsWatch.Start();
-        Closed+=(_,_)=>{newsWatch.Stop();newsNotice?.Leave(atOnce:true);};
+        WatchCopies();
+        Closed+=(_,_)=>{newsWatch.Stop();newsNotice?.Leave(atOnce:true);clipboardWatch?.Dispose();};
     }
 
     /// <summary>Keeps a browser asleep for each page that may announce something, and lets go of the ones turned off.</summary>

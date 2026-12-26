@@ -102,6 +102,8 @@ internal static class Program
   RenderNotice();
   RenderWebFrames();
   RenderNews();
+  RenderCopied();
+  HearCopies();
   host.Close();app.Shutdown();
   // One sheet with every family in every state, over the darkest and the lightest panel there is.
   void RenderButtons()
@@ -242,6 +244,54 @@ internal static class Program
    var bitmap=new RenderTargetBitmap(848,1120,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"news.png"));encoder.Save(stream);
    Console.WriteLine("PASS Avisos web: un solo icono con su cuenta, la cápsula y las novedades de la lista.");
+  }
+  // What was copied, in its rows: a path, a link, a text of several lines and one that does not fit.
+  void RenderCopied()
+  {
+   var texts=new Scout.CopiedTexts();
+   foreach(string text in new[]{"Comprar café y pilas AA",new string('x',300),"Hola:\n\n  te mando el avance del informe\n  y las fotos","https://es.wikipedia.org/wiki/Vidrio",@"C:\Documentos\Informe de actividades del segundo semestre.pdf"})texts.Add(text);
+   var widgets=new Scout.WidgetsContent{Width=400};widgets.ShowShortcuts([..Scout.Core.WebWidgetCatalog.Presets.Take(4)]);
+   widgets.ShowCopied([]);
+   var sheet=new Border{Background=new SolidColorBrush(Color.FromRgb(70,80,96)),Child=new Border{CornerRadius=new CornerRadius(30),Margin=new Thickness(12),VerticalAlignment=VerticalAlignment.Top,Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=widgets}};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   host.Content=sheet;Layout(sheet,424,480);double empty=widgets.ActualHeight;
+   widgets.ShowCopied(texts.Items);Layout(sheet,424,480);
+   if(empty>165||widgets.ActualHeight>450)throw new Exception($"Lo copiado mide {widgets.ActualHeight}, y vacío {empty}.");
+   var rows=Find<Button>(widgets).Where(b=>System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Volver a copiar")).ToArray();
+   if(rows.Length!=5||rows.Any(b=>b.ActualHeight<36||b.ActualHeight>52))throw new Exception("Las filas de lo copiado no son cinco o no miden lo suyo: "+string.Join(", ",rows.Select(b=>b.ActualHeight)));
+   string? again=null;widgets.CopyAgain=text=>{again=text;return true;};
+   rows[1].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   if(again!=texts.Items[1]||Find<TextBlock>(rows[1]).Count(t=>t.Text=="Copiado")!=1)throw new Exception("Tocar una fila no la vuelve a copiar o no lo dice.");
+   var bitmap=new RenderTargetBitmap(848,960,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"copied.png"));encoder.Save(stream);
+   widgets.CopiedCleared+=texts.Clear;texts.Changed+=()=>widgets.ShowCopied(texts.Items);
+   Find<Button>(widgets).Single(b=>b.Content as string=="Vaciar").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   if(texts.Items.Count>0||Shown(rows[0]))throw new Exception("Vaciar no borra lo copiado.");
+   Console.WriteLine("PASS Copiado: cinco filas, volver a copiar y vaciar.");
+  }
+  // The clipboard of Windows for real: what is copied is heard, and what carries the mark of a password is not.
+  void HearCopies()
+  {
+   var heard=new System.Collections.Concurrent.ConcurrentQueue<string>();
+   void Copy(string text,string? mark=null,int value=0)
+   {
+    var data=new DataObject();data.SetData(DataFormats.UnicodeText,text);
+    if(mark is not null)data.SetData(mark,new MemoryStream(BitConverter.GetBytes(value)));
+    Clipboard.SetDataObject(data,true);System.Threading.Thread.Sleep(400);
+   }
+   using(new Scout.ClipboardWatch((text,_)=>heard.Enqueue(text)))
+   {
+    System.Threading.Thread.Sleep(600);
+    Copy("uno");
+    Copy("secreto a","ExcludeClipboardContentFromMonitorProcessing",1);
+    Copy("secreto b","CanIncludeInClipboardHistory",0);
+    Copy("secreto c","Clipboard Viewer Ignore",1);
+    Copy("dos","CanIncludeInClipboardHistory",1);
+   }
+   System.Threading.Thread.Sleep(400);
+   Copy("después");
+   string all=string.Join("|",heard.Distinct());
+   if(all!="uno|dos")throw new Exception("Del portapapeles se oyó: "+all);
+   Console.WriteLine("PASS Portapapeles: oye lo copiado, respeta las marcas de contraseña y calla al apagarse.");
   }
   // The window of a web page in what it says by itself, and with a page, which here is only a grey block.
   void RenderWebFrames()

@@ -379,6 +379,39 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(WebNap.Words(all[0], 1, false) == "1 mensaje sin leer" && WebNap.Words(all[0], 3, false) == "3 mensajes sin leer" && WebNap.Words(all[3], 2, false) == "2 avisos nuevos", "The words agree with the number");
 }
 
+// Last things copied
+{
+    var texts = new CopiedTexts();
+    int changes = 0;
+    texts.Changed += () => changes++;
+    foreach (string text in new[] { "a", "b", "c", "d", "e", "f" }) texts.Heard(text, 0);
+    Check(texts.Items.SequenceEqual(["f", "e", "d", "c", "b"]), "The last five are kept, newest first");
+    texts.Heard("d", 9);
+    Check(texts.Items.SequenceEqual(["d", "f", "e", "c", "b"]), "Copying the same again moves it up instead of repeating it");
+    changes = 0;
+    texts.Heard("d", 10);
+    texts.Heard("  \n", 11);
+    texts.Heard(new string('x', CopiedTexts.Longest + 1), 12);
+    Check(changes == 0 && texts.Items.Count == 5, "The same text, blanks and very long texts change nothing");
+    texts.PutBack(20, 23);
+    texts.Heard("c", 21);
+    texts.Heard("c", 23);
+    Check(changes == 0 && texts.Items[0] == "d", "What Scout puts back does not move the list");
+    texts.Heard("c", 24);
+    Check(texts.Items[0] == "c", "The next copy counts again");
+    texts.PutBack(uint.MaxValue, 1);
+    texts.Heard("z", 0);
+    Check(texts.Items[0] == "c", "The number of the clipboard may start over");
+    texts.Clear();
+    Check(texts.Items.Count == 0, "Emptying forgets everything");
+
+    Check(CopiedTexts.Kind(@"C:\Documentos\a.pdf") == CopiedKind.Path && CopiedTexts.Kind("\"D:\\Mis cosas\"") == CopiedKind.Path && CopiedTexts.Kind(@"\\equipo\carpeta") == CopiedKind.Path, "Paths are told apart");
+    Check(CopiedTexts.Kind("https://example.com/a?b=1") == CopiedKind.Link, "Links are told apart");
+    Check(CopiedTexts.Kind("192.168.4.1") == CopiedKind.Text && CopiedTexts.Kind("mira https://example.com") == CopiedKind.Text && CopiedTexts.Kind("C:\\a\nC:\\b") == CopiedKind.Text, "Everything else is text");
+    Check(CopiedTexts.Preview("  uno\r\n\r\n\tdos ") == "uno dos" && CopiedTexts.Preview(new string('x', 900)).Length == CopiedTexts.Shown + 1, "The row shows a single short line");
+    Check(!new ScoutSettings().EnabledOwnWidgets.Contains(ScoutSettings.CopiedWidget), "It starts off");
+}
+
 Console.WriteLine($"OK {checks} checks passed.");
 
 sealed class QuickLevelToggleHarness

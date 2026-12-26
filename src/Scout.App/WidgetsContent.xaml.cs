@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Scout.Core;
 namespace Scout;
 
@@ -18,6 +19,7 @@ internal sealed record PageNews(WebWidgetDescriptor Page,string Text);
 public partial class WidgetsContent : UserControl
 {
     const double UnknownShare=0.25,TurnSeconds=1.6;
+    static readonly TimeSpan CopiedFor=TimeSpan.FromSeconds(1.6);
     bool turning,ringShown;
 
     internal event Action<ScoutTask>? TaskAction;
@@ -25,6 +27,9 @@ public partial class WidgetsContent : UserControl
     internal event Action<WebWidgetDescriptor>? WebOpened;
     internal event Action? AddRequested;
     internal event Action? TimerPauseRequested,TimerRestartRequested;
+    /// <summary>Copies the text again and says whether it could.</summary>
+    internal Func<string,bool>? CopyAgain;
+    internal event Action? CopiedCleared;
 
     internal ScoutTask? Task{get;private set;}
     internal ReadingItem? Reading{get;private set;}
@@ -43,7 +48,10 @@ public partial class WidgetsContent : UserControl
         OpenLabel.Text=English?"Open":"Abrir";
         BatteryName.Text=English?"Battery":"Batería";
         NewsLabel.Text=English?"What is new":"Novedades";
-        NewsSection.Visibility=TaskSection.Visibility=TimerSection.Visibility=ReadingSection.Visibility=MachineSection.Visibility=Visibility.Collapsed;
+        CopiedLabel.Text=English?"Last things you copied":"Lo último que copiaste";
+        CopiedClear.Content=English?"Clear":"Vaciar";
+        AutomationProperties.SetName(CopiedClear,English?"Clear what you copied":"Vaciar lo que copiaste");
+        NewsSection.Visibility=CopiedSection.Visibility=TaskSection.Visibility=TimerSection.Visibility=ReadingSection.Visibility=MachineSection.Visibility=Visibility.Collapsed;
         Unloaded+=(_,_)=>Turn(false);
     }
 
@@ -135,6 +143,32 @@ public partial class WidgetsContent : UserControl
         AutomationProperties.SetName(ReadingCard,$"{ReadingLabel.Text}: {item.Name}, {ReadingDetail.Text}");
     }
 
+    internal void ShowCopied(IReadOnlyList<string> texts)
+    {
+        CopiedSection.Visibility=texts.Count>0?Visibility.Visible:Visibility.Collapsed;
+        CopiedRows.Children.Clear();
+        foreach(string text in texts)
+        {
+            string kind=CopiedTexts.Name(CopiedTexts.Kind(text),English),preview=CopiedTexts.Preview(text);
+            var glyph=new System.Windows.Shapes.Path{Data=(Geometry)Resources["CopyGlyph"],Width=16,Height=16,Stretch=Stretch.Uniform,Margin=new Thickness(12,0,0,0)};
+            glyph.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,"Muted");
+            DockPanel.SetDock(glyph,Dock.Right);
+            var detail=new TextBlock{Text=kind,Style=(Style)Resources["CardText"],FontSize=12,Margin=new Thickness(0)};
+            var words=new StackPanel{Children={new TextBlock{Text=preview,FontSize=14,TextTrimming=TextTrimming.CharacterEllipsis},detail}};
+            var button=new Button{Style=(Style)Resources["CopiedButton"],Content=new DockPanel{Children={glyph,words}},Margin=new Thickness(0,CopiedRows.Children.Count>0?6:0,0,0)};
+            AutomationProperties.SetName(button,(English?"Copy again: ":"Volver a copiar: ")+preview);
+            button.Click+=(_,_)=>
+            {
+                if(CopyAgain?.Invoke(text)!=true)return;
+                detail.Text=English?"Copied":"Copiado";glyph.Data=(Geometry)Resources["CheckGlyph"];
+                var back=new DispatcherTimer{Interval=CopiedFor};
+                back.Tick+=(_,_)=>{back.Stop();detail.Text=kind;glyph.Data=(Geometry)Resources["CopyGlyph"];};
+                back.Start();
+            };
+            CopiedRows.Children.Add(button);
+        }
+    }
+
     internal void ShowMachine(MachineState? state)
     {
         bool drive=state is{Total:>0},battery=state?.Battery is not null;
@@ -180,5 +214,6 @@ public partial class WidgetsContent : UserControl
     void Task_Click(object sender,RoutedEventArgs e){if(Task is {} task)TaskAction?.Invoke(task);}
     void TimerPause_Click(object sender,RoutedEventArgs e)=>TimerPauseRequested?.Invoke();
     void TimerRestart_Click(object sender,RoutedEventArgs e)=>TimerRestartRequested?.Invoke();
+    void CopiedClear_Click(object sender,RoutedEventArgs e)=>CopiedCleared?.Invoke();
     void Reading_Click(object sender,RoutedEventArgs e){if(Reading is {} item)ReadingOpened?.Invoke(item);}
 }
