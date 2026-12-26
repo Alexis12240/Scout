@@ -1,34 +1,79 @@
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using Scout.Core;
 namespace Scout;
+
+/// <summary>What a dialog says: the question, what happens next and the name of the action.</summary>
+/// <param name="Question">The title.</param>
+/// <param name="After">One sentence under it. Longer explanations are cut into lines, the dialog never gets wider.</param>
+/// <param name="Action">What the button does, by its name. «Confirmar» says nothing.</param>
+/// <param name="Destroys">It deletes something: the button goes in red with its icon and Enter does not press it.</param>
+/// <param name="Commands">Text to be read letter by letter, such as the commands Windows is going to run.</param>
+internal sealed record Question(string Title,string After,string Action,bool Destroys=false,string? Commands=null);
+
 internal static class ConfirmDialog
 {
-    static readonly System.Collections.Generic.HashSet<Window> activeOwners=[];
-    internal static bool Ask(Window owner,string message)
+    const double Edge=20;
+    static readonly HashSet<Window> activeOwners=[];
+    /// <summary>The main window only asks before leaving Scout.</summary>
+    internal static bool Ask(Window owner,string leaving)=>Ask(owner,new Question(leaving,UiText.Get(UiStrings.AskQuitAfter),UiText.Get(UiStrings.AskQuit)));
+    internal static bool Ask(Window owner,Question question)
     {
         if(!activeOwners.Add(owner))return false;
-        try{var dialog=Create(owner,message);return dialog.ShowDialog()==true;}
-        finally{activeOwners.Remove(owner);}
+        var shades=Shade.Over(owner);
+        try{return Create(owner,question).ShowDialog()==true;}
+        finally{foreach(var shade in shades)shade.Remove();activeOwners.Remove(owner);}
     }
     // Separate construction allows layout and native-composition verification
     // without presenting a modal dialog or executing the requested action.
-    internal static MaterialWindow Create(Window owner,string message)
+    internal static MaterialWindow Create(Window owner,Question question)
     {
-        var dialog=new MaterialWindow{Owner=owner,Title=UiText.Get(UiStrings.ScoutConfirm),Width=420,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,Style=(Style)Application.Current.FindResource("ScoutWindow")};
+        var dialog=new MaterialWindow{Owner=owner,Title=question.Title,Width=420,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,Style=(Style)Application.Current.FindResource("ScoutWindow")};
         dialog.UseTheme(Control.ForegroundProperty,"Ink");
-        dialog.Surface.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty,"Ink");
-        var panel=new StackPanel{Margin=new Thickness(20)};dialog.Surface.Child=panel;
-        var header=new DockPanel{LastChildFill=true,Margin=new Thickness(0,0,0,20),Background=Brushes.Transparent};panel.Children.Add(header);
-        var close=new Button{Content="×",ToolTip=UiText.Get(UiStrings.CancelEscape),Width=28,Height=28,Padding=new Thickness(0),Margin=new Thickness(0),FontSize=20};DockPanel.SetDock(close,Dock.Right);header.Children.Add(close);close.Click+=(_,_)=>dialog.DialogResult=false;
-        System.Windows.Automation.AutomationProperties.SetName(close,UiText.Get(UiStrings.Cancel));
-        var icon=new Image{Width=22,Height=22,Margin=new Thickness(0,0,9,0)};icon.SetResourceReference(Image.SourceProperty,"BrandWindowIcon");header.Children.Add(icon);
-        header.Children.Add(new TextBlock{Text="Scout",FontSize=15,VerticalAlignment=VerticalAlignment.Center}.UseTheme(TextBlock.ForegroundProperty,"Ink"));
-        header.MouseLeftButtonDown+=(_,e)=>{if(e.ChangedButton==MouseButton.Left&&!close.IsMouseOver){dialog.DragMove();e.Handled=true;}};
-        panel.Children.Add(new TextBlock{Text=message,TextWrapping=TextWrapping.Wrap,FontSize=15,Margin=new Thickness(0,0,0,22)}.UseTheme(TextBlock.ForegroundProperty,"Ink"));
-        var row=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};panel.Children.Add(row);
-        var cancel=new Button{Content=UiText.Get(UiStrings.Cancel),IsCancel=true,MinWidth=90};cancel.SetResourceReference(FrameworkElement.StyleProperty,"SecondaryButton");var accept=new Button{Content=UiText.Get(UiStrings.Confirm),MinWidth=90};accept.SetResourceReference(FrameworkElement.StyleProperty,"PrimaryButton");row.Children.Add(cancel);row.Children.Add(accept);accept.Click+=(_,_)=>dialog.DialogResult=true;dialog.Loaded+=(_,_)=>cancel.Focus();return dialog;
+        dialog.Surface.SetResourceReference(TextElement.ForegroundProperty,"Ink");
+        var panel=new StackPanel{Margin=new Thickness(Edge),Background=Brushes.Transparent};dialog.Surface.Child=panel;
+        // Without a title bar, the text is what you take the dialog by.
+        panel.MouseLeftButtonDown+=(_,e)=>{if(e.ButtonState==MouseButtonState.Pressed){dialog.DragMove();e.Handled=true;}};
+        var title=new TextBlock{Text=question.Title,TextWrapping=TextWrapping.Wrap,FontSize=17,FontWeight=FontWeights.SemiBold}.UseTheme(TextBlock.ForegroundProperty,"Ink");
+        AutomationProperties.SetHeadingLevel(title,AutomationHeadingLevel.Level1);panel.Children.Add(title);
+        if(question.After.Length>0)panel.Children.Add(new TextBlock{Text=question.After,TextWrapping=TextWrapping.Wrap,FontSize=14,LineHeight=20,Margin=new Thickness(0,8,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted"));
+        if(question.Commands is {Length:>0} commands)panel.Children.Add(new Border{CornerRadius=new CornerRadius(8),Padding=new Thickness(12,8,12,8),Margin=new Thickness(0,12,0,0),Child=new TextBlock{Text=commands,TextWrapping=TextWrapping.Wrap,FontSize=12,FontFamily=new FontFamily("Cascadia Mono, Consolas")}.UseTheme(TextBlock.ForegroundProperty,"Ink")}.UseTheme(Border.BackgroundProperty,"GlassControlFill"));
+        var row=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,28,0,0)};panel.Children.Add(row);
+        var cancel=new Button{Content=UiText.Get(UiStrings.Cancel),IsCancel=true,MinWidth=90,Margin=new Thickness(0,0,8,0)};cancel.SetResourceReference(FrameworkElement.StyleProperty,"LargeQuietButton");
+        var accept=new Button{Content=question.Destroys?ButtonContent.WithTrash(question.Action,"DangerInk"):question.Action,MinWidth=90,Margin=new Thickness(0)};accept.SetResourceReference(FrameworkElement.StyleProperty,question.Destroys?"LargeDestroyButton":"LargePrimaryButton");
+        AutomationProperties.SetName(accept,question.Action);
+        // Space still presses it for whoever gets there with Tab.
+        if(question.Destroys)accept.PreviewKeyDown+=(_,e)=>{if(e.Key is Key.Enter)e.Handled=true;};
+        row.Children.Add(cancel);row.Children.Add(accept);accept.Click+=(_,_)=>dialog.DialogResult=true;
+        dialog.Loaded+=(_,_)=>cancel.Focus();return dialog;
+    }
+
+    /// <summary>Darkens what the dialog leaves waiting. In the main window only its pieces of glass, so no box shows between them.</summary>
+    internal sealed class Shade:Adorner
+    {
+        static readonly Brush Smoke=Frozen();
+        readonly AdornerLayer layer;
+        Shade(UIElement piece,AdornerLayer layer):base(piece){this.layer=layer;IsHitTestVisible=false;}
+        static Brush Frozen(){var brush=new SolidColorBrush(Color.FromArgb(115,0,0,0));brush.Freeze();return brush;}
+        internal static IReadOnlyList<Shade> Over(Window owner)
+        {
+            UIElement?[] pieces=owner.FindName("ResultsSurface") is UIElement results?[owner.FindName("Surface") as UIElement,results]:[owner.Content as UIElement];
+            var shades=new List<Shade>();
+            foreach(var piece in pieces.OfType<UIElement>().Where(piece=>piece.IsVisible))
+                if(AdornerLayer.GetAdornerLayer(piece) is {} layer){var shade=new Shade(piece,layer);layer.Add(shade);shades.Add(shade);}
+            return shades;
+        }
+        internal void Remove()=>layer.Remove(this);
+        protected override void OnRender(DrawingContext drawing)
+        {
+            double radius=AdornedElement is Border border?border.CornerRadius.TopLeft:0;
+            drawing.DrawRoundedRectangle(Smoke,null,new Rect(AdornedElement.RenderSize),radius,radius);
+        }
     }
 }
