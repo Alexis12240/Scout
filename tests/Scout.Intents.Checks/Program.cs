@@ -377,6 +377,19 @@ foreach (string ignored in new[]
         && openCmd.CanExecuteDirectly
         && !openCmd.RequiresConfirmation,
         "voice Level 1 'Scout, abre Spotify' -> OpenApp direct");
+    foreach (var (phrase, expectedAction) in new[]
+    {
+        ("Scout, sube el volumen al 60", VoiceActionKind.SetVolume),
+        ("Oye Scout, baja el volumen", VoiceActionKind.SetVolume),
+        ("Scout, sube el brillo al 80", VoiceActionKind.SetBrightness),
+        ("Oye Scout, pausa la música", VoiceActionKind.MediaPlayPause),
+        ("Scout, ventana a la izquierda", VoiceActionKind.WindowSnap)
+    })
+    {
+        var r = rulesOnly.ResolveAsync(phrase).GetAwaiter().GetResult();
+        Check(r.Action == expectedAction && r.Level == VoiceIntentLevel.Rule && r.CanExecuteDirectly && !r.RequiresConfirmation,
+            $"voice Level 1 '{phrase}' -> {expectedAction} direct");
+    }
 
     // Destructive / high-risk commands ALWAYS require confirmation
     foreach (string risky in new[] { "Hey Scout, apaga la computadora", "Scout, cierra esta ventana", "Oye Scout, borra ese archivo", "Scout, envía un mensaje a Juan" })

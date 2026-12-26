@@ -282,7 +282,7 @@ public static partial class VoiceIntentPolicy
             : QuickToggles.ProjectExtend,
         VoiceActionKind.CastScreen => QuickToggles.Cast,
         VoiceActionKind.ToggleMute => "mute",
-        VoiceActionKind.MediaPlayPause => "media-play",
+        VoiceActionKind.MediaPlayPause => "play-pause",
         VoiceActionKind.MediaNext => "media-next",
         VoiceActionKind.MediaPrevious => "media-prev",
         VoiceActionKind.OpenSettings => "settings",
@@ -436,6 +436,12 @@ public sealed class VoiceIntentEngine
             }
         }
 
+        // Catch explicit numeric volume/brightness voice commands ("sube el volumen al 60", "baja el brillo al 80").
+        if (TryParseNumericLevelCommand(command, elapsedMs, out result))
+        {
+            return true;
+        }
+
         // Catch explicit high-risk delete/send phrasing so it never silently executes or misroutes.
         if (VoiceIntentPolicy.DetectExplicitHighRiskVerb(command) is { } riskAction)
         {
@@ -521,6 +527,42 @@ public sealed class VoiceIntentEngine
         }
     }
 
+    static bool TryParseNumericLevelCommand(string command, double elapsedMs, out VoiceIntentResult result)
+    {
+        result = VoiceIntentResult.Empty(elapsedMs);
+        var match = System.Text.RegularExpressions.Regex.Match(
+            command,
+            @"\b(?<kind>volumen|volume|brillo|brightness)\b(?:\s+(?:a|al|to|at))?\s+(?<val>\d{1,3})\s*%?\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        if (!match.Success || !int.TryParse(match.Groups["val"].Value, out int rawLevel) || rawLevel < 0 || rawLevel > 100)
+        {
+            return false;
+        }
+
+        // Ignore negated commands ("no pongas el volumen al 80").
+        if (System.Text.RegularExpressions.Regex.IsMatch(command, @"^\s*(?:no|don't|dont|not|never|nunca)\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+        {
+            return false;
+        }
+
+        bool isBrightness = match.Groups["kind"].Value.StartsWith("brill", StringComparison.OrdinalIgnoreCase)
+            || match.Groups["kind"].Value.StartsWith("bright", StringComparison.OrdinalIgnoreCase);
+        var action = isBrightness ? VoiceActionKind.SetBrightness : VoiceActionKind.SetVolume;
+        int nearest = (int)Math.Round(rawLevel / 25.0) * 25;
+        string cmdId = isBrightness ? $"brightness-{Math.Clamp(nearest, 25, 100)}" : $"volume-{Math.Clamp(nearest, 0, 100)}";
+        result = new VoiceIntentResult(
+            Action: action,
+            Target: null,
+            Value: rawLevel.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Confidence: 0.93f,
+            Level: VoiceIntentLevel.Rule,
+            RequiresConfirmation: false,
+            CommandId: cmdId,
+            ElapsedMs: elapsedMs);
+        return true;
+    }
+
     static VoiceActionKind MapLegacyAction(AssistantIntent intent)
     {
         if (intent.Kind == AssistantIntentKind.AppLaunch)
@@ -537,12 +579,12 @@ public sealed class VoiceIntentEngine
             QuickToggles.ProjectExtend or QuickToggles.ProjectDuplicate => VoiceActionKind.ProjectScreen,
             QuickToggles.Cast => VoiceActionKind.CastScreen,
             "mute" => VoiceActionKind.ToggleMute,
-            "vol-0" or "vol-25" or "vol-50" or "vol-75" or "vol-100" or "vol-up" or "vol-down" => VoiceActionKind.SetVolume,
-            "bright-25" or "bright-50" or "bright-75" or "bright-100" or "bright-up" or "bright-down" => VoiceActionKind.SetBrightness,
-            "media-play" => VoiceActionKind.MediaPlayPause,
+            string id when id.StartsWith("volume-", StringComparison.Ordinal) || id.StartsWith("vol-", StringComparison.Ordinal) => VoiceActionKind.SetVolume,
+            string id when id.StartsWith("brightness-", StringComparison.Ordinal) || id.StartsWith("bright-", StringComparison.Ordinal) => VoiceActionKind.SetBrightness,
+            "play-pause" or "media-play" => VoiceActionKind.MediaPlayPause,
             "media-next" => VoiceActionKind.MediaNext,
             "media-prev" => VoiceActionKind.MediaPrevious,
-            "snap-left" or "snap-right" or "snap-max" or "snap-min" => VoiceActionKind.WindowSnap,
+            string id when id.StartsWith("window-", StringComparison.Ordinal) || id.StartsWith("snap-", StringComparison.Ordinal) => VoiceActionKind.WindowSnap,
             "lock" => VoiceActionKind.LockScreen,
             "sleep" => VoiceActionKind.Sleep,
             "hibernate" => VoiceActionKind.Hibernate,
