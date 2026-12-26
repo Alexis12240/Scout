@@ -24,7 +24,9 @@ internal sealed class PermissionLines(Func<IReadOnlyList<PageAnswer>> now,Action
         if(shown?.SequenceEqual(wanted)==true)return;
         shown=wanted;
         Children.Clear();RowDefinitions.Clear();ColumnDefinitions.Clear();
-        ColumnDefinitions.Add(new());
+        // As in WidgetSwitches: with large text the switches go under the name.
+        bool under=answers.Count>0&&Glass.TextScale.IsLarge;
+        ColumnDefinitions.Add(under?new(){Width=new GridLength(0)}:new());
         if(answers.Count==0)
         {
             var none=new TextBlock{FontSize=12.5,TextWrapping=TextWrapping.Wrap}.UseTheme(TextBlock.ForegroundProperty,"Muted");
@@ -35,7 +37,7 @@ internal sealed class PermissionLines(Func<IReadOnlyList<PageAnswer>> now,Action
         RowDefinitions.Add(new(){Height=GridLength.Auto});
         foreach(var (_,text) in Columns)
         {
-            ColumnDefinitions.Add(new(){Width=new GridLength(SwitchWidth)});
+            ColumnDefinitions.Add(under?new():new(){Width=new GridLength(SwitchWidth)});
             var head=new TextBlock{FontSize=12,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(2,0,2,4)}.UseTheme(TextBlock.ForegroundProperty,"Muted");
             UiText.Bind(head,TextBlock.TextProperty,text);
             Put(head,0,ColumnDefinitions.Count-1);
@@ -43,6 +45,8 @@ internal sealed class PermissionLines(Func<IReadOnlyList<PageAnswer>> now,Action
         foreach(var site in answers.GroupBy(one=>one.Site))
         {
             RowDefinitions.Add(new(){MinHeight=50,Height=GridLength.Auto});
+            int nameRow=RowDefinitions.Count-1;
+            if(under)RowDefinitions.Add(new(){MinHeight=38,Height=GridLength.Auto});
             int row=RowDefinitions.Count-1;
             string domain=WebAddress.Domain(site.Key);
             var name=new TextBlock{Text=domain,FontSize=13.5,TextWrapping=TextWrapping.Wrap}.UseTheme(TextBlock.ForegroundProperty,"Ink");
@@ -58,7 +62,9 @@ internal sealed class PermissionLines(Func<IReadOnlyList<PageAnswer>> now,Action
                 // The line is gone, and the keyboard should not go with it.
                 if(keyboard)Children.OfType<CheckBox>().FirstOrDefault()?.Focus();
             };
-            Put(new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,4,8,8),Children={name,again}},row,0);
+            var named=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,4,8,8),Children={name,again}};
+            Put(named,nameRow,0);
+            if(under)SetColumnSpan(named,Columns.Length+1);
             for(int column=0;column<Columns.Length;column++)
             {
                 var (what,head)=Columns[column];

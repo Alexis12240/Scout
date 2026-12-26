@@ -109,7 +109,7 @@ Nueve ramas apiladas; la primera sale de `feature/cristal-musica`. Se unen en es
 
 ## La unión con el back-end: en una rama aparte, sin unir y sin verse en la laptop
 
-`feature/cristal-integracion` junta `feature/cristal-todo-junto` (0447bb6) con `feature/scout-0.14.0-backend` (1904bd2). No se escribe en ninguna de las dos.
+`feature/cristal-integracion` junta `feature/cristal-todo-junto` (0447bb6), `feature/cristal-texto-ventanas` (6dcf51e) y `feature/cristal-permisos` con `feature/scout-0.14.0-backend` (1904bd2). No se escribe en ninguna de esas ramas.
 
 - Sesión web: ventanitas, panel grande y navegador usan `WebProfile`. `WebWidgetProfile` solo guarda tamaños e iconos. Una página abierta vive en un solo lugar (`MainWindow.WebPages.cs`); apagarla en Ajustes cierra también esa cuenta en el navegador.
 - Música: si Windows no puede pausar una página, la isla se lo pide a la página.

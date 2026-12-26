@@ -68,7 +68,7 @@ internal static class Program
         foreach (double size in new[] { 1.5, 2.25 })
         {
             TextScale.Pretend(text = size);
-            Updater(); Settings(); Dialogs(); FavoritesAndFolders(); Status(); Storage(); Internals(); Pages(); Tray(); BrowserRow();
+            Updater(); Settings(); Dialogs(); FavoritesAndFolders(); Status(); Storage(); Internals(); Pages(); Tray(); BrowserRow(); Permissions();
         }
         TextScale.Pretend(text = 1);
         foreach (string line in cut) Console.WriteLine("CUT " + line);

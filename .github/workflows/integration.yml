@@ -6,7 +6,7 @@ name: Pruebas completas
 # ya está en el traspaso y sus arreglos están en la unión.
 on:
   push:
-    branches: [ feature/cristal-integracion, feature/cristal-permisos ]
+    branches: [ feature/cristal-integracion ]
   workflow_dispatch:
 
 permissions:
