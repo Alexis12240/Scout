@@ -15,7 +15,8 @@ internal static partial class Program
         window.Show();
         async Task<CoreWebView2> Large(string id)
         {
-            await ((Task)Call(window,"EnsureBrowserTabAsync",id,"WebProfile")!).WaitAsync(limit);
+            // The same way a page opens for real: the browser only starts once it can be seen.
+            await ((Task)Call(window,"Navigate",site,"WebProfile",null,false,id)!).WaitAsync(limit);
             return tabs[id].CoreWebView2;
         }
         async Task Until(Func<Task<bool>> ready,string what)

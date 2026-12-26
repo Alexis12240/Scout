@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2080 (`es-MX` / `en-US`)  
-- `Scout.App`: 1662 claves
+**Total de claves sincronizadas:** 2081 (`es-MX` / `en-US`)  
+- `Scout.App`: 1663 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -2119,6 +2119,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Clutter.Intro` | `Scout.App` | `ClutterIntro` | Temporales, registros, instaladores viejos y carpetas vacías. Tú eliges qué va a la papelera. | Temporary files, logs, old installers and empty folders. You choose what goes to the Recycle Bin. |
 | `Clutter.Reading` | `Scout.App` | `ClutterReading` | Buscando lo que ya no usas en tus carpetas… | Looking for what you no longer use in your folders… |
 | `Clutter.Found` | `Scout.App` | `ClutterFound` | {0} elementos, {1} en total | {0} items, {1} in total |
+| `Clutter.FoundOne` | `Scout.App` | `ClutterFoundOne` | 1 elemento, {0} | 1 item, {0} |
 | `Clutter.Partial` | `Scout.App` | `ClutterPartial` | Hay más por revisar: la búsqueda se detuvo para no tardar. | There is more to look at: the search stopped so as not to take long. |
 | `Clutter.Failed` | `Scout.App` | `ClutterFailed` | No se pudo terminar la búsqueda. No se ha borrado nada. | The search could not finish. Nothing was deleted. |
 | `Clutter.SelectAll` | `Scout.App` | `ClutterSelectAll` | Elegir todo | Choose all |

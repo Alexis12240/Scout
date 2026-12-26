@@ -14454,6 +14454,13 @@
       "en-US": "{0} items, {1} in total"
     },
     {
+      "key": "Clutter.FoundOne",
+      "field": "ClutterFoundOne",
+      "scope": "Scout.App",
+      "es-MX": "1 elemento, {0}",
+      "en-US": "1 item, {0}"
+    },
+    {
       "key": "Clutter.Partial",
       "field": "ClutterPartial",
       "scope": "Scout.App",

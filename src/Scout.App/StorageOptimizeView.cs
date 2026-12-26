@@ -226,7 +226,7 @@ internal sealed class StorageOptimizeView : UserControl
     static string Folder(string path) => PageRow.ShortPath.Of(Path.GetDirectoryName(path) ?? path);
 
     void ShowFound(UiString nothing, bool more) =>
-        status.Text = (rows.Count == 0 ? UiText.Get(nothing) : UiText.Get(UiStrings.ClutterFound, rows.Count, StorageUsage.FormatBytes(rows.Sum(row => row.Bytes))))
+        status.Text = (rows.Count == 0 ? UiText.Get(nothing) : rows.Count == 1 ? UiText.Get(UiStrings.ClutterFoundOne, StorageUsage.FormatBytes(rows[0].Bytes)) : UiText.Get(UiStrings.ClutterFound, rows.Count, StorageUsage.FormatBytes(rows.Sum(row => row.Bytes))))
             + (more ? " " + UiText.Get(UiStrings.ClutterPartial) : "");
 
     void ToggleSelectAll()

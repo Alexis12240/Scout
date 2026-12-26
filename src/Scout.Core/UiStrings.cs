@@ -2070,6 +2070,7 @@ public static partial class UiStrings
     public static readonly UiString ClutterIntro=S("Clutter.Intro","Temporales, registros, instaladores viejos y carpetas vacías. Tú eliges qué va a la papelera.","Temporary files, logs, old installers and empty folders. You choose what goes to the Recycle Bin.");
     public static readonly UiString ClutterReading=S("Clutter.Reading","Buscando lo que ya no usas en tus carpetas…","Looking for what you no longer use in your folders…");
     public static readonly UiString ClutterFound=S("Clutter.Found","{0} elementos, {1} en total","{0} items, {1} in total");
+    public static readonly UiString ClutterFoundOne=S("Clutter.FoundOne","1 elemento, {0}","1 item, {0}");
     public static readonly UiString ClutterPartial=S("Clutter.Partial","Hay más por revisar: la búsqueda se detuvo para no tardar.","There is more to look at: the search stopped so as not to take long.");
     public static readonly UiString ClutterFailed=S("Clutter.Failed","No se pudo terminar la búsqueda. No se ha borrado nada.","The search could not finish. Nothing was deleted.");
     public static readonly UiString ClutterSelectAll=S("Clutter.SelectAll","Elegir todo","Choose all");
