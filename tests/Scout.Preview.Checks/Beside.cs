@@ -53,7 +53,7 @@ internal static partial class Program
             Check(Math.Abs(document / (list + document) - 0.45) < 0.01 && window.PreviewHost.ActualWidth > 290, $"Beside: 55 % for the results and 45 % for the document, {list:0} and {document:0}");
             Check(!Seen("ToolsRow") && !Seen("CloseButton") && Seen("MaximizeButton"), "Beside: only the name, a fact and the button that makes it big");
             Check(Name("Fact").StartsWith("DOCX · "), "Beside: the fact tells what file it is, " + Name("Fact"));
-            Check(Name("Place").Contains("coincidencia"), "Beside: under the document, how many times is there what was looked for, " + Name("Place"));
+            Check(Name("Place") == "Coincide por el nombre", "Beside: under the document it says when only its name has what was looked for, " + Name("Place"));
             Check(!first!.IsKeyboardFocusWithin, "Beside: the keyboard stays in the list");
             Save(window, "AlLado");
 
