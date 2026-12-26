@@ -683,7 +683,10 @@ public partial class MainWindow
                 }
                 if(candidates.Count==0)return new List<SemanticHit>();
                 var current=SemanticStore.FilterCurrentBatch(store,candidates.Select(c=>c.Doc).ToArray(),token);
-                return candidates.Where(c=>current.Contains(c.Doc.Path)).Select(c=>c.Hit).ToList();
+                return candidates
+                    .Where(c=>current.Contains(c.Doc.Path))
+                    .Select(c=>c.Hit.Hit.StampUtcTicks>0?c.Hit:c.Hit with{Hit=c.Hit.Hit with{StampUtcTicks=c.Doc.Stamp}})
+                    .ToList();
             },token);
             Stage("text_revalidation");
             token.ThrowIfCancellationRequested();textReady?.Invoke(hits);

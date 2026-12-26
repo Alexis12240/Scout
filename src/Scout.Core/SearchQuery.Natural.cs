@@ -331,8 +331,9 @@ public sealed partial record SearchQuery
         return false;
     }
 
-    /// <summary>Matches explicit content-term negations (e.g. "playa sin gente", "laguna no mar", "motor without arduino")
-    /// when preceded by content and not matching a file-type exclusion.</summary>
+    /// <summary>Matches explicit content-term negations (e.g. "laguna excepto mar", "playa, no mar",
+    /// "motor que no tenga arduino", "beach excluding crowd") without falsely negating ordinary
+    /// positive attribute phrases like "receta sin gluten" or "contrato sin firma".</summary>
     static bool TryMatchNegatedContentTerm(
         IReadOnlyList<QueryToken> tokens,
         int index,
@@ -349,14 +350,36 @@ public sealed partial record SearchQuery
 
         int cursor = index;
         string w0 = tokens[cursor].Normalized;
-        bool explicitPreposition = w0 is "sin" or "without" or "menos" or "excepto" or "excluding";
-        bool trailingNo = w0 is "no" or "not" && (index > 0 && (tokens[index - 1].Raw.EndsWith(',') || index + 1 == tokens.Count - 1));
-        if (!explicitPreposition && !trailingNo)
+        bool explicitExclusion = false;
+
+        if (HasWords(tokens, cursor, "que", "no", "tenga")
+            || HasWords(tokens, cursor, "que", "no", "diga")
+            || HasWords(tokens, cursor, "que", "no", "contenga"))
+        {
+            cursor += 3;
+            explicitExclusion = true;
+        }
+        else if (HasWords(tokens, cursor, "not", "containing"))
+        {
+            cursor += 2;
+            explicitExclusion = true;
+        }
+        else if (w0 is "excepto" or "menos" or "excluding" or "exclude")
+        {
+            cursor += 1;
+            explicitExclusion = true;
+        }
+        else if (w0 is "no" or "not" && index > 0 && tokens[index - 1].Raw.EndsWith(','))
+        {
+            cursor += 1;
+            explicitExclusion = true;
+        }
+
+        if (!explicitExclusion)
         {
             return false;
         }
 
-        cursor++;
         if (cursor < tokens.Count && !tokens[cursor].Quoted
             && tokens[cursor].Normalized is "el" or "la" or "los" or "las" or "un" or "una" or "the" or "a" or "an")
         {
@@ -827,6 +850,23 @@ public sealed partial record SearchQuery
         {
             consumed = (cursor - index) + typeConsumed;
             canonicalType = filter.Value;
+            return true;
+        }
+
+        return false;
+    }
+
+    static bool TryConvertDateFiltersToSoftHint(IReadOnlyList<SearchFilter> dateFilters, out SoftDateHint hint)
+    {
+        hint = default!;
+        if (dateFilters.Count >= 2
+            && long.TryParse(dateFilters[0].Value, NumberStyles.None, CultureInfo.InvariantCulture, out long fromTicks)
+            && long.TryParse(dateFilters[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out long beforeTicks)
+            && beforeTicks > fromTicks)
+        {
+            long center = fromTicks + (beforeTicks - fromTicks) / 2;
+            long halfWidth = Math.Max(TimeSpan.TicksPerDay, beforeTicks - fromTicks);
+            hint = new SoftDateHint(center, halfWidth);
             return true;
         }
 
