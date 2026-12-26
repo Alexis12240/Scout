@@ -116,7 +116,7 @@ try
         var captioned=captionStore.AttachMediaCaptions([Timed("audio_native",25,37),Timed("video_frame",42,42),Timed("audio_native",46,50)]);
         Check(captioned[0].Hit.Preview=="hay que revisar el presupuesto"&&captioned[0].Hit.Media is {Channel:"audio_native",StartSeconds:31.4,EndSeconds:36.2},
             "a semantic audio hit carries the spoken segment of its window and that segment's own moment, never a sound tag");
-        Check(captioned[1].Hit.Preview=="nos vemos el lunes"&&captioned[1].Hit.Media?.StartSeconds==40,"a video frame hit carries what was being said at that instant");
+        Check(captioned[1].Hit.Preview=="nos vemos el lunes"&&captioned[1].Hit.Media?.StartSeconds==42,"a video frame hit carries what was being said and still opens at its own frame");
         Check(captioned[2].Hit.Preview=="Audio · cobertura partial","a moment without speech keeps its window label");
         Check(MediaChannels.Clock(42.9)=="0:42"&&MediaChannels.Clock(725)=="12:05"&&MediaChannels.Clock(3729)=="1:02:09","media positions read as a player shows them");
         File.WriteAllBytes(clip,new byte[96]);await captionStore.UpdatePathsAsync([clip],[clips]);
