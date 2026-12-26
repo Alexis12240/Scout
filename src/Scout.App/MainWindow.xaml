@@ -304,10 +304,13 @@
         </DataTemplate>
        </ListBox.ItemTemplate>
       </ListBox>
-      <StackPanel x:Name="EmptyState" Grid.Row="2" Margin="16,16,16,8" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite">
-       <TextBlock x:Name="EmptyStateTitle" Text="{DynamicResource Ui.Empty.Title}" Foreground="{DynamicResource Ink}" FontSize="15" TextWrapping="Wrap"/>
-       <TextBlock x:Name="EmptyStateDetail" Text="{DynamicResource Ui.Empty.Hint}" Foreground="{DynamicResource Muted}" Margin="0,8,0,0" TextWrapping="Wrap"/>
-       <Button x:Name="EmptyWebButton" Content="{DynamicResource Ui.Search.Web}" Click="EmptyWeb_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+      <StackPanel x:Name="EmptyState" Grid.Row="2" Margin="16,18,16,14" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite">
+       <WrapPanel>
+        <TextBlock x:Name="EmptyStateTitle" Text="{DynamicResource Ui.Empty.Title}" Foreground="{DynamicResource Ink}" FontSize="16" FontWeight="Medium" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,4,10,4"/>
+        <Button x:Name="EmptyMeantButton" Style="{StaticResource SecondaryButton}" Visibility="Collapsed" Click="EmptyMeant_Click" Margin="0,2"/>
+       </WrapPanel>
+       <TextBlock x:Name="EmptyStateDetail" Text="{DynamicResource Ui.Empty.Hint}" Foreground="{DynamicResource Muted}" FontSize="13" Margin="0,4,0,0" TextWrapping="Wrap"/>
+       <Button x:Name="EmptyWebButton" Content="{DynamicResource Ui.Search.Web}" Click="EmptyWeb_Click" HorizontalAlignment="Left" Margin="0,14,0,0"/>
       </StackPanel>
      </Grid>
      <Grid Grid.Row="0" Grid.Column="1" x:Name="PreviewHost" Visibility="Collapsed" Margin="0,0,6,0"/>

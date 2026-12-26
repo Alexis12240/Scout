@@ -722,9 +722,7 @@ public partial class MainWindow : Window
         }
         EmptyState.Visibility=plan.NoLocal?Visibility.Visible:Visibility.Collapsed;
         EmptyWebButton.Visibility=plan.HasWeb?Visibility.Collapsed:Visibility.Visible;
-        var empty=LauncherSurface.Empty(SurfaceState(),complete);
-        EmptyStateTitle.Text=UiText.Get(empty.Title);
-        EmptyStateDetail.Text=UiText.Get(empty.Detail);
+        ShowEmptyState(plan.NoLocal,complete);
         UpdateStatus();
     }
     void EmptyWeb_Click(object sender,RoutedEventArgs e)
