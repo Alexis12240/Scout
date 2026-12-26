@@ -56,7 +56,7 @@ using(var db=Open(legacy))Execute(db,"CREATE TABLE files(id INTEGER PRIMARY KEY,
 var upgraded=new IndexStore(legacy);var upgradedDoc=upgraded.Documents().Single();
 Check(upgradedDoc.Characters==13&&upgradedDoc.Title=="Legacy title"&&upgradedDoc.ContentVersion==0&&upgradedDoc.RevisionEpoch==0,"legacy backfill preserves codepoint count title and zero-version signatures");
 Check(new IndexStore(legacy).Documents().Single()==upgradedDoc,"reopening migration is idempotent");
-using(var db=Open(legacy))Execute(db,"INSERT INTO search(search) VALUES('rebuild'); DROP TRIGGER files_body_metadata_ai; CREATE TRIGGER files_body_metadata_ai AFTER INSERT ON files BEGIN UPDATE files SET body_has_text=1 WHERE id=new.id; END; UPDATE files SET body=char(10); UPDATE files SET body_has_text=1; PRAGMA user_version=0");
+using(var db=Open(legacy))Execute(db,"INSERT INTO search(search) VALUES('rebuild'); DROP TRIGGER files_body_metadata_ai; CREATE TRIGGER files_body_metadata_ai AFTER INSERT ON files BEGIN UPDATE files SET body_has_text=1 WHERE id=new.id; END; UPDATE files SET body=char(10); UPDATE files SET body_has_text=1");
 var repairedBlank=new IndexStore(legacy);Check(repairedBlank.Documents().Count==0,"one-time upgrade removes old newline-only eligibility");
 using(var db=Open(legacy))Check(Convert.ToInt64(Scalar(db,"SELECT body=char(10) AND stamp=42 AND body_version=0 AND content_epoch=0 FROM files"))==1,"blank eligibility upgrade preserves body and source signatures");
 Console.WriteLine($"{checks} checks passed. Fixture: {fixture}");

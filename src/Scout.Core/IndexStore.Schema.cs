@@ -124,13 +124,25 @@ public sealed partial class IndexStore
             return false;
         }
 
-        string triggerSql = Scalar(db, null, "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='files_au'") as string ?? "";
-        if (!triggerSql.Contains("UPDATE OF name,path,body", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
+        return HasCurrentTriggers(db) && HasFolderSchema(db);
+    }
 
-        return HasFolderSchema(db);
+    // A trigger with the name of today and the body of an older version makes every
+    // write wrong or impossible, so each one the ladder knows how to repair is
+    // looked at by its marker text. It is a single read of sqlite_master.
+    static bool HasCurrentTriggers(SqliteConnection db)
+    {
+        using var c = db.CreateCommand();
+        c.CommandText = $"""
+            SELECT count(*) FROM sqlite_master WHERE type='trigger' AND (
+                name='files_au' AND instr(lower(sql),lower($scope))>0
+                OR name='files_body_metadata_ai' AND instr(sql,$blank)>0
+                OR name IN ({string.Join(',', ChangeLogTriggers.Select(name => $"'{name}'"))}) AND instr(sql,$ring)>0)
+            """;
+        c.Parameters.AddWithValue("$scope", FtsUpdateScope);
+        c.Parameters.AddWithValue("$blank", BodyWhitespace);
+        c.Parameters.AddWithValue("$ring", MetadataChangeLog.CatalogSlotReuse);
+        return Convert.ToInt32(c.ExecuteScalar()) == ChangeLogTriggers.Count + 2;
     }
 
     // The schema a fresh database receives, obtained by running the same ladder
