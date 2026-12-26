@@ -1970,6 +1970,7 @@ public static partial class UiStrings
     public static readonly UiString StorageCleanWhy=S("Storage.CleanWhy","Revisa los archivos temporales y elige cuáles quitar. Van a la papelera.","Look through the temporary files and choose which to remove. They go to the Recycle Bin.");
     public static readonly UiString StorageMoreKinds=S("Storage.MoreKinds","Ver {0} más","Show {0} more");
     public static readonly UiString StorageSomeLeft=S("Storage.SomeLeft","Faltó revisar una parte del disco.","Part of the drive was not checked.");
+    public static readonly UiString StorageUsedAndFree=S("Storage.UsedAndFree","{0} usados · {1} libres","{0} used · {1} free");
     public static readonly UiString StorageProgramsNote=S("Storage.ProgramsNote","El tamaño es el que informa cada programa y puede no ser exacto.","The size is the one each program reports and may not be exact.");
     public static readonly UiString CleanupIntro=S("Cleanup.Intro","Elige qué quieres quitar. Va a la papelera y puedes recuperarlo.","Choose what to remove. It goes to the Recycle Bin and you can get it back.");
     public static readonly UiString CleanupProtects=S("Cleanup.Protects","Qué no se toca","What is never touched");

@@ -3371,6 +3371,8 @@ K	Storage.Unknown	es-MX	No disponible
 K	Storage.Unknown	en-US	Unavailable
 K	Storage.UnreportedSize	es-MX	Tamaño no reportado por Windows
 K	Storage.UnreportedSize	en-US	Size not reported by Windows
+K	Storage.UsedAndFree	es-MX	{0} usados · {1} libres
+K	Storage.UsedAndFree	en-US	{0} used · {1} free
 K	Surface.0	es-MX	Configuración avanzada del motor
 K	Surface.0	en-US	Advanced engine configuration
 K	Surface.1	es-MX	Motor local instalado. Las rutas personalizadas están en la configuración avanzada.

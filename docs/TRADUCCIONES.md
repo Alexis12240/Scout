@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1971 (`es-MX` / `en-US`)  
-- `Scout.App`: 1555 claves
+**Total de claves sincronizadas:** 1972 (`es-MX` / `en-US`)  
+- `Scout.App`: 1556 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 122 claves
@@ -2019,6 +2019,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Storage.CleanWhy` | `Scout.App` | `StorageCleanWhy` | Revisa los archivos temporales y elige cuáles quitar. Van a la papelera. | Look through the temporary files and choose which to remove. They go to the Recycle Bin. |
 | `Storage.MoreKinds` | `Scout.App` | `StorageMoreKinds` | Ver {0} más | Show {0} more |
 | `Storage.SomeLeft` | `Scout.App` | `StorageSomeLeft` | Faltó revisar una parte del disco. | Part of the drive was not checked. |
+| `Storage.UsedAndFree` | `Scout.App` | `StorageUsedAndFree` | {0} usados · {1} libres | {0} used · {1} free |
 | `Storage.ProgramsNote` | `Scout.App` | `StorageProgramsNote` | El tamaño es el que informa cada programa y puede no ser exacto. | The size is the one each program reports and may not be exact. |
 | `Cleanup.Intro` | `Scout.App` | `CleanupIntro` | Elige qué quieres quitar. Va a la papelera y puedes recuperarlo. | Choose what to remove. It goes to the Recycle Bin and you can get it back. |
 | `Cleanup.Protects` | `Scout.App` | `CleanupProtects` | Qué no se toca | What is never touched |

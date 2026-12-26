@@ -13754,6 +13754,13 @@
       "en-US": "Part of the drive was not checked."
     },
     {
+      "key": "Storage.UsedAndFree",
+      "field": "StorageUsedAndFree",
+      "scope": "Scout.App",
+      "es-MX": "{0} usados · {1} libres",
+      "en-US": "{0} used · {1} free"
+    },
+    {
       "key": "Storage.ProgramsNote",
       "field": "StorageProgramsNote",
       "scope": "Scout.App",

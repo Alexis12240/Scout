@@ -210,7 +210,7 @@ internal static class Program
         Check(Tree(view).OfType<TextBlock>().All(t => t.FontSize >= 12), "storage: nothing is written under 12");
         window.Close();
 
-        string folder = Path.Combine(Path.GetTempPath(), "scout-screens-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
+        string folder = Path.Combine(Path.GetTempPath(), "screens-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
         try
         {
             foreach (var (name, size) in new[] { ("instalador.tmp", 48000), ("captura vieja.png", 9000), ("registro.log", 1200) }) File.WriteAllBytes(Path.Combine(folder, name), new byte[size]);

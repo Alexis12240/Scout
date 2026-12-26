@@ -279,7 +279,7 @@ internal sealed class StorageView : UserControl
         foreach(var part in tiles)
         {
             if(legend.Children.OfType<Button>().FirstOrDefault(b=>Equals(b.Tag,part.Key)) is {} existing)
-            {((TextBlock)((StackPanel)existing.Content).Children[2]).Text=StorageUsage.FormatBytes(Measured(part));existing.ToolTip=part.Label;AutomationProperties.SetName(existing,part.Label);continue;}
+            {((TextBlock)((StackPanel)((DockPanel)existing.Content).Children[1]).Children[1]).Text=StorageUsage.FormatBytes(Measured(part));existing.ToolTip=part.Label;AutomationProperties.SetName(existing,part.Label);continue;}
             if(!everyTile&&legend.Children.Count>=FirstTiles)continue;
             legend.Children.Add(Tile(part,Measured(part)));
         }
@@ -292,10 +292,10 @@ internal sealed class StorageView : UserControl
         var icon=UiIcons.CreateIcon(UiIcons.KeyForStorageCategory(part.Key),16,"Ink",1.65);icon.HorizontalAlignment=HorizontalAlignment.Center;icon.VerticalAlignment=VerticalAlignment.Center;
         // White over its color, as the icons of the settings of a phone.
         if(icon.Stroke is not null)icon.Stroke=Brushes.White;if(icon.Fill is not null)icon.Fill=Brushes.White;
-        var content=new StackPanel{HorizontalAlignment=HorizontalAlignment.Left,Children={
-            new Border{Width=28,Height=28,CornerRadius=new CornerRadius(14),Background=StorageMap.Paint(part.Key),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,8),Child=icon},
+        var badge=new Border{Width=32,Height=32,CornerRadius=new CornerRadius(16),Background=StorageMap.Paint(part.Key),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,12,0),Child=icon};DockPanel.SetDock(badge,Dock.Left);
+        var content=new DockPanel{Children={badge,new StackPanel{VerticalAlignment=VerticalAlignment.Center,Children={
             new TextBlock{Text=CategoryName(part.Key),FontSize=13,FontWeight=FontWeights.Medium,TextTrimming=TextTrimming.CharacterEllipsis}.UseTheme(TextBlock.ForegroundProperty,"Ink"),
-            new TextBlock{Text=StorageUsage.FormatBytes(bytes),FontSize=12.5,Margin=new Thickness(0,2,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted")}};
+            new TextBlock{Text=StorageUsage.FormatBytes(bytes),FontSize=12.5,Margin=new Thickness(0,1,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted")}}}};
         var button=new Button{Tag=part.Key,Content=content,Template=CategoryButtonTemplate(),HorizontalContentAlignment=HorizontalAlignment.Stretch,Margin=new Thickness(4),ToolTip=part.Label};
         AutomationProperties.SetName(button,part.Label);
         button.Click+=(_,_)=>map.Select(map.SelectedKey==part.Key?null:part.Key);button.MouseEnter+=(_,_)=>map.Highlight(part.Key);button.MouseLeave+=(_,_)=>map.Highlight(null);
@@ -315,7 +315,7 @@ internal sealed class StorageView : UserControl
         var volume=snapshot?.Volumes.FirstOrDefault(v=>v.Root==(volumes.SelectedItem as string))??snapshot?.Volumes.FirstOrDefault();
         if(volume is null){categoryHint.Text=UiText.Get(UiStrings.StorageMeasuring);return;}
         // The answer above already says it; the line stays so that nothing moves when a part is pointed at.
-        if(key is null){categoryHint.Text=volume.FreeBytes is {} free?UiText.Get(UiStrings.StorageAvailable,StorageUsage.FormatBytes(free)):UiText.Get(UiStrings.StorageUnknown);return;}
+        if(key is null){categoryHint.Text=volume is {FreeBytes:{} free,UsedBytes:{} used}?UiText.Get(UiStrings.StorageUsedAndFree,StorageUsage.FormatBytes(used),StorageUsage.FormatBytes(free)):UiText.Get(UiStrings.StorageUnknown);return;}
         if(key=="Free"){categoryHint.Text=UiText.Get(UiStrings.StorageAvailable,StorageUsage.FormatBytes(volume.FreeBytes??0));return;}
         if(key=="Other"){categoryHint.Text=UiText.Get(UiStrings.StorageUnattributedHint);return;}
         var category=snapshot?.General?.Categories.FirstOrDefault(c=>c.Key==key&&string.Equals(c.Root,volume.Root,StringComparison.OrdinalIgnoreCase));
