@@ -190,22 +190,21 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                 }
                 bool skipSourceOpen = reader.IsCapturedDefault && !reader.ShouldOpenSourceStream(doc);
                 var plan = new ExtractionWorkPlan(graph, store, request.Revision);
-                plan.RefreshMaterialization();
                 var candidate = graph.SourceCandidates(governor.WorkBudget, plan.Source, 1, linked.Token).FirstOrDefault();
-                if (candidate is null && !plan.Materialized && skipSourceOpen && graph.RearmUnsupportedDeadLetter(plan.Source))
+                if (candidate is null && !plan.InitialMaterialized && skipSourceOpen && graph.RearmUnsupportedDeadLetter(plan.Source))
                 {
                     candidate = graph.SourceCandidates(governor.WorkBudget, plan.Source, 1, linked.Token).FirstOrDefault();
                 }
                 if (candidate is null)
                 {
-                    result = new(plan.Materialized ? ExtractionCommitState.AlreadyCurrent : ExtractionCommitState.Deferred, "durable-work-not-admitted");
+                    result = new(plan.InitialMaterialized ? ExtractionCommitState.AlreadyCurrent : ExtractionCommitState.Deferred, "durable-work-not-admitted");
                     continue;
                 }
                 turn = await CrossDomainDispatcher.ForGraph(graph).EnterAsync(new(candidate, WorkDispatchRoute.Extraction), linked.Token).ConfigureAwait(false);
                 claim = plan.Claim(linked.Token);
                 if (claim is null)
                 {
-                    result = new(plan.Materialized ? ExtractionCommitState.AlreadyCurrent : ExtractionCommitState.Deferred, "durable-work-not-admitted");
+                    result = new(plan.InitialMaterialized ? ExtractionCommitState.AlreadyCurrent : ExtractionCommitState.Deferred, "durable-work-not-admitted");
                 }
                 else
                 {
@@ -320,22 +319,21 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                     if (result?.State == ExtractionCommitState.Published)
                     {
                         if (result.RebasedRevision is { } rebasedRevision) effectiveRevision = rebasedRevision;
-                        heartbeat.Complete("body-fts-manifest-committed", () => store.IsMediaCurrent(effectiveRevision.Document));
-                        claim = null;
-                        if (!ReferenceEquals(effectiveRevision, request.Revision))
+                        if (ReferenceEquals(effectiveRevision, request.Revision))
                         {
+                            await heartbeat.DisposeAsync().ConfigureAwait(false);
+                            heartbeat = null;
+                            graph.CompleteAndPublish(claim!, plan.Publish, "body-fts-manifest-committed", () => store.IsMediaCurrent(effectiveRevision.Document));
+                            claim = null;
+                        }
+                        else
+                        {
+                            heartbeat.Complete("body-fts-manifest-committed", () => store.IsMediaCurrent(effectiveRevision.Document));
+                            claim = null;
                             var rebasedPlan = new ExtractionWorkPlan(graph, store, effectiveRevision);
                             rebasedPlan.RefreshMaterialization();
                             rebasedPlan.Reconcile(workToken);
                         }
-                        else
-                        {
-                            plan.Reconcile(workToken);
-                        }
-                        // No RecordCost here: the sample feeds the family estimate that
-                        // Candidates() filters by budget, and byte fields keep a
-                        // high-water mark, so one large or slow source would make every
-                        // later extraction.body unit permanently non-dispatchable.
                     }
                     else if (result?.State == ExtractionCommitState.AlreadyCurrent)
                     {

@@ -11,17 +11,20 @@ internal sealed class ExtractionWorkPlan
     readonly ExtractionRevision revision;
     internal string Source {get;}
     internal string Materialization=>Source+"/extract";
+    internal string Publish=>Source+"/publish";
+    internal bool InitialMaterialized {get;}
     internal ExtractionWorkPlan(DurableWorkGraph graph,IndexStore store,ExtractionRevision revision)
     {
         this.graph=graph;this.store=store;this.revision=revision;
         string profile="extraction-v1|"+JsonSerializer.Serialize(new object[]{revision.RequestedVersion,revision.FileId,revision.RevisionId});
         Source=DurableWorkGraph.Source(revision.Document,profile);
-        graph.RegisterPlan(Source,revision.Document,profile,
+        InitialMaterialized=store.ExtractionMaterialized(revision);
+        graph.RegisterAndObserveExtraction(Source,revision.Document,profile,
         [
             ("observe",[],new("catalog.observation",10,new(MemoryBytes:4096))),
             ("extract",[Source+"/observe"],new("extraction.body",10,new(MemoryBytes:4*1024*1024,ReadBytes:65536,WriteBytes:65536))),
             ("publish",[Source+"/extract"],new("extraction.publication",100,new(MemoryBytes:4096)))
-        ]);
+        ],InitialMaterialized,Source+"/observe",Materialization);
     }
     bool Current()=>store.IsMediaCurrent(revision.Document);
     internal void RefreshMaterialization()
@@ -30,20 +33,12 @@ internal sealed class ExtractionWorkPlan
     }
     internal WorkLease? Claim(CancellationToken token)
     {
-        string observed=Source+"/observe";
-        if(!graph.Completed(observed))
-        {
-            var owner=graph.ClaimScheduled(observed,ResourceGovernor.Process.WorkBudget,token);
-            if(owner is null)return null;
-            graph.Complete(owner,"catalog-revision-observed",Current);
-        }
-        // A missing body invalidates only finished derivation/output receipts,
-        // while a live owner keeps its authority.
-        if(store.ExtractionMaterialized(revision))
+        // Observation and missing-body invalidation were already applied atomically
+        // in RegisterAndObserveExtraction. If already materialized, reconcile receipts.
+        if(InitialMaterialized && store.ExtractionMaterialized(revision))
         {
             Reconcile(token);return null;
         }
-        graph.TryInvalidateMaterialization(Materialization);
         return graph.ClaimScheduled(Materialization,ResourceGovernor.Process.WorkBudget,token);
     }
     internal void Reconcile(CancellationToken token)
