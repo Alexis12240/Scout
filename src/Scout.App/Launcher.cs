@@ -16,6 +16,17 @@ internal static class Launcher
 
     internal static List<Hit> Apps()
     {
+        // AppsFolder is Windows' own application catalogue, including Store apps.
+        // Start COM enumeration on its dedicated STA thread immediately so it overlaps
+        // with Start Menu / Desktop .lnk scanning instead of adding serially to startup.
+        var shellCandidates = new List<AppCatalogCandidate>();
+        var thread = new Thread(() => ReadShellApps(shellCandidates))
+        {
+            IsBackground = true
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+
         var candidates = new List<AppCatalogCandidate>();
         foreach (string root in AppRoots())
         {
@@ -51,15 +62,6 @@ internal static class Launcher
             {
             }
         }
-        // AppsFolder is Windows' own application catalogue, including Store apps.
-        // Shell automation is isolated on an STA, never on the UI thread.
-        var shellCandidates = new List<AppCatalogCandidate>();
-        var thread = new Thread(() => ReadShellApps(shellCandidates))
-        {
-            IsBackground = true
-        };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
         if (thread.Join(ShellAppsTimeout))
         {
             candidates.AddRange(shellCandidates);
