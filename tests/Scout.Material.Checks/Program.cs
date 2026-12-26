@@ -13,30 +13,9 @@ internal static class Program
  [DllImport("user32.dll",EntryPoint="GetWindowLongW")]static extern int GetStyle(IntPtr hwnd,int index);
  [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
  [DllImport("dwmapi.dll")]static extern int DwmGetWindowAttribute(IntPtr hwnd,int attribute,out int value,int size);
- static void LookAtSmallGlass()
- {
-  string root=AppContext.BaseDirectory;while(!Directory.Exists(Path.Combine(root,"src","Scout.App")))root=Path.GetDirectoryName(root)!;
-  var captureType=Assembly.LoadFrom(Path.Combine(root,"src","Scout.App","bin","Release","net10.0-windows10.0.19041.0","Scout.dll")).GetType("Scout.Glass.LiquidBackdropCapture",true)!;
-  // LOOK: a small window that reads the desktop by itself.
-  foreach(int power in new[]{0,60})
-  {
-   var glassLens=new Border{Width=349,Height=62,CornerRadius=new CornerRadius(31)};
-   var small=new Window{WindowStyle=WindowStyle.None,AllowsTransparency=true,Background=System.Windows.Media.Brushes.Transparent,ShowActivated=false,ShowInTaskbar=false,Left=200,Top=200,Width=349,Height=62,Content=glassLens};
-   var reading=Activator.CreateInstance(captureType,small)!;
-   object? Of(string name)=>captureType.GetProperty(name)!.GetValue(reading);
-   captureType.GetProperty("Power")!.SetValue(reading,power);
-   captureType.GetMethod("AttachSurface",new[]{typeof(Border)})!.Invoke(reading,new object[]{glassLens});
-   captureType.GetMethod("SetEnabled")!.Invoke(reading,new object[]{true});
-   Console.WriteLine($"LOOK before {Of("IsSuspended")} {Of("SuspendReason")}");
-   small.Show();
-   var frame=new System.Windows.Threading.DispatcherFrame();var wait=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(3)};wait.Tick+=(_,_)=>{wait.Stop();frame.Continue=false;};wait.Start();System.Windows.Threading.Dispatcher.PushFrame(frame);
-   Console.WriteLine($"LOOK power {power}: suspended {Of("IsSuspended")} {Of("SuspendReason")} error {Of("LastError")} streaming {Of("IsStreaming")} backend {Of("ActiveBackend")} background {glassLens.Background?.GetType().Name} effect {glassLens.Effect?.GetType().Name} source {(glassLens.Background as ImageBrush)?.ImageSource?.Width}");
-   ((IDisposable)reading).Dispose();small.Close();
-  }
- }
  [STAThread]static void Main()
  {
-  var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+  var app=new Application();
   var style=new Style(typeof(Window));style.Setters.Add(new Setter(Window.BackgroundProperty,Brushes.Black));
   app.Resources["ScoutWindow"]=style;app.Resources["BorderBrush"]=Brushes.Gray;app.Resources["SelectionBrush"]=Brushes.DarkSlateBlue;
   app.Resources["BrandWindowIcon"]=new DrawingImage();
@@ -71,7 +50,6 @@ internal static class Program
   CheckTintedButton();
   CheckGlassFrame();
   CheckEffectsRun();
-  LookAtSmallGlass();
   app.Shutdown();
  }
  // The still bar and the same bar inside the joined glass are described to the shader with the same numbers.
