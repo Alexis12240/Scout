@@ -350,13 +350,16 @@ public partial class MainWindow
         lastLiquidRefractionSnapshot=snapshot;
 
         LiquidBrushes.ActiveBackdropTint=tint;
+        // "Transparency" off: no glass anywhere, only a plain and opaque background.
+        bool plain=!settings.UseBackdrop;
+        ThemePalette.SetPlain(System.Windows.Application.Current.Resources,plain);
         var barTint=LiquidBrushes.CreateBarGlass(tint);
         var panelTint=LiquidBrushes.CreatePanelGlass(tint);
         var glassBorder=LiquidBrushes.CreateGlassBorder();
         var borderThickness=highContrast?new Thickness(1):new Thickness(0);
 
         // With Windows' "Transparency effects" off the glass turns to frost and nothing behind it is read.
-        bool frosted=!highContrast&&(!transparency||intensity<15&&!settings.FrostFromDesktop);
+        bool frosted=!highContrast&&(plain||!transparency||intensity<15&&!settings.FrostFromDesktop);
         if(frosted)
         {
             barTint=panelTint=LiquidBrushes.CreateFrost(isDark);
@@ -379,7 +382,7 @@ public partial class MainWindow
         BarRim.Show(edge);
         ResultsRim.Show(edge);
         NowPlayingStrip?.ShowEdge(edge);
-        bool wantRefraction=(intensity>=15||settings.FrostFromDesktop&&settings.UseBackdrop)&&!highContrast&&transparency;
+        bool wantRefraction=(intensity>=15||settings.FrostFromDesktop)&&!plain&&!highContrast&&transparency;
         glassLive=wantRefraction;
         if(!glassLive)BarGlow.Cancel();
         if(wantRefraction&&liquidBackdrop is not null&&LiquidBackdropLens is not null)

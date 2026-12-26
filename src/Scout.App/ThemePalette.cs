@@ -17,6 +17,23 @@ internal static class ThemePalette
     internal static bool GlassIsDark=>!HighContrast||IsDark;
     /// <summary>Colors of everything that lives on the launcher's glass. Its window merges them over the app's.</summary>
     internal static ResourceDictionary Glass {get;}=new();
+    /// <summary>The user turned transparency off: every surface of Scout is one opaque color and nothing behind it is read.</summary>
+    internal static bool Plain {get;private set;}
+    /// <summary>That color, for what is dark whatever the theme says.</summary>
+    internal static readonly Color PlainColor=Color.FromRgb(0x20,0x20,0x24);
+    internal static void SetPlain(ResourceDictionary resources,bool plain)
+    {
+        if(Plain==plain)return;
+        Plain=plain;
+        FillMenu(resources,IsDark);FillMenu(Glass,GlassIsDark);
+    }
+    /// <summary>Menus, submenus, drop-downs, hints and notices: almost solid, so they read over anything. On a plain panel they are lighter than it.</summary>
+    static void FillMenu(ResourceDictionary resources,bool isDark)
+    {
+        byte alpha=Plain?byte.MaxValue:(byte)246,level=!isDark?(byte)250:Plain?(byte)0x2C:(byte)24;
+        Put(resources,"MenuBrush",HighContrast?SystemColors.WindowColor:Color.FromArgb(alpha,level,level,level));
+        resources["MenuRim"]=HighContrast?SystemColors.WindowTextBrush:isDark?menuRimDark:menuRimLight;
+    }
     internal static object? OnGlass(string key)=>Glass.Contains(key)?Glass[key]:Application.Current?.TryFindResource(key);
     internal static Color ExtremeGlassSurface(bool isDark)=>isDark?Colors.Black:Colors.White;
     internal static bool MeetsGlassContrast(Color foreground,bool isDark,double minRatio=MinWcagContrast)=>AccentTheme.Contrast(foreground,ExtremeGlassSurface(isDark))>=minRatio;
@@ -136,9 +153,7 @@ internal static class ThemePalette
             }
         }
         FillButtons(resources,isDark,brandColor);
-        // Menus, submenus, drop-downs, hints and notices: almost solid, so they read over anything.
-        Put(resources,"MenuBrush",HighContrast?SystemColors.WindowColor:isDark?Color.FromArgb(246,24,24,24):Color.FromArgb(246,250,250,250));
-        resources["MenuRim"]=HighContrast?SystemColors.WindowTextBrush:isDark?menuRimDark:menuRimLight;
+        FillMenu(resources,isDark);
         // Outside the glass these roles are the solid colors they always were.
         foreach(var (name,source) in new[]{("ChipBrush","RaisedBrush"),("FieldBrush","RaisedBrush"),("ChipLineBrush","BorderBrush"),("LineBrush","BorderBrush"),
             ("SelectionLineBrush","FocusBrush"),("FieldFocusBrush","FocusBrush"),("PlaceholderBrush","Muted"),("SelectedMutedBrush","Muted")})

@@ -42,6 +42,7 @@ internal static class Program
         DropDown();
         Levels();
         Nothing();
+        Plain();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -465,6 +466,17 @@ internal static class Program
         var window = Page(names, 700, 200); Draw(window, "common-7-nothing");
         Check(meant.IsVisible && ((Button)names.FindName("EmptyWebButton")).IsVisible, "nothing found: the word that was meant and the web are one click away");
         window.Close();
+    }
+
+    static void Plain()
+    {
+        var resources = Application.Current.Resources;
+        ThemePalette.SetPlain(resources, true);
+        foreach (var (name, brush) in new (string, Brush)[] { ("bar", LiquidBrushes.CreateBarGlass(60)), ("panel", LiquidBrushes.CreatePanelGlass(60)), ("widgets", LiquidBrushes.CreateWidgetsGlass(60)), ("frost", LiquidBrushes.CreateFrost(true)), ("menu", LiquidBrushes.CreateMenuGlass()) })
+            Check(brush is SolidColorBrush { Color.A: 255 } solid && solid.Color.R < 64, "plain: without transparency nothing behind is seen and it stays dark: " + name);
+        Check(((SolidColorBrush)ThemePalette.OnGlass("MenuBrush")!).Color.A == 255, "plain: menus are opaque too");
+        ThemePalette.SetPlain(resources, false);
+        Check(LiquidBrushes.CreateBarGlass(60) is not SolidColorBrush && ((SolidColorBrush)ThemePalette.OnGlass("MenuBrush")!).Color.A == 246, "plain: turning it on again brings the glass back");
     }
 
     static Window Page(FrameworkElement content, double width, double height)
