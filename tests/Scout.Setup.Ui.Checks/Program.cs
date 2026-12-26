@@ -37,10 +37,11 @@ internal static class UiChecks
         try{WindowsKeyboardComponent.PrepareAsync(Path.GetDirectoryName(WindowsIntegration.SettingsPath)!).GetAwaiter().GetResult();}catch(SetupIntegrationException){profileRejected=true;}
         Check(profileRejected,"keyboard integration refuses to prepare from the personal data directory");
         Check(!WindowsKeyboardComponent.IsInstalledFor(missing),"WindowsKeyboardComponent.IsInstalledFor returns false cleanly when Scout.KeyBridge is not opted in");
+        using var assets=new AssetLifetime();assets.Prepare();var font=assets.LoadScoutFont();
         foreach(string language in new[]{"Es","En"})
         foreach(double scale in new[]{1.0,1.25,1.5})
         {
-            var window=Scout.Setup.Program.LoadWindow("ScoutInstaller.xaml");
+            var window=Scout.Setup.Program.LoadWindow("ScoutInstaller.xaml");window.FontFamily=font;
             using var controller=new InstallerController(window,new SetupArguments(Path.Combine(output,"absent-payload.json"),Path.Combine(output,"not-installed")));
             T Get<T>(string name)where T:DependencyObject=>(T)window.FindName(name);
             Get<Button>("Language"+language).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -140,7 +141,7 @@ internal static class UiChecks
         // and the operations it runs are the ones passed in (fixtures here, nothing real).
         foreach(bool english in new[]{false,true})
         {
-            var window=Scout.Setup.Program.LoadWindow("ScoutUninstaller.xaml");
+            var window=Scout.Setup.Program.LoadWindow("ScoutUninstaller.xaml");window.FontFamily=font;
             string? ran=null;
             UninstallerController.Operation Done(string name)=>progress=>{ran=name;progress.Report(("fixture",1));return System.Threading.Tasks.Task.FromResult("ok");};
             using var panel=new UninstallerController(window,english,Path.Combine(output,"not-installed"),Done("repair"),erase=>Done(erase?"erase":"uninstall"),()=>3L<<30);
