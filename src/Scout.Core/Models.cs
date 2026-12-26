@@ -75,6 +75,10 @@ public sealed class ScoutSettings
     public List<string> EnabledWebWidgets { get; set; } = [];
     /// <summary>The widgets drawn by Scout that are on. The last texts copied start off.</summary>
     public List<string> EnabledOwnWidgets { get; set; } = ["reading","tasks","machine","timer","agenda"];
+    /// <summary>The widgets, own or web, that do not announce anything.</summary>
+    public List<string> QuietWidgets { get; set; } = [];
+    /// <summary>The web pages whose notices may say what the message says.</summary>
+    public List<string> QuotingWidgets { get; set; } = [];
     public const string CopiedWidget = "copied", AgendaWidget = "agenda";
     public bool CompactLauncher { get; set; } = true;
     public bool SmoothScrolling { get; set; } = true;
@@ -119,7 +123,7 @@ public sealed class ScoutSettings
         value.SemanticNativeRuntimePath??="";value.SemanticNativeModelPath??="";
         value.Media??=new();value.SpeechModel??=ModelCatalog.Automatic;
         value.WakeWordProfileJson??="";value.SpeechLanguage??="auto";value.MicrophoneId??="";
-        value.EnabledWebWidgets??=[];value.EnabledOwnWidgets??=[];
+        value.EnabledWebWidgets??=[];value.EnabledOwnWidgets??=[];value.QuietWidgets??=[];value.QuotingWidgets??=[];
         value.LastSeenVersion??="";
         return value;
     }
