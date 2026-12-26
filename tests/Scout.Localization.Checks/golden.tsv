@@ -73,6 +73,18 @@ K	Ask.CloseOneAction	es-MX	Cerrar ventana
 K	Ask.CloseOneAction	en-US	Close window
 K	Ask.CloseOneAfter	es-MX	La app puede pedirte guardar cambios antes de cerrarse.
 K	Ask.CloseOneAfter	en-US	The app may ask you to save changes before it closes.
+K	Ask.ForgetLearning	es-MX	¿Olvidar lo que Scout aprendió de tus búsquedas?
+K	Ask.ForgetLearning	en-US	Forget what Scout learned from your searches?
+K	Ask.ForgetLearningAfter	es-MX	Los resultados vuelven a su orden de siempre. Tus archivos y tus favoritos no se borran.
+K	Ask.ForgetLearningAfter	en-US	Results go back to their usual order. Your files and favorites are not deleted.
+K	Ask.PageOff	es-MX	¿Apagar {0}?
+K	Ask.PageOff	en-US	Turn off {0}?
+K	Ask.PageOffAction	es-MX	Apagar
+K	Ask.PageOffAction	en-US	Turn off
+K	Ask.PageOffAfter	es-MX	Se cierra su sesión en Scout. Si la enciendes otra vez, tendrás que entrar de nuevo.
+K	Ask.PageOffAfter	en-US	Its session in Scout closes. If you turn it back on, you will have to sign in again.
+K	Ask.PageOffShared	es-MX	Se cierra su sesión en Scout. La cuenta sigue abierta para {0}.
+K	Ask.PageOffShared	en-US	Its session in Scout closes. The account stays open for {0}.
 K	Ask.Quit	es-MX	Salir
 K	Ask.Quit	en-US	Quit
 K	Ask.QuitAfter	es-MX	Deja de responder a su atajo hasta que lo abras otra vez.
@@ -91,6 +103,12 @@ K	Ask.RemoveModelAction	es-MX	Quitar modelo
 K	Ask.RemoveModelAction	en-US	Remove model
 K	Ask.RemoveModelAfter	es-MX	Se liberan {0}. Puedes descargarlo otra vez cuando quieras.
 K	Ask.RemoveModelAfter	en-US	This frees {0}. You can download it again at any time.
+K	Ask.ReplaceTimer	es-MX	¿Empezar un temporizador de {0}?
+K	Ask.ReplaceTimer	en-US	Start a timer of {0}?
+K	Ask.ReplaceTimerAction	es-MX	Cambiar
+K	Ask.ReplaceTimerAction	en-US	Replace
+K	Ask.ReplaceTimerAfter	es-MX	Ya hay uno de {0} en marcha y este ocupa su lugar.
+K	Ask.ReplaceTimerAfter	en-US	One of {0} is already running, and this one takes its place.
 K	Ask.Reprocess	es-MX	¿Borrar lo aprendido y empezar de cero?
 K	Ask.Reprocess	en-US	Erase what was learned and start over?
 K	Ask.ReprocessAction	es-MX	Borrar y empezar
@@ -2913,6 +2931,10 @@ K	Shortcut.LegacyHelper	es-MX	Auxiliar anterior conectado; la próxima actualiza
 K	Shortcut.LegacyHelper	en-US	Previous helper connected; the next update adds health monitoring.
 K	Shortcut.Preview	es-MX	Ctrl Espacio
 K	Shortcut.Preview	en-US	Ctrl+Space
+K	Snapshot.Failed	es-MX	No se pudo guardar la imagen. Revisa que haya espacio en el disco.
+K	Snapshot.Failed	en-US	The image could not be saved. Check that there is free disk space.
+K	Snapshot.Saved	es-MX	Imagen guardada en Imágenes, carpeta Scout
+K	Snapshot.Saved	en-US	Image saved in Pictures, Scout folder
 K	Startup.ReportSummary	es-MX	Arranque: evento Loaded {0:F0} ms (no mide el primer píxel) · apps disponibles {1:F0} ms · apertura/migración SQLite {2:F0} ms\nÍndice listo: {3}\nError de arranque: {4}
 K	Startup.ReportSummary	en-US	Startup: Loaded event {0:F0} ms (not first pixel) · apps ready {1:F0} ms · SQLite open/migration {2:F0} ms\nIndex ready: {3}\nStartup error: {4}
 K	Startup.StorageConversionHeader	es-MX	Conversión única de almacenamiento:

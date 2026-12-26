@@ -1868,4 +1868,15 @@ public static partial class UiStrings
     public static readonly UiString AboutCredits=S("About.Credits","Scout: licencia Apache 2.0.\nIconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).\nLetra: Inter (SIL OFL 1.1).\nPiezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).\nLos modelos que descargas conservan su propia licencia.","Scout: Apache License 2.0.\nIcons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).\nTypeface: Inter (SIL OFL 1.1).\nParts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).\nThe models you download keep their own license.");
     public static readonly UiString BrowserEscapeHint=S("Browser.EscapeHint","Esc vuelve a los resultados","Esc goes back to the results");
     public static readonly UiString BrowserSecure=S("Browser.Secure","Conexión segura","Secure connection");
+    public static readonly UiString AskForgetLearning=S("Ask.ForgetLearning","¿Olvidar lo que Scout aprendió de tus búsquedas?","Forget what Scout learned from your searches?");
+    public static readonly UiString AskForgetLearningAfter=S("Ask.ForgetLearningAfter","Los resultados vuelven a su orden de siempre. Tus archivos y tus favoritos no se borran.","Results go back to their usual order. Your files and favorites are not deleted.");
+    public static readonly UiString AskReplaceTimer=S("Ask.ReplaceTimer","¿Empezar un temporizador de {0}?","Start a timer of {0}?");
+    public static readonly UiString AskReplaceTimerAfter=S("Ask.ReplaceTimerAfter","Ya hay uno de {0} en marcha y este ocupa su lugar.","One of {0} is already running, and this one takes its place.");
+    public static readonly UiString AskReplaceTimerAction=S("Ask.ReplaceTimerAction","Cambiar","Replace");
+    public static readonly UiString AskPageOff=S("Ask.PageOff","¿Apagar {0}?","Turn off {0}?");
+    public static readonly UiString AskPageOffAfter=S("Ask.PageOffAfter","Se cierra su sesión en Scout. Si la enciendes otra vez, tendrás que entrar de nuevo.","Its session in Scout closes. If you turn it back on, you will have to sign in again.");
+    public static readonly UiString AskPageOffShared=S("Ask.PageOffShared","Se cierra su sesión en Scout. La cuenta sigue abierta para {0}.","Its session in Scout closes. The account stays open for {0}.");
+    public static readonly UiString AskPageOffAction=S("Ask.PageOffAction","Apagar","Turn off");
+    public static readonly UiString SnapshotSaved=S("Snapshot.Saved","Imagen guardada en Imágenes, carpeta Scout","Image saved in Pictures, Scout folder");
+    public static readonly UiString SnapshotFailed=S("Snapshot.Failed","No se pudo guardar la imagen. Revisa que haya espacio en el disco.","The image could not be saved. Check that there is free disk space.");
 }
