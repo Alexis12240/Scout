@@ -1242,11 +1242,29 @@ public partial class MainWindow : Window
         if(exiting||generation!=browserGeneration||!ReferenceEquals(browser,createdBrowser)){try{createdBrowser.Dispose();}catch{}throw new OperationCanceledException();}
         var core=createdBrowser.CoreWebView2;
         core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
+        core.Settings.AreDefaultScriptDialogsEnabled=true;
+        core.Settings.IsGeneralAutofillEnabled=true;
+        core.Settings.IsPasswordAutosaveEnabled=true;
+        core.Settings.AreDefaultContextMenusEnabled=true;
         core.SourceChanged+=(_,_)=>Address.Text=createdBrowser.Source?.ToString()??"";
         core.HistoryChanged+=(_,_)=>BrowserBackButton.IsEnabled=createdBrowser.CanGoBack;
         core.DocumentTitleChanged+=(_,_)=>{if(webVisible)Title="Scout · "+core.DocumentTitle;};
         core.NavigationStarting+=(_,e)=>{if(!IsAllowedBrowserNavigation(e.Uri)){e.Cancel=true;WebStatus.Text=UiText.Get(UiStrings.BrowserBlocked);}};
-        core.NewWindowRequested+=(_,e)=>{e.Handled=true;if(Queries.IsWeb(e.Uri))core.Navigate(e.Uri);};
+        core.NewWindowRequested+=(_,e)=>
+        {
+            if(!BrowserPopupWindow.IsAllowedPopupUri(e.Uri)){e.Handled=true;return;}
+            // Preserve window.opener + cookies + postMessage for OAuth/SSO popups (Google, Apple, Spotify, Microsoft).
+            var popup=new BrowserPopupWindow(this,"Scout · "+Title);
+            popup.AttachNewWindow(environment,e);
+        };
+        core.PermissionRequested+=(_,e)=>
+        {
+            if(e.Uri is {Length:>0} uri&&uri.StartsWith("https://",StringComparison.OrdinalIgnoreCase)
+                && e.PermissionKind is CoreWebView2PermissionKind.ClipboardRead or CoreWebView2PermissionKind.Notifications)
+            {
+                e.State=CoreWebView2PermissionState.Allow;
+            }
+        };
         core.NavigationCompleted+=(_,e)=>WebStatus.Text=e.IsSuccess ? UiText.Get(UiStrings.BrowserReady) : UiText.Get(UiStrings.BrowserLoadError,e.WebErrorStatus);
         core.FaviconChanged+=async(_,_)=>
         {
