@@ -446,15 +446,15 @@ public static class LiquidBrushes
     }
 
     /// <summary>Returns a frozen Liquid Glass card/panel tint brush using <see cref="ActiveBackdropTint"/>.</summary>
-    public static Brush CreateFrost(bool dark)
+    /// <summary>What takes the place of the glass when nothing behind it is read: almost solid, and dark like the glass.</summary>
+    /// <param name="unread">The desktop cannot be read, instead of not wanting transparency: a little more solid.</param>
+    public static Brush CreateFrost(bool dark, bool unread = false)
     {
         if (ThemePalette.Plain)
             return Solid!;
-        // Frosted material remains readable without reading any desktop pixels.
-        return CreateFrozenLinear(
-            (dark?Color.FromArgb(253,79,79,79):Color.FromArgb(253,252,252,252),0.0),
-            (dark?Color.FromArgb(249,48,48,48):Color.FromArgb(249,235,235,235),0.55),
-            (dark?Color.FromArgb(251,62,62,62):Color.FromArgb(251,247,247,247),1.0));
+        return CreateFrozenSolid(dark
+            ? unread ? Color.FromArgb(245, 0, 0, 0) : Color.FromArgb(240, 0x0A, 0x0A, 0x0B)
+            : Color.FromArgb(250, 247, 247, 247));
     }
 
     public static Brush CreatePanelTint(bool? isDarkOverride = null)

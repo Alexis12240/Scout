@@ -16,9 +16,23 @@ Seis ramas apiladas, cada una sale de la anterior. Se unen en este orden, solo c
 | 33 | `feature/cristal-botones` | Un solo sistema en `Theme.xaml`; el principal es cristal teñido (`TintedFill`); ninguna letra roja | Instalador, orden de las barras de la vista previa, Favoritos y Carpetas, nombre de la acción en los diálogos de salir y de sistema |
 | 34 | `feature/cristal-fila-alta` | Fila de 70 para el mejor resultado, con su botón. Un empate deja a todos iguales | Avisos en cápsula con Deshacer y Reintentar |
 | 35 | `feature/cristal-disolver` | `ScrollEdge.Size` se hereda desde la ventana: 24, y 16 en menús y barras laterales. La máscara va en el contenido, no en la barra de desplazamiento | Medir un PDF de 500 páginas |
-| 36 | `feature/cristal-musica` | Línea de avance (`TrackLine`), luz de la portada y sombra más ligera (`ContactShadow`, `LiquidLegibility`) | Hora de medición y velocidad en `NowPlayingSnapshot`, que es del back-end; título largo que se disuelve; aviso «No hay música sonando» |
+| 36 | `feature/cristal-musica` | Línea de avance (`TrackLine`), luz de la portada y sombra más ligera (`ContactShadow`, `LiquidLegibility`) | Hora de medición y velocidad en `NowPlayingSnapshot`, que es del back-end |
 
 **Nada de esto se ha visto sobre el cristal real.** Las suites pasan en Windows sin tarjeta gráfica: comprueban medidas, colores y reglas, no la lente. Donde el resto de este archivo hable de gris 24, `BarGlassStops`, desenfoque de 8 o la máscara corta, manda esta tabla.
+
+## Etapa 2 del manual y repaso de las dos: en el código, sin unir y sin verse en la laptop
+
+PR 38, 39, 40, 42, 44 y 46 (sombreador, `GlassFrame`, lados claros, movimiento, luz del toque, iconos que se doblan). El repaso va encima, en `feature/cristal-pulido`, que sale de `feature/cristal-todo-junto`:
+
+- **Presencia** (`GlassPresence`, `MainWindow.Presence.cs`): la lente se enciende en 130 ms al abrir; sin foco, lente, luz y sombra bajan y el contenido queda a la mitad. La luz de la orilla baja al 40 % solo mientras hay otra luz.
+- **Material sólido:** si no se puede leer el fondo (escritorio remoto, ahorro de batería), casi negro con línea pareja; en contraste alto, negro y línea de 2 px.
+- **Sin animaciones** (`StillFade`): islas en 120 ms y menús en 80, en su sitio. La orilla se queda quieta.
+- **Menús:** con teclado, 180 ms sin rebote. Al elegir, la fila parpadea y no vuelve al botón. En la barra sola se recoge hacia la barra.
+- **Al abrir un resultado** la fila parpadea y Scout se desvanece en 90 ms (`MainWindow.Leaving.cs`).
+- **Música:** títulos largos que se disuelven, última canción en pausa si se cierra su aplicación y aviso «No hay música sonando».
+- **Lector de pantalla:** dice cuántos resultados hay y cuál es el primero.
+
+Falta: subir la luz un 30 % sobre fondo negro (el manual pide verlo antes), texto de Windows hasta 225 %, que el botón se funda en su menú, y lo del back-end (hora y velocidad de la canción, sugerir nombres de archivos del índice).
 
 ## Etapa 3 del manual, vista previa y video: en el código, sin unir y sin verse en la laptop
 
@@ -31,10 +45,11 @@ Cinco ramas apiladas. La primera sale de `feature/cristal-musica`; la del video 
 | 48 | `feature/cristal-video` | Reproductor nuevo (`VideoStage`). `VideoGlass` usa el sombreador de la barra con una `VisualBrush` del video | Medir cuánto cuesta dibujar los controles. Si pesa, dejar la lente solo en los tres del centro |
 | 51 | `feature/cristal-herramientas` | Misma cabecera, papel blanco para Word y Excel, tamaño real en imágenes, diapositivas al lado, ajuste de líneas y salida para lo que no se puede ver (`PreviewView.Tools.cs`) | Nada |
 | 64 | `feature/cristal-paginas-html` | Búsqueda en ámbar dentro de páginas HTML sin cambiar la página (`HtmlFind`), y «Documento» o «Código» (`PreviewView.Html.cs`); sin conexión, con un navegador aparte (`PageProfile`) al que no le funciona ninguna dirección | Nada |
-| 65 | `feature/cristal-diapositivas` | PowerPoint dibujado como es, sin Office: `SlideDeck` lee, `SlideArt` dibuja (también las miniaturas) y `SlideSelection` deja copiar texto | Sombras, imágenes EMF y WMF |
-| 66 | `feature/cristal-word` | Word dibujado como es: `WordSheet` lee y `WordPaper` lo pone como texto que se selecciona y se copia | Páginas aproximadas, en una hoja continua; altura fija de las filas |
-| 67 | `feature/cristal-excel` | Excel dibujado como es: `NumberLook` y `WorkbookLook` leen, `SheetBoard` dibuja solo lo que se ve y deja copiar celdas. Sin estilos en el archivo, se ve la cuadrícula de antes | Minigráficas, iconos por condición, filtros; .xls y .ods siguen como antes |
+| 65 | `feature/cristal-diapositivas` | PowerPoint dibujado como es, sin Office: `SlideDeck` lee, `SlideArt` dibuja (también las miniaturas) y `SlideSelection` deja copiar texto | Hecho en la PR 71 |
+| 66 | `feature/cristal-word` | Word dibujado como es: `WordSheet` lee y `WordPaper` lo pone como texto que se selecciona y se copia | Páginas aproximadas, en una hoja continua |
+| 67 | `feature/cristal-excel` | Excel dibujado como es: `NumberLook` y `WorkbookLook` leen, `SheetBoard` dibuja solo lo que se ve y deja copiar celdas. Sin estilos en el archivo, se ve la cuadrícula de antes | Filtros; .xls y .ods siguen como antes |
 | 68 | `feature/cristal-lugares` | Carpeta con lo que cambió al último y ficha de aplicación con icono, versión y ubicación (`PreviewView.Places.cs`); Ctrl Espacio las abre con la misma cabecera | Versión de accesos que pasan por otro programa |
+| 71 | `feature/cristal-vista-pulida` | Sale de `feature/cristal-todo-junto`. Espacio abre el documento al lado de la lista, 55 y 45 % (`MainWindow.Beside.cs`, `PreviewView.Beside.cs`), y Esc regresa un paso cada vez. Excel: iconos y minigráficas (`SheetMarks`). Word: fórmulas en una línea (`OfficeMath`), alto de filas y texto al centro. PowerPoint: sombras. EMF y WMF en los tres (`OfficeMetafile`) | Fracciones y raíces apiladas, sombras de texto, reflejos |
 
 Alexis autorizó cambiar `PdfPreview.cs`, `PdfEvidence.cs`, `PdfSelection.cs`, `PdfSelectionOcr.cs`, `PdfGestures.cs` y `HtmlPreview.cs`. La suite `Preview` abre la vista previa real con archivos inventados y deja sus dibujos en `interface-renders`; el video se prueba con una imagen en su lugar.
 
@@ -45,7 +60,7 @@ Ocho ramas apiladas que salen de `feature/cristal-musica`. Se unen en este orden
 | PR | Rama | Qué trae | Falta |
 |---|---|---|---|
 | 37 | `feature/cristal-widgets` | Ventana sin reproductor ni volumen: Seguir leyendo, lo que Scout está haciendo, estado del equipo y accesos con su nombre y el icono de cada página (`PageIcons`) | Audífonos: no hay forma oficial de leer su batería |
-| 45 | `feature/cristal-temporizador` | `ScoutTimer`, fila «Empezar», pausa, volver a empezar y quitar, y la cápsula de aviso (`NoticeWindow`) | La cuenta se pierde al cerrar Scout |
+| 45 | `feature/cristal-temporizador` | `ScoutTimer`, fila «Empezar», pausa, volver a empezar y quitar, y la cápsula de aviso (`NoticeWindow`) | Verlo. La cuenta sigue al cerrar Scout (rama 70), pero solo suena con Scout abierto |
 | 49 | `feature/cristal-ventanitas` | Una ventanita por página, con su navegador (`WebWidgetWindow`, `WebWidgetPage`) y `GlassPlate`. `MainWindow.SmallGlass.cs` reparte el fondo vivo: una ventana chica a la vez, las demás con escarcha | Cuadro fijo de la página dormida; la página lleva la esquina de Windows, no la de 18 |
 | 52 | `feature/cristal-avisos` | Avisos de las páginas (`WebNews`, `WebNap`), quinto icono y Novedades | Medir la memoria de dos páginas dormidas. Lo que una página lanza en segundo plano no llega a Scout |
 | 55 | `feature/cristal-copiado` | Lo último que copiaste (`CopiedTexts`, `ClipboardWatch` en su propio hilo), apagado de fábrica | Probarlo con un administrador de contraseñas |
@@ -53,6 +68,7 @@ Ocho ramas apiladas que salen de `feature/cristal-musica`. Se unen en este orden
 | 58 | `feature/cristal-avisos-equipo` | Avisos de batería, disco y tareas (`MainWindow.OwnNotices.cs`, de uno en uno) y Ajustes: encender, avisar y texto (`WidgetSwitches`). Apagar una página borra su sesión (`WebSession`) | Probar el borrado con una sesión real. Al juntar con `feature/cristal-ajustes`, dar lugar a sus filas en `Groups` |
 | 59 | `feature/cristal-aviso-doblado` | El icono del aviso nace doblado, y este traspaso | Verlo |
 | 69 | `feature/cristal-iconos-web` | Sale de `feature/cristal-todo-junto`. `PageIconSource` pide a cada página encendida su icono, sin abrirla y solo a su propio sitio (`www.gstatic.com` para Google Calendar) | Verlo en la laptop. El de Outlook solo existe a 32 px |
+| 70 | `feature/cristal-widgets-pulido` | Sale de `feature/cristal-todo-junto`. La cuenta del temporizador se guarda (`TimerFile`), icono junto al título de cada widget, las páginas del menú abren su ventanita, y con Scout oculto la ventana chica lee el escritorio por su cuenta (`AwayGlass`) | Ver el cristal con Scout oculto. Ajuste general de las tres formas de avisar: pide un campo en `Models.cs` |
 
 **Entrar en tus servicios** (`feature/cristal-conectar-servicios`, sale de `feature/cristal-pulido-etapa-5`). Lo pidió Alexis.
 - `ServicesCard`: tarjeta que sale una sola vez al terminar el asistente (no al omitirlo), con las páginas encendidas. El asistente no cambia.
@@ -63,6 +79,8 @@ Ocho ramas apiladas que salen de `feature/cristal-musica`. Se unen en este orden
 - Falta probar con cuentas reales cada servicio. Google puede rechazar navegadores dentro de otra app.
 
 La entrada «Widgets web» del menú principal todavía abre la página en el panel grande. Las ventanas chicas dibujan su tinte y su orilla encima de la lente; no pasan un `GlassLayers`.
+
+Las ventanas chicas dibujan su tinte y su orilla encima de la lente; no pasan un `GlassLayers`.
 
 ## Etapa 5 del manual: en el código, sin unir y sin verse en la laptop
 

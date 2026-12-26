@@ -322,6 +322,26 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(!timer.Due && timer.Left == TimeSpan.FromMinutes(25), "It starts again with the same time");
     timer.Clear();
     Check(!timer.Active && !timer.Due, "Touching the notice removes it");
+    // Closing Scout: the countdown is written down and taken up again.
+    string file = Path.Combine(Path.GetTempPath(), "scout-timer-" + Guid.NewGuid().ToString("N") + ".json");
+    int changes = 0;
+    timer.Changed += () => { changes++; TimerFile.Write(file, timer.Keep()); };
+    ScoutTimer Reopened(out bool taken) { var other = new ScoutTimer(() => now); taken = other.Restore(TimerFile.Read(file)); return other; }
+    timer.Start(TimeSpan.FromMinutes(25), "estudio"); now = now.AddMinutes(10);
+    Check(Reopened(out bool went) is { Left.TotalMinutes: 15, Name: "estudio", Paused: false } && went, "The countdown goes on after closing Scout");
+    timer.Pause(); now = now.AddHours(3);
+    Check(Reopened(out went) is { Left.TotalMinutes: 15, Paused: true } && went, "Paused, it is still paused");
+    timer.Resume(); now = now.AddMinutes(27);
+    Check(TimerWords.Over(Reopened(out went), false) == "25 minutos, hace 12 min · estudio" && went, "If it ended meanwhile, it says how long ago");
+    now = now.AddDays(2);
+    Check(!Reopened(out went).Active && !went, "One from the day before yesterday is forgotten");
+    timer.Clear();
+    Check(!File.Exists(file) && !Reopened(out went).Active && changes == 4, "Removed, nothing is left on disk");
+    File.WriteAllText(file, "{roto");
+    Check(!Reopened(out went).Active && !went, "A damaged file is as if there were none");
+    File.WriteAllText(file, "{\"Ends\":\"2020-01-01T00:00:00Z\",\"Total\":\"-00:05:00\"}");
+    Check(!Reopened(out went).Active, "Nor is a time that cannot be");
+    File.Delete(file);
     Check(TimerWords.Length(TimeSpan.FromMinutes(90), false) == "1 hora y 30 minutos" && TimerWords.Length(TimeSpan.FromSeconds(90), false) == "90 segundos" && TimerWords.Length(TimeSpan.FromMinutes(1), true) == "1 minute", "Lengths are written out");
     Check(TimerWords.Clock(TimeSpan.FromMinutes(65)) == "1:05:00", "Hours show when there are any");
     var spanish = System.Globalization.CultureInfo.GetCultureInfo("es-MX");

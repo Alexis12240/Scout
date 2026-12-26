@@ -215,7 +215,7 @@ public partial class PreviewView
         int anchor=pageIndex;double fraction=0;
         if(preserve)fraction=PdfFraction(anchor);
         pdfGeneration++;
-        double width=Math.Clamp((PdfPages.ActualWidth>100?PdfPages.ActualWidth-28:580)*zoom,180,4800);
+        double width=Math.Clamp((PdfPages.ActualWidth>100?PdfPages.ActualWidth-28:580)*(beside?1:zoom),180,4800);
         foreach(var page in pdfItems)
         {
             // Turned on its side, what fills the width of the reader is the height of the page.
@@ -424,7 +424,7 @@ public partial class PreviewView
         if(int.TryParse(PdfPageInput.Text,out int number)&&number>=1&&number<=pdfItems.Count){JumpPdf(number-1);PdfPages.Focus();}
         else{Note.Text=UiText.Get(UiStrings.EnterPageBetween,pdfItems.Count);PdfPageInput.SelectAll();}
     }
-    void ApplySidebar(){if(sidebar)PdfSidebarButton.SetResourceReference(BackgroundProperty,"SelectionBrush");else PdfSidebarButton.ClearValue(BackgroundProperty);PdfSidebarButton.SetResourceReference(System.Windows.Automation.AutomationProperties.NameProperty,"Ui."+(sidebar?UiStrings.HideSidebar:UiStrings.ShowSidebar).Key);PdfSidebar.Visibility=sidebar?Visibility.Visible:Visibility.Collapsed;PdfSidebarColumn.Width=new GridLength(sidebar?Math.Clamp(PdfPanel.ActualWidth*.26,176,240):0);}
+    void ApplySidebar(){if(sidebar)PdfSidebarButton.SetResourceReference(BackgroundProperty,"SelectionBrush");else PdfSidebarButton.ClearValue(BackgroundProperty);PdfSidebarButton.SetResourceReference(System.Windows.Automation.AutomationProperties.NameProperty,"Ui."+(sidebar?UiStrings.HideSidebar:UiStrings.ShowSidebar).Key);PdfSidebar.Visibility=sidebar&&!beside?Visibility.Visible:Visibility.Collapsed;PdfSidebarColumn.Width=new GridLength(sidebar&&!beside?Math.Clamp(PdfPanel.ActualWidth*.26,176,240):0);}
     void Pdf_Sidebar(object sender,RoutedEventArgs e){sidebar=!sidebar;ApplySidebar();pdfSizeTimer.Stop();pdfSizeTimer.Start();SchedulePdfRender();}
     void Pdf_ThumbnailSelected(object sender,SelectionChangedEventArgs e){if(!changingPdf&&PdfThumbnails.SelectedItem is PdfPageItem item)JumpPdf(item.Number-1);}
     void Pdf_BookmarkSelected(object sender,SelectionChangedEventArgs e){if(PdfBookmarks.SelectedItem is PdfOutlineItem bookmark)JumpPdf(bookmark.Page-1);}
@@ -440,7 +440,7 @@ public partial class PreviewView
     void DisposePdf()
     {
         ClearPdfSelection();
-        if(pdfItems.Count>0&&preferences is not null&&pdfItems.Count>0)
+        if(pdfItems.Count>0&&preferences is not null&&!glance)
         {
             try{double fraction=PdfFraction(pageIndex);preferences.PdfPositions.Remove(pdfPath);preferences.PdfPositions[pdfPath]=new(pdfStamp,pageIndex,Math.Clamp(fraction,0,.99),zoom,sidebar,pdfItems.Count,DateTime.UtcNow);while(preferences.PdfPositions.Count>100)preferences.PdfPositions.Remove(preferences.PdfPositions.Keys.First());preferences.Save();}
             catch(Exception error){FailureLog.RecordTolerated(error,"pdf-position-save");}

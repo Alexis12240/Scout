@@ -39,6 +39,8 @@ namespace Scout
     // databases, settings writes and workers; only its UI dependencies are supplied.
     public partial class MainWindow:Window
     {
+        bool FoldCompactMenu(ActionPanel panel)=>false;
+        void FinishCompactMenu(){}
         internal readonly Panel ActionHost=new Grid();internal readonly Grid PreviewHost=new(){Visibility=Visibility.Visible},BrowserPanel=new(){Visibility=Visibility.Collapsed},LauncherPanel=new(),SearchHeader=new();
         internal readonly TextBox QueryBox=new();internal readonly TextBlock PageTitle=new();internal readonly DockPanel PageHeader=new();internal readonly Border InternalPageHost=new(),ResultsSurface=new();internal readonly ColumnDefinition PreviewColumn=new(){Width=new GridLength(82)};
         const double CompactHeight=82;

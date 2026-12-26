@@ -19,6 +19,9 @@ internal sealed record PicturePaint(string Part, (double Left, double Top, doubl
 
 internal sealed record SlideStroke(SlidePaint Paint, double Width, string Dash, string Head, string Tail);
 
+/// <param name="Angle">Where it falls, in degrees from the right and turning down.</param>
+internal sealed record SlideShadow(Ink Color, double Blur, double Distance, double Angle);
+
 internal sealed record SlideRun(string Text, double Size, bool Bold, bool Italic, bool Underline, bool Strike, Ink Color, string? Font, double Baseline);
 
 internal sealed record SlideParagraph(IReadOnlyList<SlideRun> Runs, string Align, double Left, double Indent, double Before, double After, double LinePercent, double LineExact,
@@ -46,6 +49,7 @@ internal sealed record SlideShape(double X, double Y, double Width, double Heigh
     public IReadOnlyList<SlidePath>? Paths { get; init; }
     public SlidePaint? Fill { get; init; }
     public SlideStroke? Line { get; init; }
+    public SlideShadow? Shadow { get; init; }
     public SlideText? Text { get; init; }
     public SlideTable? Table { get; init; }
     public SlideChart? Chart { get; init; }
@@ -227,7 +231,7 @@ internal sealed class SlideDeck
             var text = TextOf(item.Child("txBody") ?? item.Child("txXfrm")?.Parent?.Child("txBody"), chain, role, style, place);
             if (geometry is "line" or "straightConnector1" || item.Name.LocalName == "cxnSp") fill = null;
             if (fill is null && line is null && text is null) return null;
-            return new(x, y, width, height, angle, box.FlipX, box.FlipY) { Geometry = geometry, Adjust = adjust, Paths = paths, Fill = fill, Line = line, Text = text };
+            return new(x, y, width, height, angle, box.FlipX, box.FlipY) { Geometry = geometry, Adjust = adjust, Paths = paths, Fill = fill, Line = line, Text = text, Shadow = fill is null && line is null ? null : Shadow(looks, style, look, angle) };
         }
 
         /// <summary>The placeholder that this one follows. In a layout its number says which; in a master, only its type.</summary>
@@ -259,7 +263,7 @@ internal sealed class SlideDeck
             return new(x, y, width, height, angle, at.FlipX, at.FlipY)
             {
                 Geometry = own?.Child("prstGeom")?.Attribute("prst")?.Value ?? "rect", Adjust = Guides(own?.Child("prstGeom")?.Child("avLst")),
-                Paths = own?.Child("custGeom") is { } drawn ? Paths(drawn, at.Width * 9525, at.Height * 9525) : null, Fill = picture, Line = line
+                Paths = own?.Child("custGeom") is { } drawn ? Paths(drawn, at.Width * 9525, at.Height * 9525) : null, Fill = picture, Line = line, Shadow = own is null ? null : Shadow([own], item.Child("style"), place.Look, angle)
             };
         }
 
@@ -335,6 +339,18 @@ internal sealed class SlideDeck
             string? Kind(string child, string name) => lines.Select(l => l.Child(child)?.Attribute(name)?.Value).FirstOrDefault(v => v is not null);
             double width = lines.Select(l => l.Attribute("w") is null ? -1 : Emu(l, "w", 9525)).FirstOrDefault(w => w >= 0, 1);
             return new(paint, Math.Max(width, 0.75), Kind("prstDash", "val") ?? "solid", Kind("headEnd", "type") ?? "none", Kind("tailEnd", "type") ?? "none");
+        }
+
+        /// <summary>The one that falls outside. What the shape says of its effects goes before its style, also when it says that it has none.</summary>
+        static SlideShadow? Shadow(IReadOnlyList<XElement> looks, XElement? style, OfficeLook look, double turned)
+        {
+            var reference = style?.Child("effectRef");
+            var effects = looks.Select(l => l.Child("effectLst")).FirstOrDefault(e => e is not null) ?? look.StyleEffects((int)Number(reference, "idx", 0));
+            if (effects?.Child("outerShdw") is not { } outer || look.Color(outer, look.Color(reference)) is not { A: > 5 } color) return null;
+            double angle = Number(outer, "dir", 0) / 60000;
+            // One that does not turn with the shape falls always to the same side.
+            if (outer.Attribute("rotWithShape")?.Value is "0" or "false") angle -= turned;
+            return new(color, Math.Clamp(Emu(outer, "blurRad", 0), 0, 80), Math.Clamp(Emu(outer, "dist", 0), 0, 200), angle);
         }
 
         // ---- Text
