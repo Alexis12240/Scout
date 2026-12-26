@@ -1675,6 +1675,9 @@ public static partial class UiStrings
     public static readonly UiString SettingsWindowsSearchUnavailable=S("Settings.WindowsSearchUnavailable","No instalado","Not installed");
     public static readonly UiString SettingsWebWidgets=S("Settings.WebWidgets","Accesos web","Web shortcuts");
     public static readonly UiString SettingsWebWidgetsHint=S("Settings.WebWidgetsHint","Elige los accesos que aparecerán en Acciones (Ctrl+K).","Choose which shortcuts appear in Actions (Ctrl+K).");
+    public static readonly UiString SettingsWidgetCopied=S("Settings.WidgetCopied","Lo último que copiaste","Last things you copied");
+    public static readonly UiString SettingsWidgetCopiedHint=S("Settings.WidgetCopiedHint","Enseña en los widgets los últimos cinco textos que copiaste.","Shows the last five texts you copied in the widgets.");
+    public static readonly UiString SettingsWidgetCopiedNote=S("Settings.WidgetCopiedNote","Los últimos cinco textos viven solo en la memoria y se borran al cerrar Scout. Un programa puede marcar una contraseña para que nadie la guarde, y Scout respeta esa marca. No todos la ponen: una contraseña copiada a mano desde una nota sí aparecería.","The last five texts live only in memory and are gone when Scout closes. A program can mark a password so nobody keeps it, and Scout respects that mark. Not all of them do: a password copied by hand from a note would show up.");
     public static readonly UiString MenuWidgets=S("Menu.Widgets","Widgets","Widgets");
     public static readonly UiString MenuWebWidgets=S("Menu.WebWidgets","Widgets web","Web widgets");
     public static readonly UiString SettingsMascotWizard=S("Settings.MascotWizard","Asistente de configuración (Mascota)","Setup wizard (Mascot)");

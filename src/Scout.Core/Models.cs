@@ -73,6 +73,9 @@ public sealed class ScoutSettings
     public string MicrophoneId { get; set; } = "";
     public bool SpeechEnhancerEnabled { get; set; } = true;
     public List<string> EnabledWebWidgets { get; set; } = [];
+    /// <summary>The widgets drawn by Scout that are on. The last texts copied start off.</summary>
+    public List<string> EnabledOwnWidgets { get; set; } = ["reading","tasks","machine","timer"];
+    public const string CopiedWidget = "copied";
     public bool CompactLauncher { get; set; } = true;
     public bool SmoothScrolling { get; set; } = true;
     public bool UseAnimations { get; set; } = true;
@@ -116,7 +119,7 @@ public sealed class ScoutSettings
         value.SemanticNativeRuntimePath??="";value.SemanticNativeModelPath??="";
         value.Media??=new();value.SpeechModel??=ModelCatalog.Automatic;
         value.WakeWordProfileJson??="";value.SpeechLanguage??="auto";value.MicrophoneId??="";
-        value.EnabledWebWidgets??=[];
+        value.EnabledWebWidgets??=[];value.EnabledOwnWidgets??=[];
         value.LastSeenVersion??="";
         return value;
     }
