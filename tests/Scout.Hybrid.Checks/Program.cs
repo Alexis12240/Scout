@@ -553,6 +553,24 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
         Console.WriteLine($"BENCH IR_ES_EN: cases={evaluated} Hit@1={hit1Rate:F2} Recall@5={recall5Rate:F2} MRR={mrr:F2}");
         Check(hit1Rate >= 0.95 && recall5Rate == 1.0 && mrr >= 0.95,
             $"reproducible ES-MX/EN-US IR benchmark meets quality floor (Hit@1={hit1Rate:F2}, Recall@5={recall5Rate:F2}, MRR={mrr:F2})");
+
+        // 4. Content negation ("playa sin mar") demotes negated term & soft folder hint boosts Downloads
+        var negParsed = SearchQuery.Parse("playa en descargas sin mar", fixedDay);
+        var beachWithSea = H(@"C:\Data\Other\playa_mar.png", "playa con mar azul");
+        var beachLagoonDownloads = H(@"C:\Data\Downloads\playa_laguna.png", "playa con laguna y arboles");
+        var negFused = HybridSearch.Fuse(negParsed.Text, [], [], [
+            new SemanticHit(beachWithSea, 0.80f),
+            new SemanticHit(beachLagoonDownloads, 0.78f)
+        ], softHints: negParsed.SoftHints);
+        Check(negFused[0].Hit.Path == beachLagoonDownloads.Path,
+            "content negation ('sin mar') + soft folder hint ('en descargas') outrank negated semantic distractor");
+
+        // 5. Bilingual ES <-> EN zero-hit fallback in SearchNames ("invoice" finds "factura_marzo.docx")
+        var bilingualHits = irStore.SearchNames("invoice");
+        Check(bilingualHits.Count == 1 && bilingualHits[0].Title == "factura_marzo.docx",
+            "bilingual zero-hit fallback in SearchNames finds 'factura_marzo.docx' for English query 'invoice'");
+        Check(irStore.SearchNames("nonexistentconcept").Count == 0,
+            "bilingual zero-hit fallback terminates cleanly with 0 hits when no synonym matches");
     }
     finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(irDir, true); }
 }

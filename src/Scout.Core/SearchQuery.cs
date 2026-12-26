@@ -337,6 +337,8 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
         }
 
         var preferredTypes = new List<string>();
+        List<string>? preferredFolders = null;
+        List<string>? excludedTerms = null;
         SoftDateHint? approximateDate = null;
         var mediaIntent = MediaQueryIntent.None;
 
@@ -373,6 +375,31 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
                     continue;
                 }
 
+                if (TryMatchNegatedContentTerm(remaining, index, text.Length > 0, out int negTermConsumed, out var negTerm))
+                {
+                    excludedTerms ??= new List<string>();
+                    if (!excludedTerms.Contains(negTerm, StringComparer.Ordinal))
+                    {
+                        excludedTerms.Add(negTerm);
+                    }
+                    index += negTermConsumed;
+                    continue;
+                }
+
+                if (TryMatchSoftFolderHint(remaining, index, out int folderConsumed, out var folderAliases))
+                {
+                    preferredFolders ??= new List<string>();
+                    for (int f = 0; f < folderAliases.Length; f++)
+                    {
+                        if (!preferredFolders.Contains(folderAliases[f], StringComparer.Ordinal))
+                        {
+                            preferredFolders.Add(folderAliases[f]);
+                        }
+                    }
+                    index += folderConsumed;
+                    continue;
+                }
+
                 if (TryMatchTentativeTypeHint(remaining, index, out int tentConsumed, out var tentType))
                 {
                     AddPreferredType(preferredTypes, tentType, ref mediaIntent);
@@ -384,6 +411,12 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
                 {
                     approximateDate ??= softHint;
                     index += softDateConsumed;
+                    continue;
+                }
+
+                if ((text.Length > 0 || filters.Count > 0) && TryMatchInlineVagueFiller(remaining, index, out int fillerConsumed))
+                {
+                    index += fillerConsumed;
                     continue;
                 }
             }
@@ -404,9 +437,19 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
         }
 
         mediaIntent = InferMediaIntentFromFilters(filters, mediaIntent);
-        var softHints = approximateDate is null && preferredTypes.Count == 0 && mediaIntent == MediaQueryIntent.None
+        var softHints = approximateDate is null
+            && preferredTypes.Count == 0
+            && mediaIntent == MediaQueryIntent.None
+            && preferredFolders is null
+            && excludedTerms is null
             ? QuerySoftHints.Empty
-            : new QuerySoftHints(approximateDate, preferredTypes.AsReadOnly(), mediaIntent, ambientStripped);
+            : new QuerySoftHints(
+                approximateDate,
+                preferredTypes.AsReadOnly(),
+                mediaIntent,
+                ambientStripped,
+                preferredFolders?.AsReadOnly(),
+                excludedTerms?.AsReadOnly());
 
         return new(cleanedText, filters.AsReadOnly()) { SoftHints = softHints };
     }

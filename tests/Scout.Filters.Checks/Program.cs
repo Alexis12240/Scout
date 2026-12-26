@@ -424,6 +424,28 @@ finally { SqliteConnection.ClearAllPools(); Directory.Delete(orderFolder, true);
         && ambientLiteral.SoftHints.ApproximateDate is not null
         && ambientLiteral.SoftHints.ApproximateDate.ScoreFor(At(2026, 10, 27, 12)) > 0.9,
         "ambiguous literal phrase 'notas de ayer' preserves literal text/no hard filters while providing ambient soft date hint");
+
+    var vagueExcel = FixedQ("el archivo de excel donde tengo mis gastos");
+    Check(
+        vagueExcel.Text == "gastos"
+        && vagueExcel.Matches("/fixture/finanzas.xlsx", At(2026, 10, 28), 10)
+        && !vagueExcel.Matches("/fixture/finanzas.pdf", At(2026, 10, 28), 10),
+        "vague phrasing 'el archivo de excel donde tengo mis gastos' extracts explicit excel type and clean topic 'gastos'");
+
+    var vagueSlides = FixedQ("esa presentación donde explicábamos el proyecto");
+    Check(
+        vagueSlides.Filters.Count == 0
+        && vagueSlides.Text == "proyecto"
+        && vagueSlides.SoftHints.MatchesPreferredType("/fixture/pitch.pptx"),
+        "vague phrasing 'esa presentación donde explicábamos el proyecto' extracts soft powerpoint type and clean topic");
+
+    var folderAndNegation = FixedQ("laguna en descargas sin mar");
+    Check(
+        folderAndNegation.Filters.Count == 0
+        && folderAndNegation.Text == "laguna"
+        && folderAndNegation.SoftHints.MatchesPreferredFolder(@"C:\Data\Downloads\foto.png")
+        && folderAndNegation.SoftHints.NegatedTerms.Contains("mar"),
+        "soft folder hint ('en descargas') and content negation ('sin mar') extract cleanly without hard-filtering");
 }
 
 Console.WriteLine($"{checks} structured filter checks passed; temporary catalogue only, no model or Windows acceptance.");

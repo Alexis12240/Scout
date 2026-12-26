@@ -38,14 +38,21 @@ public sealed record QuerySoftHints(
     SoftDateHint? ApproximateDate,
     IReadOnlyList<string> PreferredTypes,
     MediaQueryIntent MediaIntent,
-    string? AmbientDateStrippedText = null)
+    string? AmbientDateStrippedText = null,
+    IReadOnlyList<string>? PreferredFolders = null,
+    IReadOnlyList<string>? ExcludedTerms = null)
 {
-    public static QuerySoftHints Empty { get; } = new(null, [], MediaQueryIntent.None, null);
+    public static QuerySoftHints Empty { get; } = new(null, [], MediaQueryIntent.None, null, null, null);
+
+    public IReadOnlyList<string> Folders => PreferredFolders ?? [];
+    public IReadOnlyList<string> NegatedTerms => ExcludedTerms ?? [];
 
     public bool HasAny =>
         ApproximateDate is not null
         || PreferredTypes.Count > 0
-        || MediaIntent != MediaQueryIntent.None;
+        || MediaIntent != MediaQueryIntent.None
+        || (PreferredFolders is { Count: > 0 })
+        || (ExcludedTerms is { Count: > 0 });
 
     public bool MatchesPreferredType(string path)
     {
@@ -59,6 +66,35 @@ public sealed record QuerySoftHints(
             if (SearchQuery.MatchesCanonicalType(path, PreferredTypes[i]))
             {
                 return true;
+            }
+        }
+
+        return false;
+    }
+
+    public bool MatchesPreferredFolder(string path)
+    {
+        if (PreferredFolders is null || PreferredFolders.Count == 0 || string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        string? directory = Path.GetDirectoryName(path);
+        if (string.IsNullOrEmpty(directory))
+        {
+            return false;
+        }
+
+        foreach (string segment in directory.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+        {
+            if (segment.Length == 0) continue;
+            string norm = Ranking.Normalize(segment);
+            for (int i = 0; i < PreferredFolders.Count; i++)
+            {
+                if (string.Equals(norm, PreferredFolders[i], StringComparison.Ordinal))
+                {
+                    return true;
+                }
             }
         }
 
@@ -82,6 +118,79 @@ public sealed partial record SearchQuery
         ["octubre"] = 10, ["oct"] = 10, ["october"] = 10,
         ["noviembre"] = 11, ["nov"] = 11, ["november"] = 11,
         ["diciembre"] = 12, ["dic"] = 12, ["december"] = 12, ["dec"] = 12
+    };
+
+    static readonly Dictionary<string, string[]> SoftFolderAliases = new(StringComparer.Ordinal)
+    {
+        ["descargas"] = ["downloads", "descargas"],
+        ["downloads"] = ["downloads", "descargas"],
+        ["escritorio"] = ["desktop", "escritorio"],
+        ["desktop"] = ["desktop", "escritorio"],
+        ["documentos"] = ["documents", "documentos"],
+        ["documents"] = ["documents", "documentos"],
+        ["imagenes"] = ["pictures", "imagenes", "fotos"],
+        ["pictures"] = ["pictures", "imagenes", "fotos"],
+        ["fotos"] = ["pictures", "imagenes", "fotos"],
+        ["videos"] = ["videos"],
+        ["musica"] = ["music", "musica"],
+        ["music"] = ["music", "musica"]
+    };
+
+    static readonly Dictionary<string, string[]> BilingualConceptAliases = new(StringComparer.Ordinal)
+    {
+        ["cv"] = ["curriculum", "resume"],
+        ["curriculum"] = ["cv", "resume"],
+        ["resume"] = ["cv", "curriculum"],
+        ["factura"] = ["invoice"],
+        ["invoice"] = ["factura"],
+        ["presupuesto"] = ["budget"],
+        ["budget"] = ["presupuesto"],
+        ["contrato"] = ["contract"],
+        ["contract"] = ["contrato"],
+        ["recibo"] = ["receipt"],
+        ["receipt"] = ["recibo"],
+        ["tesis"] = ["thesis"],
+        ["thesis"] = ["tesis"],
+        ["horario"] = ["schedule"],
+        ["schedule"] = ["horario"],
+        ["contrasena"] = ["password"],
+        ["password"] = ["contrasena"],
+        ["captura"] = ["screenshot"],
+        ["screenshot"] = ["captura"],
+        ["informe"] = ["report"],
+        ["report"] = ["informe"],
+        ["presentacion"] = ["presentation"],
+        ["presentation"] = ["presentacion"],
+        ["gastos"] = ["expenses"],
+        ["expenses"] = ["gastos"],
+        ["impuestos"] = ["taxes"],
+        ["taxes"] = ["impuestos"],
+        ["nomina"] = ["payroll"],
+        ["payroll"] = ["nomina"],
+        ["notas"] = ["notes"],
+        ["notes"] = ["notas"],
+        ["tarea"] = ["homework", "assignment"],
+        ["homework"] = ["tarea"],
+        ["examen"] = ["exam"],
+        ["exam"] = ["examen"],
+        ["motor"] = ["engine"],
+        ["engine"] = ["motor"],
+        ["grafica"] = ["chart", "graph"],
+        ["chart"] = ["grafica"],
+        ["graph"] = ["grafica"],
+        ["plano"] = ["schematic", "blueprint"],
+        ["schematic"] = ["plano"],
+        ["blueprint"] = ["plano"]
+    };
+
+    public static IReadOnlyList<string> BilingualSynonyms(string normalizedTerm) =>
+        BilingualConceptAliases.TryGetValue(normalizedTerm, out var list) ? list : [];
+
+    static readonly HashSet<string> VagueClauseFillerVerbs = new(StringComparer.Ordinal)
+    {
+        "habia", "viene", "vienen", "tengo", "tenemos",
+        "explican", "explicabamos", "habla", "hablamos", "dice", "muestra", "aparece",
+        "was", "were", "have", "has", "shows", "explains", "mentions"
     };
 
     static readonly HashSet<string> VoiceStopBridgeWords = new(StringComparer.Ordinal)
@@ -217,6 +326,140 @@ public sealed partial record SearchQuery
             consumed = (cursor - index) + typeConsumed;
             filter = new("exclude-type", typeFilter.Value);
             return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Matches explicit content-term negations (e.g. "playa sin gente", "laguna no mar", "motor without arduino")
+    /// when preceded by content and not matching a file-type exclusion.</summary>
+    static bool TryMatchNegatedContentTerm(
+        IReadOnlyList<QueryToken> tokens,
+        int index,
+        bool hasPriorContent,
+        out int consumed,
+        out string negatedTerm)
+    {
+        consumed = 0;
+        negatedTerm = "";
+        if (!hasPriorContent || index >= tokens.Count || tokens[index].Quoted)
+        {
+            return false;
+        }
+
+        int cursor = index;
+        string w0 = tokens[cursor].Normalized;
+        bool explicitPreposition = w0 is "sin" or "without" or "menos" or "excepto" or "excluding";
+        bool trailingNo = w0 is "no" or "not" && (index > 0 && (tokens[index - 1].Raw.EndsWith(',') || index + 1 == tokens.Count - 1));
+        if (!explicitPreposition && !trailingNo)
+        {
+            return false;
+        }
+
+        cursor++;
+        if (cursor < tokens.Count && !tokens[cursor].Quoted
+            && tokens[cursor].Normalized is "el" or "la" or "los" or "las" or "un" or "una" or "the" or "a" or "an")
+        {
+            cursor++;
+        }
+
+        if (cursor >= tokens.Count || tokens[cursor].Quoted)
+        {
+            return false;
+        }
+
+        string term = tokens[cursor].Normalized;
+        if (term.Length < 3 || NaturalTypeNouns.ContainsKey(term) || NaturalScopeNouns.Contains(term) || VoiceStopBridgeWords.Contains(term))
+        {
+            return false;
+        }
+
+        consumed = (cursor - index) + 1;
+        negatedTerm = term;
+        return true;
+    }
+
+    /// <summary>Matches soft folder clues (e.g. "en descargas", "en el escritorio", "in downloads") as non-excluding boosts.</summary>
+    static bool TryMatchSoftFolderHint(
+        IReadOnlyList<QueryToken> tokens,
+        int index,
+        out int consumed,
+        out string[] folderAliases)
+    {
+        consumed = 0;
+        folderAliases = [];
+        if (index >= tokens.Count || tokens[index].Quoted)
+        {
+            return false;
+        }
+
+        int cursor = index;
+        if (tokens[cursor].Normalized is not ("en" or "de" or "del" or "in" or "on" or "from"))
+        {
+            return false;
+        }
+        cursor++;
+
+        if (cursor < tokens.Count && !tokens[cursor].Quoted
+            && tokens[cursor].Normalized is "el" or "la" or "los" or "las" or "mi" or "mis" or "the" or "my")
+        {
+            cursor++;
+        }
+
+        if (cursor < tokens.Count && !tokens[cursor].Quoted
+            && tokens[cursor].Normalized is "carpeta" or "folder"
+            && cursor + 1 < tokens.Count && !tokens[cursor + 1].Quoted
+            && tokens[cursor + 1].Normalized is "de" or "of")
+        {
+            cursor += 2;
+        }
+
+        if (cursor >= tokens.Count || tokens[cursor].Quoted)
+        {
+            return false;
+        }
+
+        if (SoftFolderAliases.TryGetValue(tokens[cursor].Normalized, out var aliases))
+        {
+            consumed = (cursor - index) + 1;
+            folderAliases = aliases;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Strips mid-sentence vague relative filler ("donde había", "donde viene", "donde tengo", "where there was")
+    /// when meaningful content follows so the embedding focuses on the actual topic.</summary>
+    static bool TryMatchInlineVagueFiller(IReadOnlyList<QueryToken> tokens, int index, out int consumed)
+    {
+        consumed = 0;
+        if (index + 1 >= tokens.Count || tokens[index].Quoted || tokens[index + 1].Quoted)
+        {
+            return false;
+        }
+
+        string w0 = tokens[index].Normalized;
+        if (w0 is "donde" or "where")
+        {
+            int cursor = index + 1;
+            if (w0 == "where" && tokens[cursor].Normalized is "there" or "i" && cursor + 1 < tokens.Count && !tokens[cursor + 1].Quoted)
+            {
+                cursor++;
+            }
+            if (cursor < tokens.Count && !tokens[cursor].Quoted && VagueClauseFillerVerbs.Contains(tokens[cursor].Normalized))
+            {
+                int next = cursor + 1;
+                if (next < tokens.Count && !tokens[next].Quoted && tokens[next].Normalized is "un" or "una" or "el" or "la" or "los" or "las" or "mi" or "mis" or "a" or "an" or "the" or "my")
+                {
+                    next++;
+                }
+                if (next < tokens.Count)
+                {
+                    consumed = next - index;
+                    return true;
+                }
+            }
         }
 
         return false;
@@ -704,23 +947,47 @@ public sealed partial record SearchQuery
                 }
                 else if (NaturalScopeNouns.Contains(noun) || NaturalTypeNouns.TryGetValue(noun, out _))
                 {
-                    if (probe + 1 < tokens.Count && !tokens[probe + 1].Quoted
-                        && tokens[probe + 1].Normalized is "donde" or "sobre" or "acerca" or "where" or "about"
+                    // Handle "<scope> de <subtype>" before bridge (e.g. "el archivo de excel donde tengo mis gastos")
+                    int bridgePos = probe + 1;
+                    string? detectedType = NaturalTypeNouns.TryGetValue(noun, out var directCanonical) ? directCanonical : null;
+                    if (NaturalScopeNouns.Contains(noun)
+                        && probe + 2 < tokens.Count
+                        && !tokens[probe + 1].Quoted && tokens[probe + 1].Normalized is "de" or "of"
+                        && !tokens[probe + 2].Quoted && NaturalTypeNouns.TryGetValue(tokens[probe + 2].Normalized, out var subCanonical))
+                    {
+                        detectedType = subCanonical;
+                        bridgePos = probe + 3;
+                    }
+
+                    if (bridgePos < tokens.Count && !tokens[bridgePos].Quoted
+                        && tokens[bridgePos].Normalized is "donde" or "sobre" or "acerca" or "where" or "about"
                             or "que" or "that" or "with" or "con" or "de" or "of")
                     {
                         // Only strip "<noun> <bridge>" when either a request verb preceded it OR it is a clear relative clause ("donde"/"where"/"sobre"/"about")
-                        bool isStrongBridge = tokens[probe + 1].Normalized is "donde" or "where" or "sobre" or "about" or "acerca";
+                        bool isStrongBridge = tokens[bridgePos].Normalized is "donde" or "where" or "sobre" or "about" or "acerca";
                         if (matchedVerb || isStrongBridge)
                         {
-                            int nextCursor = probe + 2;
-                            if (tokens[probe + 1].Normalized == "acerca" && nextCursor < tokens.Count && !tokens[nextCursor].Quoted && tokens[nextCursor].Normalized == "de")
+                            int nextCursor = bridgePos + 1;
+                            if (tokens[bridgePos].Normalized == "acerca" && nextCursor < tokens.Count && !tokens[nextCursor].Quoted && tokens[nextCursor].Normalized == "de")
                             {
                                 nextCursor++;
                             }
-
-                            if (NaturalTypeNouns.TryGetValue(noun, out var canonical))
+                            // Also skip vague bridge verb right after "donde"/"where" (e.g. "donde tengo mis", "donde explicábamos el", "donde viene la")
+                            if (tokens[bridgePos].Normalized is "donde" or "where"
+                                && nextCursor < tokens.Count && !tokens[nextCursor].Quoted
+                                && VagueClauseFillerVerbs.Contains(tokens[nextCursor].Normalized))
                             {
-                                AddPreferredType(preferredTypes, canonical, ref mediaIntent);
+                                nextCursor++;
+                                if (nextCursor < tokens.Count && !tokens[nextCursor].Quoted
+                                    && tokens[nextCursor].Normalized is "el" or "la" or "los" or "las" or "un" or "una" or "mi" or "mis" or "the" or "a" or "an" or "my")
+                                {
+                                    nextCursor++;
+                                }
+                            }
+
+                            if (detectedType is not null)
+                            {
+                                AddPreferredType(preferredTypes, detectedType, ref mediaIntent);
                             }
 
                             cursor = nextCursor;

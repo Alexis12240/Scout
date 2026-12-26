@@ -32,6 +32,8 @@ public static partial class HybridSearch
     public const double MaxSemanticScoreContribution = 0.005;
     public const double MaxSoftDateContribution = 0.0045;
     public const double MaxSoftTypeContribution = 0.0040;
+    public const double MaxSoftFolderContribution = 0.0035;
+    public const double ExcludedTermPenalty = 0.030;
     public const double SemanticAbsoluteWeight = 0.70;
     public const double SemanticRelativeWeight = 0.30;
     public const float WeakSemanticNoiseThreshold = 0.24f;
@@ -279,6 +281,24 @@ public static partial class HybridSearch
                 if (softHints.MatchesPreferredType(candidate.Hit.Path))
                 {
                     candidate.Score += MaxSoftTypeContribution;
+                }
+
+                if (softHints.MatchesPreferredFolder(candidate.Hit.Path))
+                {
+                    candidate.Score += MaxSoftFolderContribution;
+                }
+
+                if (softHints.NegatedTerms.Count > 0)
+                {
+                    var evidenceWords = candidate.GetEvidenceWords();
+                    for (int n = 0; n < softHints.NegatedTerms.Count; n++)
+                    {
+                        if (MatchesWordOrStem(evidenceWords, softHints.NegatedTerms[n], allowPrefix: false))
+                        {
+                            candidate.Score = Math.Max(0.0, candidate.Score - ExcludedTermPenalty);
+                            break;
+                        }
+                    }
                 }
             }
 
@@ -649,6 +669,16 @@ public static partial class HybridSearch
         if (stem is not null && words.Contains(stem))
         {
             return true;
+        }
+
+        // Deterministic ES-MX <-> EN-US concept synonyms (e.g. presupuesto <-> budget, factura <-> invoice)
+        var synonyms = SearchQuery.BilingualSynonyms(stem ?? term);
+        for (int s = 0; s < synonyms.Count; s++)
+        {
+            if (words.Contains(synonyms[s]))
+            {
+                return true;
+            }
         }
 
         if (allowPrefix)
