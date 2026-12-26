@@ -180,6 +180,22 @@ internal static class Program
     /// <summary>The selector, moved by hand frame by frame and drawn at each step.</summary>
     static void Selector()
     {
+        // A machine without a screen has the animations of Windows off, and here the movement is what is looked at.
+        bool still = !SystemParameters.ClientAreaAnimation;
+        if (still) { Animations(true); Pump(200); }
+        Check(Motion.Enabled, "selector: with animations on");
+        try { MoveSelector(); }
+        finally { if (still) { Animations(false); Pump(200); } }
+        var row = new LiquidSegments(); row.SetItems([("a", "Uno"), ("b", "Dos")]);
+        if (!Motion.Enabled) { var window = Page(row, 300, 80); row.Press(0.5 * row.PartWidth); row.StopLoop(); row.Drag(1.5 * row.PartWidth); row.StopLoop(); row.Advance(1 / 60d); Check(row.Position == 1, "selector: with animations off it jumps to its place"); window.Close(); }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SystemParametersInfo(uint action, uint number, IntPtr value, uint change);
+    /// <summary>Until the session ends, and telling every window: SPI_SETCLIENTAREAANIMATION, SPIF_SENDCHANGE.</summary>
+    static void Animations(bool on) => SystemParametersInfo(0x1043, 0, on ? 1 : 0, 2);
+
+    static void MoveSelector()
+    {
         var row = new LiquidSegments { Margin = new Thickness(24), HorizontalAlignment = HorizontalAlignment.Center };
         row.SetItems([("a", "Todo"), ("b", "Apps"), ("c", "Archivos"), ("d", "Internet")]);
         var window = new Window { Width = 440, Height = 88, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Content = new Border { Child = row } }; window.SetResourceReference(Control.FontFamilyProperty, "UiFont");

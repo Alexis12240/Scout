@@ -700,6 +700,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         row.SelectionChanged+=(_,wanted)=>choice.SelectedItem=wanted;
         choice.SelectionChanged+=(_,_)=>row.SelectedKey=(string)choice.SelectedItem;
         row.SetBinding(IsEnabledProperty,new System.Windows.Data.Binding(nameof(IsEnabled)){Source=choice});
+        row.SetBinding(ToolTipService.ShowOnDisabledProperty,new System.Windows.Data.Binding{Path=new PropertyPath(ToolTipService.ShowOnDisabledProperty),Source=choice});
         row.SetBinding(ToolTipProperty,new System.Windows.Data.Binding(nameof(ToolTip)){Source=choice});
         return row;
     }

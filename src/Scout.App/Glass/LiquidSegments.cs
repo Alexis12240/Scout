@@ -129,7 +129,6 @@ public sealed class LiquidSegments : Border
         words.Children.Clear();
         foreach (var (key, label) in items)
         {
-            if (string.IsNullOrWhiteSpace(key)) continue;
             var part = new Part(this, key, string.IsNullOrEmpty(label) ? key : label);
             parts.Add(part);
             words.Children.Add(part);

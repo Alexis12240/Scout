@@ -27,6 +27,8 @@ internal static class PageSegments
         void Fill()
         {
             filling = true;
+            // Without its own row of tabs, nothing else opens the first page.
+            if (pages.SelectedIndex < 0 && pages.HasItems) pages.SelectedIndex = 0;
             row.SetItems(pages.Items.OfType<TabItem>().Select((page, index) => (index.ToString(), page.Header as string ?? "")).ToArray());
             row.SelectedKey = pages.SelectedIndex.ToString();
             filling = false;
