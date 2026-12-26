@@ -59,6 +59,7 @@ internal sealed class WidgetSwitches : Grid
     {
         var check=new CheckBox{IsChecked=one.Value,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
         check.SetResourceReference(StyleProperty,"SettingsToggle");
+        PreferencesWindow.EnableLiquidThumb(check);
         bool back=false;
         check.Checked+=(_,_)=>{if(!back)one.Set(true);};
         check.Unchecked+=(_,_)=>

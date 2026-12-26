@@ -36,7 +36,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         EventManager.RegisterClassHandler(typeof(CheckBox),FrameworkElement.LoadedEvent,new RoutedEventHandler((sender,_)=>{if(sender is CheckBox cb)EnableLiquidThumb(cb);}));
         EventManager.RegisterClassHandler(typeof(Slider),FrameworkElement.LoadedEvent,new RoutedEventHandler((sender,_)=>{if(sender is Slider slider)EnableLiquidThumb(slider);}));
     }
-    static void EnableLiquidThumb(Control control)
+    internal static void EnableLiquidThumb(Control control)
     {
         if(SetLiquidThumbEnabledMethod is null||SystemParameters.HighContrast||ThemePalette.HighContrast)return;
         if(GetLiquidThumbEnabledMethod?.Invoke(null,new object[]{control}) is true)return;
