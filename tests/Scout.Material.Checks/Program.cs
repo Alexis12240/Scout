@@ -98,7 +98,7 @@ internal static class Program
   var gradient=new LinearGradientBrush(Colors.Black,Colors.Transparent,90);gradient.Freeze();
   var still=new Scout.Glass.LiquidGlassEffect(Load("LiquidGlass.ps"));
   var joined=new Scout.Glass.LiquidFusionEffect(Load("LiquidFusion.ps"));
-  foreach(var tint in new Brush?[]{null,Brushes.Black,gradient})
+  foreach(var tint in new Brush?[]{Brushes.Black,gradient,null})
   {
    still.Show(Island(tint,0),optics,1.5);
    if(still.Ramp is not ImageBrush{ImageSource.Width:3})throw new Exception("La isla quieta no lleva una columna de tinte.");
