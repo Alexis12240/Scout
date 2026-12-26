@@ -313,6 +313,21 @@ public sealed partial class SemanticStore : IDisposable
         =>(Interlocked.Read(ref snapshotBuilds),Volatile.Read(ref searchSnapshot)?.Bytes??0,Interlocked.Read(ref snapshotHits));
     public (long QuantizedBuilds,long QuantizedHits,bool HasQuantizedHeader) QuantizedCacheState
         =>(Interlocked.Read(ref quantizedBuilds),Interlocked.Read(ref quantizedHits),Volatile.Read(ref quantizedHeader) is not null);
+    public bool TryWarmSearchSnapshot(string profile,int dimension,CancellationToken token=default)
+    {
+        if(Volatile.Read(ref disposed)!=0||searchCacheBudget==0||string.IsNullOrWhiteSpace(profile)||dimension<=0)return false;
+        if(!searchGate.Wait(0))return false;
+        try
+        {
+            if(Volatile.Read(ref disposed)!=0)return false;
+            using var db=Open();
+            using var tx=db.BeginTransaction(deferred:true);
+            return GetSearchSnapshot(db,tx,profile,dimension,token,out _) is not null;
+        }
+        catch(OperationCanceledException){return false;}
+        catch(SqliteException){return false;}
+        finally{if(Volatile.Read(ref disposed)==0)searchGate.Release();}
+    }
     public void ClearSearchCache()
     {
         if(Volatile.Read(ref disposed)!=0)return;

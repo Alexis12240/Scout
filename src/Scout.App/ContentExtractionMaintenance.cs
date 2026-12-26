@@ -35,7 +35,7 @@ public partial class MainWindow
                 // Text just became available: start the meaning pass now rather
                 // than on the next maintenance tick.
                 RequestAutomaticSemantics();
-                _ = RunAutomaticSemantics();
+                RunAutomaticSemantics().Observe("extraction-semantics");
                 if (!exiting)
                 {
                     if (IsVisible) await RefreshIndexedResults();

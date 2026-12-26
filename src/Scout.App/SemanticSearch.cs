@@ -68,16 +68,20 @@ public partial class MainWindow
             if(!installed)return;
             Dispatcher.BeginInvoke(new Action(async()=>
             {
-                if(exiting||!settings.AutoProvisionCuda)return;
-                cudaPendingWorkerSwap=true;
-                if(!semanticBusy&&!queryBusy&&semanticWorker is {HasVerifiedCudaRuntime:false})
+                try
                 {
-                    cudaPendingWorkerSwap=false;
-                    textPlanLiveCache.Invalidate();
-                    ReleaseWorker();
-                    await semanticRelease;
-                    UpdateStatus();
+                    if(exiting||!settings.AutoProvisionCuda)return;
+                    cudaPendingWorkerSwap=true;
+                    if(!semanticBusy&&!queryBusy&&semanticWorker is {HasVerifiedCudaRuntime:false})
+                    {
+                        cudaPendingWorkerSwap=false;
+                        textPlanLiveCache.Invalidate();
+                        ReleaseWorker();
+                        await semanticRelease;
+                        UpdateStatus();
+                    }
                 }
+                catch(Exception ex){_=FailureLog.Record(ex,"cuda-swap");}
             }));
         },onError:ex=>_=FailureLog.Record(ex,"cuda-provision"));
     }
@@ -193,6 +197,36 @@ public partial class MainWindow
             return semanticStore;
         }
         finally{semanticStoreGate.Release();}
+    }
+    Task PreWarmSemanticSearchAsync() => backendActivities.RunAsync(PreWarmSemanticSearchCoreAsync);
+    async Task PreWarmSemanticSearchCoreAsync()
+    {
+        if(exiting||ManualInitialization||App.SuppressAutomaticStartup||!settings.SemanticEnabled)return;
+        try
+        {
+            // Yield past first frame, app discovery, and watchers before warming semantic search.
+            await Task.Delay(2000,ntfsAccessLifetime.Token).ConfigureAwait(false);
+            if(exiting||!settings.SemanticEnabled)return;
+            var gov=ResourceGovernor.Process;
+            // Keep RAM and battery light: skip startup pre-warm under memory/CPU pressure or on battery.
+            if(gov.Policy.DelayMilliseconds>=ResourceGovernor.StressedDelayMilliseconds)return;
+            bool onBattery=workerPowerGate.Resolve(SemanticPower.OnBattery(),DateTimeOffset.UtcNow);
+            if(onBattery)return;
+            // Warm the native embedding worker + bounded vector snapshot in background so the
+            // very first semantic search returns immediately instead of paying cold load.
+            var session=await ModelSessions.GetAsync(CurrentEngineOptions,ntfsAccessLifetime.Token).ConfigureAwait(false);
+            if(exiting||ntfsAccessLifetime.IsCancellationRequested)return;
+            await session.Info(ntfsAccessLifetime.Token).ConfigureAwait(false);
+            if(exiting||ntfsAccessLifetime.IsCancellationRequested)return;
+            var vectors=await SessionVectorsAsync(session).ConfigureAwait(false);
+            string? profile=session.ActiveProfile;
+            if(!string.IsNullOrWhiteSpace(profile)&&!exiting)
+            {
+                await Task.Run(()=>vectors.TryWarmSearchSnapshot(profile,SemanticModelContract.Dimension,ntfsAccessLifetime.Token),ntfsAccessLifetime.Token).ConfigureAwait(false);
+            }
+        }
+        catch(OperationCanceledException){}
+        catch(Exception ex){if(!exiting)_=FailureLog.Record(ex,"semantic-prewarm");}
     }
     SemanticStore? DiagnosticVectors=>semanticStoreKey==CurrentEngineOptions.Key?semanticStore:null;
     async Task<SemanticStore> SessionVectorsAsync(SemanticEngineSession session)
