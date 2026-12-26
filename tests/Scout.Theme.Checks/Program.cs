@@ -205,11 +205,18 @@ internal static class Program
    foreach(var widgets in new[]{full,empty})
    {
     var buttons=Find<Button>(widgets).Where(b=>Shown(b)).ToArray();
-    if(buttons.Length!=(ReferenceEquals(widgets,full)?9:5))throw new Exception("Los widgets enseñan "+buttons.Length+" botones.");
+    if(buttons.Length!=(ReferenceEquals(widgets,full)?10:5))throw new Exception("Los widgets enseñan "+buttons.Length+" botones.");
     if(buttons.Any(b=>b.ActualHeight<32||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))))throw new Exception("Un botón de los widgets es chico o no tiene nombre.");
    }
    foreach(var page in Scout.Core.WebWidgetCatalog.Presets.Take(4))if(!Find<TextBlock>(empty).Any(t=>t.Text==page.Title&&t.ActualHeight>0))throw new Exception("Falta el nombre de "+page.Title);
    if(Find<Image>(empty).Count(i=>i.ActualWidth==22)!=1||Find<Image>(full).Any())throw new Exception("Cada acceso lleva el icono de su página, o su dibujo si no lo tiene.");
+   {
+    // The cross asks to remove the timer, and without a timer its card goes away.
+    int removed=0;full.TimerRemoveRequested+=()=>removed++;
+    full.TimerRemove.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+    var gone=new Scout.WidgetsContent();var left=new Scout.ScoutTimer(()=>now);left.Start(TimeSpan.FromMinutes(5),null);gone.ShowTimer(left);bool shown=gone.TimerSection.Visibility==Visibility.Visible;left.Clear();gone.ShowTimer(left);
+    if(removed!=1||!shown||gone.TimerSection.Visibility!=Visibility.Collapsed)throw new Exception("La equis no quita el temporizador.");
+   }
    if(Find<Slider>(full).Any())throw new Exception("Volumen y brillo ya no van en los widgets.");
    full.ShowTask(new(Scout.ScoutTaskKind.Files,"Índice de archivos","Buscando cambios",null),false);
    if(Find<TextBlock>(full).Any(t=>t.Text.EndsWith('%')&&t.Text.Length<6))throw new Exception("Sin dato real no debe haber porcentaje.");

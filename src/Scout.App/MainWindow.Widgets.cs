@@ -49,6 +49,7 @@ public partial class MainWindow
             widgets.CalendarRequested+=()=>{panel.Leave();OpenPreferences(PreferenceSection.Widgets);};
             widgets.AppointmentOpened+=OpenAppointment;
             widgets.AppointmentPostponed+=PostponeAppointment;
+            widgets.TimerRemoveRequested+=()=>{countdownNotice?.Leave();countdown.Clear();panel.Refresh();};
             // Read before it opens, so it does not grow in front of the user; a drive that has to wake up does not hold it back.
             var reading=ShowReading(widgets);var machine=ShowMachine(widgets);
             await Task.WhenAny(Task.WhenAll(reading,machine),Task.Delay(WidgetsReadLimit));
