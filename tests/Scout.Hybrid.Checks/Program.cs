@@ -574,4 +574,65 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
     }
     finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(irDir, true); }
 }
+
+// --- E12: Opt-in local context graph (BUSQUEDA.md §8) ---
+{
+    string graphDir = Path.Combine(Path.GetTempPath(), "scout-ctx-graph-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(graphDir);
+    try
+    {
+        var t0 = new DateTime(2026, 12, 26, 10, 0, 0, DateTimeKind.Utc);
+        string docA = Path.Combine(graphDir, "residencia", "informe.pdf");
+        string docB = Path.Combine(graphDir, "residencia", "plano_motor.pdf");
+        string docC = Path.Combine(graphDir, "otro", "notas.pdf");
+
+        using (var disabledGraph = LocalContextGraph.OpenInDirectory(graphDir, enabled: false))
+        {
+            disabledGraph.RecordOpen(docA, utcNow: t0);
+            disabledGraph.RecordOpen(docB, utcNow: t0.AddMinutes(2));
+            Check(disabledGraph.EdgeCount() == 0, "LocalContextGraph is a zero-write no-op when opt-in is disabled");
+            Check(disabledGraph.QuerySoftBoosts([docA], utcNow: t0.AddMinutes(3)).Count == 0,
+                "LocalContextGraph returns empty boosts when disabled");
+        }
+
+        using (var graph = LocalContextGraph.OpenInDirectory(graphDir, enabled: true))
+        {
+            graph.RecordOpen(docA, utcNow: t0);
+            graph.RecordOpen(docB, utcNow: t0.AddMinutes(3));
+            graph.RecordOpen(docA, utcNow: t0.AddMinutes(5));
+            graph.RecordOpen(docB, utcNow: t0.AddMinutes(6));
+            // Separate session (>15 min later) should not link docC to docA/docB
+            graph.RecordOpen(docC, utcNow: t0.AddHours(2));
+
+            var boosts = graph.QuerySoftBoosts([docA], utcNow: t0.AddHours(2));
+            Check(boosts.TryGetValue(docB, out double bBoost) && bBoost > 0.0 && bBoost <= LocalContextGraph.DefaultMaxSoftBoost,
+                "LocalContextGraph computes bounded positive soft boost for co-opened file");
+            Check(!boosts.ContainsKey(docC),
+                "LocalContextGraph does not link files opened in unrelated sessions");
+
+            // Time decay: 60 days later boost must decay cleanly
+            var decayed = graph.QuerySoftBoosts([docA], utcNow: t0.AddDays(60));
+            Check(decayed.TryGetValue(docB, out double dBoost) && dBoost < bBoost,
+                "LocalContextGraph decays edge weights over time");
+
+            // HybridSearch.Fuse tie-breaker: soft boost promotes co-opened docB over tied docC without removing docC
+            var ctxFused = HybridSearch.Fuse("reporte", [], [], [
+                new SemanticHit(H(docC, "reporte"), 0.72f),
+                new SemanticHit(H(docB, "reporte"), 0.72f)
+            ], contextBoosts: boosts);
+            Check(ctxFused.Count == 2 && ctxFused[0].Hit.Path == docB && ctxFused[1].Hit.Path == docC,
+                "HybridSearch.Fuse uses LocalContextGraph soft boost to break ties without discarding results");
+
+            // ForgetPath & Clear
+            graph.ForgetPath(docB);
+            Check(!graph.QuerySoftBoosts([docA], utcNow: t0.AddHours(2)).ContainsKey(docB),
+                "LocalContextGraph.ForgetPath erases all edges for a forgotten file");
+
+            graph.Clear();
+            Check(graph.EdgeCount() == 0, "LocalContextGraph.Clear erases the entire local graph");
+        }
+    }
+    finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(graphDir, true); }
+}
+
 Console.WriteLine($"{checks}/{checks} checks passed");

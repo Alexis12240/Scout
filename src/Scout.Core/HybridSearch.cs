@@ -133,7 +133,7 @@ public static partial class HybridSearch
     }
 
     /// <summary>Input lists must already be ranked and filtered to the same eligible documents.</summary>
-    public static IReadOnlyList<HybridSearchHit> Fuse(string query,IReadOnlyList<Hit> lexical,IReadOnlyList<Hit> names,IReadOnlyList<SemanticHit>? semantic=null,int limit=MaximumResults,bool? naturalLanguage=null,QuerySoftHints? softHints=null)
+    public static IReadOnlyList<HybridSearchHit> Fuse(string query,IReadOnlyList<Hit> lexical,IReadOnlyList<Hit> names,IReadOnlyList<SemanticHit>? semantic=null,int limit=MaximumResults,bool? naturalLanguage=null,QuerySoftHints? softHints=null,IReadOnlyDictionary<string,double>? contextBoosts=null)
     {
         ArgumentNullException.ThrowIfNull(query);ArgumentNullException.ThrowIfNull(lexical);ArgumentNullException.ThrowIfNull(names);
         ArgumentOutOfRangeException.ThrowIfNegative(limit);if(limit==0)return [];
@@ -300,6 +300,14 @@ public static partial class HybridSearch
                         }
                     }
                 }
+            }
+
+            if (contextBoosts is { Count: > 0 }
+                && contextBoosts.TryGetValue(candidate.Hit.Path, out double ctxBoost)
+                && double.IsFinite(ctxBoost)
+                && ctxBoost > 0.0)
+            {
+                candidate.Score += Math.Min(ctxBoost, LocalContextGraph.DefaultMaxSoftBoost);
             }
 
             // Literal filename/stem equality is direct evidence even when punctuation
