@@ -216,6 +216,7 @@ public partial class PreviewView
 
     void ShowCount()
     {
+        PaintPlace();
         if (currentSurface == PreviewSurface.Pdf) find.Show(CurrentPdfMatchIndex, pdfMatches.Count, matchesArePartial,
             pdfItems.Count > PdfEvidence.MaxSearchedPages ? UiText.Get(UiStrings.PreviewFindWithinPages, PdfEvidence.MaxSearchedPages) : "");
         else if (currentSurface == PreviewSurface.Html) find.Show(htmlMatches.Current, htmlMatches.Total, htmlMatches.Partial);

@@ -986,6 +986,7 @@ public partial class PreviewView
         SlideLabel.Content = UiText.Get(UiStrings.PreviewSlideHeader, index + 1) + " " + UiText.Get(UiStrings.PageCountOf, slideCount);
         PrevSlideButton.IsEnabled = index > 0;
         NextSlideButton.IsEnabled = index + 1 < slideCount;
+        PaintPlace();
     }
 
     void PrevSlide_Click(object sender, RoutedEventArgs e) => JumpToSlideIndex(currentSlide - 1);

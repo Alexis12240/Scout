@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2078 (`es-MX` / `en-US`)  
-- `Scout.App`: 1660 claves
+**Total de claves sincronizadas:** 2081 (`es-MX` / `en-US`)  
+- `Scout.App`: 1663 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1715,6 +1715,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Preview.OpenDefaultAppHint` | `Scout.App` | `OpenWithDefaultApp` | Abrir en aplicación predeterminada | Open in default app |
 | `Preview.JumpToMatch` | `Scout.App` | `PreviewJumpToMatch` | Ir a coincidencia | Jump to match |
 | `Preview.MatchCount` | `Scout.App` | `PreviewMatchCount` | {0} coincidencias | {0} matches |
+| `Preview.OneMatch` | `Scout.App` | `PreviewOneMatch` | 1 coincidencia | 1 match |
+| `Preview.FoundAt` | `Scout.App` | `PreviewFoundAt` | Aparece en {0} | Found at {0} |
+| `Preview.FoundByName` | `Scout.App` | `PreviewFoundByName` | Coincide por el nombre | Matches by name |
 | `Preview.CodeLine` | `Scout.App` | `PreviewCodeLine` | Línea {0} | Line {0} |
 | `Preview.MatchedMoments` | `Scout.App` | `PreviewMatchedMoments` | Momentos coincidentes: | Matched moments: |
 | `Preview.EmptyDocument` | `Scout.App` | `PreviewEmptyDocument` | El documento no contiene texto legible. | The document contains no readable text. |

@@ -44,35 +44,65 @@ internal static partial class Program
             string Reading() => ((TextBlock)Shown()!.FindName("Heading")).ToolTip as string ?? "";
             window.Results.SelectedItem = found.Single(f => f.Hit.Path == word);
             window.QueryBox.Focus();
-            await Ask("ToggleBesidePreview");
-            await Task.Delay(500);
-            await Settle();
+            string Name(string part) => ((TextBlock)Shown()!.FindName(part)).Text;
+            bool Seen(string part) => ((UIElement)Shown()!.FindName(part)).IsVisible;
+            await Until(() => Shown() is not null && Reading() == word && Name("Place").Length > 0);
             var first = Shown();
             double list = window.LauncherPanel.ActualWidth, document = window.PreviewHost.ActualWidth + window.PreviewHost.Margin.Right;
-            Check(first is { Beside: true } && window.LauncherPanel.IsVisible && !(bool)Get("previewOpen")!, "Beside: the document is shown without hiding the list");
+            Check(first is { Beside: true } && window.LauncherPanel.IsVisible && !(bool)Get("previewOpen")!, "Beside: selecting a file is enough to see it, without opening it or hiding the list");
             Check(Math.Abs(document / (list + document) - 0.45) < 0.01 && window.PreviewHost.ActualWidth > 290, $"Beside: 55 % for the results and 45 % for the document, {list:0} and {document:0}");
-            Check(!((UIElement)first!.FindName("ToolsRow")).IsVisible && !((UIElement)first.FindName("CloseButton")).IsVisible && ((UIElement)first.FindName("MaximizeButton")).IsVisible, "Beside: only the name, a fact and the button that makes it big");
-            Check(((TextBlock)first.FindName("Fact")).Text.StartsWith("DOCX · "), "Beside: the fact tells what file it is, " + ((TextBlock)first.FindName("Fact")).Text);
-            Check(!first.IsKeyboardFocusWithin, "Beside: the keyboard stays in the list");
-            Save((FrameworkElement)window.Content, "AlLado");
+            Check(!Seen("ToolsRow") && !Seen("CloseButton") && Seen("MaximizeButton"), "Beside: only the name, a fact and the button that makes it big");
+            Check(Name("Fact").StartsWith("DOCX · "), "Beside: the fact tells what file it is, " + Name("Fact"));
+            Check(Name("Place") == "Coincide por el nombre", "Beside: under the document it says when only its name has what was looked for, " + Name("Place"));
+            Check(!first!.IsKeyboardFocusWithin, "Beside: the keyboard stays in the list");
+            await Task.Delay(600);
+            Check(window.PreviewHost.Opacity == 1, $"Beside: it ends up whole, {window.PreviewHost.Opacity:0.00}");
+            Save(window, "AlLado");
+
+            // The same file for other words: the one that is seen stays until the new one is drawn.
+            window.QueryBox.Text = "zafir";
+            ((DispatcherTimer)Get("searchTimer")!).Stop();
+            await ((Task)typeof(MainWindow).GetMethod("RefreshResults", any)!.Invoke(window, [false])!).WaitAsync(TimeSpan.FromSeconds(20));
+            window.Results.SelectedItem = window.Results.Items.OfType<ResultItem>().Single(f => f.Hit.Path == word);
+            bool empty = false;
+            for (int i = 0; i < 400 && (Get("preview") is not PreviewView now || ReferenceEquals(now, first) || window.PreviewHost.Children.OfType<PreviewView>().Count() > 1); i++)
+            {
+                empty |= !window.PreviewHost.IsVisible || !window.PreviewHost.Children.OfType<PreviewView>().Any(v => v.Opacity > 0);
+                await Task.Delay(10);
+            }
+            await Settle();
+            Check(!empty && window.PreviewHost.Children.OfType<PreviewView>().Count() == 1 && !ReferenceEquals(Shown(), first) && Shown()!.Opacity == 1, "Beside: writing another letter changes the document without leaving a hole");
+            found = window.Results.Items.OfType<ResultItem>().Where(r => r.Hit.Kind == HitKinds.File).ToList();
+            first = Shown();
 
             window.Results.SelectedItem = found.Single(f => f.Hit.Path == text);
-            await Until(() => Shown() is { } now && !ReferenceEquals(now, first) && Reading() == text);
+            await Until(() => Shown() is { } now && !ReferenceEquals(now, first) && Reading() == text && Name("Place").Length > 0);
             Check(Shown() is { Beside: true } && Reading() == text, "Beside: another result changes the document");
-            await Task.Delay(400);
+            Check(Name("Place").StartsWith("Línea 4 · "), "Beside: and says in which line it is, " + Name("Place"));
             var second = Shown()!;
+            await Task.Delay(400);
+            Save(window, "AlLadoTexto");
 
             await Ask("ShowPreview");
-            Check(ReferenceEquals(Shown(), second) && !second.Beside && (bool)Get("previewOpen")! && !window.LauncherPanel.IsVisible && ((UIElement)second.FindName("ToolsRow")).IsVisible, "Beside: made big it is the same document, with its tools");
+            Check(ReferenceEquals(Shown(), second) && !second.Beside && (bool)Get("previewOpen")! && !window.LauncherPanel.IsVisible && Seen("ToolsRow") && !Seen("Place"), "Beside: made big it is the same document, with its tools");
             await Ask("BackFromPreview");
             Check(ReferenceEquals(Shown(), second) && second.Beside && window.LauncherPanel.IsVisible && !(bool)Get("previewOpen")!, "Beside: Esc goes back to the side of the list");
-            await Ask("LeaveBesidePreview");
-            Check(Shown() is null && !(bool)Get("previewBeside")! && window.LauncherPanel.IsVisible, "Beside: and Esc again leaves the list");
+            Check(!(bool)typeof(MainWindow).GetMethod("LeaveBesideKeyboard", any)!.Invoke(window, null)!, "Beside: with the keyboard in the search, Esc is not spent on the document");
 
-            await Ask("ToggleBesidePreview");
             window.Hide();
             await Settle();
-            Check(Shown() is null && !(bool)Get("previewBeside")!, "Beside: with Scout hidden nothing stays open");
+            Check(Shown() is null, "Beside: with Scout hidden nothing stays open");
+            window.Show();
+            await Until(() => Shown() is not null && Reading() == text);
+            Check(Shown() is { Beside: true }, "Beside: and it is there when Scout comes back");
+
+            var film = new VideoStage();
+            film.Open(new Uri(Path.Combine(library, "no.mp4")), TimeSpan.FromSeconds(2), [], play: false);
+            Check(!film.IsPlaying, "Beside: a video waits still until it is asked for");
+            film.Start();
+            Check(film.IsPlaying, "Beside: and moves when it is made big");
+            film.Close();
+            Check(PreviewView.NamedLike(@"C:\x\Medición del tanque.mp4", "medicion tanque") && !PreviewView.NamedLike(@"C:\x\Prueba.mp4", "medicion") && !PreviewView.NamedLike(@"C:\x\Prueba.mp4", ""), "Beside: it says when what matches is the name");
             Check(MainWindow.FitsBeside(710) && !MainWindow.FitsBeside(690), "Beside: with less than 320 for the document it takes the whole panel");
         }
         finally { typeof(MainWindow).GetField("exiting", any)!.SetValue(window, true); window.Close(); }
