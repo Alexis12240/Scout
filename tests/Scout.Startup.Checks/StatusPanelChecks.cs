@@ -13,12 +13,12 @@ internal static partial class Program
             return (Scout.StatusView)((Panel)host.Child).Children[0];
         }
         string Text(Scout.StatusView panel,string name)=>((TextBlock)panel.FindName(name)).Text;
-        Button Button(Scout.StatusView panel,string caption)=>((Panel)panel.FindName("Actions")).Children.OfType<Button>().Single(b=>(string)b.Content==caption);
+        Button Button(Scout.StatusView panel,string caption)=>((Panel)panel.FindName("Actions")).Children.OfType<Button>().Concat(((Panel)panel.FindName("TechnicalActions")).Children.OfType<Button>()).Concat(new[]{"FileAction","SemanticAction","MediaAction"}.Select(name=>(Button)panel.FindName(name))).First(b=>b.Content as string==caption);
         Set(window,"indexingBusy",true);var scan=Open();
         Check(Text(scan,"Phase").Contains("Comprobando archivos"),"status reports file scan as active without a semantic task");
         Check(((ProgressBar)scan.FindName("Progress")).IsIndeterminate,"file scan displays indeterminate activity");
         Check(Text(scan,"Timing").Contains("Barrido de archivos")&&Text(scan,"Timing").Contains("sin tarea iniciada"),"scan timing is separate from idle semantic timing");
-        Check(Button(scan,"Indexar / reanudar").IsEnabled&&Text(scan,"ActionHint").Length==0,"semantic action remains available during file scanning (the running scan is already in the summary, not repeated as a hint)");
+        Check(((Button)scan.FindName("SemanticAction")).IsEnabled&&Text(scan,"ActionHint").Length==0,"semantic action remains available during file scanning (the running scan is already in the summary, not repeated as a hint)");
         Set(window,"fileProgressPercent",42.5);var measured=Open();
         Check(!((ProgressBar)measured.FindName("Progress")).IsIndeterminate&&((ProgressBar)measured.FindName("Progress")).Value==42.5,"known file progress is rendered as a determinate percentage");
         Set(window,"semanticBusy",true);var both=Open();
