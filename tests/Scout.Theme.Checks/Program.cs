@@ -99,7 +99,7 @@ internal static class Program
   RenderResults();
   RenderEdges();
   RenderWidgets();
-  PageIconChecks.Run();
+  PageIconChecks.Run();RealIconLook.Run();
   RenderNotice();
   RenderWebFrames();
   RenderNews();
