@@ -100,6 +100,7 @@ internal static class Program
   RenderEdges();
   RenderWidgets();
   RenderNotice();
+  RenderWebFrames();
   host.Close();app.Shutdown();
   // One sheet with every family in every state, over the darkest and the lightest panel there is.
   void RenderButtons()
@@ -210,6 +211,33 @@ internal static class Program
    var bitmap=new RenderTargetBitmap(1860,1480,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"widgets.png"));encoder.Save(stream);
    Console.WriteLine("PASS Widgets: llena y vacía, sin volumen ni reproductor, y sin porcentaje cuando no hay dato.");
+  }
+  // The window of a web page in what it says by itself, and with a page, which here is only a grey block.
+  void RenderWebFrames()
+  {
+   var sheet=new StackPanel{Orientation=Orientation.Horizontal,Background=new SolidColorBrush(Color.FromRgb(70,80,96))};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   var frames=new List<Scout.WebWidgetFrame>();
+   foreach(var (state,width) in new[]{(Scout.WebPageState.Opening,320),(Scout.WebPageState.Offline,320),(Scout.WebPageState.Ready,400)})
+   {
+    var frame=new Scout.WebWidgetFrame();frame.ShowPage(Scout.Core.WebWidgetCatalog.Presets[frames.Count],null);frame.ShowState(state);frames.Add(frame);
+    if(state==Scout.WebPageState.Ready){frame.ShowPinned(true);((Border)frame.Slot).Background=new SolidColorBrush(Color.FromRgb(96,100,108));}
+    sheet.Children.Add(new Border{Width=width,Height=360,CornerRadius=new CornerRadius(28),Margin=new Thickness(12),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=frame});
+   }
+   host.Content=sheet;Layout(sheet,1112,384);
+   int closed=0;
+   foreach(var frame in frames)
+   {
+    var shown=Find<Button>(frame).Where(b=>Shown(b)).ToArray();
+    if(shown.Length!=(ReferenceEquals(frame,frames[1])?4:3))throw new Exception("La ventanita web enseña "+shown.Length+" botones.");
+    if(shown.Any(b=>b.ActualHeight<30||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))&&b.Content is not string))throw new Exception("Un botón de la ventanita es chico o no tiene nombre.");
+    if(frame.Slot.ActualWidth<290||frame.Slot.ActualHeight<280)throw new Exception("La página quedó sin espacio.");
+    frame.CloseRequested+=()=>closed++;
+    shown.Single(b=>b.Name=="CloseButton").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   }
+   if(closed!=3)throw new Exception("La equis de la ventanita no cierra.");
+   var bitmap=new RenderTargetBitmap(2224,768,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"web-widget.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Ventanita web: abriendo, sin conexión y con página, con sus botones.");
   }
   // The capsule of the timer, and one whose texts do not fit.
   void RenderNotice()

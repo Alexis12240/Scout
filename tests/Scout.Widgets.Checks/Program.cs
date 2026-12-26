@@ -315,7 +315,7 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     now = now.AddSeconds(1);
     Check(timer.Due && TimerWords.Over(timer, false) == "25 minutos · estudio", "It ends at its hour");
     now = now.AddMinutes(12);
-    Check(timer.Due && TimerWords.Over(timer, false) == "25 minutos · estudio, hace 12 min", "After a sleep it says how long ago it ended");
+    Check(timer.Due && TimerWords.Over(timer, false) == "25 minutos, hace 12 min · estudio", "After a sleep it says how long ago it ended");
     timer.Pause();
     Check(timer.Due, "What is over cannot be paused");
     timer.Restart();
@@ -326,6 +326,24 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(TimerWords.Clock(TimeSpan.FromMinutes(65)) == "1:05:00", "Hours show when there are any");
     var spanish = System.Globalization.CultureInfo.GetCultureInfo("es-MX");
     Check(TimerWords.OfferDetail("estudio", new DateTime(2026, 12, 26, 11, 30, 0), spanish).StartsWith("estudio · termina a las 11:30") && TimerWords.OfferDetail(null, new DateTime(2026, 12, 26, 13, 5, 0), spanish).StartsWith("Termina a la "), "The offer says when it ends");
+}
+
+// 14. The size of each web page
+{
+    string folder = Path.Combine(Path.GetTempPath(), "scout-widgets-" + Guid.NewGuid().ToString("N")), file = Path.Combine(folder, "sizes.json");
+    try
+    {
+        var sizes = new WebWidgetState(file);
+        Check(sizes.SizeOf("spotify-web") == new WebWidgetState.Size(400, 520), "A page opens at 400 by 520 the first time");
+        sizes.Keep("spotify-web", 512.4, 700); sizes.Keep("whatsapp-web", 10, double.NaN);
+        var again = new WebWidgetState(file);
+        Check(again.SizeOf("SPOTIFY-WEB") == new WebWidgetState.Size(512, 700), "Each page remembers its size");
+        Check(again.SizeOf("whatsapp-web") == new WebWidgetState.Size(320, 520), "A size that makes no sense is corrected");
+        Check(again.SizeOf("google-calendar") == new WebWidgetState.Size(400, 520), "The size of one page does not reach the others");
+        File.WriteAllText(file, "{ broken");
+        Check(new WebWidgetState(file).SizeOf("spotify-web") == new WebWidgetState.Size(400, 520), "A damaged file goes back to the first size");
+    }
+    finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
 }
 
 Console.WriteLine($"OK {checks} checks passed.");

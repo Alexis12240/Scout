@@ -1,12 +1,6 @@
-<Window x:Class="Scout.NoticeWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Scout" xmlns:glass="clr-namespace:Scout.Glass" Title="Scout" WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize" ShowInTaskbar="False" ShowActivated="False" Topmost="True" Focusable="False" SizeToContent="WidthAndHeight" WindowStartupLocation="Manual">
+<Window x:Class="Scout.NoticeWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Scout" Title="Scout" WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize" ShowInTaskbar="False" ShowActivated="False" Topmost="True" Focusable="False" SizeToContent="WidthAndHeight" WindowStartupLocation="Manual">
  <!-- The margin leaves room for the shadow -->
  <Grid x:Name="Body" Margin="12" Width="349" Height="62" UseLayoutRounding="True" SnapsToDevicePixels="True" TextElement.Foreground="{DynamicResource Ink}" TextElement.FontFamily="{DynamicResource UiFont}">
-  <Grid x:Name="Glass" HorizontalAlignment="Right" IsHitTestVisible="False">
-   <glass:ContactShadow x:Name="Shadow" Radius="31"/>
-   <Grid x:Name="LensMask"><Border x:Name="Lens" CornerRadius="31" Visibility="Collapsed"/></Grid>
-   <Border x:Name="Tint" CornerRadius="31"/>
-   <glass:GlassRim x:Name="Rim" Radius="31"/>
-  </Grid>
   <local:NoticeContent x:Name="Contents"/>
  </Grid>
 </Window>

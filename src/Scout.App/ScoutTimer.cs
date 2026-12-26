@@ -82,8 +82,9 @@ internal static class TimerWords
 
     internal static string Over(ScoutTimer timer,bool english)
     {
-        string text=Length(timer.Total,english)+(timer.Name is {} name?" · "+name:"");
-        return timer.Late<TimeSpan.FromMinutes(1)?text:text+(english?$", {OwnWidgets.Span(timer.Late)} ago":$", hace {OwnWidgets.Span(timer.Late)}");
+        // How long ago goes before the name: a long name may be cut.
+        string late=timer.Late<TimeSpan.FromMinutes(1)?"":english?$", {OwnWidgets.Span(timer.Late)} ago":$", hace {OwnWidgets.Span(timer.Late)}";
+        return Length(timer.Total,english)+late+(timer.Name is {} name?" · "+name:"");
     }
 
     static string Capital(string name)=>char.ToUpper(name[0],CultureInfo.CurrentCulture)+name[1..];

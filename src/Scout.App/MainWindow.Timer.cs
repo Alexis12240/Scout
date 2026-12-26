@@ -65,7 +65,7 @@ public partial class MainWindow
             Closed+=(_,_)=>{countdownClock.Stop();countdownNotice?.Leave(atOnce:true);};
             LocationChanged+=(_,_)=>countdownNotice?.Follow();
             SizeChanged+=(_,_)=>countdownNotice?.Follow();
-            IsVisibleChanged+=(_,_)=>RefreshCountdownGlass();
+            IsVisibleChanged+=(_,_)=>RefreshSmallGlass();
         }
         countdownClock.Start();
     }
@@ -81,33 +81,14 @@ public partial class MainWindow
         window.Finished+=()=>
         {
             if(ReferenceEquals(countdownNotice,window))countdownNotice=null;
-            if(liquidBackdrop is not null&&liquidBackdrop.Companion==window.Tag as IntPtr?)liquidBackdrop.Companion=IntPtr.Zero;
+            RefreshSmallGlass();
         };
         window.Said.Dismissed+=()=>{countdown.Clear();window.Leave();widgetsPanel?.Refresh();};
         window.Said.Acted+=()=>{countdown.Start(TimerMore,countdown.Name);window.Leave();widgetsPanel?.Refresh();};
-        var (live,tint,frosted,edge)=NoticeGlass(window);
-        window.Open(live,tint,frosted,edge);
-        window.Tag=window.Handle;
-        if(live is not null){live.Companion=window.Handle;live.RequestImmediateCapture();}
+        var (live,material,edge)=SmallGlass(window);
+        window.Open(live,material,edge);
+        RefreshSmallGlass();
         System.Media.SystemSounds.Asterisk.Play();
-    }
-
-    /// <summary>The live desktop is only read while Scout is on screen, and for one more window at a time.</summary>
-    (LiquidBackdropCapture? Live,Brush Tint,bool Frosted,double Edge) NoticeGlass(NoticeWindow window)
-    {
-        bool contrast=SystemParameters.HighContrast;
-        var live=!contrast&&glassLive&&IsVisible&&widgetsPanel is null?liquidBackdrop:null;
-        bool frosted=!contrast&&live is null;
-        return (live,frosted?LiquidBrushes.CreateFrost(true):LiquidBrushes.CreateBarGlass(LiquidBrushes.ActiveBackdropTint),frosted,contrast?0:BarRim.Opacity);
-    }
-
-    void RefreshCountdownGlass()
-    {
-        if(countdownNotice is not {} window)return;
-        var (live,tint,frosted,edge)=NoticeGlass(window);
-        window.ShowGlass(live,tint,frosted,edge);
-        if(live is not null)live.Companion=window.Handle;
-        window.Follow();
     }
 
     /// <summary>Under the right end of the bar; above it when the music or the results are already there.</summary>

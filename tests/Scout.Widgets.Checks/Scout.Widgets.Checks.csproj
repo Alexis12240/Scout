@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../../src/Scout.App/OwnWidgets.cs" Link="OwnWidgets.cs" />
     <Compile Include="../../src/Scout.App/ScoutTimer.cs" Link="ScoutTimer.cs" />
+    <Compile Include="../../src/Scout.App/WebWidgetState.cs" Link="WebWidgetState.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Scout.Core/Scout.Core.csproj" />

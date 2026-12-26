@@ -18,9 +18,8 @@ public partial class NoticeWindow : Window
     static readonly TimeSpan Reading=TimeSpan.FromSeconds(6);
 
     readonly Func<double,Point> place;
-    readonly LiquidLegibility legibility;
+    readonly GlassPlate glass=new(CapsuleHeight/2,slim:true){HorizontalAlignment=HorizontalAlignment.Right};
     readonly DispatcherTimer leaving=new(){Interval=Reading};
-    LiquidBackdropCapture? backdrop;
     IslandFrameClock frames;
     Notice notice;
     double growth,speed,closing=-1,closingFrom;
@@ -35,9 +34,9 @@ public partial class NoticeWindow : Window
         this.notice=notice;this.place=place;
         InitializeComponent();
         Resources.MergedDictionaries.Add(ThemePalette.Glass);
-        legibility=new(Tint,Shadow,slim:true);
+        Body.Children.Insert(0,glass);
+        glass.Unsettled+=StartTicking;
         Contents.Show(notice);
-        LensMask.SizeChanged+=(_,_)=>ClipLens();
         leaving.Tick+=(_,_)=>Leave();
         // It waits while the pointer is over it, and starts counting again when it goes.
         MouseEnter+=(_,_)=>leaving.Stop();
@@ -49,12 +48,12 @@ public partial class NoticeWindow : Window
 
     internal void Update(Notice next){if(next==notice)return;notice=next;Contents.Show(next);}
 
-    internal void Open(LiquidBackdropCapture? live,Brush tint,bool frosted,double edge)
+    internal void Open(LiquidBackdropCapture? live,Brush material,double edge)
     {
         growth=ScoutMotion.Enabled?0:1;
         Pose(growth);
         new WindowInteropHelper(this).EnsureHandle();
-        ShowGlass(live,tint,frosted,edge);
+        ShowGlass(live,material,edge);
         Follow();
         Show();
         Follow();
@@ -63,37 +62,10 @@ public partial class NoticeWindow : Window
         UIElementAutomationPeer.CreatePeerForElement(Contents)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
-    internal void ShowGlass(LiquidBackdropCapture? live,Brush tint,bool frosted,double edge)
+    internal void ShowGlass(LiquidBackdropCapture? live,Brush material,double edge)
     {
-        Tint.Background=tint;
-        Tint.BorderBrush=LiquidBrushes.CreateGlassBorder();
-        Tint.BorderThickness=new Thickness(LiquidBrushes.IsHighContrast?1:0);
-        Rim.Show(edge);
-        var muted=ThemePalette.OnGlass("Muted") is SolidColorBrush brush?(Color)brush.GetAnimationBaseValue(SolidColorBrush.ColorProperty):Colors.Gray;
-        legibility.SetBaseline(frosted||LiquidBrushes.IsHighContrast?null:tint,true,muted);
-        if(!ReferenceEquals(backdrop,live))
-        {
-            Detach();
-            backdrop=live;
-            if(live is not null){live.AttachSurface(Lens);live.BackdropSampled+=OnSampled;}
-        }
-        Lens.Visibility=live is null?Visibility.Collapsed:Visibility.Visible;
+        glass.Show(live,material,edge);
         live?.Follow(Handle);
-    }
-
-    void Detach()
-    {
-        if(backdrop is null)return;
-        backdrop.BackdropSampled-=OnSampled;
-        backdrop.DetachSurface(Lens);
-        backdrop=null;
-    }
-
-    void OnSampled(Border lens,BackdropSample sample)
-    {
-        if(!ReferenceEquals(lens,Lens))return;
-        legibility.Observe(sample);
-        if(!legibility.Settled)StartTicking();
     }
 
     internal void Leave(bool atOnce=false)
@@ -110,7 +82,7 @@ public partial class NoticeWindow : Window
     {
         if(gone)return;
         gone=true;
-        StopTicking();leaving.Stop();Detach();
+        StopTicking();leaving.Stop();glass.Detach();
         Close();
         Finished?.Invoke();
     }
@@ -121,7 +93,7 @@ public partial class NoticeWindow : Window
         base.OnClosed(e);
         if(gone)return;
         gone=true;
-        StopTicking();leaving.Stop();Detach();
+        StopTicking();leaving.Stop();glass.Detach();
         Finished?.Invoke();
     }
 
@@ -142,7 +114,7 @@ public partial class NoticeWindow : Window
     {
         double dt=frames.Advance(e);
         if(dt<=0)return;
-        if(!legibility.Settled)legibility.Advance(dt,ScoutMotion.Enabled);
+        glass.Advance(dt);
         if(closing>=0)
         {
             closing+=dt/CloseSeconds;
@@ -159,9 +131,9 @@ public partial class NoticeWindow : Window
             }
             if(Math.Abs(1-growth)<0.0008&&Math.Abs(speed)<0.02){growth=1;speed=0;}
         }
-        else if(legibility.Settled){StopTicking();return;}
+        else if(glass.Settled){StopTicking();return;}
         Pose(growth);
-        backdrop?.UpdateCrops();
+        glass.Moved();
     }
 
     /// <summary>From a drop at its right end, where the icons of the bar are, to the whole capsule.</summary>
@@ -169,26 +141,12 @@ public partial class NoticeWindow : Window
     {
         double size=CapsuleHeight*Math.Clamp(0.7+0.3*t,0,1);
         // Past its size it would leave the window, so the overshoot stays inside the margin of the shadow.
-        Glass.Width=Math.Max(size,Math.Min(CapsuleWidth+4,CapsuleHeight+(CapsuleWidth-CapsuleHeight)*t));
-        Glass.Height=size;
-        Glass.Margin=new Thickness(-4,0,0,0);
-        double radius=size/2;
-        if(Tint.CornerRadius.TopLeft!=radius)
-        {
-            Lens.CornerRadius=Tint.CornerRadius=new CornerRadius(radius);
-            Shadow.Radius=Rim.Radius=radius;
-            Shadow.InvalidateVisual();Rim.InvalidateVisual();
-            ClipLens();
-        }
+        glass.Width=Math.Max(size,Math.Min(CapsuleWidth+4,CapsuleHeight+(CapsuleWidth-CapsuleHeight)*t));
+        glass.Height=size;
+        glass.Margin=new Thickness(-4,0,0,0);
+        glass.Radius=size/2;
         Contents.Opacity=Math.Clamp((t-ContentFrom)/(1-ContentFrom),0,1);
         Contents.IsHitTestVisible=Contents.Opacity>0.5&&closing<0;
-    }
-
-    void ClipLens()
-    {
-        var clip=new RectangleGeometry(new Rect(LensMask.RenderSize),Tint.CornerRadius.TopLeft,Tint.CornerRadius.TopLeft);
-        clip.Freeze();
-        LensMask.Clip=clip;
     }
 
     /// <summary>Back to its place by the bar.</summary>
@@ -199,7 +157,7 @@ public partial class NoticeWindow : Window
         var corner=place(scale);
         double margin=Body.Margin.Left*scale;
         SetWindowPos(Handle,IntPtr.Zero,(int)Math.Round(corner.X-margin),(int)Math.Round(corner.Y-margin),0,0,NoSize|NoZOrder|NoActivate);
-        backdrop?.UpdateCrops();
+        glass.Moved();
     }
 
     protected override void OnSourceInitialized(EventArgs e)
