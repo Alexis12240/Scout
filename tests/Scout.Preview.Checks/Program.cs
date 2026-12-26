@@ -54,6 +54,7 @@ internal static class Program
                 await Documents(root);
                 await Tools(root);
                 await Page(root);
+                await Offline(root);
                 await Player(root);
                 Console.WriteLine($"{checks} preview checks passed.");
             }
@@ -389,6 +390,54 @@ internal static class Program
             Click(view, "HtmlBackButton");
             await Until(() => Count(find) == "3", "HTML: which returns to the page");
         });
+    }
+
+    /// <summary>A saved page asks for everything a page can ask for, and nothing goes out.</summary>
+    static async Task Offline(string root)
+    {
+        string library = Path.Combine(root, "library"), page = Path.Combine(library, "conectada.html");
+        int calls = 0;
+        var net = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        net.Start();
+        _ = Task.Run(async () =>
+        {
+            try { while (true) { using var call = await net.AcceptTcpClientAsync(); Interlocked.Increment(ref calls); } }
+            catch (Exception error) when (error is System.Net.Sockets.SocketException or ObjectDisposedException) { }
+        });
+        string outside = "127.0.0.1:" + ((System.Net.IPEndPoint)net.LocalEndpoint).Port;
+        File.WriteAllText(Path.Combine(library, "obrero.js"), $"new WebSocket('ws://{outside}/obrero')");
+        File.WriteAllText(page, $"<!doctype html><meta charset=utf-8><link rel=preconnect href='http://{outside}'><link rel=stylesheet href='http://{outside}/a.css'><h1>Página con enlaces</h1><p>Una medición.</p><a id=fuera href='http://{outside}/enlace'>afuera</a>" +
+            $"<img src='http://{outside}/foto.png'><iframe src='http://{outside}/marco'></iframe><script>fetch('http://{outside}/datos',{{mode:'no-cors'}}).catch(()=>0);new WebSocket('ws://{outside}/canal');new Worker('obrero.js')</script>");
+
+        // The same page in a browser that is not closed, so that silence below means something.
+        using (var open = new Microsoft.Web.WebView2.Wpf.WebView2())
+        {
+            var window = new Window { Content = open, Width = 400, Height = 300, ShowActivated = false, ShowInTaskbar = false };
+            window.Show();
+            await open.EnsureCoreWebView2Async(await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(null, Path.Combine(root, "abierto")));
+            open.CoreWebView2.SetVirtualHostNameToFolderMapping("abierto.invalid", library, Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.DenyCors);
+            open.CoreWebView2.Navigate("https://abierto.invalid/conectada.html");
+            await Until(() => Volatile.Read(ref calls) >= 3, "Offline: this page does go out in an open browser");
+            Console.WriteLine($"  {Volatile.Read(ref calls)} calls");
+            window.Close();
+        }
+        await Task.Delay(1000);
+        Volatile.Write(ref calls, 0);
+
+        var store = new IndexStore(Path.Combine(root, "scout.db"));
+        store.ConfigureAccess([library]);
+        await store.UpdatePathsAsync([page], [library]);
+        await With(store, page, "medición", "HTML-sin-conexion", async (view, find) =>
+        {
+            var html = (HtmlPreview)((Grid)view.FindName("HtmlHost")).Children[0];
+            await Until(() => Count(find) == "1 de 1", "Offline: the page is seen and searched");
+            await html.Browser.CoreWebView2.ExecuteScriptAsync("document.getElementById('fuera').click()");
+            await Until(() => Visuals(html).OfType<TextBlock>().Any(t => t.IsVisible && t.Text.Contains("sin conexión")), "Offline: a link to the web says why it does not open");
+            await Task.Delay(2000);
+            Check(Count(find) == "1 de 1" && html.Browser.CoreWebView2.Source.EndsWith("conectada.html"), "Offline: and the page stays");
+            Check(Volatile.Read(ref calls) == 0, "Offline: nothing goes out in the preview, " + Volatile.Read(ref calls));
+        });
+        net.Stop();
     }
 
     static void WritePicture(string path)
