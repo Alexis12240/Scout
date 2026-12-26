@@ -1,0 +1,144 @@
+using System.IO;
+using System.Net.Http;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Scout;
+using Scout.Core;
+using Scout.Glass;
+
+// The windows and pages Scout opens apart from the bar, with invented data: no network, index, settings or tray.
+// Each one is drawn over a wallpaper of colors, because the blur of Windows does not reach an offscreen drawing.
+internal static class Program
+{
+    static int checks;
+    static readonly string Renders = Path.Combine(AppContext.BaseDirectory, "renders");
+
+    [STAThread]
+    static void Main()
+    {
+        Directory.CreateDirectory(Renders);
+        App.SuppressAutomaticStartup = true;
+        var app = new App();
+        app.InitializeComponent();
+        ThemePalette.Apply(app.Resources, "Oscuro", "ShellViolet", new(false, false));
+        Updater();
+        Settings();
+        Console.WriteLine($"{checks} screen checks passed.");
+        Environment.Exit(0);
+    }
+
+    static void Updater()
+    {
+        var source = new ScoutUpdateSource(new Uri("https://example.com/scout.json"), ["example.com"]);
+        const string notes = "## Nuevo\n- Vista previa de PDF más rápida\n- Menús con submenús\n- El cristal se adapta al fondo\n## Correcciones\n- La búsqueda ya no pierde **la última letra**\n- Los accesos directos `.lnk` abren a la primera\n- El volumen responde al girar la rueda\n- La lista conserva su lugar al volver";
+        var release = new ScoutUpdateRelease(1, "Scout", "win-x64", "0.14.1", new("https://example.com/scout.zip"), 61L << 20, new string('A', 64), new string('B', 64),
+            new("https://example.com/"), DateTimeOffset.UnixEpoch, notes);
+        var download = new UpdateDownload(release, source);
+        void Set(string name, object? value) => typeof(UpdateDownload).GetProperty(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(download, value);
+        var window = new UpdaterWindow(download, "ShellViolet", () => Task.CompletedTask);
+        Offscreen(window);
+        T Find<T>(string name) where T : class => (T)window.FindName(name);
+        var main = Find<Button>("ApplyButton"); var other = Find<Button>("LaterButton"); var title = Find<TextBlock>("Headline"); var detail = Find<TextBlock>("Detail");
+        void Step(UpdateStep step) { Set("Step", step); ((Action?)typeof(UpdateDownload).GetField("Changed", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(download))?.Invoke(); Pump(450); }
+
+        Check(title.Text == "Scout 0.14.1 está lista" && main.IsVisible && Equals(main.Content, "Actualizar") && detail.Text.StartsWith("61 MB"), "updater: the offer says the version and its size, and waits for the user");
+        Draw(window, "updater-1-offer");
+        Set("Done", 38L << 20); Set("Remaining", TimeSpan.FromSeconds(20)); Step(UpdateStep.Downloading);
+        Check(!main.IsVisible && other.IsVisible && detail.Text == "62 % · 38 MB de 61 MB · falta menos de un minuto", "updater: while it downloads there is no main button and the time is rounded: " + detail.Text);
+        Check(Math.Abs(Find<GlowRing>("Ring").Share - 0.62) < 0.001, "updater: the ring shows the same share as the text");
+        Draw(window, "updater-2-downloading");
+        Step(UpdateStep.Verifying);
+        Check(Find<GlowRing>("Ring").Turning, "updater: checking the package has no percentage, so the ring turns");
+        Step(UpdateStep.Ready);
+        Check(title.Text == "Todo listo" && Equals(main.Content, "Reiniciar") && Equals(other.Content, "Al cerrar Scout") && Find<GlowRing>("Ring").Share == 1, "updater: ready offers to restart now or when Scout closes");
+        Draw(window, "updater-3-ready");
+        Set("Problem", UiStrings.UpdaterNoConnection); Step(UpdateStep.Failed);
+        Check(Equals(main.Content, "Reintentar") && detail.Text.StartsWith("Se perdió la conexión"), "updater: a failure says what happened in one sentence");
+        Draw(window, "updater-4-failed");
+        window.Close();
+        Step(UpdateStep.Ready);
+        Check(!download.InstallOnExit, "updater: closing the window never installs by itself");
+        var again = new UpdaterWindow(download, "ShellViolet", () => Task.CompletedTask);
+        Offscreen(again);
+        Check(((TextBlock)again.FindName("Headline")).Text == "Todo listo", "updater: opening it again finds the download where it was");
+        bool closed = false; again.Closed += (_, _) => closed = true;
+        ((Button)again.FindName("LaterButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Check(download.InstallOnExit && closed, "updater: 'when Scout closes' keeps the choice and closes the window");
+
+        Check(UpdaterWindow.Left(TimeSpan.FromSeconds(59)) == "falta menos de un minuto" && UpdaterWindow.Left(TimeSpan.FromSeconds(61)) == "faltan unos 2 minutos", "updater: remaining time is rounded up");
+        Check(UpdateDownload.Explain(new HttpRequestException("x"), false).Key == UiStrings.UpdaterNoConnection.Key
+            && UpdateDownload.Explain(new InvalidDataException("x"), false).Key == UiStrings.UpdaterBadPackage.Key
+            && UpdateDownload.Explain(new IOException("x", unchecked((int)0x80070070)), false).Key == UiStrings.UpdaterNoSpace.Key
+            && UpdateDownload.Explain(new TaskCanceledException(), true).Key == UiStrings.UpdaterNoConnection.Key, "updater: connection, damaged package and full disk are told apart");
+    }
+
+    static void Settings()
+    {
+        // What the panel gives to the pages inside it: its colors, its width and 16 around.
+        var page = new PreferencesWindow(new ScoutSettings { BrandColor = "ShellViolet" }, PreferenceSection.Appearance, ["es-MX"], () => new TextBlock());
+        var content = (FrameworkElement)page.Content; page.Content = null;
+        var host = new Border { Child = content, Padding = new Thickness(12, 16, 12, 12) };
+        host.Resources.MergedDictionaries.Add(ThemePalette.Glass);
+        host.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Ink"); host.SetResourceReference(System.Windows.Documents.TextElement.FontFamilyProperty, "UiFont");
+        ScrollEdge.SetSize(host, 24);
+        var window = new Window { Content = host, Width = 760, Height = 620, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize };
+        page.ApplyGlassStyle(Brushes.Transparent);
+        Offscreen(window); Pump(400);
+        Draw(window, "settings-1-appearance");
+        double[] Ends() => Tree(content).OfType<Control>().Where(c => c is CheckBox or ComboBox && c.IsVisible).Select(c => Math.Round(c.TranslatePoint(new Point(c.ActualWidth - (c is CheckBox ? 4 : 0), 0), content).X)).Distinct().ToArray();
+        Check(Ends().Length == 1, "settings: every control ends on the same line: " + string.Join(", ", Ends()));
+        var tint = Tree(content).OfType<Slider>().Single(c => c.Name == "BackdropTint");
+        tint.Value = 52; tint.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = System.Windows.Input.Mouse.LostMouseCaptureEvent }); Pump(50);
+        Check(page.Tint == 60, "settings: letting go of the tint leaves it on the nearest of its three stops");
+        page.SetSaveStatus(true); Draw(window, "settings-2-saved");
+        foreach (var section in PreferenceSections.All.Where(value => value is not (PreferenceSection.Appearance or PreferenceSection.Storage)))
+        {
+            Tree(content).OfType<Button>().Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == UiText.Get(PreferenceSections.Label(section)) && b.Content is StackPanel).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Pump(200); Check(Ends().Length <= (section is PreferenceSection.Widgets ? 2 : 1), $"settings: {section} keeps its controls on one line (Widgets, in its two columns): " + string.Join(", ", Ends())); Draw(window, "settings-3-" + section);
+        }
+        var filter = Tree(content).OfType<TextBox>().Single(c => c.Name == "SettingsFilter"); filter.Text = "scout"; Pump(200);
+        Draw(window, "settings-4-search");
+        window.Close();
+    }
+
+    static IEnumerable<DependencyObject> Tree(DependencyObject root)
+    {
+        yield return root;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) foreach (var child in Tree(VisualTreeHelper.GetChild(root, i))) yield return child;
+    }
+
+    static void Offscreen(Window window)
+    {
+        window.WindowStartupLocation = WindowStartupLocation.Manual; window.Left = window.Top = -10000; window.ShowActivated = false; window.ShowInTaskbar = false;
+        window.Show(); window.UpdateLayout(); Pump(150);
+    }
+
+    static void Pump(int milliseconds)
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
+        timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
+        timer.Start(); Dispatcher.PushFrame(frame);
+    }
+
+    static void Draw(Window window, string name)
+    {
+        var content = (FrameworkElement)window.Content; var size = new Rect(0, 0, content.ActualWidth, content.ActualHeight);
+        var behind = new DrawingVisual();
+        using (var dc = behind.RenderOpen())
+        {
+            dc.DrawRectangle(new LinearGradientBrush(new GradientStopCollection { new(Color.FromRgb(38, 84, 124), 0), new(Color.FromRgb(214, 132, 74), 0.45), new(Color.FromRgb(120, 74, 122), 0.75), new(Color.FromRgb(36, 40, 78), 1) }, 65), null, size);
+            dc.DrawRectangle(BlackGlass.Window(BlackGlass.DesignedTint, size.Height), null, size);
+        }
+        var bitmap = new RenderTargetBitmap((int)(size.Width * 2), (int)(size.Height * 2), 192, 192, PixelFormats.Pbgra32);
+        bitmap.Render(behind); bitmap.Render(content);
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = File.Create(Path.Combine(Renders, name + ".png")); encoder.Save(file);
+    }
+
+    static void Check(bool ok, string message) { if (!ok) throw new Exception(message); checks++; Console.WriteLine("PASS " + message); }
+}
