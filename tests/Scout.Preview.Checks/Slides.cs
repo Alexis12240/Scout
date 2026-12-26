@@ -49,6 +49,8 @@ internal static partial class Program
             Check((string)((Button)view.FindName("SlideLabel")).Content == "Diapositiva 2 de 6", "Slides: it opens where the word is");
             var strong = Visuals(Slide(1)).OfType<TextBlock>().SelectMany(t => t.Inlines.OfType<Run>()).Single(r => IsAmber(r.Background, 0xD9));
             Check(strong.Text == "medición", "Slides: the match is amber on the slide itself");
+            double top = Slide(1).TransformToAncestor(cards).Transform(new Point()).Y;
+            Check(Math.Abs(top) < 12, $"Slides: the slide of the match is seen whole, from {top:0}");
             Save((FrameworkElement)view.Parent, "Diapositiva-2");
             Press(view, Key.F3); await Settle();
             Check(strong.Foreground is SolidColorBrush { Color: { R: 0x17, G: 0x32, B: 0x5F } } && IsAmber(strong.Background, 0x59), "Slides: a match that is left has its own colour again");
