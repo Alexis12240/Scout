@@ -204,7 +204,11 @@ internal sealed class PreferencesWindow : InternalPageWindow
         retrySave.Click+=(_,_)=>{pending=true;Flush();};state.Children.Add(retrySave);
         var contentScroll=new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         contentViewer=contentScroll;
-        rows.Margin=new Thickness(0,0,6,0);rows.MaxWidth=640;
+        // The bar is thin and its room is always kept: cards never change width between sections.
+        const double bar=6;var thin=new Style(typeof(System.Windows.Controls.Primitives.ScrollBar),Application.Current?.TryFindResource(typeof(System.Windows.Controls.Primitives.ScrollBar)) as Style);thin.Setters.Add(new Setter(WidthProperty,bar));thin.Setters.Add(new Setter(MinWidthProperty,bar));thin.Setters.Add(new Setter(OpacityProperty,0.6));
+        contentScroll.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)]=thin;
+        contentScroll.ScrollChanged+=(_,_)=>{double room=contentScroll.ComputedVerticalScrollBarVisibility==Visibility.Visible?bar:bar*2;if(rows.Margin.Right!=room)rows.Margin=new Thickness(0,0,room,0);};
+        rows.Margin=new Thickness(0,0,bar*2,0);rows.MaxWidth=640;
         root.Children.Add(contentScroll);
         Choice(PreferenceSection.General,UiStrings.SettingsLanguage,UiStrings.SettingsLanguageHintBrief,"material:globe",new[]{ScoutLocalization.DisplayName("es-MX"),ScoutLocalization.DisplayName("en-US")},ScoutLocalization.DisplayName(UILanguage),value=>UILanguage=value==ScoutLocalization.DisplayName("en-US")?"en-US":"es-MX");
         Choice(PreferenceSection.Appearance,UiStrings.SettingsTheme,UiStrings.SettingsThemeHint,"material:palette",new[]{ThemeModes.System,ThemeModes.Light,ThemeModes.Dark},SelectedTheme,value=>SelectedTheme=value,ThemeModes.Label);
@@ -215,17 +219,17 @@ internal sealed class PreferencesWindow : InternalPageWindow
         var mascotWizard=new Button{Content=UiText.Get(UiStrings.SettingsMascotWizardOpen),MinWidth=150};mascotWizard.Click+=(_,_)=>{Flush();OpenMascotWizard?.Invoke();};Row(PreferenceSection.General,UiStrings.SettingsMascotWizard,UiStrings.SettingsMascotWizardHint,"material:wizard",mascotWizard,"asistente configuracion mascota onboarding wizard setup");
         var whatsNew=new Button{Content=UiText.Get(UiStrings.SettingsWhatsNewOpen),MinWidth=150};whatsNew.Click+=(_,_)=>{Flush();OpenWhatsNew?.Invoke();};Row(PreferenceSection.Updates,UiStrings.SettingsWhatsNew,UiStrings.SettingsWhatsNewHint,"material:changelog",whatsNew,"novedades version cambios release notes whats new");
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsTransparency,UiStrings.SettingsTransparencyHintBrief,"material:layers",Backdrop,value=>Backdrop=value,backdropFeedback);
-        var tint=new Slider{Name="BackdropTint",Minimum=TintStops[0].Value,Maximum=TintStops[^1].Value,Value=Math.Clamp(Tint,TintStops[0].Value,TintStops[^1].Value),TickFrequency=1,IsSnapToTickEnabled=true,VerticalAlignment=VerticalAlignment.Center};tint.SetResourceReference(StyleProperty,"ModernSlider");EnableLiquidThumb(tint);
+        var tint=new Slider{Name="BackdropTint",Minimum=TintStops[0].Value,Maximum=TintStops[^1].Value,Value=Math.Clamp(Tint,TintStops[0].Value,TintStops[^1].Value),TickFrequency=1,IsSnapToTickEnabled=true,VerticalAlignment=VerticalAlignment.Center};tint.SetResourceReference(StyleProperty,"ModernSlider");tint.Margin=OnTheTitleLine;EnableLiquidThumb(tint);
         Row(PreferenceSection.Appearance,UiStrings.SettingsTint,UiStrings.SettingsTintHintBrief,"material:brightness",TintPanel(tint),"cristal opacidad fondo oscurecimiento");AutomationProperties.SetName(tint,UiText.Get(UiStrings.SettingsTintAccessible));accessibleNames[tint]=UiStrings.SettingsTintAccessible;
         tint.ValueChanged+=(_,_)=>{Tint=(int)tint.Value;MarkChanged(true);};
         var glassPanel=new StackPanel{Width=300};
-        var glassSlider=new Slider{Name="LiquidGlassIntensity",Minimum=0,Maximum=100,Value=LiquidGlassIntensity,TickFrequency=5,IsSnapToTickEnabled=true,VerticalAlignment=VerticalAlignment.Center};glassSlider.SetResourceReference(StyleProperty,"ModernSlider");EnableLiquidThumb(glassSlider);glassPanel.Children.Add(glassSlider);
-        var glassValueLabel=new TextBlock{FontSize=11,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,2,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted");
+        var glassSlider=new Slider{Name="LiquidGlassIntensity",Minimum=0,Maximum=100,Value=LiquidGlassIntensity,TickFrequency=5,IsSnapToTickEnabled=true,VerticalAlignment=VerticalAlignment.Center};glassSlider.SetResourceReference(StyleProperty,"ModernSlider");glassSlider.Margin=OnTheTitleLine;EnableLiquidThumb(glassSlider);glassPanel.Children.Add(glassSlider);
+        var glassValueLabel=new TextBlock{FontSize=12,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,2,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted");
         void UpdateGlassIntensityLabel(){int pct=Math.Clamp(LiquidGlassIntensity,0,100);glassValueLabel.Text=UiText.Get(pct>=15?UiStrings.SettingsLiquidGlassIntensityValue:UiStrings.SettingsGlassIntensityValue,pct);}
         refreshGlassIntensityLabel=UpdateGlassIntensityLabel;
         UpdateGlassIntensityLabel();
         glassPanel.Children.Add(glassValueLabel);
-        var glassCaptureNote=new TextBlock{FontSize=11,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted");
+        var glassCaptureNote=new TextBlock{FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted");
         UiText.Bind(glassCaptureNote,TextBlock.TextProperty,UiStrings.SettingsLiquidRefractionCaptureNote);
         glassPanel.Children.Add(glassCaptureNote);
         Row(PreferenceSection.Appearance,UiStrings.SettingsGlassIntensity,UiStrings.SettingsGlassIntensityHint,"material:sparkles",glassPanel,"cristal liquido esmerilado frosted liquid glass refraction refraccion");
@@ -233,12 +237,12 @@ internal sealed class PreferencesWindow : InternalPageWindow
         glassSlider.ValueChanged+=(_,_)=>{FrostFromDesktop=LiquidRefraction||FrostFromDesktop;LiquidGlassIntensity=(int)Math.Round(glassSlider.Value);LiquidRefraction=LiquidGlassIntensity>=15;UpdateGlassIntensityLabel();MarkChanged(true);};
         GlassRelief=Math.Clamp(settings.GlassRelief,0,100);
         var edge=new Slider{Name="GlassRelief",Minimum=0,Maximum=100,Value=GlassRelief,TickFrequency=1,IsSnapToTickEnabled=true};
-        edge.SetResourceReference(StyleProperty,"ModernSlider");
+        edge.SetResourceReference(StyleProperty,"ModernSlider");edge.Margin=OnTheTitleLine;
         EnableLiquidThumb(edge);
         AutomationProperties.SetName(edge,UiText.Get(UiStrings.GlassRelief));
         accessibleNames[edge]=UiStrings.GlassRelief;
         var edgePanel=new StackPanel{Width=300};
-        var edgeValue=new TextBlock{Text=$"{GlassRelief} %",FontSize=11,HorizontalAlignment=HorizontalAlignment.Right}.UseTheme(TextBlock.ForegroundProperty,"Muted");
+        var edgeValue=new TextBlock{Text=$"{GlassRelief} %",FontSize=12,HorizontalAlignment=HorizontalAlignment.Right}.UseTheme(TextBlock.ForegroundProperty,"Muted");
         edgePanel.Children.Add(edge);edgePanel.Children.Add(edgeValue);
         Row(PreferenceSection.Appearance,UiStrings.GlassRelief,UiStrings.GlassReliefHint,"material:layers",edgePanel,"relieve bordes glass depth");
         edge.ValueChanged+=(_,_)=>{GlassRelief=(int)Math.Round(edge.Value);edgeValue.Text=$"{GlassRelief} %";MarkChanged(true);};
@@ -427,10 +431,10 @@ internal sealed class PreferencesWindow : InternalPageWindow
             var iconName=pair.Key switch
             {
                 PreferenceSection.General=>"settings",
-                PreferenceSection.Shortcuts=>"sliders",
+                PreferenceSection.Shortcuts=>"keyboard",
                 PreferenceSection.Search=>"search",
                 PreferenceSection.Semantic=>"sparkles",
-                PreferenceSection.Updates=>"changelog",
+                PreferenceSection.Updates=>"refresh",
                 PreferenceSection.Appearance=>"palette",
                 PreferenceSection.Storage=>"drive",
                 PreferenceSection.Voice=>"mic",
@@ -458,9 +462,11 @@ internal sealed class PreferencesWindow : InternalPageWindow
     // Three named stops, and nothing between them once the pointer lets go. A value saved before stays until it is moved.
     const int RecommendedTint=60;
     static readonly (int Value,UiString Name)[] TintStops=[(30,UiStrings.TintClear),(RecommendedTint,UiStrings.TintNormal),(85,UiStrings.TintDeep)];
+    // The rail starts under the first letter of the title: the slider keeps 8 at each side of it.
+    static readonly Thickness OnTheTitleLine=new(-8,0,-8,0);
     static FrameworkElement TintPanel(Slider slider)
     {
-        const double thumb=28;
+        const double thumb=32;
         var panel=new Grid();panel.ColumnDefinitions.Add(new());panel.ColumnDefinitions.Add(new(){Width=new GridLength(112)});
         panel.RowDefinitions.Add(new(){Height=GridLength.Auto});panel.RowDefinitions.Add(new(){Height=new GridLength(28)});panel.Children.Add(slider);
         var advised=new TextBlock{FontSize=12.5,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center}.UseTheme(TextBlock.ForegroundProperty,"Muted");
@@ -525,11 +531,12 @@ internal sealed class PreferencesWindow : InternalPageWindow
             if(id==BrandColor)ring.SetResourceReference(Border.BorderBrushProperty,"Ink");
             else ring.BorderBrush=Brushes.Transparent;
     }
+    bool searching;
     void MarkSection()
     {
         foreach(var (key,button) in sections)
         {
-            bool here=key==section;
+            bool here=key==section&&!searching;
             if(here)button.SetResourceReference(BackgroundProperty,"ButtonFill");else button.Background=Brushes.Transparent;
             if(!sectionMarks.TryGetValue(key,out var mark))continue;
             mark.Plain.Visibility=here?Visibility.Hidden:Visibility.Visible;mark.Accent.Visibility=here?Visibility.Visible:Visibility.Hidden;
@@ -679,6 +686,8 @@ internal sealed class PreferencesWindow : InternalPageWindow
             if(visible){count++;if(!advancedEngineRows.Contains(entry.Row))visibleRows.Add((entry.Section,entry.Row));}
         }
         ShowRows(visibleRows,tokens.Length>0);
+        // Results come from every section, so none is the current one while searching.
+        if(searching!=tokens.Length>0){searching=tokens.Length>0;MarkSection();}
         if(tokens.Length>0&&advancedEngine is not null)advancedEngine.IsExpanded=advancedEngineRows.Any(row=>row.Visibility==Visibility.Visible);
         empty.Visibility=count==0?Visibility.Visible:Visibility.Collapsed;
     }
