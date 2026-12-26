@@ -73,7 +73,7 @@ foreach(var (query,id) in new[]{("device manager","device-manager"),("abrir admi
 foreach(string query in new[]{"device manager manual PDF","problemas con servicios","no abrir administrador de dispositivos","not device manager","my windows terminal project notes","services","windows"})
     Check(WindowsSystemCommands.ExactIntent(query) is null,"ordinary or negated query retains name FTS and semantic search: "+query);
 var ntfs=CommandCatalog.All.Single(c=>c.Id=="scout-ntfs");
-Check(ntfs.Title=="Núcleo de indexación NTFS"&&new[]{"instalar ntfs","mft","usn","indexacion rapida"}.All(q=>ScoutActions.Score(ntfs,q)>int.MinValue),"integrated NTFS status command keeps old discovery aliases without presenting an optional auxiliary");
+Check(ntfs.Title=="Lectura rápida del disco"&&new[]{"instalar ntfs","mft","usn","indexacion rapida"}.All(q=>ScoutActions.Score(ntfs,q)>int.MinValue),"integrated NTFS status command keeps old discovery aliases without presenting an optional auxiliary");
 foreach(var (query,id) in new[]{("abrir descargas","downloads"),("open downloads","downloads"),("mostrar documentos por favor","documents"),("abrir explorador de archivos","explorer")})
     Check(LauncherSelection.Commands(query,"Todo",false,activity,uses).FirstOrDefault()?.Id==id,$"non-win command accepts opening verb fallback: '{query}' -> '{id}'");
 Check(LauncherSelection.Commands("no abrir descargas","Todo",false,activity,uses).All(c=>c.Id!="downloads"),"negated opening verb never invokes non-win command");

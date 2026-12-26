@@ -25,7 +25,7 @@ public partial class PreviewView
         if(pdfSelectionReady)return;pdfSelectionReady=true;
         PdfPages.PreviewMouseLeftButtonDown+=Pdf_SelectDown;
         PdfPages.PreviewMouseMove+=Pdf_SelectMove;
-        PdfPages.PreviewMouseLeftButtonUp+=(_,e)=>{if(selectingPdf){selectingPdf=false;pdfSelectionScroll.Stop();PdfPages.ReleaseMouseCapture();e.Handled=true;}};
+        PdfPages.PreviewMouseLeftButtonUp+=(_,e)=>{if(selectingPdf){selectingPdf=false;pdfSelectionScroll.Stop();PdfPages.ReleaseMouseCapture();e.Handled=true;PlacePdfCopy();}};
         PdfPages.LostMouseCapture+=(_,_)=>{selectingPdf=false;pdfSelectionScroll.Stop();};
         pdfSelectionScroll.Tick+=(_,_)=>{if(!selectingPdf||Mouse.LeftButton!=MouseButtonState.Pressed||!IsVisible||suspended){pdfSelectionScroll.Stop();return;}ExtendPdfDrag(Mouse.GetPosition(PdfPages));};
         PreviewKeyDown+=async(_,e)=>
@@ -69,7 +69,8 @@ public partial class PreviewView
             {stale.TextPage=null;pdfTextLoads.Remove(stale.Number);}
         }
         catch(OperationCanceledException){}
-        catch(Exception error){if(!cancellation.IsCancellationRequested&&generation==pdfGeneration){Note.Text=UiText.Get(UiStrings.PdfTextUnavailable)+" "+error.Message;PdfRetryButton.Visibility=Visibility.Visible;}}
+        // The failed attempt is forgotten, so the next time the page comes into view it is tried again.
+        catch(Exception error){pdfTextLoads.Remove(item.Number);if(!cancellation.IsCancellationRequested&&generation==pdfGeneration)Note.Text=UiText.Get(UiStrings.PdfTextUnavailable)+" "+error.Message;}
     }
     static PdfSelectionLayer? SelectionLayer(DependencyObject? source)
     {
@@ -126,7 +127,7 @@ public partial class PreviewView
             if(item.SelectionStart!=first){item.SelectionStart=first;item.Changed(nameof(item.SelectionStart));}
             if(item.SelectionEnd!=last){item.SelectionEnd=last;item.Changed(nameof(item.SelectionEnd));}
         }
-        PdfCopyButton.IsEnabled=start is not null;
+        PdfCopyButton.IsEnabled=start is not null;PlacePdfCopy();
     }
     async Task CopyPdfSelection()
     {
@@ -157,5 +158,5 @@ public partial class PreviewView
         catch(Exception error){Note.Text=UiText.Get(UiStrings.PdfCopyFailed)+" "+error.Message;}
     }
     async void Pdf_Copy(object sender,RoutedEventArgs e)=>await CopyPdfSelection();
-    void ClearPdfSelection(){selectingPdf=false;pdfSelectionScroll.Stop();if(PdfPages.IsMouseCaptured)PdfPages.ReleaseMouseCapture();selectionAnchor=null;selectionHead=null;pdfTextLoads.Clear();pdfOcrSelections.Clear();PdfCopyButton.IsEnabled=false;}
+    void ClearPdfSelection(){selectingPdf=false;pdfSelectionScroll.Stop();if(PdfPages.IsMouseCaptured)PdfPages.ReleaseMouseCapture();selectionAnchor=null;selectionHead=null;pdfTextLoads.Clear();pdfOcrSelections.Clear();PdfCopyButton.IsEnabled=false;PlacePdfCopy();}
 }

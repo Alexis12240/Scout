@@ -21,6 +21,7 @@ public partial class MainWindow
     Rect actionPanelBounds;
     internal void AttachActionPanel(ActionPanel panel,bool top)
     {
+        FinishCompactMenu();
         actionPanelBounds=new Rect(Left,Top,Width,Height);
         actionPanelWasCompact=compact;actionPanelOpen=true;UpdateLauncherLayout();
         panel.UseOverlaySurface(!actionPanelWasCompact);
@@ -47,6 +48,10 @@ public partial class MainWindow
     }
     internal void DetachActionPanel(ActionPanel panel)
     {
+        if(!FoldCompactMenu(panel))RemoveActionPanel(panel);
+    }
+    void RemoveActionPanel(ActionPanel panel)
+    {
         // The panel is already closed for the launcher; what may stay is only its shape going back into the button.
         if(actionPanelWasCompact||!IsActive||!panel.FoldAway(()=>ActionHost.Children.Remove(panel)))ActionHost.Children.Remove(panel);
         if(actionPanelWasCompact){StopResultsIslandReveal();Width=actionPanelBounds.Width;Height=actionPanelBounds.Height;Left=actionPanelBounds.Left;Top=actionPanelBounds.Top;}
@@ -70,11 +75,11 @@ public partial class MainWindow
     double? previousPageHeight;
     internal void ShowInternalPage(string title,UIElement content,Action? closed=null)
     {
-        CloseInternalPage(false);actionPanel?.Close();
+        CloseInternalPage(false);actionPanel?.Close();FinishCompactMenu();
         internalPageOpen=true;internalPageClosed=closed;
         searchTimer.Stop();InvalidateSearch();queryCancellation?.Cancel();
         UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;
-        if(activePreferences!=null||content is ScrollViewer {Content:Glass.MascotWizardView or Glass.WhatsNewView or Glass.VoiceEnrollmentView})
+        if(activePreferences!=null||content is ScrollViewer {Content:Glass.MascotWizardView or Glass.WhatsNewView or Glass.VoiceEnrollmentView or ServicesCard})
         {
             previousPageHeight=Height;
             Height=Math.Clamp(Math.Max(Height,content is ScrollViewer {Content:Glass.VoiceEnrollmentView}?510:620),MinHeight,Math.Max(MinHeight,CurrentWorkArea().Height-24));

@@ -43,7 +43,7 @@ public partial class MainWindow
                 if(Application.Current is App app&&app.StartupReceipt is {} receipt)_=receipt.RecordAsync("keyboard-local-ready");
                 PrepareKeyBridge();}
         }
-        catch(Exception ex){StopLocalWindowsKey();Notify(ex.Message);}
+        catch(Exception ex){StopLocalWindowsKey();NotifyFailure(PlainError.Text(ex,UiText.Language));}
         finally{windowsKeyTransitionInProgress=false;if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;}
     }
     void ApplyStartup()

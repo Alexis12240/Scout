@@ -30,29 +30,29 @@ public partial class MainWindow
     PanelAction Bind(ResultActionEntry entry,ResultItem result,bool favorite)
     {
         var path=result.Hit.Path;
-        void Guard(Action run){try{run();}catch(Exception ex){Notify(ex.Message);}}
-        void Copy(Action copy,UiString done)=>Guard(()=>{copy();Notify(UiText.Get(done));});
+        void Guard(Action run){try{run();}catch(Exception ex){NotifyFailure(PlainError.Text(ex,UiText.Language));}}
+        void Copy(Action copy,UiString done)=>Guard(()=>{copy();NotifyDone(UiText.Get(done));});
         string Folder()=>result.Hit.Kind==HitKinds.Folder?path:Path.GetDirectoryName(path)??path;
         (UiString Label,string Icon,Action Run) binding=entry.Action switch
         {
             ResultAction.Open=>(PrimaryLabel(result),"ExternalIcon",async()=>await ExecuteItem(result)),
-            ResultAction.Preview=>(UiStrings.MenuPreview,"EyeIcon",async()=>await ShowPreview()),
+            ResultAction.Preview=>(UiStrings.MenuPreview,"EyeIcon",async()=>await ToggleBesidePreview()),
             ResultAction.Reveal=>(UiStrings.MenuLocation,"FolderIcon",()=>Guard(()=>{Launcher.Reveal(RevealTarget(result));Hide();})),
             ResultAction.OpenWith=>(UiStrings.MenuOpenWith,"AppWindowIcon",()=>Guard(()=>{Launcher.OpenWith(path);Remember(result);Hide();})),
             ResultAction.RunAsAdmin=>(UiStrings.MenuRunAsAdmin,"ShieldIcon",()=>Guard(()=>{if(Launcher.RunAsAdministrator(path)){Remember(result);Hide();}})),
             ResultAction.SearchInside=>(UiStrings.MenuSearchInside,"SearchIcon",()=>SearchInside(path)),
             ResultAction.OpenTerminal=>(UiStrings.MenuOpenTerminal,"TerminalIcon",()=>Guard(()=>{PowerShellLauncher.OpenAt(Folder());Hide();})),
             ResultAction.OpenInBrowser=>(UiStrings.MenuOpenInBrowser,"GlobeIcon",()=>Guard(()=>{Launcher.Open(path);Hide();})),
-            ResultAction.CopyPath=>(UiStrings.MenuCopyPath,"CopyIcon",()=>Copy(()=>Clipboard.SetText(path),UiStrings.ClipboardPathCopied)),
+            ResultAction.CopyPath=>(UiStrings.MenuCopyPath,"CopyIcon",()=>CopyWithUndo(path,UiStrings.ClipboardPathCopied)),
             ResultAction.CopyFile=>(UiStrings.MenuCopyFile,"FileIcon",()=>Copy(()=>Clipboard.SetFileDropList(new StringCollection{path}),UiStrings.ClipboardFileCopied)),
-            ResultAction.CopyName=>(UiStrings.MenuCopyName,"TypeIcon",()=>Copy(()=>Clipboard.SetText(Path.GetFileName(Path.TrimEndingDirectorySeparator(path))),UiStrings.ClipboardNameCopied)),
-            ResultAction.CopyLink=>(UiStrings.MenuCopyLink,"LinkIcon",()=>Copy(()=>Clipboard.SetText(path),UiStrings.ClipboardLinkCopied)),
+            ResultAction.CopyName=>(UiStrings.MenuCopyName,"TypeIcon",()=>CopyWithUndo(Path.GetFileName(Path.TrimEndingDirectorySeparator(path)),UiStrings.ClipboardNameCopied)),
+            ResultAction.CopyLink=>(UiStrings.MenuCopyLink,"LinkIcon",()=>CopyWithUndo(path,UiStrings.ClipboardLinkCopied)),
             ResultAction.Information=>(UiStrings.MenuInformation,"InfoIcon",()=>ShowResultDetails(result)),
             ResultAction.Properties=>(UiStrings.MenuProperties,"ListIcon",()=>Guard(()=>Launcher.ShowProperties(path))),
             ResultAction.IndexState=>(UiStrings.MenuIndexState,"DatabaseIcon",async()=>await ShowDocumentInspection(path)),
             ResultAction.Pin=>(favorite?UiStrings.MenuEditFavorite:UiStrings.MenuPinFavorite,"PinIcon",async()=>await PinSelected(result)),
-            ResultAction.RemoveFavorite=>(UiStrings.MenuRemoveFavorite,"CloseIcon",async()=>{if(CommitFavorites(settings.Favorites.Where(f=>!f.Target.Equals(path,StringComparison.OrdinalIgnoreCase)).ToList()))await RefreshResults();}),
-            ResultAction.HideSuggestion=>(UiStrings.MenuHideSuggestion,"CloseIcon",async()=>{settings.HiddenSuggestions.Add(path);settings.Save();await RefreshResults();}),
+            ResultAction.RemoveFavorite=>(UiStrings.MenuRemoveFavorite,"CloseIcon",async()=>await RemoveFavorite(path)),
+            ResultAction.HideSuggestion=>(UiStrings.MenuHideSuggestion,"CloseIcon",async()=>await HideSuggestion(path)),
             _=>throw new ArgumentOutOfRangeException(nameof(entry),entry.Action,null)
         };
         return new(UiText.Get(binding.Label),UiText.Get(entry.Group),binding.Icon,binding.Run,ShortcutText(entry.Gesture),ShortcutGesture(entry.Gesture));
@@ -60,8 +60,9 @@ public partial class MainWindow
 
     /// <summary>Names what Enter does for this result, in the footer button and as the
     /// panel's first action, following <see cref="ExecuteItem"/>.</summary>
-    static UiString PrimaryLabel(ResultItem item)
+    internal static UiString PrimaryLabel(ResultItem item)
     {
+        if(item.Command?.Id==TimerText.Command)return UiStrings.ActionStart;
         if(item.Command is not null)return UiStrings.ActionRun;
         if(item.Hit.Kind is HitKinds.Web or HitKinds.Semantic)return UiStrings.ActionSearch;
         if(item.Hit.Kind==HitKinds.Calculator)return UiStrings.MenuCopy;
