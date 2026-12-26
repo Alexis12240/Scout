@@ -265,7 +265,7 @@ internal static class Program
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"copied.png"));encoder.Save(stream);
    widgets.CopiedCleared+=texts.Clear;texts.Changed+=()=>widgets.ShowCopied(texts.Items);
    Find<Button>(widgets).Single(b=>b.Content as string=="Vaciar").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-   if(texts.Items.Count>0||Shown(rows[0]))throw new Exception("Vaciar no borra lo copiado.");
+   if(texts.Items.Count>0||Find<Button>(widgets).Any(b=>System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Volver a copiar")))throw new Exception("Vaciar no borra lo copiado.");
    Console.WriteLine("PASS Copiado: cinco filas, volver a copiar y vaciar.");
   }
   // The clipboard of Windows for real: what is copied is heard, and what carries the mark of a password is not.
