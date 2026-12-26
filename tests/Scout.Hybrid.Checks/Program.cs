@@ -593,6 +593,16 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
             && MediaQuery.DetectIntent("grabación donde sale el pizarrón") == MediaQueryIntent.Video,
             "screen/video recordings keep visual+audio lanes active instead of forcing audioOnly");
 
+        // 4d. ContentCandidateFusion.Merge preserves PDF Page MediaEvidence even when body has PhraseMatch=true
+        var bodyPhrase = H(@"C:\docs\guia.pdf", "[motor brushless]") with { PhraseMatch = true, StampUtcTicks = Utc(2026, 10, 15) };
+        var pageHit = H(@"C:\docs\guia.pdf", "pagina 9 motor") with { PhraseMatch = false, Media = new("pdf_text", 0, 0, Page: 9) };
+        var fusedContent = ContentCandidateFusion.Merge([bodyPhrase], [pageHit], 10);
+        Check(fusedContent.Count == 1
+            && fusedContent[0].PhraseMatch
+            && fusedContent[0].Media?.Page == 9
+            && fusedContent[0].StampUtcTicks == Utc(2026, 10, 15),
+            "ContentCandidateFusion.Merge preserves PDF Page MediaEvidence and StampUtcTicks when body has PhraseMatch=true");
+
         // 5. Bilingual ES <-> EN zero-hit fallback in SearchNames ("invoice" finds "factura_marzo.docx")
         var bilingualHits = irStore.SearchNames("invoice");
         Check(bilingualHits.Count == 1 && bilingualHits[0].Title == "factura_marzo.docx",

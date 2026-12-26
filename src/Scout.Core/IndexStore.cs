@@ -663,34 +663,13 @@ public sealed partial class IndexStore
         // Relaxed BM25 coverage fallback for long natural queries (>= 3 terms) when strict AND returned 0 hits.
         if (hits.Count == 0 && pages.Count == 0 && limit > 0)
         {
-            string? relaxed = BuildRelaxedFtsOrQuery(query);
+            string? relaxed = ContentCandidateFusion.BuildRelaxedFtsOrQuery(query);
             if (relaxed is not null)
             {
                 Read("body : (" + relaxed + ")", false);
             }
         }
         return ContentCandidateFusion.Merge(hits, pages, limit);
-    }
-
-    static string? BuildRelaxedFtsOrQuery(string strictFtsQuery)
-    {
-        var tokens = NameIndexCache.ParseQueryTokens(strictFtsQuery);
-        if (tokens is null || tokens.Count < 3)
-        {
-            return null;
-        }
-
-        var parts = new List<string>(Math.Min(tokens.Count, 8));
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        for (int i = 0; i < tokens.Count && parts.Count < 8; i++)
-        {
-            if (tokens[i].IsPhrase) continue;
-            string term = tokens[i].SinglePrefix;
-            if (term.Length < 3 || !seen.Add(term)) continue;
-            parts.Add($"\"{term.Replace("\"", "\"\"")}\"*");
-        }
-
-        return parts.Count >= 3 ? string.Join(" OR ", parts) : null;
     }
     List<Hit> SearchExtension(string extension,string? root,CancellationToken token,SearchQuery? filter=null,int limit=100)
     {

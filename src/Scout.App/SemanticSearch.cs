@@ -639,6 +639,15 @@ public partial class MainWindow
             },token);
             ObserveFault(primarySearchTask);
             var mediaIntent=MediaQuery.DetectIntent(query,queryPlan);
+            if(useNativeMedia&&!hasCachedMediaVector&&File.Exists(NativeMediaStorePath))
+            {
+                // Overlap media query embedding & resident multimodal scan with primarySearchTask
+                // instead of waiting until after text_revalidation to start multimodal retrieval.
+                cachedMediaVector=(await querySession.Embed(new[]{effectiveQuery},"similarity",token))[0];
+                if(recentQueryVectors.Count>=32)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
+                recentQueryVectors[mediaKey]=cachedMediaVector;
+                hasCachedMediaVector=true;
+            }
             if(hasCachedMediaVector&&File.Exists(NativeMediaStorePath))
             {
                 preCapturedRepairVersion=mediaRepairVersion;
