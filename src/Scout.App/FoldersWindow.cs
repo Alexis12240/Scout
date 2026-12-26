@@ -59,8 +59,8 @@ internal sealed class FoldersWindow : InternalPageWindow
     static DataTemplate Row(Action<string> remove)
     {
         var row=new FrameworkElementFactory(typeof(DockPanel));row.SetValue(MinHeightProperty,PageRow.Height);row.SetValue(MarginProperty,new Thickness(10,0,6,0));
-        var icon=new FrameworkElementFactory(typeof(ContentPresenter));icon.SetValue(DockPanel.DockProperty,Dock.Left);icon.SetValue(WidthProperty,36d);icon.SetValue(VerticalAlignmentProperty,VerticalAlignment.Center);
-        icon.AddHandler(LoadedEvent,new RoutedEventHandler((sender,_)=>((ContentPresenter)sender).Content??=new Border{Width=24,HorizontalAlignment=HorizontalAlignment.Left,Child=UiIcons.CreateMaterialIcon("FolderMaterialIcon",22,"Muted")}));row.AppendChild(icon);
+        var icon=new FrameworkElementFactory(typeof(Border));icon.SetValue(DockPanel.DockProperty,Dock.Left);icon.SetValue(WidthProperty,36d);icon.SetValue(VerticalAlignmentProperty,VerticalAlignment.Center);
+        icon.AddHandler(LoadedEvent,new RoutedEventHandler((sender,_)=>((Border)sender).Child??=new Border{Width=24,HorizontalAlignment=HorizontalAlignment.Left,Child=UiIcons.CreateMaterialIcon("FolderMaterialIcon",22,"Muted")}));row.AppendChild(icon);
         var close=new FrameworkElementFactory(typeof(Button));close.SetValue(DockPanel.DockProperty,Dock.Right);close.SetResourceReference(StyleProperty,"IconButton");close.SetResourceReference(ContentControl.ContentProperty,"CloseIcon");close.SetValue(ToolTipProperty,UiText.Get(UiStrings.PageFolderKeeps));
         close.SetBinding(System.Windows.Automation.AutomationProperties.NameProperty,new Binding{StringFormat=UiText.Get(UiStrings.Remove)+" {0}"});
         close.AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent,new RoutedEventHandler((sender,_)=>{if(((FrameworkElement)sender).DataContext is string folder)remove(folder);}));row.AppendChild(close);
