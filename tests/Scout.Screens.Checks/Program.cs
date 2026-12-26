@@ -181,6 +181,8 @@ internal static class Program
         var wizard = new MascotWizardView(); wizard.LoadSettings(new ScoutSettings(), "es-MX"); window = Page(wizard, 720, 520); Draw(window, "wizard-1");
         var back = (Button)wizard.FindName("BackButton"); Check(!back.IsVisible, "wizard: the first step has nothing to go back to");
         for (int step = 2; step <= 4; step++) { Click((Button)wizard.FindName("NextButton")); Pump(300); Draw(window, "wizard-" + step); Check(back.IsVisible && ((Border)wizard.FindName("StepPill" + step)).Width == 22, "wizard: the long dot is step " + step); }
+        var next = (Button)wizard.FindName("NextButton");
+        Check(next.TranslatePoint(new Point(0, next.ActualHeight), window).Y < window.ActualHeight, "wizard: the last step fits without scrolling");
         window.Close();
 
         var about = AboutPage.Build("ShellViolet", "0.14.0", () => { }, () => { }); window = Page(about, 700, 560); Draw(window, "about-1");

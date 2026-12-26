@@ -229,7 +229,7 @@
                                    TextWrapping="Wrap"
                                    Margin="0,0,0,8"/>
 
-                        <StackPanel x:Name="WebWidgetsPanel"/>
+                        <UniformGrid x:Name="WebWidgetsPanel" Columns="2" Margin="0,0,-32,0"/>
                     </StackPanel>
                 </Grid>
             </Grid>
