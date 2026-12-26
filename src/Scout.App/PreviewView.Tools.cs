@@ -353,7 +353,7 @@ public partial class PreviewView
         NothingDetail.Text = detail;
         NothingExcerpt.Text = excerpt;
         NothingExcerpt.Visibility = excerpt.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        NothingActions.Visibility = File.Exists(openPath) ? Visibility.Visible : Visibility.Collapsed;
+        ShowWaysOut();
         ShowSurface(PreviewSurface.Nothing);
     }
 

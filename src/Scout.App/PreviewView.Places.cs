@@ -86,11 +86,14 @@ public partial class PreviewView
         FolderPath.Text = hit.Path;
         FolderPath.ToolTip = hit.Path;
         var today = DateTime.Now;
-        FolderItems.ItemsSource = look?.Recent.Select(e => new PlaceEntry(e.Path, e.Folder, e.Folder ? "" : StorageUsage.FormatBytes(e.Bytes), WhenText(e.Changed, today))).ToList();
+        // At the side the name needs the room of the size.
+        showFolderRows = () => FolderItems.ItemsSource = look?.Recent.Select(e => new PlaceEntry(e.Path, e.Folder, e.Folder || beside ? "" : StorageUsage.FormatBytes(e.Bytes), WhenText(e.Changed, today))).ToList();
+        showFolderRows();
         // A folder that is not searched can be opened, but Scout does not tell what is in it.
         FolderRecentLabel.Visibility = look is { Recent.Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
         FolderEmpty.SetResourceReference(TextBlock.TextProperty, "Ui." + (look is null ? UiStrings.PreviewFolderOutside : UiStrings.PreviewFolderEmpty).Key);
         FolderEmpty.Visibility = look is { Recent.Count: > 0 } ? Visibility.Collapsed : Visibility.Visible;
+        kindOfFile = UiText.Get(UiStrings.KindFolder);
         if (look is not null) ShowFact(Counted(look.Count, UiStrings.PreviewOneItem, UiStrings.PreviewItems));
         ShowSurface(PreviewSurface.Folder);
     }
@@ -137,7 +140,7 @@ public partial class PreviewView
     {
         Note.Text = "";
         try { OpenPath(entry.Path); }
-        catch (Exception error) when (error is IOException or Win32Exception or InvalidOperationException or UnauthorizedAccessException) { Note.Text = PlainError.Text(error, UiText.Language); }
+        catch (Exception error) when (error is IOException or Win32Exception or InvalidOperationException or UnauthorizedAccessException) { Note.Text = PlainError.Text(error, UiText.Language); PaintPlace(); }
     }
 
     internal static Action<string> OpenPath = Launcher.Open;
