@@ -61,7 +61,7 @@ internal static partial class Program
         File.WriteAllText(Path.Combine(outside, "secreto.txt"), "x");
         await See(store, outside, HitKinds.Folder, "Carpeta-fuera", view =>
         {
-            Check(((ListBox)view.FindName("FolderItems")).Items.Count == 0 && ((TextBlock)view.FindName("Fact")).Text == "" && !((TextBlock)view.FindName("FolderEmpty")).IsVisible, "Folder: nothing is told of one that is not searched");
+            Check(((ListBox)view.FindName("FolderItems")).Items.Count == 0 && ((TextBlock)view.FindName("Fact")).Text == "" && ((TextBlock)view.FindName("FolderEmpty")).Text.StartsWith("Scout no busca"), "Folder: nothing is told of one that is not searched");
             return Task.CompletedTask;
         });
 

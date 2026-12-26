@@ -98,11 +98,11 @@
      <Button DockPanel.Dock="Right" Style="{DynamicResource PrimaryButton}" Margin="16,0,0,0" Content="{DynamicResource Ui.Extra.38}" Click="PlaceOpen_Click"/>
      <TextBlock x:Name="FolderPath" FontSize="13" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
     </DockPanel>
-    <TextBlock x:Name="FolderRecentLabel" DockPanel.Dock="Top" Text="{DynamicResource Ui.Preview.Recent}" FontSize="12" Foreground="{DynamicResource Muted}" Margin="10,0,0,6"/>
+    <TextBlock x:Name="FolderRecentLabel" DockPanel.Dock="Top" Text="{DynamicResource Ui.Preview.Recent}" FontSize="12" Foreground="{DynamicResource Muted}" Margin="20,0,0,6"/>
     <Grid>
-     <TextBlock x:Name="FolderEmpty" Text="{DynamicResource Ui.Preview.FolderEmpty}" FontSize="13" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-     <ListBox x:Name="FolderItems" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="{DynamicResource Ui.Preview.Recent}" MouseDoubleClick="FolderItem_Open" KeyDown="FolderItem_Key">
-      <ListBox.ItemTemplate><DataTemplate><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto" MinWidth="92"/></Grid.ColumnDefinitions>
+     <TextBlock x:Name="FolderEmpty" Text="{DynamicResource Ui.Preview.FolderEmpty}" FontSize="13" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420"/>
+     <ListBox x:Name="FolderItems" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="{DynamicResource Ui.Preview.Recent}">
+      <ListBox.ItemTemplate><DataTemplate><Grid Margin="10,0"><Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto" MinWidth="92"/></Grid.ColumnDefinitions>
        <Viewbox x:Name="FolderGlyph" Width="24" Height="24" HorizontalAlignment="Left" Visibility="Collapsed"><Canvas Width="24" Height="24"><Path Data="{DynamicResource FolderMaterialIcon}" Fill="{DynamicResource Muted}"/></Canvas></Viewbox>
        <Image Width="24" Height="24" HorizontalAlignment="Left" Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality"/>
        <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>

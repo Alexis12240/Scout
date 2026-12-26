@@ -68,11 +68,12 @@ public partial class PreviewView
         // The same rows as in any list of Scout, only lower.
         var row = new Style(typeof(ListBoxItem), TryFindResource(typeof(ListBoxItem)) as Style);
         row.Setters.Add(new Setter(HeightProperty, 44.0));
-        row.Setters.Add(new Setter(PaddingProperty, new Thickness(10, 0, 10, 0)));
         row.Setters.Add(new Setter(HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
         row.Setters.Add(new Setter(VerticalContentAlignmentProperty, VerticalAlignment.Center));
         row.Setters.Add(new Setter(System.Windows.Automation.AutomationProperties.NameProperty, new System.Windows.Data.Binding(nameof(PlaceEntry.Spoken))));
         FolderItems.ItemContainerStyle = row;
+        FolderItems.MouseDoubleClick += FolderItem_Open;
+        FolderItems.KeyDown += FolderItem_Key;
     }
 
     // ---- A folder
@@ -88,7 +89,8 @@ public partial class PreviewView
         FolderItems.ItemsSource = look?.Recent.Select(e => new PlaceEntry(e.Path, e.Folder, e.Folder ? "" : StorageUsage.FormatBytes(e.Bytes), WhenText(e.Changed, today))).ToList();
         // A folder that is not searched can be opened, but Scout does not tell what is in it.
         FolderRecentLabel.Visibility = look is { Recent.Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
-        FolderEmpty.Visibility = look is { Recent.Count: 0 } ? Visibility.Visible : Visibility.Collapsed;
+        FolderEmpty.SetResourceReference(TextBlock.TextProperty, "Ui." + (look is null ? UiStrings.PreviewFolderOutside : UiStrings.PreviewFolderEmpty).Key);
+        FolderEmpty.Visibility = look is { Recent.Count: > 0 } ? Visibility.Collapsed : Visibility.Visible;
         if (look is not null) ShowFact(Counted(look.Count, UiStrings.PreviewOneItem, UiStrings.PreviewItems));
         ShowSurface(PreviewSurface.Folder);
     }
