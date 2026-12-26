@@ -12,7 +12,7 @@ internal static class GlassRamp
     static readonly ConditionalWeakTable<Brush, ImageBrush> single = [];
 
     /// <summary>No tint at all.</summary>
-    internal static readonly ImageBrush None = Create(null);
+    internal static readonly ImageBrush None = Create([null]);
 
     /// <summary>The ramp of one island. Its tint takes few values, so each one is drawn once.</summary>
     internal static ImageBrush For(Brush? tint)
