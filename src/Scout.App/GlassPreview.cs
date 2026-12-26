@@ -18,6 +18,8 @@ internal sealed class GlassPreview : Grid
     internal GlassPreview()
     {
         Height = Tall;
+        // It is a picture of the bar.
+        TextScale.SetFactor(this, 1.0);
         IsHitTestVisible = false;
         Paint();
         Children.Add(scene);

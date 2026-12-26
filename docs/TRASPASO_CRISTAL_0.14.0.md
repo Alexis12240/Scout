@@ -36,7 +36,7 @@ Encima, `feature/cristal-muestra` y `feature/cristal-menu-y-texto`:
 
 - **Una sola cuenta** de los ajustes del cristal (`GlassChoice`), para la barra y para la muestra de Ajustes (`GlassSample`).
 - **El botón se funda en su menú** en 60 ms y la sombra crece con él (`LiquidMenuMorph`, `ContactShadow.Area`).
-- **Texto de Windows hasta 225 %** en barra, resultados, pie, avisos y menús (`TextScale.Follow`); las filas crecen. El reproductor llega a 120 % porque su cápsula mide 64. Vista previa, widgets y Ajustes no lo siguen todavía.
+- **Texto de Windows hasta 225 %** en barra, resultados, pie, avisos y menús (`TextScale.Follow`); las filas crecen. El reproductor llega a 120 % porque su cápsula mide 64. Ajustes, diálogos, bandeja, actualizador, páginas internas y la fila del navegador también: la ventana se ensancha y, con más de 130 %, los controles bajan a su propia línea. `Scout.Screens.Checks` dibuja todas a 150 y 225 % y falla si una corta un texto. El instalador y el desinstalador tienen su propia pieza (`ScoutAccessibility`) y su prueba exige píldoras hasta 225 %. Vista previa y widgets no lo siguen todavía.
 
 Falta: subir la luz un 30 % sobre fondo negro (el manual pide verlo antes), el texto grande en las demás pantallas, y lo del back-end (hora y velocidad de la canción, sugerir nombres de archivos del índice).
 

@@ -34,6 +34,7 @@ public partial class UpdaterWindow : Window
         this.download = download;
         this.exitScout = exitScout;
         InitializeComponent();
+        Glass.TextScale.Fit(this, UpdaterSurface);
         Mascot.SetColor(brandColor);
         Title = "Scout · " + UiText.Get(UiStrings.UpdaterLabel);
         ChangelogHeader.Text = UiText.Get(UiStrings.UpdaterWhatsNew);
@@ -144,7 +145,7 @@ public partial class UpdaterWindow : Window
                 var row = new Grid { Margin = new Thickness(0, 0, 0, 6) };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                var dot = new Ellipse { Width = 5, Height = 5, Opacity = 0.6, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(1, 7, 0, 0) };
+                var dot = new Ellipse { Width = 5, Height = 5, Opacity = 0.6, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(1, 9.5 * Glass.TextScale.Current - 2.5, 0, 0) };
                 dot.SetResourceReference(Shape.FillProperty, "Ink");
                 row.Children.Add(dot);
                 var text = new TextBlock { FontSize = 13.5, LineHeight = 19, TextWrapping = TextWrapping.Wrap };

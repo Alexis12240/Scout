@@ -34,6 +34,7 @@ internal static class ConfirmDialog
     internal static MaterialWindow Create(Window owner,Question question)
     {
         var dialog=new MaterialWindow{Owner=owner,Title=question.Title,Width=420,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,Style=(Style)Application.Current.FindResource("ScoutWindow")};
+        Glass.TextScale.Fit(dialog,dialog.Surface);
         dialog.UseTheme(Control.ForegroundProperty,"Ink");
         dialog.Surface.SetResourceReference(TextElement.ForegroundProperty,"Ink");
         var panel=new StackPanel{Margin=new Thickness(Edge),Background=Brushes.Transparent};dialog.Surface.Child=panel;

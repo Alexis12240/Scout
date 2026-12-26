@@ -112,6 +112,11 @@ public partial class VoiceEnrollmentView : UserControl
     public VoiceEnrollmentView()
     {
         InitializeComponent();
+        MaxWidth = 640 * TextScale.Row;
+        CardRoot.MaxWidth = MaxWidth;
+        foreach (var step in new[] { StepCard1, StepCard2, StepCard3 }) step.Width *= TextScale.Row;
+        // The circle of a number keeps its size.
+        foreach (var number in new[] { StepBadge1Text, StepBadge2Text, StepBadge3Text }) TextScale.SetFactor(number, Math.Min(TextScale.Current, 1.3));
 
         waveScales =
         [

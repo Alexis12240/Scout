@@ -53,6 +53,28 @@ internal static class TextScale
         }
     }
 
+    /// <summary>With this text, what goes beside a line goes under it.</summary>
+    internal static bool IsLarge => Current > 1.3;
+
+    /// <summary>As if Windows had this size. Only for tests.</summary>
+    internal static void Pretend(double text)
+    {
+        current = text;
+        Changed?.Invoke();
+    }
+
+    /// <summary>For a window that opens and closes: it is as large as the text needs, and never larger than the screen.</summary>
+    internal static void Fit(Window window, FrameworkElement content)
+    {
+        SetFactor(content, Current);
+        if (Current == 1.0)
+            return;
+        var screen = SystemParameters.WorkArea;
+        window.Width = Math.Min(window.Width * Row, Math.Max(window.Width, screen.Width - 40.0));
+        if (!double.IsNaN(window.Height))
+            window.Height = Math.Min(window.Height * Row, Math.Max(window.Height, screen.Height - 40.0));
+    }
+
     /// <summary>For something that lasts as long as Scout.</summary>
     /// <param name="limit">For a piece whose shape cannot grow.</param>
     internal static void Follow(FrameworkElement root, double limit = Most)
@@ -73,7 +95,7 @@ internal static class TextScale
 
     static void OnFactorChanged(DependencyObject o, DependencyPropertyChangedEventArgs e)
     {
-        if (o is not FrameworkElement element || element is not (TextBlock or TextBoxBase or Grid or Button))
+        if (o is not FrameworkElement element || element is not (TextBlock or TextBoxBase or Grid or Button or LiquidSegments))
             return;
         if (element.IsInitialized)
             Apply(element);
@@ -102,6 +124,11 @@ internal static class TextScale
                 var larger = new ScaleTransform(factor, factor);
                 larger.Freeze();
                 element.LayoutTransform = larger;
+                break;
+            // Its letters are part of the lens, so the whole piece grows, and nothing inside grows again.
+            case LiquidSegments { Child: { } pieces }:
+                SetFactor(pieces, 1.0);
+                element.LayoutTransform = factor == 1.0 ? Transform.Identity : new ScaleTransform(RowOf(factor), RowOf(factor));
                 break;
             case TextBoxBase:
                 Grow(element, Control.FontSizeProperty, factor);

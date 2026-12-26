@@ -19,11 +19,38 @@ internal static class UiChecks
         ScoutTheme.RefreshFromWindows();
         int checks=0;
         const BindingFlags Hidden=BindingFlags.Instance|BindingFlags.NonPublic;
+        int capsules=0;
         void Save(Window window,string path)
         {
-            window.UpdateLayout();
+            window.UpdateLayout();LookAtButtons(window,Path.GetFileNameWithoutExtension(path));
             var picture=new RenderTargetBitmap((int)window.Width*2,(int)window.Height*2,192,192,PixelFormats.Pbgra32);picture.Render(window);
             var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(picture));using var stream=File.Create(path);encoder.Save(stream);
+        }
+        // Every button of every drawing: a capsule whose ends are half of its height, with its words inside. Only the buttons
+        // of the window and the rows of the menu have corners.
+        void LookAtButtons(Window window,string name)
+        {
+            foreach(var button in Under(window).OfType<Button>().Where(b=>b.IsVisible&&b.ActualHeight>0))
+            {
+                if(new[]{"ChromeButton","ChromeCloseButton","MenuRow"}.Any(key=>button.Style==window.TryFindResource(key)))continue;
+                var ends=Under(button).OfType<Capsule>().ToArray();
+                string which=$"{name}: {button.Name} ({button.ActualWidth:0} x {button.ActualHeight:0})";
+                if(ends.Length==0||ends.Any(end=>Math.Abs(end.CornerRadius.TopLeft-button.ActualHeight/2)>0.5||button.ActualWidth<button.ActualHeight))throw new Exception(which+" is not a capsule");
+                foreach(var words in Under(button).OfType<TextBlock>())
+                {
+                    var place=words.TransformToAncestor(button).TransformBounds(new Rect(words.RenderSize));
+                    if(place.Left<8||place.Right>button.ActualWidth-8||place.Top<0||place.Bottom>button.ActualHeight)throw new Exception(which+" does not hold its words");
+                }
+                capsules++;
+            }
+        }
+        IEnumerable<DependencyObject> Under(DependencyObject root)
+        {
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+            {
+                var child=VisualTreeHelper.GetChild(root,i);yield return child;
+                foreach(var deeper in Under(child))yield return deeper;
+            }
         }
         ScrollContentPresenter? Part(DependencyObject root)
         {
@@ -75,7 +102,7 @@ internal static class UiChecks
         Check(!WindowsKeyboardComponent.IsInstalledFor(missing),"WindowsKeyboardComponent.IsInstalledFor returns false cleanly when Scout.KeyBridge is not opted in");
         using var assets=new AssetLifetime();assets.Prepare();var font=assets.LoadScoutFont();
         foreach(string language in new[]{"Es","En"})
-        foreach(double scale in new[]{1.0,1.25,1.5})
+        foreach(double scale in new[]{1.0,1.25,1.5,2.25})
         {
             var window=Scout.Setup.Program.LoadWindow("ScoutInstaller.xaml");window.FontFamily=font;
             using var controller=new InstallerController(window,new SetupArguments(Path.Combine(output,"absent-payload.json"),Path.Combine(output,"not-installed")));
@@ -84,7 +111,8 @@ internal static class UiChecks
             Get<Button>("WelcomeContinue").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             // Simulated effective DIP area and Windows text enlargement. The
             // checks do not change desktop DPI, registry or user preferences.
-            window.MinWidth=0;window.MinHeight=0;window.Width=1080/scale;window.Height=690/scale;
+            window.MinWidth=0;window.MinHeight=0;// The largest text is only text: the screen keeps its size.
+            window.Width=1080/(scale>2?1:scale);window.Height=690/(scale>2?1:scale);
             window.WindowStartupLocation=WindowStartupLocation.Manual;window.Left=-10000;window.Top=-10000;window.ShowActivated=false;window.ShowInTaskbar=false;window.Show();
             var accessibility=new ScoutAccessibility(window);accessibility.Apply(scale);
             typeof(InstallerController).GetField("textScale",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(controller,scale);
@@ -296,6 +324,7 @@ internal static class UiChecks
         File.WriteAllText(Path.Combine(splitBase, "payload", "scout-package.json"), "{}");
         Check(SetupArguments.ResolveDefaultPayload(Path.Combine(splitBase, "setup")) == Path.Combine(splitBase, "payload"), "SetupArguments finds sibling ../payload when run directly from setup/ without INSTALAR.cmd");
 
+        Check(capsules>0,$"every button of the drawings is a capsule and holds its words, up to the text at 225 %: {capsules}");
         app.Shutdown();Console.WriteLine($"{checks} WPF layout/control checks passed; no installation or preference write. Renders: {output}");return 0;
     }
 }

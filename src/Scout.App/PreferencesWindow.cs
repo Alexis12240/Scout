@@ -121,7 +121,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     readonly TextBlock empty=new(){Text=UiText.Get(UiStrings.SettingsEmpty),Margin=new Thickness(4,24,4,24)};
     readonly TextBlock saveError=new(){TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(2,0,2,10),Visibility=Visibility.Collapsed};
     // Resolved engine files: one compact line each (file name; full path in tooltip and copy menu).
-    readonly StackPanel nativePathStatus=new(){Width=235};
+    readonly StackPanel nativePathStatus=new(){Width=235*Glass.TextScale.Row};
     readonly GlassPreview glassPreview=new();
     readonly TextBlock backdropFeedback=new(){TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(0,4,0,0),Visibility=Visibility.Collapsed};
     bool backdropRequested,backdropEffective;
@@ -203,7 +203,9 @@ internal sealed class PreferencesWindow : InternalPageWindow
         // The status starts on the same line as the settings, under it the sections and their groups.
         var navigationLine=new Grid{Margin=new Thickness(0,0,0,16)};top.Children.Add(navigationLine);
         navigationLine.ColumnDefinitions.Add(new(){Width=new GridLength(SectionsWidth)});navigationLine.ColumnDefinitions.Add(new());navigationLine.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
-        saveStatus.Margin=new Thickness(4,0,12,0);Grid.SetColumn(saveStatus,1);navigationLine.Children.Add(saveStatus);
+        saveStatus.Margin=new Thickness(4,0,12,0);Grid.SetColumn(saveStatus,1);
+        // Large text leaves no room between the title and the search.
+        if(Glass.TextScale.IsLarge)state.Children.Add(saveStatus);else navigationLine.Children.Add(saveStatus);
         savedTimer.Tick+=(_,_)=>{savedTimer.Stop();if(!pending&&lastSaveSucceeded)ShowStatus(false);};
         var navigation=new StackPanel{Width=SectionsWidth-16,Margin=new Thickness(0,0,16,0)};
         var sectionScroll=new ScrollViewer{Content=navigation,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};Glass.ScrollEdge.SetSize(sectionScroll,16);root.Children.Add(sectionScroll);
@@ -215,7 +217,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             var button=new Button{Content=UiText.Get(PreferenceSections.Label(name)),Padding=new Thickness(12,7,8,7),MinHeight=36,HorizontalContentAlignment=HorizontalAlignment.Left,BorderThickness=new Thickness(0),Margin=new Thickness(0,0,0,4)};button.SetResourceReference(StyleProperty,"QuietButton");
             button.Click+=(_,_)=>{filter.Clear();SelectSection(name);contentViewer?.ScrollToTop();};sections.Add(name,button);navigation.Children.Add(button);
         }
-        AutomationProperties.SetName(filter,UiText.Get(UiStrings.SearchSettings));accessibleNames[filter]=UiStrings.SearchSettings;filter.ToolTip=UiText.Get(UiStrings.SearchSettings);filter.Padding=new Thickness(34,7,10,7);if(!SystemParameters.HighContrast){filter.Background=FieldFill;filter.BorderBrush=FieldLine;}var searchLine=new Grid{Width=236,Margin=new Thickness(0,0,6,0)};Grid.SetColumn(searchLine,2);navigationLine.Children.Add(searchLine);searchLine.Children.Add(filter);
+        AutomationProperties.SetName(filter,UiText.Get(UiStrings.SearchSettings));accessibleNames[filter]=UiStrings.SearchSettings;filter.ToolTip=UiText.Get(UiStrings.SearchSettings);filter.Padding=new Thickness(34,7,10,7);if(!SystemParameters.HighContrast){filter.Background=FieldFill;filter.BorderBrush=FieldLine;}var searchLine=new Grid{Width=236*Glass.TextScale.Row,Margin=new Thickness(0,0,6,0)};Grid.SetColumn(searchLine,2);navigationLine.Children.Add(searchLine);searchLine.Children.Add(filter);
         var searchIcon=UiIcons.CreateMaterialIcon("search",15,"Muted");searchIcon.HorizontalAlignment=HorizontalAlignment.Left;searchIcon.VerticalAlignment=VerticalAlignment.Center;searchIcon.Margin=new Thickness(12,0,0,0);searchLine.Children.Add(searchIcon);
         // Align with the native text origin: padding + border + TextBoxView's
         // two-DIP editing inset, rather than compensating with duplicate padding.
@@ -227,7 +229,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         // The room of the bar is always kept: cards never change width between sections.
         const double bar=10,gap=2;
         contentScroll.ScrollChanged+=(_,_)=>{double room=contentScroll.ComputedVerticalScrollBarVisibility==Visibility.Visible?gap:gap+bar;if(rows.Margin.Right!=room)rows.Margin=new Thickness(0,0,room,0);};
-        rows.Margin=new Thickness(0,0,gap+bar,0);rows.MaxWidth=640;
+        rows.Margin=new Thickness(0,0,gap+bar,0);rows.MaxWidth=640*Glass.TextScale.Row;
         root.Children.Add(contentScroll);
         Choice(PreferenceSection.General,UiStrings.SettingsLanguage,UiStrings.SettingsLanguageHintBrief,"material:globe",new[]{ScoutLocalization.DisplayName("es-MX"),ScoutLocalization.DisplayName("en-US")},ScoutLocalization.DisplayName(UILanguage),value=>UILanguage=value==ScoutLocalization.DisplayName("en-US")?"en-US":"es-MX");
         Choice(PreferenceSection.Appearance,UiStrings.SettingsTheme,UiStrings.SettingsThemeHint,"material:palette",new[]{ThemeModes.System,ThemeModes.Light,ThemeModes.Dark},SelectedTheme,value=>SelectedTheme=value,ThemeModes.Label);
@@ -242,7 +244,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         var tint=new Slider{Name="BackdropTint",Minimum=TintStops[0].Value,Maximum=TintStops[^1].Value,Value=Math.Clamp(Tint,TintStops[0].Value,TintStops[^1].Value),TickFrequency=1,IsSnapToTickEnabled=true,VerticalAlignment=VerticalAlignment.Center};tint.SetResourceReference(StyleProperty,"ModernSlider");tint.Margin=OnTheTitleLine;EnableLiquidThumb(tint);
         glassRows[0]=Row(PreferenceSection.Appearance,UiStrings.SettingsTint,UiStrings.SettingsTintHintBrief,"material:brightness",TintPanel(tint),"cristal opacidad fondo oscurecimiento");AutomationProperties.SetName(tint,UiText.Get(UiStrings.SettingsTintAccessible));accessibleNames[tint]=UiStrings.SettingsTintAccessible;
         tint.ValueChanged+=(_,_)=>{Tint=(int)tint.Value;MarkChanged(true);};
-        var glassPanel=new StackPanel{Width=300};
+        var glassPanel=new StackPanel{Width=300*Glass.TextScale.Row};
         var glassSlider=new Slider{Name="LiquidGlassIntensity",Minimum=0,Maximum=100,Value=LiquidGlassIntensity,TickFrequency=5,IsSnapToTickEnabled=true,VerticalAlignment=VerticalAlignment.Center};glassSlider.SetResourceReference(StyleProperty,"ModernSlider");glassSlider.Margin=OnTheTitleLine;EnableLiquidThumb(glassSlider);
         var glassValueLabel=new TextBlock();
         void UpdateGlassIntensityLabel(){int pct=Math.Clamp(LiquidGlassIntensity,0,100);glassValueLabel.Text=$"{pct} %";}
@@ -392,7 +394,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         var nativeDevice=Choice(PreferenceSection.Semantic,UiStrings.SettingsNativeDevice,UiStrings.SettingsNativeDeviceHintBrief,"\uE7F4",new[]{NativeDevices.Auto,NativeDevices.AutoIntegrated,NativeDevices.Gpu,NativeDevices.Nvidia,NativeDevices.Integrated,NativeDevices.Cpu},NativeDevice,value=>NativeDevice=value,NativeDevices.Label);engineControls.Add(nativeDevice);restoreEngineControls.Add(()=>nativeDevice.SelectedItem=NativeDevice);
         TextBox EnginePath(UiString title,UiString detail,string value,Action<string> assign)
         {
-            var input=new TextBox{Text=value,Width=235,ToolTip=UiText.Get(detail)};Row(PreferenceSection.Semantic,title,detail,"material:folder",input);engineControls.Add(input);
+            var input=new TextBox{Text=value,Width=235*Glass.TextScale.Row,ToolTip=UiText.Get(detail)};Row(PreferenceSection.Semantic,title,detail,"material:folder",input);engineControls.Add(input);
             var hint=new TextBlock{IsHitTestVisible=false,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(13,0,12,0),Visibility=value.Length==0?Visibility.Visible:Visibility.Collapsed};
             UiText.Bind(hint,TextBlock.TextProperty,UiStrings.AutomaticDetection);hint.SetResourceReference(TextBlock.ForegroundProperty,"Muted");Grid.SetRow(hint,1);Grid.SetColumnSpan(hint,2);((Grid)input.Parent).Children.Add(hint);
             input.TextChanged+=(_,_)=>{hint.Visibility=input.Text.Length==0?Visibility.Visible:Visibility.Collapsed;assign(input.Text.Trim());MarkChanged(true);};
@@ -453,7 +455,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             // The color says where you are: only the current section has it.
             var glyph=UiIcons.CreateMaterialIcon(iconName,17,"Ink");var current=UiIcons.CreateMaterialIcon(iconName,17,"Accent");
             line.Children.Add(new Grid{Margin=new Thickness(0,0,10,0),VerticalAlignment=VerticalAlignment.Center,Children={glyph,current}});
-            var caption=new TextBlock{MaxWidth=SectionsWidth-16-47,FontSize=13.5,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};
+            var caption=new TextBlock{MaxWidth=(SectionsWidth-16-47)/Glass.TextScale.Current,FontSize=13.5,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};
             sectionMarks[pair.Key]=(glyph,current,caption);
             UiText.Bind(caption,TextBlock.TextProperty,PreferenceSections.Label(pair.Key));
             UiText.Bind(pair.Value,AutomationProperties.NameProperty,PreferenceSections.Label(pair.Key));
@@ -466,7 +468,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         UiText.Bind(ntfs,ContentControl.ContentProperty,UiStrings.UpdateSee);UiText.Bind((TextBlock)((Panel)forgetQueries.Content).Children[1],TextBlock.TextProperty,UiStrings.SettingsForget);UiText.Bind(updates,ContentControl.ContentProperty,UiStrings.UpdatesCheck);
         UiText.Bind(mascotWizard,ContentControl.ContentProperty,UiStrings.SettingsMascotWizardOpen);UiText.Bind(whatsNew,ContentControl.ContentProperty,UiStrings.SettingsWhatsNewOpen);
     }
-    const double SectionsWidth=200;
+    static double SectionsWidth=>200*Glass.TextScale.Current;
     // Three named stops, and nothing between them once the pointer lets go. A value saved before stays until it is moved.
     const int RecommendedTint=60;
     static readonly (int Value,UiString Name)[] TintStops=[(30,UiStrings.TintClear),(RecommendedTint,UiStrings.TintNormal),(85,UiStrings.TintDeep)];
@@ -478,15 +480,15 @@ internal sealed class PreferencesWindow : InternalPageWindow
     // The value goes to the right of its slider, with digits of one width so it does not dance.
     static Grid WithValue(Slider slider,TextBlock value)
     {
-        var panel=new Grid();panel.ColumnDefinitions.Add(new());panel.ColumnDefinitions.Add(new(){Width=new GridLength(112)});panel.Children.Add(slider);
+        var panel=new Grid();panel.ColumnDefinitions.Add(new());panel.ColumnDefinitions.Add(new(){Width=new GridLength(112*Glass.TextScale.Current)});panel.Children.Add(slider);
         value.FontSize=12.5;value.HorizontalAlignment=HorizontalAlignment.Right;value.VerticalAlignment=VerticalAlignment.Center;value.UseTheme(TextBlock.ForegroundProperty,"Muted");
         System.Windows.Documents.Typography.SetNumeralAlignment(value,FontNumeralAlignment.Tabular);Grid.SetColumn(value,1);panel.Children.Add(value);return panel;
     }
     static FrameworkElement TintPanel(Slider slider)
     {
         const double thumb=32;
-        var panel=new Grid();panel.ColumnDefinitions.Add(new());panel.ColumnDefinitions.Add(new(){Width=new GridLength(112)});
-        panel.RowDefinitions.Add(new(){Height=GridLength.Auto});panel.RowDefinitions.Add(new(){Height=new GridLength(28)});panel.Children.Add(slider);
+        var panel=new Grid();panel.ColumnDefinitions.Add(new());panel.ColumnDefinitions.Add(new(){Width=new GridLength(112*Glass.TextScale.Current)});
+        panel.RowDefinitions.Add(new(){Height=GridLength.Auto});panel.RowDefinitions.Add(new(){Height=new GridLength(8+20*Glass.TextScale.Current)});panel.Children.Add(slider);
         var advised=new TextBlock{FontSize=12.5,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center}.UseTheme(TextBlock.ForegroundProperty,"Muted");
         UiText.Bind(advised,TextBlock.TextProperty,UiStrings.TintRecommended);Grid.SetColumn(advised,1);panel.Children.Add(advised);
         var names=new Canvas{IsHitTestVisible=false};Grid.SetRow(names,1);panel.Children.Add(names);
@@ -504,7 +506,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             {
                 double at=thumb/2+(width-thumb)*(TintStops[i].Value-slider.Minimum)/(slider.Maximum-slider.Minimum);
                 Canvas.SetLeft(dots[i],at-1.5);Canvas.SetTop(dots[i],0);
-                Canvas.SetLeft(labels[i],Math.Clamp(at-labels[i].ActualWidth/2,0,Math.Max(0,width-labels[i].ActualWidth)));Canvas.SetTop(labels[i],8);
+                Canvas.SetLeft(labels[i],Math.Clamp(at-labels[i].DesiredSize.Width/2,0,Math.Max(0,width-labels[i].DesiredSize.Width)));Canvas.SetTop(labels[i],8);
             }
         }
         void Mark()
@@ -668,13 +670,13 @@ internal sealed class PreferencesWindow : InternalPageWindow
         var label=new TextBlock{FontSize=14.5,FontWeight=FontWeights.Medium,TextWrapping=TextWrapping.Wrap};label.SetResourceReference(TextBlock.ForegroundProperty,"Ink");UiText.Bind(label,TextBlock.TextProperty,title);text.Children.Add(label);var note=new TextBlock{FontSize=12.5,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,2,0,0)};UiText.Bind(note,TextBlock.TextProperty,detail);note.SetResourceReference(TextBlock.ForegroundProperty,"Muted");text.Children.Add(note);
         AutomationProperties.SetHelpText(control,UiText.Get(detail));
         if(extra is not null){extra.SetResourceReference(TextBlock.ForegroundProperty,"Muted");text.Children.Add(extra);}
-        control.VerticalAlignment=VerticalAlignment.Center;if(control is Panel and not WrapPanel or ShortcutEditor || control.Width>220 || control.MinWidth>220)
+        control.VerticalAlignment=VerticalAlignment.Center;if(control is Panel and not WrapPanel or ShortcutEditor || control.Width>220 || control.MinWidth>220 || Glass.TextScale.IsLarge&&control is not CheckBox)
         {
             grid.RowDefinitions.Add(new(){Height=GridLength.Auto});
             grid.RowDefinitions.Add(new(){Height=GridLength.Auto});
             Grid.SetRow(control,1);Grid.SetColumnSpan(control,2);
             control.Width=double.NaN;control.Margin=new Thickness(0,10,0,0);
-            control.HorizontalAlignment=HorizontalAlignment.Stretch;
+            control.HorizontalAlignment=control is Button and not ShortcutEditor or ComboBox or WrapPanel or Glass.LiquidSegments?HorizontalAlignment.Right:HorizontalAlignment.Stretch;
         }
         else
         {
@@ -697,7 +699,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     }
     ComboBox Choice(PreferenceSection group,UiString title,UiString detail,string icon,string[] options,string value,Action<string> assign,Func<string,UiString?>? label=null,string aliases="",Func<string,string?>? displayText=null)
     {
-        var choice=new ComboBox{MinWidth=190,MaxWidth=235,VerticalContentAlignment=VerticalAlignment.Center};
+        var choice=new ComboBox{MinWidth=190,MaxWidth=235*Glass.TextScale.Current,VerticalContentAlignment=VerticalAlignment.Center};
         if(title==UiStrings.SettingsColor)colorChoice=choice;
         choice.ItemTemplate=ChoiceLabelTemplate(label,choice==colorChoice,displayText);choiceLabels[choice]=label;choiceDisplayTexts[choice]=displayText;
         foreach(var option in options)choice.Items.Add(option);if(!choice.Items.Contains(value))choice.Items.Add(value);choice.SelectedItem=value;

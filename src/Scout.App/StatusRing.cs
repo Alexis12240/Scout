@@ -37,7 +37,8 @@ public sealed class StatusRing : Grid
 
     public StatusRing()
     {
-        Width=Height=60;IsHitTestVisible=false;
+        // The figure has to fit inside.
+        Width=Height=60;IsHitTestVisible=false;Glass.TextScale.SetFactor(this,Math.Min(Glass.TextScale.Current,1.2));
         word.SetResourceReference(TextBlock.ForegroundProperty,"Ink");mark.SetResourceReference(Shape.StrokeProperty,"Ink");
         Children.Add(ring);Children.Add(word);Children.Add(new Viewbox{Width=26,Height=26,Child=new Canvas{Width=24,Height=24,Children={mark}}});Children.Add(new Viewbox{Width=26,Height=26,Child=new Canvas{Width=24,Height=24,Children={symbol}}});symbol.SetResourceReference(Shape.FillProperty,"Ink");
         SetResourceReference(AnimationsEnabledProperty,"UseAnimations");

@@ -29,6 +29,7 @@ public partial class WhatsNewView : UserControl
     public WhatsNewView()
     {
         InitializeComponent();
+        MaxWidth = 660 * TextScale.Row;
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
