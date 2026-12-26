@@ -145,18 +145,18 @@
        <TextBlock Text="{DynamicResource Ui.Search.Project}" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="0,0,8,0"/>
        <ComboBox x:Name="RootFilter" MinWidth="200" MaxWidth="600" SelectionChanged="Root_Changed" AutomationProperties.Name="{DynamicResource Ui.Search.Project}"/>
       </DockPanel>
-      <ListBox Grid.Row="3" x:Name="Results" MaxHeight="480" Background="Transparent" Foreground="{DynamicResource Ink}" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.CacheLength="1" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True" SelectionChanged="Result_Changed" MouseDoubleClick="Results_Open">
+      <ListBox Grid.Row="3" x:Name="Results" MaxHeight="480" Background="Transparent" Foreground="{DynamicResource Ink}" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.CacheLength="1" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True" SelectionChanged="Result_Changed" MouseDoubleClick="Results_DoubleClick">
        <ListBox.GroupStyle>
         <GroupStyle>
          <GroupStyle.HeaderTemplate>
           <DataTemplate>
-           <TextBlock Text="{Binding Name,Converter={StaticResource Ui.ResultGroupConverter}}" Foreground="{DynamicResource Muted}" FontSize="12" Margin="16,10,0,5"/>
+           <TextBlock Text="{Binding Name,Converter={StaticResource Ui.ResultGroupConverter}}" Foreground="{DynamicResource Muted}" FontSize="12.5" Height="30" Padding="0,9,0,0" Margin="16,0,0,0"/>
           </DataTemplate>
          </GroupStyle.HeaderTemplate>
         </GroupStyle>
        </ListBox.GroupStyle>
-       <ListBox.ItemTemplate>
-        <DataTemplate>
+       <ListBox.Resources>
+        <DataTemplate x:Key="ResultRow">
          <Grid Height="43" Margin="8,0" ToolTip="{Binding HoverPath}">
           <Grid.ColumnDefinitions>
            <ColumnDefinition Width="42"/>
@@ -223,6 +223,92 @@
            </CheckBox>
           </Grid>
          </Grid>
+        </DataTemplate>
+         <!-- The best match: a taller row with its action in sight. -->
+         <DataTemplate x:Key="BestResultRow">
+         <Grid Height="70" Margin="8,0" ToolTip="{Binding HoverPath}">
+          <Grid.ColumnDefinitions>
+           <ColumnDefinition Width="56"/>
+           <ColumnDefinition Width="*"/>
+           <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <Grid Width="40" Height="48" HorizontalAlignment="Left" Margin="2,0,0,0">
+           <Border Width="40" Height="40" CornerRadius="8" VerticalAlignment="Center">
+            <Border.Style>
+             <Style TargetType="Border">
+              <Setter Property="Background" Value="{DynamicResource IconSurfaceBrush}"/>
+              <Style.Triggers>
+               <DataTrigger Binding="{Binding Hit.Kind}" Value="App"><Setter Property="Background" Value="Transparent"/></DataTrigger>
+               <DataTrigger Binding="{Binding Hit.Kind}" Value="Archivo"><Setter Property="Background" Value="Transparent"/></DataTrigger>
+              </Style.Triggers>
+             </Style>
+            </Border.Style>
+            <Grid>
+             <Path Visibility="{Binding FallbackVisibility}" Data="{Binding VectorIcon}" Width="26" Height="26" Stretch="Uniform" Stroke="{DynamicResource Ink}"  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"><Path.Style><Style TargetType="Path"><Setter Property="StrokeThickness" Value="1.6"/><Style.Triggers><DataTrigger Binding="{Binding FilledIcon}" Value="True"><Setter Property="StrokeThickness" Value="0"/><Setter Property="Fill" Value="{DynamicResource Ink}"/></DataTrigger></Style.Triggers></Style></Path.Style></Path>
+             <Image Source="{Binding Icon}" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality"/>
+            </Grid>
+           </Border>
+           <Border Width="12" Height="2" CornerRadius="1" Background="{DynamicResource Muted}" VerticalAlignment="Bottom" Visibility="{Binding RunningVisibility}"/>
+          </Grid>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+           <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Ink}" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+           <TextBlock Text="{Binding BestDetail}" FontSize="12.5" Margin="0,2,0,0" TextTrimming="CharacterEllipsis">
+            <TextBlock.Style>
+             <Style TargetType="TextBlock">
+              <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+              <Style.Triggers>
+               <DataTrigger Binding="{Binding IsSelected,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter Property="Foreground" Value="{DynamicResource SelectedMutedBrush}"/></DataTrigger>
+               <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+              </Style.Triggers>
+             </Style>
+            </TextBlock.Style>
+           </TextBlock>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+           <Border Visibility="{Binding StateBadgeVisibility}" Style="{StaticResource KeyChip}" CornerRadius="16" Padding="8,2" VerticalAlignment="Center" HorizontalAlignment="Right">
+            <TextBlock Text="{Binding StateBadgeText}" FontSize="11" Foreground="{DynamicResource Ink}" MaxWidth="160" TextTrimming="CharacterEllipsis"/>
+           </Border>
+           <CheckBox Visibility="{Binding ToggleVisibility}" IsChecked="{Binding ToggleChecked, Mode=OneWay}" Click="ToggleSwitch_Click" Focusable="False" Margin="0" HorizontalAlignment="Right" VerticalAlignment="Center" AutomationProperties.Name="{Binding Title}">
+            <CheckBox.Style>
+             <Style TargetType="CheckBox" BasedOn="{StaticResource SettingsToggle}">
+              <Setter Property="glass:LiquidThumb.IsEnabled" Value="False"/>
+              <Style.Triggers>
+               <DataTrigger Binding="{Binding IsToggle}" Value="True">
+                <Setter Property="glass:LiquidThumb.IsEnabled" Value="True"/>
+               </DataTrigger>
+              </Style.Triggers>
+             </Style>
+            </CheckBox.Style>
+           </CheckBox>
+           <!-- Only one button with color: this one while the row is selected, the one in the footer otherwise. -->
+           <Grid Margin="10,0,4,0" Visibility="{Binding BestActionVisibility}">
+            <Button Click="BestResult_Open" Focusable="False" Margin="0" Content="{Binding BestAction}">
+             <Button.ContentTemplate><DataTemplate><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding}" VerticalAlignment="Center" Margin="0,0,8,0"/><Border Style="{StaticResource KeyChip}" VerticalAlignment="Center"><TextBlock Text="↵" FontSize="10"/></Border></StackPanel></DataTemplate></Button.ContentTemplate>
+             <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+               <Setter Property="Visibility" Value="Collapsed"/>
+               <Style.Triggers><DataTrigger Binding="{Binding IsSelected,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+              </Style>
+             </Button.Style>
+            </Button>
+            <Button Click="BestResult_Open" Focusable="False" Margin="0" Content="{Binding BestAction}">
+             <Button.ContentTemplate><DataTemplate><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding}" VerticalAlignment="Center" Margin="0,0,8,0"/><Border Style="{StaticResource KeyChip}" VerticalAlignment="Center"><TextBlock Text="↵" FontSize="10"/></Border></StackPanel></DataTemplate></Button.ContentTemplate>
+             <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+               <Setter Property="Visibility" Value="Visible"/>
+               <Style.Triggers><DataTrigger Binding="{Binding IsSelected,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+              </Style>
+             </Button.Style>
+            </Button>
+           </Grid>
+          </StackPanel>
+         </Grid>
+         </DataTemplate>
+       </ListBox.Resources>
+       <ListBox.ItemTemplate>
+        <DataTemplate>
+         <ContentPresenter x:Name="Row" Content="{Binding}" ContentTemplate="{StaticResource ResultRow}"/>
+         <DataTemplate.Triggers><DataTrigger Binding="{Binding IsBest}" Value="True"><Setter TargetName="Row" Property="ContentTemplate" Value="{StaticResource BestResultRow}"/></DataTrigger></DataTemplate.Triggers>
         </DataTemplate>
        </ListBox.ItemTemplate>
       </ListBox>

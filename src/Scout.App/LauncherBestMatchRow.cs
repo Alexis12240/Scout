@@ -25,13 +25,18 @@ internal sealed class LauncherBestMatchRow<T> where T:class
 {
     readonly BestMatchShape<T> shape;
     T? last;
+    string lastQuery="";
 
     internal LauncherBestMatchRow(BestMatchShape<T> shape)=>this.shape=shape;
 
     /// <summary>Returns <paramref name="rows"/> plus the best-match copy, or the rows unchanged
     /// outside the All mode, for an empty query or when no row is strong enough.</summary>
-    internal IReadOnlyList<T> Apply(IReadOnlyList<T> rows,string mode,string query)
+    /// <param name="moved">The user already moved the selection: from then on, and until the query changes, a better
+    /// row that arrives late does not take the place of the one on screen.</param>
+    internal IReadOnlyList<T> Apply(IReadOnlyList<T> rows,string mode,string query,bool moved=false)
     {
+        bool keep=moved&&lastQuery==query;
+        lastQuery=query;
         if(mode!=SearchModes.All||string.IsNullOrWhiteSpace(query))
         {
             last=null;
@@ -39,6 +44,15 @@ internal sealed class LauncherBestMatchRow<T> where T:class
         }
         // Rows are the publication's own sources; a best-match row from elsewhere is never a candidate or kept twice.
         if(rows.Any(row=>shape.Group(row)==ResultGroups.BestMatch))rows=rows.Where(row=>shape.Group(row)!=ResultGroups.BestMatch).ToList();
+        if(keep)
+        {
+            if(last is null)return rows;
+            if(rows.FirstOrDefault(row=>Same(row,last)) is {} shown)
+            {
+                if(!CanReuse(last,shown))last=shape.WithGroup(shown,ResultGroups.BestMatch);
+                return [..rows,last];
+            }
+        }
         var favorites=new List<Favorite>();var apps=new List<Hit>();var commands=new List<CommandSpec>();var documents=new List<Hit>();
         foreach(var row in rows)
         {
@@ -50,6 +64,8 @@ internal sealed class LauncherBestMatchRow<T> where T:class
             else if(hit.Kind is HitKinds.File or HitKinds.Folder)documents.Add(hit);
         }
         var best=LauncherSelection.BestMatch(query,favorites,apps,commands,documents);
+        // Two rows just as strong: neither is the best, and a wrong one costs more trust than none.
+        if(best is not null&&Tied(best))best=null;
         if(best is null)
         {
             last=null;
@@ -65,7 +81,18 @@ internal sealed class LauncherBestMatchRow<T> where T:class
         // no new icon load or row swap per stage, without leaking stale running or feedback state.
         if(last is null||!CanReuse(last,source))last=shape.WithGroup(source,ResultGroups.BestMatch);
         return [..rows,last];
+
+        bool Tied(LauncherBestMatch winner)
+        {
+            bool Other(string path)=>!string.Equals(path,winner.Hit.Path,StringComparison.OrdinalIgnoreCase);
+            var second=LauncherSelection.BestMatch(query,favorites.Where(favorite=>Other(favorite.Target)),apps.Where(app=>Other(app.Path)),
+                commands.Where(command=>Other("cmd:"+command.Id)),documents.Where(document=>Other(document.Path)));
+            return second is not null&&second.RankScore==winner.RankScore;
+        }
     }
+
+    bool Same(T row,T shown)
+        =>ReferenceEquals(shape.Command(row),shape.Command(shown))&&string.Equals(shape.Hit(row).Path,shape.Hit(shown).Path,StringComparison.OrdinalIgnoreCase);
 
     bool CanReuse(T cached,T source)
         =>ReferenceEquals(shape.Command(cached),shape.Command(source))
