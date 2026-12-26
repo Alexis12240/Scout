@@ -50,6 +50,7 @@ internal static class Program
         Plain();
         ScrollBars();
         Music();
+        Completion();
         Sample();
         LargeText();
         LargeWindows();
@@ -722,6 +723,36 @@ internal static class Program
         Pump(1500);
         Check(thumb.Opacity == 0, "scroll bar: it leaves a second after the list stops");
         window.Close();
+    }
+
+    // What the gray offers and what the arrow writes, in a box like the one of the bar.
+    static void Completion()
+    {
+        foreach (double size in new[] { 1, 2.25 })
+        {
+            var box = new TextBox { FontSize = 20, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center };
+            box.SetResourceReference(Control.FontFamilyProperty, "UiFont"); box.SetResourceReference(Control.ForegroundProperty, "Ink");
+            var line = new Grid { Width = 520, Height = 40 * size }; line.Children.Add(box);
+            string[] names = ["Spotify", "Calendario", "Un documento con un nombre que de ninguna manera cabe en la barra.docx"];
+            var gray = new QueryCompletion(box, typed => InlineCompletion.Rest(typed, [], names, [], [])); line.Children.Add(gray);
+            var window = Page(line, 640, 60 + 40 * size); TextScale.SetFactor(line, size); Pump(100);
+            void Type(string value) { box.Text = value; box.CaretIndex = value.Length; Pump(100); }
+            Type("spo");
+            Check(gray.Offered == "tify", "completion: the rest of the word is offered");
+            var ghost = Tree(gray).OfType<TextBlock>().First(); var end = box.TranslatePoint(box.GetRectFromCharacterIndex(3).TopRight, line);
+            Check(Math.Abs(ghost.TranslatePoint(new Point(), line).X - end.X) < 1.5, "completion: it starts where the caret is");
+            // Each one measures its own letters: both baselines have to meet.
+            double typedLine = end.Y + box.FontFamily.Baseline * box.FontSize, grayLine = ghost.TranslatePoint(new Point(0, ghost.BaselineOffset), line).Y;
+            Check(Math.Abs(typedLine - grayLine) < 1.5 * size, $"completion: both parts rest on the same line ({typedLine:F1}, {grayLine:F1})");
+            Draw(window, size == 1 ? "completion-1" : "completion-2-large");
+            box.CaretIndex = 1; Pump(100); Check(gray.Offered == "" && !gray.Take(), "completion: with the caret inside the word the arrow is only an arrow");
+            box.CaretIndex = 3; Pump(100); box.Select(0, 3); Pump(100); Check(gray.Offered == "", "completion: nor with something selected");
+            Type("spo"); Check(gray.Take() && box.Text == "spotify" && box.CaretIndex == 7, "completion: the arrow writes the rest and leaves the caret at the end");
+            Pump(100); Check(gray.Offered == "", "completion: a whole word needs nothing"); box.Undo(); Check(box.Text == "spo", "completion: and Ctrl+Z takes it back");
+            Type("spx"); Check(gray.Offered == "", "completion: typing on ignores it");
+            Type("un documento"); Check(gray.Offered == "", "completion: what does not fit is not offered in half");
+            window.Close();
+        }
     }
 
     static void Music()

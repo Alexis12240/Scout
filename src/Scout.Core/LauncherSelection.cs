@@ -89,6 +89,9 @@ public static class LauncherSelection
     static readonly CommandSpec[] ActiveCommands =
         CommandCatalog.All.Where(c => !PermanentlyFilteredCommands.Contains(c.Id)).ToArray();
 
+    /// <summary>The commands that a search can find.</summary>
+    public static IReadOnlyList<CommandSpec> SearchableCommands => ActiveCommands;
+
     static readonly IReadOnlyList<CommandSpec> DefaultHomeCommands = Array.AsReadOnly(
         new[] { "scout-status", "scout-favorites", "scout-preferences", "desktop", "play-pause" }
             .Select(id => CommandCatalog.All.Single(c => c.Id == id))

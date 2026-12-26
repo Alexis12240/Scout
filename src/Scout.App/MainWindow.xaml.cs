@@ -116,7 +116,7 @@ public partial class MainWindow : Window
             if(compact&&string.IsNullOrWhiteSpace(QueryBox.Text))return;
             await RefreshResults();};
         PrepareNotices();MenuMaterial.Attach();QuietScroll.Attach();
-        PrepareFilters();
+        PrepareFilters();PrepareCompletion();
         fileChangesTimer.Tick+=async(_,_)=>await ApplyFileChanges();
         webIdleTeardownTimer.Tick+=(_,_)=>TeardownIdleBrowser();
         updateTimer.Tick+=async(_,_)=>
@@ -730,7 +730,7 @@ public partial class MainWindow : Window
         EmptyState.Visibility=plan.NoLocal?Visibility.Visible:Visibility.Collapsed;
         EmptyWebButton.Visibility=plan.HasWeb?Visibility.Collapsed:Visibility.Visible;
         ShowEmptyState(plan.NoLocal,complete);
-        UpdateStatus();
+        UpdateStatus();completion?.Refresh();
         if(complete&&query.Length>0)AnnounceResults(plan.LocalCount);
     }
     void EmptyWeb_Click(object sender,RoutedEventArgs e)

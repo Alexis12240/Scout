@@ -14893,6 +14893,13 @@
       "scope": "Scout.App",
       "es-MX": "Esta aplicación no dejó mover la canción.",
       "en-US": "This app did not let the song be moved."
+    },
+    {
+      "key": "Search.Completion",
+      "field": "SearchCompletion",
+      "scope": "Scout.App",
+      "es-MX": "Flecha derecha para completar: {0}",
+      "en-US": "Right arrow to complete: {0}"
     }
   ]
 }

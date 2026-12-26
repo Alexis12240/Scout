@@ -2133,4 +2133,5 @@ public static partial class UiStrings
     public static readonly UiString NowPlayingSeek=S("NowPlaying.Seek","Avance de la canción","Song position");
     public static readonly UiString NowPlayingTimeOf=S("NowPlaying.TimeOf","{0} de {1}","{0} of {1}");
     public static readonly UiString NowPlayingSeekRefused=S("NowPlaying.SeekRefused","Esta aplicación no dejó mover la canción.","This app did not let the song be moved.");
+    public static readonly UiString SearchCompletion=S("Search.Completion","Flecha derecha para completar: {0}","Right arrow to complete: {0}");
 }

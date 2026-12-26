@@ -847,4 +847,14 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
         $"Lab E10: 5,000-candidate prefix lookup takes less than 5 ms ({fastest:F2} ms)");
 }
 
+// The gray text of the search bar: only what continues the letters already typed.
+{
+    string[] apps = ["Spy++", "Spotify", "Visual Studio Code", "Música de fondo"], commands = ["Bloquear equipo"], docs = ["Informe final.docx"];
+    string Rest(string typed, params string[] used) => InlineCompletion.Rest(typed, used, apps, commands, docs);
+    Check(Rest("vis") == "ual Studio Code" && Rest("bloq") == "uear equipo" && Rest("inf") == "orme final.docx", "completion: applications, commands and documents continue what is typed");
+    Check(Rest("sp") == "y++" && Rest("sp", "Spotify") == "otify", "completion: an application in use wins over a shorter name");
+    Check(Rest("musi") == "ca de fondo", "completion: a missing accent does not get in the way");
+    Check(Rest("vsc") == "" && Rest("spotiyf") == "" && Rest("studio") == "" && Rest("s") == "" && Rest("spotify") == "" && Rest(" sp") == "", "completion: nothing that would not read as one word");
+}
+
 Console.WriteLine($"{checks}/{checks} checks passed");

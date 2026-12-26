@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2127 (`es-MX` / `en-US`)  
-- `Scout.App`: 1709 claves
+**Total de claves sincronizadas:** 2128 (`es-MX` / `en-US`)  
+- `Scout.App`: 1710 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -2182,4 +2182,5 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `NowPlaying.Seek` | `Scout.App` | `NowPlayingSeek` | Avance de la canción | Song position |
 | `NowPlaying.TimeOf` | `Scout.App` | `NowPlayingTimeOf` | {0} de {1} | {0} of {1} |
 | `NowPlaying.SeekRefused` | `Scout.App` | `NowPlayingSeekRefused` | Esta aplicación no dejó mover la canción. | This app did not let the song be moved. |
+| `Search.Completion` | `Scout.App` | `SearchCompletion` | Flecha derecha para completar: {0} | Right arrow to complete: {0} |
 <!-- END_TRANSLATION_INDEX -->
