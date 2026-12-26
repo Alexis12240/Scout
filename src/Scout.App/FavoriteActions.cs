@@ -18,7 +18,7 @@ public partial class MainWindow
     {
         var old=settings.Favorites;if(!RegisterFavoriteKeys(next))return false;
         try{settings.Favorites=next;settings.Save();return true;}
-        catch(Exception ex){settings.Favorites=old;RegisterFavoriteKeys(old);Notify(UiText.Get(UiStrings.FavoriteChangesWereNot)+ex.Message);return false;}
+        catch(Exception ex){settings.Favorites=old;RegisterFavoriteKeys(old);NotifyFailure(UiText.Get(UiStrings.FavoriteChangesWereNot)+PlainError.Text(ex,UiText.Language));return false;}
     }
     string ResolveFavoriteTarget(Favorite f)=>LauncherHistory.ReconcileApplications(new[]{new UsageItem(f.Title,f.Target,f.Kind,f.Project,1,DateTime.UnixEpoch)},apps,ShortcutMetadata.CachedTarget).FirstOrDefault()?.Target??f.Target;
     ResultItem FavoriteItem(Favorite f)
@@ -42,13 +42,13 @@ public partial class MainWindow
     async Task ManageFavorites()
     {
         var dialog=new FavoritesWindow(settings.Favorites,SmartSuggestions(200),apps,settings.HiddenSuggestions,settings.AutomaticFavorites){Owner=this,Capture=SetHotkeyCapture};
-        ShowInternalWindow(dialog,async accepted=>{SetHotkeyCapture(false);if(accepted&&CommitFavorites(dialog.Favorites)){settings.HiddenSuggestions=dialog.HiddenSuggestions;try{settings.Save();}catch(Exception ex){Notify(UiText.Get(UiStrings.HiddenSuggestionsWereNot)+ex.Message);}await RefreshResults();}});
+        ShowInternalWindow(dialog,async accepted=>{SetHotkeyCapture(false);if(accepted&&CommitFavorites(dialog.Favorites)){settings.HiddenSuggestions=dialog.HiddenSuggestions;try{settings.Save();}catch(Exception ex){NotifyFailure(UiText.Get(UiStrings.HiddenSuggestionsWereNot)+PlainError.Text(ex,UiText.Language));}await RefreshResults();}});
         await Task.CompletedTask;
     }
     async Task ExecuteFavorite(Favorite favorite)
     {
         var target=Native.Capture();if(Native.ValidExternal(target))previous=target;
-        if(favorite.Target.StartsWith("cmd:")&&!CommandCatalog.All.Any(c=>"cmd:"+c.Id==favorite.Target)){ShowScout();Notify(UiText.Get(UiStrings.FavoriteCommandUnavailable));return;}
+        if(favorite.Target.StartsWith("cmd:")&&!CommandCatalog.All.Any(c=>"cmd:"+c.Id==favorite.Target)){ShowScout();NotifyFailure(UiText.Get(UiStrings.FavoriteCommandUnavailable));return;}
         await ExecuteItem(FavoriteItem(favorite));
     }
     sealed class WindowHotkeyRegistrar(IntPtr window):IHotkeyRegistrar

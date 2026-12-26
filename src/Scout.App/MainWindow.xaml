@@ -1,4 +1,4 @@
-<Window x:Class="Scout.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Scout" xmlns:glass="clr-namespace:Scout.Glass" Title="Scout" ShowInTaskbar="False" UseLayoutRounding="True" SnapsToDevicePixels="True" Style="{StaticResource ScoutWindow}" WindowStyle="None" Background="Transparent" ResizeMode="NoResize" Foreground="{DynamicResource Ink}" Icon="Assets/scout.ico" Width="730" Height="620" MinWidth="620" MinHeight="94" WindowStartupLocation="CenterScreen" PreviewKeyDown="Window_KeyDown" PreviewMouseLeftButtonDown="Window_MouseDown">
+<Window x:Class="Scout.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Scout" xmlns:glass="clr-namespace:Scout.Glass" glass:ScrollEdge.Size="24" Title="Scout" ShowInTaskbar="False" UseLayoutRounding="True" SnapsToDevicePixels="True" Style="{StaticResource ScoutWindow}" WindowStyle="None" Background="Transparent" ResizeMode="NoResize" Foreground="{DynamicResource Ink}" Icon="Assets/scout.ico" Width="730" Height="620" MinWidth="620" MinHeight="94" WindowStartupLocation="CenterScreen" PreviewKeyDown="Window_KeyDown" PreviewMouseLeftButtonDown="Window_MouseDown">
 <Grid x:Name="Stage" Margin="10">
  <!-- Bar, player and results as one body of glass while they separate or merge; hidden at rest -->
  <glass:LiquidFusionCanvas x:Name="Fusion"/>
@@ -28,6 +28,7 @@
       <ColumnDefinition x:Name="ModeColumn" Width="0"/>
       <ColumnDefinition Width="Auto"/>
       <ColumnDefinition Width="Auto"/>
+      <ColumnDefinition Width="Auto"/>
       <ColumnDefinition x:Name="SettingsColumn" Width="38"/>
       <ColumnDefinition Width="38"/>
      </Grid.ColumnDefinitions>
@@ -44,16 +45,8 @@
       <Button Style="{StaticResource IconButton}" Content="{DynamicResource BackIcon}" Click="PageBack_Click" ToolTip="{DynamicResource Ui.Window.BackHint}" AutomationProperties.Name="{DynamicResource Ui.Window.Back}"/>
       <TextBlock x:Name="PageTitle" FontSize="18" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
      </DockPanel>
-     <ComboBox x:Name="ModeChoice" Grid.Column="2" VerticalAlignment="Center" Visibility="Collapsed" SelectionChanged="Mode_Changed" AutomationProperties.Name="{DynamicResource Ui.Search.Mode}">
-      <ComboBoxItem Tag="Todo" Content="{DynamicResource Ui.Mode.All}"/>
-      <ComboBoxItem Tag="Favoritos" Content="{DynamicResource Ui.Mode.Favorites}"/>
-      <ComboBoxItem Tag="Apps" Content="{DynamicResource Ui.Mode.Apps}"/>
-      <ComboBoxItem Tag="Archivos" Content="{DynamicResource Ui.Mode.Files}"/>
-      <ComboBoxItem Tag="Sistema" Content="{DynamicResource Ui.Mode.System}"/>
-      <ComboBoxItem Tag="Internet" Content="{DynamicResource Ui.Mode.Web}"/>
-      <ComboBoxItem Tag="Semántica" Content="{DynamicResource Ui.Mode.Semantic}"/>
-     </ComboBox>
-     <Button x:Name="NowPlayingToggleButton" Grid.Column="3" Width="36" Height="32" Margin="2,0" Padding="0" Focusable="False" BorderThickness="0" Click="NowPlayingToggle_Click" ToolTip="Reproductor · F4" AutomationProperties.Name="Reproductor">
+     <Border x:Name="NewsHost" Grid.Column="3" VerticalAlignment="Center" Visibility="Collapsed"/>
+     <Button x:Name="NowPlayingToggleButton" Grid.Column="4" Style="{StaticResource QuietButton}" Width="36" Height="32" Margin="2,0" Padding="0" Focusable="False" BorderThickness="0" Click="NowPlayingToggle_Click" ToolTip="{DynamicResource Ui.NowPlaying.ShortcutHint}" AutomationProperties.Name="{DynamicResource Ui.NowPlaying.Title}">
       <StackPanel x:Name="NowPlayingWave" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
        <Border Width="2" Height="16" Margin="1,0" CornerRadius="1" Background="{DynamicResource Ink}" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"><Border.RenderTransform><ScaleTransform ScaleY="0.42"/></Border.RenderTransform></Border>
        <Border Width="2" Height="16" Margin="1,0" CornerRadius="1" Background="{DynamicResource Ink}" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"><Border.RenderTransform><ScaleTransform ScaleY="0.78"/></Border.RenderTransform></Border>
@@ -64,9 +57,9 @@
        <Border Width="2" Height="16" Margin="1,0" CornerRadius="1" Background="{DynamicResource Ink}" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"><Border.RenderTransform><ScaleTransform ScaleY="0.42"/></Border.RenderTransform></Border>
       </StackPanel>
      </Button>
-     <Button x:Name="DictateButton" Grid.Column="4" Content="{DynamicResource MicMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" Style="{StaticResource IconButton}" Click="Dictate_Click" ToolTip="{DynamicResource Ui.Voice.DictateHint}" AutomationProperties.Name="{DynamicResource Ui.Voice.Dictate}"/>
-     <Button x:Name="SettingsButton" Grid.Column="5" Content="{DynamicResource SettingsMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" Style="{StaticResource IconButton}" Click="Settings_Click" ToolTip="{DynamicResource Ui.Kind.Settings}" AutomationProperties.Name="{DynamicResource Ui.Kind.Settings}"/>
-     <Button x:Name="CloseLauncher" Grid.Column="6" Content="{DynamicResource CloseMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" Style="{StaticResource IconButton}" Click="Hide_Click" ToolTip="{DynamicResource Ui.Window.HideHint}" AutomationProperties.Name="{DynamicResource Ui.Window.Hide}"/>
+     <Button x:Name="DictateButton" Grid.Column="5" Content="{DynamicResource MicMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" Style="{StaticResource IconButton}" Click="Dictate_Click" ToolTip="{DynamicResource Ui.Voice.DictateHint}" AutomationProperties.Name="{DynamicResource Ui.Voice.Dictate}"/>
+     <Button x:Name="SettingsButton" Grid.Column="6" Content="{DynamicResource SettingsMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" Style="{StaticResource IconButton}" Click="Settings_Click" ToolTip="{DynamicResource Ui.Kind.Settings}" AutomationProperties.Name="{DynamicResource Ui.Kind.Settings}"/>
+     <Button x:Name="CloseLauncher" Grid.Column="7" Content="{DynamicResource CloseMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" Style="{StaticResource IconButton}" Click="Hide_Click" ToolTip="{DynamicResource Ui.Window.HideHint}" AutomationProperties.Name="{DynamicResource Ui.Window.Hide}"/>
     </Grid>
    </Border>
   </Grid>
@@ -105,58 +98,49 @@
        <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
       <Button x:Name="MoreResultsButton" Grid.Row="4" Visibility="Collapsed" Margin="14,6" HorizontalAlignment="Center" Click="MoreResults_Click"/>
-      <Border x:Name="LevelPanel" Grid.Row="0" Visibility="Collapsed" Padding="14,8" Margin="10,6" CornerRadius="15" Background="{DynamicResource GlassControlFill}">
-       <StackPanel>
-        <DockPanel><TextBlock x:Name="LevelReadout" DockPanel.Dock="Right" FontWeight="SemiBold" FontSize="16" Typography.NumeralAlignment="Tabular"/><TextBlock x:Name="LevelTitle" FontWeight="SemiBold" FontSize="16"/></DockPanel>
-        <DockPanel>
-         <Button x:Name="LevelIcon" Width="40" Height="36" Padding="0" Tag="0" Content="{DynamicResource VolumeMaterialIcon}" Click="LevelPreset_Click">
-          <Button.ContentTemplate>
-           <DataTemplate>
-            <Viewbox Width="20" Height="20" Stretch="Uniform">
-             <Canvas Width="24" Height="24">
-              <Path Fill="{DynamicResource Ink}" IsHitTestVisible="False">
-               <Path.Style>
-                <Style TargetType="Path">
-                 <Setter Property="Data" Value="{DynamicResource VolumeMaterialIcon}"/>
-                 <Style.Triggers>
-                  <DataTrigger Binding="{Binding}" Value="&#xE706;">
-                   <Setter Property="Data" Value="{DynamicResource BrightnessMaterialIcon}"/>
-                  </DataTrigger>
-                 </Style.Triggers>
-                </Style>
-               </Path.Style>
-              </Path>
-             </Canvas>
-            </Viewbox>
-           </DataTemplate>
-          </Button.ContentTemplate>
-         </Button>
-         <Slider x:Name="LevelSlider" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5" ValueChanged="LevelSlider_Changed"/>
+      <Border x:Name="LevelPanel" Grid.Row="0" Visibility="Collapsed" Padding="8,4,14,6" CornerRadius="15">
+       <Border.Resources>
+        <Style x:Key="LevelPreset" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+         <Style.Resources><Thickness x:Key="ButtonInset">0,2</Thickness></Style.Resources>
+         <Setter Property="Width" Value="64"/><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0,0,8,0"/><Setter Property="FontSize" Value="12"/>
+        </Style>
+       </Border.Resources>
+       <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="36"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="Auto" MinWidth="98"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" MinWidth="58"/></Grid.ColumnDefinitions>
+        <Button x:Name="LevelIcon" Width="36" Height="36" Padding="0" Margin="0" HorizontalAlignment="Left" Background="{DynamicResource ButtonLabelFill}" Content="{DynamicResource VolumeMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" Click="LevelPreset_Click"><Button.Resources><CornerRadius x:Key="ButtonCorner">18</CornerRadius></Button.Resources></Button>
+        <TextBlock x:Name="LevelTitle" Grid.Column="1" FontSize="14" VerticalAlignment="Center" Margin="0,0,12,0"/>
+        <Slider x:Name="LevelSlider" Grid.Column="2" VerticalAlignment="Center" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5" ValueChanged="LevelSlider_Changed"/>
+        <TextBlock x:Name="LevelReadout" Grid.Column="3" FontSize="14" HorizontalAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
+        <TextBlock x:Name="LevelUnavailable" Grid.Column="2" Grid.ColumnSpan="2" Visibility="Collapsed" Foreground="{DynamicResource Muted}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        <DockPanel x:Name="LevelMore" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,8,0,0">
+         <StackPanel Orientation="Horizontal" x:Name="LevelPresets">
+          <Button Tag="25" Content="25 %" Style="{StaticResource LevelPreset}" Click="LevelPreset_Click"/>
+          <Button Tag="50" Content="50 %" Style="{StaticResource LevelPreset}" Click="LevelPreset_Click"/>
+          <Button Tag="75" Content="75 %" Style="{StaticResource LevelPreset}" Click="LevelPreset_Click"/>
+          <Button Tag="100" Content="100 %" Style="{StaticResource LevelPreset}" Click="LevelPreset_Click"/>
+         </StackPanel>
+         <TextBlock x:Name="LevelHint" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" Margin="10,0,0,0" FontSize="12.5" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
         </DockPanel>
-        <DockPanel><StackPanel Orientation="Horizontal" x:Name="LevelPresets">
-         <Button Tag="25" Content="25 %" Margin="2,0" Padding="10,5" Background="{DynamicResource GlassControlFill}" Click="LevelPreset_Click"/>
-         <Button Tag="50" Content="50 %" Margin="2,0" Padding="10,5" Background="{DynamicResource GlassControlFill}" Click="LevelPreset_Click"/>
-         <Button Tag="75" Content="75 %" Margin="2,0" Padding="10,5" Background="{DynamicResource GlassControlFill}" Click="LevelPreset_Click"/>
-         <Button Tag="100" Content="100 %" Margin="2,0" Padding="10,5" Background="{DynamicResource GlassControlFill}" Click="LevelPreset_Click"/>
-        </StackPanel><TextBlock x:Name="LevelHint" TextWrapping="Wrap" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/></DockPanel>
-       </StackPanel>
+       </Grid>
       </Border>
+      <Border x:Name="FilterHost" Grid.Row="1" Visibility="Collapsed" Margin="6,2,6,8" HorizontalAlignment="Left"/>
       <DockPanel Grid.Row="1" x:Name="FilterBar" Margin="14,8" Visibility="Collapsed">
        <TextBlock Text="{DynamicResource Ui.Search.Project}" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="0,0,8,0"/>
        <ComboBox x:Name="RootFilter" MinWidth="200" MaxWidth="600" SelectionChanged="Root_Changed" AutomationProperties.Name="{DynamicResource Ui.Search.Project}"/>
       </DockPanel>
-      <ListBox Grid.Row="3" x:Name="Results" MaxHeight="480" Background="Transparent" Foreground="{DynamicResource Ink}" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.CacheLength="1" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True" SelectionChanged="Result_Changed" MouseDoubleClick="Results_Open">
+      <ListBox Grid.Row="3" x:Name="Results" MaxHeight="480" Background="Transparent" Foreground="{DynamicResource Ink}" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.CacheLength="1" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True" SelectionChanged="Result_Changed" MouseDoubleClick="Results_DoubleClick">
        <ListBox.GroupStyle>
         <GroupStyle>
          <GroupStyle.HeaderTemplate>
           <DataTemplate>
-           <TextBlock Text="{Binding Name,Converter={StaticResource Ui.ResultGroupConverter}}" Foreground="{DynamicResource Muted}" FontSize="12" Margin="16,10,0,5"/>
+           <TextBlock Text="{Binding Name,Converter={StaticResource Ui.ResultGroupConverter}}" Foreground="{DynamicResource Muted}" FontSize="12.5" Height="30" Padding="0,9,0,0" Margin="16,0,0,0"/>
           </DataTemplate>
          </GroupStyle.HeaderTemplate>
         </GroupStyle>
        </ListBox.GroupStyle>
-       <ListBox.ItemTemplate>
-        <DataTemplate>
+       <ListBox.Resources>
+        <DataTemplate x:Key="ResultRow">
          <Grid Height="43" Margin="8,0" ToolTip="{Binding HoverPath}">
           <Grid.ColumnDefinitions>
            <ColumnDefinition Width="42"/>
@@ -224,12 +208,101 @@
           </Grid>
          </Grid>
         </DataTemplate>
+         <!-- The best match: a taller row with its action in sight. -->
+         <DataTemplate x:Key="BestResultRow">
+         <Grid Height="70" Margin="8,0" ToolTip="{Binding HoverPath}">
+          <Grid.ColumnDefinitions>
+           <ColumnDefinition Width="56"/>
+           <ColumnDefinition Width="*"/>
+           <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <Grid Width="40" Height="48" HorizontalAlignment="Left" Margin="2,0,0,0">
+           <Border Width="40" Height="40" CornerRadius="8" VerticalAlignment="Center">
+            <Border.Style>
+             <Style TargetType="Border">
+              <Setter Property="Background" Value="{DynamicResource IconSurfaceBrush}"/>
+              <Style.Triggers>
+               <DataTrigger Binding="{Binding Hit.Kind}" Value="App"><Setter Property="Background" Value="Transparent"/></DataTrigger>
+               <DataTrigger Binding="{Binding Hit.Kind}" Value="Archivo"><Setter Property="Background" Value="Transparent"/></DataTrigger>
+              </Style.Triggers>
+             </Style>
+            </Border.Style>
+            <Grid>
+             <Path Visibility="{Binding FallbackVisibility}" Data="{Binding VectorIcon}" Width="26" Height="26" Stretch="Uniform" Stroke="{DynamicResource Ink}"  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"><Path.Style><Style TargetType="Path"><Setter Property="StrokeThickness" Value="1.6"/><Style.Triggers><DataTrigger Binding="{Binding FilledIcon}" Value="True"><Setter Property="StrokeThickness" Value="0"/><Setter Property="Fill" Value="{DynamicResource Ink}"/></DataTrigger></Style.Triggers></Style></Path.Style></Path>
+             <Image Source="{Binding Icon}" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality"/>
+            </Grid>
+           </Border>
+           <Border Width="12" Height="2" CornerRadius="1" Background="{DynamicResource Muted}" VerticalAlignment="Bottom" Visibility="{Binding RunningVisibility}"/>
+          </Grid>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+           <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Ink}" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+           <TextBlock Text="{Binding BestDetail}" FontSize="12.5" Margin="0,2,0,0" TextTrimming="CharacterEllipsis">
+            <TextBlock.Style>
+             <Style TargetType="TextBlock">
+              <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+              <Style.Triggers>
+               <DataTrigger Binding="{Binding IsSelected,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter Property="Foreground" Value="{DynamicResource SelectedMutedBrush}"/></DataTrigger>
+               <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+              </Style.Triggers>
+             </Style>
+            </TextBlock.Style>
+           </TextBlock>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+           <Border Visibility="{Binding StateBadgeVisibility}" Style="{StaticResource KeyChip}" CornerRadius="16" Padding="8,2" VerticalAlignment="Center" HorizontalAlignment="Right">
+            <TextBlock Text="{Binding StateBadgeText}" FontSize="11" Foreground="{DynamicResource Ink}" MaxWidth="160" TextTrimming="CharacterEllipsis"/>
+           </Border>
+           <CheckBox Visibility="{Binding ToggleVisibility}" IsChecked="{Binding ToggleChecked, Mode=OneWay}" Click="ToggleSwitch_Click" Focusable="False" Margin="0" HorizontalAlignment="Right" VerticalAlignment="Center" AutomationProperties.Name="{Binding Title}">
+            <CheckBox.Style>
+             <Style TargetType="CheckBox" BasedOn="{StaticResource SettingsToggle}">
+              <Setter Property="glass:LiquidThumb.IsEnabled" Value="False"/>
+              <Style.Triggers>
+               <DataTrigger Binding="{Binding IsToggle}" Value="True">
+                <Setter Property="glass:LiquidThumb.IsEnabled" Value="True"/>
+               </DataTrigger>
+              </Style.Triggers>
+             </Style>
+            </CheckBox.Style>
+           </CheckBox>
+           <!-- Only one button with color: this one while the row is selected, the one in the footer otherwise. -->
+           <Grid Margin="10,0,4,0" Visibility="{Binding BestActionVisibility}">
+            <Button Click="BestResult_Open" Focusable="False" Margin="0" Content="{Binding BestAction}">
+             <Button.ContentTemplate><DataTemplate><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding}" VerticalAlignment="Center" Margin="0,0,8,0"/><Border Style="{StaticResource KeyChip}" VerticalAlignment="Center"><TextBlock Text="↵" FontSize="10"/></Border></StackPanel></DataTemplate></Button.ContentTemplate>
+             <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+               <Setter Property="Visibility" Value="Collapsed"/>
+               <Style.Triggers><DataTrigger Binding="{Binding IsSelected,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+              </Style>
+             </Button.Style>
+            </Button>
+            <Button Click="BestResult_Open" Focusable="False" Margin="0" Content="{Binding BestAction}">
+             <Button.ContentTemplate><DataTemplate><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding}" VerticalAlignment="Center" Margin="0,0,8,0"/><Border Style="{StaticResource KeyChip}" VerticalAlignment="Center"><TextBlock Text="↵" FontSize="10"/></Border></StackPanel></DataTemplate></Button.ContentTemplate>
+             <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+               <Setter Property="Visibility" Value="Visible"/>
+               <Style.Triggers><DataTrigger Binding="{Binding IsSelected,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+              </Style>
+             </Button.Style>
+            </Button>
+           </Grid>
+          </StackPanel>
+         </Grid>
+         </DataTemplate>
+       </ListBox.Resources>
+       <ListBox.ItemTemplate>
+        <DataTemplate>
+         <ContentPresenter x:Name="Row" Content="{Binding}" ContentTemplate="{StaticResource ResultRow}"/>
+         <DataTemplate.Triggers><DataTrigger Binding="{Binding IsBest}" Value="True"><Setter TargetName="Row" Property="ContentTemplate" Value="{StaticResource BestResultRow}"/></DataTrigger></DataTemplate.Triggers>
+        </DataTemplate>
        </ListBox.ItemTemplate>
       </ListBox>
-      <StackPanel x:Name="EmptyState" Grid.Row="2" Margin="16,16,16,8" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite">
-       <TextBlock x:Name="EmptyStateTitle" Text="{DynamicResource Ui.Empty.Title}" Foreground="{DynamicResource Ink}" FontSize="15" TextWrapping="Wrap"/>
-       <TextBlock x:Name="EmptyStateDetail" Text="{DynamicResource Ui.Empty.Hint}" Foreground="{DynamicResource Muted}" Margin="0,8,0,0" TextWrapping="Wrap"/>
-       <Button x:Name="EmptyWebButton" Content="{DynamicResource Ui.Search.Web}" Click="EmptyWeb_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+      <StackPanel x:Name="EmptyState" Grid.Row="2" Margin="16,18,16,14" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite">
+       <WrapPanel>
+        <TextBlock x:Name="EmptyStateTitle" Text="{DynamicResource Ui.Empty.Title}" Foreground="{DynamicResource Ink}" FontSize="16" FontWeight="Medium" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,4,10,4"/>
+        <Button x:Name="EmptyMeantButton" Style="{StaticResource SecondaryButton}" Visibility="Collapsed" Click="EmptyMeant_Click" Margin="0,2"/>
+       </WrapPanel>
+       <TextBlock x:Name="EmptyStateDetail" Text="{DynamicResource Ui.Empty.Hint}" Foreground="{DynamicResource Muted}" FontSize="13" Margin="0,4,0,0" TextWrapping="Wrap"/>
+       <Button x:Name="EmptyWebButton" Content="{DynamicResource Ui.Search.Web}" Click="EmptyWeb_Click" HorizontalAlignment="Left" Margin="0,14,0,0"/>
       </StackPanel>
      </Grid>
      <Grid Grid.Row="0" Grid.Column="1" x:Name="PreviewHost" Visibility="Collapsed" Margin="0,0,6,0"/>
@@ -239,24 +312,21 @@
        <RowDefinition Height="*"/>
        <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
-      <Grid Margin="8,4">
+      <Grid Margin="10,8,10,6">
        <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="Auto"/>
-        <ColumnDefinition Width="Auto"/>
-        <ColumnDefinition Width="24"/>
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="Auto"/>
        </Grid.ColumnDefinitions>
-       <Button Style="{StaticResource IconButton}" Content="{DynamicResource LauncherIcon}" AutomationProperties.Name="{DynamicResource Ui.Browser.Return}" Click="Browser_Return" ToolTip="{DynamicResource Ui.Browser.ResultsHint}"/>
-       <Button x:Name="BrowserBackButton" IsEnabled="False" Grid.Column="1" Style="{StaticResource IconButton}" Content="{DynamicResource BackIcon}" AutomationProperties.Name="{DynamicResource Ui.Browser.Previous}" Click="Browser_Back" ToolTip="{DynamicResource Ui.Browser.Previous}"/>
-       <Button Grid.Column="2" Style="{StaticResource IconButton}" Content="{DynamicResource ReloadIcon}" AutomationProperties.Name="{DynamicResource Ui.Browser.ReloadPage}" Click="Browser_Reload" ToolTip="{DynamicResource Ui.Browser.Reload}"/>
-       <Image x:Name="PageFavicon" Grid.Column="3" Width="16" Height="16" VerticalAlignment="Center"/>
-       <TextBox x:Name="Address" Grid.Column="4" Margin="4" FontSize="12" VerticalContentAlignment="Center" KeyDown="Address_KeyDown" AutomationProperties.Name="{DynamicResource Ui.Browser.Address}"/>
-       <Button Grid.Column="5" Style="{StaticResource IconButton}" Content="{DynamicResource ExternalIcon}" AutomationProperties.Name="{DynamicResource Ui.Browser.External}" Click="Browser_External" ToolTip="{DynamicResource Ui.Browser.AccountHint}"/>
+       <Button x:Name="BrowserBackButton" Width="34" Height="34" Padding="0" Margin="0,0,8,0" Content="{DynamicResource BackMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" AutomationProperties.Name="{DynamicResource Ui.Browser.Previous}" Click="Browser_Back" ToolTip="{DynamicResource Ui.Browser.Previous}"/>
+       <Button Grid.Column="1" Width="34" Height="34" Padding="0" Margin="0,0,12,0" Content="{DynamicResource RefreshMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" AutomationProperties.Name="{DynamicResource Ui.Browser.ReloadPage}" Click="Browser_Reload" ToolTip="{DynamicResource Ui.Browser.Reload}"/>
+       <TextBox x:Name="Address" Grid.Column="2" Height="34" Margin="0" Padding="34,0,12,0" FontSize="13" Background="{DynamicResource ButtonLabelFill}" BorderBrush="{DynamicResource BorderBrush}" VerticalContentAlignment="Center" KeyDown="Address_KeyDown" AutomationProperties.Name="{DynamicResource Ui.Browser.Address}"/>
+       <ContentControl x:Name="AddressLock" Grid.Column="2" Width="16" Height="16" Margin="12,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" Focusable="False" Foreground="{DynamicResource Muted}" Content="{DynamicResource LockMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" AutomationProperties.Name="{DynamicResource Ui.Browser.Secure}"/>
+       <Button Grid.Column="3" Width="34" Height="34" Padding="0" Margin="8,0,0,0" Content="{DynamicResource ExternalMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" AutomationProperties.Name="{DynamicResource Ui.Browser.External}" Click="Browser_External" ToolTip="{DynamicResource Ui.Browser.AccountHint}"/>
       </Grid>
       <Grid x:Name="BrowserHost" Grid.Row="1" Margin="6,0,6,0"/>
-      <TextBlock x:Name="WebStatus" Grid.Row="2" Text="{DynamicResource Ui.Browser.Ready}" Foreground="{DynamicResource Muted}" Margin="12,6" FontSize="11" TextWrapping="Wrap"/>
+      <TextBlock x:Name="WebStatus" Grid.Row="2" Text="{DynamicResource Ui.Browser.EscapeHint}" Foreground="{DynamicResource Muted}" Margin="14,6" FontSize="12.5" TextWrapping="Wrap"/>
      </Grid>
      <Border x:Name="InternalPageHost" Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="2" Visibility="Collapsed" Background="Transparent" TextElement.Foreground="{DynamicResource Ink}" Panel.ZIndex="20"/>
      <Grid x:Name="ActionHost" Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="2" Panel.ZIndex="30" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0"/>
@@ -267,11 +337,18 @@
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="Auto"/>
        </Grid.ColumnDefinitions>
        <Path Data="{DynamicResource SearchIcon}" Width="14" Height="14" Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Left" VerticalAlignment="Center"/>
        <TextBlock x:Name="Status" Grid.Column="1" Cursor="SizeAll" ToolTip="{DynamicResource Ui.Footer.ProgressHint}" MouseLeftButtonDown="Header_Drag" Text="Scout" FontSize="11" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
-       <Button x:Name="OpenButton" Grid.Column="2" Content="{DynamicResource Ui.Action.OpenEnter}" Click="Open_Click" Padding="8,4"/>
-       <Button x:Name="ActionsButton" Grid.Column="3" Click="Actions_Click" Padding="8,4">
+       <Button x:Name="FilterButton" Grid.Column="2" Style="{StaticResource QuietButton}" Visibility="Collapsed" Focusable="False" Click="Filter_Click">
+        <StackPanel Orientation="Horizontal">
+         <TextBlock Text="{DynamicResource Ui.Search.Filter}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+         <Border Style="{StaticResource KeyChip}"><TextBlock Text="Tab" FontSize="10" Foreground="{DynamicResource Muted}"/></Border>
+        </StackPanel>
+       </Button>
+       <Button x:Name="OpenButton" Grid.Column="3" Style="{StaticResource PrimaryButton}" Content="{DynamicResource Ui.Action.OpenEnter}" Click="Open_Click"/>
+       <Button x:Name="ActionsButton" Grid.Column="4" Style="{StaticResource QuietButton}" Click="Actions_Click">
         <StackPanel Orientation="Horizontal">
          <TextBlock Text="{DynamicResource Ui.Action.Actions}" VerticalAlignment="Center" Margin="0,0,8,0"/>
          <Border Style="{StaticResource KeyChip}"><TextBlock Text="Ctrl K" FontSize="10" Foreground="{DynamicResource Muted}"/></Border>
@@ -279,12 +356,17 @@
        </Button>
       </Grid>
      </Border>
-     <Border x:Name="ToastHost" Grid.Row="0" Grid.ColumnSpan="2" Panel.ZIndex="20" HorizontalAlignment="Right" VerticalAlignment="Bottom" MaxWidth="440" Margin="16,12" Padding="12,9" CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource RaisedBrush}" Visibility="Collapsed" IsHitTestVisible="False">
-      <DockPanel>
-       <Path Data="{DynamicResource InfoIcon}" Width="14" Height="14" Stretch="Uniform" Stroke="{DynamicResource Accent}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Margin="0,1,9,0" VerticalAlignment="Center"/>
-       <TextBlock x:Name="Toast" FontSize="12" Foreground="{DynamicResource Ink}" TextWrapping="Wrap"/>
-      </DockPanel>
-     </Border>
+     <Grid x:Name="ToastHost" Grid.Row="0" Grid.ColumnSpan="2" Panel.ZIndex="20" HorizontalAlignment="Center" VerticalAlignment="Bottom" MaxWidth="560" Margin="16,12" Visibility="Collapsed" Cursor="Arrow">
+      <glass:ContactShadow Radius="20"/>
+      <Border x:Name="ToastSurface" CornerRadius="20" MinHeight="40" Padding="14,0,6,0">
+       <DockPanel>
+        <Viewbox Width="18" Height="18" Margin="0,0,9,0" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path x:Name="ToastIcon"/></Canvas></Viewbox>
+        <Button x:Name="ToastButton" DockPanel.Dock="Right" MinHeight="28" Padding="12,3" Margin="6,6,0,6" VerticalAlignment="Center"/>
+        <TextBlock x:Name="Toast" FontSize="13" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,8,8,8"/>
+       </DockPanel>
+      </Border>
+      <glass:GlassRim x:Name="ToastRim" Radius="20" Top="0.3"/>
+     </Grid>
     </Grid>
    </Border>
   </Grid>

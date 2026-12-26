@@ -1,0 +1,73 @@
+using System;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using Scout.Core;
+namespace Scout;
+
+/// <param name="MayTurnOff">Asked before turning it off; false leaves it on.</param>
+internal sealed record WidgetSwitch(bool Value,Action<bool> Set,Func<bool>? MayTurnOff=null);
+/// <param name="Switches">One for each column, or null where it does not apply. The first one turns the widget on and off,
+/// and the others only count while it is on.</param>
+internal sealed record WidgetLine(UiString? Name,string Title,params WidgetSwitch?[] Switches);
+
+/// <summary>The widgets in Settings: a line for each one, with its switches under the same headings.</summary>
+internal sealed class WidgetSwitches : Grid
+{
+    const double SwitchWidth=78;
+
+    internal WidgetSwitches(IReadOnlyList<UiString> heads,IReadOnlyList<WidgetLine> lines)
+    {
+        ColumnDefinitions.Add(new());
+        foreach(var _ in heads)ColumnDefinitions.Add(new(){Width=new GridLength(SwitchWidth)});
+        RowDefinitions.Add(new(){Height=GridLength.Auto});
+        for(int column=0;column<heads.Count;column++)
+        {
+            var head=new TextBlock{FontSize=12,TextAlignment=TextAlignment.Center,Margin=new Thickness(2,0,2,4)}.UseTheme(TextBlock.ForegroundProperty,"Muted");
+            UiText.Bind(head,TextBlock.TextProperty,heads[column]);
+            Put(head,0,column+1);
+        }
+        for(int row=1;row<=lines.Count;row++)
+        {
+            var line=lines[row-1];
+            RowDefinitions.Add(new(){MinHeight=38,Height=GridLength.Auto});
+            var name=new TextBlock{Text=line.Title,FontSize=13.5,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,2,8,2)}.UseTheme(TextBlock.ForegroundProperty,"Ink");
+            if(line.Name is {} title)UiText.Bind(name,TextBlock.TextProperty,title);
+            Put(name,row,0);
+            CheckBox? first=null;
+            for(int column=0;column<line.Switches.Length;column++)
+            {
+                if(line.Switches[column] is not {} one)continue;
+                var check=Switch(one);
+                AutomationProperties.SetLabeledBy(check,name);
+                AutomationProperties.SetHelpText(check,UiText.Get(heads[column]));
+                AutomationProperties.SetName(check,(line.Name is {} own?UiText.Get(own):line.Title)+", "+UiText.Get(heads[column]));
+                Put(check,row,column+1);
+                if(first is null){first=check;continue;}
+                var main=first;
+                void Follow()=>check.IsEnabled=main.IsChecked==true;
+                Follow();
+                // It asks the switch, not the event: a page the user kept on has already gone back.
+                main.Checked+=(_,_)=>Follow();
+                main.Unchecked+=(_,_)=>Follow();
+            }
+        }
+    }
+
+    static CheckBox Switch(WidgetSwitch one)
+    {
+        var check=new CheckBox{IsChecked=one.Value,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+        check.SetResourceReference(StyleProperty,"SettingsToggle");
+        bool back=false;
+        check.Checked+=(_,_)=>{if(!back)one.Set(true);};
+        check.Unchecked+=(_,_)=>
+        {
+            if(one.MayTurnOff?.Invoke()==false){back=true;check.IsChecked=true;back=false;return;}
+            one.Set(false);
+        };
+        return check;
+    }
+
+    void Put(UIElement item,int row,int column){SetRow(item,row);SetColumn(item,column);Children.Add(item);}
+}

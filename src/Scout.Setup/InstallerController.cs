@@ -25,24 +25,19 @@ internal sealed class InstallerController:IDisposable
     readonly SetupArguments options;
     readonly MascotMotion motion;
     readonly MascotPoseLayer pose;
-    readonly DispatcherTimer themeTimer;
+    readonly DispatcherTimer scaleTimer;
     readonly string[] screens={"WelcomeScreen","ConfigScreen","ProgressScreen","PermissionScreen","FinishScreen","CanceledScreen"};
-    readonly Dictionary<string,string[]> colors=new(){
-        {"Violet",new[]{"#CF9FFF","#A768F3","#7439D0","#793DF0","#B98AFF"}},
-        {"Cyan",new[]{"#91F1F9","#4AD9ED","#18AFC6","#16B7D2","#46D9EE"}},
-        {"Coral",new[]{"#FFB9A8","#FF857E","#D95776","#F2737D","#FF887E"}},
-        {"Amber",new[]{"#FFE4A2","#FFC25D","#ECA240","#DBA137","#FFC05A"}}};
+    readonly SetupPalette palette;
     ScoutAccessibility accessibility;
     double textScale=1;
     bool english,isClosing,running,closeRequested,installed,ntfsPrepared,ntfsAttempted,keyboardPrepared;
     bool launchAllowed=true;
     bool languageChosenByUser,startupToggledByUser,colorChosenByUser,applyingInitialPreferences;
-    int themePollInFlight;
-    string color="Violet",destination="";
+    int scalePollInFlight;
+    string destination="";
     readonly List<SetupNotice> configurationWarnings=new();
-    string ConfigurationWarning=>string.Join("\n",configurationWarnings.Select(w=>w.Text(english)));
     int percent;
-    readonly GlowRing progressRing=new GlowRing{Radius=74,Stroke=11};
+    readonly GlowRing progressRing=new GlowRing{Radius=112,Stroke=16};
     ViewState current;
     CancellationTokenSource cancellation;
     Task operation=Task.CompletedTask;
@@ -53,26 +48,29 @@ internal sealed class InstallerController:IDisposable
     {
         window = win;
         options = arguments;
+        palette = new(window.Resources);
         WindowAppearance.AttachFrame(window);
         motion = new(Get<ScaleTransform>("EyeBlink"), Get<TranslateTransform>("EyeGaze"), Get<RotateTransform>("BodyRotation"), Get<TranslateTransform>("BodyMove"), blinkOnly: true);
         pose = new(window, Get<Canvas>("MascotRig"), Get<ScaleTransform>("PoseScale"), Get<RotateTransform>("PoseTilt"), Get<TranslateTransform>("PoseBob"), Get<ScaleTransform>("PoseEyeHeight"), Get<TranslateTransform>("PoseEyes"), Get<ShapePath>("EyeShapes"), Get<ShapePath>("HappyEyeShapes"));
+        SystemParameters.StaticPropertyChanged += ContrastChanged;
         english = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
         Get<TextBox>("InstallPathText").Text = options.Destination;
 
-        themeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1300) };
-        themeTimer.Tick += (_, _) => _ = PollWindowsThemeAndScaleAsync();
+        scaleTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1300) };
+        scaleTimer.Tick += (_, _) => _ = PollWindowsTextScaleAsync();
 
         Wire();
 
         applyingInitialPreferences = true;
         Get<RadioButton>("ColorViolet").IsChecked = true;
-        SetPalette("Violet");
+        SetPalette(SetupPalette.Default, false);
         applyingInitialPreferences = false;
 
-        progressRing.SetResourceReference(GlowRing.ColorBrushProperty, "Mark");
+        progressRing.SetResourceReference(GlowRing.ColorBrushProperty, "Accent");
         Get<Border>("ProgressRingHost").Child = progressRing;
         SetLanguage();
-        Show(ViewState.Welcome, false);
+        Show(options.Update ? ViewState.Progress : ViewState.Welcome, false);
+        if (options.Update) ShowUnmeasured(UiStrings.SetupClosingScout);
 
         window.Loaded += (_, _) =>
         {
@@ -80,7 +78,7 @@ internal sealed class InstallerController:IDisposable
             textScale = ScoutAccessibility.ReadWindowsTextScale();
             accessibility.Apply(textScale);
             UpdateResponsiveLayout();
-            themeTimer.Start();
+            scaleTimer.Start();
             motion.StartIdle();
             motion.Blink();
             pose.Start();
@@ -102,8 +100,9 @@ internal sealed class InstallerController:IDisposable
             // Scout drains its work before exiting (up to about a minute); wait for the
             // installation to be released instead of failing as "in use".
             var host = new WindowsInstallationHost();
-            for (int i = 0; i < 120 && await host.IsInstallationInUseAsync(options.Destination, CancellationToken.None); i++)
+            for (int i = 0; i < 120 && !isClosing && await host.IsInstallationInUseAsync(options.Destination, CancellationToken.None); i++)
                 await Task.Delay(1000);
+            if (isClosing) return;
             operation = InstallAsync();
         };
     }
@@ -135,40 +134,26 @@ internal sealed class InstallerController:IDisposable
             applyingInitialPreferences = false;
         }
 
-        if (!colorChosenByUser && colors.ContainsKey(existing.Color))
+        if (!colorChosenByUser && SetupPalette.Contains(existing.Color))
         {
             applyingInitialPreferences = true;
             Get<RadioButton>("Color" + existing.Color).IsChecked = true;
-            SetPalette(existing.Color);
+            SetPalette(existing.Color, false);
             applyingInitialPreferences = false;
         }
     }
 
-    async Task PollWindowsThemeAndScaleAsync()
+    async Task PollWindowsTextScaleAsync()
     {
-        if (isClosing || Interlocked.CompareExchange(ref themePollInFlight, 1, 0) != 0)
+        if (isClosing || Interlocked.CompareExchange(ref scalePollInFlight, 1, 0) != 0)
         {
             return;
         }
 
         try
         {
-            var (darkMode, scale) = await Task.Run(() =>
+            double scale = await Task.Run(() =>
             {
-                bool dark = false;
-                try
-                {
-                    object value = Microsoft.Win32.Registry.GetValue(
-                        @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-                        "AppsUseLightTheme",
-                        1);
-                    dark = Convert.ToInt32(value, CultureInfo.InvariantCulture) == 0;
-                }
-                catch
-                {
-                }
-
-                double registryScale = 1.0;
                 try
                 {
                     object stored = Microsoft.Win32.Registry.GetValue(
@@ -178,27 +163,17 @@ internal sealed class InstallerController:IDisposable
                     int numeric = Convert.ToInt32(stored, CultureInfo.InvariantCulture);
                     if (numeric >= 100 && numeric <= 225)
                     {
-                        registryScale = numeric / 100.0;
+                        return numeric / 100.0;
                     }
                 }
                 catch
                 {
                 }
 
-                return (dark, registryScale);
+                return 1.0;
             });
 
-            if (isClosing)
-            {
-                return;
-            }
-
-            if (darkMode != ScoutTheme.Dark && ScoutTheme.RefreshFromWindows())
-            {
-                WindowAppearance.UpdateFrameTheme(window);
-            }
-
-            if (accessibility is not null && Math.Abs(scale - textScale) >= 0.005)
+            if (!isClosing && accessibility is not null && Math.Abs(scale - textScale) >= 0.005)
             {
                 double currentScale = ScoutAccessibility.ReadWindowsTextScale();
                 if (accessibility.Apply(currentScale))
@@ -210,8 +185,14 @@ internal sealed class InstallerController:IDisposable
         }
         finally
         {
-            Volatile.Write(ref themePollInFlight, 0);
+            Volatile.Write(ref scalePollInFlight, 0);
         }
+    }
+    void ContrastChanged(object sender, PropertyChangedEventArgs args)
+    {
+        if (isClosing || args.PropertyName != "HighContrast" || !ScoutTheme.RefreshFromWindows()) return;
+        palette.Refresh();
+        ShowNotices();
     }
     T Get<T>(string name)where T:DependencyObject=>window.FindName(name) as T??throw new InvalidOperationException("Falta el control WPF: "+name);
     string LanguageCode=>english?"en-US":"es-MX";
@@ -224,12 +205,27 @@ internal sealed class InstallerController:IDisposable
         Click("WelcomeContinue",()=>{pose.Launch();Show(ViewState.Config,true);});
         Click("WelcomeCancel",()=>window.Close());Click("ConfigBack",()=>Show(ViewState.Welcome,true));
         Click("ConfigInstall",()=>operation=InstallAsync());Click("ProgressCancel",()=>CancelOperation());
-        Click("CanceledRestart",()=>{SetLanguage();Show(ViewState.Config,true);});
+        Click("CanceledRestart",()=>{if(options.Update)operation=InstallAsync();else Show(ViewState.Config,true);});Click("CanceledClose",()=>window.Close());
         Click("FinishRestart",LaunchScout);Click("FinishClose",()=>window.Close());
-        Click("PermissionQuit",()=>window.Close());Click("PermissionStandard",()=>{SetFinishDescription();Show(ViewState.Finish,true);});
+        Click("PermissionQuit",()=>window.Close());Click("PermissionStandard",()=>Show(ViewState.Finish,true));
         Click("PermissionRetry",()=>operation=RetryNtfsAsync());
-        Click("PermissionDetails",ShowPreparationDetails);
-        Click("LanguageButton",()=>{var flyout=Get<Border>("LanguageFlyout");flyout.Visibility=flyout.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;});
+        Click("DetailsDone",HideDetails);
+        Click("LanguageButton",()=>
+        {
+            var flyout=Get<Border>("LanguageFlyout");bool open=flyout.Visibility!=Visibility.Visible;
+            flyout.Visibility=open?Visibility.Visible:Visibility.Collapsed;
+            if(open){window.UpdateLayout();Get<Button>(english?"LanguageEn":"LanguageEs").Focus();}
+        });
+        window.PreviewKeyDown+=(_,e)=>
+        {
+            if(e.Key!=Key.Escape||Get<Border>("LanguageFlyout").Visibility!=Visibility.Visible)return;
+            Get<Border>("LanguageFlyout").Visibility=Visibility.Collapsed;Get<Button>("LanguageButton").Focus();e.Handled=true;
+        };
+        window.PreviewMouseDown+=(_,e)=>
+        {
+            var flyout=Get<Border>("LanguageFlyout");
+            if(flyout.Visibility==Visibility.Visible&&!flyout.IsMouseOver&&!Get<Button>("LanguageButton").IsMouseOver)flyout.Visibility=Visibility.Collapsed;
+        };
         Click("LanguageEs", () =>
         {
             languageChosenByUser = true;
@@ -251,12 +247,12 @@ internal sealed class InstallerController:IDisposable
         var startupBox = Get<CheckBox>("StartWithWindows");
         startupBox.Checked += (_, _) => { if (!applyingInitialPreferences) startupToggledByUser = true; };
         startupBox.Unchecked += (_, _) => { if (!applyingInitialPreferences) startupToggledByUser = true; };
-        foreach (string name in colors.Keys)
+        foreach (string name in SetupPalette.All.Select(t => t.Name))
         {
             string selected = name;
             Get<RadioButton>("Color" + name).Checked += (_, _) =>
             {
-                SetPalette(selected);
+                SetPalette(selected, !applyingInitialPreferences);
                 if (!applyingInitialPreferences)
                 {
                     colorChosenByUser = true;
@@ -285,21 +281,27 @@ internal sealed class InstallerController:IDisposable
         Get<RadioButton>("ColorCoral").ToolTip=Tr(UiStrings.SetupColorCoral);
         Get<RadioButton>("ColorAmber").ToolTip=Tr(UiStrings.SetupColorAmber);
         Get<CheckBox>("StartWithWindows").ToolTip=Tr(UiStrings.SetupStartWithWindowsTooltip);
+        foreach(string name in new[]{"MinimizeButton","MaximizeButton","CloseButton","LanguageButton","ColorViolet","ColorCyan","ColorCoral","ColorAmber"})
+            System.Windows.Automation.AutomationProperties.SetName(Get<Control>(name),(string)Get<Control>(name).ToolTip);
         Text("InstallerLabel",UiStrings.SetupInstallerLabel);Text("WelcomeTitle",UiStrings.SetupWelcomeTitle);
-        Text("WelcomeSubtitle",UiStrings.SetupWelcomeSubtitle);Text("WelcomeContinueText",UiStrings.SetupContinue);Content("WelcomeCancel",UiStrings.Cancel);
+        Text("WelcomeSubtitle",UiStrings.SetupWelcomeSubtitle);Content("WelcomeContinue",UiStrings.SetupContinue);Content("WelcomeCancel",UiStrings.Cancel);
         Text("ConfigTitle",UiStrings.SetupConfigTitle);Text("ConfigSubtitle",UiStrings.SetupConfigSubtitle);
         Text("PathCaption",UiStrings.SetupPathCaption);Content("ChangePathButton",UiStrings.SetupChangePath);Text("ColorCaption",UiStrings.SetupColorCaption);
-        Text("ColorHint",UiStrings.SetupColorHint);
+        Text("ColorHint",UiStrings.SetupColorHint);Text("IndexHint",UiStrings.SetupIndexHint);
         Get<CheckBox>("CreateShortcut").Content=new TextBlock{Text=Tr(UiStrings.SetupCreateShortcut),TextWrapping=TextWrapping.Wrap};
         Get<CheckBox>("StartWithWindows").Content=new TextBlock{Text=Tr(UiStrings.SetupStartWithWindows),TextWrapping=TextWrapping.Wrap};
-        Text("IndexTitle",UiStrings.SetupIndexTitle);Text("IndexHint",UiStrings.SetupIndexHint);
-        Content("ConfigBack",UiStrings.SetupBack);Content("ConfigInstall",UiStrings.SetupInstall);Text("ProgressTitle",UiStrings.SetupProgressTitle);Content("ProgressCancel",UiStrings.Cancel);
+        Content("ConfigBack",UiStrings.SetupBack);Content("ConfigInstall",UiStrings.SetupInstall);
+        Text("ProgressTitle",options.Update?UiStrings.SetupUpdatingTitle:UiStrings.SetupProgressTitle);Content("ProgressCancel",UiStrings.Cancel);
         Text("PermissionTitle",UiStrings.SetupPermissionTitle);Text("PermissionDescription",UiStrings.SetupPermissionDescription);
         Text("PermissionFact1",UiStrings.SetupPermissionFact1);Text("PermissionFact2",UiStrings.SetupPermissionFact2);
-        Content("PermissionDetails",UiStrings.SetupDetails);Content("PermissionQuit",UiStrings.SetupExit);Content("PermissionRetry",UiStrings.SettingsRetry);Content("PermissionStandard",UiStrings.SetupContinue);
-        Text("FinishTitle",UiStrings.SetupFinishTitle);Content("FinishRestart",UiStrings.SetupOpenScout);Content("FinishClose",UiStrings.SetupClose);Content("CanceledRestart",UiStrings.SetupTryAgain);
-        Get<TextBlock>("LanguageText").Text=ScoutLocalization.DisplayName(LanguageCode);Get<System.Windows.Shapes.Ellipse>("LanguageDotEs").Visibility=english?Visibility.Collapsed:Visibility.Visible;Get<System.Windows.Shapes.Ellipse>("LanguageDotEn").Visibility=english?Visibility.Visible:Visibility.Collapsed;
-        if(current==ViewState.Finish)SetFinishDescription();
+        Content("PermissionQuit",UiStrings.SetupExit);Content("PermissionRetry",UiStrings.SettingsRetry);Content("PermissionStandard",UiStrings.SetupContinue);
+        Text("FinishTitle",UiStrings.SetupFinishTitle);Text("FinishDescription",UiStrings.SetupFinishPreservedLead);
+        Content("FinishRestart",UiStrings.SetupOpenScout);Content("FinishClose",UiStrings.SetupClose);
+        Content("CanceledRestart",UiStrings.SetupTryAgain);Content("CanceledClose",UiStrings.SetupClose);
+        Text("DetailsTitle",UiStrings.SetupMissingTitle);Content("DetailsDone",UiStrings.AboutDone);
+        Get<TextBlock>("LanguageText").Text=ScoutLocalization.DisplayName(LanguageCode);
+        Get<ShapePath>("LanguageMarkEs").Visibility=english?Visibility.Hidden:Visibility.Visible;Get<ShapePath>("LanguageMarkEn").Visibility=english?Visibility.Visible:Visibility.Hidden;
+        ShowNotices();
     }
     async Task InstallAsync()
     {
@@ -312,10 +314,10 @@ internal sealed class InstallerController:IDisposable
             using var ownership = WindowsIntegration.AcquireApplicationOwnership();
             destination = WindowsIntegration.ValidateDestination(Get<TextBox>("InstallPathText").Text);
             Show(ViewState.Progress, true);
+            Get<Button>("ProgressCancel").IsEnabled = true;
             pose.InstallBegin();
             percent = 0;
-            Get<TextBlock>("PercentText").Text = "0%"; progressRing.Show(0, false);
-            Text("StageText", UiStrings.SetupStageValidating);
+            ShowUnmeasured(UiStrings.SetupStageValidating);
 
             string manifestPath = options.ManifestPath;
             string languageCode = LanguageCode;
@@ -353,36 +355,56 @@ internal sealed class InstallerController:IDisposable
             configurationWarnings.AddRange(requirements);
             launchAllowed=!requirements.Any(r=>r.BlocksLaunch);
             if(launchAllowed)await PrepareNtfsAsync();
-            try{await WindowsIntegration.ConfigureAsync(destination,color,Get<CheckBox>("CreateShortcut").IsChecked==true,Get<CheckBox>("StartWithWindows").IsChecked==true,ntfsAttempted,english?"en-US":"es-MX",languageChosenByUser);}
+            try{await WindowsIntegration.ConfigureAsync(destination,palette.Name,Get<CheckBox>("CreateShortcut").IsChecked==true,Get<CheckBox>("StartWithWindows").IsChecked==true,ntfsAttempted,english?"en-US":"es-MX",languageChosenByUser);}
             catch(Exception error){configurationWarnings.Add(SetupNotice.FromException(error,UiStrings.SetupWindowsIntegrationPending));}
-            percent=100;ShowPercent();pose.InstallFinished();
+            await ShowCompleteAsync();
+            if(options.Update&&launchAllowed&&(options.StayClosed||StartScout())){closeRequested=true;return;}
+            pose.InstallFinished();
             Show(ntfsPrepared&&keyboardPrepared?ViewState.Finish:ViewState.Permission,true);
-            if(options.Update&&installed&&launchAllowed)LaunchScout();
         }
         catch(OperationCanceledException)
         {
             pose.InstallCancelled();
-            Text("CancelTitle",UiStrings.SetupCanceledTitle);Text("CancelDescription",UiStrings.SetupCanceledDescription);Show(ViewState.Canceled,true);
+            ShowStopped(UiStrings.SetupCanceledTitle,Tr(UiStrings.SetupCanceledDescription),false);
+        }
+        catch(Exception error) when(installed)
+        {
+            // Scout is already in place: a later step is pending, the installation did not fail.
+            configurationWarnings.Add(SetupNotice.FromException(error,UiStrings.SetupWindowsIntegrationPending));
+            Show(ViewState.Permission,true);
         }
         catch(Exception error)
         {
             pose.InstallFailed();
-            Text("CancelTitle",installed?UiStrings.SetupInstalledPendingConfigTitle:UiStrings.SetupInstallFailedTitle);
-            Get<TextBlock>("CancelDescription").Text=SetupNotice.FromException(error).Text(english)+"\n\n"+Tr(UiStrings.SetupFailedDataPreserved);Show(ViewState.Canceled,true);
+            ShowStopped(UiStrings.SetupInstallFailedTitle,SetupNotice.FromException(error).Text(english),true);
         }
         finally{running=false;Get<Button>("ProgressCancel").IsEnabled=true;if(closeRequested)window.Close();}
+    }
+    void ShowStopped(UiString title,string reason,bool failed)
+    {
+        Text("CancelTitle",title);Get<TextBlock>("CancelDescription").Text=reason;
+        Get<TextBlock>("CancelNote").Text=failed?Tr(UiStrings.SetupFailedDataPreserved):"";
+        Get<ShapePath>("FailedIcon").Visibility=Get<TextBlock>("CancelNote").Visibility=failed?Visibility.Visible:Visibility.Collapsed;
+        Show(ViewState.Canceled,true);
     }
     void OnProgress(InstallationProgress progress)
     {
         if(isClosing)return;
-        // Within one run the bar only moves forward; restoring the previous
-        // installation is the one phase allowed to bring it back.
+        // Undoing, recovering and validating have no measure. After Cancel, only undoing is news.
+        bool undoing=progress.Phase is InstallationPhase.RollingBack;
+        if(undoing)Get<Button>("ProgressCancel").IsEnabled=false;
+        else if(cancellation?.IsCancellationRequested==true&&progress.Phase is not InstallationPhase.Completed)return;
+        if(undoing||progress.Phase is InstallationPhase.Validating or InstallationPhase.Recovering)
+        {
+            ShowUnmeasured(undoing?UiStrings.SetupStageRollingBack:progress.Phase is InstallationPhase.Recovering?UiStrings.SetupStageRecovering:UiStrings.SetupStageValidating,undoing);
+            return;
+        }
+        // Within one run the ring only moves forward.
         int reported=Math.Min(95,Math.Max(0,(int)(progress.Percent*0.95)));
-        percent=progress.Phase is InstallationPhase.RollingBack?reported:Math.Max(percent,reported);ShowPercent();
+        percent=Math.Max(percent,reported);ShowPercent();
         string stage=progress.Phase switch{
-            InstallationPhase.Validating=>Tr(UiStrings.SetupStageValidating),InstallationPhase.Copying=>Tr(UiStrings.SetupStageCopying),
-            InstallationPhase.Verifying=>Tr(UiStrings.SetupStageVerifying),InstallationPhase.Committing=>Tr(UiStrings.SetupStageCommitting),
-            InstallationPhase.RollingBack=>Tr(UiStrings.SetupStageRollingBack),InstallationPhase.Recovering=>Tr(UiStrings.SetupStageRecovering),_=>Tr(UiStrings.SetupStageVerified)};
+            InstallationPhase.Copying=>Tr(UiStrings.SetupStageCopying),
+            InstallationPhase.Verifying=>Tr(UiStrings.SetupStageVerifying),InstallationPhase.Committing=>Tr(UiStrings.SetupStageCommitting),_=>Tr(UiStrings.SetupStageVerified)};
         Get<TextBlock>("StageText").Text=stage;Get<TextBlock>("ProgressDescription").Text=Tr(UiStrings.SetupFilesProgress,progress.CompletedFiles,progress.TotalFiles,FormatBytes(progress.CompletedBytes),FormatBytes(progress.TotalBytes));
         motion.InstallProgress(percent);
     }
@@ -392,8 +414,12 @@ internal sealed class InstallerController:IDisposable
         Text("StageText",UiStrings.SetupStagePreparingIntegration);
         if(WindowsKeyboardComponent.IsInstalledFor(destination))
         {
+            configurationWarnings.RemoveAll(w=>w.Kind is SetupNoticeKind.Keyboard);
+            SetupIntegrationException pending=new(UiStrings.SetupKeyboardNeedsAuth);
             try{keyboardPrepared=await WindowsKeyboardComponent.PrepareAsync(destination);}
-            catch(Exception error){keyboardPrepared=false;configurationWarnings.Add(SetupNotice.FromException(error,UiStrings.SetupKeyboardPrefix));}
+            catch(SetupIntegrationException error){keyboardPrepared=false;pending=error;}
+            catch(Exception error){keyboardPrepared=false;configurationWarnings.Add(SetupNotice.FromException(error,UiStrings.SetupKeyboardPrefix) with{Kind=SetupNoticeKind.Keyboard});return;}
+            if(!keyboardPrepared)configurationWarnings.Add(SetupNotice.FromException(pending,UiStrings.SetupKeyboardPrefix) with{Kind=SetupNoticeKind.Keyboard});
         }
         else
         {
@@ -409,43 +435,93 @@ internal sealed class InstallerController:IDisposable
     async Task RetryNtfsAsync()
     {
         if(running||!installed)return;running=true;
-        try{Show(ViewState.Progress,true);Get<Button>("ProgressCancel").IsEnabled=false;await PrepareNtfsAsync();Show(ntfsPrepared&&keyboardPrepared?ViewState.Finish:ViewState.Permission,true);}
+        try
+        {
+            HideDetails();Show(ViewState.Progress,true);ShowUnmeasured(UiStrings.SetupStagePreparingIntegration);Get<Button>("ProgressCancel").IsEnabled=false;
+            // Whoever just installed what was missing gets a real second look.
+            var requirements=await Task.Run(()=>WindowsIntegration.Requirements(destination));
+            configurationWarnings.RemoveAll(w=>w.Kind is SetupNoticeKind.Requirement);configurationWarnings.AddRange(requirements);
+            launchAllowed=!requirements.Any(r=>r.BlocksLaunch);
+            if(launchAllowed)await PrepareNtfsAsync();
+            Show(launchAllowed&&ntfsPrepared&&keyboardPrepared?ViewState.Finish:ViewState.Permission,true);
+        }
         catch(Exception error){Trace.TraceWarning($"Scout.Setup retry integration failed: {error}");configurationWarnings.Add(SetupNotice.FromException(error,UiStrings.SetupKeyboardPrefix));Show(ViewState.Permission,true);}
         finally{running=false;Get<Button>("ProgressCancel").IsEnabled=true;if(closeRequested)window.Close();}
     }
-    void CancelOperation(){if(running){cancellation?.Cancel();Text("StageText",UiStrings.SetupStageCancelling);}else window.Close();}
+    void CancelOperation(){if(running){cancellation?.Cancel();Get<Button>("ProgressCancel").IsEnabled=false;ShowUnmeasured(UiStrings.SetupStageCancelling);}else window.Close();}
     void OnClosing(object sender,CancelEventArgs args)
     {
         if(running){args.Cancel=true;closeRequested=true;cancellation?.Cancel();Text("StageText",UiStrings.SetupStageWaitingFinish);return;}
-        isClosing=true;themeTimer.Stop();motion.Dispose();pose.Dispose();
+        isClosing=true;Release();
     }
     void LaunchScout()
     {
         if(!installed)return;
-        if(!launchAllowed){ShowPreparationDetails();return;}
+        if(!launchAllowed){ShowDetails();return;}
         pose.Launch();
-        try{var start=new ProcessStartInfo(Path.Combine(destination,"Scout.exe")){UseShellExecute=true,WorkingDirectory=destination};if(ntfsAttempted)start.ArgumentList.Add("--ntfs-preparation-attempted");Process.Start(start);window.Close();}
-        catch(Exception error){MessageBox.Show(error.Message,"Scout",MessageBoxButton.OK,MessageBoxImage.Error);}
+        if(StartScout())window.Close();
     }
-    void ShowPreparationDetails()
+    void Failed(UiString title,Exception error){string language=english?"en-US":"es-MX";FailureWindow.Show(window,ScoutLocalization.Text(title,language),error,language);}
+    bool StartScout()
     {
-        var details=new Window{Owner=window,Title=Tr(UiStrings.SetupPreparationWindowTitle),Width=640,Height=420,MinWidth=360,MinHeight=280,WindowStartupLocation=WindowStartupLocation.CenterOwner,FontFamily=window.FontFamily,Background=(Brush)Application.Current.Resources["WindowSurface"]};
-        var panel=new StackPanel{Margin=new Thickness(24)};
-        panel.Children.Add(new TextBlock{Text=Tr(UiStrings.SetupPreparationWindowDetail),TextWrapping=TextWrapping.Wrap,Foreground=(Brush)Application.Current.Resources["BodyBrush"],FontSize=15});
-        if(configurationWarnings.Count>0)panel.Children.Add(new TextBlock{Text=ConfigurationWarning,TextWrapping=TextWrapping.Wrap,Foreground=(Brush)Application.Current.Resources["BodyBrush"],Margin=new Thickness(0,16,0,16)});
-        foreach(var item in new[]{(".NET 10 Desktop Runtime","https://dotnet.microsoft.com/download/dotnet/10.0"),("Microsoft Edge WebView2","https://developer.microsoft.com/microsoft-edge/webview2/")})
-        {
-            var button=new Button{Content=Tr(UiStrings.SetupOpenOfficialWebsite)+item.Item1,Margin=new Thickness(0,8,0,0),Padding=new Thickness(12,8,12,8)};
-            string url=item.Item2;button.Click+=(_,_)=>{try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}catch(Exception error){MessageBox.Show(error.Message,"Scout");}};panel.Children.Add(button);
-        }
-        details.Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};details.SourceInitialized+=(_,_)=>WindowAppearance.RequestRoundedCorners(details);details.ShowDialog();
+        try{var start=new ProcessStartInfo(Path.Combine(destination,"Scout.exe")){UseShellExecute=true,WorkingDirectory=destination};if(ntfsAttempted)start.ArgumentList.Add("--ntfs-preparation-attempted");Process.Start(start)?.Dispose();return true;}
+        catch(Exception error){Failed(UiStrings.SetupOpenScoutFailed,error);return false;}
     }
-    void SetFinishDescription()=>Get<TextBlock>("FinishDescription").Text=Tr(UiStrings.SetupFinishPreservedLead)+(!keyboardPrepared?"\n"+Tr(UiStrings.SetupFinishKeyboardPending):"")+(configurationWarnings.Count>0?"\n"+ConfigurationWarning:"");
-    static Brush BrushOf(string hex)=>(Brush)new BrushConverter().ConvertFromString(hex);
-    static Color Mix(Color from, Color to, double amount) => Color.FromRgb(
-        (byte)Math.Round(from.R + (to.R - from.R) * amount),
-        (byte)Math.Round(from.G + (to.G - from.G) * amount),
-        (byte)Math.Round(from.B + (to.B - from.B) * amount));
+    void ShowDetails()
+    {
+        Get<StackPanel>("DetailsList").Children.Clear();
+        foreach(var notice in configurationWarnings)
+        {
+            Button action=null;
+            if(notice.Site is string site)action=CardAction(UiStrings.SetupOpenSite,()=>
+            {
+                try{Process.Start(new ProcessStartInfo(site){UseShellExecute=true})?.Dispose();}
+                catch(Exception error){Failed(UiStrings.SetupOpenSiteFailed,error);}
+            });
+            else if(notice.Kind is not SetupNoticeKind.Other)action=CardAction(UiStrings.SettingsRetry,()=>operation=RetryNtfsAsync());
+            Get<StackPanel>("DetailsList").Children.Add(NoticeCard(notice,action));
+        }
+        // Behind the panel nothing answers, so Tab, Enter and Esc stay in it.
+        Get<Grid>("PageHost").IsEnabled=false;
+        Get<Grid>("DetailsLayer").Visibility=Visibility.Visible;window.UpdateLayout();Get<Button>("DetailsDone").Focus();
+    }
+    void HideDetails()
+    {
+        if(Get<Grid>("DetailsLayer").Visibility!=Visibility.Visible)return;
+        Get<Grid>("DetailsLayer").Visibility=Visibility.Collapsed;Get<Grid>("PageHost").IsEnabled=true;FocusPage();
+    }
+    void ShowNotices()
+    {
+        foreach(string name in new[]{"PermissionNotices","FinishNotices"})
+        {
+            var list=Get<StackPanel>(name);list.Children.Clear();
+            foreach(var notice in configurationWarnings)list.Children.Add(NoticeCard(notice,notice.Site is null&&notice.Kind is SetupNoticeKind.Other?null:CardAction(UiStrings.SetupDetails,ShowDetails)));
+        }
+        if(Get<Grid>("DetailsLayer").Visibility==Visibility.Visible)ShowDetails();
+    }
+    Button CardAction(UiString text,Action action)
+    {
+        var button=new Button{Content=Tr(text),Style=(Style)window.FindResource("CardButton"),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(12,0,-5,0)};
+        button.FontSize*=textScale;button.Height*=Math.Min(1.65,1+(textScale-1)*0.48);
+        button.Click+=(_,_)=>action();return button;
+    }
+    Border NoticeCard(SetupNotice notice,Button action)
+    {
+        var words=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
+        TextBlock Line(string text,string style)
+        {
+            var line=new TextBlock{Text=text,Style=(Style)window.FindResource(style)};line.FontSize*=textScale;return line;
+        }
+        string title=notice.Title(english);
+        if(title is not null)words.Children.Add(Line(title,"RowTitle"));
+        words.Children.Add(Line(notice.Detail(english),title is null?"Body":"Detail"));
+        var row=new DockPanel{Margin=new Thickness(0,12,0,12)};
+        var icon=new ShapePath{Style=(Style)window.FindResource("WarningGlyph"),Margin=new Thickness(0,0,14,0),VerticalAlignment=VerticalAlignment.Center};
+        DockPanel.SetDock(icon,Dock.Left);row.Children.Add(icon);
+        if(action is not null){DockPanel.SetDock(action,Dock.Right);row.Children.Add(action);}
+        row.Children.Add(words);
+        return new Border{Style=(Style)window.FindResource("Card"),Margin=new Thickness(0,0,0,10),Child=row};
+    }
     internal static void AnimateBlink(ScaleTransform target)
     {
         if(!SystemParameters.ClientAreaAnimation||SystemParameters.HighContrast)return;
@@ -455,15 +531,19 @@ internal sealed class InstallerController:IDisposable
     public void Dispose()
     {
         isClosing = true;
-        themeTimer.Stop();
-        motion.Dispose();
-        pose.Dispose();
+        Release();
         cancellation?.Dispose();
     }
-        private void SetPalette(string name)
+    void Release()
+    {
+        SystemParameters.StaticPropertyChanged -= ContrastChanged;
+        scaleTimer.Stop();
+        motion.Dispose();
+        pose.Dispose();
+    }
+        private void SetPalette(string name, bool animate)
         {
-            if (!colors.ContainsKey(name)) return;
-            color = name;
+            if (!SetupPalette.Contains(name)) return;
             // The borderless window had no icon, so the taskbar showed a blank one.
             try
             {
@@ -471,107 +551,200 @@ internal sealed class InstallerController:IDisposable
                 window.Icon = System.Windows.Media.Imaging.BitmapFrame.Create(icon, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
             }
             catch (Exception error) when (error is IOException or NotSupportedException or FileFormatException) { }
-            string[] shades = colors[name];
-            LinearGradientBrush gradient = (Get<ShapePath>("MascotBody").Fill as LinearGradientBrush).CloneCurrentValue();
-            gradient.GradientStops[0].Color = (Color)ColorConverter.ConvertFromString(shades[0]);
-            gradient.GradientStops[1].Color = (Color)ColorConverter.ConvertFromString(shades[1]);
-            gradient.GradientStops[2].Color = (Color)ColorConverter.ConvertFromString(shades[2]);
-            Get<ShapePath>("MascotBody").Fill = gradient;
-            Color accentColor = (Color)ColorConverter.ConvertFromString(shades[3]);
-            var accentBrush = new SolidColorBrush(accentColor); accentBrush.Freeze();
-            var hoverBrush = new SolidColorBrush(Mix(accentColor, Colors.Black, 0.11)); hoverBrush.Freeze();
-            var pressedBrush = new SolidColorBrush(Mix(accentColor, Colors.Black, 0.21)); pressedBrush.Freeze();
-            window.Resources["Accent"] = accentBrush;
-            window.Resources["AccentHover"] = hoverBrush;
-            window.Resources["AccentPressed"] = pressedBrush;
-            window.Resources["Mark"] = BrushOf(shades[4]);
+            palette.Choose(name, animate);
         }
+
+        // Where the ring sits in the 540 × 690 canvas, and the size it takes in a small window.
+        const double ArtWidth = 540, ArtHeight = 690, SmallArt = 74.0 / 112;
 
         private void UpdateResponsiveLayout()
         {
             if (window.ActualWidth < 200 || window.ActualHeight < 200) return;
             Grid surface = Get<Grid>("AppSurface");
-            RectangleGeometry clip = surface.Clip as RectangleGeometry;
             bool maximized = window.WindowState == WindowState.Maximized;
-            double radius = maximized ? 0 : 16;
-            if (clip != null)
-            {
-                clip.Rect = new Rect(0, 0, surface.ActualWidth, surface.ActualHeight);
-                clip.RadiusX = radius;
-                clip.RadiusY = radius;
-            }
-            Get<Border>("AppFrame").CornerRadius = new CornerRadius(radius);
             Get<Button>("MaximizeButton").ToolTip = maximized ? Tr(UiStrings.Restore) : Tr(UiStrings.Maximize);
 
             bool compact = surface.ActualWidth < 940 || surface.ActualHeight < 565 ||
                 (textScale >= 1.55 && surface.ActualWidth < 1200);
-            bool configuring = current == ViewState.Config;
-            surface.ColumnDefinitions[0].Width = new GridLength(compact ? 0 : configuring ? 470 : 610, GridUnitType.Star);
-            surface.ColumnDefinitions[1].Width = new GridLength(compact ? 1 : configuring ? 610 : 470, GridUnitType.Star);
-            Get<Viewbox>("MascotArea").Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-            Get<Viewbox>("ProgressRingArea").Width = compact ? 124 : 192;
-            Get<StackPanel>("ProgressContent").Margin = new Thickness(0, compact ? 16 : 72, 35, 0);
+            bool measuring = current == ViewState.Progress;
+            // In a small window the mascot only shows inside the ring, and only while installing.
+            bool smallRing = compact && measuring && surface.ActualWidth >= 560;
+            Viewbox art = Get<Viewbox>("MascotArea");
+            art.Visibility = !compact || smallRing ? Visibility.Visible : Visibility.Collapsed;
+            art.Width = compact ? ArtWidth * SmallArt : Double.NaN;
+            art.Height = compact ? ArtHeight * SmallArt : Double.NaN;
+            Grid.SetColumnSpan(art, compact ? 3 : 1);
+
+            var columns = surface.ColumnDefinitions;
+            columns[0].Width = smallRing ? new GridLength(280) : new GridLength(compact ? 28 : 540, compact ? GridUnitType.Pixel : GridUnitType.Star);
+            columns[1].Width = new GridLength(compact ? 1 : 460, GridUnitType.Star);
+            columns[2].Width = new GridLength(compact ? 28 : 80, compact ? GridUnitType.Pixel : GridUnitType.Star);
 
             Grid pages = Get<Grid>("PageHost");
-            if (compact)
-            {
-                Grid.SetColumn(pages, 0);
-                Grid.SetColumnSpan(pages, 2);
-                pages.HorizontalAlignment = HorizontalAlignment.Center;
-                pages.MaxWidth = 690;
-                pages.Width = Math.Max(260, surface.ActualWidth - 56);
-                pages.Margin = new Thickness(20, textScale > 1.3 ? 98 : 82, 20, 20);
-            }
-            else
-            {
-                Grid.SetColumn(pages, 1);
-                Grid.SetColumnSpan(pages, 1);
-                pages.HorizontalAlignment = HorizontalAlignment.Stretch;
-                pages.Width = Double.NaN;
-                pages.MaxWidth = surface.ActualWidth >= 1350 ? 620 : 520;
-                pages.Margin = new Thickness(0,
-                    surface.ActualHeight > 790 ? 112 : 91,
-                    configuring ? 40 : surface.ActualWidth >= 1350 ? 70 : 79, 29);
-            }
-            // El selector conserva espacio para sus textos cuando la escala
-            // de accesibilidad crece; la forma del avatar permanece vectorial.
-            Grid selector = Get<Grid>("LanguageSelector");
-            selector.Width = Math.Min(335, 224 + (textScale - 1) * 100);
-            // El flyout tiene que crecer junto con sus DOS botones; de lo
-            // contrario el texto de Windows a 150–225 % sobresale del marco.
-            double buttonFactor = Math.Min(1.65, 1.0 + (textScale - 1.0) * 0.48);
-            double languagePopupHeight = 91 * buttonFactor;
-            Get<Border>("LanguageFlyout").Height = languagePopupHeight;
-            selector.Height = languagePopupHeight + 42 * buttonFactor + 20;
-            Get<Border>("PathInputBorder").Height = 50 * Math.Min(1.5, 1 + (textScale - 1) * 0.35);
+            pages.MaxWidth = compact ? 690 : Double.PositiveInfinity;
+            pages.Margin = new Thickness(0, 66, 0, compact ? 28 : 40);
+            Get<TextBlock>("PercentText").Visibility = progressRing.Turning ? Visibility.Collapsed : Visibility.Visible;
         }
 
         // The engine reports copy, verification and activation in steps (45 -> 90 -> 95);
         // the ring glides toward the latest value instead of jumping to each one.
         private void ShowPercent()
         {
-            Get<TextBlock>("PercentText").Text = percent + "%";
+            bool measured = !progressRing.Turning;
+            progressRing.SetResourceReference(GlowRing.ColorBrushProperty, "Accent");
             progressRing.Show(percent / 100.0, SystemParameters.ClientAreaAnimation);
+            // Spanish keeps a space before the sign.
+            Get<TextBlock>("PercentText").Text = percent.ToString(CultureInfo.CurrentCulture) + (english ? "%" : "\u00A0%");
+            Get<TextBlock>("PercentText").Visibility = Visibility.Visible;
+            if (!measured) ResizeProgressTitle(22);
         }
+
+        /// <summary>Nothing to measure: an arc goes round and no percentage is written. White while it undoes, because it is
+        /// no longer installing.</summary>
+        private void ShowUnmeasured(UiString stage, bool undoing = false)
+        {
+            bool moves = SystemParameters.ClientAreaAnimation;
+            if (undoing && !SystemParameters.HighContrast) progressRing.ColorBrush = new SolidColorBrush(Color.FromRgb(0xD8, 0xD8, 0xDE));
+            else progressRing.SetResourceReference(GlowRing.ColorBrushProperty, "Accent");
+            if (!progressRing.Turning) { progressRing.Turn(moves); ResizeProgressTitle(30); }
+            Get<TextBlock>("PercentText").Visibility = Visibility.Collapsed;
+            Get<TextBlock>("ProgressDescription").Text = "";
+            string text = Tr(stage);
+            Get<TextBlock>("StageText").Text = moves ? text : text.TrimEnd('…') + "…";
+        }
+
+        private void ResizeProgressTitle(double size)
+        {
+            var title = Get<TextBlock>("ProgressTitle");
+            if (accessibility is null) title.FontSize = size; else accessibility.Resize(title, size);
+        }
+
+        /// <summary>The ring closes before your eyes instead of changing page on the same instant.</summary>
+        private async Task ShowCompleteAsync()
+        {
+            percent = 100;
+            ShowPercent();
+            Text("StageText", UiStrings.AboutDone);
+            if (!closeRequested) await Task.Delay(SystemParameters.ClientAreaAnimation ? 280 + 450 : 450);
+        }
+
+        private static UIElement BodyOf(Grid screen) => screen.Children[0];
+        private static UIElement ButtonsOf(Grid screen) => screen.Children[1];
 
         private void Show(ViewState page, bool animate)
         {
+            animate &= SystemParameters.ClientAreaAnimation;
+            Grid leaving = Get<Grid>(screens[(int)current]), arriving = Get<Grid>(screens[(int)page]);
             motion.SetSearching(page == ViewState.Progress);
             pose.SetPointerTracking(page is ViewState.Welcome or ViewState.Config or ViewState.Finish);
             current = page;
             Get<Border>("LanguageFlyout").Visibility = Visibility.Collapsed;
-            foreach (string screen in screens) Get<Grid>(screen).Visibility = Visibility.Collapsed;
-            Grid panel = Get<Grid>(screens[(int)page]);
-            panel.Visibility = Visibility.Visible;
-            UpdateResponsiveLayout();
-            if (animate)
+            Get<Button>("LanguageButton").Visibility = page == ViewState.Welcome ? Visibility.Visible : Visibility.Collapsed;
+            foreach (string name in screens)
             {
-                DoubleAnimation fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260));
-                fade.FillBehavior = FillBehavior.Stop;
-                panel.BeginAnimation(UIElement.OpacityProperty, fade);
+                Grid screen = Get<Grid>(name);
+                BodyOf(screen).BeginAnimation(UIElement.OpacityProperty, null);
+                BodyOf(screen).RenderTransform = null;
+                BodyOf(screen).IsHitTestVisible = true;
+                ButtonsOf(screen).Visibility = Visibility.Visible;
+                screen.Visibility = screen == arriving || animate && screen == leaving ? Visibility.Visible : Visibility.Collapsed;
             }
-            if (page == ViewState.Finish) SetFinishDescription();
+            if (animate && leaving != arriving)
+            {
+                // The buttons stay in place and only change their text; the rest crosses.
+                ButtonsOf(leaving).Visibility = Visibility.Hidden;
+                BodyOf(leaving).IsHitTestVisible = false;
+                var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(90));
+                fade.Completed += (_, _) => { if (Get<Grid>(screens[(int)current]) != leaving) leaving.Visibility = Visibility.Collapsed; };
+                BodyOf(leaving).BeginAnimation(UIElement.OpacityProperty, fade);
+
+                var wait = TimeSpan.FromMilliseconds(70);
+                var time = TimeSpan.FromMilliseconds(180);
+                var slide = new TranslateTransform();
+                BodyOf(arriving).RenderTransform = slide;
+                BodyOf(arriving).BeginAnimation(UIElement.OpacityProperty, Hold(0, 1, wait, time));
+                slide.BeginAnimation(TranslateTransform.XProperty, Hold(8, 0, wait, time));
+            }
+            palette.Light(page != ViewState.Canceled, animate);
+            ShowNotices();
+            UpdateResponsiveLayout();
+            bool compact = Get<Viewbox>("MascotArea").Visibility != Visibility.Visible || Get<ColumnDefinition>("ArtColumn").Width.IsAbsolute;
+            PlaceMascot(page == ViewState.Progress, animate && !compact);
+            FocusPage();
+            if (page == ViewState.Finish && launchAllowed && animate) Deliver();
         }
 
+        private static DoubleAnimationUsingKeyFrames Hold(double from, double to, TimeSpan wait, TimeSpan time, IEasingFunction easing = null)
+        {
+            var frames = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+            frames.KeyFrames.Add(new DiscreteDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            frames.KeyFrames.Add(new DiscreteDoubleKeyFrame(from, KeyTime.FromTimeSpan(wait)));
+            frames.KeyFrames.Add(new EasingDoubleKeyFrame(to, KeyTime.FromTimeSpan(wait + time), easing ?? new CubicEase { EasingMode = EasingMode.EaseOut }));
+            return frames;
+        }
 
+        // The keyboard always has a place on the new page. While installing it is the window itself, so a second
+        // Enter on Install cannot land on Cancel.
+        private void FocusPage()
+        {
+            if (!window.IsLoaded) return;
+            string target = current switch
+            {
+                ViewState.Welcome => "WelcomeContinue", ViewState.Config => "ConfigInstall", ViewState.Permission => "PermissionStandard",
+                ViewState.Finish => "FinishRestart", ViewState.Canceled => "CanceledRestart", _ => null
+            };
+            window.UpdateLayout();
+            if (target is null) window.Focus(); else Get<Button>(target).Focus();
+        }
+
+        /// <summary>From 600 at (196, 392) to 142 at (250, 356), the centre of the ring. It moves whole, never stretched.</summary>
+        private void PlaceMascot(bool inRing, bool animate)
+        {
+            double size = inRing ? 142.0 / 600 : 1;
+            Glide(Get<ScaleTransform>("AreaScale"), ScaleTransform.ScaleXProperty, size, animate);
+            Glide(Get<ScaleTransform>("AreaScale"), ScaleTransform.ScaleYProperty, size, animate);
+            Glide(Get<TranslateTransform>("AreaMove"), TranslateTransform.XProperty, inRing ? 54 : 0, animate);
+            Glide(Get<TranslateTransform>("AreaMove"), TranslateTransform.YProperty, inRing ? -36 : 0, animate);
+
+            var host = Get<Border>("ProgressRingHost");
+            var ring = Get<ScaleTransform>("RingScale");
+            // The ring arrives when the mascot is almost there, and leaves before it grows again.
+            var wait = TimeSpan.FromMilliseconds(inRing ? 260 : 0);
+            var time = TimeSpan.FromMilliseconds(inRing ? 180 : 160);
+            void Fade(UIElement element, double to)
+            {
+                double from = element.Opacity;
+                element.BeginAnimation(UIElement.OpacityProperty, null);
+                element.Opacity = to;
+                if (animate && Math.Abs(from - to) > 0.001) element.BeginAnimation(UIElement.OpacityProperty, Hold(from, to, wait, time));
+            }
+            Fade(host, inRing ? 1 : 0);
+            Fade(Get<UIElement>("RingPool"), inRing ? 0.20 : 0);
+            Fade(Get<UIElement>("MascotPool"), inRing ? 0 : 0.26);
+            foreach (var axis in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
+                ring.BeginAnimation(axis, animate && inRing ? Hold(120.0 / 112, 1, wait, time) : null);
+        }
+
+        private static void Glide(Animatable target, DependencyProperty property, double to, bool animate)
+        {
+            double from = (double)target.GetValue(property);
+            target.SetValue(property, to);
+            target.BeginAnimation(property, !animate || Math.Abs(from - to) < 0.0001 ? null
+                : new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(420)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }, FillBehavior = FillBehavior.Stop });
+        }
+
+        /// <summary>A line of light on the edge, right under Open Scout: it is ready, and it is here.</summary>
+        private void Deliver()
+        {
+            var light = Get<Grid>("DeliveryLight");
+            var surface = Get<Grid>("AppSurface");
+            var open = Get<Button>("FinishRestart");
+            if (SystemParameters.HighContrast || !open.IsVisible) return;
+            double middle = open.TransformToAncestor(surface).Transform(new Point(open.ActualWidth / 2, 0)).X;
+            light.Margin = new Thickness(0, 0, surface.ActualWidth - middle - light.Width / 2, 0);
+            var frames = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+            void Key(double value, double at) => frames.KeyFrames.Add(new LinearDoubleKeyFrame(value, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(at))));
+            Key(0, 0); Key(1, 350); Key(1, 1300); Key(0, 2200);
+            light.BeginAnimation(UIElement.OpacityProperty, frames);
+        }
 }

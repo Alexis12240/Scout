@@ -26,9 +26,11 @@ public partial class MainWindow
     internal int GlassTint=>settings.BackdropTint;
 
     LiquidBackdropCapture? liquidBackdrop;
-    IDisposable? resultsScrollFadeAttachment;
     bool glassLive;
     bool liquidGlassInitialized;
+    GlassLayers barGlass=>field??=new(LiquidBackdropLens,BarTint,BarRim,BarShadow){Blur=barBlur,Sides=GlassLayers.CapsuleSides};
+    GlassLayers panelGlass=>field??=new(ResultsBackdropLens,ResultsTint,ResultsRim,ResultsShadow);
+    GlassLayers playerGlass=>NowPlayingStrip.Glass;
 
     bool windowDragging;
 
@@ -41,7 +43,10 @@ public partial class MainWindow
         AttachRoundedClip(ResultsLensMask,LiquidIslandMotion.PanelCornerRadius);
 
         BarGlow.Allowed=()=>glassLive&&!windowDragging;
+        AttachTouch();
+        LiquidPress.LitByIsland=button=>TouchAllowed&&liquidBackdrop?.ActiveBackend==LiquidGlassBackend.GpuShader&&Stage.IsAncestorOf(button);
         LiquidPress.Register();
+        TintedFill.Register();
 
         LiquidRelief.IsMotionActive=()=>IslandsInMotion||windowDragging;
 
@@ -52,9 +57,9 @@ public partial class MainWindow
             liquidBackdrop.SceneChanged+=OnGlassSceneChanged;
             liquidBackdrop.StateChanged+=OnGlassStateChanged;
             AttachLegibility(liquidBackdrop);
-            liquidBackdrop.AttachSurface(LiquidBackdropLens,isPrimary:true);
-            if(ResultsBackdropLens is not null)liquidBackdrop.AttachSurface(ResultsBackdropLens,isPrimary:false);
-            if(NowPlayingStrip?.BackdropLensBorder is {} npLens)liquidBackdrop.AttachSurface(npLens,isPrimary:false);
+            liquidBackdrop.AttachSurface(barGlass,isPrimary:true);
+            liquidBackdrop.AttachSurface(panelGlass);
+            liquidBackdrop.AttachSurface(playerGlass);
         }
 
         if(WindowDragHandle is not null)
@@ -118,6 +123,7 @@ public partial class MainWindow
         {
             playerMoving=false;
             FitCompactHeight();
+            if(NowPlayingStrip.IsExpanded)Motion.Reveal(NowPlayingStrip);
             liquidBackdrop?.UpdateCrops();
             return;
         }
@@ -141,7 +147,7 @@ public partial class MainWindow
     {
         if(ResultsIsland is null||exiting)return;
         resultsCollapseCompleted=null;
-        if(!LiquidSpring.MotionEnabled){StopResultsIslandReveal();return;}
+        if(!LiquidSpring.MotionEnabled){StopResultsIslandReveal();Motion.Reveal(ResultsIsland);return;}
         if(!panelMoving)panelProgress=panelClosing=0.0;
         panelMoving=panelOpening=true;
         StartIslandMotion();
@@ -282,8 +288,8 @@ public partial class MainWindow
         ResultsGlass.Opacity=ResultsShadow.Opacity=panelMoving?islandsFused?0.0:panel.Content:own;
         if(islandsFused)
         {
-            Fusion.SetTints(BarTint.Background,NowPlayingStrip.GlassTint.Background,ResultsTint.Background);
-            Fusion.Render(liquidBackdrop,bar,player,panel,barBlur,LiquidBackdropCapture.PanelBlur,BarRim.Opacity);
+            Fusion.Render(liquidBackdrop,new GlassFrame(new(bar,barGlass.Material),new(player,playerGlass.Material),new(panel,panelGlass.Material),
+                liquidBackdrop?.Optics??default));
         }
         liquidBackdrop?.UpdateCrops();
     }
@@ -344,13 +350,16 @@ public partial class MainWindow
         lastLiquidRefractionSnapshot=snapshot;
 
         LiquidBrushes.ActiveBackdropTint=tint;
+        // "Transparency" off: no glass anywhere, only a plain and opaque background.
+        bool plain=!settings.UseBackdrop;
+        ThemePalette.SetPlain(System.Windows.Application.Current.Resources,plain);
         var barTint=LiquidBrushes.CreateBarGlass(tint);
         var panelTint=LiquidBrushes.CreatePanelGlass(tint);
         var glassBorder=LiquidBrushes.CreateGlassBorder();
         var borderThickness=highContrast?new Thickness(1):new Thickness(0);
 
         // With Windows' "Transparency effects" off the glass turns to frost and nothing behind it is read.
-        bool frosted=!highContrast&&(!transparency||intensity<15&&!settings.FrostFromDesktop);
+        bool frosted=!highContrast&&(plain||!transparency||intensity<15&&!settings.FrostFromDesktop);
         if(frosted)
         {
             barTint=panelTint=LiquidBrushes.CreateFrost(isDark);
@@ -373,7 +382,7 @@ public partial class MainWindow
         BarRim.Show(edge);
         ResultsRim.Show(edge);
         NowPlayingStrip?.ShowEdge(edge);
-        bool wantRefraction=(intensity>=15||settings.FrostFromDesktop&&settings.UseBackdrop)&&!highContrast&&transparency;
+        bool wantRefraction=(intensity>=15||settings.FrostFromDesktop)&&!plain&&!highContrast&&transparency;
         glassLive=wantRefraction;
         if(!glassLive)BarGlow.Cancel();
         if(wantRefraction&&liquidBackdrop is not null&&LiquidBackdropLens is not null)
@@ -423,7 +432,6 @@ public partial class MainWindow
         }
         StopBarBlur();
         BarGlow.Cancel();
-        resultsScrollFadeAttachment?.Dispose();resultsScrollFadeAttachment=null;
     }
 
     void QueueBackdropRefresh(bool force=false)
@@ -671,6 +679,7 @@ public partial class MainWindow
         Language=XmlLanguage.GetLanguage(UiText.Language);
         if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;
         trayMenu?.Dismiss();actionPanel?.Close();
+        NameFilters();
         if(RootFilter.Items.Count>0)RootFilter.Items[0]=UiText.Get(UiStrings.SearchAllFolders);
         foreach(var item in results.Visible)item.RefreshLanguage();
         visibleResultsView?.Refresh();

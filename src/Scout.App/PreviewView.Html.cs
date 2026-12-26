@@ -1,0 +1,148 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using Scout.Core;
+
+namespace Scout;
+
+// A saved page: as it is seen, or its code.
+public partial class PreviewView
+{
+    Hit? htmlHit;
+    string htmlQuery = "";
+    HtmlMatches htmlMatches = HtmlMatches.None;
+    string? htmlTyped;
+    bool htmlCode, htmlOpened, htmlStay, htmlChanging;
+
+    async Task LoadHtml(Hit hit, string query)
+    {
+        var page = html = new HtmlPreview();
+        htmlHit = hit;
+        htmlQuery = query;
+        htmlMatches = HtmlMatches.None;
+        htmlCode = htmlOpened = htmlStay = false;
+        page.CloseRequested += () => CloseRequested?.Invoke();
+        page.HistoryChanged += ShowHtmlTools;
+        page.PageShown += HtmlPageShown;
+        page.PageKeyDown += (sender, e) => { Find_Key(sender, e); Back_Key(sender, e); };
+        HtmlHost.Children.Add(page);
+        ShowSurface(PreviewSurface.Html);
+        ShowHtmlTools();
+        OpenFind(query, FindInPage);
+        _ = ShowFileSize(hit.Path);
+        await page.LoadAsync(hit.Path);
+        if (suspended) page.Pause();
+    }
+
+    void HtmlPageShown()
+    {
+        ShowHtmlTools();
+        // The first page opens at its first match. After a link, the page stays where the link goes.
+        htmlStay = htmlOpened;
+        if (!htmlCode) SearchDocument(find.Term);
+    }
+
+    void ShowHtmlTools()
+    {
+        if (html is null) return;
+        ShowChosen(HtmlCodeButton, HtmlPageButton, htmlCode);
+        HtmlCodeButton.IsEnabled = html.SourcePath is not null;
+        HtmlBackButton.IsEnabled = html.CanGoBack;
+        HtmlForwardButton.IsEnabled = html.CanGoForward;
+        // Back and forward only mean something once a link was followed.
+        HtmlBackButton.Visibility = HtmlForwardButton.Visibility = !htmlCode && (html.CanGoBack || html.CanGoForward) ? Visibility.Visible : Visibility.Collapsed;
+        HtmlReloadButton.Visibility = htmlCode ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    async Task FindInPage(string? typed, CancellationToken token)
+    {
+        if (html is not { } page || htmlHit is not { } hit) return;
+        bool go = !htmlStay;
+        var found = await page.FindAsync(typed is null ? DocumentTerms(hit, htmlQuery, _ => true) : typed.Length > 0 ? [typed] : [], go);
+        if (typed is null && found.Total == 0 && !token.IsCancellationRequested && DocumentTerms(hit, htmlQuery, _ => false) is { Count: > 0 } excerpt)
+            found = await page.FindAsync(excerpt, go);
+        if (token.IsCancellationRequested) return;
+        htmlOpened = true;
+        htmlStay = false;
+        htmlTyped = typed;
+        htmlMatches = found;
+        ShowCount();
+    }
+
+    async void StepInPage(int by)
+    {
+        if (html is not { } page) return;
+        var found = await page.StepAsync(by);
+        if (cancellation.IsCancellationRequested || currentSurface != PreviewSurface.Html) return;
+        htmlMatches = found;
+        ShowCount();
+    }
+
+    async void HtmlPage_Click(object sender, RoutedEventArgs e)
+    {
+        if (html is null) return;
+        if (htmlCode) await ShowHtmlCode(false);
+        else html.GoHome();
+    }
+
+    async void HtmlCode_Click(object sender, RoutedEventArgs e) => await ShowHtmlCode(true);
+    void HtmlBack_Click(object sender, RoutedEventArgs e) => html?.GoBack();
+    void HtmlForward_Click(object sender, RoutedEventArgs e) => html?.GoForward();
+    void HtmlReload_Click(object sender, RoutedEventArgs e) => html?.Reload();
+
+    /// <summary>What was being looked for goes along from the page to its code and back.</summary>
+    async Task ShowHtmlCode(bool code)
+    {
+        if (htmlChanging || code == htmlCode || html is not { } page || htmlHit is not { } hit) return;
+        var token = cancellation.Token;
+        htmlChanging = true;
+        try
+        {
+            string term = find.Term;
+            string? typed = term == searchedInScout ? null : term;
+            if (code)
+            {
+                if (page.SourcePath is not { } path) return;
+                string content = await Task.Run(() => ReadBoundedTextFallback(path, token), token);
+                CloseFind();
+                await searchDone;
+                if (token.IsCancellationRequested) return;
+                htmlCode = true;
+                page.ShowPage(false);
+                ShowSurface(PreviewSurface.Text);
+                var file = hit with { Path = path };
+                await RenderRichTextDocumentAsync(content, file, htmlQuery, typed, token);
+                if (token.IsCancellationRequested) return;
+                OpenFind(htmlQuery, (written, run) => RenderRichTextDocumentAsync(content, file, htmlQuery, written, run));
+                find.Term = term;
+                ShowCount();
+            }
+            else
+            {
+                CloseFind();
+                await searchDone;
+                if (token.IsCancellationRequested) return;
+                htmlCode = false;
+                Note.Text = "";
+                ShowSurface(PreviewSurface.Html);
+                page.ShowPage(true);
+                OpenFind(htmlQuery, FindInPage);
+                find.Term = term;
+                // The page kept its place and its marks.
+                if (typed == htmlTyped) ShowCount();
+                else SearchDocument(term);
+                _ = ShowFileSize(hit.Path);
+            }
+            ShowHtmlTools();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            if (token.IsCancellationRequested) return;
+            Note.Text = PlainError.Text(error, UiText.Language);
+        }
+        finally { htmlChanging = false; }
+    }
+}
