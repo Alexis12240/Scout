@@ -10,7 +10,7 @@ internal static partial class Program
         {
             Call(window,"ShowDiagnostics");
             var host=(Decorator)Get(window,"InternalPageHost")!;
-            return (Scout.StatusView)((Panel)host.Child).Children[0];
+            return LanguageWalk(host.Child).OfType<Scout.StatusView>().Single();
         }
         string Text(Scout.StatusView panel,string name)=>((TextBlock)panel.FindName(name)).Text;
         Button Button(Scout.StatusView panel,string caption)=>((Panel)panel.FindName("Actions")).Children.OfType<Button>().Concat(((Panel)panel.FindName("TechnicalActions")).Children.OfType<Button>()).Concat(new[]{"FileAction","SemanticAction","MediaAction"}.Select(name=>(Button)panel.FindName(name))).First(b=>b.Content as string==caption);

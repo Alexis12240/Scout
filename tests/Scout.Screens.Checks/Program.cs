@@ -87,7 +87,7 @@ internal static class Program
     static void Settings()
     {
         // What the panel gives to the pages inside it: its colors, its width and 16 around.
-        var page = new PreferencesWindow(new ScoutSettings { BrandColor = "ShellViolet" }, PreferenceSection.Appearance, ["es-MX"], () => new TextBlock());
+        var page = new PreferencesWindow(new ScoutSettings { BrandColor = "ShellViolet" }, PreferenceSection.Appearance, ["es-MX"], () => new TextBlock(), SampleStatus);
         var content = (FrameworkElement)page.Content; page.Content = null;
         var host = new Border { Child = content, Padding = new Thickness(12, 16, 12, 12) };
         host.Resources.MergedDictionaries.Add(ThemePalette.Glass);
@@ -106,9 +106,12 @@ internal static class Program
         foreach (var section in PreferenceSections.All.Where(value => value is not (PreferenceSection.Appearance or PreferenceSection.Storage)))
         {
             Tree(content).OfType<Button>().Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == UiText.Get(PreferenceSections.Label(section)) && b.Content is StackPanel).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            if (section is PreferenceSection.Status) Check(Tree(content).OfType<StatusView>().Single().IsVisible, "settings: the state of Scout is one of its sections");
             Pump(200); Check(Ends().Length <= (section is PreferenceSection.Widgets ? 3 : 1), $"settings: {section} keeps its controls on one line (Widgets, in its three columns): " + string.Join(", ", Ends())); Draw(window, "settings-3-" + section);
         }
-        var filter = Tree(content).OfType<TextBox>().Single(c => c.Name == "SettingsFilter"); filter.Text = "scout"; Pump(200);
+        var filter = Tree(content).OfType<TextBox>().Single(c => c.Name == "SettingsFilter"); filter.Text = "diagnostico"; Pump(200);
+        Check(Tree(content).OfType<StatusView>().Any(view => view.IsVisible), "settings: looking for diagnostics finds the state of Scout");
+        filter.Text = "scout"; Pump(200);
         Draw(window, "settings-4-search");
         window.Close();
     }
@@ -142,7 +145,7 @@ internal static class Program
         owner.Close();
     }
 
-    static void Status()
+    static StatusView SampleStatus()
     {
         var page = new StatusView();
         page.Phase.Text = UiText.Get(UiStrings.SemanticIndexingActive); page.Availability.Visibility = Visibility.Collapsed;
@@ -154,7 +157,15 @@ internal static class Program
         page.MediaRing.IsDimmed = page.MediaRing.IsPaused = true; page.SemanticRing.IsActive = true;
         page.HealthHeadline.Text = "Todo funciona"; page.EngineLine.Text = "Motor: CPU";
         var copy = new Button { Content = UiText.Get(UiStrings.StatusCopyReport), Margin = new Thickness(0) }; copy.SetResourceReference(FrameworkElement.StyleProperty, "QuietButton"); page.Actions.Children.Add(copy);
-        var window = Page(page, 740, 520); Pump(500); Draw(window, "status-1");
+        return page;
+    }
+
+    static void Status()
+    {
+        var page = SampleStatus();
+        var window = Page(new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 560, 520); Pump(500); Draw(window, "status-1");
+        double Right(Button button) => Math.Round(button.TranslatePoint(new Point(button.ActualWidth, 0), page).X);
+        Check(Right(page.FileAction) == Right(page.SemanticAction) && Right(page.FileAction) == Right(page.MediaAction), "status: the actions end on the same line");
         Check(page.FileAction.ActualWidth > 0 && page.SemanticRing.ActualWidth == 60 && !page.EngineLine.IsVisible, "status: one card per area with its action, and the technical part stays folded");
         page.UpdateCard.Visibility = Visibility.Visible; page.UpdateHeadline.Text = "Descargando Scout 0.14.1"; page.UpdateDetail.Text = "62 % · 38 MB de 61 MB"; page.UpdateAction.Content = UiText.Get(UiStrings.UpdateSee); page.UpdateRing.Fraction = 0.62;
         Check(Equals(page.TechnicalDetails.Header, UiText.Get(UiStrings.All.Single(t => t.Key == "Surface.80"))), "status: the folded part has its name");

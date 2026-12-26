@@ -8,7 +8,6 @@
   <Style x:Key="TileDetail" TargetType="TextBlock"><Setter Property="TextAlignment" Value="Left"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="12.5"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,12,0,0"/></Style>
  </UserControl.Resources>
  <Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <ScrollViewer x:Name="StatusScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,8,0">
    <StackPanel>
     <TextBlock x:Name="Phase" FontSize="14.5" FontWeight="Medium" Margin="4,4,0,12" TextWrapping="Wrap"/>
     <TextBlock x:Name="Availability" Text="{DynamicResource Ui.Status.Available}" Foreground="{DynamicResource Muted}" FontSize="12.5" TextWrapping="Wrap" Margin="4,-8,0,12"/>
@@ -17,42 +16,34 @@
      <Ellipse Width="8" Height="8" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Top" Margin="0,6,8,0"/>
      <TextBlock x:Name="Issue" TextWrapping="Wrap" Visibility="Collapsed"/>
     </DockPanel>
-    <UniformGrid Rows="1">
-     <Border Style="{StaticResource Card}" Margin="0,0,8,0"><DockPanel>
-      <TextBlock x:Name="FileTitle" DockPanel.Dock="Top" Style="{StaticResource TileTitle}"/>
-      <Button x:Name="FileAction" DockPanel.Dock="Bottom" HorizontalAlignment="Left" Margin="0,12,0,0" Visibility="Collapsed"/>
-      <StackPanel>
-       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-        <local:StatusRing x:Name="FileRing" VerticalAlignment="Center"/>
-        <TextBlock x:Name="FileHeadline" Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Style="{StaticResource TileHeadline}"/>
-       </Grid>
-       <TextBlock x:Name="FileDetail" Style="{StaticResource TileDetail}"/>
-      </StackPanel>
-     </DockPanel></Border>
-     <Border Style="{StaticResource Card}" Margin="4,0,4,0"><DockPanel>
-      <TextBlock x:Name="SemanticTitle" DockPanel.Dock="Top" Style="{StaticResource TileTitle}"/>
-      <Button x:Name="SemanticAction" DockPanel.Dock="Bottom" HorizontalAlignment="Left" Margin="0,12,0,0" Visibility="Collapsed"/>
-      <StackPanel>
-       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-        <local:StatusRing x:Name="SemanticRing" VerticalAlignment="Center"/>
-        <TextBlock x:Name="SemanticHeadline" Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Style="{StaticResource TileHeadline}"/>
-       </Grid>
-       <TextBlock x:Name="SemanticDetail" Style="{StaticResource TileDetail}"/>
-      </StackPanel>
-     </DockPanel></Border>
-     <Border Style="{StaticResource Card}" Margin="8,0,0,0"><DockPanel>
-      <TextBlock x:Name="MediaTitle" DockPanel.Dock="Top" Style="{StaticResource TileTitle}"/>
-      <Button x:Name="MediaAction" DockPanel.Dock="Bottom" HorizontalAlignment="Left" Margin="0,12,0,0" Visibility="Collapsed"/>
-      <StackPanel>
-       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-        <local:StatusRing x:Name="MediaRing" VerticalAlignment="Center"/>
-        <TextBlock x:Name="MediaHeadline" Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Style="{StaticResource TileHeadline}"/>
-       </Grid>
-       <TextBlock x:Name="MediaDetail" Style="{StaticResource TileDetail}"/>
-      </StackPanel>
-     </DockPanel></Border>
-    </UniformGrid>
-    <Border x:Name="UpdateCard" Style="{StaticResource Card}" Margin="0,12,0,0" Visibility="Collapsed"><DockPanel>
+    <Border Style="{StaticResource Card}" Margin="0"><DockPanel>
+     <Button x:Name="FileAction" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+     <local:StatusRing x:Name="FileRing" DockPanel.Dock="Left" VerticalAlignment="Center"/>
+     <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+      <TextBlock x:Name="FileTitle" Style="{StaticResource TileTitle}" Margin="0,0,0,2"/>
+      <TextBlock x:Name="FileHeadline" Style="{StaticResource TileHeadline}"/>
+      <TextBlock x:Name="FileDetail" Style="{StaticResource TileDetail}" Margin="0,4,0,0"/>
+     </StackPanel>
+    </DockPanel></Border>
+    <Border Style="{StaticResource Card}" Margin="0,8,0,0"><DockPanel>
+     <Button x:Name="SemanticAction" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+     <local:StatusRing x:Name="SemanticRing" DockPanel.Dock="Left" VerticalAlignment="Center"/>
+     <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+      <TextBlock x:Name="SemanticTitle" Style="{StaticResource TileTitle}" Margin="0,0,0,2"/>
+      <TextBlock x:Name="SemanticHeadline" Style="{StaticResource TileHeadline}"/>
+      <TextBlock x:Name="SemanticDetail" Style="{StaticResource TileDetail}" Margin="0,4,0,0"/>
+     </StackPanel>
+    </DockPanel></Border>
+    <Border Style="{StaticResource Card}" Margin="0,8,0,0"><DockPanel>
+     <Button x:Name="MediaAction" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+     <local:StatusRing x:Name="MediaRing" DockPanel.Dock="Left" VerticalAlignment="Center"/>
+     <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+      <TextBlock x:Name="MediaTitle" Style="{StaticResource TileTitle}" Margin="0,0,0,2"/>
+      <TextBlock x:Name="MediaHeadline" Style="{StaticResource TileHeadline}"/>
+      <TextBlock x:Name="MediaDetail" Style="{StaticResource TileDetail}" Margin="0,4,0,0"/>
+     </StackPanel>
+    </DockPanel></Border>
+    <Border x:Name="UpdateCard" Style="{StaticResource Card}" Margin="0,8,0,0" Visibility="Collapsed"><DockPanel>
      <Button x:Name="UpdateAction" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"/>
      <local:StatusRing x:Name="UpdateRing" DockPanel.Dock="Left" VerticalAlignment="Center"/>
      <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
@@ -60,7 +51,7 @@
       <TextBlock x:Name="UpdateDetail" Style="{StaticResource TileDetail}" Margin="0,4,0,0"/>
      </StackPanel>
     </DockPanel></Border>
-    <Border x:Name="HealthCard" Style="{StaticResource Card}" Margin="0,12,0,0"><StackPanel><TextBlock x:Name="HealthHeadline" FontSize="14.5" FontWeight="SemiBold" TextWrapping="Wrap"/><StackPanel x:Name="HealthRows" Margin="0,8,0,0"/></StackPanel></Border>
+    <Border x:Name="HealthCard" Style="{StaticResource Card}" Margin="0,8,0,0"><StackPanel><TextBlock x:Name="HealthHeadline" FontSize="14.5" FontWeight="SemiBold" TextWrapping="Wrap"/><StackPanel x:Name="HealthRows" Margin="0,8,0,0"/></StackPanel></Border>
     <Expander x:Name="TechnicalDetails" Header="{DynamicResource Ui.Surface.80}" Margin="0,12,0,8" Foreground="{DynamicResource Ink}" IsExpanded="False">
      <StackPanel Margin="0,12,0,0">
       <TextBlock x:Name="EngineLine" Foreground="{DynamicResource Muted}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,12"/>
@@ -76,7 +67,6 @@
      </StackPanel>
     </Expander>
    </StackPanel>
-  </ScrollViewer>
   <DockPanel Grid.Row="1" Margin="0,12,0,0"><WrapPanel x:Name="Actions" DockPanel.Dock="Right"/><TextBlock x:Name="ActionHint" TextWrapping="Wrap" FontSize="12.5" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="4,0,12,0"/></DockPanel>
  </Grid>
 </UserControl>

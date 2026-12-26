@@ -443,7 +443,7 @@ public partial class MainWindow : Window
     void OpenPreferenceTarget(PreferenceSection section,UiString? settingTitle)
     {
         if(source is null)return;
-        var dialog=new PreferencesWindow(settings,section,ReadOcrLanguages(),()=>new StorageView()){Owner=this};
+        var dialog=new PreferencesWindow(settings,section,ReadOcrLanguages(),()=>new StorageView(),CreateStatus){Owner=this};
         if(settingTitle is not null)dialog.FocusSetting(settingTitle);
         UpdatePreferencesEnginePaths(dialog);
         dialog.SetBackdropStatus(settings.UseBackdrop,backdropActive,backdropStatus.Show());

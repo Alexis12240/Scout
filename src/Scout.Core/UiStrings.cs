@@ -1885,6 +1885,7 @@ public static partial class UiStrings
     public static readonly UiString AskPageOffAfter=S("Ask.PageOffAfter","Se cierra su sesión en Scout. Si la enciendes otra vez, tendrás que entrar de nuevo.","Its session in Scout closes. If you turn it back on, you will have to sign in again.");
     public static readonly UiString AskPageOffShared=S("Ask.PageOffShared","Se cierra su sesión en Scout. La cuenta sigue abierta para {0}.","Its session in Scout closes. The account stays open for {0}.");
     public static readonly UiString AskPageOffAction=S("Ask.PageOffAction","Apagar","Turn off");
+    public static readonly UiString StatusPage=S("Status.Page","Estado","Status");
     public static readonly UiString SnapshotSaved=S("Snapshot.Saved","Imagen guardada en Imágenes, carpeta Scout","Image saved in Pictures, Scout folder");
     public static readonly UiString SnapshotFailed=S("Snapshot.Failed","No se pudo guardar la imagen. Revisa que haya espacio en el disco.","The image could not be saved. Check that there is free disk space.");
 }

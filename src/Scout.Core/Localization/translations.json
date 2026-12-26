@@ -13159,6 +13159,13 @@
       "en-US": "Turn off"
     },
     {
+      "key": "Status.Page",
+      "field": "StatusPage",
+      "scope": "Scout.App",
+      "es-MX": "Estado",
+      "en-US": "Status"
+    },
+    {
       "key": "Snapshot.Saved",
       "field": "SnapshotSaved",
       "scope": "Scout.App",

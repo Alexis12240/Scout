@@ -2967,6 +2967,8 @@ K	Status.LocalIndexPrefix	es-MX	Índice local:
 K	Status.LocalIndexPrefix	en-US	Local index: 
 K	Status.Multimedia	es-MX	Multimedia · imágenes, PDF, audio y vídeo
 K	Status.Multimedia	en-US	Media · images, PDF, audio and video
+K	Status.Page	es-MX	Estado
+K	Status.Page	en-US	Status
 K	Status.Preparing	es-MX	Preparando el índice local…
 K	Status.Preparing	en-US	Preparing the local index…
 K	Status.TextSemantic	es-MX	Texto · búsqueda por significado

@@ -130,7 +130,9 @@ public partial class MainWindow
         if(keyBridgeActive)return UiText.Get(UiStrings.ShortcutBridge,fallback,state)+"\n"+KeyBridgeHealthReport;
         return windowsKey?.IsRunning==true?UiText.Get(UiStrings.PrimaryWindowsDedicatedThread,fallback,state,windowsKey.Report):UiText.Get(UiStrings.PrimaryWindowsKeyAlone,fallback,state);
     }
-    void ShowDiagnostics()
+    void ShowDiagnostics()=>OpenPreferences(PreferenceSection.Status);
+    /// <summary>The state of Scout, as a section of Settings. It only samples while it is in sight.</summary>
+    StatusView CreateStatus()
     {
         var panel=new StatusView();
         var summary=panel.Phase;var progress=panel.Progress;var buttons=panel.Actions;var detail=panel.Technical;
@@ -274,6 +276,9 @@ public partial class MainWindow
             progress.Visibility=Visibility.Collapsed;
             stop.Visibility=semanticBusy?Visibility.Visible:Visibility.Collapsed;cancel.Visibility=queryBusy?Visibility.Visible:Visibility.Collapsed;verify.Visibility=settings.SemanticEnabled&&!semanticBusy&&!queryBusy?Visibility.Visible:Visibility.Collapsed;stop.IsEnabled=semanticBusy;cancel.IsEnabled=queryBusy;verify.IsEnabled=settings.SemanticEnabled&&!semanticBusy&&!queryBusy&&!checkingSemanticProfile;
         }
-        timer.Tick+=(_,_)=>Refresh();Refresh();timer.Start();ShowInternalPage(UiText.Get(UiStrings.ScoutStatus),panel,()=>{closed=true;timer.Stop();});
+        timer.Tick+=(_,_)=>Refresh();
+        panel.Loaded+=(_,_)=>{closed=false;Refresh();timer.Start();};
+        panel.Unloaded+=(_,_)=>{closed=true;timer.Stop();};
+        return panel;
     }
 }
