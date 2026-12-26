@@ -22,12 +22,13 @@ public sealed record WakeWordOptions(
     bool Enabled = false,
     string Phrase = "hey scout",
     float Sensitivity = 0.65f,
-    double PreRollSeconds = 1.5,
+    double PreRollSeconds = WakeWordOptions.DefaultPreRollSeconds,
     bool PauseOnBatterySaver = true,
     double CooldownSeconds = 2.5,
     string? DeviceId = null,
     float RmsGateThreshold = WakeWordOptions.DefaultRmsGateThreshold)
 {
+    public const double DefaultPreRollSeconds = 2.5;
     public const double MinCooldownSeconds = 2.5;
     /// <summary>Calibrated Stage-1 RMS energy gate for real Windows WASAPI laptop/headset mics
     /// where normal conversational speech arrives around RMS 0.003–0.015.</summary>
@@ -52,7 +53,7 @@ public sealed record WakeWordOptions(
         Math.Clamp(0.96f - (EffectiveSensitivity * 0.26f), 0.70f, 0.96f);
 
     public double EffectivePreRollSeconds =>
-        double.IsFinite(PreRollSeconds) ? Math.Clamp(PreRollSeconds, 0.25, 5.0) : 1.5;
+        double.IsFinite(PreRollSeconds) ? Math.Clamp(PreRollSeconds, 0.25, 5.0) : DefaultPreRollSeconds;
 
     public int PreRollSampleCount =>
         Math.Max(1, (int)Math.Round(EffectivePreRollSeconds * PcmAudioResampler.TargetSampleRate));
@@ -290,6 +291,24 @@ public sealed class VoiceProfileEnrollmentSession
         voiceprintEmbeddings.Clear();
     }
 }
+
+/// <summary>Event raised immediately when Stage-1 CPU detection spots a wake-word candidate,
+/// allowing the UI island to appear in &lt;150 ms while Stage-2 Whisper confirms in parallel.</summary>
+public sealed record WakeWordCandidateEvent(
+    DateTimeOffset TimestampUtc,
+    float Confidence,
+    string SessionToken,
+    string Phrase = "hey scout",
+    string EngineId = "");
+
+/// <summary>Event raised when parallel Stage-2 Whisper verification either confirms or cancels
+/// a Stage-1 wake-word candidate.</summary>
+public sealed record WakeWordConfirmationEvent(
+    DateTimeOffset TimestampUtc,
+    string SessionToken,
+    bool Confirmed,
+    string? CancelReason = null,
+    double VerificationMs = 0);
 
 /// <summary>Event raised when the wake-word cascade detects "Hey Scout".
 /// Hands off a defensive copy of pre-roll audio to trigger Dictation v1—never auto-executes actions.</summary>

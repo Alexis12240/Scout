@@ -339,8 +339,8 @@ static bool FeedListenerInChunks(WakeWordListenerService listener, ReadOnlySpan<
     var defaults = new WakeWordOptions();
     Check(!defaults.Enabled, "options_strictly_opt_in_default_false");
     Check(defaults.NormalizedPhrase() == "hey scout", "options_default_phrase");
-    Check(Math.Abs(defaults.EffectivePreRollSeconds - 1.5) < 1e-6, "options_default_preroll_1_5s");
-    Check(defaults.PreRollSampleCount == 24000, "options_default_preroll_24000_samples");
+    Check(Math.Abs(defaults.EffectivePreRollSeconds - 2.5) < 1e-6, "options_default_preroll_2_5s");
+    Check(defaults.PreRollSampleCount == 40000, "options_default_preroll_40000_samples");
     Check(defaults.PauseOnBatterySaver, "options_default_pause_on_battery_saver");
     Check(defaults.EffectiveCooldown == TimeSpan.FromSeconds(2.5), "options_default_cooldown_2_5s");
     Check(defaults.DeviceId is null, "options_default_device_null");
@@ -1337,6 +1337,80 @@ VoiceWakeProfile enrolledProfile;
     Check(WakeWordListenerService.StripWakePhrase("bueno pues. Hey Scout abre Spotify") == "abre Spotify", "strip_drops_speech_before_phrase");
     Check(WakeWordListenerService.StripWakePhrase("Oye Scout.") == "", "strip_phrase_only_is_empty");
     Check(WakeWordListenerService.StripWakePhrase("abre mis archivos") == "abre mis archivos", "strip_without_phrase_keeps_text");
+}
+
+// 15. Parallel Stage-1 immediate detection + Stage-2 confirm/cancel events + VoiceGpuPolicy
+{
+    var now = new DateTimeOffset(2026, 12, 24, 18, 0, 0, TimeSpan.Zero);
+    var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+    int detected = 0, confirmed = 0, cancelled = 0, triggered = 0;
+    string? detectedToken = null, confirmedToken = null;
+    using (var listener = new WakeWordListenerService(
+        new CertainWakeWordEngine(),
+        isBatterySaverActive: () => false,
+        utcNowProvider: () => now,
+        useHardwareCapture: false,
+        phraseVerifier: (_, _) => gate.Task))
+    {
+        listener.RequireVerification = true;
+        listener.WakeWordDetected += e => { detected++; detectedToken = e.SessionToken; };
+        listener.WakeWordConfirmed += e => { confirmed++; confirmedToken = e.SessionToken; };
+        listener.WakeWordCancelled += _ => cancelled++;
+        listener.WakeWordTriggered += _ => triggered++;
+        listener.Enable(new WakeWordOptions(Enabled: true));
+
+        float[] frame = new float[1600];
+        Array.Fill(frame, 0.25f);
+        listener.ProcessPcm16kFrame(frame);
+
+        Check(detected == 1 && confirmed == 0 && cancelled == 0 && triggered == 0,
+            "stage1_fires_WakeWordDetected_immediately_before_stage2_completes");
+
+        gate.SetResult(true);
+        listener.WaitForPendingVerificationAsync().GetAwaiter().GetResult();
+        Check(confirmed == 1 && triggered == 1 && cancelled == 0 && confirmedToken == detectedToken,
+            "stage2_confirm_matches_session_token_and_triggers");
+    }
+
+    int rejDetected = 0, rejConfirmed = 0, rejCancelled = 0, rejTriggered = 0;
+    string? rejReason = null;
+    using (var rejectListener = new WakeWordListenerService(
+        new CertainWakeWordEngine(),
+        isBatterySaverActive: () => false,
+        utcNowProvider: () => now.AddSeconds(10),
+        useHardwareCapture: false,
+        phraseVerifier: (_, _) => Task.FromResult(false)))
+    {
+        rejectListener.RequireVerification = true;
+        rejectListener.WakeWordDetected += _ => rejDetected++;
+        rejectListener.WakeWordConfirmed += _ => rejConfirmed++;
+        rejectListener.WakeWordCancelled += e => { rejCancelled++; rejReason = e.CancelReason; };
+        rejectListener.WakeWordTriggered += _ => rejTriggered++;
+        rejectListener.Enable(new WakeWordOptions(Enabled: true));
+
+        float[] frame = new float[1600];
+        Array.Fill(frame, 0.25f);
+        rejectListener.ProcessPcm16kFrame(frame);
+        rejectListener.WaitForPendingVerificationAsync().GetAwaiter().GetResult();
+        Check(rejDetected == 1 && rejCancelled == 1 && rejConfirmed == 0 && rejTriggered == 0 && rejReason == "rejected",
+            "stage2_rejection_cancels_silently_without_triggering");
+    }
+
+    var acRtx = VoiceGpuPolicy.Resolve(new VoiceGpuEnvironment(OnBattery: false, HasDiscreteGpu: true, FreeVramBytes: 4096L * 1024 * 1024));
+    Check(acRtx.UseGpu && acRtx.GpuDevice == VoiceGpuPolicy.AutoDiscreteGpuDevice && acRtx.IdleTimeout == VoiceGpuPolicy.DefaultAcIdleTimeout && acRtx.MaxVramBytes == VoiceGpuPolicy.DefaultMaxVramBudgetBytes,
+        "voice_gpu_policy_ac_rtx_auto_discrete_and_bounded_idle");
+
+    var battery = VoiceGpuPolicy.Resolve(new VoiceGpuEnvironment(OnBattery: true, HasDiscreteGpu: true, FreeVramBytes: 4096L * 1024 * 1024));
+    Check(!battery.UseGpu && battery.Reason == "battery-cpu" && battery.IdleTimeout == VoiceGpuPolicy.DefaultBatteryIdleTimeout,
+        "voice_gpu_policy_battery_falls_back_to_cpu");
+
+    var noRtx = VoiceGpuPolicy.Resolve(new VoiceGpuEnvironment(OnBattery: false, HasDiscreteGpu: false));
+    Check(!noRtx.UseGpu && noRtx.Reason == "no-discrete-gpu",
+        "voice_gpu_policy_no_rtx_falls_back_to_cpu");
+
+    var lowVram = VoiceGpuPolicy.Resolve(new VoiceGpuEnvironment(OnBattery: false, HasDiscreteGpu: true, FreeVramBytes: 256L * 1024 * 1024));
+    Check(!lowVram.UseGpu && lowVram.Reason == "vram-pressure",
+        "voice_gpu_policy_vram_pressure_falls_back_to_cpu");
 }
 
 Console.WriteLine($"PASS: Scout.WakeWord.Checks ({passed}/{passed})");
