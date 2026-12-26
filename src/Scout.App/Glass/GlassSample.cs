@@ -34,6 +34,10 @@ public sealed class GlassSample : Decorator
     public bool UseBackdrop { get => (bool)GetValue(UseBackdropProperty); set => SetValue(UseBackdropProperty, value); }
     public bool FrostFromDesktop { get => (bool)GetValue(FrostFromDesktopProperty); set => SetValue(FrostFromDesktopProperty, value); }
 
+    /// <summary>Off, tint and edge without the lens. A picture taken of a window leaves out what the graphics card bends, and
+    /// the sample would not be in it.</summary>
+    internal bool Lens { get; init; } = true;
+
     readonly GlassRim rim = new();
 
     // The bar bends a copy of the desktop that is already blurred; this is that copy. BlurEffect takes three sigmas.
@@ -100,7 +104,7 @@ public sealed class GlassSample : Decorator
         behind = new VisualBrush(copy) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(Around, Around, area.Width, area.Height), Stretch = Stretch.Fill };
 
         // Like the bar, too little intensity to bend does without the shader.
-        var shader = look.Power > 0 ? LiquidGlassEffect.TryGetSharedShader(out _) : null;
+        var shader = Lens && look.Power > 0 ? LiquidGlassEffect.TryGetSharedShader(out _) : null;
         if (shader is null)
             Effect = null;
         else
