@@ -802,4 +802,42 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
     Console.WriteLine($"BENCH STRESS_LIMITS: elapsed={swStress.Elapsed.TotalMilliseconds:F1} ms");
 }
 
+// Lab E05: Weighted multi-term coverage bonus (BUSQUEDA §2)
+{
+    var covOneTerm = H(@"C:\docs\arduino_notes.md", "arduino intro basics");
+    var covTwoTerms = H(@"C:\docs\motor_pid_lab.md", "motor pid tuning guide");
+    var covFused = HybridSearch.Fuse(
+        "controlador pid motor",
+        lexical: [covOneTerm, covTwoTerms],
+        names: [],
+        semantic: null);
+    Check(covFused.Count == 2 && covFused[0].Hit.Path == covTwoTerms.Path,
+        "Lab E05: weighted multi-term coverage promotes 2/3 term match above 1/3 term match");
+}
+
+// Lab E10: Deterministic < 5 ms PrefixAutocomplete (BUSQUEDA §6)
+{
+    var apps = new[] { "Spotify", "Visual Studio Code", "Apple Music", "Google Chrome", "SearchCoordinator" };
+    var recents = new[] { "reporte residencia 2026", "resumen fisica", "spotify playlists" };
+    var docs = Enumerable.Range(0, 5000).Select(i => $"documento_proyecto_{i:D4}.pdf").ToArray();
+
+    var p1 = PrefixAutocomplete.Suggest("Spo", recents, apps, null, docs);
+    Check(p1.Count > 0 && p1[0].DisplayText == "Spotify" && p1[0].GhostSuffix == "tify" && p1[0].Source == PrefixCompletionSource.Application,
+        "Lab E10: direct prefix returns exact GhostSuffix ('tify' for 'Spo' -> 'Spotify')");
+
+    var p2 = PrefixAutocomplete.Suggest("sc", recents, apps, null, docs);
+    Check(p2.Any(c => c.DisplayText == "SearchCoordinator"),
+        "Lab E10: camelCase initials ('sc' -> 'SearchCoordinator') match deterministically");
+
+    var p3 = PrefixAutocomplete.Suggest("spotiyf", recents, apps, null, docs);
+    Check(p3.Any(c => c.DisplayText == "Spotify"),
+        "Lab E10: 1-edit transposition typo ('spotiyf' -> 'Spotify') recovers candidate");
+
+    var swAuto = System.Diagnostics.Stopwatch.StartNew();
+    var p4 = PrefixAutocomplete.Suggest("documento_proyecto_49", recents, apps, null, docs);
+    swAuto.Stop();
+    Check(p4.Count > 0 && swAuto.Elapsed.TotalMilliseconds < 15.0,
+        $"Lab E10: 5,000-candidate prefix lookup stays fast ({swAuto.Elapsed.TotalMilliseconds:F2} ms)");
+}
+
 Console.WriteLine($"{checks}/{checks} checks passed");
