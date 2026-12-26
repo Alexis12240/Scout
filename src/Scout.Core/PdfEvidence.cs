@@ -6,8 +6,72 @@ using UglyToad.PdfPig.Core;
 namespace Scout.Core;
 public record EvidenceBox(double X,double Y,double Width,double Height);
 public record PdfEvidencePage(int Page,double Width,double Height,IReadOnlyList<EvidenceBox> Boxes,string Label);
+/// <summary>The text of a page and where each of its letters is, so it can be searched any number of times.</summary>
+public sealed class PdfSearchPage
+{
+    readonly int[] owner;readonly float[] places;
+    internal PdfSearchPage(int number,string text,int[] owner,float[] places){Number=number;Text=text;this.owner=owner;this.places=places;}
+    public int Number {get;}
+    public string Text {get;}
+    /// <summary>The boxes of a piece of the text, one for each line it crosses, in fractions of the page from its top left corner.</summary>
+    public IReadOnlyList<EvidenceBox> Boxes(int start,int length)
+    {
+        var lines=new List<EvidenceBox>();
+        foreach(int letter in owner.Skip(start).Take(length).Where(i=>i>=0).Distinct())
+        {
+            var box=new EvidenceBox(places[letter*4],places[letter*4+1],places[letter*4+2],places[letter*4+3]);
+            if(lines.Count>0&&lines[^1] is {} last&&box.X>=last.X-.002&&Math.Min(last.Y+last.Height,box.Y+box.Height)-Math.Max(last.Y,box.Y)>=.5*Math.Min(last.Height,box.Height))
+            {
+                double top=Math.Min(last.Y,box.Y),right=Math.Max(last.X+last.Width,box.X+box.Width),bottom=Math.Max(last.Y+last.Height,box.Y+box.Height);
+                lines[^1]=new(last.X,top,right-last.X,bottom-top);
+            }
+            else lines.Add(box);
+        }
+        return lines;
+    }
+}
 public static class PdfEvidence
 {
+    /// <summary>How many pages are read to count matches.</summary>
+    public const int MaxSearchedPages=500;
+    /// <summary>The pages with text, from the one asked for to the end and then from the start.
+    /// A page that cannot be read is passed over: the others still have their matches.</summary>
+    public static IEnumerable<PdfSearchPage> SearchPages(string path,int first,CancellationToken token)
+    {
+        using var pdf=PdfDocument.Open(path);
+        int total=pdf.NumberOfPages;first=Math.Clamp(first,1,Math.Max(1,total));
+        for(int i=0;i<Math.Min(total,MaxSearchedPages);i++)
+        {
+            token.ThrowIfCancellationRequested();
+            PdfSearchPage? page=null;
+            try{page=SearchPage(pdf.GetPage((first-1+i)%total+1));}
+            catch(Exception error)when(error is not OperationCanceledException){}
+            if(page is not null)yield return page;
+        }
+    }
+    static PdfSearchPage SearchPage(Page page)
+    {
+        var letters=DistinctGlyphs(page.Letters);var text=new StringBuilder(letters.Count+64);var owner=new List<int>(letters.Count+64);var places=new float[letters.Count*4];
+        double width=Math.Max(1,(double)page.Width),height=Math.Max(1,(double)page.Height);
+        for(int i=0;i<letters.Count;i++)
+        {
+            var box=letters[i].GlyphRectangle;
+            places[i*4]=(float)(box.Left/width);places[i*4+1]=(float)((height-box.Top)/height);places[i*4+2]=(float)(box.Width/width);places[i*4+3]=(float)(box.Height/height);
+            // Many documents store no spaces: the distance to the letter before is what tells two words apart.
+            if(i>0&&Separation(letters[i-1],letters[i]) is char space&&text.Length>0&&!char.IsWhiteSpace(text[^1])){text.Append(space);owner.Add(-1);}
+            foreach(char ch in letters[i].Value??""){text.Append(ch);owner.Add(i);}
+        }
+        return new(page.Number,text.ToString(),owner.ToArray(),places);
+    }
+    static char? Separation(Letter before,Letter letter)
+    {
+        double ax=before.EndBaseLine.X-before.StartBaseLine.X,ay=before.EndBaseLine.Y-before.StartBaseLine.Y,advance=Math.Sqrt(ax*ax+ay*ay);
+        double dx=letter.StartBaseLine.X-before.StartBaseLine.X,dy=letter.StartBaseLine.Y-before.StartBaseLine.Y;
+        double size=Math.Max(1,Math.Max(before.GlyphRectangle.Height,letter.GlyphRectangle.Height));
+        if(advance<.001)return Math.Abs(dy)>size*.65?'\n':Math.Abs(dx)>size?' ':null;
+        double along=(dx*ax+dy*ay)/advance,across=Math.Abs(dx*ay-dy*ax)/advance;
+        return across>size*.65||along<-size?'\n':along-advance>Math.Max(1.2,size*.18)?' ':null;
+    }
     /// <summary>Normalized characters of a semantic passage window: the query words are
     /// highlighted only where they gather, not at every occurrence on the page.</summary>
     const int PassageWindow=320;

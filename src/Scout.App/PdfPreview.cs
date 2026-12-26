@@ -28,11 +28,23 @@ internal sealed class PdfPageItem : INotifyPropertyChanged
     double width,height;BitmapSource? image,thumbnail;string? error;
     public double Width {get=>width;set{width=value;Changed(nameof(Width));}}
     public double Height {get=>height;set{height=value;Changed(nameof(Height));}}
-    public BitmapSource? Image {get=>image;set{if(ReferenceEquals(image,value))return;image=value;Changed(nameof(Image));Changed(nameof(LoadingLabel));}}
+    public BitmapSource? Image {get=>image;set{if(ReferenceEquals(image,value))return;image=value;Changed(nameof(Image));Changed(nameof(Failed));}}
     public BitmapSource? Thumbnail {get=>thumbnail;set{if(ReferenceEquals(thumbnail,value))return;thumbnail=value;Changed(nameof(Thumbnail));}}
-    public string? Error {get=>error;set{if(error==value)return;error=value;Changed(nameof(Error));Changed(nameof(LoadingLabel));}}
-    public string LoadingLabel=>Image is not null?"":Error is not null?UiText.Get(UiStrings.PageCouldNotLoad,Number):UiText.Get(UiStrings.LoadingPage,Number);
-    public IReadOnlyList<EvidenceBox> Highlights {get;set;}=Array.Empty<EvidenceBox>();
+    public string? Error {get=>error;set{if(error==value)return;error=value;Changed(nameof(Error));Changed(nameof(Failed));}}
+    // A page that is still coming is only its white paper, at its size.
+    public bool Failed=>Image is null&&Error is not null;
+    public string LoadingLabel=>UiText.Get(UiStrings.PageCouldNotLoad,Number);
+    public IReadOnlyList<PdfHighlight> Highlights {get;set;}=Array.Empty<PdfHighlight>();
+    int turn,found;bool current;
+    /// <summary>Quarter turns to the right. Width and Height stay as if the page were not turned.</summary>
+    public int Turn {get=>turn;set{turn=value&3;Changed(nameof(Angle));}}
+    public double Angle=>turn*90;
+    public double ShownHeight=>turn%2==0?Height:Width;
+    public double ShownWidth=>turn%2==0?Width:Height;
+    /// <summary>How many matches the page has.</summary>
+    public int Found {get=>found;set{if(found==value)return;found=value;Changed(nameof(Found));Changed(nameof(HasFound));}}
+    public bool HasFound=>found>0;
+    public bool IsCurrent {get=>current;set{if(current==value)return;current=value;Changed(nameof(IsCurrent));}}
     PdfSelectablePage? textPage;
     public PdfSelectablePage? TextPage{get=>textPage;set{textPage=value;Changed(nameof(TextPage));}}
     public int SelectionStart{get;set;}=-1;
@@ -115,6 +127,7 @@ public partial class PreviewView
         InitializePdfSelection();
         EnsurePdfCaches();
         ShowSurface(PreviewSurface.Pdf);Note.Text=UiText.Get(UiStrings.LoadingLocalPDF);
+        OpenFind(query,(typed,token)=>FindInPdfAsync(hit,query,typed,token));
         pdfPath=hit.Path;pdfStamp=File.GetLastWriteTimeUtc(hit.Path).Ticks;pdfMatchedPage=hit.Media?.Page;
         if(hit.Media is {Page:int ocrPage,Region:MediaRegion region})evidence=new(ocrPage,region.BitmapWidth,region.BitmapHeight,[new(region.X,region.Y,region.Width,region.Height)],UiText.Get(UiStrings.OCRPage)+ocrPage);
         var tools=preferences is null?null:await Task.Run(()=>NativeMediaTools.Load(NativeSemanticEngineAdapter.ResolveRuntimePaths(new SemanticEngineOptions(preferences.SemanticBackend,preferences.SemanticDevice,preferences.SemanticNativeDevice,preferences.SemanticNativeRuntimePath,preferences.SemanticNativeModelPath,preferences.SemanticMode),AppContext.BaseDirectory).ModelPath),cancellation.Token);
@@ -128,6 +141,7 @@ public partial class PreviewView
         List<double> geometry=await ReadPdfGeometryAsync(hit.Path,cancellation.Token);
         foreach(double aspect in geometry)pdfItems.Add(new(){Number=pdfItems.Count+1,Aspect=aspect});
         PdfPages.ItemsSource=pdfItems;PdfThumbnails.ItemsSource=pdfItems;
+        ShowFact(Counted(pdfItems.Count,UiStrings.PreviewOnePage,UiStrings.PreviewPages));
         if(!pdfTimersReady)
         {
             pdfTimersReady=true;pdfRenderTimer.Tick+=async(_,_)=>{pdfRenderTimer.Stop();await RenderVisiblePdf();};
@@ -141,7 +155,6 @@ public partial class PreviewView
         double fraction=hit.Media?.Page is not null||saved?.Stamp!=pdfStamp?0:saved?.Fraction??0;
         JumpPdf(target,fraction);
         Note.Text=UiText.Get(UiStrings.DocumentViewScrollRead);
-        PdfMatchButton.IsEnabled=false;
         await RenderVisiblePdf();
         // Text matching can inspect hundreds of pages. Never block the first raster on it.
         double initialOffset=pdfViewer?.VerticalOffset??0;
@@ -157,11 +170,12 @@ public partial class PreviewView
         if(cancellation.IsCancellationRequested)return;
         PdfBookmarks.ItemsSource=bookmarks.Select(bookmark=>new PdfOutlineItem(bookmark)).ToArray();PdfNoBookmarks.Visibility=bookmarks.Count==0?Visibility.Visible:Visibility.Collapsed;
         PresentPdfMatch(hit,hasContent);
-        RefreshPdfHighlights();
         // Opened from a result, the located passage wins over the saved reading position:
         // that position only restored the top of the page, often far above the match.
         // A scroll the user made while the evidence was being located is kept.
-        if(evidence?.Boxes.Count>0&&Math.Abs((pdfViewer?.VerticalOffset??0)-initialOffset)<1)JumpToPdfEvidence();
+        pdfKeepsPlace=Math.Abs((pdfViewer?.VerticalOffset??0)-initialOffset)>=1;
+        // Another word may have been written while the document was opening.
+        SearchDocument(find.Term);
     }
     static async Task<List<double>> ReadPdfGeometryAsync(string path,System.Threading.CancellationToken token)
     {
@@ -187,9 +201,6 @@ public partial class PreviewView
     void PresentPdfMatch(Hit hit,bool hasContent)
     {
         bool located=evidence?.Boxes.Count>0;
-        PdfMatchButton.IsEnabled=located||pdfMatchedPage.HasValue;
-        PdfMatchButton.Content=located?UiText.Get(UiStrings.GoMatch):pdfMatchedPage.HasValue?UiText.Get(UiStrings.GoPage):UiText.Get(UiStrings.GoMatch);
-        PdfMatchButton.ToolTip=located?evidence!.Label:pdfMatchedPage.HasValue?UiText.Get(UiStrings.ReturnToResultPage):UiText.Get(UiStrings.MatchHasNotBeen);
         if(pdfMatchedPage is int page)
         {
             string kind=hit.Media?.Channel=="pdf_visual"?UiText.Get(UiStrings.VisualMatch):UiText.Get(UiStrings.TextMatch);
@@ -207,21 +218,13 @@ public partial class PreviewView
         double width=Math.Clamp((PdfPages.ActualWidth>100?PdfPages.ActualWidth-28:580)*zoom,180,4800);
         foreach(var page in pdfItems)
         {
-            page.Width=width;page.Height=width*page.Aspect;page.Error=null;
-
+            // Turned on its side, what fills the width of the reader is the height of the page.
+            page.Turn=pdfTurn;page.Width=pdfTurn%2==0?width:width/Math.Max(.05,page.Aspect);page.Height=page.Width*page.Aspect;page.Error=null;
         }
         RefreshPdfHighlights();
-        pageOffsets=PdfNavigation.Offsets(pdfItems.Select(p=>p.Height));PdfZoomLabel.Text=$"{zoom*100:F0}%";
+        pageOffsets=PdfNavigation.Offsets(pdfItems.Select(p=>p.ShownHeight));PdfZoomButton.Content=$"{zoom*100:F0}%";
         if(preserve)JumpPdf(anchor,fraction);
         SchedulePdfRender();
-    }
-    void RefreshPdfHighlights()
-    {
-        foreach(var page in pdfItems)
-        {
-            page.Highlights=evidence is not null&&page.Number==evidence.Page?evidence.Boxes.Select(b=>new EvidenceBox(b.X/evidence.Width*page.Width,b.Y/evidence.Height*page.Height,b.Width/evidence.Width*page.Width,b.Height/evidence.Height*page.Height)).ToArray():Array.Empty<EvidenceBox>();
-            page.Changed(nameof(PdfPageItem.Highlights));
-        }
     }
     double PdfFraction(int index)
     {
@@ -229,9 +232,9 @@ public partial class PreviewView
         if(PdfPages.ItemContainerGenerator.ContainerFromIndex(index) is ListBoxItem container)
         {
             var bounds=container.TransformToAncestor(pdfViewer).TransformBounds(new Rect(container.RenderSize));
-            return Math.Clamp(-bounds.Top/Math.Max(1,pdfItems[index].Height+PdfNavigation.Gap),0,.99);
+            return Math.Clamp(-bounds.Top/Math.Max(1,pdfItems[index].ShownHeight+PdfNavigation.Gap),0,.99);
         }
-        return pageOffsets.Length>index?Math.Clamp((pdfViewer.VerticalOffset-pageOffsets[index])/Math.Max(1,pdfItems[index].Height+PdfNavigation.Gap),0,.99):0;
+        return pageOffsets.Length>index?Math.Clamp((pdfViewer.VerticalOffset-pageOffsets[index])/Math.Max(1,pdfItems[index].ShownHeight+PdfNavigation.Gap),0,.99):0;
     }
     void JumpPdf(int index,double fraction=0)
     {
@@ -244,7 +247,7 @@ public partial class PreviewView
             var bounds=container.TransformToAncestor(pdfViewer).TransformBounds(new Rect(container.RenderSize));
             offset=pdfViewer.VerticalOffset+bounds.Top;
         }
-        pdfViewer?.ScrollToVerticalOffset(offset+Math.Clamp(fraction,0,.99)*(pdfItems[target].Height+PdfNavigation.Gap));
+        pdfViewer?.ScrollToVerticalOffset(offset+Math.Clamp(fraction,0,.99)*(pdfItems[target].ShownHeight+PdfNavigation.Gap));
         pageIndex=target;UpdatePdfPage();SchedulePdfRender();
         SettlePdfJump(target,fraction,++pdfJumpRevision).Observe("pdf-jump");
     }
@@ -259,14 +262,14 @@ public partial class PreviewView
             PdfPages.ScrollIntoView(pdfItems[target]);PdfPages.UpdateLayout();
             if(PdfPages.ItemContainerGenerator.ContainerFromIndex(target) is not ListBoxItem container)continue;
             var bounds=container.TransformToAncestor(pdfViewer).TransformBounds(new Rect(container.RenderSize));
-            double delta=bounds.Top+Math.Clamp(fraction,0,.99)*(pdfItems[target].Height+PdfNavigation.Gap);
+            double delta=bounds.Top+Math.Clamp(fraction,0,.99)*(pdfItems[target].ShownHeight+PdfNavigation.Gap);
             if(Math.Abs(delta)>.5)pdfViewer.ScrollToVerticalOffset(pdfViewer.VerticalOffset+delta);
             pageIndex=target;UpdatePdfPage();SchedulePdfRender();
         }
     }
     void UpdatePdfPage()
     {
-        UpdatePdfOcrAction();
+        UpdatePdfOcrAction();MarkCurrentPdfPage();
         changingPdf=true;if(!PdfPageInput.IsKeyboardFocusWithin)PdfPageInput.Text=(pageIndex+1).ToString();PdfPageLabel.Text=UiText.Get(UiStrings.PageCountOf,pdfItems.Count);changingPdf=false;
     }
     void SchedulePdfRender(){if(pdfItems.Count==0||cancellation.IsCancellationRequested||suspended)return;if(pdfZoomActive){pdfZoomIdleTimer.Stop();pdfZoomIdleTimer.Start();return;}pdfRenderQueue.Request();if(!pdfRenderTimer.IsEnabled)pdfRenderTimer.Start();}
@@ -274,7 +277,7 @@ public partial class PreviewView
     {
         if(pdfItems.Count==0||pdfItems.Count==0||(e.VerticalChange==0&&e.ViewportHeightChange==0&&e.ViewportWidthChange==0&&e.ExtentHeightChange==0))return;
         pdfViewer??=SmoothScroll.Find<ScrollViewer>(PdfPages);if(pdfViewer is null)return;
-        pageIndex=PdfNavigation.PageAt(pageOffsets,pdfViewer.VerticalOffset+Math.Min(40,pdfViewer.ViewportHeight/4));UpdatePdfPage();SchedulePdfRender();
+        pageIndex=PdfNavigation.PageAt(pageOffsets,pdfViewer.VerticalOffset+Math.Min(40,pdfViewer.ViewportHeight/4));UpdatePdfPage();SchedulePdfRender();PlacePdfCopy();
     }
     void Pdf_ThumbScrolled(object sender,ScrollChangedEventArgs e){if(e.VerticalChange!=0||e.ExtentHeightChange!=0)SchedulePdfRender();}
     async Task<BitmapSource> PdfBitmap(int index,uint width)
@@ -351,20 +354,20 @@ public partial class PreviewView
                 if((item.Image is not null&&item.RenderWidth==renderWidth)||item.Error is not null)return;
                 if(pageBitmapCache!.TryGet((index,renderWidth),out var cached))
                 {
-                    item.Image=cached;item.RenderWidth=renderWidth;item.Error=null;
+                    item.Image=cached;item.RenderWidth=renderWidth;item.Error=null;ShowPdfMatches(item);
                     return;
                 }
                 try
                 {
                     var bitmap=await PdfBitmap(index,renderWidth);
                     if(cancellation.IsCancellationRequested||generation!=pdfGeneration)return;
-                    item.Image=bitmap;item.RenderWidth=renderWidth;item.Error=null;
+                    item.Image=bitmap;item.RenderWidth=renderWidth;item.Error=null;ShowPdfMatches(item);
                 }
                 catch(OperationCanceledException){}
                 catch(Exception ex)
                 {
                     if(cancellation.IsCancellationRequested||generation!=pdfGeneration)return;
-                    item.Error=ex.Message;PdfRetryButton.Visibility=Visibility.Visible;
+                    item.Error=ex.Message;
                     Note.Text=UiText.Get(UiStrings.CouldNotLoadPageNumber,item.Number,ex.Message);
                 }
             }
@@ -377,7 +380,7 @@ public partial class PreviewView
                     if(pdfItems[i].Thumbnail is null)
                     {
                         if(thumbBitmapCache!.TryGet(i,out var cachedThumb)){pdfItems[i].Thumbnail=cachedThumb;continue;}
-                        try{var thumbnail=await PdfBitmap(i,112);if(Current())pdfItems[i].Thumbnail=thumbnail;}
+                        try{var thumbnail=await PdfBitmap(i,160);if(Current())pdfItems[i].Thumbnail=thumbnail;}
                         catch(OperationCanceledException){}
                         catch{ /* A failed thumbnail must not prevent full pages from loading. */ }
                     }
@@ -386,7 +389,7 @@ public partial class PreviewView
         }
         catch(Exception ex)
         {
-            if(!cancellation.IsCancellationRequested){Note.Text=UiText.Get(UiStrings.CouldNotRefreshPDF)+ex.Message;PdfRetryButton.Visibility=Visibility.Visible;}
+            if(!cancellation.IsCancellationRequested){Note.Text=UiText.Get(UiStrings.CouldNotRefreshPDF)+ex.Message;}
         }
         finally
         {
@@ -412,7 +415,7 @@ public partial class PreviewView
         foreach(int page in pdfTextLoads.Where(p=>p.Value.IsFaulted||p.Value.IsCanceled).Select(p=>p.Key).ToArray())pdfTextLoads.Remove(page);
         pageBitmapCache?.Clear();thumbBitmapCache?.Clear();
         foreach(var item in pdfItems)item.Error=null;
-        PdfRetryButton.Visibility=Visibility.Collapsed;Note.Text=UiText.Get(UiStrings.RetryingVisiblePages);SchedulePdfRender();
+        Note.Text=UiText.Get(UiStrings.RetryingVisiblePages);SchedulePdfRender();
     }
     void Pdf_SizeChanged(object sender,SizeChangedEventArgs e){if(pdfItems.Count==0||suspended||Math.Abs(e.NewSize.Width-e.PreviousSize.Width)<1)return;pdfSizeTimer.Stop();pdfSizeTimer.Start();}
     void Pdf_PageKey(object sender,KeyEventArgs e)
@@ -421,25 +424,17 @@ public partial class PreviewView
         if(int.TryParse(PdfPageInput.Text,out int number)&&number>=1&&number<=pdfItems.Count){JumpPdf(number-1);PdfPages.Focus();}
         else{Note.Text=UiText.Get(UiStrings.EnterPageBetween,pdfItems.Count);PdfPageInput.SelectAll();}
     }
-    void ApplySidebar(){PdfSidebarButton.SetResourceReference(ContentProperty,"Ui."+(sidebar?UiStrings.HideSidebar:UiStrings.ShowSidebar).Key);PdfSidebar.Visibility=sidebar?Visibility.Visible:Visibility.Collapsed;PdfSidebarColumn.Width=new GridLength(sidebar?Math.Clamp(PdfPanel.ActualWidth*.32,180,280):0);}
+    void ApplySidebar(){if(sidebar)PdfSidebarButton.SetResourceReference(BackgroundProperty,"SelectionBrush");else PdfSidebarButton.ClearValue(BackgroundProperty);PdfSidebarButton.SetResourceReference(System.Windows.Automation.AutomationProperties.NameProperty,"Ui."+(sidebar?UiStrings.HideSidebar:UiStrings.ShowSidebar).Key);PdfSidebar.Visibility=sidebar?Visibility.Visible:Visibility.Collapsed;PdfSidebarColumn.Width=new GridLength(sidebar?Math.Clamp(PdfPanel.ActualWidth*.26,176,240):0);}
     void Pdf_Sidebar(object sender,RoutedEventArgs e){sidebar=!sidebar;ApplySidebar();pdfSizeTimer.Stop();pdfSizeTimer.Start();SchedulePdfRender();}
     void Pdf_ThumbnailSelected(object sender,SelectionChangedEventArgs e){if(!changingPdf&&PdfThumbnails.SelectedItem is PdfPageItem item)JumpPdf(item.Number-1);}
     void Pdf_BookmarkSelected(object sender,SelectionChangedEventArgs e){if(PdfBookmarks.SelectedItem is PdfOutlineItem bookmark)JumpPdf(bookmark.Page-1);}
     void Pdf_ZoomIn(object sender,RoutedEventArgs e)=>SetPdfZoom(zoom+.25);
     void Pdf_ZoomOut(object sender,RoutedEventArgs e)=>SetPdfZoom(zoom-.25);
     void Pdf_Fit(object sender,RoutedEventArgs e)=>SetPdfZoom(1);
-    void JumpToPdfEvidence()
-    {
-        if(evidence is null||evidence.Boxes.Count==0||evidence.Height<=0)return;
-        int page=evidence.Page-1;if(page<0||page>=pdfItems.Count)return;
-        double top=evidence.Boxes.Min(b=>b.Y)/evidence.Height;
-        // Keep context above the first box, using current page scale and viewport.
-        double context=(pdfViewer?.ViewportHeight??0)*.25/Math.Max(1,pdfItems[page].Height);
-        JumpPdf(page,Math.Clamp(top-context,0,.99));
-    }
+    /// <summary>Back to where the result was, after reading somewhere else.</summary>
     void Pdf_Match(object sender,RoutedEventArgs e)
     {
-        if(evidence?.Boxes.Count>0)JumpToPdfEvidence();
+        if(pdfResult is {} result&&pdfMatches.Contains(result))JumpToPdfMatch(pdfMatches.IndexOf(result));
         else if(pdfMatchedPage is int matched)JumpPdf(matched-1);
     }
     void DisposePdf()
@@ -450,7 +445,7 @@ public partial class PreviewView
             try{double fraction=PdfFraction(pageIndex);preferences.PdfPositions.Remove(pdfPath);preferences.PdfPositions[pdfPath]=new(pdfStamp,pageIndex,Math.Clamp(fraction,0,.99),zoom,sidebar);while(preferences.PdfPositions.Count>100)preferences.PdfPositions.Remove(preferences.PdfPositions.Keys.First());preferences.Save();}
             catch(Exception error){FailureLog.RecordTolerated(error,"pdf-position-save");}
         }
-        evidence=null;pdfMatchedPage=null;pdfJumpRevision++;pdfRenderTimer.Stop();pdfSizeTimer.Stop();pdfSmooth?.Dispose();pdfSmooth=null;pdfGeneration++;nativePdfPreview=null;
+        ForgetPdfMatches();evidence=null;pdfMatchedPage=null;pdfJumpRevision++;pdfRenderTimer.Stop();pdfSizeTimer.Stop();pdfSmooth?.Dispose();pdfSmooth=null;pdfGeneration++;nativePdfPreview=null;
         pageBitmapCache?.Clear();thumbBitmapCache?.Clear();
         foreach(var page in pdfItems){page.Image=null;page.Thumbnail=null;}PdfPages.ItemsSource=null;PdfThumbnails.ItemsSource=null;PdfBookmarks.ItemsSource=null;pdfItems.Clear();pageOffsets=[];
     }

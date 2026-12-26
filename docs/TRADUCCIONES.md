@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1690 (`es-MX` / `en-US`)  
-- `Scout.App`: 1236 claves
+**Total de claves sincronizadas:** 1769 (`es-MX` / `en-US`)  
+- `Scout.App`: 1315 claves
 - `Scout.Core`: 328 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -192,14 +192,14 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Menu.ResumeSemantic` | `Scout.App` | `MenuResumeSemantic` | Reanudar semántica | Resume semantic task |
 | `Menu.PauseSemantic` | `Scout.App` | `MenuPauseSemantic` | Pausar semántica | Pause semantic task |
 | `Menu.OptionsTitle` | `Scout.App` | `MenuOptionsTitle` | Scout · Opciones | Scout · Options |
-| `Menu.ActionsTitle` | `Scout.App` | `MenuActionsTitle` | Scout · Acciones | Scout · Actions |
+| `Menu.ActionsTitle` | `Scout.App` | `MenuActionsTitle` | Acciones rápidas | Quick actions |
 | `Settings.Language` | `Scout.App` | `SettingsLanguage` | Idioma de la interfaz | Interface language |
 | `Settings.LanguageHint` | `Scout.App` | `SettingsLanguageHint` | El idioma elegido se conserva al actualizar Scout. | Your selected language is preserved when Scout is updated. |
 | `Settings.Appearance` | `Scout.App` | `SettingsAppearance` | Apariencia | Appearance |
 | `Settings.Semantic` | `Scout.App` | `SettingsSemantic` | Semántica | Semantic |
 | `Settings.Identity` | `Scout.App` | `SettingsIdentity` | Identidad | Identity |
 | `Settings.Theme` | `Scout.App` | `SettingsTheme` | Tema | Theme |
-| `Settings.ThemeHint` | `Scout.App` | `SettingsThemeHint` | Elige claro, oscuro o el tema de Windows. | Choose light, dark, or the Windows theme. |
+| `Settings.ThemeHint` | `Scout.App` | `SettingsThemeHint` | Elige claro, oscuro o el tema de Windows. La barra y los resultados siempre son oscuros. | Choose light, dark, or the Windows theme. The bar and results are always dark. |
 | `Settings.Light` | `Scout.App` | `SettingsLight` | Claro | Light |
 | `Settings.Dark` | `Scout.App` | `SettingsDark` | Oscuro | Dark |
 | `Settings.System` | `Scout.App` | `SettingsSystem` | Sistema | System |
@@ -282,6 +282,11 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.KeyBridgeRemove` | `Scout.App` | `SettingsKeyBridgeRemove` | Quitar | Remove |
 | `Settings.KeyBridgeUnavailable` | `Scout.App` | `SettingsKeyBridgeUnavailable` | No incluido aquí | Not bundled here |
 | `Settings.Shortcut` | `Scout.App` | `SettingsShortcut` | Atajo alternativo | Alternate shortcut |
+| `Settings.ShortcutPage` | `Scout.App` | `ShortcutPage` | Atajos | Shortcuts |
+| `Settings.SearchPage` | `Scout.App` | `SearchPage` | Búsqueda | Search |
+| `Settings.CapturePrompt` | `Scout.App` | `CapturePrompt` | Pulsa una combinación · Esc para cancelar | Press a shortcut · Esc to cancel |
+| `Settings.EditShortcut` | `Scout.App` | `EditShortcut` | Cambiar atajo | Change shortcut |
+| `Settings.ChooseShortcut` | `Scout.App` | `ChooseShortcut` | Personalizar… | Customize… |
 | `Settings.ShortcutHint` | `Scout.App` | `SettingsShortcutHint` | Pulsa modificadores y una tecla para cambiarlo. | Press modifiers and a key to change it. |
 | `Settings.Startup` | `Scout.App` | `SettingsStartup` | Inicio automático | Start with Windows |
 | `Settings.StartupHint` | `Scout.App` | `SettingsStartupHint` | Iniciar Scout al entrar en Windows. | Start Scout when you sign in to Windows. |
@@ -796,6 +801,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `PreviewExtra.8` | `Scout.App` | `Reload` | Recargar | Reload |
 | `PreviewExtra.9` | `Scout.App` | `LoadingHTMLDocument` | Cargando documento HTML… | Loading HTML document… |
 | `PreviewExtra.10` | `Scout.App` | `LinkRequiresAnotherApplication` | Este enlace requiere otra aplicación. | This link requires another application. |
+| `Preview.PageOffline` | `Scout.App` | `PreviewPageOffline` | Este enlace va a internet y la vista previa funciona sin conexión. | This link goes online, and the preview works offline. |
 | `PreviewExtra.11` | `Scout.App` | `PreviewDoesNotSave` | La vista previa no guarda descargas. | The preview does not save downloads. |
 | `PreviewExtra.12` | `Scout.App` | `CouldNotLoadPage` | No se pudo cargar la página:  | Could not load page:  |
 | `PreviewExtra.13` | `Scout.App` | `ViewerStoppedReturnResults` | El visor se interrumpió. Vuelve a los resultados y abre el documento de nuevo. | The viewer stopped. Return to results and open the document again. |
@@ -1653,6 +1659,43 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Preview.SheetCount` | `Scout.App` | `PreviewSheetCount` | {0} hojas | {0} sheets |
 | `Preview.SheetRowLabel` | `Scout.App` | `PreviewSheetRowLabel` | Fila {0} | Row {0} |
 | `Preview.SheetEmpty` | `Scout.App` | `PreviewSheetEmpty` | Hoja sin celdas con datos. | Sheet has no data cells. |
+| `Video.Back` | `Scout.App` | `VideoBack` | Atrasar 10 segundos | Back 10 seconds |
+| `Video.Forward` | `Scout.App` | `VideoForward` | Adelantar 10 segundos | Forward 10 seconds |
+| `Video.Replay` | `Scout.App` | `VideoReplay` | Repetir | Replay |
+| `Video.FullScreen` | `Scout.App` | `VideoFullScreen` | Pantalla completa | Full screen |
+| `Video.LeaveFullScreen` | `Scout.App` | `VideoLeaveFullScreen` | Salir de pantalla completa | Leave full screen |
+| `Video.Opening` | `Scout.App` | `VideoOpening` | Abriendo… | Opening… |
+| `Video.CannotPlay` | `Scout.App` | `VideoCannotPlay` | Windows no puede abrir este archivo | Windows cannot open this file |
+| `Video.CannotPlayWhy` | `Scout.App` | `VideoCannotPlayWhy` | Puede que le falte un códec, por ejemplo HEVC, o que el archivo esté dañado. | A codec may be missing, for example HEVC, or the file may be damaged. |
+| `Video.SoundOnly` | `Scout.App` | `VideoSoundOnly` | Windows solo encontró sonido en este archivo | Windows only found sound in this file |
+| `Video.OpenOutside` | `Scout.App` | `VideoOpenOutside` | Abrir con otro programa | Open with another program |
+| `Preview.OnePage` | `Scout.App` | `PreviewOnePage` | 1 página | 1 page |
+| `Preview.Pages` | `Scout.App` | `PreviewPages` | {0} páginas | {0} pages |
+| `Preview.PageStarts` | `Scout.App` | `PreviewPageStarts` | Página {0} | Page {0} |
+| `Preview.OneSheet` | `Scout.App` | `PreviewOneSheet` | 1 hoja | 1 sheet |
+| `Preview.Sheets` | `Scout.App` | `PreviewSheets` | {0} hojas | {0} sheets |
+| `Preview.OneSlide` | `Scout.App` | `PreviewOneSlide` | 1 diapositiva | 1 slide |
+| `Preview.Slides` | `Scout.App` | `PreviewSlides` | {0} diapositivas | {0} slides |
+| `Preview.OneLine` | `Scout.App` | `PreviewOneLine` | 1 línea | 1 line |
+| `Preview.Lines` | `Scout.App` | `PreviewLines` | {0} líneas | {0} lines |
+| `Preview.Fit` | `Scout.App` | `PreviewFit` | Ajustar | Fit |
+| `Preview.ActualSize` | `Scout.App` | `PreviewActualSize` | Tamaño real | Actual size |
+| `Preview.WrapLines` | `Scout.App` | `PreviewWrapLines` | Ajustar líneas | Wrap lines |
+| `Preview.None` | `Scout.App` | `PreviewNone` | Este formato no tiene vista previa | This format has no preview |
+| `Preview.NoneHint` | `Scout.App` | `PreviewNoneHint` | Ábrelo con su programa de siempre | Open it with its usual program |
+| `Preview.Failed` | `Scout.App` | `PreviewFailed` | No se pudo mostrar la vista previa | The preview could not be shown |
+| `Preview.FindInDocument` | `Scout.App` | `PreviewFindInDocument` | Buscar en el documento | Find in document |
+| `Preview.PreviousMatch` | `Scout.App` | `PreviewPreviousMatch` | Coincidencia anterior | Previous match |
+| `Preview.NextMatch` | `Scout.App` | `PreviewNextMatch` | Coincidencia siguiente | Next match |
+| `Preview.FindWithinPages` | `Scout.App` | `PreviewFindWithinPages` | en {0} páginas | in {0} pages |
+| `Preview.More` | `Scout.App` | `PreviewMore` | Más | More |
+| `Preview.Copy` | `Scout.App` | `PreviewCopy` | Copiar | Copy |
+| `Pdf.WholePage` | `Scout.App` | `PdfWholePage` | Página completa | Whole page |
+| `Pdf.CopyPage` | `Scout.App` | `PdfCopyPage` | Copiar la página | Copy the page |
+| `Pdf.Rotate` | `Scout.App` | `PdfRotate` | Girar | Rotate |
+| `Pdf.BackToResult` | `Scout.App` | `PdfBackToResult` | Volver al resultado | Back to the result |
+| `Pdf.ScannedPage` | `Scout.App` | `PdfScannedPage` | Esta página es una imagen. ¿Reconocer el texto? | This page is an image. Recognize its text? |
+| `Pdf.Size` | `Scout.App` | `PdfSize` | Tamaño | Size |
 | `Preview.PreviousSlide` | `Scout.App` | `PreviewPreviousSlide` | Anterior | Previous |
 | `Preview.NextSlide` | `Scout.App` | `PreviewNextSlide` | Siguiente | Next |
 | `StatusTile.ScopeDocuments` | `Scout.App` | `StatusTileScopeDocuments` | Alcance: Solo documentos ({0:N0} fuera de alcance) | Scope: Documents only ({0:N0} outside scope) |
@@ -1700,13 +1743,13 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.LiquidRefraction` | `Scout.App` | `SettingsLiquidRefraction` | Cristal líquido | Liquid glass |
 | `Settings.LiquidRefractionHint` | `Scout.App` | `SettingsLiquidRefractionHint` | Refracta el fondo detrás de Scout. Mientras esté activo, excluye a Scout de capturas de pantalla. | Refracts the backdrop behind Scout. While active, excludes Scout from screen capture. |
 | `Settings.WakeWord` | `Scout.App` | `SettingsWakeWord` | Escucha local «Hey Scout» | "Hey Scout" local wake word |
-| `Settings.WakeWordHint` | `Scout.App` | `SettingsWakeWordHint` | Activa el dictado local al decir «Hey Scout». Requiere configurar tu perfil de 3 muestras y se pausa en ahorro de batería. | Starts local dictation when you say "Hey Scout". Requires a 3-sample voice profile and pauses on Battery Saver. |
+| `Settings.WakeWordHint` | `Scout.App` | `SettingsWakeWordHint` | Activa el dictado local al decir «Hey Scout». Requiere configurar tu perfil de 3 muestras, se pausa en ahorro de batería y Windows mostrará el ícono de micrófono en la barra de tareas mientras escucha. | Starts local dictation when you say "Hey Scout". Requires a 3-sample voice profile, pauses on Battery Saver, and Windows will show the taskbar microphone icon while listening. |
 | `Settings.SpeechEnhancer` | `Scout.App` | `SettingsSpeechEnhancer` | Supresión de ruido de voz | Speech noise suppression |
 | `Settings.SpeechEnhancerHint` | `Scout.App` | `SettingsSpeechEnhancerHint` | Filtra ruido ambiental en tiempo real antes de transcribir o detectar «Hey Scout». | Filters background noise in real time before transcribing or detecting "Hey Scout". |
 | `Settings.SpeechLanguage` | `Scout.App` | `SettingsSpeechLanguage` | Idioma del dictado | Dictation language |
 | `Settings.SpeechLanguageHint` | `Scout.App` | `SettingsSpeechLanguageHint` | Idioma preferido para el reconocimiento de voz local. | Preferred language for local speech recognition. |
 | `Settings.VoiceEnrollment` | `Scout.App` | `SettingsVoiceEnrollment` | Perfil de voz «Hey Scout» | "Hey Scout" voice profile |
-| `Settings.VoiceEnrollmentHint` | `Scout.App` | `SettingsVoiceEnrollmentHint` | Graba 3 muestras locales de tu voz; nunca se guarda audio sin procesar. | Record 3 local voice samples; raw audio is never saved. |
+| `Settings.VoiceEnrollmentHint` | `Scout.App` | `SettingsVoiceEnrollmentHint` | Di «Hey Scout» tres veces para crear tu perfil local. | Say “Hey Scout” three times to create your local profile. |
 | `Settings.VoiceEnrollmentConfigure` | `Scout.App` | `SettingsVoiceEnrollmentConfigure` | Entrenar voz… | Enroll voice… |
 | `Settings.VoiceEnrollmentReady` | `Scout.App` | `SettingsVoiceEnrollmentReady` | Perfil listo · volver a grabar | Profile ready · re-enroll |
 | `Settings.WindowsSearch` | `Scout.App` | `SettingsWindowsSearch` | Búsqueda de Windows (WSearch) | Windows Search (WSearch) |
@@ -1716,8 +1759,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.WindowsSearchConfirmDisable` | `Scout.App` | `SettingsWindowsSearchConfirmDisable` | ¿Desactivar el servicio Windows Search (WSearch)? Esto requiere confirmación de administrador (UAC) y puede revertirse en cualquier momento.<br><br>Comandos:<br>{0} | Disable the Windows Search (WSearch) service? This requires administrator confirmation (UAC) and can be reversed at any time.<br><br>Commands:<br>{0} |
 | `Settings.WindowsSearchConfirmRestore` | `Scout.App` | `SettingsWindowsSearchConfirmRestore` | ¿Restaurar el servicio Windows Search (WSearch) a inicio automático retrasado? Esto requiere confirmación de administrador (UAC).<br><br>Comandos:<br>{0} | Restore the Windows Search (WSearch) service to Automatic (Delayed Start)? This requires administrator confirmation (UAC).<br><br>Commands:<br>{0} |
 | `Settings.WindowsSearchUnavailable` | `Scout.App` | `SettingsWindowsSearchUnavailable` | No instalado | Not installed |
-| `Settings.WebWidgets` | `Scout.App` | `SettingsWebWidgets` | Widgets web opcionales | Optional web widgets |
-| `Settings.WebWidgetsHint` | `Scout.App` | `SettingsWebWidgetsHint` | Habilita accesos rápidos en un perfil WebView2 aislado; nunca se precargan al iniciar. | Enable quick drawers in an isolated WebView2 profile; never pre-warmed at startup. |
+| `Settings.WebWidgets` | `Scout.App` | `SettingsWebWidgets` | Accesos web | Web shortcuts |
+| `Settings.WebWidgetsHint` | `Scout.App` | `SettingsWebWidgetsHint` | Elige los accesos que aparecerán en Acciones (Ctrl+K). | Choose which shortcuts appear in Actions (Ctrl+K). |
 | `Menu.Widgets` | `Scout.App` | `MenuWidgets` | Widgets | Widgets |
 | `Menu.WebWidgets` | `Scout.App` | `MenuWebWidgets` | Widgets web | Web widgets |
 | `Settings.MascotWizard` | `Scout.App` | `SettingsMascotWizard` | Asistente de configuración (Mascota) | Setup wizard (Mascot) |
@@ -1735,10 +1778,12 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `NowPlaying.Next` | `Scout.App` | `NowPlayingNext` | Pista siguiente | Next track |
 | `NowPlaying.NothingPlaying` | `Scout.App` | `NowPlayingNothingPlaying` | Nada en reproducción | Nothing playing |
 | `NowPlaying.ShortcutHint` | `Scout.App` | `NowPlayingShortcutHint` | F4 · Reproduciendo ahora | F4 · Now Playing |
-| `Settings.LiquidRefractionCaptureNote` | `Scout.App` | `SettingsLiquidRefractionCaptureNote` | Nota: mientras el cristal líquido esté activo, Scout no aparece en capturas de pantalla ni grabaciones. Bájalo a 0 % (esmerilado) si necesitas capturar la ventana. | Note: while Liquid Glass is active, Scout is hidden from screenshots and screen recordings. Lower it to 0% (frosted) if you need to capture the window. |
+| `Settings.LiquidRefractionCaptureNote` | `Scout.App` | `SettingsLiquidRefractionCaptureNote` | F8 · Pausar para Recortes (30 s)     Ctrl+F8 · Guardar PNG | F8 · Pause for Snipping Tool (30 s)     Ctrl+F8 · Save PNG |
 | `Settings.LiquidGlassSection` | `Scout.App` | `SettingsLiquidGlassSection` | Cristal líquido | Liquid Glass |
+| `Settings.GlassRelief` | `Scout.App` | `GlassRelief` | Relieve del cristal | Glass relief |
+| `Settings.GlassReliefHint` | `Scout.App` | `GlassReliefHint` | Luz y profundidad en los bordes. | Light and depth at the edges. |
 | `Settings.GlassIntensity` | `Scout.App` | `SettingsGlassIntensity` | Intensidad del cristal | Glass intensity |
-| `Settings.GlassIntensityHint` | `Scout.App` | `SettingsGlassIntensityHint` | 0 % usa cristal esmerilado (compatible con capturas de pantalla); de 15 % a 100 % activa el cristal líquido con refracción progresiva. | 0% uses frosted glass (visible in screenshots); 15% to 100% enables Liquid Glass with progressive refraction. |
+| `Settings.GlassIntensityHint` | `Scout.App` | `SettingsGlassIntensityHint` | Al bajar de 15 % se difumina el fondo sin deformarlo. Usa F8 para capturar Scout. | Below 15%, the background blurs without distortion. Use F8 to capture Scout. |
 | `Settings.FrostedGlass` | `Scout.App` | `SettingsFrostedGlass` | Cristal esmerilado | Frosted glass |
 | `Settings.LiquidGlass` | `Scout.App` | `SettingsLiquidGlass` | Cristal líquido | Liquid glass |
 | `Settings.GlassIntensityValue` | `Scout.App` | `SettingsGlassIntensityValue` | {0} % · Cristal esmerilado | {0}% · Frosted glass |
@@ -1746,4 +1791,37 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.IconPackMaterial` | `Scout.App` | `SettingsIconPackMaterial` | Material Symbols (relleno) | Material Symbols (filled) |
 | `Settings.IconPackOpenMoji` | `Scout.App` | `SettingsIconPackOpenMoji` | OpenMoji (categorías) | OpenMoji (categories) |
 | `Settings.IconPackHint` | `Scout.App` | `SettingsIconPackHint` | Elige el estilo de iconos vectoriales para controles y categorías (Lucide, Tabler, Material Symbols y OpenMoji). | Choose the vector icon style for controls and categories (Lucide, Tabler, Material Symbols, and OpenMoji). |
+| `Settings.Accent.ShellCyan` | `Scout.App` | `AccentNameShellCyan` | Azul Scout | Scout blue |
+| `Settings.Accent.ShellViolet` | `Scout.App` | `AccentNameShellViolet` | Índigo | Indigo |
+| `Settings.Accent.Cyan` | `Scout.App` | `AccentNameCyan` | Turquesa | Turquoise |
+| `Settings.Accent.Violet` | `Scout.App` | `AccentNameViolet` | Lavanda | Lavender |
+| `Settings.Accent.Amber` | `Scout.App` | `AccentNameAmber` | Ámbar | Amber |
+| `Settings.Accent.Coral` | `Scout.App` | `AccentNameCoral` | Coral | Coral |
+| `Settings.VoicePage` | `Scout.App` | `VoicePage` | Voz | Voice |
+| `Settings.WebPage` | `Scout.App` | `WebPage` | Widgets | Widgets |
+| `Settings.SpeechSpanish` | `Scout.App` | `SpeechSpanish` | Español | Spanish |
+| `Settings.SpeechEnglish` | `Scout.App` | `SpeechEnglish` | Inglés | English |
+| `Settings.Microphone` | `Scout.App` | `SettingsMicrophone` | Micrófono | Microphone |
+| `Settings.MicrophoneHint` | `Scout.App` | `SettingsMicrophoneHint` | Dispositivo de entrada de audio para dictado y «Hey Scout». | Audio input device for dictation and "Hey Scout". |
+| `Settings.MicrophoneDefault` | `Scout.App` | `SettingsMicrophoneDefault` | Predeterminado del sistema | System default |
+| `Voice.StudioSubtitle` | `Scout.App` | `VoiceStudioSubtitle` | Graba 3 tonos breves para que Scout reconozca tu voz. Nunca se guarda audio. | Record 3 quick tones so Scout learns your voice. Raw audio is never saved. |
+| `Voice.StudioStep1Tone` | `Scout.App` | `VoiceStudioStep1Tone` | Voz normal | Normal voice |
+| `Voice.StudioStep1Prompt` | `Scout.App` | `VoiceStudioStep1Prompt` | «Hey Scout» | "Hey Scout" |
+| `Voice.StudioStep2Tone` | `Scout.App` | `VoiceStudioStep2Tone` | Voz suave / baja | Soft / quiet voice |
+| `Voice.StudioStep2Prompt` | `Scout.App` | `VoiceStudioStep2Prompt` | «Oye Scout» | "Hey Scout" (softly) |
+| `Voice.StudioStep3Tone` | `Scout.App` | `VoiceStudioStep3Tone` | Tono natural | Natural tone |
+| `Voice.StudioStep3Prompt` | `Scout.App` | `VoiceStudioStep3Prompt` | «Hey Scout, abre mis archivos» | "Hey Scout, open my files" |
+| `Voice.StudioMemoryLabel` | `Scout.App` | `VoiceStudioMemoryLabel` | Memoria de huella vocal | Voiceprint memory |
+| `Voice.StudioTranscriptPlaceholder` | `Scout.App` | `VoiceStudioTranscriptPlaceholder` | Transcripción en vivo: tus palabras aparecerán aquí al hablar… | Live transcript: your words will appear here as you speak… |
+| `Voice.StudioTranscriptOffline` | `Scout.App` | `VoiceStudioTranscriptOffline` | Captura acústica activa · di la frase del paso actual | Acoustic capture active · say the phrase for the current step |
+| `Voice.StudioRecord` | `Scout.App` | `VoiceStudioRecord` | Grabar | Record |
+| `Voice.StudioStop` | `Scout.App` | `VoiceStudioStop` | Detener | Stop |
+| `Voice.StudioRetry` | `Scout.App` | `VoiceStudioRetry` | Reintentar | Retry |
+| `Voice.StudioSave` | `Scout.App` | `VoiceStudioSave` | Guardar perfil | Save profile |
+| `Voice.StudioPromptReady` | `Scout.App` | `VoiceStudioPromptReady` | Paso {0}/3 · Pulsa Grabar y di {1} ({2}). | Step {0}/3 · Press Record and say {1} ({2}). |
+| `Voice.StudioListening` | `Scout.App` | `VoiceStudioListening` | Escuchando… di {0} ({1}). | Listening… say {0} ({1}). |
+| `Voice.StudioSampleCaptured` | `Scout.App` | `VoiceStudioSampleCaptured` | Muestra {0}/3 guardada en memoria. Siguiente: {1}. | Sample {0}/3 saved to memory. Next: {1}. |
+| `Voice.StudioAllCaptured` | `Scout.App` | `VoiceStudioAllCaptured` | ¡Perfil completo al 100 %! Pulsa Guardar perfil para activar «Hey Scout». | Profile 100% complete! Press Save profile to enable "Hey Scout". |
+| `Voice.StudioZeroSignalWarning` | `Scout.App` | `VoiceStudioZeroSignalWarning` | Sin señal del micrófono… verifica que no esté silenciado. | No microphone signal… check that it is not muted. |
+| `Voice.StudioMicNoSignal` | `Scout.App` | `VoiceStudioMicNoSignal` | Sin señal de audio | No audio signal |
 <!-- END_TRANSLATION_INDEX -->
