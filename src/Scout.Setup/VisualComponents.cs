@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -106,13 +107,16 @@ namespace Scout.Setup
         private static readonly (double Alpha, double Offset)[] PoolStops =
             { (255, 0), (184, 0.15), (125, 0.30), (77, 0.45), (41, 0.60), (10, 0.80), (0, 1) };
 
-        private readonly SolidColorBrush accent = new SolidColorBrush();
-        private readonly LinearGradientBrush floor = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
-        private readonly RadialGradientBrush pool = new RadialGradientBrush();
-        private readonly LinearGradientBrush body = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
+        private static readonly double[] BodyStops = { 0, 0.43, 1 };
+        private static readonly TimeSpan Change = TimeSpan.FromMilliseconds(240);
+
         private readonly ResourceDictionary resources;
         private Tones tones = Known[Default];
         private bool lit = true;
+        // Accent, floor and the three tones of the mascot: what is on screen now and where it is going.
+        private Color[] shown, from;
+        private DispatcherTimer clock;
+        private readonly Stopwatch elapsed = new Stopwatch();
 
         internal string Name => tones.Name;
         internal static bool Contains(string name) => name != null && Known.ContainsKey(name);
@@ -121,9 +125,6 @@ namespace Scout.Setup
         internal SetupPalette(ResourceDictionary resources)
         {
             this.resources = resources;
-            foreach ((double _, double offset) in FloorStops) floor.GradientStops.Add(new GradientStop(Colors.Transparent, offset));
-            foreach ((double _, double offset) in PoolStops) pool.GradientStops.Add(new GradientStop(Colors.Transparent, offset));
-            foreach (double offset in new[] { 0, 0.43, 1 }) body.GradientStops.Add(new GradientStop(Colors.Transparent, offset));
             Refresh();
         }
 
@@ -145,32 +146,55 @@ namespace Scout.Setup
         /// <summary>Call again when Windows enters or leaves high contrast.</summary>
         internal void Refresh()
         {
-            bool contrast = SystemParameters.HighContrast;
-            resources["Accent"] = contrast ? SystemColors.HighlightBrush : accent;
-            resources["AccentText"] = contrast ? SystemColors.HighlightTextBrush : new SolidColorBrush(OnAccent);
-            resources["FloorBrush"] = contrast ? Brushes.Transparent : floor;
-            resources["PoolBrush"] = contrast ? Brushes.Transparent : pool;
-            resources["MascotBrush"] = body;
+            resources["AccentText"] = SystemParameters.HighContrast ? SystemColors.HighlightTextBrush : Frozen(new SolidColorBrush(OnAccent));
             Paint(false);
         }
 
+        private Color[] Target => new[] { tones.Accent, lit ? tones.Floor : Unlit, tones.Body[0], tones.Body[1], tones.Body[2] };
+
+        // WPF freezes a brush as soon as a style takes it from the resources, so a change of colour
+        // puts new brushes instead of animating the ones in use.
         private void Paint(bool animate)
         {
-            animate &= SystemParameters.ClientAreaAnimation;
-            Shade(accent, SolidColorBrush.ColorProperty, tones.Accent, animate);
-            Color ground = lit ? tones.Floor : Unlit;
-            for (int i = 0; i < FloorStops.Length; i++) Shade(floor.GradientStops[i], GradientStop.ColorProperty, WithAlpha(ground, FloorStops[i].Alpha), animate);
-            for (int i = 0; i < PoolStops.Length; i++) Shade(pool.GradientStops[i], GradientStop.ColorProperty, WithAlpha(tones.Accent, PoolStops[i].Alpha), animate);
-            for (int i = 0; i < tones.Body.Length; i++) Shade(body.GradientStops[i], GradientStop.ColorProperty, tones.Body[i], animate);
+            clock?.Stop();
+            if (!animate || shown == null || !SystemParameters.ClientAreaAnimation) { Put(Target); return; }
+            from = shown;
+            elapsed.Restart();
+            if (clock == null)
+            {
+                clock = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
+                clock.Tick += (sender, args) => Step();
+            }
+            clock.Start();
         }
 
-        private static void Shade(Animatable target, DependencyProperty property, Color color, bool animate)
+        private void Step()
         {
-            var from = (Color)target.GetValue(property);
-            target.SetValue(property, color);
-            target.BeginAnimation(property, !animate || from == color ? null
-                : new ColorAnimation(from, color, TimeSpan.FromMilliseconds(240)) { FillBehavior = FillBehavior.Stop });
+            double share = Math.Min(1, elapsed.Elapsed.TotalMilliseconds / Change.TotalMilliseconds);
+            Color[] target = Target;
+            if (share >= 1) clock.Stop();
+            Put(share >= 1 ? target : target.Select((color, i) => Mix(from[i], color, share)).ToArray());
         }
+
+        private void Put(Color[] colors)
+        {
+            shown = colors;
+            bool contrast = SystemParameters.HighContrast;
+            resources["Accent"] = contrast ? SystemColors.HighlightBrush : Frozen(new SolidColorBrush(colors[0]));
+            resources["FloorBrush"] = contrast ? Brushes.Transparent
+                : Frozen(new LinearGradientBrush(Stops(FloorStops, colors[1]), new Point(0, 0), new Point(0, 1)));
+            resources["PoolBrush"] = contrast ? Brushes.Transparent : Frozen(new RadialGradientBrush(Stops(PoolStops, colors[0])));
+            resources["MascotBrush"] = Frozen(new LinearGradientBrush(
+                new GradientStopCollection(BodyStops.Select((offset, i) => new GradientStop(colors[2 + i], offset))), new Point(0, 0), new Point(1, 1)));
+        }
+
+        private static GradientStopCollection Stops((double Alpha, double Offset)[] stops, Color color) =>
+            new GradientStopCollection(stops.Select(stop => new GradientStop(WithAlpha(color, stop.Alpha), stop.Offset)));
+
+        private static Color Mix(Color a, Color b, double share) => Color.FromRgb(
+            (byte)Math.Round(a.R + (b.R - a.R) * share), (byte)Math.Round(a.G + (b.G - a.G) * share), (byte)Math.Round(a.B + (b.B - a.B) * share));
+
+        private static Brush Frozen(Brush brush) { brush.Freeze(); return brush; }
 
         private static Color WithAlpha(Color color, double alpha) => Color.FromArgb((byte)alpha, color.R, color.G, color.B);
         private static Color Rgb(int value) => Color.FromRgb((byte)(value >> 16), (byte)(value >> 8), (byte)value);

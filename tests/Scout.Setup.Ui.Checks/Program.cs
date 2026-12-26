@@ -28,7 +28,15 @@ internal static class UiChecks
             double Light(Color c)=>0.2126*Part(c.R)+0.7152*Part(c.G)+0.0722*Part(c.B);
             double x=Light(a),y=Light(b);return (Math.Max(x,y)+0.05)/(Math.Min(x,y)+0.05);
         }
-        Color Steady(object brush)=>(Color)((SolidColorBrush)brush).GetAnimationBaseValue(SolidColorBrush.ColorProperty);
+        Color Steady(object brush)=>((SolidColorBrush)brush).Color;
+        // The colour takes a moment to change: turn the messages of the window until it arrives.
+        void Settle(Func<bool> arrived)
+        {
+            var frame=new System.Windows.Threading.DispatcherFrame();var spent=System.Diagnostics.Stopwatch.StartNew();
+            var clock=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(20)};
+            clock.Tick+=(_,_)=>{if(arrived()||spent.ElapsedMilliseconds>3000){clock.Stop();frame.Continue=false;}};
+            clock.Start();System.Windows.Threading.Dispatcher.PushFrame(frame);
+        }
         void Check(bool value,string label){if(!value)throw new Exception(label);checks++;Console.WriteLine("PASS "+label);}
         string output=args.Length>0?Path.GetFullPath(args[0]):Path.Combine(Path.GetTempPath(),"Scout-Setup-Ui-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(output);
@@ -76,6 +84,7 @@ internal static class UiChecks
             foreach(var pair in new[]{("Violet","#FFB98AFF"),("Cyan","#FF46D9EE"),("Coral","#FFFF887E"),("Amber","#FFFFC05A")})
             {
                 var choice=Get<RadioButton>("Color"+pair.Item1);choice.IsChecked=true;
+                Settle(()=>Steady(window.Resources["Accent"]).ToString()==pair.Item2);
                 Check(choice.IsEnabled&&Steady(window.Resources["Accent"]).ToString()==pair.Item2,$"{language} {scale:P0}: {pair.Item1} applies to the actual palette");
                 Check(Contrast(Steady(window.Resources["Accent"]),Steady(window.Resources["AccentText"]))>=4.5,$"{language} {scale:P0}: the main button reads over {pair.Item1}");
             }
