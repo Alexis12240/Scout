@@ -25,11 +25,9 @@ internal sealed class PageIconSource(HttpMessageHandler? handler=null)
     const string Browser="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0";
     readonly HttpClient client=new(handler??new SocketsHttpHandler{AllowAutoRedirect=false,UseCookies=false,AutomaticDecompression=DecompressionMethods.All}){Timeout=TimeSpan.FromSeconds(15),MaxResponseContentBufferSize=MostBytes};
 
-    /// <summary>Signed out, Google Calendar only leads to the page that signs in. These are its own icon on Google's site.</summary>
-    static readonly Dictionary<string,(string? Manifest,string Icon)> Elsewhere=new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["google-calendar"]=("https://calendar.google.com/calendar/manifest.json","https://www.google.com/images/branding/product/2x/calendar_2020q4_48dp.png")
-    };
+    /// <summary>Signed out, Google Calendar only leads to the page that signs in, but its list of icons is open to anyone. The
+    /// pictures it names are on the address where Google keeps those of its pages.</summary>
+    const string GoogleCalendar="google-calendar",GoogleCalendarList="https://calendar.google.com/calendar/manifest.json",GooglePictures="www.gstatic.com";
 
     internal readonly record struct Named(Uri Address,int Size,bool Phone);
 
@@ -46,14 +44,11 @@ internal sealed class PageIconSource(HttpMessageHandler? handler=null)
             named.AddRange(icons);
             if(manifest is not null&&await Get(manifest,home) is {} list)named.AddRange(ReadManifest(list.Body,list.From));
         }
-        if(named.Count==0&&Elsewhere.TryGetValue(page.Id,out var known))
-        {
-            if(known.Manifest is {} other&&await Get(new(other),home) is {} list)named.AddRange(ReadManifest(list.Body,list.From));
-            named.Add(new(new(known.Icon),0,false));
-        }
-        named.Add(new(new(home,"/favicon.ico"),0,false));
+        if(named.Count==0&&page.Id==GoogleCalendar&&await Get(new(GoogleCalendarList),home) is {} open)named.AddRange(ReadManifest(open.Body,open.From));
+        // What is on another site is not asked for, and must not take the turn of the one every site has.
+        var asked=Order(named.Where(one=>Allowed(one.Address,home))).Take(8).Append(new(new(home,"/favicon.ico"),0,false));
         (byte[] Png,int Side)? best=null;
-        foreach(var one in Order(named).Take(8))
+        foreach(var one in asked)
         {
             if(await Get(one.Address,home) is not {} file||file.Body.Length>MostIcon||await Task.Run(()=>Largest(file.Body)) is not {} icon)continue;
             if(best is null||icon.Side>best.Value.Side)best=icon;
@@ -110,6 +105,9 @@ internal sealed class PageIconSource(HttpMessageHandler? handler=null)
     static int SizeOf(string? sizes)
         =>(sizes??"").Split(' ',StringSplitOptions.RemoveEmptyEntries).Select(size=>int.TryParse(size.Split('x','X')[0],out int side)?side:0).DefaultIfEmpty().Max();
 
+    static bool Allowed(Uri address,Uri home)
+        =>SameSite(address,home)||(home.Host=="calendar.google.com"&&address.Host==GooglePictures&&address.Scheme==Uri.UriSchemeHttps&&address.IsDefaultPort);
+
     /// <summary>The same owner: «music.apple.com» and «apple.com», but not another domain.</summary>
     internal static bool SameSite(Uri address,Uri home)
     {
@@ -122,7 +120,7 @@ internal sealed class PageIconSource(HttpMessageHandler? handler=null)
     {
         try
         {
-            for(int hop=0;hop<MostHops&&SameSite(address,home);hop++)
+            for(int hop=0;hop<MostHops&&Allowed(address,home);hop++)
             {
                 using var ask=new HttpRequestMessage(HttpMethod.Get,address);
                 ask.Headers.TryAddWithoutValidation("User-Agent",Browser);

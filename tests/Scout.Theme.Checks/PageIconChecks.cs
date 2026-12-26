@@ -38,6 +38,11 @@ static class PageIconChecks
         // Signed out it leads to another page, whose icon is not this one's; the site's own is still there.
         var signIn=()=>{var answer=new HttpResponseMessage(HttpStatusCode.Found);answer.Headers.Location=new("https://accounts.youtube.com/in");return answer;};
         Same(Ask(new(){[Home]=signIn,["https://accounts.youtube.com/in"]=Html("<link rel=icon href=/in.png sizes=96x96>"),["https://accounts.youtube.com/in.png"]=Picture(96),[Home+"favicon.ico"]=Picture(32)},out _),32,"el icono del sitio y no el de entrar");
+        // Many icons on another site do not take the turn of the one at the usual address.
+        Same(Ask(new(){[Home]=Html(string.Concat(Enumerable.Range(1,12).Select(n=>$"<link rel=icon sizes={n*48}x{n*48} href=https://pictures.example/{n}.png>"))),[Home+"favicon.ico"]=Picture(64)},out asked),64,"el icono de siempre del sitio");
+        if(asked.Any(address=>address.Contains("example")))throw new Exception("Se pidió un icono a otro sitio.");
+        // Google Calendar without a session: its open list, and the pictures where Google keeps them.
+        Same(Ask(new(){["https://calendar.google.com/calendar/manifest.json"]=Text("""{"icons":[{"src":"https:\/\/www.gstatic.com\/c.png","sizes":"192x192"}]}"""),["https://www.gstatic.com/c.png"]=Picture(192)},out _,"google-calendar"),192,"el icono de Google Calendar");
         // Something that is not an icon, and no answer at all: the drawing stays.
         if(Ask(new(){[Home]=Html("<link rel=icon href=/bad.png sizes=96x96>"),[Home+"bad.png"]=Text("no soy un icono")},out _) is not null||Ask([],out _) is not null)throw new Exception("Se aceptó algo que no es un icono.");
         // One that fills its square is cut at the corners, and one with its own shape is left alone.
@@ -56,10 +61,10 @@ static class PageIconChecks
         Console.WriteLine("PASS Iconos de las páginas: el más nítido, solo de su propio sitio, y el dibujo cuando no hay.");
     }
 
-    static byte[]? Ask(Dictionary<string,Func<HttpResponseMessage>> answers,out List<string> asked)
+    static byte[]? Ask(Dictionary<string,Func<HttpResponseMessage>> answers,out List<string> asked,string id="youtube-music")
     {
         var site=new Site(answers);asked=site.Asked;
-        return Task.Run(()=>new Scout.PageIconSource(site).Find(WebWidgetCatalog.FindById("youtube-music")!)).GetAwaiter().GetResult();
+        return Task.Run(()=>new Scout.PageIconSource(site).Find(WebWidgetCatalog.FindById(id)!)).GetAwaiter().GetResult();
     }
 
     static void Same(byte[]? png,int side,string what)
