@@ -58,6 +58,83 @@ var root = Path.GetFullPath(Path.Combine(".evaluation", "Scout-storage-" + Guid.
         if(nested.ExclusiveBytes!=0||!nested.Incomplete)throw new Exception("Measurement followed a linked ancestor of its root.");
     }
     Console.WriteLine("PASS storage: categories, WAL, bounded details, runtime/model split, drive attribution, unknown values, overlap, hardlinks="+hardlink+", rootlinks="+linked+", bounds and cancellation.");
+
+    // Duplicate detection, canonical keeper selection, NTFS hard-link unification, and clutter scan
+    // Use a neutral temp root (no dot-prefixed or Scout-prefixed segments, which StorageCleanupPolicy protects).
+    var dupRoot = Path.Combine(Path.GetTempPath(), "dup-fixture-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+    var docsDir = Path.Combine(dupRoot, "Documents");
+    var dlDir = Path.Combine(dupRoot, "Downloads");
+    var emptyDir = Path.Combine(dupRoot, "EmptyFolder");
+    var cacheDir = Path.Combine(dupRoot, "old-proj", "node_modules");
+    Directory.CreateDirectory(docsDir);
+    Directory.CreateDirectory(dlDir);
+    Directory.CreateDirectory(emptyDir);
+    Directory.CreateDirectory(cacheDir);
+
+    byte[] payloadA = Enumerable.Range(0, 80_000).Select(i => (byte)((i * 31 + 7) & 0xFF)).ToArray();
+    byte[] payloadB = (byte[])payloadA.Clone();
+    payloadB[40_000] ^= 0xFF; // same size & same head+tail 16 KiB, differs in middle!
+
+    string keeperPath = Path.Combine(docsDir, "report.pdf");
+    string copyPath = Path.Combine(dlDir, "report (1).pdf");
+    string midDiffPath = Path.Combine(docsDir, "report-edited.pdf");
+    string protectedPath = Path.Combine(docsDir, "weights.gguf");
+    File.WriteAllBytes(keeperPath, payloadA);
+    File.WriteAllBytes(copyPath, payloadA);
+    File.WriteAllBytes(midDiffPath, payloadB);
+    File.WriteAllBytes(protectedPath, payloadA); // protected extension must never be offered
+
+    var policy = new StorageCleanupPolicy([dupRoot], [data]);
+    var dupReport = StorageDuplicateAnalyzer.Scan([dupRoot], policy, minFileBytes: 64 * 1024);
+    if (dupReport.Groups.Count != 1) throw new Exception($"Expected 1 exact duplicate group, got {dupReport.Groups.Count}");
+    var grp = dupReport.Groups[0];
+    if (!grp.Keeper.Path.Equals(keeperPath, StringComparison.OrdinalIgnoreCase))
+        throw new Exception($"Canonical keeper should prefer Documents/report.pdf over Downloads/report (1).pdf, got {grp.Keeper.Path}");
+    if (grp.RedundantCopies.Count != 1 || !grp.RedundantCopies[0].Path.Equals(copyPath, StringComparison.OrdinalIgnoreCase))
+        throw new Exception("Redundant copy list mismatch (middle-diff or protected .gguf leaked).");
+    if (grp.ReclaimableBytes != payloadA.Length) throw new Exception("ReclaimableBytes mismatch.");
+
+    if (OperatingSystem.IsWindows())
+    {
+        var unified = StorageDuplicateAnalyzer.UnifyWithHardLink(grp.Keeper, grp.RedundantCopies[0], policy);
+        if (unified.Outcome != StorageUnifyOutcome.Unified || unified.ReclaimedBytes != payloadA.Length)
+            throw new Exception($"Hard-link unification failed: {unified}");
+        if (!File.ReadAllBytes(copyPath).SequenceEqual(payloadA))
+            throw new Exception("Unified path content corrupted.");
+        var rescan = StorageDuplicateAnalyzer.Scan([dupRoot], policy, minFileBytes: 64 * 1024);
+        if (rescan.Groups.Count != 0 || rescan.HardLinksSkipped < 1)
+            throw new Exception($"Already-unified hard link should not be reported as duplicate (groups={rescan.Groups.Count}, skipped={rescan.HardLinksSkipped}).");
+    }
+
+    // Clutter scan: stale log, stale installer in Downloads, empty directory, stale node_modules
+    var nowUtc = DateTime.UtcNow;
+    string staleLog = Path.Combine(docsDir, "crash.log");
+    string staleZip = Path.Combine(dlDir, "installer-old.zip");
+    string staleCacheFile = Path.Combine(cacheDir, "pkg.txt");
+    File.WriteAllBytes(staleLog, new byte[2 * 1024 * 1024]);
+    File.WriteAllBytes(staleZip, new byte[2 * 1024 * 1024]);
+    File.WriteAllBytes(staleCacheFile, new byte[128 * 1024]);
+    File.SetLastWriteTimeUtc(staleLog, nowUtc.AddDays(-15));
+    File.SetLastWriteTimeUtc(staleZip, nowUtc.AddDays(-45));
+    Directory.SetLastWriteTimeUtc(cacheDir, nowUtc.AddDays(-45));
+
+    var clutter = StorageClutterAnalyzer.Scan([dupRoot], nowUtc);
+    if (!clutter.Items.Any(i => i.Kind == StorageClutterKind.StaleLogOrDump && i.Path.Equals(staleLog, StringComparison.OrdinalIgnoreCase)))
+        throw new Exception("Stale log not detected.");
+    if (!clutter.Items.Any(i => i.Kind == StorageClutterKind.StaleArchiveOrInstaller && i.Path.Equals(staleZip, StringComparison.OrdinalIgnoreCase)))
+        throw new Exception("Stale Downloads archive not detected.");
+    if (!clutter.Items.Any(i => i.Kind == StorageClutterKind.EmptyDirectory && i.Path.Equals(emptyDir, StringComparison.OrdinalIgnoreCase)))
+        throw new Exception("Empty directory not detected.");
+    if (!clutter.Items.Any(i => i.Kind == StorageClutterKind.StaleBuildCache && i.Path.Equals(cacheDir, StringComparison.OrdinalIgnoreCase)))
+        throw new Exception("Stale build cache directory not detected.");
+    Console.WriteLine($"PASS storage duplicates & clutter: exact 3-stage hash, middle-byte guard, protected .gguf exclusion, NTFS hard-link unification, and {clutter.Items.Count} clutter categories.");
+    }
+    finally
+    {
+        try { if (Directory.Exists(dupRoot)) Directory.Delete(dupRoot, recursive: true); } catch { }
+    }
 }
 
 static class Native
