@@ -46,6 +46,7 @@ internal static class Program
   CheckSixPaletteGlassContrast(app.Resources);
   CheckAdaptiveGlass(app.Resources);
   CheckBlackGlass(app.Resources);
+  CheckBackdropCopy();
   app.Shutdown();
  }
  static void CheckAdaptiveGlass(ResourceDictionary resources)
@@ -90,6 +91,29 @@ internal static class Program
   }
   finally{Marshal.FreeHGlobal(memory);}
   Console.WriteLine("PASS: cristal adaptable, contraste sobre todo fondo y lectura de la escena");
+ }
+ static void CheckBackdropCopy()
+ {
+  var copy=new Scout.Glass.BackdropCopy();
+  const int stride=64,rows=48,flat=0x1FC87B;
+  var pixels=new int[stride*rows];Array.Fill(pixels,flat);
+  foreach(var (w,h) in new[]{(64,48),(33,7),(1,1)})
+  {
+   copy.Update(pixels,stride,0,0,w,h,3);
+   if(copy.Width!=(w+1)/2||copy.Height!=(h+1)/2)throw new Exception($"Copia de {w}x{h} con medidas {copy.Width}x{copy.Height}.");
+   if(copy.Pixels.Any(pixel=>(pixel&0xFFFFFF)!=flat))throw new Exception("Un color parejo debe salir igual de la copia.");
+  }
+  // What lies outside the area, as past the edge of the desktop, must not leak in.
+  for(int i=0;i<pixels.Length;i++)if(i%stride<16)pixels[i]=0;
+  copy.Update(pixels,stride,16,0,48,rows,3);
+  if(copy.Pixels.Any(pixel=>(pixel&0xFFFFFF)!=flat))throw new Exception("La copia mezcla píxeles de fuera de su zona.");
+  // The finest pattern a screen can show comes out smooth: this is the grain that text left on the panel.
+  for(int i=0;i<pixels.Length;i++)pixels[i]=(i%stride/2)%2==0?0xFFFFFF:0;
+  copy.Update(pixels,stride,0,0,stride,rows,3);
+  for(int x=9;x<copy.Width-8;x++)
+   if(Math.Abs((copy.Pixels[10*copy.Width+x]&255)-(copy.Pixels[10*copy.Width+x-1]&255))>3)throw new Exception("La copia deja grano sobre un dibujo fino.");
+  if(Scout.Glass.BackdropCopy.Rest(3,3)!=0||Math.Abs(Scout.Glass.BackdropCopy.Rest(5,3)-4)>1e-9)throw new Exception("El desenfoque que falta está mal calculado.");
+  Console.WriteLine("PASS: copia reducida pareja, sin mezclar lo de fuera y sin grano");
  }
  static void CheckBlackGlass(ResourceDictionary resources)
  {
