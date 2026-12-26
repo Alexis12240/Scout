@@ -52,8 +52,18 @@ public partial class MainWindow
         EnsureMediaExtractionConfigured();
         _=LoadSearchTelemetryAsync();
         indexInitialization??=InitializeIndex();
-        WatchApps();var scan=RefreshApps(true);
-        await scan;appsReadyMs=startupClock.Elapsed.TotalMilliseconds;
+        WatchApps();
+        bool hadCachedApps=TryLoadCachedApps();
+        var scan=RefreshApps(true);
+        if(hadCachedApps)
+        {
+            appsReadyMs=startupClock.Elapsed.TotalMilliseconds;
+            scan.Observe("startup-apps-refresh");
+        }
+        else
+        {
+            await scan;appsReadyMs=startupClock.Elapsed.TotalMilliseconds;
+        }
         if(exiting)return;
         await RefreshResults();
         await RefreshRunning();if(exiting)return;ApplyTimerCadence();runningTimer.Start();
