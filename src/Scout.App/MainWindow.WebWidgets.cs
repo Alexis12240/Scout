@@ -12,6 +12,10 @@ public partial class MainWindow
 {
     static string WebWidgetProfile=>Path.Combine(ScoutSettings.DataDirectory,"WebWidgetProfile");
     readonly PageIcons pageIcons=new(Path.Combine(WebWidgetProfile,"icons"));
+    readonly PageIconSource iconSource=new();
+    /// <summary>When each page was last asked for its icon, so one that does not answer is not asked every time.</summary>
+    readonly Dictionary<string,DateTime> iconsAsked=new(StringComparer.OrdinalIgnoreCase);
+    static readonly TimeSpan IconRetry=TimeSpan.FromHours(1);
     readonly WebWidgetState webWidgetSizes=new(Path.Combine(WebWidgetProfile,"sizes.json"));
     /// <summary>Each page with its own browser, also the ones asleep out of sight.</summary>
     readonly Dictionary<string,WebWidgetWindow> webWidgets=new(StringComparer.OrdinalIgnoreCase);
@@ -32,6 +36,32 @@ public partial class MainWindow
         RefreshSmallGlass();
         newsNotice?.Leave();
         return Task.CompletedTask;
+    }
+
+    /// <summary>Asks the pages that are on for their icon, so the shortcuts have it without opening them.</summary>
+    async Task AskPageIcons()
+    {
+        var pages=WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets);
+        pageIcons.Load(pages);
+        var now=DateTime.UtcNow;
+        var wanted=pages.Where(page=>pageIcons.Wants(page)&&!(iconsAsked.TryGetValue(page.Id,out var at)&&now-at<IconRetry)).ToArray();
+        foreach(var page in wanted)iconsAsked[page.Id]=now;
+        await Task.WhenAll(wanted.Select(Ask));
+
+        async Task Ask(WebWidgetDescriptor page)
+        {
+            var icon=await iconSource.Find(page);
+            // It may have been turned off while the answer was on its way.
+            if(icon is null||exiting||!settings.EnabledWebWidgets.Contains(page.Id,StringComparer.OrdinalIgnoreCase)||!pageIcons.Keep(page,icon,asked:true))return;
+            RefreshShortcuts();
+        }
+    }
+
+    void RefreshShortcuts()
+    {
+        if(widgetsPanel is not {} panel)return;
+        panel.Widgets.ShowShortcuts(WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets),pageIcons.Find);
+        panel.Refresh();
     }
 
     WebWidgetWindow WebWindowFor(WebWidgetDescriptor page)

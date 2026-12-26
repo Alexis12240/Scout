@@ -24,7 +24,8 @@ public partial class MainWindow
             if(webWidgetSizes.Opened(id)&&WebWidgetCatalog.FindById(id) is {} page)EraseSession(page).Observe("web-widget-erase");
         WatchPages();
         RefreshAgenda();
-        if(widgetsPanel is {} panel){panel.Widgets.ShowShortcuts(WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets),pageIcons.Find);panel.Refresh();}
+        RefreshShortcuts();
+        AskPageIcons().Observe("web-widget-icons");
     }
 
     async Task EraseSession(WebWidgetDescriptor page)
