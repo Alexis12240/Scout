@@ -37,9 +37,10 @@ public sealed record SoftDateHint(long CenterUtcTicks, long HalfWidthTicks)
 public sealed record QuerySoftHints(
     SoftDateHint? ApproximateDate,
     IReadOnlyList<string> PreferredTypes,
-    MediaQueryIntent MediaIntent)
+    MediaQueryIntent MediaIntent,
+    string? AmbientDateStrippedText = null)
 {
-    public static QuerySoftHints Empty { get; } = new(null, [], MediaQueryIntent.None);
+    public static QuerySoftHints Empty { get; } = new(null, [], MediaQueryIntent.None, null);
 
     public bool HasAny =>
         ApproximateDate is not null
@@ -792,12 +793,13 @@ public sealed partial record SearchQuery
 
     /// <summary>Checks whether a query has an ambiguous trailing date (e.g. "notas de ayer") that must stay
     /// literal in Text/Filters while still providing a non-excluding soft temporal hint for ranking.</summary>
-    static SoftDateHint? TryDetectAmbientSoftDate(IReadOnlyList<QueryToken> tokens, DateOnly todayUtc)
+    static SoftDateHint? TryDetectAmbientSoftDate(IReadOnlyList<QueryToken> tokens, DateOnly todayUtc, out string? strippedTopic)
     {
+        strippedTopic = null;
         for (int i = 0; i < tokens.Count; i++)
         {
             if (tokens[i].Quoted) continue;
-            if (TryMatchConnectorAndDate(tokens, i, todayUtc, allowBareNaturalDate: false, out _, out var dateFilters)
+            if (TryMatchConnectorAndDate(tokens, i, todayUtc, allowBareNaturalDate: false, out int consumed, out var dateFilters)
                 && dateFilters.Count >= 2
                 && long.TryParse(dateFilters[0].Value, NumberStyles.None, CultureInfo.InvariantCulture, out long fromTicks)
                 && long.TryParse(dateFilters[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out long beforeTicks)
@@ -805,6 +807,18 @@ public sealed partial record SearchQuery
             {
                 long center = fromTicks + (beforeTicks - fromTicks) / 2;
                 long halfWidth = Math.Max(TimeSpan.TicksPerDay, (beforeTicks - fromTicks));
+                var sb = new System.Text.StringBuilder();
+                for (int j = 0; j < tokens.Count; j++)
+                {
+                    if (j >= i && j < i + consumed) continue;
+                    if (sb.Length > 0) sb.Append(' ');
+                    sb.Append(tokens[j].Raw);
+                }
+                string candidate = sb.ToString().Trim();
+                if (candidate.Length > 0)
+                {
+                    strippedTopic = candidate;
+                }
                 return new SoftDateHint(center, halfWidth);
             }
         }

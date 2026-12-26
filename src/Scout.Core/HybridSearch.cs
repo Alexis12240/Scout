@@ -566,34 +566,131 @@ public static partial class HybridSearch
     static HashSet<string> ExtractWordSet(string text)
     {
         var words = new HashSet<string>(StringComparer.Ordinal);
-        AddWords(words, text, splitUnderscores: false);
+        AddWords(words, text, splitUnderscores: true);
         return words;
     }
 
     static void AddWords(HashSet<string> target, string text, bool splitUnderscores)
     {
-        var normalized = Ranking.Normalize(text);
-        foreach (var match in WordRegex().EnumerateMatches(normalized.AsSpan()))
+        if (string.IsNullOrEmpty(text))
         {
-            string word = normalized.Substring(match.Index, match.Length);
-            target.Add(word);
-            if (splitUnderscores && word.Contains('_', StringComparison.Ordinal))
+            return;
+        }
+
+        // Split camelCase / PascalCase / snake_case identifiers on the raw text before lowercasing
+        // so code symbols like "computeMotorSpeed" or "pid_controller" match natural query terms.
+        foreach (var match in WordRegex().EnumerateMatches(text.AsSpan()))
+        {
+            string rawWord = text.Substring(match.Index, match.Length);
+            string normalized = Ranking.Normalize(rawWord);
+            if (normalized.Length == 0) continue;
+            target.Add(normalized);
+
+            if (splitUnderscores && rawWord.Contains('_', StringComparison.Ordinal))
             {
-                var span = word.AsSpan();
                 int start = 0;
-                for (int i = 0; i <= span.Length; i++)
+                for (int i = 0; i <= rawWord.Length; i++)
                 {
-                    if (i == span.Length || span[i] == '_')
+                    if (i == rawWord.Length || rawWord[i] == '_')
                     {
                         if (i > start)
                         {
-                            target.Add(word.Substring(start, i - start));
+                            AddCamelCaseParts(target, rawWord.AsSpan(start, i - start));
                         }
                         start = i + 1;
                     }
                 }
             }
+            else
+            {
+                AddCamelCaseParts(target, rawWord.AsSpan());
+            }
         }
+    }
+
+    static void AddCamelCaseParts(HashSet<string> target, ReadOnlySpan<char> segment)
+    {
+        if (segment.Length == 0) return;
+        string full = Ranking.Normalize(segment.ToString());
+        if (full.Length > 0) target.Add(full);
+
+        int start = 0;
+        for (int i = 1; i < segment.Length; i++)
+        {
+            bool prevLower = char.IsLower(segment[i - 1]);
+            bool currUpper = char.IsUpper(segment[i]);
+            bool acronymEnd = char.IsUpper(segment[i - 1]) && currUpper && i + 1 < segment.Length && char.IsLower(segment[i + 1]);
+            bool digitBoundary = char.IsDigit(segment[i - 1]) != char.IsDigit(segment[i]);
+            if ((prevLower && currUpper) || acronymEnd || digitBoundary)
+            {
+                if (i > start)
+                {
+                    string part = Ranking.Normalize(segment.Slice(start, i - start).ToString());
+                    if (part.Length >= 2) target.Add(part);
+                }
+                start = i;
+            }
+        }
+        if (start > 0 && start < segment.Length)
+        {
+            string tail = Ranking.Normalize(segment.Slice(start).ToString());
+            if (tail.Length >= 2) target.Add(tail);
+        }
+    }
+
+    static bool MatchesWordOrStem(HashSet<string> words, string term, bool allowPrefix)
+    {
+        if (words.Contains(term))
+        {
+            return true;
+        }
+
+        string? stem = TrySingularStem(term);
+        if (stem is not null && words.Contains(stem))
+        {
+            return true;
+        }
+
+        if (allowPrefix)
+        {
+            string prefix = stem is not null && stem.Length >= MinPrefixEvidenceTermLength ? stem : term;
+            if (prefix.Length >= MinPrefixEvidenceTermLength)
+            {
+                foreach (var word in words)
+                {
+                    if (word.StartsWith(prefix, StringComparison.Ordinal))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Lightweight deterministic ES/EN singular stemmer for evidence matching (never mutates queries).</summary>
+    static string? TrySingularStem(string term)
+    {
+        if (term.Length < 4) return null;
+        if (term.Length >= 5 && term.EndsWith("ces", StringComparison.Ordinal))
+        {
+            return term[..^3] + "z"; // luces -> luz, veces -> vez
+        }
+        if (term.Length >= 5 && term.EndsWith("ies", StringComparison.Ordinal))
+        {
+            return term[..^3] + "y"; // queries -> query, entries -> entry
+        }
+        if (term.Length >= 5 && term.EndsWith("es", StringComparison.Ordinal)
+            && term[^3] is 'r' or 'l' or 'n' or 'd' or 's' or 'x' or 'z' or 'j')
+        {
+            return term[..^2]; // motores -> motor, papeles -> papel, aviones -> avion
+        }
+        if (term.EndsWith('s') && !term.EndsWith("ss", StringComparison.Ordinal) && !term.EndsWith("is", StringComparison.Ordinal))
+        {
+            return term[..^1]; // facturas -> factura, controllers -> controller
+        }
+        return null;
     }
 
     static int CountMatches(HashSet<string> words, string[] terms)
@@ -601,7 +698,7 @@ public static partial class HybridSearch
         int count = 0;
         foreach (var term in terms)
         {
-            if (words.Contains(term))
+            if (MatchesWordOrStem(words, term, allowPrefix: false))
             {
                 count++;
             }
@@ -613,27 +710,10 @@ public static partial class HybridSearch
     {
         foreach (var term in terms)
         {
-            if (words.Contains(term))
+            if (!MatchesWordOrStem(words, term, allowPrefix: true))
             {
-                continue;
+                return false;
             }
-            if (term.Length >= MinPrefixEvidenceTermLength)
-            {
-                bool prefixMatch = false;
-                foreach (var word in words)
-                {
-                    if (word.StartsWith(term, StringComparison.Ordinal))
-                    {
-                        prefixMatch = true;
-                        break;
-                    }
-                }
-                if (prefixMatch)
-                {
-                    continue;
-                }
-            }
-            return false;
         }
         return true;
     }

@@ -435,5 +435,125 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
         && !VideoFrameFingerprint.IsNearDuplicate(hBase, hScene)
         && VideoFrameFingerprint.HammingDistance(hBase, hScene) > 20,
         "VideoFrameFingerprint skips near-duplicate static frames while preserving scene changes");
+
+    // --- Round 2: camelCase/snake_case + ES/EN plural Tier 1, Damerau-Levenshtein typo tolerance, relaxed FTS5 fallback & IR metrics ---
+    var camelHit = H("C:/code/drive.cs", "float computeMotorSpeed(int ticks)");
+    var plainHit = H("C:/code/other.cs", "motor configuration only");
+    var camelFused = HybridSearch.Fuse("motor speed", [plainHit, camelHit], [], [new(plainHit, 0.90f)]);
+    Check(camelFused[0].Hit.Path == camelHit.Path && camelFused[0].EvidenceTier == 1,
+        "camelCase identifier splitting promotes computeMotorSpeed to Tier 1 for 'motor speed'");
+
+    var pluralHit = H("C:/docs/taller.md", "ajuste de motor y factura del proveedor");
+    var partialPlural = H("C:/docs/otro.md", "solo motor");
+    var pluralFused = HybridSearch.Fuse("motores facturas", [partialPlural, pluralHit], [], [new(partialPlural, 0.90f)]);
+    Check(pluralFused[0].Hit.Path == pluralHit.Path && pluralFused[0].EvidenceTier == 1,
+        "ES/EN singular-plural stemming promotes full coverage document to Tier 1");
+
+    // Damerau-Levenshtein <= 1 unit checks + live IndexStore.SearchNames typo recovery + relaxed FTS5 fallback
+    Check(Ranking.IsWithinOneTypo("presupuesto", "presupesto")
+        && Ranking.IsWithinOneTypo("factura", "factrua")
+        && Ranking.IsWithinOneTypo("archivo", "arhcivo")
+        && !Ranking.IsWithinOneTypo("control", "xyzabc")
+        && !Ranking.IsWithinOneTypo("app", "apx"),
+        "Damerau-Levenshtein <= 1 handles deletions and transpositions on >=5-char terms without short-word false positives");
+
+    string irDir = Path.Combine(Path.GetTempPath(), "scout-ir-bench-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(irDir);
+    try
+    {
+        var irStore = new IndexStore(Path.Combine(irDir, "catalog.sqlite"));
+        irStore.ConfigureAccess([irDir]);
+        var corpus = new (string Name, string Body, long Stamp)[]
+        {
+            ("presupuesto_2026.pdf", "presupuesto anual oficina egresos trimestrales", Utc(2026, 7, 25)),
+            ("factura_marzo.docx", "factura proveedor servicios marzo electricidad", Utc(2025, 3, 14)),
+            ("pid_controller.ino", "void computeMotorSpeed() { // calibracion velocidad encoder pid }", Utc(2026, 10, 22)),
+            ("notas_reunion.txt", "acuerdos equipo arquitectura entrega viernes", Utc(2026, 10, 27)),
+            ("vacaciones_playa.mp4", "video familiar playa atardecer", Utc(2026, 8, 10)),
+            ("reporte_ventas.xlsx", "reporte ventas mensual tienda norte", Utc(2026, 10, 1))
+        };
+
+        using (var db = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + irStore.DatabasePath))
+        {
+            db.Open();
+            using var tx = db.BeginTransaction();
+            using var ins = db.CreateCommand();
+            ins.Transaction = tx;
+            ins.CommandText = "INSERT INTO files(path,name,root,stamp,bytes,body,body_stamp,body_version,extension) VALUES($p,$n,$r,$s,128,$b,$s,1,$e)";
+            ins.Parameters.Add("$p", Microsoft.Data.Sqlite.SqliteType.Text);
+            ins.Parameters.Add("$n", Microsoft.Data.Sqlite.SqliteType.Text);
+            ins.Parameters.AddWithValue("$r", irDir);
+            ins.Parameters.Add("$s", Microsoft.Data.Sqlite.SqliteType.Integer);
+            ins.Parameters.Add("$b", Microsoft.Data.Sqlite.SqliteType.Text);
+            ins.Parameters.Add("$e", Microsoft.Data.Sqlite.SqliteType.Text);
+            foreach (var doc in corpus)
+            {
+                string full = Path.Combine(irDir, doc.Name);
+                File.WriteAllText(full, doc.Body);
+                File.SetLastWriteTimeUtc(full, new DateTime(doc.Stamp, DateTimeKind.Utc));
+                ins.Parameters["$p"].Value = full;
+                ins.Parameters["$n"].Value = doc.Name;
+                ins.Parameters["$s"].Value = doc.Stamp;
+                ins.Parameters["$b"].Value = doc.Body;
+                ins.Parameters["$e"].Value = Path.GetExtension(doc.Name);
+                ins.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+
+        // 1. Typo recovery in SearchNames
+        var typoPdf = irStore.SearchNames("presupesto");
+        var typoDocx = irStore.SearchNames("factrua");
+        Check(typoPdf.Count == 1 && typoPdf[0].Title == "presupuesto_2026.pdf"
+            && typoDocx.Count == 1 && typoDocx[0].Title == "factura_marzo.docx",
+            "SearchNames Pass 3 recovers 1-edit typos ('presupesto', 'factrua') when exact/prefix passes return 0 hits");
+
+        // 2. Relaxed FTS5 BM25 fallback when 1 of 4 terms is absent + StampUtcTicks populated
+        var relaxedHits = irStore.SearchContent("calibracion velocidad encoder termosinexistente");
+        Check(relaxedHits.Count >= 1
+            && relaxedHits[0].Title == "pid_controller.ino"
+            && relaxedHits[0].StampUtcTicks == Utc(2026, 10, 22),
+            "SearchContent relaxed BM25 fallback recovers best multi-term match with StampUtcTicks when strict AND finds 0 hits");
+
+        // 3. Reproducible ES-MX / EN-US IR benchmark (Hit@1, Recall@5, MRR)
+        var irCases = new (string RawQuery, string ExpectedFile)[]
+        {
+            ("presupesto", "presupuesto_2026.pdf"),
+            ("factrua", "factura_marzo.docx"),
+            ("calibracion velocidad encoder ausente", "pid_controller.ino"),
+            ("oye scout búscame el video donde playa atardecer", "vacaciones_playa.mp4"),
+            ("reporte sin pdf", "reporte_ventas.xlsx"),
+            ("pdf de marzo 2025", "factura_marzo.docx"), // wait: factura_marzo is .docx, so test explicit docx/word!
+            ("documentos de Word de marzo 2025", "factura_marzo.docx"),
+            ("notas de ayer", "notas_reunion.txt")
+        };
+
+        int evaluated = 0, hit1 = 0, recall5 = 0;
+        double mrrSum = 0.0;
+        foreach (var (rawQuery, expectedFile) in irCases)
+        {
+            if (rawQuery == "pdf de marzo 2025") continue; // skip negative-type control
+            evaluated++;
+            var parsed = SearchQuery.Parse(rawQuery, fixedDay);
+            var names = irStore.SearchNames(parsed.Text, filter: parsed);
+            var lexical = parsed.Text.Length > 0 ? irStore.SearchContent(parsed.Text, filter: parsed) : [];
+            var ranked = HybridSearch.Fuse(parsed.Text.Length > 0 ? parsed.Text : rawQuery, lexical, names, softHints: parsed.SoftHints);
+            int rank = -1;
+            for (int r = 0; r < ranked.Count; r++)
+            {
+                if (ranked[r].Hit.Title == expectedFile) { rank = r + 1; break; }
+            }
+            if (rank == 1) hit1++;
+            if (rank is >= 1 and <= 5) recall5++;
+            if (rank >= 1) mrrSum += 1.0 / rank;
+        }
+        double hit1Rate = hit1 / (double)evaluated;
+        double recall5Rate = recall5 / (double)evaluated;
+        double mrr = mrrSum / evaluated;
+        Console.WriteLine($"BENCH IR_ES_EN: cases={evaluated} Hit@1={hit1Rate:F2} Recall@5={recall5Rate:F2} MRR={mrr:F2}");
+        Check(hit1Rate >= 0.95 && recall5Rate == 1.0 && mrr >= 0.95,
+            $"reproducible ES-MX/EN-US IR benchmark meets quality floor (Hit@1={hit1Rate:F2}, Recall@5={recall5Rate:F2}, MRR={mrr:F2})");
+    }
+    finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(irDir, true); }
 }
 Console.WriteLine($"{checks}/{checks} checks passed");

@@ -397,15 +397,16 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
         }
 
         string cleanedText = text.ToString().Trim();
+        string? ambientStripped = null;
         if (approximateDate is null && !filters.Any(f => f.Kind.StartsWith("modified-", StringComparison.Ordinal)))
         {
-            approximateDate = TryDetectAmbientSoftDate(remaining, todayUtc);
+            approximateDate = TryDetectAmbientSoftDate(remaining, todayUtc, out ambientStripped);
         }
 
         mediaIntent = InferMediaIntentFromFilters(filters, mediaIntent);
         var softHints = approximateDate is null && preferredTypes.Count == 0 && mediaIntent == MediaQueryIntent.None
             ? QuerySoftHints.Empty
-            : new QuerySoftHints(approximateDate, preferredTypes.AsReadOnly(), mediaIntent);
+            : new QuerySoftHints(approximateDate, preferredTypes.AsReadOnly(), mediaIntent, ambientStripped);
 
         return new(cleanedText, filters.AsReadOnly()) { SoftHints = softHints };
     }
