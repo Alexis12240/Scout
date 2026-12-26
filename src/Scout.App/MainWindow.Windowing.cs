@@ -42,6 +42,7 @@ public partial class MainWindow
 
         BarGlow.Allowed=()=>glassLive&&!windowDragging;
         LiquidPress.Register();
+        TintedFill.Register();
 
         LiquidRelief.IsMotionActive=()=>IslandsInMotion||windowDragging;
 
