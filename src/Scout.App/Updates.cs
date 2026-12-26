@@ -80,6 +80,13 @@ public partial class MainWindow
         // Another version came out while an earlier one was waiting: what was downloaded is no longer useful.
         if(updateDownload is not null&&updateDownload.Release.OfferId!=offer.OfferId){updateDownload.Changed-=NoticeDownloaded;updateDownload.Close();updateDownload=null;}
         if(updateDownload is null){updateDownload=new(offer,origin);updateDownload.Changed+=NoticeDownloaded;}
+        ShowUpdater();
+    }
+    /// <summary>The window of what is already offered or on its way.</summary>
+    void ShowUpdater()
+    {
+        if(updater is {IsLoaded:true}){updater.Activate();return;}
+        if(updateDownload is null)return;
         updater=new UpdaterWindow(updateDownload,settings.BrandColor,ExitScoutAsync);
         updater.Closed+=(_,_)=>updater=null;updater.Show();
     }

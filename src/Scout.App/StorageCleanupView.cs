@@ -66,7 +66,7 @@ internal sealed class StorageCleanupView:UserControl
     }
     void UpdateSelection()
     {
-        int count=rows.Count(row=>row.Selected);send.Content=ButtonContent.WithTrash(UiText.Get(UiStrings.CleanupSend,count));send.IsEnabled=!working&&count is >0 and <=100;
+        int count=rows.Count(row=>row.Selected);send.Content=ButtonContent.WithTrash(count==1?UiText.Get(UiStrings.CleanupSendOne):UiText.Get(UiStrings.CleanupSendMany,count));send.IsEnabled=!working&&count is >0 and <=100;
     }
     internal async Task Commit()
     {

@@ -80,20 +80,7 @@ public partial class UpdaterWindow : Window
         }
         if (step == shown) return;
         shown = step;
-        Headline.Text = step switch
-        {
-            UpdateStep.Offered => UiText.Get(UiStrings.UpdaterHeadline, version),
-            UpdateStep.Downloading or UpdateStep.Verifying => UiText.Get(UiStrings.UpdaterDownloadingTitle, version),
-            UpdateStep.Ready => UiText.Get(UiStrings.UpdaterReadyTitle),
-            _ => UiText.Get(UiStrings.UpdaterFailed)
-        };
-        if (step != UpdateStep.Downloading) Detail.Text = step switch
-        {
-            UpdateStep.Offered => UiText.Get(UiStrings.UpdaterOfferDetail, Size(download.Total)),
-            UpdateStep.Verifying => UiText.Get(UiStrings.UpdaterVerifying),
-            UpdateStep.Ready => UiText.Get(UiStrings.UpdaterReadySubtitle),
-            _ => UiText.Get(download.Problem ?? UiStrings.UpdaterFailedDetail)
-        };
+        (Headline.Text, Detail.Text) = Describe(download);
         LaterButton.Content = UiText.Get(step == UpdateStep.Ready ? UiStrings.UpdaterOnExit : UiStrings.UpdaterLater);
         ApplyButton.Content = UiText.Get(step switch
         {
@@ -111,6 +98,20 @@ public partial class UpdaterWindow : Window
             case UpdateStep.Ready: Ring.Show(1, ScoutMotion.Enabled && IsVisible); Mascot.SearchPublished(revision, 1, false, true); break;
             case UpdateStep.Failed: Ring.Show(0, false); Mascot.SearchFailed(revision); break;
         }
+    }
+
+    /// <summary>The step in words. The status page says the same.</summary>
+    internal static (string Title, string Detail) Describe(UpdateDownload download)
+    {
+        string version = download.Release.Version;
+        return download.Step switch
+        {
+            UpdateStep.Offered => (UiText.Get(UiStrings.UpdaterHeadline, version), UiText.Get(UiStrings.UpdaterOfferDetail, Size(download.Total))),
+            UpdateStep.Downloading => (UiText.Get(UiStrings.UpdaterDownloadingTitle, version), Progress(download)),
+            UpdateStep.Verifying => (UiText.Get(UiStrings.UpdaterDownloadingTitle, version), UiText.Get(UiStrings.UpdaterVerifying)),
+            UpdateStep.Ready => (UiText.Get(UiStrings.UpdaterReadyTitle), UiText.Get(UiStrings.UpdaterReadySubtitle)),
+            _ => (UiText.Get(UiStrings.UpdaterFailed), UiText.Get(download.Problem ?? UiStrings.UpdaterFailedDetail))
+        };
     }
 
     internal static string Progress(UpdateDownload download)

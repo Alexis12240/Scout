@@ -29,6 +29,7 @@ internal static class Program
         Settings();
         Dialogs();
         FavoritesAndFolders();
+        Status();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -131,6 +132,25 @@ internal static class Program
         var shades = ConfirmDialog.Shade.Over(owner);
         Check(shades.Count == 1, "dialog: what waits behind is darkened"); foreach (var shade in shades) shade.Remove();
         owner.Close();
+    }
+
+    static void Status()
+    {
+        var page = new StatusView();
+        page.Phase.Text = UiText.Get(UiStrings.SemanticIndexingActive); page.Availability.Visibility = Visibility.Collapsed;
+        void Area(TextBlock title, TextBlock headline, TextBlock detail, StatusRing ring, Button action, UiString name, UiString state, string note, double share, UiString does)
+        { title.Text = UiText.Get(name); headline.Text = UiText.Get(state); detail.Text = note; ring.Fraction = share; action.Content = UiText.Get(does); action.Visibility = Visibility.Visible; }
+        Area(page.FileTitle, page.FileHeadline, page.FileDetail, page.FileRing, page.FileAction, UiStrings.StatusTileFilesTitle, UiStrings.StatusTileUpToDate, UiText.Get(UiStrings.StatusTileFilesRead, 12480, 12480), 1, UiStrings.StatusUpdateFiles);
+        Area(page.SemanticTitle, page.SemanticHeadline, page.SemanticDetail, page.SemanticRing, page.SemanticAction, UiStrings.StatusTileMeaningTitle, UiStrings.StatusTileProcessing, UiText.Get(UiStrings.StatusTileDocuments, 144, 214), 144 / 214d, UiStrings.Pause);
+        Area(page.MediaTitle, page.MediaHeadline, page.MediaDetail, page.MediaRing, page.MediaAction, UiStrings.StatusTileMediaTitle, UiStrings.StatusTilePaused, UiText.Get(UiStrings.StatusTilePdfPages, "35%"), 0.35, UiStrings.Resume);
+        page.MediaRing.IsDimmed = page.MediaRing.IsPaused = true; page.SemanticRing.IsActive = true;
+        page.HealthHeadline.Text = "Todo funciona"; page.EngineLine.Text = "Motor: CPU";
+        var copy = new Button { Content = UiText.Get(UiStrings.StatusCopyReport), Margin = new Thickness(0) }; copy.SetResourceReference(FrameworkElement.StyleProperty, "QuietButton"); page.Actions.Children.Add(copy);
+        var window = Page(page, 740, 520); Pump(500); Draw(window, "status-1");
+        Check(page.FileAction.ActualWidth > 0 && page.SemanticRing.ActualWidth == 60 && !page.EngineLine.IsVisible, "status: one card per area with its action, and the technical part stays folded");
+        page.UpdateCard.Visibility = Visibility.Visible; page.UpdateHeadline.Text = "Descargando Scout 0.14.1"; page.UpdateDetail.Text = "62 % · 38 MB de 61 MB"; page.UpdateAction.Content = UiText.Get(UiStrings.UpdateSee); page.UpdateRing.Fraction = 0.62;
+        page.TechnicalDetails.IsExpanded = true; Pump(500); Draw(window, "status-2-details");
+        window.Close();
     }
 
     static Window Page(FrameworkElement content, double width, double height)

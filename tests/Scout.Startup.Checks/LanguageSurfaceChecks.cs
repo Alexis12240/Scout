@@ -61,7 +61,7 @@ internal static partial class Program
                 Call(window,"ShowDiagnostics");
                 var status=LanguageWalk(((Border)Get(window,"InternalPageHost")!).Child).OfType<StatusView>().Single();
                 Check(status.Phase.Text=="No active tasks · saved indexes remain available","Actual diagnostics headline uses English");
-                Check(status.Actions.Children.OfType<Button>().Any(b=>(string)b.Content=="Copy diagnostics"),"Actual diagnostics controls use English");
+                Check(status.Actions.Children.OfType<Button>().Any(b=>(string)b.Content=="Copy report"),"Actual diagnostics controls use English");
                 Check(status.EngineState.Text.StartsWith("Engine:")&&status.Timing.Text.StartsWith("Semantic search:"),"Actual diagnostics summaries use English");
                 SaveLanguageRender(status,root,"diagnostics-en");Call(window,"CloseInternalPage",true);
                 var folders=new FoldersWindow(new[]{@"C:\Datos\Español"},[]);var folderContent=(FrameworkElement)folders.Content;folders.Content=null;
