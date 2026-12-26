@@ -31,7 +31,9 @@ Problemas visibles:
 - **Pinta blanco encima,** así que no toma el color del fondo.
 - **Tarda en seguir al tamaño.** El mapa se rehace 55 ms después de cambiar, y por eso el movimiento usa otro dibujo.
 
-> **Imagen no incluida.** Borde calculado: Scout hoy y propuesta
+![Borde calculado: Scout hoy y propuesta](img/c06-borde-sobre-negro.jpg)
+
+*Borde calculado: Scout hoy y propuesta*
 
 Cálculo sobre fondo 8, en una isla de 190 × 74:
 
@@ -71,7 +73,9 @@ La primera versión usaba un solo eje inclinado, con 0.34 en oscuro y luz hacia 
 
 La imagen compara tres ángulos con la fórmula anterior.
 
-> **Imagen no incluida.** El mismo cristal con tres ángulos de luz
+![El mismo cristal con tres ángulos de luz](img/c07-angulo-de-la-luz.jpg)
+
+*El mismo cristal con tres ángulos de luz*
 
 **El ratón mueve la luz un poco.** Hoy desplaza el destello en horizontal. Propongo girar `L` completa:
 

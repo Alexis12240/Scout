@@ -4,9 +4,13 @@ El botón se convierte en el menú. No aparece una caja al lado: la misma pieza 
 
 > **Ajustada para la meta de 2026.** El menú de Scout es gris 24 al 88 %, como el panel pero más cerrado. Los iconos dejan de ir en todas las filas: Apple los quitó por defecto en macOS 27 **\[A, 269\]**. Los rellenos de fila están en [Tintes en controles](20-tintes-controles.md).
 
-> **Imagen no incluida.** El panel de acciones de un archivo, con el submenú de Copiar abierto. Calculada; los textos son los de Scout.
+![El panel de acciones de un archivo, con el submenú de Copiar abierto. Calculada; los textos son los de Scout.](img/g06-acciones-submenu.jpg)
 
-> **Imagen no incluida.** Las acciones rápidas que salen del icono de ajustes, el control de volumen y el menú de la bandeja.
+*El panel de acciones de un archivo, con el submenú de Copiar abierto. Calculada; los textos son los de Scout.*
+
+![Las acciones rápidas que salen del icono de ajustes, el control de volumen y el menú de la bandeja.](img/g07-acciones-rapidas.jpg)
+
+*Las acciones rápidas que salen del icono de ajustes, el control de volumen y el menú de la bandeja.*
 
 ## Lo que hay que lograr
 

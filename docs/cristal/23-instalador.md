@@ -4,9 +4,13 @@ Cómo se ven las dos ventanas con el aspecto nuevo, pantalla por pantalla: qué 
 
 **En una frase:** negro arriba para leer, tu color abajo como piso, y una sola mascota que se mete en el anillo mientras instala.
 
-> **Imagen no incluida.** Hoy y la propuesta. «Hoy» está redibujado con las medidas del código y «propuesta» está calculada; ninguna es una captura.
+![Hoy y la propuesta. «Hoy» está redibujado con las medidas del código y «propuesta» está calculada; ninguna es una captura.](img/i01-instalador-hoy-nuevo.jpg)
 
-> **Imagen no incluida.** Dibujado cuadro por cuadro con las medidas y los tiempos de esta guía. La instalación va acelerada.
+*Hoy y la propuesta. «Hoy» está redibujado con las medidas del código y «propuesta» está calculada; ninguna es una captura.*
+
+![Recorrido animado: bienvenida, elegir el color cian, la mascota se encoge dentro del anillo, avanza hasta 100 % y vuelve a crecer en la pantalla final](img/i10-recorrido.webp)
+
+*Dibujado cuadro por cuadro con las medidas y los tiempos de esta guía. La instalación va acelerada.*
 
 ## Lo que ya decidiste
 
@@ -55,7 +59,9 @@ Leídas el 25 de diciembre de 2026. Apple no publica medidas para este tipo de v
 
 ## La base común
 
-> **Imagen no incluida.** Medidas de la ventana de 1080 × 690
+![Medidas de la ventana de 1080 × 690](img/i07-medidas.jpg)
+
+*Medidas de la ventana de 1080 × 690*
 
 ### El piso
 
@@ -69,7 +75,9 @@ Es el material D del [mapa](21-mapa.md): sólido, pintado. Negro hasta el 40 % d
 | Ámbar                                     | `#7D5210`            | `#FFC05A`    | 11.3:1                       |
 | Sin color: cancelada, falló, borrar datos | `#23232B`            | el que toque | igual                        |
 
-> **Imagen no incluida.** Los cuatro colores en la pantalla final
+![Los cuatro colores en la pantalla final](img/i05-cuatro-colores.jpg)
+
+*Los cuatro colores en la pantalla final*
 
 ``` xml
 <!-- Sustituye al degradado diagonal, a las tres diagonales, al brillo y a la línea de arriba -->
@@ -166,7 +174,9 @@ El riel vacío del anillo queda en 1.8:1. Está bien: el avance lo dicen el arco
 
 ## El instalador, pantalla por pantalla
 
-> **Imagen no incluida.** El recorrido con el color cian
+![El recorrido con el color cian](img/i02-instalador-recorrido.jpg)
+
+*El recorrido con el color cian*
 
 ### 1. Bienvenida
 
@@ -224,7 +234,9 @@ Copiar y verificar se llevan casi toda la vuelta y avanzan archivo por archivo, 
 
 ### 5. Pendiente, cancelada y falló
 
-> **Imagen no incluida.** Los cuatro estados que no son el camino feliz
+![Los cuatro estados que no son el camino feliz](img/i03-instalador-estados.jpg)
+
+*Los cuatro estados que no son el camino feliz*
 
 | Pantalla                               | Cuándo sale **\[C\]**                                                | Cambio                                                                                                                    |
 |----------------------------------------|----------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------|
@@ -235,7 +247,9 @@ Copiar y verificar se llevan casi toda la vuelta y avanzan archivo por archivo, 
 
 **El piso pierde el color, la mascota no.** Así se nota de un vistazo que algo no terminó, sin poner nada rojo.
 
-> **Imagen no incluida.** La ventana chica y el panel de detalles
+![La ventana chica y el panel de detalles](img/i08-chica-y-detalles.jpg)
+
+*La ventana chica y el panel de detalles*
 
 **Los detalles** son un panel de 580 × 350 dentro de la ventana: `#1C1C22`, esquina 22, con lo de atrás oscurecido al 55 %. Cada pendiente trae su botón. Esc lo cierra.
 
@@ -251,7 +265,9 @@ Abre directo en el avance, sin bienvenida.
 
 ## El desinstalador
 
-> **Imagen no incluida.** Las pantallas del desinstalador
+![Las pantallas del desinstalador](img/i04-desinstalador.jpg)
+
+*Las pantallas del desinstalador*
 
 Ventana de 780 × 500, igual que hoy. Mascota de 196 a la izquierda, contenido desde 262, botones de 40 a 24 px de abajo.
 
@@ -272,7 +288,9 @@ El avance de Desinstalar solo tiene tres saltos: 4, 20 y 70 % **\[C\]**. Mientra
 
 ## Movimiento
 
-> **Imagen no incluida.** Las dos transiciones grandes, cuadro por cuadro
+![Las dos transiciones grandes, cuadro por cuadro](img/i09-transiciones.jpg)
+
+*Las dos transiciones grandes, cuadro por cuadro*
 
 | Momento           | Qué pasa                                                  | Tiempo                             |
 |-------------------|-----------------------------------------------------------|------------------------------------|

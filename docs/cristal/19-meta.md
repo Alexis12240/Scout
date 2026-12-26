@@ -4,7 +4,9 @@ Esta guía manda sobre las demás. Describe a dónde tiene que llegar Scout: el 
 
 **En una frase:** negro arriba para leer, cristal casi limpio abajo para ver, y una sola línea de luz en la orilla inferior.
 
-> **Imagen no incluida.** La barra en cápsula con la mascota y sus cuatro iconos, los resultados y la ventana de widgets. Calculada con las medidas de Scout; no es una captura.
+![La barra en cápsula con la mascota y sus cuatro iconos, los resultados y la ventana de widgets. Calculada con las medidas de Scout; no es una captura.](img/g02-meta-completa.jpg)
+
+*La barra en cápsula con la mascota y sus cuatro iconos, los resultados y la ventana de widgets. Calculada con las medidas de Scout; no es una captura.*
 
 ## Lo que ya decidiste
 
@@ -18,7 +20,9 @@ Esta guía manda sobre las demás. Describe a dónde tiene que llegar Scout: el 
 
 ## Qué cambia frente a hoy
 
-> **Imagen no incluida.** La barra de hoy y la nueva: vacía, al escribir, al buscar y sobre una ventana blanca.
+![La barra de hoy y la nueva: vacía, al escribir, al buscar y sobre una ventana blanca.](img/g01-barra-hoy-meta.jpg)
+
+*La barra de hoy y la nueva: vacía, al escribir, al buscar y sobre una ventana blanca.*
 
 Scout ya tiene un degradado oscuro de arriba a abajo. La dirección era buena; le falta extremo:
 

@@ -73,7 +73,9 @@ Va en sRGB, igual que lo hace WPF y que como medí los tonos. Si pasas la mezcla
 
 ## Color de acento
 
-> **Imagen no incluida.** Botón azul calculado sobre tres fondos
+![Botón azul calculado sobre tres fondos](img/c08-boton-de-color.jpg)
+
+*Botón azul calculado sobre tres fondos*
 
 ``` hlsl
 float l = dot(c, float3(0.2126, 0.7152, 0.0722));   // luz del fondo ya refractado

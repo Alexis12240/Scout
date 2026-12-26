@@ -89,7 +89,9 @@ La ventana es nueva; lo que muestra ya existe **\[C\]**. La [meta](19-meta.md) l
 | Copiar y Detalles               | Seis filas sueltas                            | Dos filas que abren un submenú                                         | [Menús](11-menus.md)             |
 | Acciones rápidas, desde ajustes | La misma lista, larga                         | Índice y Widgets web pasan a submenús                                  | [Menús](11-menus.md)             |
 
-> **Imagen no incluida.** El panel de acciones sobre los resultados, con el submenú de Copiar abierto.
+![El panel de acciones sobre los resultados, con el submenú de Copiar abierto.](img/g06-acciones-submenu.jpg)
+
+*El panel de acciones sobre los resultados, con el submenú de Copiar abierto.*
 
 Los menús contextuales comunes (`ContextMenu` en `App.xaml`) y las ayudas al pasar el ratón son `RaisedBrush` sólido **\[C\]**. Déjalos sólidos, con esquina 12 y sin borde gris fuerte.
 

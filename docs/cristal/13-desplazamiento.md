@@ -24,7 +24,9 @@ Termina a 1.36 veces la altura del control.
 - `LiquidBrushes.AttachScrollFadeMask` baja la opacidad hasta 75 de 255 en el 4.5 % de arriba y de abajo, y aparece en 12 px de recorrido **\[C\]**. Se usa en Ajustes y en el actualizador.
 - **La lista de resultados no lo usa.** Las filas se cortan en seco contra el borde del panel y contra el pie.
 
-> **Imagen no incluida.** Tres formas de terminar una lista
+![Tres formas de terminar una lista](img/c11-borde-al-desplazar.jpg)
+
+*Tres formas de terminar una lista*
 
 ## Cómo debería quedar
 

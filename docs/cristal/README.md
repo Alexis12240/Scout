@@ -53,4 +53,4 @@ Son propuestas de diseño, no una descripción de lo ya implementado. El código
 
 ## Imágenes
 
-Esta copia es solo texto. Donde había una imagen queda su descripción; en los fotogramas de Apple también la sesión y el minuto, cuando se conocen. Las medidas y fórmulas están completas en el texto.
+En `img/` están los dibujos y cálculos propios. Los fotogramas de Apple y otras referencias de terceros no se incluyen; en su lugar queda la descripción y, cuando se conoce, la sesión y el minuto.

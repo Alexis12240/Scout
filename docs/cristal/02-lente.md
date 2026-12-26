@@ -23,7 +23,9 @@ La lente dobla el fondo en la orilla y lo deja quieto en el centro. Es lo que se
 - Desenfoque de 4 muestras a 1.35 px, mezclado al 14 %.
 - Compresión de luces: resta hasta un 26 % a lo más claro para proteger el texto.
 
-> **Imagen no incluida.** Curva de Apple y curva de Scout
+![Curva de Apple y curva de Scout](img/c03-curva-de-la-lente.png)
+
+*Curva de Apple y curva de Scout*
 
 **La diferencia está en la forma de la curva.** La de Scout es plana cerca de la orilla, porque el perfil quíntico tiene pendiente cero en los dos extremos. La de Apple crece cada vez más rápido hasta el filo. Subir la intensidad no lo arregla: a 100 el máximo pasa de 6.3 a 6.9 px.
 
@@ -47,7 +49,9 @@ Si el coste importa, `q·q·q` en lugar de `pow` con `0.490` y `0.280` sube el e
 
 **`lens` es la fuerza, de 0 a 1.** Es lo que se anima al aparecer. Conéctala al ajuste `LiquidGlassIntensity` con `lens = min(1, intensidad / 90)`: 1 con el valor de fábrica.
 
-> **Imagen no incluida.** La misma isla con fuerza 0, 0.5 y 1
+![La misma isla con fuerza 0, 0.5 y 1](img/c04-fuerza-de-la-lente.jpg)
+
+*La misma isla con fuerza 0, 0.5 y 1*
 
 **Fuerza 1 en las tres superficies** **\[M, tus capturas\]**. La primera versión pedía 0.6 en la barra porque las letras repetidas de la orilla competían con el texto. Con el negro detrás del texto, esas letras solo se ven en la franja de abajo, donde no molestan. Si con un documento detrás todavía distraen, sube el desenfoque a 2 px antes que bajar la fuerza.
 
@@ -59,7 +63,9 @@ double opticalHeight = Math.Min(height, 84.0); // DIP
 
 Sin tope, un panel de 420 movería 208 px en la orilla. Con 84, mueve 42 y la franja doblada mide 26. La imagen usa 96, el tope de la primera versión.
 
-> **Imagen no incluida.** Panel con tope y Scout hoy
+![Panel con tope y Scout hoy](img/c05-panel-con-tope.jpg)
+
+*Panel con tope y Scout hoy*
 
 Cambia el tope con suavidad mientras el panel crece. Si salta, se ve un tirón en la orilla.
 

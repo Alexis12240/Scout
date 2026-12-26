@@ -4,7 +4,9 @@ Esta guía dice en qué orden va cada capa del cristal, qué aporta, cómo se me
 
 > **Corregida para la meta de 2026.** El orden de las capas sigue igual. Cambian dos: el tinte ya no es plano en la barra ni en la ventana de widgets, y la orilla tiene una línea oscura además de la luz. Las dos imágenes de esta guía son de la primera versión, con el cristal de 2025; la de la [meta](19-meta.md) es la que hay que perseguir.
 
-> **Imagen no incluida.** Una isla construida capa por capa
+![Una isla construida capa por capa](img/c01-capas-que-se-suman.jpg)
+
+*Una isla construida capa por capa*
 
 La imagen está calculada con las fórmulas de esta guía, con una isla de 190 × 74 y radio 19. No es una captura de Scout ni de Apple.
 
@@ -48,7 +50,9 @@ Los porcentajes de tinte son los del ajuste de fábrica (60) antes de la adaptac
 
 El orden ya es correcto. Lo que cambia el aspecto son cuatro cosas: un degradado con más extremo, un panel parejo, quitar la franja de `LiquidPolishLayer` y más fuerza de la lente en la orilla.
 
-> **Imagen no incluida.** Scout calculado con su código actual, a la izquierda; con esta pila, a la derecha
+![Scout calculado con su código actual, a la izquierda; con esta pila, a la derecha](img/c02-hoy-y-propuesta.jpg)
+
+*Scout calculado con su código actual, a la izquierda; con esta pila, a la derecha*
 
 Las dos columnas están calculadas, no capturadas. La izquierda aplica el sombreador, los tintes, el pulido y el borde del código a intensidad 90 y relieve 72. Sirve para comparar formas y tonos, no para juzgar un píxel suelto.
 

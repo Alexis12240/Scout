@@ -35,7 +35,9 @@ Además conviven curvas `CubicEase`, `BackEase` y tiempos sueltos: 90, 100, 120,
 
 ## La tabla propuesta
 
-> **Imagen no incluida.** Los cuatro resortes
+![Los cuatro resortes](img/c10-cuatro-resortes.png)
+
+*Los cuatro resortes*
 
 | Uso           | Duración | Rebote | Llega al 90 % | Para qué                                   |
 |---------------|----------|--------|---------------|--------------------------------------------|

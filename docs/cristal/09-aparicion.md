@@ -20,7 +20,9 @@ Scout es un buscador: se abre con el teclado, muchas veces al día. Ahí todas l
 
 **Mi recomendación: dos entradas distintas.**
 
-> **Imagen no incluida.** Abrir con el teclado y una pieza que nace
+![Abrir con el teclado y una pieza que nace](img/c09-abrir-y-nacer.jpg)
+
+*Abrir con el teclado y una pieza que nace*
 
 |                   | Abrir Scout                   | Pieza que nace dentro           |
 |-------------------|-------------------------------|---------------------------------|

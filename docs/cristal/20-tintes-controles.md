@@ -4,7 +4,9 @@ El tinte de la superficie está en [Tinte y color](05-tinte.md). Esta guía es s
 
 **En una frase:** en cada vista, un solo control lleva el color de acento, y es el que haría la mayoría de la gente. Todo lo demás es blanco sobre cristal.
 
-> **Imagen no incluida.** A la izquierda, la regla aplicada. A la derecha, lo mismo con color en todo.
+![A la izquierda, la regla aplicada. A la derecha, lo mismo con color en todo.](img/g03-tintes-si-no.jpg)
+
+*A la izquierda, la regla aplicada. A la derecha, lo mismo con color en todo.*
 
 ## Lo que dice Apple
 

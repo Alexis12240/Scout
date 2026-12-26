@@ -10,7 +10,9 @@ Scout mira el escritorio, decide cómo proteger el texto, y dibuja unas islas de
 
 La meta es el aspecto de Spotlight y Siri AI de 2026: negro arriba para leer, cristal limpio abajo, una línea de luz en la orilla. Está en [La meta](19-meta.md) y **manda sobre las demás guías**. La barra es una cápsula, siempre oscura, con la mascota y los cuatro iconos que ya tiene. El video de 2025 explica cómo funciona el material; las capturas de 2026 dicen cómo se tiene que ver.
 
-> **Imagen no incluida.** La meta con las medidas de Scout, calculada
+![La meta con las medidas de Scout, calculada](img/g02-meta-completa.jpg)
+
+*La meta con las medidas de Scout, calculada*
 
 ## Lo que hay y lo que falta
 

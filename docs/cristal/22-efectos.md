@@ -14,7 +14,9 @@ Escribe en la barra. Es la misma cuenta que está más abajo, dibujada en vivo e
 
 El contador mide esta página en tu equipo, no Scout. Sirve para ver lo que más importa: **en reposo son cero cuadros**.
 
-> **Imagen no incluida.** Al escribir y al buscar, quietas. Dibujadas con el código de la demostración.
+![Al escribir y al buscar, quietas. Dibujadas con el código de la demostración.](img/g04-escribir-buscar.jpg)
+
+*Al escribir y al buscar, quietas. Dibujadas con el código de la demostración.*
 
 La mascota de la prueba es una versión sencilla: mira y se vuelve puntos. La de Scout conserva todas sus animaciones.
 
@@ -59,7 +61,9 @@ La luz recorre el contorno, como en tu imagen. **Solo aparece si la búsqueda pa
 
 Elegiste **la orilla**. Ocurre en la barra y en la fila donde Scout contesta hoy; no necesita una ventana de chat.
 
-> **Imagen no incluida.** Arriba, mientras trabaja. Abajo, al entregar la respuesta.
+![Arriba, mientras trabaja. Abajo, al entregar la respuesta.](img/g09-responder-orilla.jpg)
+
+*Arriba, mientras trabaja. Abajo, al entregar la respuesta.*
 
 **Se llena y entrega.** Es la orilla que ya te gusta, pero en vez de dar vueltas avanza de la mascota hacia la derecha según lo que lleva hecho. Al terminar, la luz cae al panel, cruza el hueco y baja por la primera fila, justo donde quedó la respuesta.
 
@@ -171,7 +175,9 @@ void Tick(double dt)
 
 ### El anillo que ilumina la tarjeta
 
-> **Imagen no incluida.** El mismo anillo en el instalador, el actualizador y Almacenamiento. Calculado; los porcentajes son de ejemplo.
+![El mismo anillo en el instalador, el actualizador y Almacenamiento. Calculado; los porcentajes son de ejemplo.](img/g08-anillo-avance.jpg)
+
+*El mismo anillo en el instalador, el actualizador y Almacenamiento. Calculado; los porcentajes son de ejemplo.*
 
 De tus dos primeras imágenes: la cápsula con 67 %. Lo que la hace buena no es el anillo, es que **el color se derrama sobre lo oscuro** a su alrededor.
 
