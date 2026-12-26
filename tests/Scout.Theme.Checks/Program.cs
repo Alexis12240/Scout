@@ -98,6 +98,7 @@ internal static class Program
   RenderButtons();
   RenderResults();
   RenderEdges();
+  RenderWidgets();
   host.Close();app.Shutdown();
   // One sheet with every family in every state, over the darkest and the lightest panel there is.
   void RenderButtons()
@@ -158,6 +159,40 @@ internal static class Program
    var bitmap=new RenderTargetBitmap(1280,880,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"results.png"));encoder.Save(stream);
    Console.WriteLine("PASS Resultados: una sola fila alta, con un botón que lleva color mientras está elegida.");
+  }
+  // The widgets with everything to say, and with nothing: then only the shortcuts are left and the window is short.
+  void RenderWidgets()
+  {
+   var now=new DateTime(2026,12,26,11,5,0);
+   Scout.WidgetsContent Fill(bool full)
+   {
+    var widgets=new Scout.WidgetsContent{Width=400,Margin=new Thickness(16),VerticalAlignment=VerticalAlignment.Top};
+    widgets.ShowShortcuts([..Scout.Core.WebWidgetCatalog.Presets.Take(4)]);
+    if(!full)return widgets;
+    widgets.ShowTask(new(Scout.ScoutTaskKind.Meaning,"Análisis semántico","144 de 214 documentos",144/214d,Others:2),false);
+    widgets.ShowReading(new(@"C:\Documentos\Informe de actividades del segundo semestre.pdf",3,12,now.AddDays(-1).ToUniversalTime()),now);
+    widgets.ShowMachine(new("C",121L<<30,476L<<30,.41,TimeSpan.FromMinutes(130)));
+    return widgets;
+   }
+   var full=Fill(true);var empty=Fill(false);
+   var row=new StackPanel{Orientation=Orientation.Horizontal};row.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   foreach(var widgets in new[]{full,empty})row.Children.Add(new Border{CornerRadius=new CornerRadius(30),Margin=new Thickness(16),VerticalAlignment=VerticalAlignment.Top,Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=widgets});
+   var sheet=new Border{Background=new SolidColorBrush(Color.FromRgb(70,80,96)),Child=row};
+   host.Content=sheet;Layout(sheet,930,560);
+   if(empty.ActualHeight>130||full.ActualHeight<340||full.ActualHeight>470)throw new Exception($"La ventana de widgets mide {full.ActualHeight} llena y {empty.ActualHeight} vacía.");
+   foreach(var widgets in new[]{full,empty})
+   {
+    var buttons=Find<Button>(widgets).Where(b=>Shown(b)).ToArray();
+    if(buttons.Length!=(ReferenceEquals(widgets,full)?7:5))throw new Exception("Los widgets enseñan "+buttons.Length+" botones.");
+    if(buttons.Any(b=>b.ActualHeight<32||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))))throw new Exception("Un botón de los widgets es chico o no tiene nombre.");
+   }
+   if(Find<Slider>(full).Any())throw new Exception("Volumen y brillo ya no van en los widgets.");
+   full.ShowTask(new(Scout.ScoutTaskKind.Files,"Índice de archivos","Buscando cambios",null),false);
+   if(Find<TextBlock>(full).Any(t=>t.Text.EndsWith('%')&&t.Text.Length<6))throw new Exception("Sin dato real no debe haber porcentaje.");
+   full.ShowTask(new(Scout.ScoutTaskKind.Meaning,"Análisis semántico","144 de 214 documentos",144/214d,Others:2),false);Layout(sheet,930,560);
+   var bitmap=new RenderTargetBitmap(1860,1120,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"widgets.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Widgets: llena y vacía, sin volumen ni reproductor, y sin porcentaje cuando no hay dato.");
   }
   // A list cut at both ends, and the same list resting at the top, inside a window that asks for the band.
   void RenderEdges()
