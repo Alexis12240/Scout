@@ -33,6 +33,7 @@ internal static class Program
         Status();
         Pages();
         Tray();
+        BrowserRow();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -203,6 +204,24 @@ internal static class Program
         Offscreen(popup); Pump(200); Draw(popup, "tray");
         Check(menu.Items.OfType<MenuItem>().All(row => row.ActualHeight == 36), "tray: every row is as tall as in the other menus");
         popup.Dismiss(); owner.Close();
+    }
+
+    static void BrowserRow()
+    {
+        // The row is read from the window's own file, as Layout does: opening MainWindow would start the whole app.
+        var file = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/Scout.App/MainWindow.xaml"));
+        System.Xml.Linq.XNamespace w = "http://schemas.microsoft.com/winfx/2006/xaml/presentation", x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var markup = System.Xml.Linq.XDocument.Load(file).Descendants(w + "Grid").Single(e => (string?)e.Attribute(x + "Name") == "BrowserPanel");
+        markup.SetAttributeValue(System.Xml.Linq.XNamespace.Xmlns + "x", x.NamespaceName); markup.SetAttributeValue("Visibility", null);
+        foreach (var handler in markup.DescendantsAndSelf().Attributes().Where(a => a.Name.LocalName is "Click" or "KeyDown").ToList()) handler.Remove();
+        var panel = (Grid)System.Windows.Markup.XamlReader.Parse(markup.ToString());
+        foreach (var attached in new[] { Grid.RowProperty, Grid.ColumnSpanProperty }) panel.ClearValue(attached);
+        var address = (TextBox)panel.FindName("Address"); address.Text = WebAddress.Domain("https://es.wikipedia.org/wiki/Vidrio?uselang=es");
+        var window = Page(panel, 700, 300); Draw(window, "browser");
+        var buttons = Tree(panel).OfType<Button>().ToArray();
+        Check(address.Text == "es.wikipedia.org" && buttons.Length == 3 && buttons.All(b => b.ActualWidth == b.ActualHeight && b.ActualWidth >= 32 && System.Windows.Automation.AutomationProperties.GetName(b).Length > 0), "browser: back, reload and open outside, and only the domain between them");
+        Check(WebAddress.IsSecure("https://a.mx") && !WebAddress.IsSecure("http://a.mx") && !WebAddress.IsSecure("") && WebAddress.Domain("https://pаypal.com/x").StartsWith("xn--"), "browser: the lock is only for https, and a lookalike domain shows itself");
+        window.Close();
     }
 
     static Window Page(FrameworkElement content, double width, double height)
