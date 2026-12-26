@@ -62,7 +62,7 @@ public partial class ActionPanel : UserControl
     internal bool Chose=>chose;
     internal ActionPanel(FrameworkElement target,string title,List<PanelAction> entries,bool below,string detail="",ImageSource? icon=null)
     {
-        rows=entries;actions=entries.SelectMany(entry=>entry.Children??[entry]).ToList();panelTitle=title;InitializeComponent();LayShadow();Glass.ScrollEdge.SetSize(this,16);
+        rows=entries;actions=entries.SelectMany(entry=>entry.Children??[entry]).ToList();panelTitle=title;InitializeComponent();Width=Math.Min(Width*TextScale.Row,WidestMenu);LayShadow();Glass.ScrollEdge.SetSize(this,16);
         AddLogicalChild(submenu);submenu.Chosen+=Run;submenu.MouseEnter+=(_,_)=>submenuTimer.Stop();
         submenuTimer.Tick+=(_,_)=>{submenuTimer.Stop();if(nextRow is {Opens:true} next)OpenSubmenu(next,false);else CloseSubmenu();};
         Choices.MouseMove+=Choices_MouseMove;Heading.Text=title;Search.Text="";
@@ -86,11 +86,14 @@ public partial class ActionPanel : UserControl
     /// <summary>Heading, filter, footer and padding around the list.</summary>
     const double ChromeHeight=118;
     const double ChromeHeightWithDetail=136;
+    /// <summary>With the largest text of Windows it still leaves the results in sight.</summary>
+    const double WidestMenu=500;
     internal void LimitHeight(double height)
     {
         double clamped=Math.Max(1,height);
         MaxHeight=clamped;
         double chrome=HeadingDetail.Visibility==Visibility.Visible?ChromeHeightWithDetail:ChromeHeight;
+        chrome*=TextScale.Row;
         Choices.MaxHeight=Math.Max(1,clamped-chrome);
     }
     internal void UseOverlaySurface(bool overlay)
