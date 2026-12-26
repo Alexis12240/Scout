@@ -32,7 +32,13 @@ PR 38, 39, 40, 42, 44 y 46 (sombreador, `GlassFrame`, lados claros, movimiento, 
 - **Música:** títulos largos que se disuelven, última canción en pausa si se cierra su aplicación y aviso «No hay música sonando».
 - **Lector de pantalla:** dice cuántos resultados hay y cuál es el primero.
 
-Falta: subir la luz un 30 % sobre fondo negro (el manual pide verlo antes), texto de Windows hasta 225 %, que el botón se funda en su menú, y lo del back-end (hora y velocidad de la canción, sugerir nombres de archivos del índice).
+Encima, `feature/cristal-muestra` y `feature/cristal-menu-y-texto`:
+
+- **Una sola cuenta** de los ajustes del cristal (`GlassChoice`), para la barra y para la muestra de Ajustes (`GlassSample`).
+- **El botón se funda en su menú** en 60 ms y la sombra crece con él (`LiquidMenuMorph`, `ContactShadow.Area`).
+- **Texto de Windows hasta 225 %** en barra, resultados, pie, avisos y menús (`TextScale.Follow`); las filas crecen. El reproductor llega a 120 % porque su cápsula mide 64. Vista previa, widgets y Ajustes no lo siguen todavía.
+
+Falta: subir la luz un 30 % sobre fondo negro (el manual pide verlo antes), el texto grande en las demás pantallas, y lo del back-end (hora y velocidad de la canción, sugerir nombres de archivos del índice).
 
 ## Etapa 3 del manual, vista previa y video: en el código, sin unir y sin verse en la laptop
 
