@@ -466,65 +466,25 @@ public static class LiquidBrushes
         (Color.FromArgb(0xDC, 0xE7, 0xE7, 0xE7), 1.0)
     ];
 
-    // The bar: the grey of the panels where there is text, clear glass below it. Pure black, as in Spotlight, made it a
-    // different material from the results under it, and solid over a dark desktop.
-    static readonly (byte Alpha, double Offset)[] BarGlassStops =
-        [(212, 0.0), (212, 0.55), (196, 0.66), (160, 0.76), (116, 0.86), (74, 0.95), (56, 1.0)];
-
-    static readonly (byte Alpha, double Offset)[] WidgetsGlassStops =
-        [(212, 0.0), (212, 0.10), (205, 0.20), (173, 0.35), (141, 0.50), (113, 0.65), (91, 0.80), (74, 1.0)];
-
-    /// <summary>Share of the bar's height, from the top, that has text and icons over it.</summary>
-    public const double BarTextBottom = 0.68;
-    const byte PanelGlassAlpha = 189, PanelGlassLevel = 24, MenuGlassAlpha = 246;
-
-    /// <summary>Tint setting at which the glass looks as designed.</summary>
-    const int DesignedTint = 60;
+    const byte MenuGlassAlpha = 246, MenuGlassLevel = 24;
 
     /// <summary>Tint of the search bar for the user's setting (0..100).</summary>
-    public static Brush CreateBarGlass(int tintPercent)
-    {
-        if (IsHighContrast)
-            return CreateFrozenSolid(SystemColors.WindowColor);
-        var stops = new (Color, double)[BarGlassStops.Length];
-        for (int i = 0; i < stops.Length; i++)
-            stops[i] = (Color.FromArgb(ScaleAlpha(BarGlassStops[i].Alpha, tintPercent), PanelGlassLevel, PanelGlassLevel, PanelGlassLevel), BarGlassStops[i].Offset);
-        return CreateFrozenLinear(stops);
-    }
+    public static Brush CreateBarGlass(int tintPercent) => IsHighContrast ? CreateFrozenSolid(SystemColors.WindowColor) : BlackGlass.Bar(tintPercent);
 
-    /// <summary>Tint of the widgets: the glass of the bar, spread over the whole height.</summary>
-    public static Brush CreateWidgetsGlass(int tintPercent)
-    {
-        if (IsHighContrast)
-            return CreateFrozenSolid(SystemColors.WindowColor);
-        var stops = new (Color, double)[WidgetsGlassStops.Length];
-        for (int i = 0; i < stops.Length; i++)
-            stops[i] = (Color.FromArgb(ScaleAlpha(WidgetsGlassStops[i].Alpha, tintPercent), PanelGlassLevel, PanelGlassLevel, PanelGlassLevel), WidgetsGlassStops[i].Offset);
-        return CreateFrozenLinear(stops);
-    }
+    /// <summary>Tint of the widgets.</summary>
+    public static Brush CreateWidgetsGlass(int tintPercent) => IsHighContrast ? CreateFrozenSolid(SystemColors.WindowColor) : BlackGlass.Widgets(tintPercent);
 
-    /// <summary>Tint of the lists and the player: the same from top to bottom, because their text is everywhere.</summary>
-    public static Brush CreatePanelGlass(int tintPercent) => EvenGlass(ScaleAlpha(PanelGlassAlpha, tintPercent));
+    /// <summary>Tint of the lists, the pages inside them and the player.</summary>
+    public static Brush CreatePanelGlass(int tintPercent) => IsHighContrast ? CreateFrozenSolid(SystemColors.WindowColor) : BlackGlass.Panel(tintPercent);
 
     /// <summary>Tint of a menu that floats over the results. Nearly solid: it cannot blur what is behind, and rows of text
-    /// showing through its own rows are hard to read.</summary>
-    public static Brush CreateMenuGlass() => EvenGlass(MenuGlassAlpha);
-
-    static Brush EvenGlass(byte alpha)
+    /// showing through its own rows are hard to read. Grey, not black, so that it stands out from the panel under it.</summary>
+    public static Brush CreateMenuGlass()
     {
         if (IsHighContrast)
             return CreateFrozenSolid(SystemColors.WindowColor);
-        var color = Color.FromArgb(alpha, PanelGlassLevel, PanelGlassLevel, PanelGlassLevel);
+        var color = Color.FromArgb(MenuGlassAlpha, MenuGlassLevel, MenuGlassLevel, MenuGlassLevel);
         return CreateFrozenLinear((color, 0.0), (color, 1.0));
-    }
-
-    static byte ScaleAlpha(byte alpha, int tintPercent)
-    {
-        double t = Math.Clamp(tintPercent, 0, 100);
-        double scaled = t >= DesignedTint
-            ? alpha + (255.0 - alpha) * (t - DesignedTint) / (100.0 - DesignedTint)
-            : alpha * (0.35 + 0.65 * t / DesignedTint);
-        return (byte)Math.Round(scaled);
     }
 
     static readonly Color DarkSolidTarget = Color.FromArgb(0xFF, 0x06, 0x06, 0x06);

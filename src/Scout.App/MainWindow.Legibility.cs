@@ -13,10 +13,9 @@ public partial class MainWindow
 
     void AttachLegibility(LiquidBackdropCapture backdrop)
     {
-        // The bar is black behind its text already; giving tint back there would only bring the desktop into the letters.
-        barLegibility=new(BarTint,BarShadow,relief:0.0,LiquidBrushes.BarTextBottom);
-        panelLegibility=new(ResultsTint,ResultsShadow,relief:0.15);
-        if(NowPlayingStrip is not null)playerLegibility=new(NowPlayingStrip.GlassTint,NowPlayingStrip.ContactShadowLayer,relief:0.15);
+        barLegibility=new(BarTint,BarShadow,BlackGlass.BarTextBottom);
+        panelLegibility=new(ResultsTint,ResultsShadow);
+        if(NowPlayingStrip is not null)playerLegibility=new(NowPlayingStrip.GlassTint,NowPlayingStrip.ContactShadowLayer);
         backdrop.BackdropSampled+=OnBackdropSampled;
     }
     void DetachLegibility(LiquidBackdropCapture backdrop)
