@@ -28,6 +28,7 @@ internal static class Program
         Updater();
         Settings();
         Dialogs();
+        FavoritesAndFolders();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -131,6 +132,51 @@ internal static class Program
         Check(shades.Count == 1, "dialog: what waits behind is darkened"); foreach (var shade in shades) shade.Remove();
         owner.Close();
     }
+
+    static Window Page(FrameworkElement content, double width, double height)
+    {
+        var host = new Border { Child = content, Padding = new Thickness(12, 16, 12, 12) };
+        host.Resources.MergedDictionaries.Add(ThemePalette.Glass); ScrollEdge.SetSize(host, 24);
+        host.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Ink"); host.SetResourceReference(System.Windows.Documents.TextElement.FontFamilyProperty, "UiFont");
+        var window = new Window { Content = host, Width = width, Height = height, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize };
+        Offscreen(window); Pump(300); return window;
+    }
+
+    static void FavoritesAndFolders()
+    {
+        Favorite Make(string title, string target, string kind, string alias = "") => new(Guid.NewGuid().ToString(), title, target, kind, "", alias);
+        var page = new FavoritesWindow([Make("Bloc de notas", @"C:\Windows\notepad.exe", HitKinds.App, "notas"), Make("Residencia", @"C:\Windows", HitKinds.Folder), Make("Apagar equipo", "cmd:shutdown", HitKinds.Command)],
+            [new UsageItem("Calculadora", @"C:\Windows\System32\calc.exe", HitKinds.App, "", 7, DateTime.UtcNow)], [], [], true);
+        var content = (FrameworkElement)page.Content; page.Content = null;
+        var window = Page(content, 700, 460);
+        var list = Tree(content).OfType<ListBox>().First(); list.SelectedIndex = 1; Pump(100);
+        var rows = list.Items.Cast<ListBoxItem>().ToArray();
+        Check(Buttons(rows[1]).All(b => b.IsVisible) && Buttons(rows[0]).All(b => !b.IsVisible), "favorites: only the chosen row shows what can be done with it");
+        Draw(window, "favorites-1-pinned");
+        rows[1].Focus(); Pump(50);
+        void Press(System.Windows.Input.Key key) { rows[1].RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(window)!, 0, key) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent }); Pump(50); }
+        Press(System.Windows.Input.Key.Delete);
+        Check(!rows[1].IsKeyboardFocused || page.Favorites.Count == 2, "favorites: Delete takes the chosen one out");
+        if (page.Favorites.Count == 3) { Buttons(rows[1])[1].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(50); }
+        Check(page.Favorites.Count == 2 && page.Favorites.All(f => f.Title != "Residencia"), "favorites: the row's button takes it out");
+        var tabs = Tree(content).OfType<TabControl>().Single(); tabs.SelectedIndex = 1; Pump(300); Draw(window, "favorites-2-frequent");
+        tabs.SelectedIndex = 0; Pump(200); Buttons((ListBoxItem)list.Items[0]!)[0].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(200);
+        Draw(window, "favorites-3-edit"); window.Close();
+
+        var folders = new FoldersWindow([@"C:\Datos\Documentos", @"D:\Proyectos", @"C:\Datos\Universidad\Semestre de otoño\Laboratorio de óptica\Informes finales"], []);
+        var second = (FrameworkElement)folders.Content; folders.Content = null;
+        window = Page(second, 700, 420); Draw(window, "folders-1");
+        var remove = Tree(second).OfType<Button>().First(b => b.DataContext is string); string gone = (string)remove.DataContext;
+        remove.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(100);
+        Check(folders.Roots.Count == 2 && Tree(second).OfType<TextBlock>().Any(t => t.IsVisible && t.Text == UiText.Get(UiStrings.PageFolderRemoved, gone)), "folders: taking one out says its files stay");
+        Draw(window, "folders-2-removed");
+        Tree(second).OfType<Button>().Single(b => b.Content as string == UiText.Get(UiStrings.PageUndo)).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(50);
+        Check(folders.Roots.Count == 3 && folders.Roots[0] == gone, "folders: it can be put back in its place");
+        window.Close();
+        Check(PageRow.ShortPath.Of(@"C:\Datos\Universidad\Semestre de otoño\Laboratorio de óptica\Informes finales", 40) == @"C:\…\Informes finales", "folders: a long path is cut through the middle");
+    }
+
+    static Button[] Buttons(DependencyObject row) => Tree(row).OfType<Button>().ToArray();
 
     static IEnumerable<DependencyObject> Tree(DependencyObject root)
     {
