@@ -221,18 +221,30 @@ K	Category.Settings	es-MX	Ajustes
 K	Category.Settings	en-US	Settings
 K	Cleanup.Back	es-MX	Volver al almacenamiento
 K	Cleanup.Back	en-US	Back to storage
+K	Cleanup.Bin	es-MX	Abrir la papelera
+K	Cleanup.Bin	en-US	Open the Recycle Bin
 K	Cleanup.Confirm	es-MX	¿Enviar estos {0} archivos ({1} de tamaño lógico) a la Papelera de Windows? Se volverán a comprobar sus rutas e identidad. Los archivos cambiados, protegidos o en uso se omitirán. No se vaciará la Papelera.
 K	Cleanup.Confirm	en-US	Move these {0} files ({1} logical size) to the Windows Recycle Bin? Paths and identity will be checked again. Changed, protected, or in-use files will be skipped. The Recycle Bin will not be emptied.
 K	Cleanup.Explanation	es-MX	Elige archivos y revisa sus rutas antes de confirmar. Sólo se admiten archivos personales locales o temporales del usuario; se protegen Scout, modelos, bases de datos, ejecutables, claves y enlaces. Los temporales ofrecidos tienen al menos 7 días. Nada está seleccionado automáticamente. Máximo 100 archivos por operación. Enviar a la Papelera permite restaurarlos; no equivale a espacio liberado.
 K	Cleanup.Explanation	en-US	Choose files and review their paths before confirming. Only local personal files or user temporary files are allowed; Scout, models, databases, executables, keys, and links are protected. Suggested temporary files are at least 7 days old. Nothing is selected automatically. Maximum 100 files per operation. Moving to the Recycle Bin allows restoration; it does not mean space has been freed.
 K	Cleanup.Failed	es-MX	La operación no pudo completarse. Revisa la Papelera; no se reintentará con borrado permanente.
 K	Cleanup.Failed	en-US	The operation could not complete. Check the Recycle Bin; permanent deletion will not be attempted.
+K	Cleanup.Found	es-MX	{0} archivos, {1} en total
+K	Cleanup.Found	en-US	{0} files, {1} in total
+K	Cleanup.FoundOne	es-MX	1 archivo, {0}
+K	Cleanup.FoundOne	en-US	1 file, {0}
+K	Cleanup.Intro	es-MX	Elige qué quieres quitar. Va a la papelera y puedes recuperarlo.
+K	Cleanup.Intro	en-US	Choose what to remove. It goes to the Recycle Bin and you can get it back.
 K	Cleanup.Limited	es-MX	La revisión está limitada; no representa todos los archivos del disco.
 K	Cleanup.Limited	en-US	This review is limited; it does not represent every file on the disk.
+K	Cleanup.Nothing	es-MX	No hay nada que quitar.
+K	Cleanup.Nothing	en-US	There is nothing to remove.
 K	Cleanup.OpenBin	es-MX	Abrir Papelera para restaurar
 K	Cleanup.OpenBin	en-US	Open Recycle Bin to restore
 K	Cleanup.OpenFailed	es-MX	No se pudo abrir la Papelera.
 K	Cleanup.OpenFailed	en-US	Could not open the Recycle Bin.
+K	Cleanup.Protects	es-MX	Qué no se toca
+K	Cleanup.Protects	en-US	What is never touched
 K	Cleanup.ReadFailed	es-MX	No se pudo preparar la revisión. No se ha borrado nada.
 K	Cleanup.ReadFailed	en-US	Could not prepare the review. Nothing has been deleted.
 K	Cleanup.Reading	es-MX	Preparando la revisión…
@@ -3231,6 +3243,10 @@ K	Storage.Category.Trash	es-MX	Papelera
 K	Storage.Category.Trash	en-US	Recycle Bin
 K	Storage.Category.Video	es-MX	Video
 K	Storage.Category.Video	en-US	Video
+K	Storage.CleanTitle	es-MX	Libera espacio
+K	Storage.CleanTitle	en-US	Free up space
+K	Storage.CleanWhy	es-MX	Revisa los archivos temporales y elige cuáles quitar. Van a la papelera.
+K	Storage.CleanWhy	en-US	Look through the temporary files and choose which to remove. They go to the Recycle Bin.
 K	Storage.Details	es-MX	Archivos de índice más grandes
 K	Storage.Details	en-US	Largest index files
 K	Storage.DiskScout	es-MX	Scout y archivos compartidos medidos
@@ -3241,6 +3257,8 @@ K	Storage.DriveHeading	es-MX	{0} usados de {1}
 K	Storage.DriveHeading	en-US	{0} used of {1}
 K	Storage.DriveSummary	es-MX	{0} usados de {1} · {2} libres
 K	Storage.DriveSummary	en-US	{0} used of {1} · {2} free
+K	Storage.DriveUnknown	es-MX	No se pudo leer este disco
+K	Storage.DriveUnknown	en-US	This drive could not be read
 K	Storage.Error	es-MX	No se pudo completar la medición
 K	Storage.Error	en-US	Measurement could not be completed
 K	Storage.ExpandedScan	es-MX	Análisis ampliado
@@ -3255,6 +3273,10 @@ K	Storage.Issues	es-MX	{0:N0} sin acceso · {1:N0} enlaces omitidos
 K	Storage.Issues	en-US	{0:N0} inaccessible · {1:N0} links skipped
 K	Storage.Largest	es-MX	Mayor: {0} ({1})
 K	Storage.Largest	en-US	Largest: {0} ({1})
+K	Storage.Left	es-MX	Quedan {0} libres
+K	Storage.Left	en-US	{0} free
+K	Storage.LeftOf	es-MX	de {0} en el disco {1}
+K	Storage.LeftOf	en-US	of {0} on drive {1}
 K	Storage.Legend.Archives	es-MX	Comprimidos
 K	Storage.Legend.Archives	en-US	Archives
 K	Storage.Legend.Audio	es-MX	Audio
@@ -3299,6 +3321,8 @@ K	Storage.MeasuringCategories	es-MX	Clasificando el almacenamiento…
 K	Storage.MeasuringCategories	en-US	Classifying storage…
 K	Storage.Missing	es-MX	Carpeta o archivo no presente
 K	Storage.Missing	en-US	Folder or file not present
+K	Storage.MoreKinds	es-MX	Ver {0} más
+K	Storage.MoreKinds	en-US	Show {0} more
 K	Storage.Note	es-MX	Tamaños lógicos; pueden diferir del espacio físico ocupado. No se examina el resto del disco ni se borra nada. Los componentes compartidos de Windows y dependencias externas no medidas quedan en Otros.
 K	Storage.Note	en-US	Logical sizes may differ from physical disk usage. The rest of the drive is not scanned and nothing is deleted. Shared Windows components and unmeasured external dependencies remain in Other.
 K	Storage.OfTotal	es-MX	usados de {0}
@@ -3309,6 +3333,8 @@ K	Storage.Partial	es-MX	Medición parcial: límites, enlaces o archivos no acces
 K	Storage.Partial	en-US	Partial measurement: limits, links or inaccessible files.
 K	Storage.ProgramCount	es-MX	Programas instalados · {0}
 K	Storage.ProgramCount	en-US	Installed programs · {0}
+K	Storage.ProgramsNote	es-MX	El tamaño es el que informa cada programa y puede no ser exacto.
+K	Storage.ProgramsNote	en-US	The size is the one each program reports and may not be exact.
 K	Storage.ReadOnly	es-MX	La búsqueda sigue disponible. Solo se leen tamaños de archivos.
 K	Storage.ReadOnly	en-US	Search remains available. Only file sizes are read.
 K	Storage.Refresh	es-MX	Actualizar medición
@@ -3333,6 +3359,8 @@ K	Storage.Shared	es-MX	Además: {0} de archivos compartidos del modelo o motor.
 K	Storage.Shared	en-US	Plus {0} of shared model or engine files.
 K	Storage.ShortFiles	es-MX	{0:N0} archivos medidos
 K	Storage.ShortFiles	en-US	{0:N0} measured files
+K	Storage.SomeLeft	es-MX	Faltó revisar una parte del disco.
+K	Storage.SomeLeft	en-US	Part of the drive was not checked.
 K	Storage.Total	es-MX	{0} de Scout
 K	Storage.Total	en-US	{0} used by Scout
 K	Storage.TrashHint	es-MX	Papelera de este usuario: {0} · {1:N0} elementos. Ábrela para revisar o restaurar.

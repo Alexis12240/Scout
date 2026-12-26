@@ -23,10 +23,10 @@ internal sealed class PageCard : Border
     }
 
     /// <summary>A headline is read out when it changes, because the page stays where it is.</summary>
-    internal void Say(string headline, string detail, double share = -1, bool working = false, bool quiet = false)
+    internal void Say(string headline, string detail, double share = -1, bool working = false, bool quiet = false, string symbol = "InfoMaterialIcon")
     {
         Headline.Text = headline; Detail.Text = detail; Detail.Visibility = detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Ring.Fraction = share; Ring.IsActive = working; Ring.IsDimmed = quiet;
+        Ring.Symbol = symbol; Ring.Fraction = share; Ring.IsActive = working; Ring.IsDimmed = quiet;
         AutomationProperties.SetLiveSetting(Headline, AutomationLiveSetting.Polite);
     }
 

@@ -32,6 +32,7 @@ internal static class Program
         Dialogs();
         FavoritesAndFolders();
         Status();
+        Storage();
         Internals();
         Pages();
         Tray();
@@ -185,6 +186,43 @@ internal static class Program
         Disk(NtfsRuntimeState.AuthorizationRequired, UiStrings.DiskPreparing, null, preparing: true); Disk(NtfsRuntimeState.Faulted, UiStrings.DiskRepair, UiStrings.DiskRepairAction);
         Disk(NtfsRuntimeState.AuthorizationRequired, UiStrings.DiskMissing, UiStrings.DiskPrepareAction); page.DiskCard.BringIntoView(); Pump(400); Draw(window, "status-4-disk");
         window.Close();
+    }
+
+    static void Storage()
+    {
+        const long GB = 1L << 30; const string drive = @"C:\";
+        DiskStorageCategory Kind(string key, long size, int files) => new(key, size * GB, files, drive);
+        var snapshot = new StorageSnapshot([new("Application", @"C:\Scout", GB / 2, 900, 0) { Key = "Application" }, new("Indexes", @"C:\Datos\Scout", 8 * GB, 12, 0) { Key = "Indexes" }])
+        {
+            Volumes = [new(drive, 476 * GB, 134 * GB, 9 * GB)],
+            General = new DiskStorageAnalysis([Kind("Video", 148, 320), Kind("Programs", 86, 9000), Kind("Images", 30, 8200), Kind("Documents", 24, 5100), Kind("Caches", 12, 40000), Kind("Audio", 6, 700), Kind("Trash", 4, 31), Kind("Scout", 9, 912)], [new("Editor", "Ejemplo", "2.1", drive, GB)], [drive], 64000, 12, 3, false)
+            { LargestFiles = [new("Video", @"C:\Datos\Videos\Clase de óptica.mp4", 4 * GB), new("Video", @"C:\Datos\Videos\Viaje.mov", 2 * GB)] }
+        };
+        var view = new StorageView(_ => snapshot);
+        var window = Page(new ScrollViewer { Content = view, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 560, 820); Pump(900); Draw(window, "storage-1");
+        var tiles = (System.Windows.Controls.Primitives.UniformGrid)Field(view, "legend")!; var map = (StorageMap)Field(view, "map")!;
+        Check(tiles.Children.Count == 6 && Equals(((Button)tiles.Children[0]).Tag, "Video"), "storage: six kinds, and first the one that takes the most");
+        Check(Texts(view).Contains(UiText.Get(UiStrings.StorageLeft, StorageUsage.FormatBytes(134 * GB))), "storage: it starts with how much is left");
+        ((Button)tiles.Children[0]).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(500); Draw(window, "storage-2-kind");
+        Check(map.SelectedKey == "Video" && Texts(view).Contains("Clase de óptica.mp4"), "storage: a kind opens its largest files");
+        ((Button)tiles.Children[0]).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(200);
+        Check(map.SelectedKey is null && !Texts(view).Contains("Clase de óptica.mp4"), "storage: pressing it again closes them");
+        Check(Tree(view).OfType<TextBlock>().All(t => t.FontSize >= 12), "storage: nothing is written under 12");
+        window.Close();
+
+        string folder = Path.Combine(Path.GetTempPath(), "scout-screens-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
+        try
+        {
+            foreach (var (name, size) in new[] { ("instalador.tmp", 48000), ("captura vieja.png", 9000), ("registro.log", 1200) }) File.WriteAllBytes(Path.Combine(folder, name), new byte[size]);
+            var policy = new StorageCleanupPolicy([folder], []);
+            var cleanup = new StorageCleanupView(policy, token => policy.Review(Directory.GetFiles(folder), token), confirm: (_, _) => false, recycle: (_, _) => false);
+            window = Page(cleanup, 560, 560); Pump(900);
+            var boxes = Tree(cleanup).OfType<CheckBox>().ToArray(); Check(boxes.Length == 3 && boxes.All(b => b.IsChecked == false), "cleanup: every file is listed and none is chosen beforehand");
+            boxes[0].IsChecked = true; Pump(200); Draw(window, "storage-3-cleanup"); window.Close();
+        }
+        finally { Directory.Delete(folder, true); }
+        object? Field(object owner, string name) => owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner);
+        string[] Texts(DependencyObject root) => Tree(root).OfType<TextBlock>().Select(t => t.Text).ToArray();
     }
 
     static void Internals()

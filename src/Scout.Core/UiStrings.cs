@@ -1963,4 +1963,18 @@ public static partial class UiStrings
     public static readonly UiString LegacyNtfsTitle=S("Legacy.NtfsTitle","Núcleo de indexación NTFS","NTFS indexing core");
     public static readonly UiString LegacyNtfsMenu=S("Legacy.NtfsMenu","Indexación rápida NTFS…","Fast NTFS indexing…");
     public static readonly UiString ResultGone=S("Result.Gone","No se encontró en ese lugar. Puede haberse movido o borrado.","It was not found there. It may have been moved or deleted.");
+    public static readonly UiString StorageLeft=S("Storage.Left","Quedan {0} libres","{0} free");
+    public static readonly UiString StorageLeftOf=S("Storage.LeftOf","de {0} en el disco {1}","of {0} on drive {1}");
+    public static readonly UiString StorageDriveUnknown=S("Storage.DriveUnknown","No se pudo leer este disco","This drive could not be read");
+    public static readonly UiString StorageCleanTitle=S("Storage.CleanTitle","Libera espacio","Free up space");
+    public static readonly UiString StorageCleanWhy=S("Storage.CleanWhy","Revisa los archivos temporales y elige cuáles quitar. Van a la papelera.","Look through the temporary files and choose which to remove. They go to the Recycle Bin.");
+    public static readonly UiString StorageMoreKinds=S("Storage.MoreKinds","Ver {0} más","Show {0} more");
+    public static readonly UiString StorageSomeLeft=S("Storage.SomeLeft","Faltó revisar una parte del disco.","Part of the drive was not checked.");
+    public static readonly UiString StorageProgramsNote=S("Storage.ProgramsNote","El tamaño es el que informa cada programa y puede no ser exacto.","The size is the one each program reports and may not be exact.");
+    public static readonly UiString CleanupIntro=S("Cleanup.Intro","Elige qué quieres quitar. Va a la papelera y puedes recuperarlo.","Choose what to remove. It goes to the Recycle Bin and you can get it back.");
+    public static readonly UiString CleanupProtects=S("Cleanup.Protects","Qué no se toca","What is never touched");
+    public static readonly UiString CleanupBin=S("Cleanup.Bin","Abrir la papelera","Open the Recycle Bin");
+    public static readonly UiString CleanupNothing=S("Cleanup.Nothing","No hay nada que quitar.","There is nothing to remove.");
+    public static readonly UiString CleanupFoundOne=S("Cleanup.FoundOne","1 archivo, {0}","1 file, {0}");
+    public static readonly UiString CleanupFound=S("Cleanup.Found","{0} archivos, {1} en total","{0} files, {1} in total");
 }

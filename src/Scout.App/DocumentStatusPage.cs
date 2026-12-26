@@ -12,7 +12,7 @@ internal static class DocumentStatusPage
         var panel = new StackPanel();
         if (file.Name is { Length: > 0 } name)
             panel.Children.Add(new TextBlock { Text = name, ToolTip = file.Path, FontSize = 14.5, FontWeight = FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(4, 4, 4, 12) });
-        var card = new PageCard(); card.Say(UiText.Get(says), UiText.Get(why), share, quiet: share == 0); panel.Children.Add(card);
+        var card = new PageCard(); card.Say(UiText.Get(says), UiText.Get(why), share, quiet: share == 0, symbol: "DescriptionMaterialIcon"); panel.Children.Add(card);
         var details = PageCard.Technical(out var text); text.Text = technical; panel.Children.Add(details);
         return PageCard.Page(panel);
     }

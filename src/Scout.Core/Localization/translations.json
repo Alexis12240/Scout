@@ -13703,6 +13703,104 @@
       "scope": "Scout.App",
       "es-MX": "No se encontró en ese lugar. Puede haberse movido o borrado.",
       "en-US": "It was not found there. It may have been moved or deleted."
+    },
+    {
+      "key": "Storage.Left",
+      "field": "StorageLeft",
+      "scope": "Scout.App",
+      "es-MX": "Quedan {0} libres",
+      "en-US": "{0} free"
+    },
+    {
+      "key": "Storage.LeftOf",
+      "field": "StorageLeftOf",
+      "scope": "Scout.App",
+      "es-MX": "de {0} en el disco {1}",
+      "en-US": "of {0} on drive {1}"
+    },
+    {
+      "key": "Storage.DriveUnknown",
+      "field": "StorageDriveUnknown",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo leer este disco",
+      "en-US": "This drive could not be read"
+    },
+    {
+      "key": "Storage.CleanTitle",
+      "field": "StorageCleanTitle",
+      "scope": "Scout.App",
+      "es-MX": "Libera espacio",
+      "en-US": "Free up space"
+    },
+    {
+      "key": "Storage.CleanWhy",
+      "field": "StorageCleanWhy",
+      "scope": "Scout.App",
+      "es-MX": "Revisa los archivos temporales y elige cuáles quitar. Van a la papelera.",
+      "en-US": "Look through the temporary files and choose which to remove. They go to the Recycle Bin."
+    },
+    {
+      "key": "Storage.MoreKinds",
+      "field": "StorageMoreKinds",
+      "scope": "Scout.App",
+      "es-MX": "Ver {0} más",
+      "en-US": "Show {0} more"
+    },
+    {
+      "key": "Storage.SomeLeft",
+      "field": "StorageSomeLeft",
+      "scope": "Scout.App",
+      "es-MX": "Faltó revisar una parte del disco.",
+      "en-US": "Part of the drive was not checked."
+    },
+    {
+      "key": "Storage.ProgramsNote",
+      "field": "StorageProgramsNote",
+      "scope": "Scout.App",
+      "es-MX": "El tamaño es el que informa cada programa y puede no ser exacto.",
+      "en-US": "The size is the one each program reports and may not be exact."
+    },
+    {
+      "key": "Cleanup.Intro",
+      "field": "CleanupIntro",
+      "scope": "Scout.App",
+      "es-MX": "Elige qué quieres quitar. Va a la papelera y puedes recuperarlo.",
+      "en-US": "Choose what to remove. It goes to the Recycle Bin and you can get it back."
+    },
+    {
+      "key": "Cleanup.Protects",
+      "field": "CleanupProtects",
+      "scope": "Scout.App",
+      "es-MX": "Qué no se toca",
+      "en-US": "What is never touched"
+    },
+    {
+      "key": "Cleanup.Bin",
+      "field": "CleanupBin",
+      "scope": "Scout.App",
+      "es-MX": "Abrir la papelera",
+      "en-US": "Open the Recycle Bin"
+    },
+    {
+      "key": "Cleanup.Nothing",
+      "field": "CleanupNothing",
+      "scope": "Scout.App",
+      "es-MX": "No hay nada que quitar.",
+      "en-US": "There is nothing to remove."
+    },
+    {
+      "key": "Cleanup.FoundOne",
+      "field": "CleanupFoundOne",
+      "scope": "Scout.App",
+      "es-MX": "1 archivo, {0}",
+      "en-US": "1 file, {0}"
+    },
+    {
+      "key": "Cleanup.Found",
+      "field": "CleanupFound",
+      "scope": "Scout.App",
+      "es-MX": "{0} archivos, {1} en total",
+      "en-US": "{0} files, {1} in total"
     }
   ]
 }

@@ -39,7 +39,7 @@ internal sealed class PendingFilesPage : UserControl
     {
         int count = reading.Groups.Sum(g => g.Paths.Count);
         if (count == 0) summary.Say(UiText.Get(UiStrings.PendingNone), UiText.Get(UiStrings.PendingNoneWhy), 1);
-        else summary.Say(count == 1 ? UiText.Get(UiStrings.PendingOne) : UiText.Get(UiStrings.PendingMany, count), UiText.Get(UiStrings.PendingManyWhy));
+        else summary.Say(count == 1 ? UiText.Get(UiStrings.PendingOne) : UiText.Get(UiStrings.PendingMany, count), UiText.Get(UiStrings.PendingManyWhy), symbol: "DescriptionMaterialIcon");
         groups.Children.Clear();
         foreach (var group in reading.Groups.Where(g => g.Paths.Count > 0))
         {

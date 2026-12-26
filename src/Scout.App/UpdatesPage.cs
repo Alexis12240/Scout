@@ -46,9 +46,9 @@ internal sealed class UpdatesPage : UserControl
             case ScoutUpdateState.SourceNotConfigured: Card.Say(UiText.Get(UiStrings.UpdatesNoChannel), here, quiet: true); break;
             case ScoutUpdateState.Checking: Card.Say(UiText.Get(UiStrings.UpdatesChecking), here, working: true); break;
             case ScoutUpdateState.UpToDate: Card.Say(UiText.Get(UiStrings.UpdatesLatest), here, 1); break;
-            case ScoutUpdateState.Available when offer is not null: Card.Say(UiText.Get(UiStrings.UpdatesIsOut, offer.Version), here); break;
+            case ScoutUpdateState.Available when offer is not null: Card.Say(UiText.Get(UiStrings.UpdatesIsOut, offer.Version), here, symbol: "RefreshMaterialIcon"); break;
             case ScoutUpdateState.Failed: Card.Say(UiText.Get(UiStrings.UpdatesCouldNot), UiText.Get(UiStrings.UpdatesCouldNotWhy), quiet: true); break;
-            default: Card.Say(UiText.Get(UiStrings.UpdatesNotLooked), here, quiet: true); break;
+            default: Card.Say(UiText.Get(UiStrings.UpdatesNotLooked), here, symbol: "RefreshMaterialIcon"); break;
         }
     }
 }

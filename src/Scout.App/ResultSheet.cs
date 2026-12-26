@@ -35,7 +35,7 @@ internal static class ResultSheet
         {
             if (string.IsNullOrWhiteSpace(value)) continue;
             rows.Children.Add(new TextBlock { Text = UiText.Get(label), FontSize = 12.5, Margin = new Thickness(0, rows.Children.Count == 0 ? 0 : 12, 0, 2) }.UseTheme(TextBlock.ForegroundProperty, "Muted"));
-            var text = new TextBox { Text = value, IsReadOnly = true, FontSize = 13, TextWrapping = TextWrapping.Wrap, Background = Brushes.Transparent, Padding = new Thickness(0), BorderThickness = new Thickness(0), MinHeight = 0 };
+            var text = new TextBox { Text = value, IsReadOnly = true, FontSize = 13, TextWrapping = TextWrapping.Wrap, Background = Brushes.Transparent, Padding = new Thickness(0), BorderThickness = new Thickness(0), MinHeight = 0, Margin = new Thickness(-2, 0, 0, 0) };
             System.Windows.Automation.AutomationProperties.SetName(text, UiText.Get(label)); rows.Children.Add(text);
         }
         if (rows.Children.Count > 0) panel.Children.Add(new Border { CornerRadius = new CornerRadius(13), Padding = new Thickness(16, 14, 16, 16), Margin = new Thickness(0, 12, 0, 0), Child = rows }.UseTheme(Border.BackgroundProperty, "GlassControlFill"));

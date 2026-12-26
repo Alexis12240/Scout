@@ -45,7 +45,7 @@
     </DockPanel></Border>
     <Border x:Name="DiskCard" Style="{StaticResource Card}" Margin="0,8,0,0"><DockPanel>
      <Button x:Name="DiskAction" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
-     <local:StatusRing x:Name="DiskRing" DockPanel.Dock="Left" VerticalAlignment="Center"/>
+     <local:StatusRing x:Name="DiskRing" Symbol="HardDriveMaterialIcon" DockPanel.Dock="Left" VerticalAlignment="Center"/>
      <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
       <TextBlock x:Name="DiskTitle" Style="{StaticResource TileTitle}" Margin="0,0,0,2"/>
       <TextBlock x:Name="DiskHeadline" Style="{StaticResource TileHeadline}"/>

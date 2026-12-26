@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1957 (`es-MX` / `en-US`)  
-- `Scout.App`: 1541 claves
+**Total de claves sincronizadas:** 1971 (`es-MX` / `en-US`)  
+- `Scout.App`: 1555 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 122 claves
@@ -2012,4 +2012,18 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Legacy.NtfsTitle` | `Scout.App` | `LegacyNtfsTitle` | Núcleo de indexación NTFS | NTFS indexing core |
 | `Legacy.NtfsMenu` | `Scout.App` | `LegacyNtfsMenu` | Indexación rápida NTFS… | Fast NTFS indexing… |
 | `Result.Gone` | `Scout.App` | `ResultGone` | No se encontró en ese lugar. Puede haberse movido o borrado. | It was not found there. It may have been moved or deleted. |
+| `Storage.Left` | `Scout.App` | `StorageLeft` | Quedan {0} libres | {0} free |
+| `Storage.LeftOf` | `Scout.App` | `StorageLeftOf` | de {0} en el disco {1} | of {0} on drive {1} |
+| `Storage.DriveUnknown` | `Scout.App` | `StorageDriveUnknown` | No se pudo leer este disco | This drive could not be read |
+| `Storage.CleanTitle` | `Scout.App` | `StorageCleanTitle` | Libera espacio | Free up space |
+| `Storage.CleanWhy` | `Scout.App` | `StorageCleanWhy` | Revisa los archivos temporales y elige cuáles quitar. Van a la papelera. | Look through the temporary files and choose which to remove. They go to the Recycle Bin. |
+| `Storage.MoreKinds` | `Scout.App` | `StorageMoreKinds` | Ver {0} más | Show {0} more |
+| `Storage.SomeLeft` | `Scout.App` | `StorageSomeLeft` | Faltó revisar una parte del disco. | Part of the drive was not checked. |
+| `Storage.ProgramsNote` | `Scout.App` | `StorageProgramsNote` | El tamaño es el que informa cada programa y puede no ser exacto. | The size is the one each program reports and may not be exact. |
+| `Cleanup.Intro` | `Scout.App` | `CleanupIntro` | Elige qué quieres quitar. Va a la papelera y puedes recuperarlo. | Choose what to remove. It goes to the Recycle Bin and you can get it back. |
+| `Cleanup.Protects` | `Scout.App` | `CleanupProtects` | Qué no se toca | What is never touched |
+| `Cleanup.Bin` | `Scout.App` | `CleanupBin` | Abrir la papelera | Open the Recycle Bin |
+| `Cleanup.Nothing` | `Scout.App` | `CleanupNothing` | No hay nada que quitar. | There is nothing to remove. |
+| `Cleanup.FoundOne` | `Scout.App` | `CleanupFoundOne` | 1 archivo, {0} | 1 file, {0} |
+| `Cleanup.Found` | `Scout.App` | `CleanupFound` | {0} archivos, {1} en total | {0} files, {1} in total |
 <!-- END_TRANSLATION_INDEX -->
