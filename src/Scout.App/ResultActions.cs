@@ -60,8 +60,9 @@ public partial class MainWindow
 
     /// <summary>Names what Enter does for this result, in the footer button and as the
     /// panel's first action, following <see cref="ExecuteItem"/>.</summary>
-    static UiString PrimaryLabel(ResultItem item)
+    internal static UiString PrimaryLabel(ResultItem item)
     {
+        if(item.Command?.Id==TimerText.Command)return UiStrings.ActionStart;
         if(item.Command is not null)return UiStrings.ActionRun;
         if(item.Hit.Kind is HitKinds.Web or HitKinds.Semantic)return UiStrings.ActionSearch;
         if(item.Hit.Kind==HitKinds.Calculator)return UiStrings.MenuCopy;

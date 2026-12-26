@@ -1,22 +1,15 @@
 using System;
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Shapes;
 using System.Windows.Threading;
-using Scout.Core;
 using Scout.Glass;
 namespace Scout;
 
-/// <summary>The widgets beside the bar: what is playing, volume, brightness and web shortcuts. It only shows what has
-/// something to say. It has a window of its own, yet its glass reads the same live desktop as the launcher.</summary>
+/// <summary>The glass around the widgets, beside the bar. It has a window of its own, yet it reads the same live desktop as
+/// the launcher.</summary>
 public partial class WidgetsPanel : Popup
 {
     internal const double Gap=LiquidIslandMotion.Gap,PanelWidth=400;
@@ -25,70 +18,47 @@ public partial class WidgetsPanel : Popup
     const double Stiffness=320,Damping=26.7,CloseSeconds=0.16,ContentFrom=0.6;
 
     readonly MainWindow owner;
-    readonly SystemMediaWidgetService? media;
-    readonly HardwareSliderService? hardware;
     readonly LiquidLegibility legibility;
     readonly DispatcherTimer clock=new(){Interval=TimeSpan.FromSeconds(1)};
+    /// <summary>Asked for once a second while it is open: a task moves on its own.</summary>
+    readonly Func<ScoutTask?> task;
+    readonly ScoutTimer timer;
     LiquidBackdropCapture? backdrop;
     IslandFrameClock frames;
     double growth,speed,closing=-1,closingFrom;
-    bool ticking,painting,toTheLeft;
-    NowPlayingSnapshot track=NowPlayingSnapshot.Empty;
-    long trackReceived;
-    byte[]? artBytes;
-    int? pendingVolume,pendingBrightness;
-    bool writing;
+    bool ticking,toTheLeft;
 
     internal event Action? Finished;
-    internal bool HasPlayer=>Player.Visibility==Visibility.Visible;
-    internal bool HasContent=>HasPlayer||LevelsCard.Visibility==Visibility.Visible||WebCard.Visibility==Visibility.Visible;
+    internal WidgetsContent Widgets=>Contents;
     internal bool Leaving=>closing>=0;
 
-    internal WidgetsPanel(MainWindow owner,SystemMediaWidgetService? media,HardwareSliderService? hardware,IReadOnlyList<WebWidgetDescriptor> web,Action<WebWidgetDescriptor> openWeb)
+    internal WidgetsPanel(MainWindow owner,Func<ScoutTask?> task,ScoutTimer timer)
     {
-        this.owner=owner;this.media=media;this.hardware=hardware;
+        this.owner=owner;this.task=task;this.timer=timer;
         InitializeComponent();
         // The bar is black at the top with either theme, and so is this.
         Resources.MergedDictionaries.Add(ThemePalette.Glass);
         PlacementTarget=owner;CustomPopupPlacementCallback=Place;
-        legibility=new(Tint,Shadow,relief:0.0);
+        legibility=new(Tint,Shadow);
         LensMask.SizeChanged+=(_,_)=>ClipLens();
         Contents.SizeChanged+=(_,_)=>{if(!ticking)Pose(growth);};
-        clock.Tick+=(_,_)=>ShowPosition();
-        Track.SizeChanged+=(_,_)=>ShowPosition();
-        if(!SystemParameters.HighContrast){LiquidThumb.SetIsEnabled(Volume,true);LiquidThumb.SetIsEnabled(Brightness,true);}
-        BuildWeb(web,openWeb);
-        ShowLanguage();
-        ShowTrack(media?.CurrentSnapshot??NowPlayingSnapshot.Empty);
-        ShowLevels(hardware?.CurrentLevels??HardwareLevelsSnapshot.Unavailable);
+        clock.Tick+=(_,_)=>Refresh();
         Opened+=(_,_)=>FollowCapture();
     }
 
-    static bool English=>UiText.Language.StartsWith("en",StringComparison.OrdinalIgnoreCase);
-
-    void ShowLanguage()
-    {
-        VolumeLabel.Text=English?"Volume":"Volumen";BrightnessLabel.Text=English?"Brightness":"Brillo";
-        WebLabel.Text=UiText.Get(UiStrings.SettingsWebWidgets);
-        void Name(FrameworkElement element,string text){element.ToolTip=text;AutomationProperties.SetName(element,text);}
-        Name(CloseButton,English?"Close widgets":"Cerrar widgets");
-        Name(PreviousButton,English?"Previous track":"Pista anterior");
-        Name(NextButton,English?"Next track":"Pista siguiente");
-        AutomationProperties.SetName(Volume,VolumeLabel.Text);AutomationProperties.SetName(Brightness,BrightnessLabel.Text);
-    }
+    internal void Refresh(){Contents.ShowTask(task(),ScoutMotion.Enabled);Contents.ShowTimer(timer);}
 
     // --- Opening and closing
 
     internal void Open(LiquidBackdropCapture? live,Brush tint,bool frosted,double edge)
     {
         ShowGlass(live,tint,frosted,edge);
-        if(media is not null)media.SnapshotChanged+=OnTrack;
-        if(hardware is not null)hardware.LevelsChanged+=OnLevels;
+        Refresh();
         Contents.Measure(new Size(PanelWidth,double.PositiveInfinity));
         growth=ScoutMotion.Enabled?0:1;speed=0;closing=-1;
         Pose(growth);
         IsOpen=true;
-        clock.IsEnabled=track.IsPlaying;
+        clock.Start();
         if(growth<1)StartTicking();
     }
 
@@ -122,8 +92,6 @@ public partial class WidgetsPanel : Popup
     void Finish()
     {
         StopTicking();clock.Stop();closing=-1;
-        if(media is not null)media.SnapshotChanged-=OnTrack;
-        if(hardware is not null)hardware.LevelsChanged-=OnLevels;
         backdrop?.DetachSurface(Lens);backdrop=null;
         IsOpen=false;
         Finished?.Invoke();
@@ -231,152 +199,6 @@ public partial class WidgetsPanel : Popup
         double bottom=origin.Y+top+inside+popup.Height;
         if(bottom>area.Bottom)top-=bottom-area.Bottom;
         return [new(new Point(x,top),PopupPrimaryAxis.None)];
-    }
-
-    // --- What is playing
-
-    void OnTrack(NowPlayingSnapshot snapshot)
-    {
-        if(!Dispatcher.HasShutdownStarted)Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>{if(IsOpen)ShowTrack(snapshot);}));
-    }
-
-    void ShowTrack(NowPlayingSnapshot snapshot)
-    {
-        track=snapshot;trackReceived=Environment.TickCount64;
-        bool any=snapshot.IsAvailable&&(snapshot.IsPlaying||snapshot.HasTrackMetadata);
-        Player.Visibility=SourceButton.Visibility=any?Visibility.Visible:Visibility.Collapsed;
-        clock.IsEnabled=IsOpen&&snapshot.IsPlaying;
-        if(!any)return;
-        TitleText.Text=string.IsNullOrWhiteSpace(snapshot.Title)?snapshot.SourceDisplayName:snapshot.Title;
-        ArtistText.Text=snapshot.Artist;ArtistText.Visibility=string.IsNullOrWhiteSpace(snapshot.Artist)?Visibility.Collapsed:Visibility.Visible;
-        SourceText.Text=snapshot.SourceDisplayName;
-        string open=(English?"Open ":"Abrir ")+snapshot.SourceDisplayName;
-        SourceButton.ToolTip=open;AutomationProperties.SetName(SourceButton,open);
-        string play=snapshot.IsPlaying?(English?"Pause":"Pausar"):(English?"Play":"Reproducir");
-        PlayButton.ToolTip=play;AutomationProperties.SetName(PlayButton,play);
-        Icon(PlayButton,snapshot.IsPlaying?"PauseIcon":"PlayIcon");Icon(PreviousButton,"SkipBackIcon");Icon(NextButton,"SkipForwardIcon");
-        PlayButton.IsEnabled=snapshot.CanPlayPause||snapshot.IsPlaying;
-        PreviousButton.IsEnabled=snapshot.CanPrevious;NextButton.IsEnabled=snapshot.CanNext;
-        ShowPosition();
-        ShowArt(snapshot.ThumbnailBytes);
-    }
-
-    static void Icon(Button button,string key)
-    {
-        string chosen=UiIcons.PreferredKey(key);
-        button.SetResourceReference(ContentControl.ContentProperty,chosen);
-        if(UiIcons.IsMaterialSymbol(chosen))button.SetResourceReference(ContentControl.ContentTemplateProperty,"MaterialSymbolIconTemplate");
-        else button.ClearValue(ContentControl.ContentTemplateProperty);
-    }
-
-    void ShowPosition()
-    {
-        Timeline.Visibility=track.Duration>TimeSpan.Zero?Visibility.Visible:Visibility.Collapsed;
-        if(track.Duration<=TimeSpan.Zero)return;
-        // Windows only reports the position now and then.
-        var now=track.Position+(track.IsPlaying?TimeSpan.FromMilliseconds(Environment.TickCount64-trackReceived):TimeSpan.Zero);
-        if(now>track.Duration)now=track.Duration;
-        PositionText.Text=WidgetMath.FormatMediaTime(now);DurationText.Text=WidgetMath.FormatMediaTime(track.Duration);
-        Elapsed.Width=Math.Max(0,Track.ActualWidth*(now/track.Duration));
-    }
-
-    void ShowArt(byte[]? bytes)
-    {
-        if(ReferenceEquals(artBytes,bytes)||artBytes is not null&&bytes is not null&&artBytes.AsSpan().SequenceEqual(bytes))return;
-        artBytes=bytes;
-        if(bytes is not {Length:>0}){ShowArt((BitmapSource?)null);return;}
-        Task.Run(()=>
-        {
-            var picture=NowPlayingBar.DecodeArt(bytes,168);
-            if(!Dispatcher.HasShutdownStarted)Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>{if(ReferenceEquals(artBytes,bytes))ShowArt(picture);}));
-        }).Observe("widgets-art");
-    }
-    void ShowArt(BitmapSource? picture)
-    {
-        ArtFallback.Visibility=picture is null?Visibility.Visible:Visibility.Collapsed;
-        if(picture is null){Art.Background=new SolidColorBrush(Color.FromArgb(36,255,255,255));return;}
-        var brush=new ImageBrush(picture){Stretch=Stretch.UniformToFill};brush.Freeze();
-        Art.Background=brush;
-    }
-
-    void Close_Click(object sender,RoutedEventArgs e)=>Leave();
-    void Source_Click(object sender,RoutedEventArgs e)=>owner.OpenPlayingSource();
-    void Play_Click(object sender,RoutedEventArgs e)=>Task.Run(()=>media?.TryTogglePlayPauseAsync()??Task.FromResult(false)).Observe("widgets-play");
-    void Previous_Click(object sender,RoutedEventArgs e)=>Task.Run(()=>media?.TryPreviousAsync()??Task.FromResult(false)).Observe("widgets-previous");
-    void Next_Click(object sender,RoutedEventArgs e)=>Task.Run(()=>media?.TryNextAsync()??Task.FromResult(false)).Observe("widgets-next");
-
-    // --- Volume and brightness
-
-    void OnLevels(HardwareLevelsSnapshot levels)
-    {
-        if(!Dispatcher.HasShutdownStarted)Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>
-        {
-            if(IsOpen&&!writing&&!Volume.IsMouseCaptureWithin&&!Brightness.IsMouseCaptureWithin)ShowLevels(hardware?.CurrentLevels??levels);
-        }));
-    }
-
-    void ShowLevels(HardwareLevelsSnapshot levels)
-    {
-        painting=true;
-        try
-        {
-            VolumeRow.Visibility=levels.VolumeAvailable?Visibility.Visible:Visibility.Collapsed;
-            BrightnessRow.Visibility=levels.BrightnessAvailable?Visibility.Visible:Visibility.Collapsed;
-            LevelsCard.Visibility=levels.VolumeAvailable||levels.BrightnessAvailable?Visibility.Visible:Visibility.Collapsed;
-            Volume.Value=levels.IsMuted?0:levels.VolumePercent;Brightness.Value=levels.BrightnessPercent;
-            VolumeText.Text=((int)Volume.Value).ToString();BrightnessText.Text=((int)Brightness.Value).ToString();
-        }
-        finally{painting=false;}
-    }
-
-    void Level_Changed(object sender,RoutedPropertyChangedEventArgs<double> e)
-    {
-        if(painting||!IsOpen||hardware is null)return;
-        int value=WidgetMath.ClampPercent(e.NewValue);
-        if(ReferenceEquals(sender,Volume)){pendingVolume=value;VolumeText.Text=value.ToString();}
-        else{pendingBrightness=value;BrightnessText.Text=value.ToString();}
-        if(!writing)WriteLevels(hardware).Observe("widgets-level");
-    }
-
-    /// <summary>Sends the newest level about 18 times a second; what a drag passed over in between is never written.</summary>
-    async Task WriteLevels(HardwareSliderService service)
-    {
-        writing=true;
-        try
-        {
-            while(pendingVolume is not null||pendingBrightness is not null)
-            {
-                await Task.Delay(55);
-                (int? volume,int? brightness)=(pendingVolume,pendingBrightness);
-                pendingVolume=pendingBrightness=null;
-                if(volume is int v)await (v>0?service.TrySetVolumeAndMuteAsync(v,false):service.TrySetVolumePercentAsync(0));
-                if(brightness is int b)await service.TrySetBrightnessPercentAsync(b);
-            }
-        }
-        finally
-        {
-            writing=false;
-            if(IsOpen&&!Volume.IsMouseCaptureWithin&&!Brightness.IsMouseCaptureWithin)ShowLevels(service.CurrentLevels);
-        }
-    }
-
-    // --- Web shortcuts
-
-    void BuildWeb(IReadOnlyList<WebWidgetDescriptor> web,Action<WebWidgetDescriptor> open)
-    {
-        WebCard.Visibility=web.Count>0?Visibility.Visible:Visibility.Collapsed;
-        foreach(var page in web)
-        {
-            var button=new Button{Style=(Style)Resources["RoundButton"],Tag=0.15,Width=44,Height=44,ToolTip=page.Title};
-            if(page.IconKey is "message-circle" or "calendar")button.Content=Resources[page.IconKey=="calendar"?"CalendarGlyph":"MessageGlyph"];
-            else Icon(button,page.IconKey=="music"?"MusicIcon":"GlobeIcon");
-            AutomationProperties.SetName(button,page.Title);
-            button.Click+=(_,_)=>open(page);
-            var cell=new StackPanel{Margin=new Thickness(2,0,2,6)};
-            cell.Children.Add(button);
-            cell.Children.Add(new TextBlock{Text=page.Title,FontSize=11.5,Margin=new Thickness(0,6,0,0),TextAlignment=TextAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis});
-            WebButtons.Children.Add(cell);
-        }
     }
 
     internal void Observe(Border lens,BackdropSample sample){if(ReferenceEquals(lens,Lens))legibility.Observe(sample);}

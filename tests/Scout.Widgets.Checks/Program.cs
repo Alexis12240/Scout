@@ -1,3 +1,4 @@
+using Scout;
 using Scout.Core;
 
 int checks = 0;
@@ -254,6 +255,77 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
         && hwSource.Contains("CurrentLevels => _currentLevels;", StringComparison.Ordinal)
         && hwSource.Contains("TrySetVolumeAndMuteAsync", StringComparison.Ordinal),
         "HardwareSliderService.cs exposes lock-free cached CurrentLevels and atomic TrySetVolumeAndMuteAsync");
+}
+
+// 12. The widgets drawn by Scout
+{
+    var now = new DateTime(2026, 12, 26, 11, 5, 0);
+    var spanish = System.Globalization.CultureInfo.GetCultureInfo("es-MX");
+    PdfViewPosition Left(int page, int pages, int hoursAgo, long stamp = 7) => new(stamp, page, 0.2, 1, false, pages, now.AddHours(-hoursAgo));
+    long? Stamp(string path) => path == "gone.pdf" ? null : 7;
+    ReadingItem? Pick(params (string Path, PdfViewPosition Position)[] all) =>
+        OwnWidgets.KeepReading(all.Select(p => KeyValuePair.Create(p.Path, p.Position)), Stamp);
+
+    Check(Pick(("a.pdf", Left(2, 12, 5)), ("b.pdf", Left(4, 9, 1))) is { Path: "b.pdf", Page: 5, Pages: 9 }, "Keep reading offers the last document, with its page counted from one");
+    Check(Pick(("done.pdf", Left(11, 12, 1)), ("a.pdf", Left(2, 12, 5)))?.Path == "a.pdf", "A finished document gives way to the previous one");
+    Check(Pick(("opened.pdf", Left(0, 12, 1))) is null, "A document left on its first page was not being read");
+    Check(Pick(("second.pdf", Left(1, 3, 1)))?.Page == 2, "The second page of three still counts");
+    Check(Pick(("gone.pdf", Left(2, 12, 1)), ("changed.pdf", Left(2, 12, 2, stamp: 3))) is null, "Moved, deleted or changed files are not offered");
+    Check(Pick(("old.pdf", new PdfViewPosition(7, 2, 0, 1, false))) is null, "Positions saved by an older Scout have no pages nor date and are skipped");
+    var saved = System.Text.Json.JsonSerializer.Deserialize<PdfViewPosition>("""{"Stamp":7,"Page":2,"Fraction":0.5,"Zoom":1,"Sidebar":true}""");
+    Check(saved is { Page: 2, Sidebar: true, Pages: 0, ReadAt: null }, "Older settings still load");
+
+    Check(OwnWidgets.When(now.AddHours(-1), now, spanish).StartsWith("hoy, "), "Earlier today");
+    Check(OwnWidgets.When(now.AddHours(-12), now, spanish).StartsWith("ayer, "), "Last night is yesterday, even if less than a day ago");
+    Check(OwnWidgets.When(now.AddDays(-3), now, spanish) == "miércoles", "This week, the day");
+
+    var download = new ScoutTask(ScoutTaskKind.Download, "d", "", 0.1);
+    var meaning = new ScoutTask(ScoutTaskKind.Meaning, "m", "", 0.5);
+    Check(OwnWidgets.Foremost([]) is null, "Nothing running, no widget");
+    Check(OwnWidgets.Foremost([meaning, download]) is { Kind: ScoutTaskKind.Download, Others: 1 }, "One task is shown and the others are counted");
+    Check(OwnWidgets.Foremost([download with { Failed = true }, meaning])?.Kind == ScoutTaskKind.Meaning, "What runs goes before what failed");
+
+    Check(OwnWidgets.Free(121L << 30, false) == "121 GB libres", "Free space");
+    var laptop = new MachineState("C", 1, 2, 0.41, TimeSpan.FromMinutes(130));
+    Check(OwnWidgets.Battery(laptop, false) == "2 h 10 min", "Battery shows the time left when Windows knows it");
+    Check(OwnWidgets.Battery(laptop with { Left = null }, false) == "41 %", "Otherwise the percentage");
+    Check(OwnWidgets.Battery(laptop with { Charging = true }, false) == "41 %, cargando", "And says that it is charging");
+}
+
+// 13. The timer: what counts as one, and a countdown that keeps the hour it ends
+{
+    void Reads(string text, int seconds, string? name = null) =>
+        Check(TimerText.Parse(text) is { } read && read.Time == TimeSpan.FromSeconds(seconds) && read.Name == name, $"«{text}» is a timer");
+    Reads("25 min", 1500); Reads("25min", 1500); Reads("25 minutos", 1500); Reads("5 m", 300); Reads("90 s", 90); Reads("90 segundos", 90);
+    Reads("1 h 30", 5400); Reads("1h30", 5400); Reads("2 horas", 7200); Reads("1 hora y 15 minutos", 4500); Reads("1 hora y media", 5400);
+    Reads("25 min estudio", 1500, "estudio"); Reads("10 min de pan", 600, "pan"); Reads("1 h 30 repaso", 5400, "repaso"); Reads("1 h 20 min 30 s", 4830); Reads("1 h 40 segundos", 3640); Reads("20 minutes for tea", 1200, "tea");
+    foreach (var text in new[] { "", "25", "25 de diciembre", "informe 25 min", "2026", "0 min", "30 h", "10 mm", "3 mosqueteros", "1 hoja", "7 samuráis", "media hora", "min" })
+        Check(TimerText.Parse(text) is null, $"«{text}» is still a search");
+
+    var now = new DateTime(2026, 12, 26, 16, 5, 0, DateTimeKind.Utc);
+    var timer = new ScoutTimer(() => now);
+    Check(!timer.Active && !timer.Due, "A timer starts at rest");
+    timer.Start(TimeSpan.FromMinutes(25), "estudio");
+    now = now.AddSeconds(396);
+    Check(TimerWords.Clock(timer.Left) == "18:24" && TimerWords.Detail(timer, false) == "Quedan de 25 minutos · Estudio", "The countdown reads as in the manual");
+    timer.Pause(); now = now.AddHours(1);
+    Check(timer.Paused && !timer.Due && TimerWords.Clock(timer.Left) == "18:24", "Paused, it does not move");
+    timer.Resume(); now = now.AddMinutes(18).AddSeconds(23);
+    Check(!timer.Due && TimerWords.Clock(timer.Left) == "0:01", "It goes on from where it was");
+    now = now.AddSeconds(1);
+    Check(timer.Due && TimerWords.Over(timer, false) == "25 minutos · estudio", "It ends at its hour");
+    now = now.AddMinutes(12);
+    Check(timer.Due && TimerWords.Over(timer, false) == "25 minutos · estudio, hace 12 min", "After a sleep it says how long ago it ended");
+    timer.Pause();
+    Check(timer.Due, "What is over cannot be paused");
+    timer.Restart();
+    Check(!timer.Due && timer.Left == TimeSpan.FromMinutes(25), "It starts again with the same time");
+    timer.Clear();
+    Check(!timer.Active && !timer.Due, "Touching the notice removes it");
+    Check(TimerWords.Length(TimeSpan.FromMinutes(90), false) == "1 hora y 30 minutos" && TimerWords.Length(TimeSpan.FromSeconds(90), false) == "90 segundos" && TimerWords.Length(TimeSpan.FromMinutes(1), true) == "1 minute", "Lengths are written out");
+    Check(TimerWords.Clock(TimeSpan.FromMinutes(65)) == "1:05:00", "Hours show when there are any");
+    var spanish = System.Globalization.CultureInfo.GetCultureInfo("es-MX");
+    Check(TimerWords.OfferDetail("estudio", new DateTime(2026, 12, 26, 11, 30, 0), spanish).StartsWith("estudio · termina a las 11:30") && TimerWords.OfferDetail(null, new DateTime(2026, 12, 26, 13, 5, 0), spanish).StartsWith("Termina a la "), "The offer says when it ends");
 }
 
 Console.WriteLine($"OK {checks} checks passed.");
