@@ -2041,4 +2041,7 @@ public static partial class UiStrings
     public static readonly UiString CleanupNothing=S("Cleanup.Nothing","No hay nada que quitar.","There is nothing to remove.");
     public static readonly UiString CleanupFoundOne=S("Cleanup.FoundOne","1 archivo, {0}","1 file, {0}");
     public static readonly UiString CleanupFound=S("Cleanup.Found","{0} archivos, {1} en total","{0} files, {1} in total");
+    public static readonly UiString FavoriteRemoved=S("Favorite.Removed","Quitado de favoritos.","Removed from favorites.");
+    public static readonly UiString SuggestionHidden=S("Suggestion.Hidden","Scout ya no lo sugiere.","Scout no longer suggests it.");
+    public static readonly UiString UndoFailed=S("Undo.Failed","No se pudo deshacer.","It could not be undone.");
 }

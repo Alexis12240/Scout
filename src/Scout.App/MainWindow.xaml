@@ -364,12 +364,17 @@
        </Button>
       </Grid>
      </Border>
-     <Border x:Name="ToastHost" Grid.Row="0" Grid.ColumnSpan="2" Panel.ZIndex="20" HorizontalAlignment="Right" VerticalAlignment="Bottom" MaxWidth="440" Margin="16,12" Padding="12,9" CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource RaisedBrush}" Visibility="Collapsed" IsHitTestVisible="False">
-      <DockPanel>
-       <Path Data="{DynamicResource InfoIcon}" Width="14" Height="14" Stretch="Uniform" Stroke="{DynamicResource Accent}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Margin="0,1,9,0" VerticalAlignment="Center"/>
-       <TextBlock x:Name="Toast" FontSize="12" Foreground="{DynamicResource Ink}" TextWrapping="Wrap"/>
-      </DockPanel>
-     </Border>
+     <Grid x:Name="ToastHost" Grid.Row="0" Grid.ColumnSpan="2" Panel.ZIndex="20" HorizontalAlignment="Center" VerticalAlignment="Bottom" MaxWidth="560" Margin="16,12" Visibility="Collapsed" Cursor="Arrow">
+      <glass:ContactShadow Radius="20"/>
+      <Border x:Name="ToastSurface" CornerRadius="20" MinHeight="40" Padding="14,0,6,0">
+       <DockPanel>
+        <Viewbox Width="18" Height="18" Margin="0,0,9,0" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path x:Name="ToastIcon"/></Canvas></Viewbox>
+        <Button x:Name="ToastButton" DockPanel.Dock="Right" MinHeight="28" Padding="12,3" Margin="6,6,0,6" VerticalAlignment="Center"/>
+        <TextBlock x:Name="Toast" FontSize="13" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,8,8,8"/>
+       </DockPanel>
+      </Border>
+      <glass:GlassRim x:Name="ToastRim" Radius="20" Top="0.3"/>
+     </Grid>
     </Grid>
    </Border>
   </Grid>

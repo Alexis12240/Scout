@@ -14249,6 +14249,27 @@
       "scope": "Scout.App",
       "es-MX": "{0} archivos, {1} en total",
       "en-US": "{0} files, {1} in total"
+    },
+    {
+      "key": "Favorite.Removed",
+      "field": "FavoriteRemoved",
+      "scope": "Scout.App",
+      "es-MX": "Quitado de favoritos.",
+      "en-US": "Removed from favorites."
+    },
+    {
+      "key": "Suggestion.Hidden",
+      "field": "SuggestionHidden",
+      "scope": "Scout.App",
+      "es-MX": "Scout ya no lo sugiere.",
+      "en-US": "Scout no longer suggests it."
+    },
+    {
+      "key": "Undo.Failed",
+      "field": "UndoFailed",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo deshacer.",
+      "en-US": "It could not be undone."
     }
   ]
 }
