@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2040 (`es-MX` / `en-US`)  
-- `Scout.App`: 1622 claves
+**Total de claves sincronizadas:** 2041 (`es-MX` / `en-US`)  
+- `Scout.App`: 1623 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -62,6 +62,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Window.BackHint` | `Scout.App` | `WindowBackHint` | Volver · Escape | Back · Escape |
 | `Window.Back` | `Scout.App` | `WindowBack` | Volver | Back |
 | `Search.Mode` | `Scout.App` | `SearchMode` | Tipo de búsqueda | Search mode |
+| `Search.Filter` | `Scout.App` | `SearchFilter` | Filtrar | Filter |
 | `Mode.All` | `Scout.App` | `ModeAll` | Todo | All |
 | `Mode.Favorites` | `Scout.App` | `ModeFavorites` | Favoritos | Favorites |
 | `Mode.Apps` | `Scout.App` | `ModeApps` | Apps | Apps |

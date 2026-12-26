@@ -13,6 +13,7 @@ public static partial class UiStrings
     public static readonly UiString WindowBackHint=S("Window.BackHint","Volver · Escape","Back · Escape");
     public static readonly UiString WindowBack=S("Window.Back","Volver","Back");
     public static readonly UiString SearchMode=S("Search.Mode","Tipo de búsqueda","Search mode");
+    public static readonly UiString SearchFilter=S("Search.Filter","Filtrar","Filter");
     public static readonly UiString ModeAll=S("Mode.All","Todo","All");
     public static readonly UiString ModeFavorites=S("Mode.Favorites","Favoritos","Favorites");
     public static readonly UiString ModeApps=S("Mode.Apps","Apps","Apps");

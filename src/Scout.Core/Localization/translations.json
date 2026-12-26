@@ -55,6 +55,13 @@
       "en-US": "Search mode"
     },
     {
+      "key": "Search.Filter",
+      "field": "SearchFilter",
+      "scope": "Scout.App",
+      "es-MX": "Filtrar",
+      "en-US": "Filter"
+    },
+    {
       "key": "Mode.All",
       "field": "ModeAll",
       "scope": "Scout.App",
