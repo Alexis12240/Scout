@@ -52,6 +52,7 @@ internal static class Program
                 Finder();
                 Neighbors();
                 await Documents(root);
+                await Tools(root);
                 await Player(root);
                 Console.WriteLine($"{checks} preview checks passed.");
             }
@@ -267,6 +268,94 @@ internal static class Program
         host.Close();
     }
 
+    static async Task Tools(string root)
+    {
+        string library = Path.Combine(root, "library");
+        string picture = Path.Combine(library, "logo.png"), plan = Path.Combine(library, "plano.dwg"), broken = Path.Combine(library, "foto.png");
+        WritePicture(picture);
+        File.WriteAllText(plan, "AC1032");
+        File.WriteAllText(broken, "no es una imagen");
+        var store = new IndexStore(Path.Combine(root, "scout.db"));
+        store.ConfigureAccess([library]);
+
+        async Task Open(string name, string save, Func<PreviewView, Task> look)
+        {
+            using var view = new PreviewView();
+            var host = Host(view);
+            await view.Load(new Hit(name, Path.Combine(library, name), "", "", HitKinds.File), store);
+            await Settle();
+            await look(view);
+            Save((FrameworkElement)view.Parent, save);
+            host.Close();
+        }
+        static string Fact(PreviewView view) => ((TextBlock)view.FindName("Fact")).Text;
+        static bool Seen(PreviewView view, string name) => ((UIElement)view.FindName(name)).IsVisible;
+
+        await Open("logo.png", "Imagen", async view =>
+        {
+            Check(Fact(view) == "2000 × 900" && Seen(view, "PictureTools") && !Seen(view, "Note"), "Picture: its size is in the header and its tools in their row, " + Fact(view));
+            var surface = (Grid)view.FindName("PictureSurface");
+            var scroller = (ScrollViewer)view.FindName("PictureScroller");
+            Check(surface.ActualWidth <= scroller.ActualWidth + 1 && Math.Abs(surface.ActualWidth / surface.ActualHeight - 2000d / 900) < 0.02, "Picture: it is whole when it opens");
+            Click(view, "ActualSizeButton"); await Settle();
+            Check(Math.Abs(surface.ActualWidth * VisualTreeHelper.GetDpi(view).DpiScaleX - 2000) < 2 && scroller.ScrollableWidth > 0, "Picture: in its real size each point is a point");
+            Save((FrameworkElement)view.Parent, "Imagen-real");
+            Click(view, "FitButton"); await Settle();
+            Check(scroller.ScrollableWidth == 0, "Picture: and it fits again");
+        });
+        await Open("plano.dwg", "Sin-vista", view =>
+        {
+            Check(Seen(view, "Nothing") && Seen(view, "NothingActions") && !Seen(view, "ToolsRow"), "No preview: it says so and offers to open the file");
+            return Task.CompletedTask;
+        });
+        await Open("foto.png", "Danado", view =>
+        {
+            Check(Seen(view, "Nothing") && Seen(view, "NothingActions") && ((TextBlock)view.FindName("NothingDetail")).Text.Length > 0, "A damaged file: there is an explanation and a way out");
+            return Task.CompletedTask;
+        });
+        await Open("Medidor.cs", "Codigo-sin-ajustar", async view =>
+        {
+            var text = (RichTextBox)view.FindName("Text");
+            Check(Fact(view) == "8 líneas" && Seen(view, "WrapButton"), "Code: the lines are counted in the header, " + Fact(view));
+            Click(view, "WrapButton"); await Settle();
+            Check(text.HorizontalScrollBarVisibility == ScrollBarVisibility.Auto && text.Document.PageWidth > 0, "Code: the lines can be left without wrapping");
+            Click(view, "WrapButton"); await Settle();
+            Check(text.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled, "Code: and wrapped again");
+        });
+        await Open("informe.docx", "Word-papel", view =>
+        {
+            Check(((Border)view.FindName("TextCardFrame")).Background is SolidColorBrush { Color: { R: 255, G: 255, B: 255 } } && !Seen(view, "WrapButton"), "Word: it is read on white paper");
+            Check(((RichTextBox)view.FindName("Text")).Document.Foreground is SolidColorBrush { Color.R: < 40 }, "Word: with dark ink");
+            return Task.CompletedTask;
+        });
+        await Open("avance.pptx", "PowerPoint-panel", view =>
+        {
+            Check(Fact(view) == "6 diapositivas" && Seen(view, "SlideThumbs") && ((ListBox)view.FindName("SlideThumbs")).Items.Count == 6, "PowerPoint: the slides are listed beside, " + Fact(view));
+            return Task.CompletedTask;
+        });
+        await Open("gastos.xlsx", "Excel-papel", view =>
+        {
+            Check(Fact(view) == "2 hojas" && !Seen(view, "SlideThumbs"), "Excel: the sheets are counted in the header, " + Fact(view));
+            return Task.CompletedTask;
+        });
+    }
+
+    static void WritePicture(string path)
+    {
+        var drawing = new DrawingVisual();
+        using (var dc = drawing.RenderOpen())
+        {
+            dc.DrawEllipse(Brushes.SteelBlue, null, new Point(700, 450), 380, 380);
+            dc.DrawRoundedRectangle(Brushes.DarkOrange, null, new Rect(1150, 200, 650, 500), 60, 60);
+        }
+        var bitmap = new RenderTargetBitmap(2000, 900, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(drawing);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = File.Create(path);
+        encoder.Save(file);
+    }
+
     static void WriteSound(string path)
     {
         const int rate = 8000, seconds = 4;
@@ -283,9 +372,8 @@ internal static class Program
         Check(done(), message);
     }
 
-    static async Task With(IndexStore store, string path, string query, string name, Func<PreviewView, FindBar, Task> look, string excerpt = "")
+    static Window Host(PreviewView view)
     {
-        using var view = new PreviewView();
         var stage = new Border { Child = view, Background = new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x16)) };
         stage.Resources.MergedDictionaries.Add(ThemePalette.Glass);
         var window = new Window { Content = stage, Width = 860, Height = 640, WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false };
@@ -293,12 +381,19 @@ internal static class Program
         window.SetResourceReference(TextElement.ForegroundProperty, "Ink");
         ScrollEdge.SetSize(window, 24);
         window.Show();
+        return window;
+    }
+
+    static async Task With(IndexStore store, string path, string query, string name, Func<PreviewView, FindBar, Task> look, string excerpt = "")
+    {
+        using var view = new PreviewView();
+        var window = Host(view);
         await view.Load(new Hit(Path.GetFileName(path), path, "", excerpt, HitKinds.File), store, query);
         await Settle();
         var find = (FindBar)((ContentControl)view.FindName("FindHost")).Content;
         Check(find.IsVisible && find.Term == query, name + ": the search is in the tools with the word already written");
         try { await look(view, find); }
-        finally { Save(stage, name); }
+        finally { Save((FrameworkElement)view.Parent, name); }
         window.Close();
     }
 
