@@ -341,14 +341,14 @@
        </Grid.ColumnDefinitions>
        <Path Data="{DynamicResource SearchIcon}" Width="14" Height="14" Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Left" VerticalAlignment="Center"/>
        <TextBlock x:Name="Status" Grid.Column="1" Cursor="SizeAll" ToolTip="{DynamicResource Ui.Footer.ProgressHint}" MouseLeftButtonDown="Header_Drag" Text="Scout" FontSize="11" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
-       <Button x:Name="FilterButton" Grid.Column="2" Style="{StaticResource QuietButton}" Visibility="Collapsed" Focusable="False" Click="Filter_Click">
+       <Button x:Name="FilterButton" Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource QuietButton}" Visibility="Collapsed" Focusable="False" Click="Filter_Click">
         <StackPanel Orientation="Horizontal">
          <TextBlock Text="{DynamicResource Ui.Search.Filter}" VerticalAlignment="Center" Margin="0,0,8,0"/>
          <Border Style="{StaticResource KeyChip}"><TextBlock Text="Tab" FontSize="10" Foreground="{DynamicResource Muted}"/></Border>
         </StackPanel>
        </Button>
-       <Button x:Name="OpenButton" Grid.Column="3" Style="{StaticResource PrimaryButton}" Content="{DynamicResource Ui.Action.OpenEnter}" Click="Open_Click"/>
-       <Button x:Name="ActionsButton" Grid.Column="4" Style="{StaticResource QuietButton}" Click="Actions_Click">
+       <Button x:Name="OpenButton" Grid.Column="3" VerticalAlignment="Center" Style="{StaticResource PrimaryButton}" Content="{DynamicResource Ui.Action.OpenEnter}" Click="Open_Click"/>
+       <Button x:Name="ActionsButton" Grid.Column="4" VerticalAlignment="Center" Style="{StaticResource QuietButton}" Click="Actions_Click">
         <StackPanel Orientation="Horizontal">
          <TextBlock Text="{DynamicResource Ui.Action.Actions}" VerticalAlignment="Center" Margin="0,0,8,0"/>
          <Border Style="{StaticResource KeyChip}"><TextBlock Text="Ctrl K" FontSize="10" Foreground="{DynamicResource Muted}"/></Border>
