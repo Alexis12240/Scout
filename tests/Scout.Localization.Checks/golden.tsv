@@ -1209,6 +1209,8 @@ K	Menu.Storage	es-MX	Almacenamiento…
 K	Menu.Storage	en-US	Storage…
 K	Menu.WebWidgets	es-MX	Widgets web
 K	Menu.WebWidgets	en-US	Web widgets
+K	Menu.Widgets	es-MX	Widgets
+K	Menu.Widgets	en-US	Widgets
 K	Mode.All	es-MX	Todo
 K	Mode.All	en-US	All
 K	Mode.Apps	es-MX	Apps
@@ -1519,6 +1521,8 @@ K	Preview.EnterButton	es-MX	Vista previa · ↵
 K	Preview.EnterButton	en-US	Preview · ↵
 K	Preview.Evidence	es-MX	evidencia
 K	Preview.Evidence	en-US	evidence
+K	Preview.FindInDocument	es-MX	Buscar en el documento
+K	Preview.FindInDocument	en-US	Find in document
 K	Preview.HideSidebar	es-MX	Ocultar panel
 K	Preview.HideSidebar	en-US	Hide panel
 K	Preview.JumpToMatch	es-MX	Ir a coincidencia
@@ -1531,6 +1535,8 @@ K	Preview.MatchCount	es-MX	{0} coincidencias
 K	Preview.MatchCount	en-US	{0} matches
 K	Preview.MatchedMoments	es-MX	Momentos coincidentes:
 K	Preview.MatchedMoments	en-US	Matched moments:
+K	Preview.NextMatch	es-MX	Coincidencia siguiente
+K	Preview.NextMatch	en-US	Next match
 K	Preview.NextSlide	es-MX	Siguiente
 K	Preview.NextSlide	en-US	Next
 K	Preview.OmittedPreviousLines	es-MX	… ({0:N0} líneas anteriores omitidas)
@@ -1569,6 +1575,8 @@ K	Preview.PillVideoMoment	es-MX	Video en {0}
 K	Preview.PillVideoMoment	en-US	Video at {0}
 K	Preview.PillWordDoc	es-MX	Documento Word
 K	Preview.PillWordDoc	en-US	Word document
+K	Preview.PreviousMatch	es-MX	Coincidencia anterior
+K	Preview.PreviousMatch	en-US	Previous match
 K	Preview.PreviousSlide	es-MX	Anterior
 K	Preview.PreviousSlide	en-US	Previous
 K	Preview.SheetCount	es-MX	{0} hojas

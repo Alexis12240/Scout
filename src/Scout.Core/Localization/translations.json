@@ -11227,6 +11227,27 @@
       "en-US": "Sheet has no data cells."
     },
     {
+      "key": "Preview.FindInDocument",
+      "field": "PreviewFindInDocument",
+      "scope": "Scout.App",
+      "es-MX": "Buscar en el documento",
+      "en-US": "Find in document"
+    },
+    {
+      "key": "Preview.PreviousMatch",
+      "field": "PreviewPreviousMatch",
+      "scope": "Scout.App",
+      "es-MX": "Coincidencia anterior",
+      "en-US": "Previous match"
+    },
+    {
+      "key": "Preview.NextMatch",
+      "field": "PreviewNextMatch",
+      "scope": "Scout.App",
+      "es-MX": "Coincidencia siguiente",
+      "en-US": "Next match"
+    },
+    {
       "key": "Preview.PreviousSlide",
       "field": "PreviewPreviousSlide",
       "scope": "Scout.App",

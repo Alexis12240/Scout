@@ -1,0 +1,257 @@
+using System.IO;
+using System.IO.Compression;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Scout;
+using Scout.Core;
+using Scout.Glass;
+
+// The search inside a document, on the real preview and with invented files.
+internal static class Program
+{
+    static int checks;
+    static string renders = "";
+
+    static void Check(bool condition, string message)
+    {
+        if (!condition) throw new Exception("FAIL: " + message);
+        checks++;
+        Console.WriteLine("PASS " + message);
+    }
+
+    [STAThread]
+    static int Main()
+    {
+        App.SuppressAutomaticStartup = true;
+        renders = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "renders")).FullName;
+        string root = Path.Combine(Path.GetTempPath(), "scout-preview-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        // Everything Scout may write goes to a profile that is thrown away.
+        ScoutSettings.ConfigureDataDirectory(Path.Combine(root, "profile"));
+        var app = new App();
+        app.InitializeComponent();
+        UiText.Configure("es-MX");
+        ThemePalette.Apply(app.Resources, "Oscuro", "ShellViolet", new(false, false));
+        int code = 0;
+        app.Dispatcher.BeginInvoke(async () =>
+        {
+            try
+            {
+                Finder();
+                Neighbors();
+                await Documents(root);
+                Console.WriteLine($"{checks} preview checks passed.");
+            }
+            catch (Exception error) { Console.Error.WriteLine(error); code = 1; }
+            app.Shutdown(code);
+        });
+        app.Run();
+        try { Directory.Delete(root, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        return code;
+    }
+
+    static void Finder()
+    {
+        static string Found(string text, params string[] terms) => string.Join("|", MatchFinder.Find(text, terms).Select(m => text.Substring(m.Start, m.Length)));
+        Check(Found("La medición y la MEDICION", "medicion") == "medición|MEDICION", "Accents and capitals do not hide a match");
+        Check(Found("canción cancio\u0301n", "canción") == "canción|cancio\u0301n", "An accent stored as its own letter is part of the match");
+        Check(Found("plain ascii code", "código", "ASCII") == "ascii", "A plain text is searched the same way");
+        Check(MatchFinder.Find("presupuesto anual", ["presupuesto", "puesto"]).Count == 1, "Two words over the same letters are one match");
+        Check(MatchFinder.Find("aaaa", ["aa"]).Count == 2, "Matches that only touch are counted one by one");
+        Check(MatchFinder.Find("text", [""]).Count == 0 && !MatchFinder.Contains("", ["x"]), "Nothing is found where there is nothing");
+        var hit = new Hit("a.txt", "a.txt", "", "[Página 3] la [medición] del equipo", HitKinds.File);
+        Check(PreviewView.DocumentTerms(hit, "la medición del agua", _ => true).SequenceEqual(["medición", "agua"]), "Only the words that were looked for are painted");
+    }
+
+    static void Neighbors()
+    {
+        Check(PreviewView.Neighbor(2, 1, 3) == 0 && PreviewView.Neighbor(0, -1, 3) == 2, "After the last match comes the first");
+        Check(PreviewView.Neighbor(-1, 1, 3) == 0 && PreviewView.Neighbor(-1, -1, 3) == 2, "From no match the arrows go to the ends");
+        Check(PreviewView.Neighbor(-1, 1, 0) == -1, "Without matches the arrows do nothing");
+    }
+
+    static async Task Documents(string root)
+    {
+        string library = Directory.CreateDirectory(Path.Combine(root, "library")).FullName;
+        string text = Path.Combine(library, "bitacora.txt"), code = Path.Combine(library, "Medidor.cs"), word = Path.Combine(library, "informe.docx"),
+            slides = Path.Combine(library, "avance.pptx"), sheet = Path.Combine(library, "gastos.xlsx");
+        File.WriteAllLines(text, Enumerable.Range(1, 400).Select(i => i % 60 == 5 ? $"Línea {i}: la medición de la bomba quedó en {i} litros." : $"Línea {i}: sin novedad en el turno."));
+        File.WriteAllLines(code, ["using System;", "", "// Guarda cada medicion del equipo", "class Medidor", "{", "    double medicion = 0.5;", "    string nombre = \"medicion inicial\";", "}"]);
+        WriteWord(word);
+        WriteSlides(slides);
+        WriteSheets(sheet);
+        var store = new IndexStore(Path.Combine(root, "scout.db"));
+        store.ConfigureAccess([library]);
+        await store.UpdatePathsAsync([text, code, word, slides, sheet], [library]);
+        ShellPreviewHost.ActivationOverrideForTests = (_, _, _) => Task.FromResult(IntPtr.Zero);
+
+        await With(store, text, "medicion", "Texto", async (view, find) =>
+        {
+            var box = (RichTextBox)view.FindName("Text");
+            Check(Count(find) == "1 de 7", "Text: the count says which match is on screen");
+            Check(Strong(box.Document) == 1 && Soft(box.Document) == 6, "Text: one strong match and the others in soft amber");
+            Press(view, Key.F3); await Settle();
+            Check(Count(find) == "2 de 7" && InMiddle(box), "Text: F3 goes to the next one and leaves it in the middle");
+            Click(find, 0); await Settle(); Click(find, 0); await Settle();
+            Check(Count(find) == "7 de 7" && Strong(box.Document) == 1, "Text: the arrow back goes round to the last one");
+            await Write(find, "novedad");
+            Check(Count(find).StartsWith("1 de 393"), "Text: another word is looked for without leaving the document, " + Count(find));
+            await Write(find, "zzz");
+            Check(Count(find) == "0" && !Arrows(find).Any(b => b.IsEnabled), "Text: a word that is not there says 0 and turns the arrows off");
+            await Write(find, "medicion");
+            Check(Count(find) == "1 de 7", "Text: the first search comes back");
+        });
+        await With(store, code, "medicion", "Codigo", (view, find) =>
+        {
+            var document = ((RichTextBox)view.FindName("Text")).Document;
+            Check(Count(find) == "1 de 3", "Code: comments, names and strings are all searched, " + Count(find));
+            Check(Runs(document).First(r => IsAmber(r.Background, 0xD9)).Foreground is SolidColorBrush ink && ink.Color == Color.FromRgb(0x14, 0x14, 0x1B), "Code: the match being read has dark letters");
+            return Task.CompletedTask;
+        });
+        await With(store, word, "medición", "Word", async (view, find) =>
+        {
+            Check(Count(find) == "1 de 4", "Word: headings, paragraphs, lists and tables are all counted, " + Count(find));
+            Press(view, Key.F3); Press(view, Key.F3); await Settle();
+            Check(Count(find) == "3 de 4", "Word: F3 walks the document");
+        });
+        await With(store, slides, "medición", "PowerPoint", async (view, find) =>
+        {
+            Check(Count(find) == "1 de 3", "PowerPoint: every match is counted, not every slide, " + Count(find));
+            var number = (Button)view.FindName("SlideLabel");
+            Check((string)number.Content == "Diapositiva 1 de 6", "PowerPoint: the number of the slide is in the tools");
+            Press(view, Key.F3); await Settle(); Press(view, Key.F3); await Settle();
+            Check(Count(find) == "3 de 3" && (string)number.Content == "Diapositiva 5 de 6", "PowerPoint: the number follows the match, " + number.Content);
+            var cards = (ListBox)view.FindName("SlidesScroller");
+            Check(Visuals(cards).OfType<TextBlock>().SelectMany(t => t.Inlines.OfType<Run>()).Count(r => IsAmber(r.Background, 0xD9)) == 1, "PowerPoint: only one match is strong");
+            ((Button)view.FindName("PrevSlideButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Settle();
+            Check((string)number.Content == "Diapositiva 4 de 6", "PowerPoint: the arrows of the slides move one slide, " + number.Content);
+        });
+        await With(store, sheet, "medición", "Excel", async (view, find) =>
+        {
+            var host = (Grid)view.FindName("SheetGridHost");
+            int Lit() => Visuals(host).OfType<TextBlock>().SelectMany(t => t.Inlines.OfType<Run>()).Count(r => IsAmber(r.Background, 0xD9));
+            Check(Count(find) == "1 de 3", "Excel: every cell with the word is a match, " + Count(find));
+            Check(Lit() == 1, "Excel: the cell being read is the strong one");
+            Press(view, Key.F3); await Settle();
+            Check(Count(find) == "2 de 3" && Lit() == 1, "Excel: a match far down is scrolled into view");
+            Press(view, Key.F3); await Settle();
+            Check(Count(find) == "3 de 3" && Lit() == 1 && ((StackPanel)view.FindName("SheetTabsPanel")).Children.OfType<Button>().Last().FontWeight == FontWeights.SemiBold, "Excel: the next match opens its own sheet");
+        });
+    }
+
+    static async Task With(IndexStore store, string path, string query, string name, Func<PreviewView, FindBar, Task> look)
+    {
+        using var view = new PreviewView();
+        var stage = new Border { Child = view, Background = new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x16)) };
+        stage.Resources.MergedDictionaries.Add(ThemePalette.Glass);
+        var window = new Window { Content = stage, Width = 860, Height = 640, WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false };
+        window.SetResourceReference(Control.FontFamilyProperty, "UiFont");
+        window.SetResourceReference(TextElement.ForegroundProperty, "Ink");
+        ScrollEdge.SetSize(window, 24);
+        window.Show();
+        await view.Load(new Hit(Path.GetFileName(path), path, "", "", HitKinds.File), store, query);
+        await Settle();
+        var find = (FindBar)((ContentControl)view.FindName("FindHost")).Content;
+        Check(find.IsVisible && find.Term == query, name + ": the search is in the tools with the word already written");
+        try { await look(view, find); }
+        finally { Save(stage, name); }
+        window.Close();
+    }
+
+    // The searches wait 220 ms for the typing to stop, and the marks of the scroll bar are drawn at Background.
+    static async Task Settle() => await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+
+    static async Task Write(FindBar find, string word)
+    {
+        Visuals(find).OfType<TextBox>().Single().Text = word;
+        await Task.Delay(700);
+        await Settle();
+    }
+
+    static void Press(UIElement target, Key key) => target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(target)!, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+    static Button[] Arrows(FindBar find) => Visuals(find).OfType<Button>().ToArray();
+    static void Click(FindBar find, int arrow) => Arrows(find)[arrow].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    static string Count(FindBar find) => Visuals(find).OfType<TextBlock>().First(t => t.MinWidth > 0).Text;
+
+    static bool IsAmber(Brush? brush, byte alpha) => brush is SolidColorBrush solid && solid.Color == Color.FromArgb(alpha, 0xFF, 0xB9, 0x28);
+    static int Strong(FlowDocument document) => Runs(document).Count(r => IsAmber(r.Background, 0xD9));
+    static int Soft(FlowDocument document) => Runs(document).Count(r => IsAmber(r.Background, 0x59));
+    static IEnumerable<Run> Runs(FlowDocument document) => document.Blocks.OfType<Paragraph>().SelectMany(p => p.Inlines.OfType<Run>());
+
+    static bool InMiddle(RichTextBox box)
+    {
+        var place = Runs(box.Document).First(r => IsAmber(r.Background, 0xD9)).ContentStart.GetCharacterRect(LogicalDirection.Forward);
+        double middle = place.Top + place.Height / 2;
+        Console.WriteLine($"  match at {middle:0} of {box.ActualHeight:0}");
+        return Math.Abs(middle - box.ActualHeight / 2) < 30;
+    }
+
+    static IEnumerable<DependencyObject> Visuals(DependencyObject root)
+    {
+        yield return root;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            foreach (var inside in Visuals(VisualTreeHelper.GetChild(root, i))) yield return inside;
+    }
+
+    static void Save(FrameworkElement element, string name)
+    {
+        element.UpdateLayout();
+        var bitmap = new RenderTargetBitmap((int)element.ActualWidth * 2, (int)element.ActualHeight * 2, 192, 192, PixelFormats.Pbgra32);
+        bitmap.Render(element);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = File.Create(Path.Combine(renders, "preview-" + name + ".png"));
+        encoder.Save(file);
+    }
+
+    static void Zip(string path, params (string Name, string Content)[] parts)
+    {
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+        foreach (var (name, content) in parts)
+        {
+            using var writer = new StreamWriter(zip.CreateEntry(name).Open(), new UTF8Encoding(false));
+            writer.Write(content);
+        }
+    }
+
+    static void WriteWord(string path)
+    {
+        static string P(string text, string style = "") => $"<w:p>{(style.Length > 0 ? $"<w:pPr><w:pStyle w:val=\"{style}\"/></w:pPr>" : "")}<w:r><w:t xml:space=\"preserve\">{text}</w:t></w:r></w:p>";
+        var body = new StringBuilder(P("Informe del laboratorio", "Heading1") + P("El equipo se revisó antes de empezar y no hubo cambios."));
+        body.Append(P("Primera medición", "Heading2")).Append(P("La medición se tomó tres veces con el tanque lleno."));
+        for (int i = 0; i < 30; i++) body.Append(P("Después de cada prueba se anotó la hora, la temperatura del agua y el nombre de quien estaba a cargo del turno."));
+        body.Append(P("Resultados", "Heading2")).Append(P("La última medición salió dentro de lo esperado."));
+        body.Append("<w:tbl><w:tr><w:tc>" + P("Prueba") + "</w:tc><w:tc>" + P("Medición") + "</w:tc></w:tr><w:tr><w:tc>" + P("A") + "</w:tc><w:tc>" + P("12.4") + "</w:tc></w:tr></w:tbl>");
+        Zip(path, ("word/document.xml", $"<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>{body}</w:body></w:document>"));
+    }
+
+    static void WriteSlides(string path)
+    {
+        static string Slide(string title, params string[] lines) => "<p:sld xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><p:cSld><p:spTree>"
+            + $"<p:sp><p:nvSpPr><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>{title}</a:t></a:r></a:p></p:txBody></p:sp>"
+            + $"<p:sp><p:txBody>{string.Concat(lines.Select(l => $"<a:p><a:r><a:t>{l}</a:t></a:r></a:p>"))}</p:txBody></p:sp></p:spTree></p:cSld></p:sld>";
+        string[] filler = ["Lo que ya se entregó", "Lo que falta por revisar", "Quién se encarga de cada parte", "Fecha de la siguiente reunión", "Dudas del equipo"];
+        Zip(path,
+            ("ppt/slides/slide1.xml", Slide("Avance del proyecto", ["Primera medición terminada, segunda medición en curso", .. filler])),
+            ("ppt/slides/slide2.xml", Slide("Calendario", filler)), ("ppt/slides/slide3.xml", Slide("Equipo", filler)), ("ppt/slides/slide4.xml", Slide("Costos", filler)),
+            ("ppt/slides/slide5.xml", Slide("Medición final", filler)), ("ppt/slides/slide6.xml", Slide("Cierre", filler)));
+    }
+
+    static void WriteSheets(string path)
+    {
+        static string Cell(int column, int row, string value) => $"<c r=\"{(char)('A' + column)}{row}\" t=\"inlineStr\"><is><t>{value}</t></is></c>";
+        static string Sheet(int rows, Func<int, int, string> value) => "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
+            + string.Concat(Enumerable.Range(1, rows).Select(r => $"<row r=\"{r}\">{string.Concat(Enumerable.Range(0, 12).Select(c => Cell(c, r, value(c, r))))}</row>")) + "</sheetData></worksheet>";
+        Zip(path,
+            ("xl/workbook.xml", "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Gastos\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"Equipo\" sheetId=\"2\" r:id=\"rId2\"/></sheets></workbook>"),
+            ("xl/_rels/workbook.xml.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/></Relationships>"),
+            ("xl/worksheets/sheet1.xml", Sheet(120, (c, r) => (c, r) switch { (1, 4) => "Medición del agua", (10, 90) => "Otra medición", _ => r == 1 ? "Columna " + (c + 1) : $"{r * (c + 1)}" })),
+            ("xl/worksheets/sheet2.xml", Sheet(20, (c, r) => c == 0 && r == 7 ? "Equipo de medición" : $"{r + c}")));
+    }
+}
