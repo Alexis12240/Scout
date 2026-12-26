@@ -669,7 +669,7 @@ internal static class Program
         }
         // The heights and sizes of the rows of the launcher and of its menu.
         var texts = new[] { Row(70, ("Informe de residencia", 17), ("Documento de Word en Descargas", 12.5)), Row(43, ("Presupuesto.xlsx", 14), ("Descargas", 11)), Row(36, ("Abrir con…", 14)) };
-        var field = new TextBox { FontSize = 20, Text = "informe" }; rows.Children.Add(field);
+        var field = new TextBox { FontSize = 20, Text = "informe", Padding = new Thickness(0), BorderThickness = new Thickness(0), FontFamily = (FontFamily)Application.Current.Resources["UiFont"] }; rows.Children.Add(field);
         var icon = new Grid { Width = 30, Height = 38 }; rows.Children.Add(icon);
         var preset = new Button { Width = 64, Content = "100 %", FontSize = 12 }; rows.Children.Add(preset);
         var footer = Piece<Border>("Footer"); ((Grid)footer.Tag).Children.Remove(footer); footer.Height = 38 * TextScale.RowOf(2.25); rows.Children.Add(footer);
@@ -678,7 +678,8 @@ internal static class Program
         TextScale.SetFactor(rows, 2.25); Pump(200);
         Check(texts.Zip(before).All(pair => pair.First.ActualHeight > pair.Second * 2.1), "text size: the text of the rows follows Windows");
         Check(texts.All(text => ((FrameworkElement)text.Parent).ActualHeight >= text.DesiredSize.Height - 0.5 && text.ActualHeight <= ((FrameworkElement)text.Parent).ActualHeight), "text size: and at 225 % it still fits in its row");
-        Check(field.FontSize == 45 && field.ActualHeight <= 74, "text size: the search field grows inside the bar");
+        Check(field.FontSize == 45, "text size: the search field grows, " + field.FontSize);
+        Check(field.ActualHeight <= 74, "text size: and still fits in the bar, " + field.ActualHeight);
         Check(icon.Height == 38 && preset.Width > 64, "text size: icons keep their size, buttons with words do not");
         Check(Tree(footer).OfType<Button>().Where(button => button.IsVisible).All(button => button.ActualHeight <= footer.ActualHeight), "text size: the buttons fit in the footer");
         var late = new TextBlock { Text = "tarde", FontSize = 14 }; rows.Children.Add(late); Pump(50);
