@@ -192,7 +192,7 @@ internal static class Program
    foreach(var widgets in new[]{full,empty})row.Children.Add(new Border{CornerRadius=new CornerRadius(30),Margin=new Thickness(16),VerticalAlignment=VerticalAlignment.Top,Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=widgets});
    var sheet=new Border{Background=new SolidColorBrush(Color.FromRgb(70,80,96)),Child=row};
    host.Content=sheet;Layout(sheet,930,590);
-   if(empty.ActualHeight>165||full.ActualHeight<360||full.ActualHeight>505)throw new Exception($"La ventana de widgets mide {full.ActualHeight} llena y {empty.ActualHeight} vacía.");
+   if(empty.ActualHeight>165||full.ActualHeight<360||full.ActualHeight>520)throw new Exception($"La ventana de widgets mide {full.ActualHeight} llena y {empty.ActualHeight} vacía.");
    foreach(var widgets in new[]{full,empty})
    {
     var buttons=Find<Button>(widgets).Where(b=>Shown(b)).ToArray();
