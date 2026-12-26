@@ -65,7 +65,6 @@ public partial class MainWindow
         var store = new ModelStore(ScoutSettings.ModelsDirectory);
         bool gpu = HasSpeechGpuCapability(CurrentEngineOptions);
         var panel = new StackPanel { Margin = new Thickness(18) };
-        panel.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsTitle), FontSize = 19, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsIntro), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 16) }.UseTheme(TextBlock.ForegroundProperty, "Muted"));
 
         var refreshers = new List<Action>();
@@ -133,8 +132,8 @@ public partial class MainWindow
         panel.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsSemanticIntro), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) }.UseTheme(TextBlock.ForegroundProperty, "Muted"));
 
         var semanticInUse = new TextBlock { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.Medium };
-        var semanticProfile = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 3, 0, 8) }.UseTheme(TextBlock.ForegroundProperty, "Muted");
-        var semanticFeedback = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed }.UseTheme(TextBlock.ForegroundProperty, "Muted");
+        var semanticProfile = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 3, 0, 8) }.UseTheme(TextBlock.ForegroundProperty, "Muted");
+        var semanticFeedback = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed }.UseTheme(TextBlock.ForegroundProperty, "Muted");
         panel.Children.Add(semanticInUse);
         panel.Children.Add(semanticProfile);
 
@@ -225,12 +224,12 @@ public partial class MainWindow
         };
 
         // Custom local GGUF summary card (shown when a local non-catalog GGUF path is configured)
-        var localCard = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
-        localCard.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
+        var localCard = new Border { CornerRadius = new CornerRadius(13), Padding = new Thickness(16, 14, 16, 16), Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
+        localCard.SetResourceReference(Border.BackgroundProperty, "GlassControlFill");
         var localBody = new StackPanel(); localCard.Child = localBody;
-        var localHeading = new TextBlock { Text = UiText.Get(UiStrings.ModelsLocalGgufTitle), FontSize = 14, FontWeight = FontWeights.SemiBold };
-        var localPathText = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Margin = new Thickness(0, 3, 0, 4) }.UseTheme(TextBlock.ForegroundProperty, "Muted");
-        var localMetaText = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 }.UseTheme(TextBlock.ForegroundProperty, "Ink");
+        var localHeading = new TextBlock { Text = UiText.Get(UiStrings.ModelsLocalGgufTitle), FontSize = 14.5, FontWeight = FontWeights.SemiBold };
+        var localPathText = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 3, 0, 4) }.UseTheme(TextBlock.ForegroundProperty, "Muted");
+        var localMetaText = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5 }.UseTheme(TextBlock.ForegroundProperty, "Ink");
         localBody.Children.Add(localHeading);
         localBody.Children.Add(localPathText);
         localBody.Children.Add(localMetaText);
@@ -294,40 +293,24 @@ public partial class MainWindow
 
         foreach (var model in ModelCatalog.All.Where(m => m.Kind == ModelCatalog.Embedding))
         {
-            var card = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Margin = new Thickness(0, 10, 0, 0) };
-            card.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
-            var body = new StackPanel(); card.Child = body;
-            body.Children.Add(new TextBlock { Text = model.Name + " · " + Size(model.Bytes) + " · " + model.License, FontSize = 14 });
-            string specText = model.SupportsMultimodal
-                ? UiText.Get(UiStrings.ModelsSemanticSpecMultimodal, model.NativeDimension, model.Quantization)
-                : UiText.Get(UiStrings.ModelsSemanticSpecTextOnly, model.NativeDimension, model.Quantization);
-            var spec = new TextBlock { Text = specText, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 2) };
-            spec.SetResourceReference(TextBlock.ForegroundProperty, "Muted"); body.Children.Add(spec);
-            var hwDetail = new TextBlock { Text = UiText.Get(model.Hardware switch { ModelHardware.Gpu => UiStrings.ModelsHardwareGpu, ModelHardware.Cpu => UiStrings.ModelsHardwareCpu, _ => UiStrings.ModelsHardwareAny }), TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Margin = new Thickness(0, 0, 0, 6) };
-            hwDetail.SetResourceReference(TextBlock.ForegroundProperty, "Muted"); body.Children.Add(hwDetail);
-            var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) }; body.Children.Add(status);
-            var buttons = new WrapPanel(); body.Children.Add(buttons);
-            var download = new Button { MinWidth = 140, Margin = new Thickness(0, 0, 6, 0) }; download.SetResourceReference(StyleProperty, "PrimaryButton");
-            var use = new Button { Content = UiText.Get(UiStrings.ModelsUse), MinWidth = 90, Margin = new Thickness(0, 0, 6, 0) };
-            var remove = new Button { Content = UiText.Get(UiStrings.ModelsRemove), MinWidth = 90 };
-            buttons.Children.Add(download); buttons.Children.Add(use); buttons.Children.Add(remove);
+            var card = new ModelCard(model.Name, model.Bytes,
+                UiText.Get(model.SupportsMultimodal ? UiStrings.ModelsSemanticSpecMultimodal : UiStrings.ModelsSemanticSpecTextOnly, model.NativeDimension, model.Quantization),
+                UiText.Get(model.Hardware switch { ModelHardware.Gpu => UiStrings.ModelsHardwareGpu, ModelHardware.Cpu => UiStrings.ModelsHardwareCpu, _ => UiStrings.ModelsHardwareAny }) + " · " + model.License);
+            var (download, use, remove) = (card.Download, card.Use, card.Remove);
             string? failure = null;
             refreshers.Add(() =>
             {
                 bool running = modelDownloads.TryGetValue(model.Id, out var job), installed = Available(model), active = IsActiveEmbedding(model);
                 long partial = CachedPartialBytes(model);
-                status.Text = failure is not null ? UiText.Get(UiStrings.ModelsFailed, failure)
+                card.Show(failure is not null ? ModelState.Failed : running ? ModelState.Downloading : active ? ModelState.InUse : installed ? ModelState.Installed : partial > 0 ? ModelState.Partial : ModelState.Missing,
+                    failure is not null ? UiText.Get(UiStrings.ModelsFailed, failure)
                     : running ? UiText.Get(UiStrings.ModelsDownloading, Size(job.Done), Size(model.Bytes))
-                    : active ? UiText.Get(UiStrings.ModelsActiveNow) + (model.Bundled ? " · " + UiText.Get(UiStrings.ModelsBundled) : " · " + UiText.Get(UiStrings.ModelsInstalled))
+                    : active ? UiText.Get(UiStrings.ModelsInUseNow)
                     : model.Bundled ? UiText.Get(UiStrings.ModelsBundled)
                     : installed ? UiText.Get(UiStrings.ModelsInstalled)
                     : partial > 0 ? UiText.Get(UiStrings.ModelsPartial, Size(partial), Size(model.Bytes))
-                    : UiText.Get(UiStrings.ModelsNotInstalled);
-                download.Visibility = model.Bundled || installed ? Visibility.Collapsed : Visibility.Visible;
-                download.Content = UiText.Get(running ? UiStrings.ModelsCancel : partial > 0 ? UiStrings.ModelsResume : UiStrings.ModelsDownload);
-                use.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
-                use.IsEnabled = !active && !validatingLocalGguf;
-                remove.Visibility = !model.Bundled && (installed || partial > 0) && !running ? Visibility.Visible : Visibility.Collapsed;
+                    : UiText.Get(UiStrings.ModelsNotInstalled),
+                    model.Bytes > 0 ? (double)(running ? job.Done : partial) / model.Bytes : 0, !model.Bundled, !validatingLocalGguf);
             });
             download.Click += async (_, _) =>
             {
@@ -346,6 +329,7 @@ public partial class MainWindow
                     Refresh();
                     return;
                 }
+                if (!ModelCard.AskToRemove(this, model)) return;
                 if (active)
                 {
                     ApplySemanticModelSelection("");
@@ -360,14 +344,14 @@ public partial class MainWindow
         }
 
         // Explicit user-confirmed semantic reprocess card
-        var reprocessCard = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Margin = new Thickness(0, 14, 0, 18) };
-        reprocessCard.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
+        var reprocessCard = new Border { CornerRadius = new CornerRadius(13), Padding = new Thickness(16, 14, 16, 16), Margin = new Thickness(0, 0, 0, 8) };
+        reprocessCard.SetResourceReference(Border.BackgroundProperty, "GlassControlFill");
         var reprocessBody = new StackPanel(); reprocessCard.Child = reprocessBody;
-        reprocessBody.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsReprocessTitle), FontSize = 14, FontWeight = FontWeights.SemiBold });
-        reprocessBody.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsReprocessHint), TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 4, 0, 10) }.UseTheme(TextBlock.ForegroundProperty, "Muted"));
-        var reprocessButton = new Button { Content = UiText.Get(UiStrings.ModelsReprocessButton), HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 220 };
+        reprocessBody.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsReprocessTitle), FontSize = 14.5, FontWeight = FontWeights.SemiBold });
+        reprocessBody.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsReprocessHint), TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 4, 0, 10) }.UseTheme(TextBlock.ForegroundProperty, "Muted"));
+        var reprocessButton = new Button { Content = ButtonContent.WithTrash(UiText.Get(UiStrings.ModelsReprocessButton)), HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 220 };
         reprocessButton.SetResourceReference(StyleProperty, "SecondaryButton");
-        var reprocessStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed }.UseTheme(TextBlock.ForegroundProperty, "Muted");
+        var reprocessStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed }.UseTheme(TextBlock.ForegroundProperty, "Muted");
         reprocessBody.Children.Add(reprocessButton);
         reprocessBody.Children.Add(reprocessStatus);
         bool reprocessing = false;
@@ -385,7 +369,7 @@ public partial class MainWindow
                 reprocessStatus.Visibility = Visibility.Visible;
                 return;
             }
-            if (!ConfirmDialog.Ask(this, UiText.Get(UiStrings.ModelsReprocessConfirm))) return;
+            if (!ConfirmDialog.Ask(this, new Question(UiText.Get(UiStrings.AskReprocess), UiText.Get(UiStrings.AskReprocessAfter), UiText.Get(UiStrings.AskReprocessAction), Destroys: true))) return;
 
             reprocessing = true;
             reprocessStatus.Text = UiText.Get(UiStrings.ModelsReprocessRunning);
@@ -415,12 +399,12 @@ public partial class MainWindow
         panel.Children.Add(reprocessCard);
 
         // --- NVIDIA CUDA Automatic Acceleration Card ---
-        var cudaCard = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Margin = new Thickness(0, 10, 0, 12) };
-        cudaCard.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
+        var cudaCard = new Border { CornerRadius = new CornerRadius(13), Padding = new Thickness(16, 14, 16, 16), Margin = new Thickness(0, 0, 0, 8) };
+        cudaCard.SetResourceReference(Border.BackgroundProperty, "GlassControlFill");
         var cudaBody = new StackPanel();
         cudaCard.Child = cudaBody;
-        cudaBody.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsCudaTitle), FontSize = 14, FontWeight = FontWeights.SemiBold });
-        cudaBody.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsCudaDetail), TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 3, 0, 8) }.UseTheme(TextBlock.ForegroundProperty, "Muted"));
+        cudaBody.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsCudaTitle), FontSize = 14.5, FontWeight = FontWeights.SemiBold });
+        cudaBody.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsCudaDetail), TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 3, 0, 8) }.UseTheme(TextBlock.ForegroundProperty, "Muted"));
         var cudaAutoCheck = new CheckBox { Content = UiText.Get(UiStrings.ModelsCudaAutoToggle), IsChecked = settings.AutoProvisionCuda, Margin = new Thickness(0, 0, 0, 8) };
         cudaAutoCheck.SetResourceReference(StyleProperty, "SettingsToggle");
         if (!SystemParameters.HighContrast && !ThemePalette.HighContrast)
@@ -490,7 +474,7 @@ public partial class MainWindow
         panel.Children.Add(cudaCard);
 
         // --- Section 2: Speech Transcription Models (Whisper) ---
-        panel.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsSpeech), FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 6) });
+        panel.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsSpeech), FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 20, 0, 8) });
         var inUse = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var automatic = new Button { Content = UiText.Get(UiStrings.ModelsAutomatic), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 2), MinWidth = 120, ToolTip = UiText.Get(UiStrings.ModelsAutomaticHint) };
         panel.Children.Add(inUse); panel.Children.Add(automatic);
@@ -505,34 +489,24 @@ public partial class MainWindow
         var recommended = ModelCatalog.Recommended(ModelCatalog.Speech, gpu, Available);
         foreach (var model in ModelCatalog.All.Where(m => m.Kind == ModelCatalog.Speech))
         {
-            var card = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Margin = new Thickness(0, 10, 0, 0) };
-            card.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
-            var body = new StackPanel(); card.Child = body;
-            body.Children.Add(new TextBlock { Text = model.Name + " · " + Size(model.Bytes) + (model == recommended ? " · " + UiText.Get(UiStrings.ModelsRecommended) : ""), FontSize = 14 });
-            var detail = new TextBlock { Text = UiText.Get(model.Hardware switch { ModelHardware.Gpu => UiStrings.ModelsHardwareGpu, ModelHardware.Cpu => UiStrings.ModelsHardwareCpu, _ => UiStrings.ModelsHardwareAny }), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 6) };
-            detail.SetResourceReference(TextBlock.ForegroundProperty, "Muted"); body.Children.Add(detail);
-            var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) }; body.Children.Add(status);
-            var buttons = new WrapPanel(); body.Children.Add(buttons);
-            var download = new Button { MinWidth = 140, Margin = new Thickness(0, 0, 6, 0) }; download.SetResourceReference(StyleProperty, "PrimaryButton");
-            var use = new Button { Content = UiText.Get(UiStrings.ModelsUse), MinWidth = 90, Margin = new Thickness(0, 0, 6, 0) };
-            var remove = new Button { Content = UiText.Get(UiStrings.ModelsRemove), MinWidth = 90 };
-            buttons.Children.Add(download); buttons.Children.Add(use); buttons.Children.Add(remove);
+            var card = new ModelCard(model.Name + (model == recommended ? " · " + UiText.Get(UiStrings.ModelsRecommended) : ""), model.Bytes,
+                UiText.Get(model.Hardware switch { ModelHardware.Gpu => UiStrings.ModelsHardwareGpu, ModelHardware.Cpu => UiStrings.ModelsHardwareCpu, _ => UiStrings.ModelsHardwareAny }));
+            var (download, use, remove) = (card.Download, card.Use, card.Remove);
             string? failure = null;
             refreshers.Add(() =>
             {
                 bool running = modelDownloads.TryGetValue(model.Id, out var job), installed = Available(model);
                 long partial = CachedPartialBytes(model);
-                status.Text = failure is not null ? UiText.Get(UiStrings.ModelsFailed, failure)
+                bool active = installed && ModelCatalog.Choose(ModelCatalog.Speech, settings.SpeechModel, gpu, Available)?.Id == model.Id;
+                card.Show(failure is not null ? ModelState.Failed : running ? ModelState.Downloading : active ? ModelState.InUse : installed ? ModelState.Installed : partial > 0 ? ModelState.Partial : ModelState.Missing,
+                    failure is not null ? UiText.Get(UiStrings.ModelsFailed, failure)
                     : running ? UiText.Get(UiStrings.ModelsDownloading, Size(job.Done), Size(model.Bytes))
+                    : active ? UiText.Get(UiStrings.ModelsInUseNow)
                     : model.Bundled ? UiText.Get(UiStrings.ModelsBundled)
                     : installed ? UiText.Get(UiStrings.ModelsInstalled)
                     : partial > 0 ? UiText.Get(UiStrings.ModelsPartial, Size(partial), Size(model.Bytes))
-                    : UiText.Get(UiStrings.ModelsNotInstalled);
-                download.Visibility = model.Bundled || installed ? Visibility.Collapsed : Visibility.Visible;
-                download.Content = UiText.Get(running ? UiStrings.ModelsCancel : partial > 0 ? UiStrings.ModelsResume : UiStrings.ModelsDownload);
-                use.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
-                use.IsEnabled = settings.SpeechModel != model.Id;
-                remove.Visibility = !model.Bundled && (installed || partial > 0) && !running ? Visibility.Visible : Visibility.Collapsed;
+                    : UiText.Get(UiStrings.ModelsNotInstalled),
+                    model.Bytes > 0 ? (double)(running ? job.Done : partial) / model.Bytes : 0, !model.Bundled);
             });
             download.Click += async (_, _) =>
             {
@@ -544,6 +518,7 @@ public partial class MainWindow
             use.Click += (_, _) => ChooseSpeech(model.Id);
             remove.Click += async (_, _) =>
             {
+                if (!ModelCard.AskToRemove(this, model)) return;
                 // A model in use by a running transcription is read-locked; it stays until then.
                 try { await Task.Run(() => store.Remove(model)); failure = null; }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { failure = error.Message; }
@@ -553,7 +528,7 @@ public partial class MainWindow
             panel.Children.Add(card);
         }
 
-        var done = new Button { Content = UiText.Get(UiStrings.BackScout), HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 110, Margin = new Thickness(0, 20, 0, 0) };
+        var done = new Button { Content = UiText.Get(UiStrings.WindowBack), HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 110, Margin = new Thickness(0, 20, 0, 0) }; done.SetResourceReference(StyleProperty, "QuietButton");
         done.Click += (_, _) => BackInternalPage(); panel.Children.Add(done);
         Refresh();
         ScheduleInventoryRefresh();

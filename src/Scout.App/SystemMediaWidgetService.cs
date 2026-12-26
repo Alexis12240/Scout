@@ -29,6 +29,7 @@ internal sealed class SystemMediaWidgetService : IDisposable
     bool _disposed;
 
     internal event Action<NowPlayingSnapshot>? SnapshotChanged;
+    internal Func<Task>? BeforeTransportActionAsync { get; set; }
 
     internal NowPlayingSnapshot CurrentSnapshot
     {
@@ -162,13 +163,33 @@ internal sealed class SystemMediaWidgetService : IDisposable
     }
 
     internal Task<bool> TryTogglePlayPauseAsync(CancellationToken cancellationToken = default) =>
-        ExecuteTransportActionAsync(static s => s.TryTogglePlayPauseAsync().AsTask(), cancellationToken);
+        ExecuteTransportActionAsync(static async s =>
+        {
+            var status = s.GetPlaybackInfo()?.PlaybackStatus;
+            bool handled = status == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing
+                ? await s.TryPauseAsync().AsTask().ConfigureAwait(false)
+                : await s.TryPlayAsync().AsTask().ConfigureAwait(false);
+            return handled || await s.TryTogglePlayPauseAsync().AsTask().ConfigureAwait(false);
+        }, cancellationToken);
 
     internal Task<bool> TryNextAsync(CancellationToken cancellationToken = default) =>
         ExecuteTransportActionAsync(static s => s.TrySkipNextAsync().AsTask(), cancellationToken);
 
     internal Task<bool> TryPreviousAsync(CancellationToken cancellationToken = default) =>
         ExecuteTransportActionAsync(static s => s.TrySkipPreviousAsync().AsTask(), cancellationToken);
+
+    internal Task<bool> TrySeekAsync(TimeSpan position, CancellationToken cancellationToken = default) =>
+        ExecuteTransportActionAsync(s =>
+        {
+            var timeline = s.GetTimelineProperties();
+            var start = timeline?.StartTime ?? TimeSpan.Zero;
+            var end = timeline?.EndTime ?? TimeSpan.Zero;
+            var clamped = position < TimeSpan.Zero ? TimeSpan.Zero : position;
+            var target = start + clamped;
+            if (end > start && target > end)
+                target = end;
+            return s.TryChangePlaybackPositionAsync(target.Ticks).AsTask();
+        }, cancellationToken);
 
     async Task<bool> ExecuteTransportActionAsync(
         Func<GlobalSystemMediaTransportControlsSession, Task<bool>> action,
@@ -184,6 +205,21 @@ internal sealed class SystemMediaWidgetService : IDisposable
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCts.Token, cancellationToken);
         try
         {
+            var before = BeforeTransportActionAsync;
+            if (before is not null)
+            {
+                try
+                {
+                    await before().WaitAsync(linked.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return false;
+                }
+                catch
+                {
+                }
+            }
             var result = await action(session).WaitAsync(linked.Token).ConfigureAwait(false);
             ScheduleCoalescedRefresh();
             return result;
@@ -357,6 +393,7 @@ internal sealed class SystemMediaWidgetService : IDisposable
         bool canPlayPause = false;
         bool canNext = false;
         bool canPrevious = false;
+        bool canSeek = false;
 
         try
         {
@@ -370,6 +407,7 @@ internal sealed class SystemMediaWidgetService : IDisposable
                     canPlayPause = controls.IsPlayPauseToggleEnabled || controls.IsPlayEnabled || controls.IsPauseEnabled;
                     canNext = controls.IsNextEnabled;
                     canPrevious = controls.IsPreviousEnabled;
+                    canSeek = controls.IsPlaybackPositionEnabled;
                 }
             }
         }
@@ -406,7 +444,8 @@ internal sealed class SystemMediaWidgetService : IDisposable
             CanPrevious: canPrevious,
             Position: position,
             Duration: duration,
-            ThumbnailBytes: thumbnailBytes);
+            ThumbnailBytes: thumbnailBytes,
+            CanSeek: canSeek);
     }
 
     static async Task<byte[]?> TryReadThumbnailAsync(IRandomAccessStreamReference thumbnailRef, CancellationToken cancellationToken)

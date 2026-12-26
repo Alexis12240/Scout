@@ -313,6 +313,21 @@ public sealed partial class SemanticStore : IDisposable
         =>(Interlocked.Read(ref snapshotBuilds),Volatile.Read(ref searchSnapshot)?.Bytes??0,Interlocked.Read(ref snapshotHits));
     public (long QuantizedBuilds,long QuantizedHits,bool HasQuantizedHeader) QuantizedCacheState
         =>(Interlocked.Read(ref quantizedBuilds),Interlocked.Read(ref quantizedHits),Volatile.Read(ref quantizedHeader) is not null);
+    public bool TryWarmSearchSnapshot(string profile,int dimension,CancellationToken token=default)
+    {
+        if(Volatile.Read(ref disposed)!=0||searchCacheBudget==0||string.IsNullOrWhiteSpace(profile)||dimension<=0)return false;
+        if(!searchGate.Wait(0))return false;
+        try
+        {
+            if(Volatile.Read(ref disposed)!=0)return false;
+            using var db=Open();
+            using var tx=db.BeginTransaction(deferred:true);
+            return GetSearchSnapshot(db,tx,profile,dimension,token,out _) is not null;
+        }
+        catch(OperationCanceledException){return false;}
+        catch(SqliteException){return false;}
+        finally{if(Volatile.Read(ref disposed)==0)searchGate.Release();}
+    }
     public void ClearSearchCache()
     {
         if(Volatile.Read(ref disposed)!=0)return;
@@ -333,8 +348,8 @@ public sealed partial class SemanticStore : IDisposable
     public void ClearConnectionPool(){using var db=new SqliteConnection(ConnectionString());SqliteConnection.ClearPool(db);}
     public SemanticSearchTiming? LastSearchTiming {get;private set;}
     public SemanticSnapshotTiming? LastSnapshotTiming {get;private set;}
-    public SemanticStore(string path,long searchCacheBytes=384L*1024*1024):this(path,searchCacheBytes,false){}
-    public SemanticStore(string path,bool readOnly):this(path,384L*1024*1024,readOnly){}
+    public SemanticStore(string path,long searchCacheBytes=256L*1024*1024):this(path,searchCacheBytes,false){}
+    public SemanticStore(string path,bool readOnly):this(path,256L*1024*1024,readOnly){}
     public SemanticStore(string path,long searchCacheBytes,bool readOnly):this(path,searchCacheBytes,readOnly,null){}
     public CoordinatorHealthSupervisor Health {get;}
     public SemanticStore(string path,long searchCacheBytes,bool readOnly,CoordinatorHealthSupervisor? health)
@@ -381,7 +396,7 @@ public sealed partial class SemanticStore : IDisposable
         try
         {
             db.Open();
-            if(!readOnly){using var pragma=db.CreateCommand();pragma.CommandText="PRAGMA synchronous=NORMAL;";pragma.ExecuteNonQuery();}
+            using(var pragma=db.CreateCommand()){pragma.CommandText=readOnly?"PRAGMA mmap_size=67108864; PRAGMA temp_store=MEMORY;":"PRAGMA synchronous=NORMAL; PRAGMA mmap_size=67108864; PRAGMA temp_store=MEMORY;";pragma.ExecuteNonQuery();}
             SqlitePlannerStatistics.RefreshDue(db);
             return db;
         }

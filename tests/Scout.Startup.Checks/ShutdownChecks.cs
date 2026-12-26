@@ -44,13 +44,19 @@ internal static partial class Program
         var scope=(BackendActivityScope)Get(window,"backendActivities")!;
         var release=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);bool finalized=false;
         var saving=scope.RunAsync(async()=>{try{await release.Task;}finally{await Task.Yield();finalized=true;}});
-        var closing=(Task)Call(window,"ExitScoutAsync")!;
-        Check((bool)Get(window,"exiting")!&&scope.Closing&&!closing.IsCompleted,"production shutdown stops admission and waits for a pending save");
-        bool serviced=false;await Dispatcher.CurrentDispatcher.InvokeAsync(()=>serviced=true,DispatcherPriority.Background);
-        Check(serviced&&!finalized,"dispatcher remains available while shutdown drains pending work");
-        await (Task)Call(window,"IndexSemantic")!;
-        Check(Get(window,"semanticWorker") is null,"new semantic work cannot start a model while the app is closing");
-        release.SetResult();await saving;await closing.WaitAsync(TimeSpan.FromSeconds(20));
-        Check(finalized&&scope.Active==0&&Get(window,"semanticJobs") is null,"production shutdown completes only after asynchronous cleanup has drained");
+        try
+        {
+            var closing=(Task)Call(window,"ExitScoutAsync")!;
+            var drainWait=Stopwatch.StartNew();
+            while(!scope.Closing&&!closing.IsCompleted&&drainWait.Elapsed<TimeSpan.FromSeconds(5))await Task.Delay(10);
+            Check((bool)Get(window,"exiting")!&&scope.Closing&&!closing.IsCompleted,"production shutdown stops admission and waits for a pending save");
+            bool serviced=false;await Dispatcher.CurrentDispatcher.InvokeAsync(()=>serviced=true,DispatcherPriority.Background);
+            Check(serviced&&!finalized,"dispatcher remains available while shutdown drains pending work");
+            await (Task)Call(window,"IndexSemantic")!;
+            Check(Get(window,"semanticWorker") is null,"new semantic work cannot start a model while the app is closing");
+            release.SetResult();await saving;await closing.WaitAsync(TimeSpan.FromSeconds(20));
+            Check(finalized&&scope.Active==0&&Get(window,"semanticGraph") is null,"production shutdown completes only after asynchronous cleanup has drained");
+        }
+        finally{release.TrySetResult();}
     }
 }

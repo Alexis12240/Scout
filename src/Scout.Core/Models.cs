@@ -7,6 +7,8 @@ public record Hit(string Title, string Path, string Project, string Preview, str
     public bool PhraseMatch { get; init; }
     public MediaEvidence? Media { get; init; }
     public CodeLocation? Code {get;init;}
+    // Optional UTC file timestamp ticks carried from catalog/media stores for soft temporal ranking (0 = unknown/neutral).
+    public long StampUtcTicks { get; init; }
 }
 public record IndexProgress(int Scanned, int Updated, int Errors, string Current, int Completed=0, int Total=0, bool Estimated=false);
 public sealed class ScoutSettings
@@ -73,6 +75,13 @@ public sealed class ScoutSettings
     public string MicrophoneId { get; set; } = "";
     public bool SpeechEnhancerEnabled { get; set; } = true;
     public List<string> EnabledWebWidgets { get; set; } = [];
+    /// <summary>The widgets drawn by Scout that are on. The last texts copied start off.</summary>
+    public List<string> EnabledOwnWidgets { get; set; } = ["reading","tasks","machine","timer","agenda"];
+    /// <summary>The widgets, own or web, that do not announce anything.</summary>
+    public List<string> QuietWidgets { get; set; } = [];
+    /// <summary>The web pages whose notices may say what the message says.</summary>
+    public List<string> QuotingWidgets { get; set; } = [];
+    public const string CopiedWidget = "copied", AgendaWidget = "agenda";
     public bool CompactLauncher { get; set; } = true;
     public bool SmoothScrolling { get; set; } = true;
     public bool UseAnimations { get; set; } = true;
@@ -97,6 +106,20 @@ public sealed class ScoutSettings
     {
         get{lock(dataDirectoryGate){dataDirectoryOpened=true;return configuredDataDirectory??System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Scout");}}
     }
+    const int LookVersion=2;
+    // Before 0.14.0 every value was written, chosen or not, so the look of that version would stay for good. A file that
+    // does not know the glass gets the new look once; what is chosen afterwards is kept.
+    static ScoutSettings Read(string text)
+    {
+        var value=JsonSerializer.Deserialize<ScoutSettings>(text)??new();
+        if(value.IdentityVersion>=LookVersion)return value;
+        using var json=JsonDocument.Parse(text);
+        if(json.RootElement.ValueKind!=JsonValueKind.Object||json.RootElement.TryGetProperty(nameof(LiquidRefraction),out _))return value;
+        var fresh=new ScoutSettings();
+        value.Typeface=fresh.Typeface;value.IconPack=fresh.IconPack;
+        value.UseBackdrop=fresh.UseBackdrop;value.BackdropTint=fresh.BackdropTint;
+        return value;
+    }
     public static ScoutSettings Load(string? directory=null)
     {
         directory??=DataDirectory;
@@ -105,18 +128,19 @@ public sealed class ScoutSettings
         ScoutSettings value;
         // New installations start on the native path. Existing preferences,
         // including legacy files without an explicit backend, keep their profile.
-        try{value=File.Exists(file)?JsonSerializer.Deserialize<ScoutSettings>(File.ReadAllText(file))??new():new(){SemanticBackend="LlamaCpp"};}
+        try{value=File.Exists(file)?Read(File.ReadAllText(file)):new(){SemanticBackend="LlamaCpp"};}
         catch(JsonException){
             File.Copy(file,file+".invalid-"+DateTime.UtcNow.ToString("yyyyMMddHHmmss"),true);
-            var backup=file+".bak";try{value=File.Exists(backup)?JsonSerializer.Deserialize<ScoutSettings>(File.ReadAllText(backup))??new():new();}catch(JsonException){value=new();}
+            var backup=file+".bak";try{value=File.Exists(backup)?Read(File.ReadAllText(backup)):new();}catch(JsonException){value=new();}
             File.WriteAllText(file,JsonSerializer.Serialize(value));
         }
         if(value.IdentityVersion<1){value.BrandShape="Scout";value.IdentityVersion=1;}
+        value.IdentityVersion=Math.Max(value.IdentityVersion,LookVersion);
         value.SemanticBackend??="Pytorch";value.SemanticNativeDevice??="Auto";
         value.SemanticNativeRuntimePath??="";value.SemanticNativeModelPath??="";
         value.Media??=new();value.SpeechModel??=ModelCatalog.Automatic;
         value.WakeWordProfileJson??="";value.SpeechLanguage??="auto";value.MicrophoneId??="";
-        value.EnabledWebWidgets??=[];
+        value.EnabledWebWidgets??=[];value.EnabledOwnWidgets??=[];value.QuietWidgets??=[];value.QuotingWidgets??=[];
         value.LastSeenVersion??="";
         return value;
     }

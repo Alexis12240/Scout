@@ -89,30 +89,23 @@ public static class LauncherSelection
     static readonly CommandSpec[] ActiveCommands =
         CommandCatalog.All.Where(c => !PermanentlyFilteredCommands.Contains(c.Id)).ToArray();
 
+    /// <summary>The commands that a search can find.</summary>
+    public static IReadOnlyList<CommandSpec> SearchableCommands => ActiveCommands;
+
     static readonly IReadOnlyList<CommandSpec> DefaultHomeCommands = Array.AsReadOnly(
         new[] { "scout-status", "scout-favorites", "scout-preferences", "desktop", "play-pause" }
             .Select(id => CommandCatalog.All.Single(c => c.Id == id))
             .ToArray());
-
-    static readonly string[] FeaturedHomeAppPrefixes =
-    [
-        "chatgpt",
-        "matlab",
-        "arduino",
-        "notepad",
-        "bloc de notas",
-        "visual studio code"
-    ];
 
     public static IReadOnlyList<Favorite> Favorites(IEnumerable<Favorite> favorites,string query)
         =>favorites.Where(f=>query.Length==0||(!string.IsNullOrWhiteSpace(f.Alias)&&FavoriteRules.Alias(f.Alias).StartsWith(FavoriteRules.Alias(query)))||Ranking.Score(f.Title,query)>int.MinValue)
             .OrderByDescending(f=>query.Length>0&&FavoriteRules.Alias(f.Alias)==FavoriteRules.Alias(query)).ToArray();
     public static IReadOnlyList<UsageItem> Suggestions(IEnumerable<UsageItem> suggestions,string query)
         =>suggestions.Where(u=>query.Length==0||Ranking.Score(u.Title,query)>int.MinValue).ToArray();
-    public static IReadOnlyList<Hit> Applications(IEnumerable<Hit> applications,string query,string mode,IReadOnlyDictionary<string,int> uses,IReadOnlyCollection<string> recent)
+    public static IReadOnlyList<Hit> Applications(IEnumerable<Hit> applications,string query,string mode,IReadOnlyDictionary<string,int> uses,IReadOnlyCollection<string> recent,AssistantIntent? resolvedIntent=null)
     {
         if(mode is not (SearchModes.All or SearchModes.Apps))return [];
-        var assistantIntent = AssistantIntentResolver.Resolve(query);
+        var assistantIntent = resolvedIntent ?? AssistantIntentResolver.Resolve(query);
         string effectiveQuery = assistantIntent is { Kind: AssistantIntentKind.AppLaunch, AppQuery: { Length: > 0 } appQuery }
             ? appQuery
             : query;
@@ -137,28 +130,16 @@ public static class LauncherSelection
             {
                 score += 180;
             }
-            if (emptyQuery)
+            if (emptyQuery && recent.Contains(h.Path))
             {
-                string normalizedTitle = Ranking.Normalize(h.Title);
-                for (int i = 0; i < FeaturedHomeAppPrefixes.Length; i++)
-                {
-                    if (normalizedTitle.StartsWith(FeaturedHomeAppPrefixes[i], StringComparison.Ordinal))
-                    {
-                        score += 150;
-                        break;
-                    }
-                }
-                if (recent.Contains(h.Path))
-                {
-                    score += 250;
-                }
+                score += 250;
             }
             return score;
         }
         return applications.Select(h=>(Hit:h,Score:Score(h))).Where(x=>x.Score!=int.MinValue)
             .OrderByDescending(x=>x.Score).ThenBy(x=>x.Hit.Title).Take(mode==SearchModes.Apps?60:emptyQuery?7:10).Select(x=>x.Hit).ToArray();
     }
-    public static IReadOnlyList<CommandSpec> Commands(string query,string mode,bool settingsQuery,LauncherActivity activity,IReadOnlyDictionary<string,int> uses)
+    public static IReadOnlyList<CommandSpec> Commands(string query,string mode,bool settingsQuery,LauncherActivity activity,IReadOnlyDictionary<string,int> uses,AssistantIntent? resolvedIntent=null)
     {
         if (mode is not (SearchModes.All or SearchModes.System))
         {
@@ -172,7 +153,7 @@ public static class LauncherSelection
         bool isSettingsIntent = WindowsSystemCommands.IsSettingsIntent(query);
         string? exactTool = isSettingsIntent ? null : WindowsSystemCommands.SuggestedIntent(query);
         string? scoutIntent = ScoutActions.Intent(query);
-        var assistantIntent = settingsQuery ? null : AssistantIntentResolver.Resolve(query);
+        var assistantIntent = settingsQuery ? null : (resolvedIntent ?? AssistantIntentResolver.Resolve(query));
         string? assistantCommandId = assistantIntent is { Kind: AssistantIntentKind.Command or AssistantIntentKind.QuickToggle }
             ? assistantIntent.CommandId
             : null;
@@ -238,7 +219,8 @@ public static class LauncherSelection
         IEnumerable<Hit> applications,
         IEnumerable<CommandSpec> commands,
         IEnumerable<Hit> documents,
-        IReadOnlyDictionary<string, int>? uses = null)
+        IReadOnlyDictionary<string, int>? uses = null,
+        AssistantIntent? resolvedIntent = null)
     {
         if (string.IsNullOrWhiteSpace(query))
         {
@@ -255,7 +237,7 @@ public static class LauncherSelection
         bool isSettingsIntent = WindowsSystemCommands.IsSettingsIntent(trimmed);
         string? exactWindowsCommand = isSettingsIntent ? null : WindowsSystemCommands.SuggestedIntent(trimmed);
         string? exactScoutCommand = ScoutActions.Intent(trimmed);
-        var assistantIntent = AssistantIntentResolver.Resolve(trimmed);
+        var assistantIntent = resolvedIntent ?? AssistantIntentResolver.Resolve(trimmed);
         string? assistantCommandId = assistantIntent is { Kind: AssistantIntentKind.Command or AssistantIntentKind.QuickToggle }
             ? assistantIntent.CommandId
             : null;
@@ -322,15 +304,19 @@ public static class LauncherSelection
                     {
                         rankScore = 2400 + Math.Min(cmdScore - 1000, 99);
                     }
-                    else if (IsWindowsSystemCommand(command) && normalizedQuery.Length >= 4)
+                    else if (IsWindowsSystemCommand(command) && normalizedQuery.Length >= 2)
                     {
-                        if (cmdScore >= 1300)
+                        if (normalizedQuery.Length >= 4 && cmdScore >= 1300)
                         {
                             rankScore = 2350 + Math.Clamp((cmdScore - 1300) / 2, 0, 49);
                         }
-                        else if (cmdScore >= 1000 && HasStrongEnglishOrAliasPrefix(command, normalizedQuery, subject, openSubject))
+                        else if (normalizedQuery.Length >= 4 && cmdScore >= 1000 && HasStrongEnglishOrAliasPrefix(command, normalizedQuery, subject, openSubject))
                         {
                             rankScore = 2300 + Math.Clamp((cmdScore - 1000) / 2, 0, 49);
+                        }
+                        else if (cmdScore >= 1300 && Ranking.Normalize(command.Title).StartsWith(normalizedQuery, StringComparison.Ordinal))
+                        {
+                            rankScore = (normalizedQuery.Length >= 3 ? 2150 : 1950) + Math.Clamp((cmdScore - 1300) / 2, 0, 49);
                         }
                         else
                         {
@@ -391,9 +377,15 @@ public static class LauncherSelection
 
         if (documents is not null)
         {
+            bool queryMentionsExt = DocumentNameRanking.QueryMentionsExtension(trimmed);
             foreach (var document in documents)
             {
                 if (string.IsNullOrWhiteSpace(document.Title) || string.IsNullOrWhiteSpace(document.Path))
+                {
+                    continue;
+                }
+                bool obscureUnrequested = !queryMentionsExt && DocumentNameRanking.IsObscureExtension(document.Title);
+                if (obscureUnrequested && normalizedQuery.Length < 4)
                 {
                     continue;
                 }
@@ -409,6 +401,10 @@ public static class LauncherSelection
                     : exactDocument
                         ? 2100 + Math.Clamp(docScore - 1900, 0, 99)
                         : 1400 + Math.Min(docScore - 1400, 599);
+                if (obscureUnrequested)
+                {
+                    rankScore -= 500;
+                }
                 Consider(document, BestMatchSource.Document, rankScore);
             }
         }
@@ -505,7 +501,7 @@ public static class LauncherSelection
         prefix.Length >= 4 && word.StartsWith(prefix, StringComparison.Ordinal) && prefix.Length * 2 >= word.Length;
 
     /// <summary>Returns true when the user query expresses an explicit or clear Windows/Scout system command intent.</summary>
-    public static bool HasSystemCommandIntent(string query, CommandSpec? command = null)
+    public static bool HasSystemCommandIntent(string query, CommandSpec? command = null, AssistantIntent? resolvedIntent = null)
     {
         if (string.IsNullOrWhiteSpace(query))
         {
@@ -520,7 +516,7 @@ public static class LauncherSelection
         {
             return true;
         }
-        if (AssistantIntentResolver.Resolve(trimmed) is { Kind: AssistantIntentKind.Command or AssistantIntentKind.QuickToggle })
+        if ((resolvedIntent ?? AssistantIntentResolver.Resolve(trimmed)) is { Kind: AssistantIntentKind.Command or AssistantIntentKind.QuickToggle })
         {
             return true;
         }

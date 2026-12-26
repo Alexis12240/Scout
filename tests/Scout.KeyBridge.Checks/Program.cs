@@ -6,6 +6,16 @@ using Scout.KeyBridge;
 using Scout.Shell;
 internal static class Program
 {
+/// <summary>The version the repository declares for the whole product, so this check does not age with it.</summary>
+static string DeclaredVersion()
+{
+ for(var folder=new System.IO.DirectoryInfo(AppContext.BaseDirectory);folder is not null;folder=folder.Parent)
+ {
+  string declared=System.IO.Path.Combine(folder.FullName,"Directory.Build.props");
+  if(System.IO.File.Exists(declared))return XDocument.Load(declared).Descendants("ScoutProductVersion").Single().Value;
+ }
+ throw new System.IO.FileNotFoundException("Directory.Build.props");
+}
 [STAThread]static void Main()
 {
 int checks=0;
@@ -50,7 +60,7 @@ using(var own=new HwndSource(new HwndSourceParameters("Scout.KeyBridge.Checks"){
 Check(Scout.KeyBridge.Program.ShouldReleaseHungClient(false,0,0),"hung UI is released even before pending taps accumulate");
 Check(Scout.KeyBridge.Program.ShouldReleaseHungClient(true,Scout.KeyBridge.Program.UnacknowledgedTapThreshold,0),"unacknowledged tap threshold releases capture even if window pump answers");
 Check(!Scout.KeyBridge.Program.ShouldReleaseHungClient(true,Scout.KeyBridge.Program.UnacknowledgedTapThreshold-1,0),"responsive UI below unacknowledged tap threshold retains capture");
-Check(Installer.ProductVersion().StartsWith("0.13.",StringComparison.Ordinal),"installer reads product version from assembly metadata instead of stale constant");
+Check(Installer.ProductVersion()==DeclaredVersion(),"installer reads product version from assembly metadata instead of stale constant");
 using(var top=new HwndSource(new HwndSourceParameters("Scout.Activation.TopLevel"){WindowStyle=unchecked((int)0x80000000)}))
 using(var receiver=new HwndSource(new HwndSourceParameters("Scout.Activation.MessageOnly"){ParentWindow=new IntPtr(-3),WindowStyle=0}))
 {

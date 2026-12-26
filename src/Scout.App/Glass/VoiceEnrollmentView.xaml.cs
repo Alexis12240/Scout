@@ -50,7 +50,6 @@ public partial class VoiceEnrollmentView : UserControl
     bool isRecording;
     double targetAudioLevel;
     double displayedLevel;
-    double displayedMemoryProgress;
     float peakRmsDuringCapture;
     DateTimeOffset captureStartedUtc;
     bool zeroSignalWarningShown;
@@ -113,6 +112,11 @@ public partial class VoiceEnrollmentView : UserControl
     public VoiceEnrollmentView()
     {
         InitializeComponent();
+        MaxWidth = 640 * TextScale.Row;
+        CardRoot.MaxWidth = MaxWidth;
+        foreach (var step in new[] { StepCard1, StepCard2, StepCard3 }) step.Width *= TextScale.Row;
+        // The circle of a number keeps its size.
+        foreach (var number in new[] { StepBadge1Text, StepBadge2Text, StepBadge3Text }) TextScale.SetFactor(number, Math.Min(TextScale.Current, 1.3));
 
         waveScales =
         [
@@ -251,7 +255,6 @@ public partial class VoiceEnrollmentView : UserControl
     {
         TitleText.Text = UiText.Get(UiStrings.VoiceEnrollmentTitle);
         SubtitleText.Text = UiText.Get(UiStrings.VoiceStudioSubtitle);
-        MemoryLabelText.Text = UiText.Get(UiStrings.VoiceStudioMemoryLabel);
 
         Step1ToneText.Text = UiText.Get(UiStrings.VoiceStudioStep1Tone);
         Step1PromptText.Text = GetStepPrompt(0);
@@ -668,14 +671,6 @@ public partial class VoiceEnrollmentView : UserControl
                 displayedLevel = 0.0;
         }
 
-        // Smoothly interpolate Voiceprint Memory confidence bar (0 -> 33% -> 67% -> 100%).
-        double targetMemory = Math.Clamp((double)session.SampleCount / VoiceWakeProfile.RequiredSamples, 0.0, 1.0);
-        if (Math.Abs(targetMemory - displayedMemoryProgress) > 0.002)
-            displayedMemoryProgress += (targetMemory - displayedMemoryProgress) * 0.22;
-        else
-            displayedMemoryProgress = targetMemory;
-        MemoryProgressScale.ScaleX = LiquidSpring.Sat(displayedMemoryProgress);
-
         ApplyAudioVisuals(displayedLevel, frameClock.Elapsed.TotalSeconds);
     }
 
@@ -729,11 +724,9 @@ public partial class VoiceEnrollmentView : UserControl
     {
         UpdateStepCards();
 
-        int pct = (int)Math.Round(Math.Clamp((double)session.SampleCount / VoiceWakeProfile.RequiredSamples, 0.0, 1.0) * 100.0);
-        MemoryPercentText.Text = $"{pct} %";
-
         RecordButton.IsEnabled = !session.IsReady || isRecording;
         RecordButtonLabel.Text = isRecording ? UiText.Get(UiStrings.VoiceStudioStop) : UiText.Get(UiStrings.VoiceStudioRecord);
+        System.Windows.Automation.AutomationProperties.SetName(RecordButton, RecordButtonLabel.Text);
         if (isRecording)
             RecordIconPath.Data = StopSymbolGeometry;
         else
@@ -741,25 +734,25 @@ public partial class VoiceEnrollmentView : UserControl
 
         RetryButton.IsEnabled = !isRecording && session.SampleCount > 0;
         SaveButton.IsEnabled = !isRecording && session.IsReady;
+        // The accent travels with the step: the microphone while there are samples left to record, then Save.
+        RecordButton.SetResourceReference(StyleProperty, SaveButton.IsEnabled ? "LargeButton" : "LargePrimaryButton");
     }
 
     void UpdateStepCards()
     {
         int count = session.SampleCount;
-        Border[] cards = [StepCard1, StepCard2, StepCard3];
         Border[] badges = [StepBadge1, StepBadge2, StepBadge3];
         TextBlock[] badgeTexts = [StepBadge1Text, StepBadge2Text, StepBadge3Text];
         TextBlock[] toneTexts = [Step1ToneText, Step2ToneText, Step3ToneText];
         TextBlock[] promptTexts = [Step1PromptText, Step2PromptText, Step3PromptText];
 
-        for (int i = 0; i < cards.Length; i++)
+        for (int i = 0; i < badges.Length; i++)
         {
             bool completed = i < count;
             bool active = i == count && !session.IsReady;
 
             if (completed)
             {
-                cards[i].Background = Brushes.Transparent;
                 badges[i].SetResourceReference(Border.BackgroundProperty, "Accent");
                 badges[i].SetResourceReference(Border.BorderBrushProperty, "Accent");
                 badgeTexts[i].Text = "✓";
@@ -769,7 +762,6 @@ public partial class VoiceEnrollmentView : UserControl
             }
             else if (active)
             {
-                cards[i].SetResourceReference(Border.BackgroundProperty, "AccentSoft");
                 badges[i].Background = Brushes.Transparent;
                 badges[i].SetResourceReference(Border.BorderBrushProperty, "Accent");
                 badgeTexts[i].Text = (i + 1).ToString();
@@ -779,7 +771,6 @@ public partial class VoiceEnrollmentView : UserControl
             }
             else
             {
-                cards[i].Background = Brushes.Transparent;
                 badges[i].Background = Brushes.Transparent;
                 badges[i].SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
                 badgeTexts[i].Text = (i + 1).ToString();
@@ -830,10 +821,10 @@ public partial class VoiceEnrollmentView : UserControl
     static string MapRejectionReason(string? code) => code switch
     {
         "zero_mic_signal" => UiText.Get(UiStrings.VoiceStudioZeroSignalWarning),
-        "utterance_too_short" or "audio_too_short" or "speech_too_short" => "La muestra fue muy corta. Intenta decir la frase completa con claridad.",
-        "insufficient_speech_activity" or "audio_too_quiet" or "no_speech_detected" => "No se detectó suficiente voz. Habla con naturalidad cerca del micrófono o revisa su volumen en Windows.",
-        "enrollment_sample_limit_reached" => "Ya alcanzaste el máximo de muestras. Pulsa Guardar perfil o Reintentar.",
-        _ => "No se pudo validar la muestra. Intenta grabarla de nuevo."
+        "utterance_too_short" or "audio_too_short" or "speech_too_short" => UiText.Get(UiStrings.VoiceSampleShort),
+        "insufficient_speech_activity" or "audio_too_quiet" or "no_speech_detected" => UiText.Get(UiStrings.VoiceSampleQuiet),
+        "enrollment_sample_limit_reached" => UiText.Get(UiStrings.VoiceSampleLimit),
+        _ => UiText.Get(UiStrings.VoiceSampleFailed)
     };
 
     static string MapCaptureError(string? code) => code switch

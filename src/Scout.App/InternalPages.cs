@@ -21,10 +21,11 @@ public partial class MainWindow
     Rect actionPanelBounds;
     internal void AttachActionPanel(ActionPanel panel,bool top)
     {
+        FinishCompactMenu();
         actionPanelBounds=new Rect(Left,Top,Width,Height);
         actionPanelWasCompact=compact;actionPanelOpen=true;UpdateLauncherLayout();
         panel.UseOverlaySurface(!actionPanelWasCompact);
-        if(actionPanelWasCompact){PausePreviewUpdates();HidePreviewCard();}
+        if(actionPanelWasCompact){PausePreviewUpdates();HidePreviewCard();}else CoverBeside(true);
         // With a selection card open, the panel takes the card's whole column: a shorter
         // popover would leave a slice of the card (a white page) showing above it.
         bool overCard=!actionPanelWasCompact&&PreviewHost.Visibility==Visibility.Visible&&Grid.GetColumn(PreviewHost)==1&&PreviewColumn.ActualWidth>0;
@@ -47,10 +48,14 @@ public partial class MainWindow
     }
     internal void DetachActionPanel(ActionPanel panel)
     {
+        if(!FoldCompactMenu(panel))RemoveActionPanel(panel);
+    }
+    void RemoveActionPanel(ActionPanel panel)
+    {
         // The panel is already closed for the launcher; what may stay is only its shape going back into the button.
         if(actionPanelWasCompact||!IsActive||!panel.FoldAway(()=>ActionHost.Children.Remove(panel)))ActionHost.Children.Remove(panel);
         if(actionPanelWasCompact){StopResultsIslandReveal();Width=actionPanelBounds.Width;Height=actionPanelBounds.Height;Left=actionPanelBounds.Left;Top=actionPanelBounds.Top;}
-        actionPanelOpen=false;actionPanelWasCompact=false;UpdateLauncherLayout();
+        actionPanelOpen=false;actionPanelWasCompact=false;UpdateLauncherLayout();CoverBeside(false);
     }
     void PageBack_Click(object sender,RoutedEventArgs e)=>BackInternalPage();
     bool internalPageOpen;
@@ -67,17 +72,24 @@ public partial class MainWindow
         // existing preferences editor. This also flushes/closes that editor.
         ShowInternalPage(UiText.Get(UiStrings.AboutTitle),page);
     }
-    double? previousPageHeight;
+    double? previousPageHeight,previousPageWidth;
     internal void ShowInternalPage(string title,UIElement content,Action? closed=null)
     {
-        CloseInternalPage(false);actionPanel?.Close();
+        CloseInternalPage(false);actionPanel?.Close();FinishCompactMenu();
         internalPageOpen=true;internalPageClosed=closed;
         searchTimer.Stop();InvalidateSearch();queryCancellation?.Cancel();
         UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;
-        if(activePreferences!=null||content is ScrollViewer {Content:Glass.MascotWizardView or Glass.WhatsNewView or Glass.VoiceEnrollmentView})
+        if(activePreferences!=null||content is ScrollViewer {Content:Glass.MascotWizardView or Glass.WhatsNewView or Glass.VoiceEnrollmentView or ServicesCard})
         {
             previousPageHeight=Height;
             Height=Math.Clamp(Math.Max(Height,content is ScrollViewer {Content:Glass.VoiceEnrollmentView}?510:620),MinHeight,Math.Max(MinHeight,CurrentWorkArea().Height-24));
+            ClampWindow();
+        }
+        // With large text a page needs more room than the results.
+        if(Glass.TextScale.IsLarge)
+        {
+            previousPageWidth=Width;
+            Width=Math.Clamp(Width*Glass.TextScale.Row,MinWidth,Math.Max(MinWidth,CurrentWorkArea().Width-24));
             ClampWindow();
         }
         pagePreviewVisibility=PreviewHost.Visibility;pageBrowserVisibility=BrowserPanel.Visibility;pagePreviewWidth=PreviewColumn.Width;PausePreviewUpdates();HidePreviewCard();BrowserPanel.Visibility=Visibility.Collapsed;
@@ -101,6 +113,7 @@ public partial class MainWindow
         foreach(var scroll in pageScrollers)scroll.Dispose();pageScrollers.Clear();
         internalPageOpen=false;internalPageBack=null;PageHeader.Visibility=Visibility.Collapsed;SearchHeader.Visibility=Visibility.Visible;QueryBox.IsEnabled=true;PageTitle.Text="";PreviewHost.Visibility=pagePreviewVisibility;PreviewColumn.Width=pagePreviewWidth;BrowserPanel.Visibility=pageBrowserVisibility;InternalPageHost.Visibility=Visibility.Collapsed;InternalPageHost.Child=null;
         if(previousPageHeight is double previous){previousPageHeight=null;Height=previous;ClampWindow();}
+        if(previousPageWidth is double wide){previousPageWidth=null;Width=wide;ClampWindow();}
         var closed=internalPageClosed;internalPageClosed=null;closed?.Invoke();
         if(restore){UpdateLauncherLayout();if(previewOpen&&!webVisible&&PreviewHost.Visibility==Visibility.Visible)preview?.ResumePlayback();QueryBox.Focus();if(!compact&&!webVisible&&!previewOpen)RefreshSelectionPreview();}
     }

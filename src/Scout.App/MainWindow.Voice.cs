@@ -1,0 +1,116 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Scout.Core;
+namespace Scout;
+
+/// <summary>
+/// What was ordered by voice. The simple orders run by themselves and a notice says what was done, with
+/// «Deshacer» where it can be taken back. The delicate ones are asked first with the usual question.
+/// </summary>
+public partial class MainWindow
+{
+    internal async Task RunVoiceOrder(VoiceIntentResult order)
+    {
+        if(exiting)return;
+        try
+        {
+            switch(VoiceOrders.Outcome(order))
+            {
+                case VoiceOutcome.Leave:return;
+                case VoiceOutcome.Decline:
+                    Notify(UiText.Get(order.Action==VoiceActionKind.DeleteFile?UiStrings.VoiceNoDelete:UiStrings.VoiceNoSend));return;
+                case VoiceOutcome.Ask:
+                    if(!IsVisible)ShowScout();
+                    if(order.Action==VoiceActionKind.ExitScout){AskToExit();return;}
+                    break;
+            }
+            switch(order.Action)
+            {
+                case VoiceActionKind.OpenApp:
+                    if(VoiceOrders.Application(order.Target,apps.OrderByDescending(app=>settings.UseCounts.TryGetValue(app.Path,out int times)?times:0).ToList()) is {} app)
+                        await ExecuteItem(new ResultItem(app,ResultGroups.Applications));
+                    return; // Not installed: the words stay as a search.
+                case VoiceActionKind.SetVolume:case VoiceActionKind.SetBrightness:await VoiceLevel(order);return;
+                case VoiceActionKind.ToggleMute:await VoiceMute(order.Value!="off");return;
+                case VoiceActionKind.MediaPlayPause:case VoiceActionKind.MediaNext:case VoiceActionKind.MediaPrevious:await VoicePlayback(order);return;
+                case VoiceActionKind.ToggleWifi:case VoiceActionKind.ToggleBluetooth:case VoiceActionKind.ToggleHotspot:case VoiceActionKind.ToggleTheme:await VoiceSwitch(order);return;
+            }
+            if(CommandCatalog.All.FirstOrDefault(one=>one.Id==(order.CommandId??VoiceIntentPolicy.DefaultCommandId(order.Action,order.Value))) is not {} command)return;
+            if(await SystemActions.Execute(command,this,previous,order.LegacyIntent) is not {} message)return; // The question was answered with no.
+            QueryBox.Clear();
+            if(message.Length>0)NotifyDone(message);
+            else if(order.Action==VoiceActionKind.ClearClipboard)NotifyDone(UiText.Get(UiStrings.VoiceClipboardCleared));
+            else Hide(); // What it did is on the screen, behind Scout.
+        }
+        catch(Exception error){FailureLog.RecordTolerated(error,"voice-order");NotifyFailure(PlainError.Text(error,UiText.Language));}
+    }
+
+    void VoiceDone(string message,Func<Task>? undo=null)
+    {
+        QueryBox.Clear();
+        NotifyDone(message,undo is null?null:()=>undo().Observe("voice-undo"));
+    }
+
+    async Task VoiceLevel(VoiceIntentResult order)
+    {
+        bool light=order.Action==VoiceActionKind.SetBrightness;
+        var now=hardwareSliderService is {} reader?await reader.RefreshAsync(light):HardwareLevelsSnapshot.Unavailable;
+        int before=light?now.BrightnessPercent:now.VolumePercent;
+        if(!(light?now.BrightnessAvailable:now.VolumeAvailable)||hardwareSliderService is not {} service||VoiceOrders.Level(order,before) is not int level)
+        {NotifyFailure(UiText.Get(light?UiStrings.VoiceNoBrightness:UiStrings.VoiceNoVolume));return;}
+        // Asking for a volume is asking to hear it, as with the slider.
+        Task<bool> Write(int value,bool muted)=>light?service.TrySetBrightnessPercentAsync(value):service.TrySetVolumeAndMuteAsync(value,muted);
+        if(!await Write(level,level==0&&now.IsMuted)){NotifyFailure(UiText.Get(light?UiStrings.VoiceNoBrightness:UiStrings.VoiceNoVolume),()=>VoiceLevel(order).Observe("voice-level"));return;}
+        VoiceDone(UiText.Get(light?UiStrings.VoiceBrightness:UiStrings.VoiceVolume,level),async()=>
+        {
+            if(!await Write(before,now.IsMuted))NotifyFailure(UiText.Get(UiStrings.UndoFailed));
+        });
+    }
+
+    async Task VoiceMute(bool silent)
+    {
+        var now=hardwareSliderService is {} reader?await reader.RefreshAsync(false):HardwareLevelsSnapshot.Unavailable;
+        if(!now.VolumeAvailable||hardwareSliderService is not {} service||!await service.TrySetMutedAsync(silent)){NotifyFailure(UiText.Get(UiStrings.VoiceNoVolume));return;}
+        VoiceDone(UiText.Get(silent?UiStrings.VoiceMuted:UiStrings.VoiceSounding),now.IsMuted==silent?null:async()=>
+        {
+            if(!await service.TrySetMutedAsync(!silent))NotifyFailure(UiText.Get(UiStrings.UndoFailed));
+        });
+    }
+
+    async Task VoicePlayback(VoiceIntentResult order)
+    {
+        bool playing=mediaWidgetService?.CurrentSnapshot?.IsPlaying==true;
+        // The key only alternates: pausing what is already paused would play it.
+        if(order.Value=="pause"&&!playing){QueryBox.Clear();Notify(UiText.Get(UiStrings.VoiceNothingPlaying));return;}
+        bool done=order.Value=="play"&&playing||mediaWidgetService is {} player&&order.Action switch
+        {
+            VoiceActionKind.MediaNext=>await player.TryNextAsync(),
+            VoiceActionKind.MediaPrevious=>await player.TryPreviousAsync(),
+            _=>await player.TryTogglePlayPauseAsync()
+        };
+        if(!done){QueryBox.Clear();Notify(UiText.Get(UiStrings.VoiceNothingPlaying));return;}
+        VoiceDone(UiText.Get(order.Action switch
+        {
+            VoiceActionKind.MediaNext=>UiStrings.VoiceNext,
+            VoiceActionKind.MediaPrevious=>UiStrings.VoicePrevious,
+            _=>playing&&order.Value!="play"?UiStrings.VoicePaused:UiStrings.VoicePlaying
+        }));
+    }
+
+    async Task VoiceSwitch(VoiceIntentResult order)
+    {
+        string id=VoiceIntentPolicy.DefaultCommandId(order.Action)!,on=UiText.Get(UiStrings.QuickToggleOn),off=UiText.Get(UiStrings.QuickToggleOff);
+        string? before=await QuickSettings.StateAsync(id);
+        Task<string> Set(string value)=>QuickSettings.ToggleAsync(id,value switch{"on"=>DesiredToggleState.On,"off"=>DesiredToggleState.Off,_=>DesiredToggleState.Toggle},value is "dark" or "light"?value:null);
+        string after=await Set(order.Value!);
+        bool theme=order.Action==VoiceActionKind.ToggleTheme;
+        if(!theme&&after!=on&&after!=off){NotifyFailure(after);return;}
+        string back=order.Value switch{"on"=>"off","off"=>"on","dark"=>"light",_=>"dark"};
+        string name=order.Action switch{VoiceActionKind.ToggleWifi=>"Wi-Fi",VoiceActionKind.ToggleBluetooth=>"Bluetooth",_=>UiText.Get(UiStrings.VoiceHotspot)};
+        VoiceDone(theme?after:name+" "+after.ToLower(System.Globalization.CultureInfo.GetCultureInfo(UiText.Language)),before is null||before==after?null:async()=>
+        {
+            if(await Set(back)!=before)NotifyFailure(UiText.Get(UiStrings.UndoFailed));
+        });
+    }
+}

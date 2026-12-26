@@ -6,14 +6,15 @@ namespace Scout.Core;
 // to the user comes from Label/Display, through UiStrings. A value without a label is shown as is.
 
 /// <summary>Sections of the preferences page (not persisted).</summary>
-public enum PreferenceSection { General, Appearance, Semantic, Storage, Identity, Voice, Widgets, Shortcuts, Search, Updates }
+public enum PreferenceSection { General, Appearance, Semantic, Storage, Identity, Voice, Widgets, Shortcuts, Search, Updates, Status }
 
 public static class PreferenceSections
 {
-    public static IReadOnlyList<PreferenceSection> All {get;}=[PreferenceSection.General,PreferenceSection.Shortcuts,PreferenceSection.Appearance,PreferenceSection.Identity,PreferenceSection.Search,PreferenceSection.Voice,PreferenceSection.Widgets,PreferenceSection.Semantic,PreferenceSection.Storage,PreferenceSection.Updates];
+    public static IReadOnlyList<PreferenceSection> All {get;}=[PreferenceSection.General,PreferenceSection.Status,PreferenceSection.Shortcuts,PreferenceSection.Appearance,PreferenceSection.Identity,PreferenceSection.Search,PreferenceSection.Voice,PreferenceSection.Widgets,PreferenceSection.Semantic,PreferenceSection.Storage,PreferenceSection.Updates];
     public static UiString Label(PreferenceSection section)=>section switch
     {
         PreferenceSection.General=>UiStrings.MenuGeneral,
+        PreferenceSection.Status=>UiStrings.StatusPage,
         PreferenceSection.Shortcuts=>UiStrings.ShortcutPage,
         PreferenceSection.Search=>UiStrings.SearchPage,
         PreferenceSection.Updates=>UiStrings.UpdatesTitle,
@@ -217,7 +218,7 @@ public static class MediaChannels
     }
     public static string Label(string channel,int? page,double? start,double? end,string? language)
     {
-        var name=channel switch{"image_visual"=>UiStrings.MediaVisualContent,"pdf_visual"=>UiStrings.MediaVisualPage,"pdf_text"=>UiStrings.MediaPdfText,"pdf_ocr"=>UiStrings.MediaPageOcrText,"audio_native"=>UiStrings.MediaAudio,"video_frame"=>UiStrings.MediaVideoFrame,_=>UiStrings.MediaGeneric};
+        var name=channel switch{"image_visual"=>UiStrings.MediaVisualContent,"pdf_visual"=>UiStrings.MediaVisualPage,"pdf_text"=>UiStrings.MediaPdfText,"pdf_ocr"=>UiStrings.MediaPageOcrText,"audio_native" or "transcript_text"=>UiStrings.MediaAudio,"video_frame"=>UiStrings.MediaVideoFrame,_=>UiStrings.MediaGeneric};
         // Numbers keep the process culture, as the stored preview text always did.
         string position=page is int number?ScoutLocalization.Get(UiStrings.MediaAtPage,language,number.ToString()):
             start is double from?channel=="video_frame"?ScoutLocalization.Get(UiStrings.MediaAtInstant,language,from.ToString("F1")):ScoutLocalization.Get(UiStrings.MediaSpan,language,from.ToString("F1"),end?.ToString("F1")):"";

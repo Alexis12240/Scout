@@ -29,77 +29,12 @@ internal struct IslandFrameClock
     }
 }
 
-/// <summary>Spring physics preset pairing stiffness and damping for canonical Scout motion curves.</summary>
-public readonly record struct SpringPreset(double Stiffness, double Damping)
-{
-    /// <summary>Returns an asymmetric exit preset scaled to <paramref name="durationScale"/> of the entry duration
-    /// (default <c>0.75</c>, i.e. -25% exit duration) with damping ratio <c>ζ &gt;= 0.95</c> for crisp, zero-bounce exits.</summary>
-    public SpringPreset WithExitSpeed(double durationScale = 0.75, double minDampingRatio = 0.95)
-    {
-        double inv = 1.0 / Math.Clamp(durationScale, 0.25, 1.0);
-        double exitStiffness = Stiffness * inv * inv;
-        double exitDamping = Damping * inv;
-        double minDamping = 2.0 * Math.Sqrt(exitStiffness) * Math.Clamp(minDampingRatio, 0.5, 2.0);
-        if (exitDamping < minDamping)
-            exitDamping = minDamping;
-        return new(Math.Round(exitStiffness, 2), Math.Round(exitDamping, 2));
-    }
-}
-
 /// <summary>6-substep spring physics and analytic capsule geometry helpers for Scout Liquid Glass.
 /// Honors Reduced Motion, <see cref="SystemParameters.ClientAreaAnimation"/>, and High Contrast.</summary>
 public static class LiquidSpring
 {
-    /// <summary>Canonical ScoutMotion Smooth spring stiffness for floating island open/close and expand/collapse.</summary>
-    public const double IslandStiffness = 355.31;
-
-    /// <summary>Canonical ScoutMotion Smooth spring damping for floating island open/close and expand/collapse.</summary>
-    public const double IslandDamping = 33.93;
-
-    /// <summary>Canonical ScoutMotion spring presets (<c>Snappy</c>, <c>Smooth</c>, <c>Fluid</c>, <c>Micro</c>)
-    /// and their <c>-25%</c> asymmetric exit counterparts (<c>ζ &gt;= 0.95</c>).</summary>
-    public static class Presets
-    {
-        /// <summary>Asymmetric exit duration multiplier (-25% settling time vs. entry).</summary>
-        public const double AsymmetricExitDurationScale = 0.75;
-
-        /// <summary>Minimum damping ratio for asymmetric exit presets (crisp dismiss with zero bounce).</summary>
-        public const double AsymmetricExitMinDampingRatio = 0.95;
-
-        /// <summary>Crisp, responsive controls, pills, and popovers (ScoutMotion Snappy: k=685.39, c=47.12).</summary>
-        public static readonly SpringPreset Snappy = new(685.39, 47.12);
-
-        /// <summary>Balanced floating islands, panels, and dialogs (ScoutMotion Smooth: k=355.31, c=33.93).</summary>
-        public static readonly SpringPreset Smooth = new(IslandStiffness, IslandDamping);
-
-        /// <summary>Organic liquid morphs, bridges, and large surfaces (ScoutMotion Fluid: k=246.74, c=25.13).</summary>
-        public static readonly SpringPreset Fluid = new(246.74, 25.13);
-
-        /// <summary>Tactile micro-interactions, thumbs, and switches (ScoutMotion Micro: k=1096.62, c=56.29).</summary>
-        public static readonly SpringPreset Micro = new(1096.62, 56.29);
-
-        /// <summary>Asymmetric -25% exit preset for <see cref="Snappy"/> (ζ &gt;= 0.95).</summary>
-        public static readonly SpringPreset SnappyExit = Snappy.WithExitSpeed(AsymmetricExitDurationScale, AsymmetricExitMinDampingRatio);
-
-        /// <summary>Asymmetric -25% exit preset for <see cref="Smooth"/> (ζ &gt;= 0.95).</summary>
-        public static readonly SpringPreset SmoothExit = Smooth.WithExitSpeed(AsymmetricExitDurationScale, AsymmetricExitMinDampingRatio);
-
-        /// <summary>Asymmetric -25% exit preset for <see cref="Fluid"/> (ζ &gt;= 0.95).</summary>
-        public static readonly SpringPreset FluidExit = Fluid.WithExitSpeed(AsymmetricExitDurationScale, AsymmetricExitMinDampingRatio);
-
-        /// <summary>Asymmetric -25% exit preset for <see cref="Micro"/> (ζ &gt;= 0.95).</summary>
-        public static readonly SpringPreset MicroExit = Micro.WithExitSpeed(AsymmetricExitDurationScale, AsymmetricExitMinDampingRatio);
-    }
-
-    /// <summary>Optional override to force reduced motion (e.g., from preferences or tests).</summary>
-    public static bool ReducedMotionOverride { get; set; }
-
     /// <summary>True when liquid spring animations are permitted by OS and Scout settings.</summary>
-    public static bool MotionEnabled =>
-        !ReducedMotionOverride
-        && SystemParameters.ClientAreaAnimation
-        && !SystemParameters.HighContrast
-        && Application.Current?.TryFindResource("UseAnimations") is not false;
+    public static bool MotionEnabled => Motion.Enabled;
 
     /// <summary>Clamps <paramref name="value"/> to [0, 1].</summary>
     public static double Sat(double value) => value < 0.0 ? 0.0 : value > 1.0 ? 1.0 : value;
@@ -111,63 +46,12 @@ public static class LiquidSpring
         return t * t * (3.0 - 2.0 * t);
     }
 
-    /// <summary>Advances a critically/lightly damped spring over <paramref name="dt"/> seconds
-    /// using 6 substeps (or snaps immediately when reduced motion is active).</summary>
-    public static double Step(
-        ref double position,
-        ref double velocity,
-        double target,
-        double dt,
-        double stiffness = IslandStiffness,
-        double damping = IslandDamping,
-        int substeps = 6,
-        bool clampUnit = true)
-    {
-        if (!MotionEnabled)
-        {
-            velocity = 0.0;
-            position = target;
-            return clampUnit ? Sat(position) : position;
-        }
+    /// <summary>Longest step a spring takes at once: after a lost frame it goes on instead of jumping past its target.</summary>
+    const double LongestStep = 0.045;
 
-        double clampedDt = Math.Min(0.045, Math.Max(0.001, dt));
-        int steps = Math.Max(1, substeps);
-        double h = clampedDt / steps;
-        for (int i = 0; i < steps; i++)
-        {
-            velocity += (stiffness * (target - position) - damping * velocity) * h;
-            position += velocity * h;
-        }
-
-        if (Math.Abs(position - target) < 0.001 && Math.Abs(velocity) < 0.03)
-        {
-            position = target;
-            velocity = 0.0;
-        }
-
-        return clampUnit ? Sat(position) : position;
-    }
-
-    /// <summary>Advances a spring using a canonical <see cref="SpringPreset"/>.</summary>
-    public static double Step(
-        ref double position,
-        ref double velocity,
-        double target,
-        double dt,
-        SpringPreset preset,
-        int substeps = 6,
-        bool clampUnit = true)
-        => Step(ref position, ref velocity, target, dt, preset.Stiffness, preset.Damping, substeps, clampUnit);
-
-    /// <summary>High-precision spring integrator used by tactile thumbs and switches.</summary>
-    public static void Integrate(
-        ref double position,
-        ref double velocity,
-        double target,
-        double stiffness,
-        double damping,
-        double dt,
-        int substeps = 8)
+    /// <summary>Moves a value towards its target, which may change at any moment. Without movement it gets there at once.</summary>
+    /// <param name="dt">Real seconds since the last step.</param>
+    public static void Step(ref double position, ref double velocity, double target, Spring spring, double dt)
     {
         if (!MotionEnabled)
         {
@@ -175,17 +59,15 @@ public static class LiquidSpring
             velocity = 0.0;
             return;
         }
-
-        double clampedDt = Math.Min(0.045, Math.Max(0.001, dt));
-        int steps = Math.Max(1, substeps);
-        double h = clampedDt / steps;
+        double left = Math.Clamp(dt, 0.001, LongestStep), stiffness = spring.Stiffness, damping = spring.Damping;
+        int steps = (int)Math.Ceiling(left * 480.0);
+        double h = left / steps;
         for (int i = 0; i < steps; i++)
         {
             velocity += (stiffness * (target - position) - damping * velocity) * h;
             position += velocity * h;
         }
-
-        if (Math.Abs(position - target) < 0.0002 && Math.Abs(velocity) < 0.005)
+        if (Math.Abs(position - target) < 0.0005 && Math.Abs(velocity) < 0.01)
         {
             position = target;
             velocity = 0.0;
@@ -466,65 +348,30 @@ public static class LiquidBrushes
         (Color.FromArgb(0xDC, 0xE7, 0xE7, 0xE7), 1.0)
     ];
 
-    // The bar: the grey of the panels where there is text, clear glass below it. Pure black, as in Spotlight, made it a
-    // different material from the results under it, and solid over a dark desktop.
-    static readonly (byte Alpha, double Offset)[] BarGlassStops =
-        [(212, 0.0), (212, 0.55), (196, 0.66), (160, 0.76), (116, 0.86), (74, 0.95), (56, 1.0)];
+    const byte MenuGlassAlpha = 246, MenuGlassLevel = 24;
 
-    static readonly (byte Alpha, double Offset)[] WidgetsGlassStops =
-        [(212, 0.0), (212, 0.10), (205, 0.20), (173, 0.35), (141, 0.50), (113, 0.65), (91, 0.80), (74, 1.0)];
-
-    /// <summary>Share of the bar's height, from the top, that has text and icons over it.</summary>
-    public const double BarTextBottom = 0.68;
-    const byte PanelGlassAlpha = 189, PanelGlassLevel = 24, MenuGlassAlpha = 246;
-
-    /// <summary>Tint setting at which the glass looks as designed.</summary>
-    const int DesignedTint = 60;
+    /// <summary>What replaces the glass in high contrast, or when the user turned transparency off.</summary>
+    static Brush? Solid => IsHighContrast ? CreateFrozenSolid(SystemColors.WindowColor) : ThemePalette.Plain ? CreateFrozenSolid(ThemePalette.PlainColor) : null;
 
     /// <summary>Tint of the search bar for the user's setting (0..100).</summary>
-    public static Brush CreateBarGlass(int tintPercent)
-    {
-        if (IsHighContrast)
-            return CreateFrozenSolid(SystemColors.WindowColor);
-        var stops = new (Color, double)[BarGlassStops.Length];
-        for (int i = 0; i < stops.Length; i++)
-            stops[i] = (Color.FromArgb(ScaleAlpha(BarGlassStops[i].Alpha, tintPercent), PanelGlassLevel, PanelGlassLevel, PanelGlassLevel), BarGlassStops[i].Offset);
-        return CreateFrozenLinear(stops);
-    }
+    public static Brush CreateBarGlass(int tintPercent) => Solid ?? BlackGlass.Bar(tintPercent);
 
-    /// <summary>Tint of the widgets: the glass of the bar, spread over the whole height.</summary>
-    public static Brush CreateWidgetsGlass(int tintPercent)
-    {
-        if (IsHighContrast)
-            return CreateFrozenSolid(SystemColors.WindowColor);
-        var stops = new (Color, double)[WidgetsGlassStops.Length];
-        for (int i = 0; i < stops.Length; i++)
-            stops[i] = (Color.FromArgb(ScaleAlpha(WidgetsGlassStops[i].Alpha, tintPercent), PanelGlassLevel, PanelGlassLevel, PanelGlassLevel), WidgetsGlassStops[i].Offset);
-        return CreateFrozenLinear(stops);
-    }
+    /// <summary>Tint of the widgets.</summary>
+    public static Brush CreateWidgetsGlass(int tintPercent) => Solid ?? BlackGlass.Widgets(tintPercent);
 
-    /// <summary>Tint of the lists and the player: the same from top to bottom, because their text is everywhere.</summary>
-    public static Brush CreatePanelGlass(int tintPercent) => EvenGlass(ScaleAlpha(PanelGlassAlpha, tintPercent));
+    /// <summary>Tint of the lists, the pages inside them and the player.</summary>
+    public static Brush CreatePanelGlass(int tintPercent) => Solid ?? BlackGlass.Panel(tintPercent);
 
     /// <summary>Tint of a menu that floats over the results. Nearly solid: it cannot blur what is behind, and rows of text
-    /// showing through its own rows are hard to read.</summary>
-    public static Brush CreateMenuGlass() => EvenGlass(MenuGlassAlpha);
-
-    static Brush EvenGlass(byte alpha)
+    /// showing through its own rows are hard to read. Grey, not black, so that it stands out from the panel under it.</summary>
+    public static Brush CreateMenuGlass()
     {
         if (IsHighContrast)
             return CreateFrozenSolid(SystemColors.WindowColor);
-        var color = Color.FromArgb(alpha, PanelGlassLevel, PanelGlassLevel, PanelGlassLevel);
+        if (ThemePalette.Plain)
+            return CreateFrozenSolid(Color.FromRgb(0x2C, 0x2C, 0x2C));
+        var color = Color.FromArgb(MenuGlassAlpha, MenuGlassLevel, MenuGlassLevel, MenuGlassLevel);
         return CreateFrozenLinear((color, 0.0), (color, 1.0));
-    }
-
-    static byte ScaleAlpha(byte alpha, int tintPercent)
-    {
-        double t = Math.Clamp(tintPercent, 0, 100);
-        double scaled = t >= DesignedTint
-            ? alpha + (255.0 - alpha) * (t - DesignedTint) / (100.0 - DesignedTint)
-            : alpha * (0.35 + 0.65 * t / DesignedTint);
-        return (byte)Math.Round(scaled);
     }
 
     static readonly Color DarkSolidTarget = Color.FromArgb(0xFF, 0x06, 0x06, 0x06);
@@ -599,13 +446,16 @@ public static class LiquidBrushes
     }
 
     /// <summary>Returns a frozen Liquid Glass card/panel tint brush using <see cref="ActiveBackdropTint"/>.</summary>
-    public static Brush CreateFrost(bool dark)
+    /// <summary>What takes the place of the glass when nothing behind it is read: almost solid, and dark like the glass.</summary>
+    /// <param name="unread">The desktop cannot be read, instead of not wanting transparency: a little more solid.</param>
+    /// <param name="plain">Without transparency; not given, what all of Scout has now.</param>
+    public static Brush CreateFrost(bool dark, bool unread = false, bool? plain = null)
     {
-        // Frosted material remains readable without reading any desktop pixels.
-        return CreateFrozenLinear(
-            (dark?Color.FromArgb(253,79,79,79):Color.FromArgb(253,252,252,252),0.0),
-            (dark?Color.FromArgb(249,48,48,48):Color.FromArgb(249,235,235,235),0.55),
-            (dark?Color.FromArgb(251,62,62,62):Color.FromArgb(251,247,247,247),1.0));
+        if (plain ?? ThemePalette.Plain)
+            return CreateFrozenSolid(IsHighContrast ? SystemColors.WindowColor : ThemePalette.PlainColor);
+        return CreateFrozenSolid(dark
+            ? unread ? Color.FromArgb(245, 0, 0, 0) : Color.FromArgb(240, 0x0A, 0x0A, 0x0B)
+            : Color.FromArgb(250, 247, 247, 247));
     }
 
     public static Brush CreatePanelTint(bool? isDarkOverride = null)
@@ -737,83 +587,6 @@ public static class LiquidBrushes
         {
             host.MouseMove -= OnMouseMove;
             ThemePalette.Changed -= OnThemeChanged;
-        });
-    }
-
-    /// <summary>Attaches a dynamic top/bottom opacity fade mask to a <see cref="ScrollViewer"/>.
-    /// Automatically removes the mask in High Contrast mode or when content is not scrollable.</summary>
-    public static IDisposable AttachScrollFadeMask(
-        ScrollViewer scrollViewer,
-        double fadeBand = 0.045,
-        double rampPixels = 12.0)
-    {
-        ArgumentNullException.ThrowIfNull(scrollViewer);
-
-        double band = Math.Clamp(fadeBand, 0.01, 0.2);
-        double ramp = Math.Max(1.0, rampPixels);
-
-        var near = new GradientStop(Colors.White, 0.0);
-        var far = new GradientStop(Colors.White, 1.0);
-        var mask = new LinearGradientBrush
-        {
-            StartPoint = new Point(0.0, 0.0),
-            EndPoint = new Point(0.0, 1.0)
-        };
-        mask.GradientStops.Add(near);
-        mask.GradientStops.Add(new GradientStop(Colors.White, band));
-        mask.GradientStops.Add(new GradientStop(Colors.White, 1.0 - band));
-        mask.GradientStops.Add(far);
-
-        byte? lastTopAlpha = null;
-        byte? lastBottomAlpha = null;
-        bool maskApplied = false;
-
-        void UpdateMask()
-        {
-            if (IsHighContrast || scrollViewer.ScrollableHeight < 1.0)
-            {
-                if (maskApplied || scrollViewer.OpacityMask is not null)
-                {
-                    scrollViewer.OpacityMask = null;
-                    maskApplied = false;
-                    lastTopAlpha = null;
-                    lastBottomAlpha = null;
-                }
-                return;
-            }
-
-            byte topAlpha = (byte)(255 - (int)(180.0 * LiquidSpring.Smooth(scrollViewer.VerticalOffset / ramp)));
-            byte bottomAlpha = (byte)(255 - (int)(180.0 * LiquidSpring.Smooth((scrollViewer.ScrollableHeight - scrollViewer.VerticalOffset) / ramp)));
-            if (maskApplied && lastTopAlpha == topAlpha && lastBottomAlpha == bottomAlpha)
-                return;
-
-            lastTopAlpha = topAlpha;
-            lastBottomAlpha = bottomAlpha;
-            near.Color = Color.FromArgb(topAlpha, 255, 255, 255);
-            far.Color = Color.FromArgb(bottomAlpha, 255, 255, 255);
-            if (!maskApplied)
-            {
-                scrollViewer.OpacityMask = mask;
-                maskApplied = true;
-            }
-        }
-
-        void OnScrollChanged(object sender, ScrollChangedEventArgs e) => UpdateMask();
-        void OnThemeChanged()
-        {
-            if (!scrollViewer.Dispatcher.HasShutdownStarted)
-                scrollViewer.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(UpdateMask));
-        }
-
-        scrollViewer.ScrollChanged += OnScrollChanged;
-        ThemePalette.Changed += OnThemeChanged;
-        UpdateMask();
-
-        return new CallbackDisposable(() =>
-        {
-            scrollViewer.ScrollChanged -= OnScrollChanged;
-            ThemePalette.Changed -= OnThemeChanged;
-            scrollViewer.OpacityMask = null;
         });
     }
 
