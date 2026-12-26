@@ -10,6 +10,7 @@ namespace Scout;
 
 public partial class MainWindow
 {
+    /// <summary>What Scout keeps about the pages. Their sessions are in <see cref="BrowserProfile"/>.</summary>
     static string WebWidgetProfile=>Path.Combine(ScoutSettings.DataDirectory,"WebWidgetProfile");
     readonly PageIcons pageIcons=new(Path.Combine(WebWidgetProfile,"icons"));
     readonly PageIconSource iconSource=new();
@@ -26,6 +27,13 @@ public partial class MainWindow
     Task OpenWebWindow(WebWidgetDescriptor page)
     {
         if(exiting||!WebWidgetCatalog.IsAllowedWidgetUrl(page.Url))return Task.CompletedTask;
+        // On screen or playing in the large panel, it goes on there: opening it again would cut the music.
+        if(InLargePanel(page)||!CloseLargeTab(page.Id))
+        {
+            widgetsPanel?.Leave(atOnce:true);
+            if(!IsVisible)ShowScout();
+            return OpenWebWidgetAsync(page);
+        }
         widgetsPanel?.Leave(atOnce:true);
         // One at a time beside the bar; a pinned one stays where it is.
         if(webWidget is {Pinned:false} other&&other.Page.Id!=page.Id)other.Leave(atOnce:true);
@@ -69,7 +77,7 @@ public partial class MainWindow
         if(webWidgets.TryGetValue(page.Id,out var known))return known;
         WatchWebWidgets();
         pageIcons.Load([page]);
-        var window=new WebWidgetWindow(page,WebWidgetProfile,pageIcons,webWidgetSizes,WebWidgetPlace);
+        var window=new WebWidgetWindow(page,BrowserProfile,pageIcons,webWidgetSizes,WebWidgetPlace);
         webWidgets[page.Id]=window;
         window.NewsChanged+=announce=>OnWebNews(window,announce);
         window.Slept+=()=>ForgetOnScreen(window);

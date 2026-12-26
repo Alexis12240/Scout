@@ -43,7 +43,7 @@ public partial class MainWindow
         if(WebWidgetPage.Paused){RefreshNews();return;}
         foreach(var page in watched)
         {
-            if(webWidgets.ContainsKey(page.Id)||InLargePanel(page))continue;
+            if(webWidgets.ContainsKey(page.Id)||InLargePanel(page)||!CloseLargeTab(page.Id))continue;
             var window=WebWindowFor(page);
             window.Announces=true;window.Quotes=settings.QuotingWidgets.Contains(page.Id);
             window.StartAsleep();

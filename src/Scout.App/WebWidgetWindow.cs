@@ -39,6 +39,7 @@ internal sealed class WebWidgetWindow : Window
     /// <summary>Whether the notice may say what the message says.</summary>
     internal bool Quotes{set{Prepare();if(page is not null)page.Quotes=value;}}
     internal string? Quote=>page?.Quote;
+    internal Microsoft.Web.WebView2.Core.CoreWebView2? Player=>page?.Player;
     internal event Action<bool>? NewsChanged;
     internal bool Leaving=>closing>=0;
     internal IntPtr Handle=>new WindowInteropHelper(this).Handle;

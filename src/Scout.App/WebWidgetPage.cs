@@ -27,7 +27,7 @@ internal sealed class WebWidgetPage : IDisposable
     bool announces,looking;
     CoreWebView2Controller? controller;
     Task? starting;
-    bool shown,awake,disposed;
+    bool shown,awake,disposed,played;
 
     internal event Action<WebPageState>? StateChanged;
     /// <summary>The count changed; true when it is to be announced.</summary>
@@ -117,7 +117,8 @@ internal sealed class WebWidgetPage : IDisposable
     {
         var core=made.CoreWebView2;
         core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
-        core.NavigationStarting+=(_,e)=>{if(!Queries.IsWeb(e.Uri)&&e.Uri!="about:blank")e.Cancel=true;};
+        core.NavigationStarting+=(_,e)=>{if(!MainWindow.IsAllowedBrowserNavigation(e.Uri))e.Cancel=true;};
+        core.IsDocumentPlayingAudioChanged+=(_,_)=>{if(Playing)played=true;};
         core.NavigationCompleted+=(_,e)=>
         {
             // Leaving one page for another also ends the first one; that is not a failure.
@@ -330,6 +331,9 @@ internal sealed class WebWidgetPage : IDisposable
             if(!disposed&&!awake)Rest();
         }
     }
+
+    /// <summary>Its browser, once it has played something: the buttons of the music island may have to ask it.</summary>
+    internal CoreWebView2? Player=>played?controller?.CoreWebView2:null;
 
     bool Playing
     {

@@ -1256,25 +1256,6 @@ public partial class MainWindow : Window
         webIdleTeardownTimer.Start();
         if(immediateSuspend&&browser?.CoreWebView2 is {IsDocumentPlayingAudio:false} core)_ = SuspendBrowserCoreAsync(core);
     }
-    async Task ResumeSuspendedWebTabsAsync()
-    {
-        if(exiting||Dispatcher.HasShutdownStarted)return;
-        bool resumedAny=false;
-        await Dispatcher.InvokeAsync(()=>
-        {
-            if(exiting)return;
-            webIdleTeardownTimer.Stop();
-            foreach(var tab in webTabs.Values)
-            {
-                if(tab.CoreWebView2 is {IsSuspended:true} core)
-                {
-                    try{core.Resume();resumedAny=true;}
-                    catch(Exception ex)when(ex is System.Runtime.InteropServices.COMException or ObjectDisposedException or InvalidOperationException){}
-                }
-            }
-        });
-        if(resumedAny)await Task.Delay(60).ConfigureAwait(false);
-    }
     async Task SuspendBrowserCoreAsync(CoreWebView2 core)
     {
         try
@@ -1506,46 +1487,6 @@ public partial class MainWindow : Window
         }
         catch{}
     }
-    internal async Task<bool> TryTogglePlayPauseWebTabAsync()
-    {
-        if(exiting)return false;
-        const string script=
-            "(()=>{const ms=[...document.querySelectorAll('audio,video')].filter(m=>isFinite(m.duration)&&m.duration>0);" +
-            "const playing=ms.find(m=>!m.paused);if(playing){playing.pause();return true;}" +
-            "const paused=ms[0];if(!paused)return false;paused.play().catch(()=>{});return true;})()";
-        WebView2? target=null;
-        foreach(var tab in webTabs.Values)
-            if(tab.CoreWebView2?.IsDocumentPlayingAudio==true){target=tab;break;}
-        target??=browser;
-        if(target?.CoreWebView2 is null)return false;
-        try
-        {
-            if(target.CoreWebView2.IsSuspended){target.CoreWebView2.Resume();await Task.Delay(60);}
-            string res=await target.CoreWebView2.ExecuteScriptAsync(script);
-            return string.Equals(res,"true",StringComparison.OrdinalIgnoreCase);
-        }
-        catch{return false;}
-    }
-    internal async Task<bool> TrySeekPlayingWebTabAsync(TimeSpan position)
-    {
-        if(exiting)return false;
-        double seconds=Math.Max(0,position.TotalSeconds);
-        string secLiteral=seconds.ToString("0.###",System.Globalization.CultureInfo.InvariantCulture);
-        string script=
-            $"(()=>{{const ms=[...document.querySelectorAll('audio,video')].filter(m=>isFinite(m.duration)&&m.duration>0);" +
-            $"const t=ms.find(m=>!m.paused)||ms[0];if(!t)return false;t.currentTime=Math.min(Math.max(0,{secLiteral}),t.duration);return true;}})()";
-        WebView2? target=null;
-        foreach(var tab in webTabs.Values)
-            if(tab.CoreWebView2?.IsDocumentPlayingAudio==true){target=tab;break;}
-        target??=browser;
-        if(target?.CoreWebView2 is null)return false;
-        try
-        {
-            string res=await target.CoreWebView2.ExecuteScriptAsync(script);
-            return string.Equals(res,"true",StringComparison.OrdinalIgnoreCase);
-        }
-        catch{return false;}
-    }
     static bool IsSameWebOrigin(string? currentUrl,string targetUrl)
     {
         if(string.IsNullOrWhiteSpace(currentUrl)||string.IsNullOrWhiteSpace(targetUrl))return false;
@@ -1554,7 +1495,7 @@ public partial class MainWindow : Window
             && string.Equals(current.Host,target.Host,StringComparison.OrdinalIgnoreCase)
             && current.Port==target.Port;
     }
-    static bool IsAllowedBrowserNavigation(string? uri)
+    internal static bool IsAllowedBrowserNavigation(string? uri)
     {
         if(string.IsNullOrWhiteSpace(uri))return false;
         return Queries.IsWeb(uri)
@@ -2345,7 +2286,7 @@ public partial class MainWindow : Window
         UpdateQuickLevel();
         mediaWidgetService.SnapshotChanged+=OnMediaWidgetSnapshotChanged;
         NowPlayingStrip.IsExpanded=false;
-        NowPlayingStrip.AttachServices(mediaWidgetService);
+        NowPlayingStrip.AttachServices(mediaWidgetService);NowPlayingStrip.AskPage=TryTogglePlayPauseWebTabAsync;
         NowPlayingStrip.OpenSource+=OpenPlayingSource;
         mediaIdle.Tick+=OnMediaIdle;
         _ = Task.Run(async()=>

@@ -387,7 +387,16 @@ public partial class NowPlayingBar : UserControl
         IconBend.Tap(PlayPauseButton);
         var svc = mediaService;
         if (svc is not null)
-            _ = Task.Run(() => svc.TryTogglePlayPauseAsync());
+            PlayPause(svc).Observe("island-play");
+    }
+
+    /// <summary>Some pages leave without answer what Windows asks of them; then the page itself is asked.</summary>
+    internal Func<Task<bool>>? AskPage { get; set; }
+
+    async Task PlayPause(SystemMediaWidgetService svc)
+    {
+        if (!await Task.Run(() => svc.TryTogglePlayPauseAsync()) && AskPage is { } ask)
+            await ask();
     }
 
     void OnNextClick(object sender, RoutedEventArgs e)

@@ -30,6 +30,8 @@ public partial class MainWindow
 
     async Task EraseSession(WebWidgetDescriptor page)
     {
+        // Left open it could write its session again.
+        CloseLargeTab(page.Id,evenPlaying:true);
         var window=WebWindowFor(page);
         window.Announces=false;
         bool erased=await window.Erase(WebSession.Leaving(page.Id,settings.EnabledWebWidgets));
