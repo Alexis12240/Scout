@@ -25,6 +25,7 @@ internal static class Program
         App.SuppressAutomaticStartup = true;
         var app = new App();
         app.InitializeComponent();
+        ButtonCapsule.Attach();
         UiText.Configure("es-MX");
         ThemePalette.Apply(app.Resources, "Oscuro", "ShellViolet", new(false, false));
         Updater();
@@ -52,6 +53,7 @@ internal static class Program
         Sample();
         LargeText();
         LargeWindows();
+        Buttons();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -841,9 +843,52 @@ internal static class Program
         Draw(content, name);
     }
 
+    static readonly List<string> Square = [];
+    static readonly HashSet<string> Tall = [];
+    static int buttonsSeen;
+
+    /// <summary>Every button of every screen that is drawn here: a capsule, a label with its corner of 8, a row or a card.</summary>
+    static void LookAtButtons(FrameworkElement content, string screen)
+    {
+        foreach (var button in Tree(content).OfType<Button>().Where(button => button.IsVisible && button.ActualHeight > 0))
+        {
+            if (button.Template?.FindName("Chrome", button) is not Border chrome) continue;
+            buttonsSeen++;
+            double corner = chrome.CornerRadius.TopLeft, half = Math.Min(chrome.ActualWidth, chrome.ActualHeight) / 2;
+            if (text == 1 && button.Content is string && chrome.ActualHeight is not (26 or 32 or 40)) Tall.Add($"{screen}: {button.Content} {chrome.ActualHeight:0.#}");
+            bool row = button.HorizontalContentAlignment != HorizontalAlignment.Center || button.ActualHeight > ButtonCapsule.Tallest;
+            if (corner == 8 || row || Math.Abs(corner - half) < 0.5) continue;
+            Square.Add($"{screen}: {button.Name} {System.Windows.Automation.AutomationProperties.GetName(button)} {button.Content} {chrome.ActualWidth:0}x{chrome.ActualHeight:0} corner {corner:0.#}");
+        }
+    }
+
+    static void Buttons()
+    {
+        var rows = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left };
+        foreach (double text in new[] { 1.0, 1.5, 2.25 })
+        {
+            var line = new WrapPanel { Margin = new Thickness(0, 6, 0, 6) };
+            foreach (var (style, word) in new[] { ("QuietButton", "Cancelar"), ("SecondaryButton", "Vista previa"), ("DestroyButton", "Borrar"), ("PrimaryButton", "Abrir"), ("LabelButton", "Página 3 de 12"), ("LargePrimaryButton", "Confirmar") })
+                line.Children.Add(new Button { Content = word, VerticalAlignment = VerticalAlignment.Center, Style = (Style)Application.Current.FindResource(style) });
+            TextScale.SetFactor(line, text);
+            rows.Children.Add(line);
+        }
+        var window = Page(rows, 1240, 300); Pump(200);
+        Draw(window, "common-13-buttons");
+        var first = Tree(rows).OfType<Button>().ToArray();
+        Check(first[1].ActualHeight == 32 && first[5].ActualHeight == 40, "buttons: 32 and 40 high");
+        Check(((Border)first[4].Template.FindName("Chrome", first[4])).CornerRadius.TopLeft == 8, "buttons: the label keeps its corner of 8");
+        Check(first[13].ActualHeight > 40, "buttons: they grow with the text");
+        window.Close();
+        foreach (var tall in Tall) Console.WriteLine("HEIGHT " + tall);
+        foreach (var square in Square) Console.WriteLine("NOT A CAPSULE " + square);
+        Check(Square.Count == 0 && buttonsSeen > 100, $"buttons: all the {buttonsSeen} buttons that were drawn are capsules");
+    }
+
     static void Draw(FrameworkElement content, string name)
     {
         if (text > 1) { name += $"-{text * 100:0}"; content.UpdateLayout(); LookForCuts(content, name); }
+        LookAtButtons(content, name);
         var size = new Rect(0, 0, content.ActualWidth, content.ActualHeight);
         var behind = new DrawingVisual();
         using (var dc = behind.RenderOpen())
