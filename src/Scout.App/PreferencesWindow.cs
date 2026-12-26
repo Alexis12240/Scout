@@ -199,7 +199,9 @@ internal sealed class PreferencesWindow : InternalPageWindow
         // The status starts on the same line as the settings, under it the sections and their groups.
         var navigationLine=new Grid{Margin=new Thickness(0,0,0,16)};top.Children.Add(navigationLine);
         navigationLine.ColumnDefinitions.Add(new(){Width=new GridLength(SectionsWidth)});navigationLine.ColumnDefinitions.Add(new());navigationLine.ColumnDefinitions.Add(new(){Width=GridLength.Auto});
-        saveStatus.Margin=new Thickness(4,0,12,0);Grid.SetColumn(saveStatus,1);navigationLine.Children.Add(saveStatus);
+        saveStatus.Margin=new Thickness(4,0,12,0);Grid.SetColumn(saveStatus,1);
+        // Large text leaves no room between the title and the search.
+        if(Glass.TextScale.IsLarge)state.Children.Add(saveStatus);else navigationLine.Children.Add(saveStatus);
         savedTimer.Tick+=(_,_)=>{savedTimer.Stop();if(!pending&&lastSaveSucceeded)ShowStatus(false);};
         var navigation=new StackPanel{Width=SectionsWidth-16,Margin=new Thickness(0,0,16,0)};
         var sectionScroll=new ScrollViewer{Content=navigation,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};Glass.ScrollEdge.SetSize(sectionScroll,16);root.Children.Add(sectionScroll);

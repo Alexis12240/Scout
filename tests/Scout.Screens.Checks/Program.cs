@@ -163,6 +163,7 @@ internal static class Program
         tint.Value = 52; tint.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = System.Windows.Input.Mouse.LostMouseCaptureEvent }); Pump(50);
         Check(page.Tint == 60, "settings: letting go of the tint leaves it on the nearest of its three stops");
         page.SetSaveStatus(true); Draw(window, "settings-2-saved");
+        if (text > 1) window.Height = 1500; // The whole section, to see that nothing in it is cut.
         foreach (var section in PreferenceSections.All.Where(value => value is not (PreferenceSection.Appearance or PreferenceSection.Storage)))
         {
             Tree(content).OfType<Button>().Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == UiText.Get(PreferenceSections.Label(section)) && b.Content is StackPanel).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
@@ -375,7 +376,7 @@ internal static class Program
             foreach (var (name, size) in new[] { ("instalador.tmp", 48000), ("captura vieja.png", 9000), ("registro.log", 1200) }) File.WriteAllBytes(Path.Combine(folder, name), new byte[size]);
             var policy = new StorageCleanupPolicy([folder], []);
             var cleanup = new StorageCleanupView(policy, token => policy.Review(Directory.GetFiles(folder), token), confirm: (_, _) => false, recycle: (_, _) => false);
-            window = Page(cleanup, 560, 560); Pump(900);
+            window = Page(Scrolled(cleanup), 560, 560); Pump(900);
             var boxes = Tree(cleanup).OfType<CheckBox>().ToArray(); Check(boxes.Length == 3 && boxes.All(b => b.IsChecked == false), "cleanup: every file is listed and none is chosen beforehand");
             boxes[0].IsChecked = true; Pump(200); Draw(window, "storage-3-cleanup"); window.Close();
         }
@@ -434,17 +435,17 @@ internal static class Program
         }
         var use = Model(ModelState.InUse, UiStrings.ModelsInUseNow, 1, false); var installed = Model(ModelState.Installed, UiStrings.ModelsInstalled, 1, true);
         var loading = Model(ModelState.Downloading, UiStrings.ModelsInstalled, 0.4, true); var missing = Model(ModelState.Missing, UiStrings.ModelsNotInstalled, 0, true);
-        var window = Page(models, 640, 760); Draw(window, "models");
+        var window = Page(Scrolled(models), 640, 760); Draw(window, "models");
         Check(!use.Use.IsVisible && !use.Remove.IsVisible && installed.Use.IsVisible && installed.Remove.IsVisible && !installed.Download.IsVisible && missing.Download.IsVisible && !missing.Remove.IsVisible && Equals(loading.Download.Content, UiText.Get(UiStrings.ModelsCancel)),
             "models: each one offers only what can be done with it, and the one in use says so without a button");
         window.Close();
 
-        var voice = new VoiceEnrollmentView(); window = Page(voice, 720, 560); Draw(window, "voice");
+        var voice = new VoiceEnrollmentView(); window = Page(Scrolled(voice), 720, 560); Draw(window, "voice");
         var record = (Button)voice.FindName("RecordButton"); var save = (Button)voice.FindName("SaveButton");
         Check(record.ActualWidth == 56 && record.ActualHeight == 56 && !save.IsEnabled && System.Windows.Automation.AutomationProperties.GetName(record).Length > 0, "voice: a round microphone in the middle, with its name, and saving waits for the three samples");
         window.Close();
 
-        var wizard = new MascotWizardView(); wizard.LoadSettings(new ScoutSettings(), "es-MX"); window = Page(wizard, 720, 520); Draw(window, "wizard-1");
+        var wizard = new MascotWizardView(); wizard.LoadSettings(new ScoutSettings(), "es-MX"); window = Page(Scrolled(wizard), 720, 520); Draw(window, "wizard-1");
         var back = (Button)wizard.FindName("BackButton"); Check(!back.IsVisible, "wizard: the first step has nothing to go back to");
         for (int step = 2; step <= 4; step++) { Click((Button)wizard.FindName("NextButton")); Pump(300); Draw(window, "wizard-" + step); Check(back.IsVisible && ((Border)wizard.FindName("StepPill" + step)).Width == 22, "wizard: the long dot is step " + step); }
         var next = (Button)wizard.FindName("NextButton");
@@ -764,10 +765,13 @@ internal static class Program
         var host = new Border { Child = content, Padding = new Thickness(12, 16, 12, 12) };
         host.Resources.MergedDictionaries.Add(ThemePalette.Glass); ScrollEdge.SetSize(host, 24);
         host.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Ink"); host.SetResourceReference(System.Windows.Documents.TextElement.FontFamilyProperty, "UiFont");
-        var window = new Window { Content = host, Width = Wide(width), Height = text > 1 ? Math.Max(620, height) : height, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize };
+        var window = new Window { Content = host, Width = Wide(width), Height = text > 1 ? (content is ScrollViewer ? 1400 : Math.Max(620, height)) : height, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize };
         TextScale.SetFactor(host, text);
         Offscreen(window); Pump(300); return window;
     }
+
+    /// <summary>In Scout these pages move when they do not fit, which only happens with large text.</summary>
+    static FrameworkElement Scrolled(FrameworkElement page) => text > 1 ? new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } : page;
 
     /// <summary>What a page gets with large text, on a screen of 1280.</summary>
     static double Wide(double width) => Math.Min(1240, width * TextScale.RowOf(text));
