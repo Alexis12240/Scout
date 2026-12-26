@@ -43,6 +43,7 @@ internal static class Program
         Levels();
         Nothing();
         Plain();
+        ScrollBars();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -477,6 +478,22 @@ internal static class Program
         Check(((SolidColorBrush)ThemePalette.OnGlass("MenuBrush")!).Color.A == 255, "plain: menus are opaque too");
         ThemePalette.SetPlain(resources, false);
         Check(LiquidBrushes.CreateBarGlass(60) is not SolidColorBrush && ((SolidColorBrush)ThemePalette.OnGlass("MenuBrush")!).Color.A == 246, "plain: turning it on again brings the glass back");
+    }
+
+    static void ScrollBars()
+    {
+        QuietScroll.Attach();
+        var list = new ListBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0), ItemsSource = Enumerable.Range(1, 40).Select(i => "Documento " + i).ToArray() };
+        var window = Page(list, 420, 320); Pump(400);
+        var viewer = Tree(list).OfType<ScrollViewer>().First(); var bar = (System.Windows.Controls.Primitives.ScrollBar)viewer.Template.FindName("PART_VerticalScrollBar", viewer);
+        var thumb = (FrameworkElement)bar.Template.FindName("ScrollThumb", bar);
+        Check(bar.IsVisible && thumb.Opacity == 0, "scroll bar: not seen at rest");
+        viewer.ScrollToVerticalOffset(8); Pump(350);
+        Check(thumb.Opacity == 1 && Tree(thumb).OfType<Border>().Single(b => b.Name == "Bar").ActualWidth == 3, "scroll bar: a line of 3 while the list moves");
+        Draw(window, "common-8-scroll-bar");
+        Pump(1500);
+        Check(thumb.Opacity == 0, "scroll bar: it leaves a second after the list stops");
+        window.Close();
     }
 
     static Window Page(FrameworkElement content, double width, double height)
