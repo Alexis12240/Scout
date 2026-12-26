@@ -29,77 +29,12 @@ internal struct IslandFrameClock
     }
 }
 
-/// <summary>Spring physics preset pairing stiffness and damping for canonical Scout motion curves.</summary>
-public readonly record struct SpringPreset(double Stiffness, double Damping)
-{
-    /// <summary>Returns an asymmetric exit preset scaled to <paramref name="durationScale"/> of the entry duration
-    /// (default <c>0.75</c>, i.e. -25% exit duration) with damping ratio <c>ζ &gt;= 0.95</c> for crisp, zero-bounce exits.</summary>
-    public SpringPreset WithExitSpeed(double durationScale = 0.75, double minDampingRatio = 0.95)
-    {
-        double inv = 1.0 / Math.Clamp(durationScale, 0.25, 1.0);
-        double exitStiffness = Stiffness * inv * inv;
-        double exitDamping = Damping * inv;
-        double minDamping = 2.0 * Math.Sqrt(exitStiffness) * Math.Clamp(minDampingRatio, 0.5, 2.0);
-        if (exitDamping < minDamping)
-            exitDamping = minDamping;
-        return new(Math.Round(exitStiffness, 2), Math.Round(exitDamping, 2));
-    }
-}
-
 /// <summary>6-substep spring physics and analytic capsule geometry helpers for Scout Liquid Glass.
 /// Honors Reduced Motion, <see cref="SystemParameters.ClientAreaAnimation"/>, and High Contrast.</summary>
 public static class LiquidSpring
 {
-    /// <summary>Canonical ScoutMotion Smooth spring stiffness for floating island open/close and expand/collapse.</summary>
-    public const double IslandStiffness = 355.31;
-
-    /// <summary>Canonical ScoutMotion Smooth spring damping for floating island open/close and expand/collapse.</summary>
-    public const double IslandDamping = 33.93;
-
-    /// <summary>Canonical ScoutMotion spring presets (<c>Snappy</c>, <c>Smooth</c>, <c>Fluid</c>, <c>Micro</c>)
-    /// and their <c>-25%</c> asymmetric exit counterparts (<c>ζ &gt;= 0.95</c>).</summary>
-    public static class Presets
-    {
-        /// <summary>Asymmetric exit duration multiplier (-25% settling time vs. entry).</summary>
-        public const double AsymmetricExitDurationScale = 0.75;
-
-        /// <summary>Minimum damping ratio for asymmetric exit presets (crisp dismiss with zero bounce).</summary>
-        public const double AsymmetricExitMinDampingRatio = 0.95;
-
-        /// <summary>Crisp, responsive controls, pills, and popovers (ScoutMotion Snappy: k=685.39, c=47.12).</summary>
-        public static readonly SpringPreset Snappy = new(685.39, 47.12);
-
-        /// <summary>Balanced floating islands, panels, and dialogs (ScoutMotion Smooth: k=355.31, c=33.93).</summary>
-        public static readonly SpringPreset Smooth = new(IslandStiffness, IslandDamping);
-
-        /// <summary>Organic liquid morphs, bridges, and large surfaces (ScoutMotion Fluid: k=246.74, c=25.13).</summary>
-        public static readonly SpringPreset Fluid = new(246.74, 25.13);
-
-        /// <summary>Tactile micro-interactions, thumbs, and switches (ScoutMotion Micro: k=1096.62, c=56.29).</summary>
-        public static readonly SpringPreset Micro = new(1096.62, 56.29);
-
-        /// <summary>Asymmetric -25% exit preset for <see cref="Snappy"/> (ζ &gt;= 0.95).</summary>
-        public static readonly SpringPreset SnappyExit = Snappy.WithExitSpeed(AsymmetricExitDurationScale, AsymmetricExitMinDampingRatio);
-
-        /// <summary>Asymmetric -25% exit preset for <see cref="Smooth"/> (ζ &gt;= 0.95).</summary>
-        public static readonly SpringPreset SmoothExit = Smooth.WithExitSpeed(AsymmetricExitDurationScale, AsymmetricExitMinDampingRatio);
-
-        /// <summary>Asymmetric -25% exit preset for <see cref="Fluid"/> (ζ &gt;= 0.95).</summary>
-        public static readonly SpringPreset FluidExit = Fluid.WithExitSpeed(AsymmetricExitDurationScale, AsymmetricExitMinDampingRatio);
-
-        /// <summary>Asymmetric -25% exit preset for <see cref="Micro"/> (ζ &gt;= 0.95).</summary>
-        public static readonly SpringPreset MicroExit = Micro.WithExitSpeed(AsymmetricExitDurationScale, AsymmetricExitMinDampingRatio);
-    }
-
-    /// <summary>Optional override to force reduced motion (e.g., from preferences or tests).</summary>
-    public static bool ReducedMotionOverride { get; set; }
-
     /// <summary>True when liquid spring animations are permitted by OS and Scout settings.</summary>
-    public static bool MotionEnabled =>
-        !ReducedMotionOverride
-        && SystemParameters.ClientAreaAnimation
-        && !SystemParameters.HighContrast
-        && Application.Current?.TryFindResource("UseAnimations") is not false;
+    public static bool MotionEnabled => Motion.Enabled;
 
     /// <summary>Clamps <paramref name="value"/> to [0, 1].</summary>
     public static double Sat(double value) => value < 0.0 ? 0.0 : value > 1.0 ? 1.0 : value;
@@ -111,63 +46,12 @@ public static class LiquidSpring
         return t * t * (3.0 - 2.0 * t);
     }
 
-    /// <summary>Advances a critically/lightly damped spring over <paramref name="dt"/> seconds
-    /// using 6 substeps (or snaps immediately when reduced motion is active).</summary>
-    public static double Step(
-        ref double position,
-        ref double velocity,
-        double target,
-        double dt,
-        double stiffness = IslandStiffness,
-        double damping = IslandDamping,
-        int substeps = 6,
-        bool clampUnit = true)
-    {
-        if (!MotionEnabled)
-        {
-            velocity = 0.0;
-            position = target;
-            return clampUnit ? Sat(position) : position;
-        }
+    /// <summary>Longest step a spring takes at once: after a lost frame it goes on instead of jumping past its target.</summary>
+    const double LongestStep = 0.045;
 
-        double clampedDt = Math.Min(0.045, Math.Max(0.001, dt));
-        int steps = Math.Max(1, substeps);
-        double h = clampedDt / steps;
-        for (int i = 0; i < steps; i++)
-        {
-            velocity += (stiffness * (target - position) - damping * velocity) * h;
-            position += velocity * h;
-        }
-
-        if (Math.Abs(position - target) < 0.001 && Math.Abs(velocity) < 0.03)
-        {
-            position = target;
-            velocity = 0.0;
-        }
-
-        return clampUnit ? Sat(position) : position;
-    }
-
-    /// <summary>Advances a spring using a canonical <see cref="SpringPreset"/>.</summary>
-    public static double Step(
-        ref double position,
-        ref double velocity,
-        double target,
-        double dt,
-        SpringPreset preset,
-        int substeps = 6,
-        bool clampUnit = true)
-        => Step(ref position, ref velocity, target, dt, preset.Stiffness, preset.Damping, substeps, clampUnit);
-
-    /// <summary>High-precision spring integrator used by tactile thumbs and switches.</summary>
-    public static void Integrate(
-        ref double position,
-        ref double velocity,
-        double target,
-        double stiffness,
-        double damping,
-        double dt,
-        int substeps = 8)
+    /// <summary>Moves a value towards its target, which may change at any moment. Without movement it gets there at once.</summary>
+    /// <param name="dt">Real seconds since the last step.</param>
+    public static void Step(ref double position, ref double velocity, double target, Spring spring, double dt)
     {
         if (!MotionEnabled)
         {
@@ -175,17 +59,15 @@ public static class LiquidSpring
             velocity = 0.0;
             return;
         }
-
-        double clampedDt = Math.Min(0.045, Math.Max(0.001, dt));
-        int steps = Math.Max(1, substeps);
-        double h = clampedDt / steps;
+        double left = Math.Clamp(dt, 0.001, LongestStep), stiffness = spring.Stiffness, damping = spring.Damping;
+        int steps = (int)Math.Ceiling(left * 480.0);
+        double h = left / steps;
         for (int i = 0; i < steps; i++)
         {
             velocity += (stiffness * (target - position) - damping * velocity) * h;
             position += velocity * h;
         }
-
-        if (Math.Abs(position - target) < 0.0002 && Math.Abs(velocity) < 0.005)
+        if (Math.Abs(position - target) < 0.0005 && Math.Abs(velocity) < 0.01)
         {
             position = target;
             velocity = 0.0;

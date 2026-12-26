@@ -21,8 +21,6 @@ public sealed class ContactShadow : FrameworkElement
     }
 
     public double Radius {get;set;}=19;
-    /// <summary>How dark it is against the edge at full strength: the eight outlines together.</summary>
-    internal const double EdgeAlpha=0.156;
     /// <summary>Halfway between a flat background and one full of text, for what is not measured.</summary>
     internal const double PanelRest=0.68,BarRest=0.45;
     int level=11;

@@ -393,7 +393,7 @@ public partial class MainWindow : Window
             // Compiling the query expressions needs no interface thread.
             _ = System.Threading.Tasks.Task.Run(()=>LauncherQueryPlan.Resolve("a",SearchModes.All));
             double warmPos=0.0,warmVel=0.0;
-            _ = LiquidSpring.Step(ref warmPos,ref warmVel,1.0,1.0/60.0);
+            LiquidSpring.Step(ref warmPos,ref warmVel,1.0,Spring.Shape,1.0/60.0);
         }
         catch(Exception error)
         {

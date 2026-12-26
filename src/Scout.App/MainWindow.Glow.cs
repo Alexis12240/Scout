@@ -34,7 +34,7 @@ public partial class MainWindow
     void SetBarBlur(double blur)
     {
         barBlur=blur;
-        if(liquidBackdrop is not null)liquidBackdrop.BarBlur=blur;
+        barGlass.Blur=blur;
     }
     void StopBarBlur()
     {
