@@ -489,6 +489,26 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(AgendaWords.Address(In(5, place: "Sala 4 & más"))!.EndsWith("query=Sala%204%20%26%20m%C3%A1s"), "The place cannot change the address of the map");
 }
 
+// What the computer and the tasks have to say, and the session of a page turned off
+{
+    var battery = new LowAlert(OwnWidgets.BatteryWarns, OwnWidgets.BatteryClears);
+    Check(new[] { .40, .16, .15, .10, .20, .14, .25, .15 }.Select(battery.Update).SequenceEqual([false, false, true, false, false, false, false, true]), "It warns at 15 % and again only after going over 25 %");
+
+    var now = new DateTime(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc);
+    var watch = new TaskWatch(() => now);
+    watch.Look(["a", "b"]);
+    now = now.AddSeconds(20);
+    Check(watch.Look(["a"]).Count == 0, "A short task is not news");
+    now = now.AddSeconds(20);
+    Check(watch.Look([]).Single() == "a" && watch.Look([]).Count == 0, "One of more than 30 seconds is, once");
+    Check(OwnWidgets.About(TimeSpan.FromMinutes(40), false) == "unos 40 minutos" && OwnWidgets.About(TimeSpan.FromMinutes(130), false) == "unos 2 h 10 min", "About how long the battery lasts");
+
+    Check(WebSession.Leaving("whatsapp-web", ["spotify-web"]).SequenceEqual(["whatsapp.com"]), "Each page takes its own site with it");
+    Check(WebSession.Leaving("youtube-music", ["google-calendar", "youtube-music"]).SequenceEqual(["youtube.com"]) && WebSession.Shared("youtube-music", ["google-calendar"])?.Id == "google-calendar" && WebSession.Shared("whatsapp-web", ["google-calendar"]) is null, "An account that another page uses stays open");
+    Check(WebSession.Owns(["google.com"], ".google.com") && WebSession.Owns(["google.com"], "accounts.google.com.mx") && !WebSession.Owns(["google.com"], "notgoogle.com") && !WebSession.Owns(["google.com"], "google.example.com") && !WebSession.Owns(["live.com"], "alive.com"), "Only its own cookies are erased");
+    Check(WebWidgetCatalog.Presets.All(page => WebSession.Leaving(page.Id, []).Count > 0 && WebSession.Owns(WebSession.Leaving(page.Id, []), new Uri(page.Url).Host)), "Every page of the catalog has its site");
+}
+
 Console.WriteLine($"OK {checks} checks passed.");
 
 sealed class QuickLevelToggleHarness

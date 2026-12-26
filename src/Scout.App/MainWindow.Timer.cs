@@ -20,7 +20,7 @@ public partial class MainWindow
     /// <summary>The tall first row that offers to start what was typed, or null when it does not read as a time.</summary>
     ResultItem? CreateCountdownItem(string text)
     {
-        if(mode!=SearchModes.All||TimerText.Parse(text) is not {} asked)return null;
+        if(mode!=SearchModes.All||!WidgetOn("timer")||TimerText.Parse(text) is not {} asked)return null;
         var culture=CultureInfo.GetCultureInfo(UiText.Language);
         string title=TimerWords.Offer(asked.Time,EnglishLevels),detail=TimerWords.OfferDetail(asked.Name,DateTime.Now+asked.Time,culture);
         var item=new ResultItem(new(title,"cmd:"+TimerText.Command,CommandCategories.Utilities,detail,HitKinds.Command),ResultGroups.BestMatch,
@@ -73,7 +73,7 @@ public partial class MainWindow
     void CheckCountdown()
     {
         if(exiting||!countdown.Active){countdownClock?.Stop();return;}
-        if(!countdown.Due)return;
+        if(!countdown.Due||!Tells("timer"))return;
         var said=new Notice("TimerGlyph",EnglishLevels?"Time is up":"Se acabó el tiempo",TimerWords.Over(countdown,EnglishLevels),EnglishLevels?"5 more":"5 más",Stays:true);
         if(countdownNotice is {} shown){shown.Update(said);return;}
         var window=new NoticeWindow(said,scale=>NoticePlace(scale));

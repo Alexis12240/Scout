@@ -95,7 +95,9 @@ internal sealed class PreferencesWindow : InternalPageWindow
     bool restoringEngine;
     internal bool Smooth,Semantic,Backdrop,LiquidRefraction,WakeWordEnabled,SpeechEnhancerEnabled,UseWindowsKey,Startup,Compact,AutoFavorites,Animations,QueryLearning;
     internal string SpeechLanguage,MicrophoneId;
-    internal List<string> EnabledWebWidgets,EnabledOwnWidgets;
+    internal List<string> EnabledWebWidgets,EnabledOwnWidgets,QuietWidgets,QuotingWidgets;
+    /// <summary>Asked before a page is turned off, with the pages that are on.</summary>
+    internal Func<string,IReadOnlyList<string>,bool>? MayTurnOffPage { get; set; }
     internal bool FrostFromDesktop;
     internal int Tint,LiquidGlassIntensity,GlassRelief;
     Action? refreshGlassIntensityLabel;
@@ -156,7 +158,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Media=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))??new();
         FrostFromDesktop=settings.FrostFromDesktop;Smooth=settings.SmoothScrolling;Semantic=settings.SemanticEnabled;Backdrop=settings.UseBackdrop;LiquidRefraction=settings.LiquidRefraction;LiquidGlassIntensity=Math.Clamp(settings.LiquidGlassIntensity,0,100);if(LiquidGlassIntensity==0&&LiquidRefraction)LiquidGlassIntensity=65;LiquidRefraction=LiquidGlassIntensity>=15;
         WakeWordEnabled=settings.WakeWordEnabled;SpeechEnhancerEnabled=settings.SpeechEnhancerEnabled;SpeechLanguage=string.IsNullOrWhiteSpace(settings.SpeechLanguage)?"auto":settings.SpeechLanguage;MicrophoneId=settings.MicrophoneId??"";
-        EnabledWebWidgets=[..settings.EnabledWebWidgets];EnabledOwnWidgets=[..settings.EnabledOwnWidgets];
+        EnabledWebWidgets=[..settings.EnabledWebWidgets];EnabledOwnWidgets=[..settings.EnabledOwnWidgets];QuietWidgets=[..settings.QuietWidgets];QuotingWidgets=[..settings.QuotingWidgets];
         hasVoiceProfile=!string.IsNullOrWhiteSpace(settings.WakeWordProfileJson);
         UseWindowsKey=settings.UseWindowsKey;
         Startup=settings.StartWithWindows;Compact=settings.CompactLauncher;AutoFavorites=settings.AutomaticFavorites;QueryLearning=settings.QueryLearningEnabled;Animations=settings.UseAnimations;Tint=settings.BackdropTint;
@@ -343,26 +345,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             finally{RefreshWindowsSearchUi();}
         };
         Row(PreferenceSection.Search,UiStrings.SettingsWindowsSearch,UiStrings.SettingsWindowsSearchHint,"material:search",wsearchButton,"windows search wsearch indexador",wsearchNote);
-        var widgetsPanel=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};
-        foreach(var preset in WebWidgetCatalog.Presets)
-        {
-            var widgetId=preset.Id;
-            var cb=new CheckBox{HorizontalAlignment=HorizontalAlignment.Right,IsChecked=EnabledWebWidgets.Any(id=>string.Equals(id,widgetId,StringComparison.OrdinalIgnoreCase)),Margin=new Thickness(0,2,10,2)};
-            cb.SetResourceReference(StyleProperty,"SettingsToggle");
-            EnableLiquidThumb(cb);
-            AutomationProperties.SetName(cb,preset.Title);
-            cb.Checked+=(_,_)=>{if(!EnabledWebWidgets.Any(id=>string.Equals(id,widgetId,StringComparison.OrdinalIgnoreCase)))EnabledWebWidgets.Add(widgetId);MarkChanged();};
-            cb.Unchecked+=(_,_)=>{EnabledWebWidgets.RemoveAll(id=>string.Equals(id,widgetId,StringComparison.OrdinalIgnoreCase));MarkChanged();};
-            var line=new DockPanel{Margin=new Thickness(0,3,0,3)};
-            DockPanel.SetDock(cb,Dock.Right);line.Children.Add(cb);
-            line.Children.Add(new TextBlock{Text=preset.Title,TextWrapping=TextWrapping.Wrap,FontSize=13,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(10,0,0,0)});
-            widgetsPanel.Children.Add(new Border{Child=line,CornerRadius=new CornerRadius(15),Margin=new Thickness(3,3,3,3)}.UseTheme(Border.BackgroundProperty,"GlassControlFill"));
-        }
-        Row(PreferenceSection.Widgets,UiStrings.SettingsWebWidgets,UiStrings.SettingsWebWidgetsHint,"material:widgets",widgetsPanel,"whatsapp spotify apple music calendar widgets web");
-        AddCalendarRow();
-        // Said in sight, not in a tooltip: a password can end up in the list.
-        var copiedNote=new TextBlock{FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,0,0)};UiText.Bind(copiedNote,TextBlock.TextProperty,UiStrings.SettingsWidgetCopiedNote);
-        Toggle(PreferenceSection.Widgets,UiStrings.SettingsWidgetCopied,UiStrings.SettingsWidgetCopiedHint,"material:description",EnabledOwnWidgets.Contains(ScoutSettings.CopiedWidget),on=>{EnabledOwnWidgets.Remove(ScoutSettings.CopiedWidget);if(on)EnabledOwnWidgets.Add(ScoutSettings.CopiedWidget);},copiedNote);
+        AddWidgetRows();
         Toggle(PreferenceSection.Semantic,UiStrings.SettingsMeaning,UiStrings.SettingsMeaningHint,"material:sparkles",Semantic,value=>Semantic=value);
         Toggle(PreferenceSection.Semantic,UiStrings.SettingsOcr,UiStrings.SettingsOcrHintBrief,"material:image",Media.OcrEnabled,value=>Media.OcrEnabled=value);
         Toggle(PreferenceSection.Semantic,UiStrings.SettingsPdfOcr,UiStrings.SettingsPdfOcrHintBrief,"material:image",Media.PdfSelectiveOcrEnabled,value=>Media.PdfSelectiveOcrEnabled=value);
@@ -477,6 +460,35 @@ internal sealed class PreferencesWindow : InternalPageWindow
             :UiIcons.CreateIcon(icon,19,"Ink",1.65);
         glyph.HorizontalAlignment=HorizontalAlignment.Left;
         return glyph;
+    }
+    void AddWidgetRows()
+    {
+        WidgetSwitch On(List<string> list,string id,Func<bool>? mayTurnOff=null)=>new(Has(list,id),on=>Set(list,id,on),mayTurnOff);
+        WidgetSwitch Tells(string id)=>new(!Has(QuietWidgets,id),on=>Set(QuietWidgets,id,!on));
+        bool Has(List<string> list,string id)=>list.Contains(id,StringComparer.OrdinalIgnoreCase);
+        void Set(List<string> list,string id,bool on)
+        {
+            list.RemoveAll(known=>string.Equals(known,id,StringComparison.OrdinalIgnoreCase));
+            if(on)list.Add(id);
+            MarkChanged();
+        }
+        WidgetLine Own(UiString name,string id,bool tells)=>new(name,UiText.Get(name),On(EnabledOwnWidgets,id),tells?Tells(id):null);
+
+        // Said in sight, not in a tooltip: a password can end up in the list of what was copied.
+        var copiedNote=new TextBlock{FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,0,0)};UiText.Bind(copiedNote,TextBlock.TextProperty,UiStrings.SettingsWidgetCopiedNote);
+        Row(PreferenceSection.Widgets,UiStrings.SettingsOwnWidgets,UiStrings.SettingsOwnWidgetsHint,"material:widgets",new WidgetSwitches([UiStrings.SettingsWidgetOn,UiStrings.SettingsWidgetTells],
+        [
+            Own(UiStrings.SettingsWidgetAgenda,ScoutSettings.AgendaWidget,true),
+            Own(UiStrings.SettingsWidgetTasks,"tasks",true),
+            Own(UiStrings.SettingsWidgetTimer,"timer",true),
+            Own(UiStrings.SettingsWidgetReading,"reading",false),
+            Own(UiStrings.SettingsWidgetMachine,"machine",true),
+            Own(UiStrings.SettingsWidgetCopied,ScoutSettings.CopiedWidget,false)
+        ]),"temporizador bateria disco portapapeles copiado cita timer battery drive clipboard",copiedNote);
+        AddCalendarRow();
+        Row(PreferenceSection.Widgets,UiStrings.SettingsWebWidgets,UiStrings.SettingsWebWidgetsHint,"material:widgets",new WidgetSwitches([UiStrings.SettingsWidgetOn,UiStrings.SettingsWidgetTells,UiStrings.SettingsWidgetQuotes],
+            [..WebWidgetCatalog.Presets.Select(page=>new WidgetLine(null,page.Title,On(EnabledWebWidgets,page.Id,()=>MayTurnOffPage?.Invoke(page.Id,EnabledWebWidgets)??true),
+                page.IconKey=="music"?null:Tells(page.Id),page.IconKey=="music"?null:On(QuotingWidgets,page.Id)))]),"whatsapp spotify apple music calendar widgets web avisos notices");
     }
     void AddCalendarRow()
     {
@@ -771,7 +783,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         settings.QueryLearningEnabled=QueryLearning;settings.AutomaticFavorites=AutoFavorites;settings.CompactLauncher=Compact;
         settings.GlassRelief=GlassRelief;settings.FrostFromDesktop=FrostFromDesktop;settings.BackdropTint=Tint;settings.UseBackdrop=Backdrop;settings.LiquidGlassIntensity=Math.Clamp(LiquidGlassIntensity,0,100);settings.LiquidRefraction=settings.LiquidGlassIntensity>=15;
         settings.WakeWordEnabled=WakeWordEnabled;settings.SpeechEnhancerEnabled=SpeechEnhancerEnabled;settings.SpeechLanguage=SpeechLanguage;settings.MicrophoneId=MicrophoneId;
-        settings.EnabledWebWidgets=[..EnabledWebWidgets];settings.EnabledOwnWidgets=[..EnabledOwnWidgets];
+        settings.EnabledWebWidgets=[..EnabledWebWidgets];settings.EnabledOwnWidgets=[..EnabledOwnWidgets];settings.QuietWidgets=[..QuietWidgets];settings.QuotingWidgets=[..QuotingWidgets];
         settings.IconPack=IconPack;
         settings.BrandShape="Scout";settings.BrandColor=BrandColor;settings.SemanticEnabled=Semantic;
     }

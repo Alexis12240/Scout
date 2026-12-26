@@ -15,8 +15,7 @@ public partial class MainWindow
     readonly AgendaReminder reminder=new();
     DispatcherTimer? agendaClock;
     DateTime agendaAsked;
-    NoticeWindow? agendaNotice;
-    bool AgendaOn=>settings.EnabledOwnWidgets.Contains(ScoutSettings.AgendaWidget);
+    bool AgendaOn=>WidgetOn(ScoutSettings.AgendaWidget);
 
     /// <summary>Scout opens first; then the calendar is read every quarter of an hour, also with Scout hidden.</summary>
     void WatchAgenda()
@@ -30,10 +29,10 @@ public partial class MainWindow
             if(!loaded){loaded=true;await calendar.Load();RefreshAgenda();}
             if(!calendar.Connected||!AgendaOn)return;
             if(DateTime.UtcNow-agendaAsked>CalendarFeed.Every)ReadCalendar().Observe("agenda");
-            Announce();
+            if(Tells(ScoutSettings.AgendaWidget))Announce();
         };
         agendaClock.Start();
-        Closed+=(_,_)=>{agendaClock.Stop();agendaNotice?.Leave(atOnce:true);};
+        Closed+=(_,_)=>{agendaClock.Stop();};
     }
 
     async Task ReadCalendar()
@@ -50,15 +49,7 @@ public partial class MainWindow
         if(!Interruptible()||reminder.Due(calendar.Agenda,now) is not {} one)return;
         string action=AgendaWords.Action(one,EnglishLevels);
         var said=new Notice("CalendarGlyph",AgendaWords.Title(one,EnglishLevels),AgendaWords.Notice(one,now,EnglishLevels),action.Length>0?action:EnglishLevels?"Postpone":"Posponer");
-        agendaNotice?.Leave(atOnce:true);
-        var notice=new NoticeWindow(said,scale=>NoticePlace(scale,(countdownNotice is null?0:1)+(newsNotice is null?0:1)));
-        agendaNotice=notice;
-        notice.Finished+=()=>{if(ReferenceEquals(agendaNotice,notice))agendaNotice=null;RefreshSmallGlass();};
-        notice.Said.Dismissed+=()=>notice.Leave();
-        notice.Said.Acted+=()=>{notice.Leave();if(action.Length>0)OpenAppointment(one);else PostponeAppointment(one);};
-        var (live,material,edge)=SmallGlass(notice);
-        notice.Open(live,material,edge);
-        RefreshSmallGlass();
+        Say(said,()=>{if(action.Length>0)OpenAppointment(one);else PostponeAppointment(one);});
         RefreshAgenda();
     }
 
@@ -100,8 +91,9 @@ public partial class MainWindow
             RefreshAgenda();
             return problem==CalendarProblem.None?null:CalendarTrouble(problem);
         };
-        dialog.ForgetCalendar=async()=>{await calendar.Forget();agendaNotice?.Leave();RefreshAgenda();};
+        dialog.ForgetCalendar=async()=>{await calendar.Forget();RefreshAgenda();};
         dialog.RefreshCalendar();
+        dialog.MayTurnOffPage=MayTurnOffPage;
     }
 
     string CalendarTrouble(CalendarProblem problem)=>problem switch

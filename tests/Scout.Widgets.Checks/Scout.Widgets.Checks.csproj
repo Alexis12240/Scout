@@ -11,6 +11,7 @@
     <Compile Include="../../src/Scout.App/CopiedTexts.cs" Link="CopiedTexts.cs" />
     <Compile Include="../../src/Scout.App/OwnWidgets.cs" Link="OwnWidgets.cs" />
     <Compile Include="../../src/Scout.App/ScoutTimer.cs" Link="ScoutTimer.cs" />
+    <Compile Include="../../src/Scout.App/WebSession.cs" Link="WebSession.cs" />
     <Compile Include="../../src/Scout.App/WebNews.cs" Link="WebNews.cs" />
     <Compile Include="../../src/Scout.App/WebWidgetState.cs" Link="WebWidgetState.cs" />
   </ItemGroup>

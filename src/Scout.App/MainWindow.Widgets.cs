@@ -31,7 +31,7 @@ public partial class MainWindow
         if(webWidget is {Pinned:false} page)page.Leave(atOnce:true);
         try
         {
-            var panel=new WidgetsPanel(this,CurrentTask,countdown);
+            var panel=new WidgetsPanel(this,()=>WidgetOn("tasks")?CurrentTask():null,countdown,()=>WidgetOn("timer"));
             var widgets=panel.Widgets;
             var pages=WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets);
             pageIcons.Load(pages);
@@ -90,6 +90,7 @@ public partial class MainWindow
 
     async Task ShowReading(WidgetsContent widgets)
     {
+        if(!WidgetOn("reading")){widgets.ShowReading(null,DateTime.Now);return;}
         var positions=settings.PdfPositions.ToArray();
         var item=await Task.Run(()=>OwnWidgets.KeepReading(positions,path=>
         {
@@ -156,7 +157,7 @@ public partial class MainWindow
 
     // --- The computer
 
-    static async Task ShowMachine(WidgetsContent widgets)=>widgets.ShowMachine(await Task.Run(ReadMachine));
+    async Task ShowMachine(WidgetsContent widgets)=>widgets.ShowMachine(WidgetOn("machine")?await Task.Run(ReadMachine):null);
 
     static MachineState? ReadMachine()
     {

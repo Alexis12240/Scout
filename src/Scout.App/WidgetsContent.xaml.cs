@@ -150,10 +150,10 @@ public partial class WidgetsContent : UserControl
         TaskTurn.BeginAnimation(RotateTransform.AngleProperty,spin);
     }
 
-    internal void ShowTimer(ScoutTimer timer)
+    internal void ShowTimer(ScoutTimer? timer)
     {
-        TimerSection.Visibility=timer.Active?Visibility.Visible:Visibility.Collapsed;
-        if(!timer.Active)return;
+        TimerSection.Visibility=timer is{Active:true}?Visibility.Visible:Visibility.Collapsed;
+        if(timer is not{Active:true})return;
         TimerLeft.Text=TimerWords.Clock(timer.Left);
         TimerDetail.Text=timer.Due?TimerWords.Over(timer,English):TimerWords.Detail(timer,English);
         TimerPause.IsEnabled=!timer.Due;

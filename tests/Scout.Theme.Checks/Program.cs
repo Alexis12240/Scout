@@ -106,6 +106,7 @@ internal static class Program
   HearCopies();
   RenderAgenda();
   KeepCalendar();
+  RenderSwitches();
   host.Close();app.Shutdown();
   // One sheet with every family in every state, over the darkest and the lightest panel there is.
   void RenderButtons()
@@ -293,6 +294,36 @@ internal static class Program
    var bitmap=new RenderTargetBitmap(848,2240,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"agenda.png"));encoder.Save(stream);
    Console.WriteLine("PASS Cita: con lugar, con videollamada, sin calendario y sin citas.");
+  }
+  // The widgets in Settings, and the notices of the computer and the tasks.
+  void RenderSwitches()
+  {
+   var off=new List<string>();int asked=0;
+   Scout.WidgetSwitch On(string name,bool on,Func<bool>? may=null)=>new(on,value=>{if(!value)off.Add(name);},may);
+   var switches=new Scout.WidgetSwitches([Scout.Core.UiStrings.SettingsWidgetOn,Scout.Core.UiStrings.SettingsWidgetTells,Scout.Core.UiStrings.SettingsWidgetQuotes],
+   [
+    new(null,"WhatsApp Web",On("whatsapp",true,()=>++asked>1),On("avisar",true),On("texto",false)),
+    new(null,"Spotify",On("spotify",true),null,null),
+    new(null,"Google Calendar",On("calendar",false),On("avisar",true),On("texto",false))
+   ]);
+   var notices=new[]{new Scout.Notice("CheckGlyph","Análisis semántico listo","214 documentos","Ver"),new Scout.Notice("WarningGlyph","Queda 15 % de batería","unos 40 minutos","Ajustes",Warns:true),new Scout.Notice("WarningGlyph","El disco C está casi lleno","42 GB libres","Ajustes",Warns:true)}
+    .Select(said=>{var content=new Scout.NoticeContent();content.Show(said);return content;}).ToArray();
+   var sheet=new StackPanel{Background=new SolidColorBrush(Color.FromRgb(70,80,96))};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   foreach(var notice in notices)sheet.Children.Add(new Border{Width=349,CornerRadius=new CornerRadius(31),Margin=new Thickness(12,12,12,0),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=notice});
+   sheet.Children.Add(new Border{Margin=new Thickness(12),Padding=new Thickness(16),CornerRadius=new CornerRadius(18),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=switches});
+   host.Content=sheet;Layout(sheet,560,440);
+   var checks=Find<CheckBox>(switches).ToArray();
+   if(checks.Length!=7||checks.Any(c=>string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(c))||c.ActualHeight<20))throw new Exception("Los interruptores de los widgets no son siete, o alguno es chico o no tiene nombre.");
+   if(!checks[1].IsEnabled||checks[5].IsEnabled)throw new Exception("Avisar solo cuenta con el widget encendido.");
+   checks[0].IsChecked=false;
+   if(checks[0].IsChecked!=true||off.Count>0||!checks[1].IsEnabled)throw new Exception("Decir que no debía dejar la página encendida.");
+   checks[0].IsChecked=false;checks[3].IsChecked=false;
+   if(!off.SequenceEqual(["whatsapp","spotify"])||asked!=2||checks[1].IsEnabled)throw new Exception("Apagar un widget no se nota.");
+   checks[0].IsChecked=true;Layout(sheet,560,440);
+   if(!notices.Select(n=>((SolidColorBrush)((System.Windows.Shapes.Path)n.FindName("Icon")).Fill).Color==Color.FromRgb(0xFF,0xB9,0x30)).SequenceEqual([false,true,true]))throw new Exception("El ámbar va solo en el icono de lo que advierte.");
+   var bitmap=new RenderTargetBitmap(1120,880,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"switches.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Interruptores: encender, avisar y texto, preguntando antes de cerrar una sesión, y avisos del equipo.");
   }
   // The link of the calendar: checked before it is kept, encrypted by Windows, read again without a connection, and forgotten.
   void KeepCalendar()

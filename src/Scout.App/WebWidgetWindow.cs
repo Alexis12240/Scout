@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -34,6 +36,9 @@ internal sealed class WebWidgetWindow : Window
     internal WebNews News=>page?.News??nothing;
     static readonly WebNews nothing=new(()=>DateTime.UtcNow);
     internal bool Announces{get=>page?.Announces??false;set{Prepare();page!.Announces=value;}}
+    /// <summary>Whether the notice may say what the message says.</summary>
+    internal bool Quotes{set{Prepare();if(page is not null)page.Quotes=value;}}
+    internal string? Quote=>page?.Quote;
     internal event Action<bool>? NewsChanged;
     internal bool Leaving=>closing>=0;
     internal IntPtr Handle=>new WindowInteropHelper(this).Handle;
@@ -98,6 +103,15 @@ internal sealed class WebWidgetWindow : Window
 
     /// <summary>The page loads and sleeps with the window never shown.</summary>
     internal void StartAsleep(){Prepare();page?.StartAsleep().Observe("web-widget-asleep");}
+
+    /// <summary>Closes the session of these sites and goes. False when the browser could not do it.</summary>
+    internal async Task<bool> Erase(IReadOnlyList<string> sites)
+    {
+        Prepare();
+        bool erased=page is not null&&await page.Erase(sites);
+        Finish();
+        return erased;
+    }
 
     // --- Opening and closing
 

@@ -58,6 +58,11 @@ internal static class OwnWidgets
         };
     }
 
+    // Shares, from 0 to 1. It warns once, and again only after it has recovered.
+    internal const double BatteryWarns=0.15,BatteryClears=0.25,DriveWarns=0.10,DriveClears=0.15;
+
+    internal static string About(TimeSpan left,bool english)=>(english?"about ":"unos ")+(left<TimeSpan.FromHours(1)?$"{Math.Max(1,(int)left.TotalMinutes)} {(english?"minutes":"minutos")}":Span(left));
+
     internal static string Free(long bytes,bool english)
     {
         const double giga=1L<<30;
@@ -77,4 +82,33 @@ internal static class OwnWidgets
     internal static string Span(TimeSpan time)=>time.TotalHours>=1
         ?time.Minutes>0?$"{(int)time.TotalHours} h {time.Minutes} min":$"{(int)time.TotalHours} h"
         :$"{Math.Max(1,(int)Math.Round(time.TotalMinutes))} min";
+}
+
+/// <summary>Says once that something went low, and is silent until it recovers.</summary>
+internal sealed class LowAlert(double warnAt,double clearAt)
+{
+    bool warned;
+    internal bool Update(double share)
+    {
+        if(share>=clearAt)warned=false;
+        if(warned||share>warnAt)return false;
+        return warned=true;
+    }
+}
+
+/// <summary>Knows which tasks ended after running long enough for the user to have gone to do something else.</summary>
+internal sealed class TaskWatch(Func<DateTime> utcNow)
+{
+    internal const string Meaning="meaning",Files="files";
+    internal static readonly TimeSpan Long=TimeSpan.FromSeconds(30);
+    readonly Dictionary<string,DateTime> since=new(StringComparer.Ordinal);
+
+    internal IReadOnlyList<string> Look(IReadOnlyCollection<string> running)
+    {
+        var now=utcNow();
+        foreach(string task in running)since.TryAdd(task,now);
+        var ended=since.Where(task=>!running.Contains(task.Key)).ToArray();
+        foreach(var task in ended)since.Remove(task.Key);
+        return [..ended.Where(task=>now-task.Value>Long).Select(task=>task.Key)];
+    }
 }

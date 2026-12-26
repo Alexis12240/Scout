@@ -29,22 +29,23 @@ public partial class MainWindow
             WatchPages();
         };
         newsWatch.Start();
-        WatchCopies();
+        RefreshOwnWidgets();
         WatchAgenda();
+        WatchOwn();
         Closed+=(_,_)=>{newsWatch.Stop();newsNotice?.Leave(atOnce:true);clipboardWatch?.Dispose();};
     }
 
     /// <summary>Keeps a browser asleep for each page that may announce something, and lets go of the ones turned off.</summary>
     void WatchPages()
     {
-        var watched=WebNap.Watched(WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets),webWidgetSizes.Opened);
-        foreach(var window in webWidgets.Values.ToArray())window.Announces=watched.Any(page=>page.Id==window.Page.Id);
+        var watched=WebNap.Watched(WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets),page=>webWidgetSizes.Opened(page)&&!settings.QuietWidgets.Contains(page));
+        foreach(var window in webWidgets.Values.ToArray()){window.Announces=watched.Any(page=>page.Id==window.Page.Id);window.Quotes=settings.QuotingWidgets.Contains(window.Page.Id);}
         if(WebWidgetPage.Paused){RefreshNews();return;}
         foreach(var page in watched)
         {
             if(webWidgets.ContainsKey(page.Id)||InLargePanel(page))continue;
             var window=WebWindowFor(page);
-            window.Announces=true;
+            window.Announces=true;window.Quotes=settings.QuotingWidgets.Contains(page.Id);
             window.StartAsleep();
         }
         RefreshNews();
@@ -74,7 +75,7 @@ public partial class MainWindow
     }
 
     Notice NewsNotice(WebWidgetWindow window)=>new(window.Page.IconKey=="calendar"?"CalendarGlyph":"ChatGlyph",window.Page.Title,
-        WebNap.Words(window.Page,window.News.Unread,EnglishLevels),EnglishLevels?"Open":"Abrir",Own:pageIcons.Find(window.Page));
+        window.Quote??WebNap.Words(window.Page,window.News.Unread,EnglishLevels),EnglishLevels?"Open":"Abrir",Own:pageIcons.Find(window.Page));
 
     /// <summary>The fifth icon of the bar, and the news inside the widgets when they are open.</summary>
     void RefreshNews()

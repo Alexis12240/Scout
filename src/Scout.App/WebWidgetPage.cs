@@ -1,6 +1,8 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Linq;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Interop;
@@ -34,6 +36,9 @@ internal sealed class WebWidgetPage : IDisposable
 
     internal WebPageState State{get;private set;}=WebPageState.Opening;
     internal IntPtr Handle=>host.Handle;
+    /// <summary>Off, what a notice says is dropped on arrival.</summary>
+    internal bool Quotes{get;set{field=value;if(!value)Quote=null;}}
+    internal string? Quote{get;private set;}
     internal WebNews News{get;}=new(()=>DateTime.UtcNow);
 
     /// <summary>It goes on sleeping when it is closed, and wakes now and then to see whether something arrived.</summary>
@@ -131,13 +136,23 @@ internal sealed class WebWidgetPage : IDisposable
             try{Launcher.Open(e.Uri);}
             catch(Exception error) when(error is System.ComponentModel.Win32Exception or IOException or InvalidOperationException){FailureLog.RecordTolerated(error,"web-widget-link");}
         };
-        core.DocumentTitleChanged+=(_,_)=>Heard(News.Title(core.DocumentTitle));
+        core.DocumentTitleChanged+=(_,_)=>
+        {
+            bool more=News.Title(core.DocumentTitle);
+            // Another message, and nobody said what it says.
+            if(more)Quote=null;
+            Heard(more);
+        };
         core.NotificationReceived+=(_,e)=>
         {
-            // Scout draws the notice, not Windows. What it says is not kept: it may be a private message.
+            // Scout draws the notice, not Windows. What it says may be a private message: only if the user asked for it is it
+            // shown, and it is never written anywhere.
             e.Handled=true;
             Tolerate(e.Notification.ReportShown);
-            if(announces)Heard(News.Notice(core.DocumentTitle));
+            if(!announces)return;
+            bool more=News.Notice(core.DocumentTitle);
+            if(Quotes&&!awake&&Words(e.Notification) is {} said){Quote=said;more=true;}
+            Heard(more);
         };
         core.FaviconChanged+=(_,_)=>KeepIcon(core).Observe("web-widget-icon");
         core.ProcessFailed+=(_,e)=>
@@ -151,6 +166,34 @@ internal sealed class WebWidgetPage : IDisposable
             e.Handled=true;
             host.Dispatcher.BeginInvoke(()=>EscapePressed?.Invoke());
         };
+    }
+
+    static string? Words(CoreWebView2Notification notice)
+    {
+        try
+        {
+            string said=CopiedTexts.Preview(string.IsNullOrWhiteSpace(notice.Body)?notice.Title:notice.Title+": "+notice.Body);
+            return said.Length>0?said:null;
+        }
+        catch(Exception error) when(error is COMException or InvalidOperationException){return null;}
+    }
+
+    /// <summary>Erases the cookies and everything these sites keep in the browser of Scout; the rest stays.</summary>
+    internal async Task<bool> Erase(IReadOnlyList<string> sites)
+    {
+        try
+        {
+            await Start();
+            if(controller?.CoreWebView2 is not {} core)return false;
+            // With the page still there it could write its session again.
+            core.Stop();core.Navigate("about:blank");
+            var cookies=core.CookieManager;
+            foreach(var cookie in await cookies.GetCookiesAsync(null))if(WebSession.Owns(sites,cookie.Domain))cookies.DeleteCookie(cookie);
+            string origin=new Uri(page.Url).GetLeftPart(UriPartial.Authority);
+            await core.CallDevToolsProtocolMethodAsync("Storage.clearDataForOrigin",System.Text.Json.JsonSerializer.Serialize(new{origin,storageTypes="all"}));
+            return !(await cookies.GetCookiesAsync(null)).Any(cookie=>WebSession.Owns(sites,cookie.Domain));
+        }
+        catch(Exception error) when(error is COMException or InvalidOperationException or ObjectDisposedException or ArgumentException){FailureLog.RecordTolerated(error,"web-widget-erase");return false;}
     }
 
     void Heard(bool more)
@@ -224,7 +267,7 @@ internal sealed class WebWidgetPage : IDisposable
         if(disposed)return;
         idle.Stop();nap.Stop();
         awake=true;used=DateTime.UtcNow;
-        News.Seen();NewsChanged?.Invoke(false);
+        News.Seen();Quote=null;NewsChanged?.Invoke(false);
         Tolerate(()=>{if(controller is not null)controller.IsVisible=true;});
     }
 

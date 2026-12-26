@@ -31,6 +31,13 @@ internal sealed class WebWidgetState(string file)
     internal bool Opened(string page)=>Sizes.ContainsKey(page);
     internal void MarkOpened(string page){if(!Opened(page))Write(page,new(DefaultWidth,DefaultHeight));}
 
+    internal void Forget(string page)
+    {
+        if(!Sizes.Remove(page))return;
+        try{File.WriteAllText(file,JsonSerializer.Serialize(sizes));}
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException){}
+    }
+
     Dictionary<string,Size> Sizes=>sizes??=Read();
 
     Dictionary<string,Size> Read()
