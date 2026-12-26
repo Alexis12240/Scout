@@ -35,7 +35,7 @@ public partial class MainWindow
         var window=WebWindowFor(page);
         window.Announces=false;
         bool erased=await window.Erase(WebSession.Leaving(page.Id,settings.EnabledWebWidgets));
-        if(erased)webWidgetSizes.Forget(page.Id);
+        if(erased){webWidgetSizes.Forget(page.Id);Accounts.Forget(page.Id);RefreshServices();}
         if(exiting)return;
         if(!erased)NotifyFailure(EnglishLevels?$"The session of {page.Title} could not be closed. Turn it on and off again.":$"No se pudo cerrar la sesión de {page.Title}. Enciéndela y apágala otra vez.");
     }
@@ -44,7 +44,7 @@ public partial class MainWindow
     bool MayTurnOffPage(string id,IReadOnlyList<string> on)
     {
         if(!webWidgetSizes.Opened(id)||WebWidgetCatalog.FindById(id) is not {} page)return true;
-        string after=WebSession.Shared(id,on) is {} other?UiText.Get(UiStrings.AskPageOffShared,other.Title):UiText.Get(UiStrings.AskPageOffAfter);
+        string after=WebSession.Shared(id,on) is {} other?UiText.Get(UiStrings.AskPageOffShared,other.Title):AlsoInBrowser(UiText.Get(UiStrings.AskPageOffAfter));
         return ConfirmDialog.Ask(this,new Question(UiText.Get(UiStrings.AskPageOff,page.Title),after,UiText.Get(UiStrings.AskPageOffAction)));
     }
 

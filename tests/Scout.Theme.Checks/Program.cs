@@ -413,6 +413,14 @@ internal static class Program
     shown.Single(b=>b.Name=="CloseButton").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
    }
    if(closed!=3)throw new Exception("La equis de la ventanita no cierra.");
+   // Not let in: there is a way out, and it is the main button.
+   int outside=0,refused=0;var stuck=frames[1];stuck.ShowPage(Scout.Core.WebWidgetCatalog.FindById("google-calendar")!,null);stuck.ShowState(Scout.WebPageState.Refused);
+   var entering=frames[2];entering.ShowSignIn(true);stuck.OutsideRequested+=()=>outside++;entering.RefusalRequested+=()=>refused++;
+   Layout(sheet,1112,384);
+   var click=new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent);
+   Find<Button>(stuck).Single(b=>b.Name=="Outside"&&Shown(b)).RaiseEvent(click);Find<Button>(entering).Single(b=>b.Name=="Blocked"&&Shown(b)).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   if(outside!=1||refused!=1||!Find<TextBlock>(stuck).Any(text=>text.Text.StartsWith("Google ",StringComparison.Ordinal)))throw new Exception("La ventanita no ofrece salida cuando no deja entrar.");
+   if(entering.Slot.ActualHeight<250)throw new Exception("La fila de entrada le quita demasiado a la página.");
    var bitmap=new RenderTargetBitmap(2224,768,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"web-widget.png"));encoder.Save(stream);
    Console.WriteLine("PASS Ventanita web: abriendo, sin conexión y con página, con sus botones.");

@@ -38,6 +38,7 @@ internal static class Program
         Storage();
         Internals();
         Pages();
+        Services();
         Tray();
         BrowserRow();
         Notices();
@@ -426,6 +427,35 @@ internal static class Program
 
         var about = AboutPage.Build("ShellViolet", "0.14.0", () => { }, () => { }); window = Page(about, 700, 560); Draw(window, "about-1");
         Tree(about).OfType<Expander>().Single().IsExpanded = true; Pump(300); Draw(window, "about-2-licenses"); window.Close();
+    }
+
+    // The invitation after the wizard, and the same accounts in Settings.
+    static void Services()
+    {
+        void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        IEnumerable<string> Offered(DependencyObject root) => Tree(root).OfType<Button>().Where(b => b.IsVisible && b.Content is string).Select(b => (string)b.Content);
+        var states = new Dictionary<string, WebAccount>(); WebAccount Of(string id) => states.GetValueOrDefault(id);
+        var chosen = WebWidgetCatalog.ResolveEnabled(["spotify-web", "google-calendar", "whatsapp-web"]);
+        string? entered = null; bool left = false;
+        var card = new ServicesCard(chosen, true, _ => null, Of, page => entered = page.Id, () => left = true);
+        var window = Page(new ScrollViewer { Content = card, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 720, 520); Draw(window, "services-1-offer");
+        Check(Offered(card).Count(text => text == UiText.Get(UiStrings.AccountSignIn)) == 3 && Offered(card).Contains(UiText.Get(UiStrings.ServicesLater)), "services: one button for each page that was turned on, and a way to leave it for later");
+        Click(Tree(card).OfType<Button>().First(b => Equals(b.Content, UiText.Get(UiStrings.AccountSignIn)))); Check(entered == chosen[0].Id, "services: the button opens its own page");
+        states["spotify-web"] = WebAccount.In; states["google-calendar"] = WebAccount.Refused; states["whatsapp-web"] = WebAccount.Opened; card.Refresh(); Pump(200); Draw(window, "services-2-some");
+        Check(Offered(card).Order().SequenceEqual(new[] { UiStrings.AccountRetry, UiStrings.AccountOpen, UiStrings.ServicesDone }.Select(text => UiText.Get(text)).Order()), "services: the one that is in has nothing left to press, and the way out says it is done");
+        Click(Tree(card).OfType<Button>().Single(b => Equals(b.Content, UiText.Get(UiStrings.ServicesDone)))); Check(left, "services: it closes"); window.Close();
+        card = new ServicesCard(WebWidgetCatalog.Presets, false, _ => null, _ => WebAccount.None, _ => { }, () => { }); window = Page(new ScrollViewer { Content = card, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 720, 600); Draw(window, "services-3-all");
+        var last = Tree(card).OfType<Button>().Last(); Check(last.TranslatePoint(new Point(0, last.ActualHeight), window).Y < window.ActualHeight, "services: with all six it fits without scrolling"); window.Close();
+
+        string? pressed = null;
+        var page = new PreferencesWindow(new ScoutSettings { BrandColor = "ShellViolet", EnabledWebWidgets = ["spotify-web", "google-calendar", "whatsapp-web"] }, PreferenceSection.Widgets, ["es-MX"], () => new TextBlock(), SampleStatus) { AccountOf = Of, PressAccount = id => pressed = id };
+        var content = (FrameworkElement)page.Content; page.Content = null; page.ApplyGlassStyle(Brushes.Transparent); page.RefreshAccounts();
+        window = Page(content, 760, 1100); Pump(400);
+        var table = Tree(content).OfType<WidgetSwitches>().Single(t => Tree(t).OfType<Button>().Any());
+        table.BringIntoView(); Pump(600); Draw(window, "services-4-settings");
+        Check(Offered(table).Order().SequenceEqual(new[] { UiStrings.AccountSignOut, UiStrings.AccountRetry, UiStrings.AccountOpen }.Select(text => UiText.Get(text)).Order()), "services: Settings has a button only for the pages that are on");
+        Click(Tree(table).OfType<Button>().Single(b => Equals(b.Content, UiText.Get(UiStrings.AccountSignOut)))); Check(pressed == "spotify-web", "services: signing out is asked for its own page");
+        window.Close();
     }
 
     static void Tray()

@@ -20,6 +20,42 @@ internal static class WebSession
         _=>[]
     };
 
+    /// <summary>Whether the browser of Scout keeps its sessions in the same folder as these pages. Then closing one here
+    /// also closes it there, and that is said first.</summary>
+    internal static readonly bool SharedWithBrowser=true;
+
+    /// <summary>The cookie each site only has with a session open. Only its name is looked at. A page that is not here has
+    /// none that can be trusted.</summary>
+    static (string Site,string Cookie)? Mark(string page)=>page.ToLowerInvariant() switch
+    {
+        "apple-music-web"=>("apple.com","media-user-token"),
+        "spotify-web"=>("spotify.com","sp_dc"),
+        "google-calendar"=>("google.com","SID"),
+        "youtube-music"=>("youtube.com","LOGIN_INFO"),
+        _=>null
+    };
+
+    /// <summary>Whether it can be told that the page has a session.</summary>
+    internal static bool Tells(string page)=>Mark(page) is not null;
+
+    internal static bool SignedIn(string page,IEnumerable<(string Name,string Host)> cookies)
+        =>Mark(page) is {} mark&&cookies.Any(cookie=>cookie.Name==mark.Cookie&&Owns([mark.Site],cookie.Host));
+
+    /// <summary>Google leads here when it does not accept a browser inside another program.</summary>
+    internal static bool IsRefusal(string? address)
+        =>Uri.TryCreate(address,UriKind.Absolute,out var at)&&at.Host=="accounts.google.com"
+            &&(at.AbsolutePath.EndsWith("/signin/rejected",StringComparison.Ordinal)||at.Query.Contains("disallowed_useragent",StringComparison.Ordinal));
+
+    /// <summary>Who opens the door of the page, to name them when they do not.</summary>
+    internal static string Keeper(WebWidgetDescriptor page)=>Sites(page.Id.ToLowerInvariant()).Contains("google.com")?"Google":page.Title;
+
+    /// <summary>Every site of the page, also the ones another page uses.</summary>
+    internal static IReadOnlyList<string> All(string page)=>Sites(page.ToLowerInvariant());
+
+    /// <summary>The other pages that lose their session with this one.</summary>
+    internal static IReadOnlyList<WebWidgetDescriptor> Together(string page,IEnumerable<string> on)
+        =>[..WebWidgetCatalog.ResolveEnabled(on).Where(other=>!string.Equals(other.Id,page,StringComparison.OrdinalIgnoreCase)&&All(other.Id).Intersect(All(page)).Any())];
+
     /// <summary>The sites to erase; one that another page still on also uses stays.</summary>
     internal static IReadOnlyList<string> Leaving(string page,IEnumerable<string> stillOn)
     {

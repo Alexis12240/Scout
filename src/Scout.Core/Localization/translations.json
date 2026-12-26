@@ -14571,6 +14571,195 @@
       "scope": "Scout.App",
       "es-MX": "{0} resultados.",
       "en-US": "{0} results."
+    },
+    {
+      "key": "Account.None",
+      "field": "AccountNone",
+      "scope": "Scout.App",
+      "es-MX": "Sin sesión",
+      "en-US": "Not signed in"
+    },
+    {
+      "key": "Account.In",
+      "field": "AccountIn",
+      "scope": "Scout.App",
+      "es-MX": "Con sesión",
+      "en-US": "Signed in"
+    },
+    {
+      "key": "Account.Opened",
+      "field": "AccountOpened",
+      "scope": "Scout.App",
+      "es-MX": "Ya la abriste",
+      "en-US": "Already opened"
+    },
+    {
+      "key": "Account.Refused",
+      "field": "AccountRefused",
+      "scope": "Scout.App",
+      "es-MX": "No te dejó entrar",
+      "en-US": "It did not let you in"
+    },
+    {
+      "key": "Account.SignIn",
+      "field": "AccountSignIn",
+      "scope": "Scout.App",
+      "es-MX": "Iniciar sesión",
+      "en-US": "Sign in"
+    },
+    {
+      "key": "Account.SignOut",
+      "field": "AccountSignOut",
+      "scope": "Scout.App",
+      "es-MX": "Cerrar sesión",
+      "en-US": "Sign out"
+    },
+    {
+      "key": "Account.Open",
+      "field": "AccountOpen",
+      "scope": "Scout.App",
+      "es-MX": "Abrir",
+      "en-US": "Open"
+    },
+    {
+      "key": "Account.Retry",
+      "field": "AccountRetry",
+      "scope": "Scout.App",
+      "es-MX": "Reintentar",
+      "en-US": "Retry"
+    },
+    {
+      "key": "Account.Private",
+      "field": "AccountPrivate",
+      "scope": "Scout.App",
+      "es-MX": "Scout no ve tu contraseña",
+      "en-US": "Scout does not see your password"
+    },
+    {
+      "key": "Account.Blocked",
+      "field": "AccountBlocked",
+      "scope": "Scout.App",
+      "es-MX": "¿No te deja entrar?",
+      "en-US": "Not letting you in?"
+    },
+    {
+      "key": "Account.Outside",
+      "field": "AccountOutside",
+      "scope": "Scout.App",
+      "es-MX": "Abrir en tu navegador",
+      "en-US": "Open in your browser"
+    },
+    {
+      "key": "Account.RefusedTitle",
+      "field": "AccountRefusedTitle",
+      "scope": "Scout.App",
+      "es-MX": "{0} no te dejó entrar aquí",
+      "en-US": "{0} did not let you in here"
+    },
+    {
+      "key": "Account.RefusedDetail",
+      "field": "AccountRefusedDetail",
+      "scope": "Scout.App",
+      "es-MX": "Algunos servicios no aceptan navegadores dentro de otra app. Puedes usarlo en tu navegador de siempre.",
+      "en-US": "Some services do not accept browsers inside another app. You can use it in your usual browser."
+    },
+    {
+      "key": "Account.RefusedCalendar",
+      "field": "AccountRefusedCalendar",
+      "scope": "Scout.App",
+      "es-MX": "Para ver tu siguiente cita aquí, pega el enlace de tu calendario en Ajustes.",
+      "en-US": "To see your next appointment here, paste the link of your calendar in Settings."
+    },
+    {
+      "key": "Account.AskOut",
+      "field": "AccountAskOut",
+      "scope": "Scout.App",
+      "es-MX": "¿Cerrar la sesión de {0}?",
+      "en-US": "Sign out of {0}?"
+    },
+    {
+      "key": "Account.AskOutAfter",
+      "field": "AccountAskOutAfter",
+      "scope": "Scout.App",
+      "es-MX": "Para volver a usarla en Scout tendrás que entrar de nuevo.",
+      "en-US": "To use it in Scout again you will have to sign in."
+    },
+    {
+      "key": "Account.AskOutToo",
+      "field": "AccountAskOutToo",
+      "scope": "Scout.App",
+      "es-MX": "También se cierra la de {0}, porque usan la misma cuenta.",
+      "en-US": "{0} is signed out too, because they use the same account."
+    },
+    {
+      "key": "Account.AskOutBrowser",
+      "field": "AccountAskOutBrowser",
+      "scope": "Scout.App",
+      "es-MX": "También se cierra en el navegador de Scout.",
+      "en-US": "It is signed out in the browser of Scout too."
+    },
+    {
+      "key": "Account.OutFailed",
+      "field": "AccountOutFailed",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo cerrar la sesión de {0}. Inténtalo otra vez.",
+      "en-US": "{0} could not be signed out. Try again."
+    },
+    {
+      "key": "Services.Title",
+      "field": "ServicesTitle",
+      "scope": "Scout.App",
+      "es-MX": "Tus servicios",
+      "en-US": "Your services"
+    },
+    {
+      "key": "Services.Chosen",
+      "field": "ServicesChosen",
+      "scope": "Scout.App",
+      "es-MX": "Entra a lo que elegiste",
+      "en-US": "Sign in to what you chose"
+    },
+    {
+      "key": "Services.Any",
+      "field": "ServicesAny",
+      "scope": "Scout.App",
+      "es-MX": "¿Quieres entrar a tus servicios?",
+      "en-US": "Do you want to sign in to your services?"
+    },
+    {
+      "key": "Services.Why",
+      "field": "ServicesWhy",
+      "scope": "Scout.App",
+      "es-MX": "Lo haces una vez y quedan listos en tus widgets. Scout nunca ve tu contraseña.",
+      "en-US": "You do it once and they are ready in your widgets. Scout never sees your password."
+    },
+    {
+      "key": "Services.Later",
+      "field": "ServicesLater",
+      "scope": "Scout.App",
+      "es-MX": "Ahora no",
+      "en-US": "Not now"
+    },
+    {
+      "key": "Services.Done",
+      "field": "ServicesDone",
+      "scope": "Scout.App",
+      "es-MX": "Listo",
+      "en-US": "Done"
+    },
+    {
+      "key": "Services.Where",
+      "field": "ServicesWhere",
+      "scope": "Scout.App",
+      "es-MX": "Siempre está en Ajustes, Widgets",
+      "en-US": "It is always in Settings, Widgets"
+    },
+    {
+      "key": "Services.Rest",
+      "field": "ServicesRest",
+      "scope": "Scout.App",
+      "es-MX": "Los demás te esperan en Ajustes, Widgets",
+      "en-US": "The rest wait for you in Settings, Widgets"
     }
   ]
 }
