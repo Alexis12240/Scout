@@ -30,6 +30,7 @@ internal static class Program
         Dialogs();
         FavoritesAndFolders();
         Status();
+        Pages();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -151,6 +152,36 @@ internal static class Program
         page.UpdateCard.Visibility = Visibility.Visible; page.UpdateHeadline.Text = "Descargando Scout 0.14.1"; page.UpdateDetail.Text = "62 % · 38 MB de 61 MB"; page.UpdateAction.Content = UiText.Get(UiStrings.UpdateSee); page.UpdateRing.Fraction = 0.62;
         page.TechnicalDetails.IsExpanded = true; Pump(500); Draw(window, "status-2-details");
         window.Close();
+    }
+
+    static void Pages()
+    {
+        void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+
+        var models = new StackPanel();
+        ModelCard Model(ModelState state, UiString text, double share, bool removable)
+        {
+            var card = new ModelCard("EmbeddingGemma 2", 1_240_000_000, "768 dimensiones · texto e imagen", UiText.Get(UiStrings.ModelsHardwareAny)); card.Show(state, UiText.Get(text), share, removable); models.Children.Add(card); return card;
+        }
+        var use = Model(ModelState.InUse, UiStrings.ModelsInUseNow, 1, false); var installed = Model(ModelState.Installed, UiStrings.ModelsInstalled, 1, true);
+        var loading = Model(ModelState.Downloading, UiStrings.ModelsInstalled, 0.4, true); var missing = Model(ModelState.Missing, UiStrings.ModelsNotInstalled, 0, true);
+        var window = Page(models, 640, 760); Draw(window, "models");
+        Check(!use.Use.IsVisible && !use.Remove.IsVisible && installed.Use.IsVisible && installed.Remove.IsVisible && !installed.Download.IsVisible && missing.Download.IsVisible && !missing.Remove.IsVisible && Equals(loading.Download.Content, UiText.Get(UiStrings.ModelsCancel)),
+            "models: each one offers only what can be done with it, and the one in use says so without a button");
+        window.Close();
+
+        var voice = new VoiceEnrollmentView(); window = Page(voice, 720, 560); Draw(window, "voice");
+        var record = (Button)voice.FindName("RecordButton"); var save = (Button)voice.FindName("SaveButton");
+        Check(record.ActualWidth == 56 && record.ActualHeight == 56 && !save.IsEnabled && System.Windows.Automation.AutomationProperties.GetName(record).Length > 0, "voice: a round microphone in the middle, with its name, and saving waits for the three samples");
+        window.Close();
+
+        var wizard = new MascotWizardView(); wizard.LoadSettings(new ScoutSettings(), "es-MX"); window = Page(wizard, 720, 520); Draw(window, "wizard-1");
+        var back = (Button)wizard.FindName("BackButton"); Check(!back.IsVisible, "wizard: the first step has nothing to go back to");
+        for (int step = 2; step <= 4; step++) { Click((Button)wizard.FindName("NextButton")); Pump(300); Draw(window, "wizard-" + step); Check(back.IsVisible && ((Border)wizard.FindName("StepPill" + step)).Width == 22, "wizard: the long dot is step " + step); }
+        window.Close();
+
+        var about = AboutPage.Build("ShellViolet", "0.14.0", () => { }, () => { }); window = Page(about, 700, 560); Draw(window, "about-1");
+        Tree(about).OfType<Expander>().Single().IsExpanded = true; Pump(300); Draw(window, "about-2-licenses"); window.Close();
     }
 
     static Window Page(FrameworkElement content, double width, double height)

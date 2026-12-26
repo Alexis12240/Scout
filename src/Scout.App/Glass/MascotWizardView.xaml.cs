@@ -232,6 +232,7 @@ public partial class MascotWizardView : UserControl
                     Tag = preset.Id,
                     Margin = new Thickness(0, 3, 0, 5)
                 };
+                cb.SetResourceReference(StyleProperty, "SettingsToggle");
                 cb.Checked += OnWebWidgetToggled;
                 cb.Unchecked += OnWebWidgetToggled;
                 WebWidgetsPanel.Children.Add(cb);
@@ -313,7 +314,7 @@ public partial class MascotWizardView : UserControl
 
         CloseButton.ToolTip = en ? "Skip" : "Omitir";
         SkipButton.Content = en ? "Skip" : "Omitir";
-        BackButton.Content = en ? "Back" : "Anterior";
+        BackButton.Content = en ? "Back" : "Atrás";
 
         ThemeLabel.Text = en ? "Visual theme" : "Tema visual";
         RefractionToggle.Content = en
@@ -379,6 +380,7 @@ public partial class MascotWizardView : UserControl
         };
 
         BackButton.IsEnabled = currentStep > 0;
+        BackButton.Visibility = currentStep > 0 ? Visibility.Visible : Visibility.Collapsed;
         NextButton.Content = currentStep == TotalSteps - 1
             ? (en ? "Finish" : "Finalizar")
             : (en ? "Next" : "Siguiente");
@@ -410,32 +412,11 @@ public partial class MascotWizardView : UserControl
 
     void UpdateStepPills()
     {
-        Border[] pills = [StepPill1, StepPill2, StepPill3, StepPill4];
-        TextBlock[] labels = [StepPill1Text, StepPill2Text, StepPill3Text, StepPill4Text];
-
-        for (int i = 0; i < pills.Length; i++)
+        Border[] dots = [StepPill1, StepPill2, StepPill3, StepPill4];
+        for (int i = 0; i < dots.Length; i++)
         {
-            bool completed = i < currentStep;
-            bool active = i == currentStep;
-
-            if (completed)
-            {
-                pills[i].SetResourceReference(Border.BackgroundProperty, "Accent");
-                pills[i].SetResourceReference(Border.BorderBrushProperty, "Accent");
-                labels[i].SetResourceReference(TextBlock.ForegroundProperty, "AccentInk");
-            }
-            else if (active)
-            {
-                pills[i].SetResourceReference(Border.BackgroundProperty, "AccentSoft");
-                pills[i].SetResourceReference(Border.BorderBrushProperty, "Accent");
-                labels[i].SetResourceReference(TextBlock.ForegroundProperty, "Ink");
-            }
-            else
-            {
-                pills[i].SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
-                pills[i].SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
-                labels[i].SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-            }
+            dots[i].Width = i == currentStep ? 22 : 8;
+            dots[i].Opacity = i == currentStep ? 0.95 : i < currentStep ? 0.6 : 0.3;
         }
     }
 
