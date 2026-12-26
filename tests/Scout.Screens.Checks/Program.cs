@@ -27,6 +27,7 @@ internal static class Program
         ThemePalette.Apply(app.Resources, "Oscuro", "ShellViolet", new(false, false));
         Updater();
         Settings();
+        Dialogs();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -103,6 +104,32 @@ internal static class Program
         var filter = Tree(content).OfType<TextBox>().Single(c => c.Name == "SettingsFilter"); filter.Text = "scout"; Pump(200);
         Draw(window, "settings-4-search");
         window.Close();
+    }
+
+    static void Dialogs()
+    {
+        var owner = new Window { Width = 700, Height = 420, WindowStyle = WindowStyle.None, Content = new Border { CornerRadius = new CornerRadius(20) } };
+        Offscreen(owner);
+        Question[] questions =
+        [
+            new(UiText.Get(UiStrings.AskRecycle, 14), UiText.Get(UiStrings.AskRecycleAfter, "2.4 GB"), UiText.Get(UiStrings.AskRecycleAction), Destroys: true),
+            SystemActions.About(CommandCatalog.All.Single(command => command.Id == "shutdown")),
+            new(UiText.Get(UiStrings.AskWindowsSearchOff), UiText.Get(UiStrings.AskWindowsSearchOffAfter), UiText.Get(UiStrings.AskWindowsSearchOffAction), Commands: "sc config WSearch start= disabled\nsc stop WSearch"),
+        ];
+        for (int i = 0; i < questions.Length; i++)
+        {
+            var dialog = ConfirmDialog.Create(owner, questions[i]); Offscreen(dialog); Pump(100);
+            var buttons = Tree(dialog).OfType<Button>().ToArray();
+            Check(dialog.ActualWidth == 420 && buttons.Length == 2 && buttons[0].IsCancel, "dialog: 420 wide, Cancel first and no second way to close: " + questions[i].Title);
+            Check(System.Windows.Automation.AutomationProperties.GetName(buttons[1]) == questions[i].Action && !buttons[1].IsDefault, "dialog: the button says what it does: " + questions[i].Action);
+            var enter = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(dialog)!, 0, System.Windows.Input.Key.Enter) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent };
+            buttons[1].RaiseEvent(enter);
+            Check(enter.Handled == questions[i].Destroys, "dialog: Enter only fails to press what deletes something: " + questions[i].Action);
+            Draw(dialog, "dialog-" + (i + 1)); dialog.Close();
+        }
+        var shades = ConfirmDialog.Shade.Over(owner);
+        Check(shades.Count == 1, "dialog: what waits behind is darkened"); foreach (var shade in shades) shade.Remove();
+        owner.Close();
     }
 
     static IEnumerable<DependencyObject> Tree(DependencyObject root)

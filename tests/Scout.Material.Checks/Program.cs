@@ -32,7 +32,7 @@ internal static class Program
      throw new Exception($"{mode}: '{key}' debe estar congelado (IsFrozen == true) para evitar sobrecarga de composición.");
    }
    byte expectedAlpha=76;
-   var dialog=Scout.ConfirmDialog.Create(owner,"¿Salir de Scout?");
+   var dialog=Scout.ConfirmDialog.Create(owner,new("¿Salir de Scout?","","Salir"));
    Check(dialog,"confirmación "+mode,expectedAlpha);
    var popup=new Scout.TrayPopup{Width=250,Height=400};
    Check(popup,"bandeja "+mode,expectedAlpha);

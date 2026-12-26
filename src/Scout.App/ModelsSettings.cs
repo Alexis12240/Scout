@@ -385,7 +385,7 @@ public partial class MainWindow
                 reprocessStatus.Visibility = Visibility.Visible;
                 return;
             }
-            if (!ConfirmDialog.Ask(this, UiText.Get(UiStrings.ModelsReprocessConfirm), destroys: UiText.Get(UiStrings.ModelsReprocessTitle))) return;
+            if (!ConfirmDialog.Ask(this, new Question(UiText.Get(UiStrings.AskReprocess), UiText.Get(UiStrings.AskReprocessAfter), UiText.Get(UiStrings.AskReprocessAction), Destroys: true))) return;
 
             reprocessing = true;
             reprocessStatus.Text = UiText.Get(UiStrings.ModelsReprocessRunning);
