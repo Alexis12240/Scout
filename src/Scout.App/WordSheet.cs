@@ -28,7 +28,11 @@ internal sealed record WordParagraph(IReadOnlyList<object> Parts, string Align, 
     public string Text { get; } = string.Concat(Parts.OfType<WordRun>().Select(r => r.Text));
 }
 internal sealed record WordTableCell(IReadOnlyList<WordItem> Blocks, Ink? Fill, WordEdges Edges, double Left, double Top, double Right, double Bottom, int Columns, int Rows, string Anchor);
-internal sealed record WordTable(IReadOnlyList<double> Columns, IReadOnlyList<IReadOnlyList<WordTableCell>> Rows, string Align, double Indent) : WordItem;
+internal sealed record WordTable(IReadOnlyList<double> Columns, IReadOnlyList<IReadOnlyList<WordTableCell>> Rows, string Align, double Indent) : WordItem
+{
+    /// <summary>The least that each row measures, or 0 when it is as high as its text.</summary>
+    public IReadOnlyList<double> Heights { get; init; } = [];
+}
 /// <summary>Where another page starts.</summary>
 internal sealed record WordPage(int Number) : WordItem;
 
@@ -215,10 +219,12 @@ internal sealed class WordSheet
             var border = layers.Select(l => l.Child("pBdr")).FirstOrDefault(b => b is not null);
             var edges = border is null ? null : new WordEdges(Edge(border.Child("left")), Edge(border.Child("top")), Edge(border.Child("right")), Edge(border.Child("bottom")));
 
+            // A formula alone in its line goes in the middle.
+            bool formula = p.Child("oMathPara") is not null && !p.Elements().Any(e => e.Name.LocalName == "r" && e.Child("t") is not null);
             if (breaks && depth == 0) found.Add(new WordPage(++pages));
             // An empty paragraph that only carries the end of a page or of a section takes no room of its own.
             if (parts.Count > 0 || !breaksAfter)
-                found.Add(new WordParagraph(parts, Of("jc", "val") ?? "left", Math.Max(0, left), Math.Max(0, right), first, before, after, rule == "auto" ? Math.Clamp(line / 240, 0.5, 6) : 0, rule == "auto" ? 0 : (rule == "exact" ? 1 : -1) * line / 15,
+                found.Add(new WordParagraph(parts, formula ? "center" : Of("jc", "val") ?? "left", Math.Max(0, left), Math.Max(0, right), first, before, after, rule == "auto" ? Math.Clamp(line / 240, 0.5, 6) : 0, rule == "auto" ? 0 : (rule == "exact" ? 1 : -1) * line / 15,
                     mark, mark is null ? 0 : hanging > 0 ? hanging : 24, heading, Fill(layers.Select(l => l.Child("shd")).FirstOrDefault(s => s is not null)), edges, size));
             foreach (var box in boxes) found.AddRange(Blocks(box, path, null, depth + 1));
             if (breaksAfter && depth == 0) found.Add(new WordPage(++pages));
@@ -258,8 +264,7 @@ internal sealed class WordSheet
                     case "sdt": if (item.Child("sdtContent") is { } content) Inline(content, path, letters, parts, boxes, ref breaks, ref breaksAfter); break;
                     case "oMath" or "oMathPara":
                     {
-                        string formula = string.Concat(item.Descendants().Where(e => e.Name.LocalName == "t").Select(e => e.Value));
-                        if (formula.Length > 0) parts.Add(Run(formula, null, letters) with { Font = "Cambria Math", Italic = true });
+                        foreach (var piece in OfficeMath.Pieces(item)) parts.Add(Run(piece.Text, null, letters) with { Font = "Cambria Math", Italic = piece.Italic, Raised = piece.Raised });
                         break;
                     }
                 }
@@ -459,7 +464,10 @@ internal sealed class WordSheet
                 }
                 drawn.Add(row);
             }
-            return new(columns, drawn, properties.Select(p => Value(p.Child("jc"))).FirstOrDefault(j => j is not null) ?? "left", Math.Max(0, Twips(own?.Child("tblInd"), "w", 0)));
+            return new(columns, drawn, properties.Select(p => Value(p.Child("jc"))).FirstOrDefault(j => j is not null) ?? "left", Math.Max(0, Twips(own?.Child("tblInd"), "w", 0)))
+            {
+                Heights = rows.Select(r => Math.Clamp(Twips(r.Child("trPr")?.Child("trHeight"), "val", 0), 0, 1200)).ToList()
+            };
         }
 
         // ---- Colours and numbers

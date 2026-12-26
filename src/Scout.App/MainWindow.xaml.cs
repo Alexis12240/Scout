@@ -1041,7 +1041,7 @@ public partial class MainWindow : Window
             foreach(var widget in WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets))
             {
                 var selectedWidget=widget;
-                entries.Add(new(selectedWidget.Title,UiText.Get(UiStrings.MenuWebWidgets),selectedWidget.IconKey=="music"?"MusicIcon":"GlobeIcon",()=>OpenWebWidgetAsync(selectedWidget).Observe("web-widget"),"",null,forResult));
+                entries.Add(new(selectedWidget.Title,UiText.Get(UiStrings.MenuWebWidgets),selectedWidget.IconKey=="music"?"MusicIcon":"GlobeIcon",()=>OpenWebWindow(selectedWidget).Observe("web-widget"),"",null,forResult));
             }
             Add(UiStrings.MenuCenter,UiStrings.MenuGeneral,"CenterIcon",()=>{WindowState=WindowState.Normal;var area=CurrentWorkArea();Width=Math.Min(Width,area.Width);Height=Math.Min(Height,area.Height);Left=area.Left+(area.Width-Width)/2;Top=area.Top+(area.Height-Height)/2;});
             Add(UiStrings.TrayFolders,UiStrings.MenuIndex,"FolderIcon",async()=>await ChooseFolders());
@@ -1113,9 +1113,9 @@ public partial class MainWindow : Window
             if(e.Key==Key.F4&&Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;ToggleNowPlaying();return;}
             if(e.Key==Key.Escape&&widgetsPanel is {Leaving:false} widgets){e.Handled=true;widgets.Leave();return;}
             if(e.Key==Key.Escape&&!previewOpen&&!webVisible&&LeaveFilters()){e.Handled=true;return;}
-            if(e.Key==Key.Escape){e.Handled=true;if(previewOpen){ClosePreview();return;}if(webVisible)ReturnToLauncher();else if(settings.CompactLauncher&&(QueryBox.Text.Length>0||showSuggestions)){QueryBox.Clear();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();}else Hide();return;}
+            if(e.Key==Key.Escape){e.Handled=true;if(previewOpen){BackFromPreview();return;}if(previewBeside&&!webVisible){LeaveBesidePreview();return;}if(webVisible)ReturnToLauncher();else if(settings.CompactLauncher&&(QueryBox.Text.Length>0||showSuggestions)){QueryBox.Clear();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();}else Hide();return;}
             if(previewOpen)return;
-            if((e.Key==Key.Space&&Keyboard.Modifiers==ModifierKeys.Control)||(e.Key==Key.Space&&Results.IsKeyboardFocusWithin)){e.Handled=true;EnsureMediaExtractionConfigured();await ShowPreview();return;}
+            if((e.Key==Key.Space&&Keyboard.Modifiers==ModifierKeys.Control)||(e.Key==Key.Space&&Results.IsKeyboardFocusWithin)){e.Handled=true;EnsureMediaExtractionConfigured();await ToggleBesidePreview();return;}
             if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.K){e.Handled=true;ShowActions();return;}
             if(webVisible)
             {

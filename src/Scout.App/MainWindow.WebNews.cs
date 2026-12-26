@@ -32,7 +32,9 @@ public partial class MainWindow
         RefreshOwnWidgets();
         WatchAgenda();
         WatchOwn();
-        Closed+=(_,_)=>{newsWatch.Stop();newsNotice?.Leave(atOnce:true);clipboardWatch?.Dispose();};
+        ResumeCountdown();
+        IsVisibleChanged+=(_,_)=>RefreshSmallGlass();
+        Closed+=(_,_)=>{newsWatch.Stop();newsNotice?.Leave(atOnce:true);clipboardWatch?.Dispose();DropAwayGlass();};
     }
 
     /// <summary>Keeps a browser asleep for each page that may announce something, and lets go of the ones turned off.</summary>
