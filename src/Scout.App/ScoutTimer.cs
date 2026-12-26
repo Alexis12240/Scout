@@ -6,6 +6,9 @@ namespace Scout;
 /// <summary>Understands a time typed in the bar: «25 min», «1 h 30», «90 s», «25 min estudio».</summary>
 internal static partial class TimerText
 {
+    /// <summary>Command of the row that offers to start one.</summary>
+    internal const string Command="scout.timer";
+
     [GeneratedRegex(@"^\s*(?:(?<h>\d{1,2})\s*(?<u>h(?:oras?|ours?|rs?)?)(?!\p{L})\s*(?:(?:y|and)\s+(?=\d|media\b))?(?:(?<half>media)\b)?\s*)?(?:(?<m>\d{1,3})\s*(?:(?<u>m(?:in(?:ut(?:o|e)?s?)?)?)(?!\p{L})|(?(h)(?=\s*$|\s+(?!seg|sec)\p{L}{3})|(?!))))?\s*(?:(?<s>\d{1,3})\s*(?<u>s(?:eg(?:undos?)?|ec(?:onds?)?)?)\b)?\s*(?:(?:de|para|for)\s+)?(?<n>\p{L}.*)?$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)]
     private static partial Regex Shape();
 

@@ -1,16 +1,45 @@
 using System;
+using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Scout.Core;
 using Scout.Glass;
 namespace Scout;
 
 public partial class MainWindow
 {
     static readonly TimeSpan TimerMore=TimeSpan.FromMinutes(5);
+    sealed record CountdownOffer(TimeSpan Time,string? Name);
+    readonly ConditionalWeakTable<ResultItem,CountdownOffer> countdownOffers=[];
     readonly ScoutTimer countdown=new(()=>DateTime.UtcNow);
     DispatcherTimer? countdownClock;
     NoticeWindow? countdownNotice;
+
+    /// <summary>The tall first row that offers to start what was typed, or null when it does not read as a time.</summary>
+    ResultItem? CreateCountdownItem(string text)
+    {
+        if(mode!=SearchModes.All||TimerText.Parse(text) is not {} asked)return null;
+        var culture=CultureInfo.GetCultureInfo(UiText.Language);
+        string title=TimerWords.Offer(asked.Time,EnglishLevels),detail=TimerWords.OfferDetail(asked.Name,DateTime.Now+asked.Time,culture);
+        var item=new ResultItem(new(title,"cmd:"+TimerText.Command,CommandCategories.Utilities,detail,HitKinds.Command),ResultGroups.BestMatch,
+            new CommandSpec(TimerText.Command,title,CommandCategories.Utilities,"TimerMaterialIcon",detail));
+        item.SetFeedback(detail);
+        countdownOffers.Add(item,new(asked.Time,asked.Name));
+        return item;
+    }
+
+    bool TryStartCountdown(ResultItem item)
+    {
+        if(item.Command?.Id!=TimerText.Command)return false;
+        if(countdownOffers.TryGetValue(item,out var asked)&&StartCountdown(asked.Time,asked.Name))
+        {
+            QueryBox.Clear();
+            Notify(TimerWords.Offer(asked.Time,EnglishLevels)+(EnglishLevels?", running":", en marcha"));
+        }
+        return true;
+    }
 
     /// <summary>One countdown at a time: another one asks before taking its place.</summary>
     internal bool StartCountdown(TimeSpan time,string? name)
