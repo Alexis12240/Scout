@@ -28,8 +28,8 @@ internal sealed class FavoriteEditor : UserControl
         panel.Children.Add(new TextBlock{Text=value.Target,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(0,12,0,8)}.UseTheme(TextBlock.ForegroundProperty,"Muted"));
         var error=new TextBlock{TextWrapping=TextWrapping.Wrap}.UseTheme(TextBlock.ForegroundProperty,"WarningBrush");panel.Children.Add(error);
         var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};panel.Children.Add(buttons);
-        var cancel=new Button{Content=UiText.Get(UiStrings.WindowBack)};cancel.Click+=(_,_)=>Cancelled?.Invoke();buttons.Children.Add(cancel);
-        var save=new Button{Content=UiText.Get(UiStrings.SaveFavorite)};buttons.Children.Add(save);
+        var cancel=new Button{Content=UiText.Get(UiStrings.WindowBack)};cancel.SetResourceReference(StyleProperty,"QuietButton");cancel.Click+=(_,_)=>Cancelled?.Invoke();buttons.Children.Add(cancel);
+        var save=new Button{Content=UiText.Get(UiStrings.SaveFavorite)};save.SetResourceReference(StyleProperty,"PrimaryButton");buttons.Children.Add(save);
         save.Click+=(_,_)=>{try{var candidate=value with{Title=title.Text.Trim(),Alias=alias.Text.Trim(),Modifiers=mods,Key=key};FavoriteRules.Validate(candidate,existing);Saved?.Invoke(candidate);}catch(Exception ex){error.Text=ex.Message;}};
         Loaded+=(_,_)=>title.Focus();
     }

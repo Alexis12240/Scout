@@ -1,18 +1,23 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Scout.Core;
 using Scout.Glass;
 namespace Scout;
 
 public partial class MainWindow
 {
-    static readonly TimeSpan WidgetsReadLimit=TimeSpan.FromMilliseconds(250);
+    static readonly TimeSpan WidgetsReadLimit=TimeSpan.FromMilliseconds(250),MachineReadEvery=TimeSpan.FromSeconds(30);
     WidgetsPanel? widgetsPanel;
     bool widgetsOpening;
 
-    internal bool WidgetsShowPlayer=>widgetsPanel is {Leaving:false,HasPlayer:true};
+    /// <summary>The widgets have no player: the strip under the bar is the only one.</summary>
+    internal bool WidgetsShowPlayer=>false;
     /// <summary>The glass of the bar, from the corner of the window.</summary>
     internal Rect BarBounds=>BarIsland.TransformToAncestor(this).TransformBounds(new Rect(BarIsland.RenderSize));
 
@@ -22,27 +27,41 @@ public partial class MainWindow
         if(widgetsPanel is {} open){open.Leave();return;}
         if(widgetsOpening||exiting)return;
         widgetsOpening=true;
+        // Both go beside the bar.
+        if(webWidget is {Pinned:false} page)page.Leave(atOnce:true);
         try
         {
-            if(!ManualInitialization)InitializeMediaAndHardwareWidgets();
-            // The levels are read before it opens, so it never appears with a hole; a slow monitor does not hold it back.
-            if(hardwareSliderService is {} levels)await Task.WhenAny(levels.RefreshAsync(true),Task.Delay(WidgetsReadLimit));
+            var panel=new WidgetsPanel(this,CurrentTask,countdown);
+            var widgets=panel.Widgets;
+            var pages=WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets);
+            pageIcons.Load(pages);
+            widgets.ShowShortcuts(pages,pageIcons.Find);
+            widgets.WebOpened+=page=>{panel.Leave();OpenWebWindow(page).Observe("web-widget");};
+            widgets.AddRequested+=()=>{panel.Leave();OpenPreferences(PreferenceSection.Widgets);};
+            widgets.ReadingOpened+=item=>{panel.Leave();OpenReading(item).Observe("widgets-reading");};
+            widgets.TaskAction+=task=>{RunTaskAction(task);panel.Refresh();};
+            widgets.TimerPauseRequested+=()=>{if(countdown.Paused)countdown.Resume();else countdown.Pause();panel.Refresh();};
+            widgets.TimerRestartRequested+=()=>{countdownNotice?.Leave();countdown.Restart();WatchCountdown();panel.Refresh();};
+            widgets.TimerRemoveRequested+=()=>{countdownNotice?.Leave();countdown.Clear();panel.Refresh();};
+            // Read before it opens, so it does not grow in front of the user; a drive that has to wake up does not hold it back.
+            var reading=ShowReading(widgets);var machine=ShowMachine(widgets);
+            await Task.WhenAny(Task.WhenAll(reading,machine),Task.Delay(WidgetsReadLimit));
+            reading.Observe("widgets-reading");machine.Observe("widgets-machine");
             if(exiting||!IsVisible||widgetsPanel is not null)return;
-            var panel=new WidgetsPanel(this,mediaWidgetService,hardwareSliderService,WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets),page=>OpenWebWidgetAsync(page).Observe("web-widget"));
-            if(!panel.HasContent){Notify(EnglishLevels?"There is nothing to show in the widgets yet":"Todavía no hay nada que mostrar en los widgets");return;}
             widgetsPanel=panel;
+            var machineTimer=new DispatcherTimer(DispatcherPriority.Background){Interval=MachineReadEvery};
+            machineTimer.Tick+=(_,_)=>ShowMachine(widgets).Observe("widgets-machine");
             panel.Finished+=()=>
             {
                 if(!ReferenceEquals(widgetsPanel,panel))return;
                 widgetsPanel=null;
-                if(liquidBackdrop is not null)liquidBackdrop.Companion=IntPtr.Zero;
-                if(!exiting)UpdateNowPlayingStripVisibility();
+                machineTimer.Stop();
+                RefreshSmallGlass();
             };
             var (tint,frosted,edge)=WidgetsGlass();
             panel.Open(glassLive?liquidBackdrop:null,tint,frosted,edge);
-            if(liquidBackdrop is not null){liquidBackdrop.Companion=panel.Handle;liquidBackdrop.RequestImmediateCapture();}
-            // The strip under the bar is the small version of the same player.
-            UpdateNowPlayingStripVisibility();
+            RefreshSmallGlass();
+            machineTimer.Start();
         }
         finally{widgetsOpening=false;}
     }
@@ -55,8 +74,94 @@ public partial class MainWindow
 
     void RefreshWidgetsGlass()
     {
+        RefreshSmallGlass();
         if(widgetsPanel is not {} panel)return;
         var (tint,frosted,edge)=WidgetsGlass();
         panel.ShowGlass(glassLive?liquidBackdrop:null,tint,frosted,edge);
+    }
+
+    // --- Keep reading
+
+    async Task ShowReading(WidgetsContent widgets)
+    {
+        var positions=settings.PdfPositions.ToArray();
+        var item=await Task.Run(()=>OwnWidgets.KeepReading(positions,path=>
+        {
+            try{return File.Exists(path)?File.GetLastWriteTimeUtc(path).Ticks:null;}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException){return null;}
+        }));
+        widgets.ShowReading(item,DateTime.Now);
+    }
+
+    /// <summary>The reader goes to the saved page by itself.</summary>
+    async Task OpenReading(ReadingItem item)
+    {
+        if(!await EnsureIndexReady()||!await Task.Run(()=>store.CanAccessPath(item.Path))){Notify(UiText.Get(UiStrings.FileNoLongerAvailable));return;}
+        if(exiting||!IsVisible)return;
+        if(internalPageOpen)CloseInternalPage();
+        if(webVisible)ReturnToLauncher();
+        if(previewOpen)ClosePreview();
+        EnsureMediaExtractionConfigured();
+        await OpenPreview(new Hit(item.Name,item.Path,"","",HitKinds.File),"reading\n"+item.Path);
+    }
+
+    // --- What Scout is doing
+
+    ScoutTask? CurrentTask()
+    {
+        var tasks=new List<ScoutTask>();
+        foreach(var (id,job) in modelDownloads)
+            if(ModelCatalog.Find(id) is {} model)
+                tasks.Add(new(ScoutTaskKind.Download,model.Name,EnglishLevels?$"{Size(job.Done)} of {Size(model.Bytes)}":$"{Size(job.Done)} de {Size(model.Bytes)}",Known(job.Done,model.Bytes)));
+        string meaning=EnglishLevels?"Semantic analysis":"Análisis semántico";
+        if(semanticBusy)
+        {
+            int total=semanticTotal,done=Math.Min(semanticDone,total);
+            string detail=total<=0?(EnglishLevels?"Preparing":"Preparando"):EnglishLevels?$"{done:N0} of {total:N0} documents":$"{done:N0} de {total:N0} documentos";
+            tasks.Add(new(ScoutTaskKind.Meaning,meaning,detail,Known(done,total),Paused:semanticPaused));
+        }
+        else if(semanticPassFailed&&settings.SemanticEnabled)
+            tasks.Add(new(ScoutTaskKind.Meaning,meaning,EnglishLevels?"It did not finish":"No terminó",null,Failed:true));
+        string files=EnglishLevels?"File index":"Índice de archivos";
+        if(indexingBusy)tasks.Add(new(ScoutTaskKind.Files,files,EnglishLevels?"Looking for changes":"Buscando cambios",fileProgressPercent/100));
+        else if(paused)tasks.Add(new(ScoutTaskKind.Files,files,EnglishLevels?"Paused":"En pausa",fileProgressPercent/100,Paused:true));
+        return OwnWidgets.Foremost(tasks);
+
+        static double? Known(double done,double total)=>total>0?Math.Clamp(done/total,0,1):null;
+    }
+
+    void RunTaskAction(ScoutTask task)
+    {
+        switch(task.Kind)
+        {
+            // What was already downloaded stays, and the download goes on from there.
+            case ScoutTaskKind.Download:
+                foreach(var (id,job) in modelDownloads)if(ModelCatalog.Find(id)?.Name==task.Title)job.Cancel.Cancel();
+                break;
+            case ScoutTaskKind.Meaning:
+                if(semanticBusy)ToggleSemanticPause();else IndexSemantic().Observe("widgets-semantic");
+                break;
+            case ScoutTaskKind.Files:
+                if(paused){paused=false;IndexNow().Observe("widgets-index");}
+                else{paused=true;indexing?.Cancel();UpdateStatus();}
+                break;
+        }
+    }
+
+    // --- The computer
+
+    static async Task ShowMachine(WidgetsContent widgets)=>widgets.ShowMachine(await Task.Run(ReadMachine));
+
+    static MachineState? ReadMachine()
+    {
+        string root=Path.GetPathRoot(Environment.SystemDirectory)??"C:\\";
+        long free=0,total=0;
+        try{var drive=new DriveInfo(root);free=drive.AvailableFreeSpace;total=drive.TotalSize;}
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException){}
+        var power=System.Windows.Forms.SystemInformation.PowerStatus;
+        bool battery=(power.BatteryChargeStatus&System.Windows.Forms.BatteryChargeStatus.NoSystemBattery)==0&&power.BatteryLifePercent<=1;
+        return new(root[..1],free,total,battery?power.BatteryLifePercent:null,
+            power.BatteryLifeRemaining>0?TimeSpan.FromSeconds(power.BatteryLifeRemaining):null,
+            power.PowerLineStatus==System.Windows.Forms.PowerLineStatus.Online);
     }
 }

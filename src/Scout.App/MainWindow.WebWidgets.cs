@@ -1,0 +1,92 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using Scout.Core;
+using Scout.Glass;
+namespace Scout;
+
+public partial class MainWindow
+{
+    static string WebWidgetProfile=>Path.Combine(ScoutSettings.DataDirectory,"WebWidgetProfile");
+    readonly PageIcons pageIcons=new(Path.Combine(WebWidgetProfile,"icons"));
+    readonly WebWidgetState webWidgetSizes=new(Path.Combine(WebWidgetProfile,"sizes.json"));
+    /// <summary>Each page with its own browser, also the ones asleep out of sight.</summary>
+    readonly Dictionary<string,WebWidgetWindow> webWidgets=new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The page on screen that was opened last.</summary>
+    WebWidgetWindow? webWidget;
+    bool webWidgetsWatched;
+
+    Task OpenWebWindow(WebWidgetDescriptor page)
+    {
+        if(exiting||!WebWidgetCatalog.IsAllowedWidgetUrl(page.Url))return Task.CompletedTask;
+        WatchWebWidgets();
+        widgetsPanel?.Leave(atOnce:true);
+        // One at a time beside the bar; a pinned one stays where it is.
+        if(webWidget is {Pinned:false} other&&other.Page.Id!=page.Id)other.Leave(atOnce:true);
+        if(!webWidgets.TryGetValue(page.Id,out var window))
+        {
+            pageIcons.Load([page]);
+            window=new WebWidgetWindow(page,WebWidgetProfile,pageIcons,webWidgetSizes,WebWidgetPlace);
+            webWidgets[page.Id]=window;
+            window.Slept+=()=>ForgetOnScreen(window);
+            window.Finished+=()=>
+            {
+                if(webWidgets.TryGetValue(page.Id,out var kept)&&ReferenceEquals(kept,window))webWidgets.Remove(page.Id);
+                ForgetOnScreen(window);
+            };
+            window.ExpandRequested+=()=>
+            {
+                window.Leave(atOnce:true);
+                if(!IsVisible)ShowScout();
+                OpenWebWidgetAsync(page).Observe("web-widget-expand");
+            };
+        }
+        webWidget=window;
+        var (live,material,edge)=SmallGlass(window);
+        window.Open(live,material,edge);
+        RefreshSmallGlass();
+        return Task.CompletedTask;
+    }
+
+    void ForgetOnScreen(WebWidgetWindow window)
+    {
+        if(!ReferenceEquals(webWidget,window))return;
+        webWidget=webWidgets.Values.FirstOrDefault(other=>!ReferenceEquals(other,window)&&other.IsVisible&&!other.Leaving);
+        RefreshSmallGlass();
+    }
+
+    void WatchWebWidgets()
+    {
+        if(webWidgetsWatched)return;
+        webWidgetsWatched=true;
+        IsVisibleChanged+=(_,_)=>
+        {
+            if(!IsVisible)foreach(var window in webWidgets.Values.Where(window=>!window.Pinned).ToArray())window.Leave(atOnce:true);
+            RefreshSmallGlass();
+        };
+        Closed+=(_,_)=>{foreach(var window in webWidgets.Values.ToArray())window.Finish();};
+    }
+
+    /// <summary>Beside the bar, on the side with room; under it when there is none.</summary>
+    (Point Corner,bool FromRight) WebWidgetPlace(Size size,double scale)
+    {
+        double gap=LiquidIslandMotion.Gap*scale;
+        if(PresentationSource.FromVisual(this) is null||BarIsland.ActualWidth<=0)
+        {
+            var main=System.Windows.Forms.Screen.PrimaryScreen?.WorkingArea??new(0,0,1280,720);
+            return (new(main.Left+(main.Width-size.Width)/2,main.Top+main.Height*0.12),false);
+        }
+        var bar=BarBounds;
+        var start=PointToScreen(bar.TopLeft);var end=PointToScreen(bar.BottomRight);
+        var area=System.Windows.Forms.Screen.FromPoint(new((int)((start.X+end.X)/2),(int)start.Y+1)).WorkingArea;
+        double x,y=start.Y;
+        bool right=false;
+        if(end.X+gap+size.Width<=area.Right)x=end.X+gap;
+        else if(start.X-gap-size.Width>=area.Left){x=start.X-gap-size.Width;right=true;}
+        else{x=end.X-size.Width;y=end.Y+gap;right=true;}
+        return (new(Math.Clamp(x,area.Left,Math.Max(area.Left,area.Right-size.Width)),Math.Clamp(y,area.Top,Math.Max(area.Top,area.Bottom-size.Height))),right);
+    }
+}
