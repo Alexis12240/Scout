@@ -26,7 +26,6 @@ public partial class MainWindow
     internal int GlassTint=>settings.BackdropTint;
 
     LiquidBackdropCapture? liquidBackdrop;
-    IDisposable? resultsScrollFadeAttachment;
     bool glassLive;
     bool liquidGlassInitialized;
 
@@ -42,6 +41,7 @@ public partial class MainWindow
 
         BarGlow.Allowed=()=>glassLive&&!windowDragging;
         LiquidPress.Register();
+        TintedFill.Register();
 
         LiquidRelief.IsMotionActive=()=>IslandsInMotion||windowDragging;
 
@@ -52,9 +52,9 @@ public partial class MainWindow
             liquidBackdrop.SceneChanged+=OnGlassSceneChanged;
             liquidBackdrop.StateChanged+=OnGlassStateChanged;
             AttachLegibility(liquidBackdrop);
-            liquidBackdrop.AttachSurface(LiquidBackdropLens,isPrimary:true);
-            if(ResultsBackdropLens is not null)liquidBackdrop.AttachSurface(ResultsBackdropLens,isPrimary:false);
-            if(NowPlayingStrip?.BackdropLensBorder is {} npLens)liquidBackdrop.AttachSurface(npLens,isPrimary:false);
+            liquidBackdrop.AttachSurface(LiquidBackdropLens,isPrimary:true,BarTint,BarRim);
+            if(ResultsBackdropLens is not null)liquidBackdrop.AttachSurface(ResultsBackdropLens,isPrimary:false,ResultsTint,ResultsRim);
+            if(NowPlayingStrip?.BackdropLensBorder is {} npLens)liquidBackdrop.AttachSurface(npLens,isPrimary:false,NowPlayingStrip.GlassTint,NowPlayingStrip.EdgeLight);
         }
 
         if(WindowDragHandle is not null)
@@ -283,7 +283,7 @@ public partial class MainWindow
         if(islandsFused)
         {
             Fusion.SetTints(BarTint.Background,NowPlayingStrip.GlassTint.Background,ResultsTint.Background);
-            Fusion.Render(liquidBackdrop,bar,player,panel,barBlur,LiquidBackdropCapture.PanelBlur,BarRim.Opacity);
+            Fusion.Render(liquidBackdrop,bar,player,panel,barBlur,LiquidBackdropCapture.PanelBlur,BarRim.Opacity,BarShadow.Strength);
         }
         liquidBackdrop?.UpdateCrops();
     }
@@ -423,7 +423,6 @@ public partial class MainWindow
         }
         StopBarBlur();
         BarGlow.Cancel();
-        resultsScrollFadeAttachment?.Dispose();resultsScrollFadeAttachment=null;
     }
 
     void QueueBackdropRefresh(bool force=false)
