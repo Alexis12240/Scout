@@ -14,7 +14,16 @@ using Scout.Glass;
 namespace Scout;
 internal sealed class HtmlPreview : UserControl,IDisposable
 {
+    // The shared browser registers itself here. It goes online, so saved pages have one of their own.
     internal static Func<string,Task<CoreWebView2Environment>>? EnvironmentProvider { get; set; }
+    static readonly Dictionary<string,Task<CoreWebView2Environment>> offline=new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>A browser where no name or address leads anywhere, so nothing in a page can go out: pictures, scripts, workers or frames.
+    /// The files of the page do not need the network. The arguments of a browser belong to its folder, so it is not the one of the web.</summary>
+    static Task<CoreWebView2Environment> Offline(string folder)
+    {
+        if(offline.TryGetValue(folder,out var made)&&!made.IsFaulted&&!made.IsCanceled)return made;
+        return offline[folder]=CoreWebView2Environment.CreateAsync(null,folder,new CoreWebView2EnvironmentOptions("--host-resolver-rules=\"MAP * ~NOTFOUND\" --no-proxy-server"));
+    }
     internal event Action? CloseRequested;
     /// <summary>Another page is on screen.</summary>
     internal event Action? PageShown;
@@ -49,14 +58,11 @@ internal sealed class HtmlPreview : UserControl,IDisposable
     {
         if(disposed)return;
         document=LocalHtmlDocument.Open(path);Tell(UiText.Get(UiStrings.LoadingHTMLDocument));
-        string targetProfile=profileDirectory??System.IO.Path.Combine(ScoutSettings.DataDirectory,"WebProfile");
+        string targetProfile=profileDirectory??System.IO.Path.Combine(ScoutSettings.DataDirectory,"PageProfile");
         CoreWebView2Environment environment;
         try
         {
-            var environmentTask=EnvironmentProvider is { } provider
-                ? provider(targetProfile)
-                : CoreWebView2Environment.CreateAsync(null,targetProfile);
-            environment=await environmentTask.WaitAsync(lifetime.Token);
+            environment=await Offline(System.IO.Path.GetFullPath(targetProfile)).WaitAsync(lifetime.Token);
         }
         catch(OperationCanceledException) when(disposed){return;}
         if(disposed)return;
@@ -69,13 +75,19 @@ internal sealed class HtmlPreview : UserControl,IDisposable
         core.Settings.AreDefaultScriptDialogsEnabled=false;core.Settings.AreDevToolsEnabled=false;
         core.Settings.IsStatusBarEnabled=false;
         core.SetVirtualHostNameToFolderMapping(document.Host,document.Folder,CoreWebView2HostResourceAccessKind.DenyCors);
-        core.NavigationStarting+=(_,e)=>{if(!LocalHtmlDocument.IsWebAddress(e.Uri)&&e.Uri!="about:blank"){e.Cancel=true;Tell(UiText.Get(UiStrings.LinkRequiresAnotherApplication));}};
+        core.NavigationStarting+=(_,e)=>
+        {
+            bool web=LocalHtmlDocument.IsWebAddress(e.Uri);
+            if(e.Uri=="about:blank"||web&&string.Equals(new Uri(e.Uri).Host,document.Host,StringComparison.OrdinalIgnoreCase))return;
+            e.Cancel=true;Tell(UiText.Get(web?UiStrings.PreviewPageOffline:UiStrings.LinkRequiresAnotherApplication));
+        };
         core.NewWindowRequested+=(_,e)=>{e.Handled=true;if(e.IsUserInitiated&&LocalHtmlDocument.IsWebAddress(e.Uri))core.Navigate(e.Uri);};
         core.LaunchingExternalUriScheme+=(_,e)=>e.Cancel=true;
         core.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
         core.DownloadStarting+=(_,e)=>{e.Cancel=true;e.Handled=true;Tell(UiText.Get(UiStrings.PreviewDoesNotSave));};
         core.HistoryChanged+=(_,_)=>HistoryChanged?.Invoke();
-        core.NavigationCompleted+=(_,e)=>{Tell(e.IsSuccess?"":UiText.Get(UiStrings.CouldNotLoadPage)+e.WebErrorStatus);PageShown?.Invoke();};
+        // A link that was stopped leaves the same page on screen, with the reason under it.
+        core.NavigationCompleted+=(_,e)=>{if(e.WebErrorStatus==CoreWebView2WebErrorStatus.OperationCanceled)return;Tell(e.IsSuccess?"":UiText.Get(UiStrings.CouldNotLoadPage)+e.WebErrorStatus);PageShown?.Invoke();};
         core.ProcessFailed+=(_,_)=>Tell(UiText.Get(UiStrings.ViewerStoppedReturnResults));
         core.Navigate(document.Address.AbsoluteUri);
     }
