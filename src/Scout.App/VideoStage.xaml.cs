@@ -42,6 +42,8 @@ public partial class VideoStage : UserControl
 
     internal event Action? FullScreenRequested;
     internal event Action? OutsideRequested;
+    /// <summary>The file is open; carries a short fact about it for the header.</summary>
+    internal event Action<string>? Opened;
 
     public VideoStage()
     {
@@ -152,6 +154,7 @@ public partial class VideoStage : UserControl
         Opening.Visibility = Visibility.Collapsed;
         double length = Film.NaturalDuration.HasTimeSpan ? Film.NaturalDuration.TimeSpan.TotalSeconds : 0;
         Ready(length, Film.HasVideo, Film.HasAudio);
+        Opened?.Invoke(Film.NaturalVideoHeight > 0 ? $"{Film.NaturalVideoHeight}p" : length > 0 ? MediaChannels.Clock(length) : "");
         if (length > 0 && start > TimeSpan.Zero && start.TotalSeconds < length) JumpTo(start.TotalSeconds);
         if (suspended) Film.Pause();
         else SetPlaying(resume);

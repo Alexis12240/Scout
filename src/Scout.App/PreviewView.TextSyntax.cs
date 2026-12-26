@@ -53,6 +53,7 @@ public partial class PreviewView
         primaryMatchParagraph = null;
         currentMatchIndex = 0;
         TextLineLabel.Visibility = Visibility.Collapsed;
+        WrapButton.Visibility = Visibility.Collapsed;
         CloseFind();
         var doc = new FlowDocument
         {
@@ -483,6 +484,12 @@ public partial class PreviewView
 
         Text.Document = doc;
 
+        // Wide enough for its longest line, in the letter of the document, when the lines are not wrapped.
+        longestLine = Math.Min(20_000, lines.Skip(windowStart - 1).Take(windowEnd - windowStart + 1).Max(line => Math.Min(line.Length, maxSingleLineChars)) * (isCode ? 6.7 : 7.6) + 90);
+        WrapButton.Visibility = Visibility.Visible;
+        ShowWrap();
+        ShowFact(Counted(totalLines, UiStrings.PreviewOneLine, UiStrings.PreviewLines));
+
         matchesArePartial = windowStart > 1 || windowEnd < totalLines;
         // The result may point to a line in the middle of the document: that is where to start, not at the first word of the file.
         int start = matchInfo.PrimaryLine is int primary ? matchAnchors.FindIndex(a => a.LineNumber >= primary) : 0;
@@ -493,11 +500,7 @@ public partial class PreviewView
         if (isCode && matchInfo.PrimaryLine is int codeStart)
         {
             int codeEnd = matchInfo.EndLine ?? codeStart;
-            Note.Text = UiText.Get(UiStrings.CodeLines, codeStart, codeEnd) + (matchInfo.Symbol is null ? "" : " · " + matchInfo.Symbol) + " · " + hit.Path;
-        }
-        else
-        {
-            Note.Text = hit.Path;
+            Note.Text = UiText.Get(UiStrings.CodeLines, codeStart, codeEnd) + (matchInfo.Symbol is null ? "" : " · " + matchInfo.Symbol);
         }
     }
 }

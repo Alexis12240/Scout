@@ -279,6 +279,7 @@ public partial class PreviewView
 
         ShowSurface(PreviewSurface.Text);
         await RenderWordDocumentAsync(model, hit, query, null, cancellation.Token);
+        _ = ShowFileSize(hit.Path);
         if (!cancellation.IsCancellationRequested) OpenFind(query, (typed, token) => RenderWordDocumentAsync(model, hit, query, typed, token));
     }
 
@@ -504,13 +505,14 @@ public partial class PreviewView
         Text.Document = doc;
 
         matchesArePartial = model.Truncated;
+        WrapButton.Visibility = Visibility.Collapsed;
+        ShowWrap();
         TextLineLabel.Text = !string.IsNullOrWhiteSpace(matchedSection) ? UiText.Get(UiStrings.PillReasonSection, TruncateLabel(matchedSection, 48))
             : headingCount > 0 ? UiText.Get(UiStrings.PreviewWordHeadingCount, headingCount) : "";
         // The section of the result is where to start: the same word may be many pages before it.
         int start = matchedSection is null ? -1 : matchAnchors.FindIndex(a => string.Equals(a.Label, matchedSection, StringComparison.OrdinalIgnoreCase));
         ShowFirstTextMatch(Math.Max(0, start), token);
 
-        Note.Text = hit.Path;
     }
 
     async Task LoadPowerPointPreviewAsync(Hit hit, IndexStore store, string query)
@@ -538,6 +540,7 @@ public partial class PreviewView
         ShowSurface(PreviewSurface.Office);
         SheetGridHost.Visibility = Visibility.Collapsed;
         SlidesScroller.Visibility = Visibility.Visible;
+        ShowFact(Counted(model.Slides.Count, UiStrings.PreviewOneSlide, UiStrings.PreviewSlides));
         int? preferredSlide = ParseSlideNumberHint(hit.Preview);
         if (preferredSlide is null)
         {
@@ -561,7 +564,6 @@ public partial class PreviewView
             else RenderSlides(model, [typed], null);
             return Task.CompletedTask;
         });
-        Note.Text = hit.Path;
     }
 
     /// <summary>The texts of a slide in the order in which its card draws them, which is the order of its matches.</summary>
@@ -605,6 +607,7 @@ public partial class PreviewView
         }
 
         SlidesScroller.ItemsSource = slideEntries;
+        ShowSlideThumbs(model);
         ShowSlideNumber(Math.Clamp(opensAt ?? 0, 0, Math.Max(0, slideCount - 1)));
 
         int start = opensAt is int slideIndex ? slideMatches.FindIndex(m => m.SlideIndex == slideIndex) : slideMatches.Count > 0 ? 0 : -1;
@@ -813,6 +816,7 @@ public partial class PreviewView
     void ShowSlideNumber(int index)
     {
         currentSlide = index;
+        MarkCurrentSlide(index);
         SlideLabel.Content = UiText.Get(UiStrings.PreviewSlideHeader, index + 1) + " " + UiText.Get(UiStrings.PageCountOf, slideCount);
         PrevSlideButton.IsEnabled = index > 0;
         NextSlideButton.IsEnabled = index + 1 < slideCount;
@@ -866,6 +870,9 @@ public partial class PreviewView
         ShowSurface(PreviewSurface.Office);
         SlidesScroller.Visibility = Visibility.Collapsed;
         SheetGridHost.Visibility = Visibility.Visible;
+        SlideThumbs.Visibility = Visibility.Collapsed;
+        UsePaper(SheetGridHost, true);
+        ShowFact(Counted(model.Sheets.Count, UiStrings.PreviewOneSheet, UiStrings.PreviewSheets));
 
         activeWorkbook = model;
         sheetTabButtons.Clear();
@@ -917,7 +924,6 @@ public partial class PreviewView
         int start = excelMatches.FindIndex(m => m.SheetIndex >= fromSheet);
         if (start < 0 && excelMatches.Count > 0) start = 0;
         SelectExcelSheet(start >= 0 ? excelMatches[start].SheetIndex : fromSheet);
-        Note.Text = hit.Path;
         if (start >= 0) JumpToCellMatch(start);
         else ShowCount();
     }
@@ -1083,6 +1089,8 @@ public partial class PreviewView
             cellBorderFactory.SetValue(Border.PaddingProperty, new Thickness(8, 5, 8, 5));
             cellBorderFactory.SetValue(Border.BorderThicknessProperty, new Thickness(0, 0, 1, 0));
             cellBorderFactory.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
+            cellBorderFactory.SetValue(HighlightRunBehavior.ColumnProperty, colIdx);
+            cellBorderFactory.SetBinding(HighlightRunBehavior.CurrentColumnProperty, new System.Windows.Data.Binding(nameof(SheetRowItem.CurrentColumn)));
 
             var cellTextFactory = new FrameworkElementFactory(typeof(TextBlock));
             cellTextFactory.SetValue(TextBlock.FontSizeProperty, 12.0);
@@ -1140,8 +1148,6 @@ public partial class PreviewView
         rows[row].CurrentColumn = column;
         ShowCount();
         DrawSheetTicks();
-        if (activeOfficeHit is not null)
-            Note.Text = UiText.Get(UiStrings.PillReasonSheetRow, activeWorkbook.Sheets[sheet].Name, row + 1) + " · " + activeOfficeHit.Path;
         list.ScrollIntoView(rows[row]);
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
@@ -1251,7 +1257,7 @@ public partial class PreviewView
     {
         internal static readonly SheetBrushLookupConverter Instance = new();
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
-            value is string key ? ThemePalette.OnGlass(key) ?? Brushes.Transparent : Brushes.Transparent;
+            value is string key ? PaperBrush(key) ?? Brushes.Transparent : Brushes.Transparent;
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => System.Windows.Data.Binding.DoNothing;
     }
 
@@ -1281,6 +1287,16 @@ public partial class PreviewView
 
         static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
+            if (d is Border cell)
+            {
+                // The cell being read has a border all around, without moving what is in it.
+                bool current = !ThemePalette.HighContrast && (int)cell.GetValue(CurrentColumnProperty) == (int)cell.GetValue(ColumnProperty);
+                cell.BorderThickness = current ? new Thickness(1) : new Thickness(0, 0, 1, 0);
+                cell.Padding = current ? new Thickness(7, 4, 8, 4) : new Thickness(8, 5, 8, 5);
+                if (current) cell.BorderBrush = MatchBorder.Line;
+                else cell.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
+                return;
+            }
             if (d is not TextBlock tb) return;
             string text = GetSourceText(tb) ?? "";
             string[] terms = GetTerms(tb) ?? [];

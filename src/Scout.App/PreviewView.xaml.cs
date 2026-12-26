@@ -102,7 +102,7 @@ public partial class PreviewView : UserControl, IDisposable
     PreviewSurface structuredOfficeSurface = PreviewSurface.Text;
     string structuredOfficeNote = "";
 
-    enum PreviewSurface { Text, Office, Shell, Pdf, Html, Picture, Video }
+    enum PreviewSurface { Text, Office, Shell, Pdf, Html, Picture, Video, Nothing }
 
     static string ToggleToMatchesLabel => UiText.Get(UiStrings.PreviewToggleToMatches);
     static string ToggleToVisualLabel => UiText.Get(UiStrings.PreviewToggleToVisual);
@@ -183,9 +183,11 @@ public partial class PreviewView : UserControl, IDisposable
         InitializeFind();
         InitializeSlides();
         InitializePdfInput();
+        ShowMaximize(false);
         Loaded += TrackWindowState;
         Unloaded += UntrackWindowState;
         ThemePalette.Changed += OnThemeChanged;
+        InitializeTools();
         InitializeVideo();
     }
 
@@ -209,10 +211,15 @@ public partial class PreviewView : UserControl, IDisposable
     void ShowSurface(PreviewSurface surface)
     {
         currentSurface = surface;
+        loading.Stop();
+        LoadingShape.Visibility = Visibility.Collapsed;
+        PlaceMatchBorder();
         TextPanel.Visibility = surface == PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
         Text.Visibility = surface == PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
         ShowTools();
-        TextLineLabel.Visibility = surface == PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
+        TextTools.Visibility = TextLineLabel.Visibility = surface == PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
+        PictureTools.Visibility = surface == PreviewSurface.Picture ? Visibility.Visible : Visibility.Collapsed;
+        Nothing.Visibility = surface == PreviewSurface.Nothing ? Visibility.Visible : Visibility.Collapsed;
         PdfTools.Visibility = surface == PreviewSurface.Pdf ? Visibility.Visible : Visibility.Collapsed;
         SlideNavPanel.Visibility = surface == PreviewSurface.Office && officeIsPowerPoint ? Visibility.Visible : Visibility.Collapsed;
         SheetTabsScroller.Visibility = surface == PreviewSurface.Office && !officeIsPowerPoint ? Visibility.Visible : Visibility.Collapsed;
@@ -221,13 +228,13 @@ public partial class PreviewView : UserControl, IDisposable
         if (surface != PreviewSurface.Shell) ShellMatchJumpPill.Visibility = Visibility.Collapsed;
         PdfPanel.Visibility = surface == PreviewSurface.Pdf ? Visibility.Visible : Visibility.Collapsed;
         HtmlHost.Visibility = surface == PreviewSurface.Html ? Visibility.Visible : Visibility.Collapsed;
-        PictureSurface.Visibility = surface == PreviewSurface.Picture ? Visibility.Visible : Visibility.Collapsed;
+        PictureScroller.Visibility = surface == PreviewSurface.Picture ? Visibility.Visible : Visibility.Collapsed;
         Video.Visibility = surface == PreviewSurface.Video ? Visibility.Visible : Visibility.Collapsed;
-        Note.Visibility = surface == PreviewSurface.Video ? Visibility.Collapsed : Visibility.Visible;
     }
 
     void ResetTextCardFrame(bool documentSheet, bool codeSheet)
     {
+        UsePaper(TextCardFrame, documentSheet);
         if (documentSheet)
         {
             TextCardFrame.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
@@ -271,7 +278,10 @@ public partial class PreviewView : UserControl, IDisposable
         ShellMatchJumpPill.Visibility = Visibility.Collapsed;
 
         Heading.Text = hit.Title;
-        Note.Text = hit.Path;
+        Heading.ToolTip = openPath = hit.Path;
+        Note.Text = "";
+        ShowFact("");
+        loading.Start();
         var ext = Path.GetExtension(hit.Path).ToLowerInvariant();
         try
         {
@@ -295,6 +305,7 @@ public partial class PreviewView : UserControl, IDisposable
                 HtmlHost.Children.Add(html);
                 ShowSurface(PreviewSurface.Html);
                 Note.Text = UiText.Get(UiStrings.HTMLDocumentBrowsingInside);
+                _ = ShowFileSize(hit.Path);
                 await html.LoadAsync(hit.Path);
                 if (suspended) html.Pause();
                 return;
@@ -307,20 +318,12 @@ public partial class PreviewView : UserControl, IDisposable
             }
             if (HeifImage.IsHeif(hit.Path))
             {
-                var decoded = await LoadHeifImageAsync(hit.Path, cancellation.Token);
-                if (cancellation.IsCancellationRequested) return;
-                Picture.Source = decoded.Bitmap;
-                ShowSurface(PreviewSurface.Picture);
-                Note.Text = UiText.Get(UiStrings.PixelsCheckerboardShowsTransparency, decoded.SourceWidth, decoded.SourceHeight) + hit.Path;
+                await ShowPictureAsync(side => LoadHeifImageAsync(hit.Path, side, cancellation.Token));
                 return;
             }
             if (SupportedRasterImages.Contains(ext))
             {
-                var decoded = await Task.Run(() => BoundedPreviewImage.Load(hit.Path, 1600, cancellation.Token), cancellation.Token);
-                if (cancellation.IsCancellationRequested) return;
-                Picture.Source = decoded.Bitmap;
-                ShowSurface(PreviewSurface.Picture);
-                Note.Text = UiText.Get(UiStrings.PixelsCheckerboardShowsTransparency, decoded.SourceWidth, decoded.SourceHeight) + hit.Path;
+                await ShowPictureAsync(side => Task.Run(() => BoundedPreviewImage.Load(hit.Path, side, cancellation.Token), cancellation.Token));
                 return;
             }
             if (ShellPreviewHost.IsSupportedExtension(ext))
@@ -356,20 +359,15 @@ public partial class PreviewView : UserControl, IDisposable
                 return;
             }
 
-            ShowSurface(PreviewSurface.Text);
-            string fallback = UiText.Get(UiStrings.FormatHasNoPreview);
-            if (!string.IsNullOrWhiteSpace(hit.Preview))
-                fallback = UiText.Get(UiStrings.MatchResultExcerpt) + hit.Preview + "\n\n────────\n" + fallback;
-            SetPlainText(fallback);
+            ShowNothing(UiStrings.PreviewNone, UiText.Get(UiStrings.PreviewNoneHint), hit.Preview ?? "");
+            await ShowFileSize(hit.Path);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             if (!cancellation.IsCancellationRequested)
             {
-                ShowSurface(PreviewSurface.Text);
-                Note.Text = UiText.Get(UiStrings.PreviewUnavailableYouCan);
-                SetPlainText(UiText.Get(UiStrings.CouldNotDisplayPreview) + (string.IsNullOrWhiteSpace(ex.Message) ? $"Error {ex.GetType().Name} (0x{ex.HResult:X8})." : ex.Message));
+                ShowNothing(UiStrings.PreviewFailed, string.IsNullOrWhiteSpace(ex.Message) ? $"{ex.GetType().Name} (0x{ex.HResult:X8})" : ex.Message);
             }
         }
     }
@@ -394,10 +392,17 @@ public partial class PreviewView : UserControl, IDisposable
         if (stateSource is not null) stateSource.StateChanged -= WindowStateChanged;
         stateSource = null;
     }
+    void ShowMaximize(bool maximized)
+    {
+        MaximizeButton.SetResourceReference(ContentProperty, maximized ? "FullscreenExitMaterialIcon" : "FullscreenMaterialIcon");
+        string name = "Ui." + (maximized ? UiStrings.Restore : UiStrings.Maximize).Key;
+        MaximizeButton.SetResourceReference(ToolTipProperty, name);
+        MaximizeButton.SetResourceReference(System.Windows.Automation.AutomationProperties.NameProperty, name);
+    }
     void WindowStateChanged(object? sender, EventArgs e)
     {
         bool maximized = stateSource?.WindowState == WindowState.Maximized;
-        MaximizeButton.SetResourceReference(ContentProperty, "Ui." + (maximized ? UiStrings.Restore : UiStrings.Maximize).Key);
+        ShowMaximize(maximized);
         if (!maximized) LeaveFullScreen();
     }
 
@@ -421,7 +426,12 @@ public partial class PreviewView : UserControl, IDisposable
         DisposePdf();
         Video.Close();
         Picture.Source = null;
-        PictureSurface.Visibility = Visibility.Collapsed;
+        PictureScroller.Visibility = Visibility.Collapsed;
+        picture = null;
+        decodePicture = null;
+        loading.Stop();
+        slideThumbs.Clear();
+        SlideThumbs.ItemsSource = null;
         matchAnchors.Clear();
         syntaxRuns.Clear();
         primaryWashParagraphs.Clear();

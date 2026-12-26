@@ -34,21 +34,16 @@ public partial class PreviewView
         ShowSurface(PreviewSurface.Video);
         if (suspended) Video.Suspend();
         Video.Open(new Uri(hit.Path), TimeSpan.FromSeconds(primaryTime ?? 0), moments);
-        mediaPath = hit.Path;
         if (await FilePictureAsync(hit.Path, cancellation.Token) is { } picture) Video.SetPicture(picture);
     }
 
-    string mediaPath = "";
     bool maximizedForVideo;
 
     void InitializeVideo()
     {
         Video.FullScreenRequested += () => { if (Video.FullScreen) LeaveFullScreen(); else EnterFullScreen(); };
-        Video.OutsideRequested += () =>
-        {
-            try { Launcher.OpenWith(mediaPath); }
-            catch (IOException error) { Note.Text = error.Message; Note.Visibility = Visibility.Visible; }
-        };
+        Video.OutsideRequested += () => Outside(Launcher.OpenWith);
+        Video.Opened += ShowFact;
         PreviewKeyDown += (_, e) =>
         {
             if (!e.Handled && currentSurface == PreviewSurface.Video) e.Handled = Video.Press(e.Key, Keyboard.Modifiers, e.OriginalSource);
@@ -144,7 +139,7 @@ public partial class PreviewView
         return NativeMediaTools.Load(paths.ModelPath, paths.RuntimePath)?.Ffmpeg ?? new MediaArtifact();
     }
 
-    async Task<PreviewImage> LoadHeifImageAsync(string path, CancellationToken token)
+    async Task<PreviewImage> LoadHeifImageAsync(string path, int maxSide, CancellationToken token)
     {
         var ffmpeg = await Task.Run(ResolveFfmpegArtifact, token);
         string work = Path.Combine(Path.GetTempPath(), "Scout-heif-preview-" + Guid.NewGuid().ToString("N"));
@@ -152,8 +147,8 @@ public partial class PreviewView
         Directory.CreateDirectory(work);
         try
         {
-            await HeifImage.ToPngAsync(ffmpeg, path, png, 1600, token);
-            return await Task.Run(() => BoundedPreviewImage.Load(png, 1600, token), token);
+            await HeifImage.ToPngAsync(ffmpeg, path, png, maxSide, token);
+            return await Task.Run(() => BoundedPreviewImage.Load(png, maxSide, token), token);
         }
         finally
         {
