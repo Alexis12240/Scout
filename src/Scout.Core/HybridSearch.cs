@@ -291,9 +291,17 @@ public static partial class HybridSearch
                 if (softHints.NegatedTerms.Count > 0)
                 {
                     var evidenceWords = candidate.GetEvidenceWords();
+                    string normTitleAndPreview = Ranking.Normalize(candidate.Hit.Title + " " + candidate.LexicalPreview + " " + candidate.SemanticPreview);
                     for (int n = 0; n < softHints.NegatedTerms.Count; n++)
                     {
-                        if (MatchesWordOrStem(evidenceWords, softHints.NegatedTerms[n], allowPrefix: false))
+                        string neg = softHints.NegatedTerms[n];
+                        // Never penalize a document that explicitly states "sin <term>" / "without <term>"
+                        if (normTitleAndPreview.Contains("sin " + neg, StringComparison.Ordinal)
+                            || normTitleAndPreview.Contains("without " + neg, StringComparison.Ordinal))
+                        {
+                            continue;
+                        }
+                        if (MatchesWordOrStem(evidenceWords, neg, allowPrefix: false))
                         {
                             candidate.Score = Math.Max(0.0, candidate.Score - ExcludedTermPenalty);
                             break;

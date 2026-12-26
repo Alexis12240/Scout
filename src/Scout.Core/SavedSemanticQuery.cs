@@ -35,7 +35,7 @@ public sealed class SavedSemanticQuery
                 var preferred=text.Select(h=>h.Hit.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 text=MediaQuery.Interleave(text,old.Where(h=>!preferred.Contains(h.Hit.Path)).ToArray(),Request.ResultLimit);
             }
-            text=text.Where(h=>live.TryGetValue(h.Hit.Path,out var doc)&&index.IsCurrent(doc)).ToList();
+            text=text.Select(h=>live.TryGetValue(h.Hit.Path,out var doc)&&index.IsCurrent(doc)?(h.Hit.StampUtcTicks>0?h:h with{Hit=h.Hit with{StampUtcTicks=doc.Stamp}}):null).Where(h=>h is not null).Select(h=>h!).ToList();
             var mediaIntent=MediaQuery.DetectIntent(Request.Query,Request.Filter);
             var multimedia=media.Search(mediaVector,MediaProfile,Request.Root,d=>Request.Filter.Matches(d.Path,d.Stamp,d.Bytes)&&inScope(d.Path)
                 &&index.IsMediaCurrent(new(d.Path,d.Title,d.Root,d.Stamp,d.Bytes,RevisionEpoch:d.RevisionEpoch)),token,MediaQuery.WantsAudio(Request.Query),textVector,Request.ResultLimit,mediaIntent);

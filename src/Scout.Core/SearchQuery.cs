@@ -404,6 +404,20 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
                 {
                     AddPreferredType(preferredTypes, tentType, ref mediaIntent);
                     index += tentConsumed;
+                    // If a natural date immediately follows a tentative type ("creo que era un pdf de la semana pasada"),
+                    // absorb it as a soft date hint so it doesn't pollute the encoder text.
+                    if (index < remaining.Count && !remaining[index].Quoted
+                        && TryMatchConnectorAndDate(remaining, index, todayUtc, allowBareNaturalDate: false, out int tentDateConsumed, out var tentDateFilters)
+                        && TryConvertDateFiltersToSoftHint(tentDateFilters, out var tentSoftDate))
+                    {
+                        approximateDate ??= tentSoftDate;
+                        index += tentDateConsumed;
+                    }
+                    // Also skip trailing topic connector ("sobre", "acerca de", "about") right after tentative clause.
+                    if (index < remaining.Count && !remaining[index].Quoted && remaining[index].Normalized is "sobre" or "about" && index + 1 < remaining.Count)
+                    {
+                        index++;
+                    }
                     continue;
                 }
 

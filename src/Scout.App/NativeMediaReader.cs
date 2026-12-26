@@ -161,7 +161,7 @@ internal sealed class NativeMediaReader
                 if(maxBatchFrames >= 2)
                 {
                     string pattern = Path.Combine(mediaTemp, "frame-%04d.png");
-                    string vf = string.Create(CultureInfo.InvariantCulture, $"fps=1/{step:0.###}:start_time=0,scale=640:640:force_original_aspect_ratio=decrease");
+                    string vf = string.Create(CultureInfo.InvariantCulture, $"fps=1/{step:0.###}:start_time=0:round=down,scale=640:640:force_original_aspect_ratio=decrease");
                     await Run(ffmpeg.Path,prefix.Concat(new[]{"-nostdin","-threads","2","-ss",Number(firstSeconds),"-t",Number(limit - firstSeconds),"-i",doc.Path,"-map","0:v:0","-vf",vf,"-frames:v",maxBatchFrames.ToString(CultureInfo.InvariantCulture),"-an","-y",pattern}).ToArray(),mediaTemp,ct);
                     for(int i=0;i<maxBatchFrames&&frames<120;i++)
                     {

@@ -11,7 +11,9 @@ public static class MediaQuery
     {
         var text = Ranking.Normalize(query);
         if (IsTechnicalDocumentQuery(query, text)) return false;
-        return Regex.IsMatch(text, @"\b(audio|voz|voces|hablando|hablar|cantando|cantar|sonido|sonidos|grabacion|musica|voice|speech|speaking|singing|sound|recording|music)\b");
+        // Note: "grabacion"/"recording" are intentionally excluded here so screen/video recordings
+        // keep both visual (video_frame) and audio/transcript semantic lanes active.
+        return Regex.IsMatch(text, @"\b(audio|voz|voces|hablando|hablar|cantando|cantar|sonido|sonidos|musica|voice|speech|speaking|singing|sound|music)\b");
     }
 
     public static MediaQueryIntent DetectIntent(string query, SearchQuery? parsed = null)
@@ -51,20 +53,23 @@ public static class MediaQuery
 
     // Native and text cosine distributions differ. Preserve the head of each
     // retrieval lane by rank, then let lexical/name RRF run over the combined list.
+    // When both lanes return the same path, preserve MediaEvidence (exact PDF page / video timestamp)
+    // and StampUtcTicks so deep navigation is never lost during deduplication.
     public static List<SemanticHit> Interleave(IReadOnlyList<SemanticHit> text, IReadOnlyList<SemanticHit> media, int limit = 100)
     {
         var result = new List<SemanticHit>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var indexByPath = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; result.Count < limit && (i < text.Count || i < media.Count); i++)
         {
-            if (i < media.Count && seen.Add(media[i].Hit.Path)) result.Add(media[i]);
-            if (result.Count < limit && i < text.Count && seen.Add(text[i].Hit.Path)) result.Add(text[i]);
+            if (i < media.Count) AddOrMerge(result, indexByPath, media[i], limit);
+            if (i < text.Count) AddOrMerge(result, indexByPath, text[i], limit);
         }
         return result;
     }
 
     /// <summary>Intent-aware lane interleaving: when the user explicitly or softly asks for video/audio/image,
-    /// prioritizes the media lane (2:1); otherwise preserves strong media hits without flooding text queries.</summary>
+    /// prioritizes the media lane (2:1); otherwise preserves strong media hits without flooding text queries.
+    /// Always merges MediaEvidence (PDF page / video timestamp) when both lanes match the same file.</summary>
     public static List<SemanticHit> Interleave(
         IReadOnlyList<SemanticHit> text,
         IReadOnlyList<SemanticHit> media,
@@ -76,7 +81,7 @@ public static class MediaQuery
         if (text.Count == 0) return media.Take(limit).ToList();
 
         var result = new List<SemanticHit>(Math.Min(limit, text.Count + media.Count));
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var indexByPath = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         if (intent != MediaQueryIntent.None)
         {
@@ -93,41 +98,91 @@ public static class MediaQuery
             int m = 0, t = 0;
             while (result.Count < limit && (m < orderedMedia.Count || t < text.Count))
             {
-                for (int k = 0; k < 2 && m < orderedMedia.Count && result.Count < limit; k++)
+                for (int k = 0; k < 2 && m < orderedMedia.Count; k++)
                 {
-                    if (seen.Add(orderedMedia[m].Hit.Path)) result.Add(orderedMedia[m]);
-                    m++;
+                    AddOrMerge(result, indexByPath, orderedMedia[m++], limit);
                 }
-                if (t < text.Count && result.Count < limit)
+                if (t < text.Count)
                 {
-                    if (seen.Add(text[t].Hit.Path)) result.Add(text[t]);
-                    t++;
+                    AddOrMerge(result, indexByPath, text[t++], limit);
                 }
+            }
+            // Merge any remaining MediaEvidence (PDF pages / video timestamps) onto already-emitted text hits.
+            while (m < orderedMedia.Count)
+            {
+                MergeEvidenceIfPresent(result, indexByPath, orderedMedia[m++]);
             }
             return result;
         }
 
         // Neutral query: lead with text (2:1), letting genuinely strong media hits compete at the top without flooding.
         int ti = 0, mi = 0;
-        if (media[0].Score >= NeutralMediaLeadThreshold && seen.Add(media[0].Hit.Path))
+        if (media[0].Score >= NeutralMediaLeadThreshold)
         {
-            result.Add(media[0]);
+            AddOrMerge(result, indexByPath, media[0], limit);
             mi = 1;
         }
         while (result.Count < limit && (ti < text.Count || mi < media.Count))
         {
-            for (int k = 0; k < 2 && ti < text.Count && result.Count < limit; k++)
+            for (int k = 0; k < 2 && ti < text.Count; k++)
             {
-                if (seen.Add(text[ti].Hit.Path)) result.Add(text[ti]);
-                ti++;
+                AddOrMerge(result, indexByPath, text[ti++], limit);
             }
-            if (mi < media.Count && result.Count < limit)
+            if (mi < media.Count)
             {
-                if (seen.Add(media[mi].Hit.Path)) result.Add(media[mi]);
-                mi++;
+                AddOrMerge(result, indexByPath, media[mi++], limit);
             }
         }
+        // Attach page/timestamp MediaEvidence from remaining media hits onto already-selected text hits.
+        while (mi < media.Count)
+        {
+            MergeEvidenceIfPresent(result, indexByPath, media[mi++]);
+        }
         return result;
+    }
+
+    static void AddOrMerge(List<SemanticHit> result, Dictionary<string, int> indexByPath, SemanticHit candidate, int limit)
+    {
+        if (indexByPath.TryGetValue(candidate.Hit.Path, out int existingIdx))
+        {
+            result[existingIdx] = MergeSemanticHits(result[existingIdx], candidate);
+            return;
+        }
+        if (result.Count < limit)
+        {
+            indexByPath.Add(candidate.Hit.Path, result.Count);
+            result.Add(candidate);
+        }
+    }
+
+    static void MergeEvidenceIfPresent(List<SemanticHit> result, Dictionary<string, int> indexByPath, SemanticHit candidate)
+    {
+        if (candidate.Hit.Media is not null && indexByPath.TryGetValue(candidate.Hit.Path, out int existingIdx))
+        {
+            result[existingIdx] = MergeSemanticHits(result[existingIdx], candidate);
+        }
+    }
+
+    static SemanticHit MergeSemanticHits(SemanticHit existing, SemanticHit incoming)
+    {
+        var mergedHit = existing.Hit;
+        bool changed = false;
+        if (mergedHit.Media is null && incoming.Hit.Media is not null)
+        {
+            mergedHit = mergedHit with { Media = incoming.Hit.Media };
+            changed = true;
+        }
+        if (mergedHit.Code is null && incoming.Hit.Code is not null)
+        {
+            mergedHit = mergedHit with { Code = incoming.Hit.Code };
+            changed = true;
+        }
+        if (mergedHit.StampUtcTicks <= 0 && incoming.Hit.StampUtcTicks > 0)
+        {
+            mergedHit = mergedHit with { StampUtcTicks = incoming.Hit.StampUtcTicks };
+            changed = true;
+        }
+        return changed ? existing with { Hit = mergedHit } : existing;
     }
 
     static bool MatchesIntent(Hit hit, MediaQueryIntent intent) => intent switch

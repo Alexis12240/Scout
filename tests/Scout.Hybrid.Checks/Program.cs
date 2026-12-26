@@ -568,8 +568,8 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
         Check(hit1Rate >= 0.95 && recall5Rate == 1.0 && mrr >= 0.95,
             $"reproducible ES-MX/EN-US IR benchmark meets quality floor (Hit@1={hit1Rate:F2}, Recall@5={recall5Rate:F2}, MRR={mrr:F2})");
 
-        // 4. Content negation ("playa sin mar") demotes negated term & soft folder hint boosts Downloads
-        var negParsed = SearchQuery.Parse("playa en descargas sin mar", fixedDay);
+        // 4. Explicit content negation (", no mar") demotes negated term & soft folder hint boosts Downloads
+        var negParsed = SearchQuery.Parse("playa en descargas, no mar", fixedDay);
         var beachWithSea = H(@"C:\Data\Other\playa_mar.png", "playa con mar azul");
         var beachLagoonDownloads = H(@"C:\Data\Downloads\playa_laguna.png", "playa con laguna y arboles");
         var negFused = HybridSearch.Fuse(negParsed.Text, [], [], [
@@ -577,7 +577,21 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
             new SemanticHit(beachLagoonDownloads, 0.78f)
         ], softHints: negParsed.SoftHints);
         Check(negFused[0].Hit.Path == beachLagoonDownloads.Path,
-            "content negation ('sin mar') + soft folder hint ('en descargas') outrank negated semantic distractor");
+            "content negation (', no mar') + soft folder hint ('en descargas') outrank negated semantic distractor");
+
+        // 4b. MediaQuery.Interleave preserves PDF page / video timestamp MediaEvidence when text lane wins first
+        var pdfTextOnly = new SemanticHit(H(@"C:\docs\manual.pdf", "seccion sobre motores"), 0.85f);
+        var pdfWithPage = new SemanticHit(H(@"C:\docs\manual.pdf", "pagina 12") with { Media = new("pdf_visual", 0, 0, Page: 12), StampUtcTicks = Utc(2026, 10, 20) }, 0.60f);
+        var mergedInterleave = MediaQuery.Interleave([pdfTextOnly], [pdfWithPage], MediaQueryIntent.None, 10);
+        Check(mergedInterleave.Count == 1
+            && mergedInterleave[0].Hit.Media?.Page == 12
+            && mergedInterleave[0].Hit.StampUtcTicks == Utc(2026, 10, 20),
+            "MediaQuery.Interleave preserves PDF Page MediaEvidence and StampUtcTicks when text lane leads");
+
+        // 4c. WantsAudio does not hijack video recordings ("grabacion del pizarron")
+        Check(!MediaQuery.WantsAudio("grabación donde sale el pizarrón")
+            && MediaQuery.DetectIntent("grabación donde sale el pizarrón") == MediaQueryIntent.Video,
+            "screen/video recordings keep visual+audio lanes active instead of forcing audioOnly");
 
         // 5. Bilingual ES <-> EN zero-hit fallback in SearchNames ("invoice" finds "factura_marzo.docx")
         var bilingualHits = irStore.SearchNames("invoice");

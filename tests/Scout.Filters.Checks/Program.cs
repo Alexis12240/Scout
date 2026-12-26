@@ -439,13 +439,28 @@ finally { SqliteConnection.ClearAllPools(); Directory.Delete(orderFolder, true);
         && vagueSlides.SoftHints.MatchesPreferredType("/fixture/pitch.pptx"),
         "vague phrasing 'esa presentación donde explicábamos el proyecto' extracts soft powerpoint type and clean topic");
 
-    var folderAndNegation = FixedQ("laguna en descargas sin mar");
+    var folderAndNegation = FixedQ("laguna en descargas, no mar");
     Check(
         folderAndNegation.Filters.Count == 0
         && folderAndNegation.Text == "laguna"
         && folderAndNegation.SoftHints.MatchesPreferredFolder(@"C:\Data\Downloads\foto.png")
         && folderAndNegation.SoftHints.NegatedTerms.Contains("mar"),
-        "soft folder hint ('en descargas') and content negation ('sin mar') extract cleanly without hard-filtering");
+        "soft folder hint ('en descargas') and explicit content negation (', no mar') extract cleanly without hard-filtering");
+
+    var positiveSin = FixedQ("receta sin gluten");
+    Check(
+        positiveSin.Filters.Count == 0
+        && positiveSin.Text == "receta sin gluten"
+        && positiveSin.SoftHints.NegatedTerms.Count == 0,
+        "positive attribute phrase 'receta sin gluten' is NOT falsely turned into an excluded term");
+
+    var tentativeWithDate = FixedQ("creo que era un pdf de la semana pasada sobre motores");
+    Check(
+        tentativeWithDate.Filters.Count == 0
+        && tentativeWithDate.Text == "motores"
+        && tentativeWithDate.SoftHints.MatchesPreferredType("/fixture/guia.pdf")
+        && tentativeWithDate.SoftHints.ApproximateDate is not null,
+        "tentative type + natural date absorbs date into SoftDateHint and leaves clean topic 'motores'");
 }
 
 Console.WriteLine($"{checks} structured filter checks passed; temporary catalogue only, no model or Windows acceptance.");
