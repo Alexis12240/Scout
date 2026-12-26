@@ -16,17 +16,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  checks:
+  suites:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        source: [ union, back-end, interfaz ]
+        source: [ union, back-end ]
+        part: [ 0, 1, 2, 3 ]
         include:
-          - { source: union, ref: '' }
           - { source: back-end, ref: feature/scout-0.14.0-backend }
-          - { source: interfaz, ref: feature/cristal-todo-junto }
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -48,38 +47,61 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
-      - name: Runtime bundle tests
-        if: always()
-        run: python -m unittest tests/test_runtime_bundle.py
-
       - name: Build native scout_identity.dll
         run: dotnet run --project tools/Scout.Build -c Release -- native
 
       - name: Build solution
         run: dotnet build Scout.slnx -c Release
 
-      # Aunque una suite no compile, las demás dicen algo.
-      - name: Run every suite
+      # Cada parte corre una de cada cuatro suites; las manuales las omite el corredor.
+      - name: Run suites
         if: always()
-        run: dotnet run --project tools/Scout.ChecksRunner -c Release --no-build -- --include-desktop --timeout-seconds 420
-
-      - name: Run Startup
-        if: always()
-        timeout-minutes: 8
-        run: dotnet run --project tests/Scout.Startup.Checks -c Release
-
-      # Páginas inventadas: no sale a internet.
-      - name: Web pages, sign-in and music
-        if: always() && matrix.source == 'union'
-        timeout-minutes: 8
-        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --web-pages
+        shell: pwsh
+        run: |
+          $all = Get-ChildItem tests -Directory -Filter 'Scout.*.Checks' | Sort-Object Name
+          $failed = @()
+          for ($i = [int]'${{ matrix.part }}'; $i -lt $all.Count; $i += 4) {
+            dotnet run --project tools/Scout.ChecksRunner -c Release --no-build -- --include-desktop --no-build --timeout-seconds 180 --filter ('?' + $all[$i].Name.Substring(1)) --log-directory ".evaluation/checks/$($all[$i].Name)"
+            if ($LASTEXITCODE -ne 0) { $failed += $all[$i].Name }
+          }
+          if ($failed) { throw "Fallaron: $($failed -join ', ')" }
 
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: checks-${{ matrix.source }}
+          name: checks-${{ matrix.source }}-${{ matrix.part }}
           path: .evaluation/checks/
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
+
+  startup:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Runtime bundle tests
+        run: python -m unittest tests/test_runtime_bundle.py
+      - name: Startup
+        if: always()
+        timeout-minutes: 8
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release
+      # Páginas inventadas: no sale a internet.
+      - name: Web pages, sign-in and music
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --web-pages
+      - name: Storage pages
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --storage-progress
