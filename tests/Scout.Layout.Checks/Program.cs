@@ -150,7 +150,7 @@ internal static class Program
         }
         var toolbar=new XElement(window.Descendants(w+"Grid").Single(e=>(string?)e.Attribute(x+"Name")=="BrowserPanel").Elements(w+"Grid").First());toolbar.SetAttributeValue(XNamespace.Xmlns+"x",x.NamespaceName);
         foreach(var attr in toolbar.DescendantsAndSelf().Attributes().Where(a=>a.Name.LocalName is "Click" or "KeyDown").ToList())attr.Remove();
-        var browserBar=(Grid)XamlReader.Parse(toolbar.ToString());((TextBox)browserBar.FindName("Address")).Text="Documento local";
+        var browserBar=(Grid)XamlReader.Parse(toolbar.ToString());((TextBox)browserBar.FindName("Address")).Text="es.wikipedia.org";
         var comparison=new StackPanel{Background=(Brush)Application.Current.FindResource("SurfaceBrush")};comparison.Children.Add(grid);comparison.Children.Add(browserBar);
         comparison.Measure(new Size(730,130));comparison.Arrange(new Rect(0,0,730,130));comparison.UpdateLayout();
         var capture=new RenderTargetBitmap(730,130,96,96,PixelFormats.Pbgra32);capture.Render(comparison);var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(capture));using(var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"header-toolbar.png")))png.Save(stream);

@@ -47,11 +47,11 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1768 (`es-MX` / `en-US`)  
-- `Scout.App`: 1314 claves
-- `Scout.Core`: 328 claves
+**Total de claves sincronizadas:** 1862 (`es-MX` / `en-US`)  
+- `Scout.App`: 1446 claves
+- `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
-- `Scout.Setup`: 124 claves
+- `Scout.Setup`: 122 claves
 
 | Clave | Ámbito | Campo C# | `es-MX` | `en-US` |
 |---|---|---|---|---|
@@ -106,6 +106,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Footer.ShortcutBusy` | `Scout.App` | `FooterShortcutBusy` | Atajo ocupado: usa la bandeja | Shortcut unavailable: use the tray |
 | `Footer.NtfsPending` | `Scout.App` | `FooterNtfsPending` | NTFS pendiente | NTFS pending |
 | `Action.Run` | `Scout.App` | `ActionRun` | Ejecutar | Run |
+| `Action.Start` | `Scout.App` | `ActionStart` | Empezar | Start |
 | `Action.Search` | `Scout.App` | `ActionSearch` | Buscar | Search |
 | `Action.Open` | `Scout.App` | `ActionOpen` | Abrir | Open |
 | `Action.OpenEnter` | `Scout.App` | `ActionOpenEnter` | Abrir  ↵ | Open  ↵ |
@@ -207,8 +208,28 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.FontHint` | `Scout.App` | `SettingsFontHint` | Fuente para la interfaz de Scout. | Font for the Scout interface. |
 | `Settings.Transparency` | `Scout.App` | `SettingsTransparency` | Transparencia | Transparency |
 | `Settings.TransparencyHint` | `Scout.App` | `SettingsTransparencyHint` | Cristal y efectos de transparencia en Windows 11. | Glass and transparency effects in Windows 11. |
-| `Settings.Tint` | `Scout.App` | `SettingsTint` | Oscurecimiento | Glass tint |
+| `Settings.TransparencyHint.Brief` | `Scout.App` | `SettingsTransparencyHintBrief` | Deja ver lo que hay detrás. | Lets what is behind show through. |
+| `Settings.Tint` | `Scout.App` | `SettingsTint` | Tinte del cristal | Glass tint |
+| `Settings.Tint.Former` | `Scout.App` | `SettingsTintFormer` | Oscurecimiento | Glass tint |
 | `Settings.TintHint` | `Scout.App` | `SettingsTintHint` | Cuánto se oscurece el cristal de la interfaz. | How much tint is applied to the interface glass. |
+| `Settings.TintHint.Brief` | `Scout.App` | `SettingsTintHintBrief` | Más claro deja ver; más teñido se lee mejor. | Clearer shows more; deeper reads better. |
+| `Tint.Clear` | `Scout.App` | `TintClear` | Claro | Clear |
+| `Tint.Normal` | `Scout.App` | `TintNormal` | Normal | Normal |
+| `Tint.Deep` | `Scout.App` | `TintDeep` | Teñido | Tinted |
+| `Tint.Recommended` | `Scout.App` | `TintRecommended` | Recomendado | Recommended |
+| `Group.Scout` | `Scout.App` | `GroupScout` | En tu equipo | On your PC |
+| `Group.Glass` | `Scout.App` | `GroupGlass` | Cristal | Glass |
+| `Group.ColorMotion` | `Scout.App` | `GroupColorMotion` | Color y movimiento | Color and motion |
+| `Group.TextIcons` | `Scout.App` | `GroupTextIcons` | Letra, iconos y barra | Font, icons and bar |
+| `Group.Learning` | `Scout.App` | `GroupLearning` | Lo que aprende de ti | What it learns from you |
+| `Group.Files` | `Scout.App` | `GroupFiles` | Lectura del disco | Reading the disk |
+| `Group.Analysis` | `Scout.App` | `GroupAnalysis` | Qué analiza | What it analyzes |
+| `Group.Engine` | `Scout.App` | `GroupEngine` | Motor | Engine |
+| `Group.Opening` | `Scout.App` | `GroupOpening` | Abrir Scout | Opening Scout |
+| `Group.HeyScout` | `Scout.App` | `GroupHeyScout` | Hey Scout | Hey Scout |
+| `Group.Dictation` | `Scout.App` | `GroupDictation` | Dictado | Dictation |
+| `Group.Versions` | `Scout.App` | `GroupVersions` | Versiones | Versions |
+| `Group.GettingToKnow` | `Scout.App` | `GroupGettingToKnow` | Conocer Scout | Getting to know Scout |
 | `Settings.Back` | `Scout.App` | `SettingsBack` | Volver | Back |
 | `Settings.Done` | `Scout.App` | `SettingsDone` | Listo  ↵ | Done  ↵ |
 | `Settings.Retry` | `Scout.App` | `SettingsRetry` | Reintentar | Retry |
@@ -252,25 +273,37 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Updates.Unconfigured` | `Scout.App` | `UpdatesUnconfigured` | El canal público todavía no está configurado. Scout no puede comprobar nuevas versiones hasta que se publique y verifique la fuente de distribución. | The public channel is not configured yet. Scout cannot check for new versions until the distribution source is published and verified. |
 | `Updates.Checking` | `Scout.App` | `UpdatesChecking` | Comprobando versiones… | Checking for updates… |
 | `Updates.Current` | `Scout.App` | `UpdatesCurrent` | No hay actualizaciones publicadas para tu versión en este canal. | No updates are currently offered for your version on this channel. |
+| `Updates.Latest` | `Scout.App` | `UpdatesLatest` | Tienes la versión más reciente. | You have the latest version. |
 | `Updates.Available` | `Scout.App` | `UpdatesAvailable` | Scout {0} está disponible. Puedes revisar los detalles de la versión. | Scout {0} is available. You can review the release details. |
 | `Updates.Failed` | `Scout.App` | `UpdatesFailed` | No se pudo comprobar la versión. Puedes reintentar; Scout sigue disponible. | Could not check for updates. You can retry; Scout remains available. |
 | `Updates.Ready` | `Scout.App` | `UpdatesReady` | Puedes comprobar si hay una nueva versión. | You can check for a new version. |
 | `Updates.OpenRelease` | `Scout.App` | `UpdatesOpenRelease` | Ver versión publicada | View published release |
 | `Updates.OpenFailed` | `Scout.App` | `UpdatesOpenFailed` | No se pudo abrir la página. | Could not open the page. |
 | `Updater.Label` | `Scout.App` | `UpdaterLabel` | Actualizador | Updater |
-| `Updater.Headline` | `Scout.App` | `UpdaterHeadline` | Scout {0} está disponible | Scout {0} is available |
-| `Updater.Checking` | `Scout.App` | `UpdaterChecking` | Comprobando la versión firmada… | Checking the signed release… |
-| `Updater.Downloading` | `Scout.App` | `UpdaterDownloading` | Descargando · {0} de {1} | Downloading · {0} of {1} |
-| `Updater.Verifying` | `Scout.App` | `UpdaterVerifying` | Verificando el paquete… | Verifying the package… |
-| `Updater.ReadyStatus` | `Scout.App` | `UpdaterReadyStatus` | Listo para instalar | Ready to install |
+| `Updater.Headline` | `Scout.App` | `UpdaterHeadline` | Scout {0} está lista | Scout {0} is ready |
+| `Updater.OfferDetail` | `Scout.App` | `UpdaterOfferDetail` | {0}. Puedes seguir usando Scout mientras se descarga. | {0}. You can keep using Scout while it downloads. |
+| `Updater.Start` | `Scout.App` | `UpdaterStart` | Actualizar | Update |
+| `Updater.DownloadingTitle` | `Scout.App` | `UpdaterDownloadingTitle` | Descargando Scout {0} | Downloading Scout {0} |
+| `Updater.Downloading` | `Scout.App` | `UpdaterDownloading` | {0} % · {1} de {2} | {0}% · {1} of {2} |
+| `Updater.LessThanMinute` | `Scout.App` | `UpdaterLessThanMinute` | falta menos de un minuto | less than a minute left |
+| `Updater.MinutesLeft` | `Scout.App` | `UpdaterMinutesLeft` | faltan unos {0} minutos | about {0} minutes left |
+| `Updater.Verifying` | `Scout.App` | `UpdaterVerifying` | Comprobando el paquete… | Checking the package… |
+| `Updater.ReadyTitle` | `Scout.App` | `UpdaterReadyTitle` | Todo listo | All set |
 | `Updater.ReadySubtitle` | `Scout.App` | `UpdaterReadySubtitle` | Scout se cerrará, se actualizará y volverá a abrirse. Tus índices y preferencias se conservan. | Scout will close, update and reopen. Your indexes and preferences are kept. |
-| `Updater.PreparingSubtitle` | `Scout.App` | `UpdaterPreparingSubtitle` | Puedes seguir usando Scout mientras se prepara. | You can keep using Scout while it gets ready. |
-| `Updater.Later` | `Scout.App` | `UpdaterLater` | Después | Later |
-| `Updater.Apply` | `Scout.App` | `UpdaterApply` | Reiniciar y actualizar | Restart and update |
-| `Updater.PreparingButton` | `Scout.App` | `UpdaterPreparingButton` | Preparando… | Preparing… |
+| `Updater.Later` | `Scout.App` | `UpdaterLater` | Más tarde | Later |
+| `Updater.Apply` | `Scout.App` | `UpdaterApply` | Reiniciar | Restart |
+| `Updater.OnExit` | `Scout.App` | `UpdaterOnExit` | Al cerrar Scout | When Scout closes |
+| `Updater.WhatsNew` | `Scout.App` | `UpdaterWhatsNew` | Lo nuevo | What’s new |
+| `Updater.NoNotes` | `Scout.App` | `UpdaterNoNotes` | Mejoras de estabilidad, rendimiento y experiencia. | Stability, performance and experience improvements. |
 | `Updater.Failed` | `Scout.App` | `UpdaterFailed` | No se pudo preparar la actualización | The update could not be prepared |
+| `Updater.FailedDetail` | `Scout.App` | `UpdaterFailedDetail` | La descarga no se completó. Scout sigue funcionando como siempre. | The download did not finish. Scout keeps working as usual. |
+| `Updater.NoConnection` | `Scout.App` | `UpdaterNoConnection` | Se perdió la conexión a internet. Cuando vuelva, inténtalo de nuevo. | The internet connection was lost. Try again when it is back. |
+| `Updater.BadPackage` | `Scout.App` | `UpdaterBadPackage` | Lo que llegó no coincide con la versión publicada, así que se descartó. | What arrived does not match the published version, so it was discarded. |
+| `Updater.NoSpace` | `Scout.App` | `UpdaterNoSpace` | No queda espacio en el disco para la descarga. | There is no disk space left for the download. |
+| `Updater.LaunchFailed` | `Scout.App` | `UpdaterLaunchFailed` | No se pudo abrir el instalador. Inténtalo de nuevo. | The installer could not be opened. Try again. |
 | `Updater.Retry` | `Scout.App` | `UpdaterRetry` | Reintentar | Retry |
-| `Updates.Install` | `Scout.App` | `UpdatesInstall` | Actualizar | Update |
+| `Updates.Install` | `Scout.App` | `UpdatesInstall` | Ver lo nuevo | See what’s new |
+| `Updates.ReadyNotice` | `Scout.App` | `UpdatesReadyNotice` | Scout {0} ya se descargó. Abre el aviso para instalarla cuando quieras. | Scout {0} is downloaded. Open this notice to install it whenever you like. |
 | `Settings.Motion` | `Scout.App` | `SettingsMotion` | Movimiento | Motion |
 | `Settings.MotionHint` | `Scout.App` | `SettingsMotionHint` | Animaciones y transiciones de la interfaz. | Interface animations and transitions. |
 | `Settings.MonitorHint` | `Scout.App` | `SettingsMonitorHint` | Dónde aparece Scout al abrirlo. | Where Scout appears when opened. |
@@ -326,6 +359,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.ScopeHint` | `Scout.App` | `SettingsScopeHint` | Documentos omite código y datos. Los cambios se guardan para las siguientes tareas. | Documents excludes code and data. Changes are saved for subsequent tasks. |
 | `Settings.ProcessingHint` | `Scout.App` | `SettingsProcessingHint` | Ajusta el uso de CPU, disco, lotes de llama.cpp y retiro en reposo (Ligero, Automático o Máximo rendimiento). | Controls CPU, disk, llama.cpp batching, and idle retirement (Light, Automatic, or Maximum performance). |
 | `Settings.ColorHint` | `Scout.App` | `SettingsColorHint` | Se aplica a la mascota, las ventanas, la bandeja y los accesos. | Applies to the mascot, windows, tray, and shortcuts. |
+| `Settings.ColorHint.Brief` | `Scout.App` | `SettingsColorHintBrief` | El de Abrir, los interruptores y la mascota. | The one for Open, the switches and the mascot. |
 | `Settings.MascotHint` | `Scout.App` | `SettingsMascotHint` | El mismo símbolo en toda la aplicación. | The same symbol throughout the application. |
 | `Search.ExecutableKind` | `Scout.App` | `SearchExecutableKind` | Ejecutable | Executable |
 | `Search.ExecutableFile` | `Scout.App` | `SearchExecutableFile` | Archivo ejecutable · {0} | Executable file · {0} |
@@ -1366,10 +1400,10 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Models.HardwareAny` | `Scout.App` | `ModelsHardwareAny` | Rápido en cualquier equipo; precisión básica. | Fast on any computer; basic accuracy. |
 | `Models.HardwareCpu` | `Scout.App` | `ModelsHardwareCpu` | Más preciso; adecuado sin tarjeta gráfica. | More accurate; suited to computers without a graphics card. |
 | `Models.HardwareGpu` | `Scout.App` | `ModelsHardwareGpu` | El más preciso; requiere tarjeta gráfica. | Most accurate; requires a graphics card. |
-| `Group.FileNames` | `Scout.Core` | `GroupFileNames` | Archivos · nombre | Files · name |
-| `Group.FilePaths` | `Scout.Core` | `GroupFilePaths` | Archivos · ruta | Files · path |
-| `Group.ContentMatches` | `Scout.Core` | `GroupContentMatches` | Coincidencias de contenido | Content matches |
-| `Group.Libraries` | `Scout.Core` | `GroupLibraries` | Contenido · bibliotecas | Content · libraries |
+| `Group.FileNames` | `Scout.App` | `GroupFileNames` | Archivos · nombre | Files · name |
+| `Group.FilePaths` | `Scout.App` | `GroupFilePaths` | Archivos · ruta | Files · path |
+| `Group.ContentMatches` | `Scout.App` | `GroupContentMatches` | Coincidencias de contenido | Content matches |
+| `Group.Libraries` | `Scout.App` | `GroupLibraries` | Contenido · bibliotecas | Content · libraries |
 | `PdfEvidence.Exact` | `Scout.Core` | `PdfEvidenceExact` | Fragmento del resultado localizado en el documento | Result passage located in the document |
 | `PdfEvidence.Prefix` | `Scout.Core` | `PdfEvidencePrefix` | Inicio del fragmento localizado en el documento | Start of the passage located in the document |
 | `PdfEvidence.Keywords` | `Scout.Core` | `PdfEvidenceKeywords` | Palabras de tu búsqueda | Terms from your search |
@@ -1391,8 +1425,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.Apply.SaveFailedDetail` | `Scout.App` | `PreferencesSaveFailedWithDetail` | No se guardaron los cambios: {0}{1} | Changes were not saved: {0}{1} |
 | `Folders.SavedPresentationPending` | `Scout.App` | `FoldersSavedPresentationPending` | Las carpetas se guardaron; falta actualizar su presentación: {0} | Folders were saved; their display still needs updating: {0} |
 | `Folders.SaveFailed` | `Scout.App` | `FoldersSaveFailed` | No se guardaron los cambios de carpetas: {0} | Folder changes were not saved: {0} |
-| `Media.AsrEnginesUnavailable` | `Scout.App` | `MediaAsrEnginesUnavailable` | Motores de transcripción no disponibles: {0} | Transcription engines unavailable: {0} |
-| `Media.SessionPerformance` | `Scout.App` | `NativeMediaSessionPerformance` | Multimedia acumulada en esta sesión: lectores/OCR {0:F0} ms · inferencia {1:F0} ms. La recuperación se mide por consulta; las muestras de recursos corresponden a fronteras de lote. | Media accumulated in this session: decoders/OCR {0:F0} ms · inference {1:F0} ms. Retrieval is measured per query; resource samples are taken at batch boundaries. |
+| `Media.AsrEnginesUnavailable` | `Scout.Core` | `MediaAsrEnginesUnavailable` | Motores de transcripción no disponibles: {0} | Transcription engines unavailable: {0} |
+| `Media.SessionPerformance` | `Scout.Core` | `NativeMediaSessionPerformance` | Multimedia acumulada en esta sesión: lectores/OCR {0:F0} ms · inferencia {1:F0} ms. La recuperación se mide por consulta; las muestras de recursos corresponden a fronteras de lote. | Media accumulated in this session: decoders/OCR {0:F0} ms · inference {1:F0} ms. Retrieval is measured per query; resource samples are taken at batch boundaries. |
 | `Semantic.Summary.Searching` | `Scout.App` | `SemanticSummarySearching` | Buscando por significado · los resultados de texto siguen disponibles | Searching by meaning · text results remain available |
 | `Semantic.Summary.Paused` | `Scout.App` | `SemanticSummaryPaused` | Semántica pausada | Semantic indexing paused |
 | `Semantic.Summary.Batch` | `Scout.App` | `SemanticSummaryBatch` | Semántica · {0} tareas de archivo del lote | Semantic · {0} batch file tasks |
@@ -1455,16 +1489,18 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Setup.Installer.CreateShortcut` | `Scout.Setup` | `SetupCreateShortcut` | Crear acceso directo en el escritorio | Create a desktop shortcut |
 | `Setup.Installer.StartWithWindows` | `Scout.Setup` | `SetupStartWithWindows` | Iniciar Scout con Windows | Start Scout with Windows |
 | `Setup.Installer.StartWithWindowsTooltip` | `Scout.Setup` | `SetupStartWithWindowsTooltip` | Puedes cambiar esta opción después en Ajustes. | You can change this later in Settings. |
-| `Setup.Installer.IndexTitle` | `Scout.Setup` | `SetupIndexTitle` | Indexación rápida NTFS | Fast NTFS indexing |
-| `Setup.Installer.IndexHint` | `Scout.Setup` | `SetupIndexHint` | Windows pedirá permiso; luego eliges tus carpetas en Scout. | Windows will ask for permission; choose your folders in Scout. |
+| `Setup.Installer.IndexHint` | `Scout.Setup` | `SetupIndexHint` | Luego eliges tus carpetas en Scout. | You choose your folders later, in Scout. |
 | `Setup.Installer.Back` | `Scout.Setup` | `SetupBack` | Atrás | Back |
 | `Setup.Installer.Install` | `Scout.Setup` | `SetupInstall` | Instalar | Install |
 | `Setup.Installer.ProgressTitle` | `Scout.Setup` | `SetupProgressTitle` | Instalando Scout | Installing Scout |
+| `Setup.Installer.UpdatingTitle` | `Scout.Setup` | `SetupUpdatingTitle` | Actualizando Scout | Updating Scout |
 | `Setup.Installer.PermissionTitle` | `Scout.Setup` | `SetupPermissionTitle` | Scout instalado;<br>integración pendiente | Scout installed;<br>integration pending |
 | `Setup.Installer.PermissionDescription` | `Scout.Setup` | `SetupPermissionDescription` | Scout está instalado, pero falta completar su integración con Windows. | Scout is installed, but Windows integration still needs to be completed. |
 | `Setup.Installer.PermissionFact1` | `Scout.Setup` | `SetupPermissionFact1` | • Tu índice y tus preferencias se conservan | • Your index and preferences are preserved |
 | `Setup.Installer.PermissionFact2` | `Scout.Setup` | `SetupPermissionFact2` | • Completa la autorización desde Scout cuando estés listo | • Complete authorization from Scout when ready |
 | `Setup.Installer.Details` | `Scout.Setup` | `SetupDetails` | Ver detalles | Details |
+| `Setup.Installer.MissingTitle` | `Scout.Setup` | `SetupMissingTitle` | Qué falta | What is missing |
+| `Setup.Installer.OpenSite` | `Scout.Setup` | `SetupOpenSite` | Abrir sitio | Open site |
 | `Setup.Installer.Exit` | `Scout.Setup` | `SetupExit` | Salir | Exit |
 | `Setup.Installer.FinishTitle` | `Scout.Setup` | `SetupFinishTitle` | Scout está instalado | Scout is installed |
 | `Setup.Installer.OpenScout` | `Scout.Setup` | `SetupOpenScout` | Abrir Scout | Open Scout |
@@ -1489,14 +1525,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Setup.Installer.KeyboardPrefix` | `Scout.Setup` | `SetupKeyboardPrefix` | Teclado:  | Keyboard:  |
 | `Setup.Installer.CanceledTitle` | `Scout.Setup` | `SetupCanceledTitle` | Instalación cancelada | Installation canceled |
 | `Setup.Installer.CanceledDescription` | `Scout.Setup` | `SetupCanceledDescription` | Instalación detenida. No se realizaron cambios. | Installation stopped. No changes were made. |
-| `Setup.Installer.InstalledPendingConfigTitle` | `Scout.Setup` | `SetupInstalledPendingConfigTitle` | Scout instalado; configuración pendiente | Scout installed; configuration pending |
 | `Setup.Installer.InstallFailedTitle` | `Scout.Setup` | `SetupInstallFailedTitle` | No se completó la instalación | Installation did not complete |
 | `Setup.Installer.FailedDataPreserved` | `Scout.Setup` | `SetupFailedDataPreserved` | Tus índices, modelos y preferencias no se tocaron. | Your indexes, models, and preferences were not touched. |
-| `Setup.Installer.PreparationWindowTitle` | `Scout.Setup` | `SetupPreparationWindowTitle` | Scout — Preparación | Scout — Preparation |
-| `Setup.Installer.PreparationWindowDetail` | `Scout.Setup` | `SetupPreparationWindowDetail` | Scout está instalado. Autoriza el acceso NTFS de Windows para habilitar la indexación rápida. | Scout is installed. Authorize Windows NTFS access to enable fast indexing. |
-| `Setup.Installer.OpenOfficialWebsite` | `Scout.Setup` | `SetupOpenOfficialWebsite` | Abrir sitio oficial:  | Open official website:  |
 | `Setup.Installer.FinishPreservedLead` | `Scout.Setup` | `SetupFinishPreservedLead` | Scout está listo. Tus índices y modelos se conservan. | Scout is ready. Your indexes and models are preserved. |
-| `Setup.Installer.FinishKeyboardPending` | `Scout.Setup` | `SetupFinishKeyboardPending` | Integración de teclado pendiente. | Keyboard integration pending. |
 | `Setup.Installer.WindowsTextScale` | `Scout.Setup` | `SetupWindowsTextScale` | Texto de Windows: {0}% | Windows text size: {0}% |
 | `Setup.Uninstaller.Title` | `Scout.Setup` | `SetupUninstallerWindowTitle` | Scout — Desinstalar | Scout — Uninstall |
 | `Setup.Uninstaller.Label` | `Scout.Setup` | `SetupUninstallerLabel` | Desinstalador | Uninstaller |
@@ -1515,6 +1546,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Setup.Uninstaller.UninstallingHeadline` | `Scout.Setup` | `SetupUninstallingHeadline` | Desinstalando Scout | Uninstalling Scout |
 | `Setup.Uninstaller.Preparing` | `Scout.Setup` | `SetupUninstallerPreparing` | Preparando… | Preparing… |
 | `Setup.Uninstaller.RepairFinished` | `Scout.Setup` | `SetupRepairFinished` | Reparación terminada | Repair finished |
+| `Setup.Uninstaller.RepairDamaged` | `Scout.Setup` | `SetupRepairDamaged` | Hay archivos dañados | Some files are damaged |
 | `Setup.Uninstaller.UninstalledFinished` | `Scout.Setup` | `SetupUninstalledFinished` | Scout se desinstaló | Scout was uninstalled |
 | `Setup.Uninstaller.RepairFailed` | `Scout.Setup` | `SetupRepairFailed` | No se completó la reparación | Repair did not complete |
 | `Setup.Uninstaller.UninstallFailed` | `Scout.Setup` | `SetupUninstallFailed` | No se completó la desinstalación | Uninstall did not complete |
@@ -1546,9 +1578,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Setup.Integration.MissingNtfsComponent` | `Scout.Setup` | `SetupMissingNtfsComponent` | Falta el componente NTFS en este paquete. Usa un instalador completo para repararlo. | This package is missing the NTFS component. Use a full installer to repair it. |
 | `Setup.Integration.CannotPrepareNtfs` | `Scout.Setup` | `SetupCannotPrepareNtfs` | No se pudo preparar el núcleo NTFS. | The NTFS component could not be prepared. |
 | `Setup.Integration.NtfsPrepPendingCode` | `Scout.Setup` | `SetupNtfsPrepPendingCode` | Preparación NTFS pendiente ({0}). | NTFS preparation pending ({0}). |
-| `Setup.Integration.MissingDotnetRuntime` | `Scout.Setup` | `SetupMissingDotnetRuntime` | Falta .NET 10 Desktop Runtime x64: https://dotnet.microsoft.com/download/dotnet/10.0 | .NET 10 Desktop Runtime x64 is missing: https://dotnet.microsoft.com/download/dotnet/10.0 |
+| `Setup.Integration.MissingDotnetRuntime` | `Scout.Setup` | `SetupMissingDotnetRuntime` | Scout lo necesita para abrir. | Scout needs it to open. |
 | `Setup.Integration.RuntimeCheckFailed` | `Scout.Setup` | `SetupRuntimeCheckFailed` | No se pudo comprobar el runtime de Scout: {0} | Scout runtime could not be checked: {0} |
-| `Setup.Integration.MissingWebView2` | `Scout.Setup` | `SetupMissingWebView2` | WebView2 no detectado; el navegador integrado puede requerir preparación: https://developer.microsoft.com/microsoft-edge/webview2/ | WebView2 was not detected; the integrated browser may require preparation: https://developer.microsoft.com/microsoft-edge/webview2/ |
+| `Setup.Integration.MissingWebView2` | `Scout.Setup` | `SetupMissingWebView2` | El navegador integrado puede requerir preparación. | The built-in browser may need preparation. |
 | `Setup.Integration.NoLinkedSettingsOrShortcuts` | `Scout.Setup` | `SetupNoLinkedSettingsOrShortcuts` | No se escriben preferencias o accesos directos a través de enlaces. | Preferences and shortcuts cannot be written through links. |
 | `Setup.Integration.StartupErrorTitle` | `Scout.Setup` | `SetupStartupErrorTitle` | Scout Setup no pudo iniciar | Scout Setup could not start |
 | `Setup.Integration.StartupErrorPrefix` | `Scout.Setup` | `SetupStartupErrorPrefix` | No se pudo iniciar Scout Setup.<br><br> | Could not start Scout Setup.<br><br> |
@@ -1565,37 +1597,37 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Setup.Color.Amber` | `Scout.Setup` | `SetupColorAmber` | Ámbar | Amber |
 | `KeyBridge.TaskDescription` | `Scout.KeyBridge` | `KeyBridgeTaskDescription` | Auxiliar de Scout para detectar el atajo en ventanas de administrador. | Scout helper for detecting the shortcut in elevated windows. |
 | `KeyBridge.UacRequired` | `Scout.KeyBridge` | `KeyBridgeUacRequired` | Se requiere permiso de administrador para preparar el auxiliar del atajo. | Administrator permission is required to set up the shortcut helper. |
-| `Health.Ok` | `Scout.Core` | `HealthOk` | Todo funciona y está al día. | Everything works and is up to date. |
-| `Health.Working` | `Scout.Core` | `HealthWorking` | Todo funciona; Scout sigue indexando en segundo plano. | Everything works; Scout keeps indexing in the background. |
-| `Health.Attention` | `Scout.Core` | `HealthAttention` | Hay algo que conviene revisar. | Something is worth a look. |
-| `Health.Files` | `Scout.Core` | `HealthFiles` | Archivos | Files |
-| `Health.FilesPreparing` | `Scout.Core` | `HealthFilesPreparing` | Preparando el catálogo de tus carpetas. | Preparing the catalog of your folders. |
-| `Health.FilesReading` | `Scout.Core` | `HealthFilesReading` | {0} archivos; leyendo el contenido de {1}. | {0} files; reading the content of {1}. |
-| `Health.FilesReady` | `Scout.Core` | `HealthFilesReady` | {0} archivos buscables por nombre y contenido. | {0} files searchable by name and content. |
-| `Health.Meaning` | `Scout.Core` | `HealthMeaning` | Búsqueda por significado | Search by meaning |
-| `Health.MeaningOff` | `Scout.Core` | `HealthMeaningOff` | Desactivada en Preferencias. | Turned off in Preferences. |
-| `Health.MeaningFailed` | `Scout.Core` | `HealthMeaningFailed` | La última tarea terminó con un error; Scout la reintentará sola. | The last task ended with an error; Scout will retry it on its own. |
-| `Health.MeaningPending` | `Scout.Core` | `HealthMeaningPending` | {0} elementos por procesar. | {0} items to process. |
-| `Health.MeaningReady` | `Scout.Core` | `HealthMeaningReady` | Todo procesado. | Everything processed. |
-| `Health.Pace` | `Scout.Core` | `HealthPace` | Ritmo: {0} en la última hora (unas {1} restantes a este ritmo). | Pace: {0} in the last hour (about {1} left at this pace). |
-| `Health.PaceStarting` | `Scout.Core` | `HealthPaceStarting` | Empezando. | Starting. |
-| `Health.PaceWaiting` | `Scout.Core` | `HealthPaceWaiting` | Sin avance en la última hora. | No progress in the last hour. |
-| `Health.Engine` | `Scout.Core` | `HealthEngine` | Motor | Engine |
-| `Health.EngineIdle` | `Scout.Core` | `HealthEngineIdle` | En reposo; se inicia cuando hay trabajo. | Idle; it starts when there is work. |
-| `Health.EngineGpu` | `Scout.Core` | `HealthEngineGpu` | Funcionando en la tarjeta gráfica ({0}). | Running on the graphics card ({0}). |
-| `Health.EngineCpu` | `Scout.Core` | `HealthEngineCpu` | Funcionando en el procesador ({0}). | Running on the processor ({0}). |
-| `Health.EngineBatterySuffix` | `Scout.Core` | `HealthEngineBatterySuffix` | en batería | on battery |
-| `Health.Speech` | `Scout.Core` | `HealthSpeech` | Transcripción de audio y vídeo | Audio and video transcription |
-| `Health.SpeechGpu` | `Scout.Core` | `HealthSpeechGpu` | {0}, en la tarjeta gráfica. | {0}, on the graphics card. |
-| `Health.SpeechCpu` | `Scout.Core` | `HealthSpeechCpu` | {0}, en el procesador. | {0}, on the processor. |
-| `Health.SpeechBetter` | `Scout.Core` | `HealthSpeechBetter` | Usando {0}. {1} transcribe mucho mejor en este equipo ({2} MB). | Using {0}. {1} transcribes much better on this computer ({2} MB). |
-| `Health.SpeechDownloading` | `Scout.Core` | `HealthSpeechDownloading` | Descargando {0}… {1} % | Downloading {0}… {1}% |
+| `Health.Ok` | `Scout.App` | `HealthOk` | Todo funciona y está al día. | Everything works and is up to date. |
+| `Health.Working` | `Scout.App` | `HealthWorking` | Todo funciona; Scout sigue indexando en segundo plano. | Everything works; Scout keeps indexing in the background. |
+| `Health.Attention` | `Scout.App` | `HealthAttention` | Hay algo que conviene revisar. | Something is worth a look. |
+| `Health.Files` | `Scout.App` | `HealthFiles` | Archivos | Files |
+| `Health.FilesPreparing` | `Scout.App` | `HealthFilesPreparing` | Preparando el catálogo de tus carpetas. | Preparing the catalog of your folders. |
+| `Health.FilesReading` | `Scout.App` | `HealthFilesReading` | {0} archivos; leyendo el contenido de {1}. | {0} files; reading the content of {1}. |
+| `Health.FilesReady` | `Scout.App` | `HealthFilesReady` | {0} archivos buscables por nombre y contenido. | {0} files searchable by name and content. |
+| `Health.Meaning` | `Scout.App` | `HealthMeaning` | Búsqueda por significado | Search by meaning |
+| `Health.MeaningOff` | `Scout.App` | `HealthMeaningOff` | Desactivada en Preferencias. | Turned off in Preferences. |
+| `Health.MeaningFailed` | `Scout.App` | `HealthMeaningFailed` | La última tarea terminó con un error; Scout la reintentará sola. | The last task ended with an error; Scout will retry it on its own. |
+| `Health.MeaningPending` | `Scout.App` | `HealthMeaningPending` | {0} elementos por procesar. | {0} items to process. |
+| `Health.MeaningReady` | `Scout.App` | `HealthMeaningReady` | Todo procesado. | Everything processed. |
+| `Health.Pace` | `Scout.App` | `HealthPace` | Ritmo: {0} en la última hora (unas {1} restantes a este ritmo). | Pace: {0} in the last hour (about {1} left at this pace). |
+| `Health.PaceStarting` | `Scout.App` | `HealthPaceStarting` | Empezando. | Starting. |
+| `Health.PaceWaiting` | `Scout.App` | `HealthPaceWaiting` | Sin avance en la última hora. | No progress in the last hour. |
+| `Health.Engine` | `Scout.App` | `HealthEngine` | Motor | Engine |
+| `Health.EngineIdle` | `Scout.App` | `HealthEngineIdle` | En reposo; se inicia cuando hay trabajo. | Idle; it starts when there is work. |
+| `Health.EngineGpu` | `Scout.App` | `HealthEngineGpu` | Funcionando en la tarjeta gráfica ({0}). | Running on the graphics card ({0}). |
+| `Health.EngineCpu` | `Scout.App` | `HealthEngineCpu` | Funcionando en el procesador ({0}). | Running on the processor ({0}). |
+| `Health.EngineBatterySuffix` | `Scout.App` | `HealthEngineBatterySuffix` | en batería | on battery |
+| `Health.Speech` | `Scout.App` | `HealthSpeech` | Transcripción de audio y vídeo | Audio and video transcription |
+| `Health.SpeechGpu` | `Scout.App` | `HealthSpeechGpu` | {0}, en la tarjeta gráfica. | {0}, on the graphics card. |
+| `Health.SpeechCpu` | `Scout.App` | `HealthSpeechCpu` | {0}, en el procesador. | {0}, on the processor. |
+| `Health.SpeechBetter` | `Scout.App` | `HealthSpeechBetter` | Usando {0}. {1} transcribe mucho mejor en este equipo ({2} MB). | Using {0}. {1} transcribes much better on this computer ({2} MB). |
+| `Health.SpeechDownloading` | `Scout.App` | `HealthSpeechDownloading` | Descargando {0}… {1} % | Downloading {0}… {1}% |
 | `Health.SpeechDownload` | `Scout.App` | `HealthSpeechDownload` | Descargar y usar | Download and use |
-| `Health.Problems` | `Scout.Core` | `HealthProblems` | Errores recientes | Recent errors |
-| `Health.Failures` | `Scout.Core` | `HealthFailures` | {0} en la última hora ({1}); Scout los reintenta solo. | {0} in the last hour ({1}); Scout retries them on its own. |
-| `Health.Responsiveness` | `Scout.Core` | `HealthResponsiveness` | Respuesta de la ventana | Window responsiveness |
-| `Health.Stalls` | `Scout.Core` | `HealthStalls` | Se bloqueó {0} vez/veces en la última hora; la más larga, {1} s a las {2}. | It froze {0} time(s) in the last hour; the longest, {1} s at {2}. |
-| `Health.NoStalls` | `Scout.Core` | `HealthNoStalls` | Sin bloqueos en la última hora. | No freezes in the last hour. |
+| `Health.Problems` | `Scout.App` | `HealthProblems` | Errores recientes | Recent errors |
+| `Health.Failures` | `Scout.App` | `HealthFailures` | {0} en la última hora ({1}); Scout los reintenta solo. | {0} in the last hour ({1}); Scout retries them on its own. |
+| `Health.Responsiveness` | `Scout.App` | `HealthResponsiveness` | Respuesta de la ventana | Window responsiveness |
+| `Health.Stalls` | `Scout.App` | `HealthStalls` | Se bloqueó {0} vez/veces en la última hora; la más larga, {1} s a las {2}. | It froze {0} time(s) in the last hour; the longest, {1} s at {2}. |
+| `Health.NoStalls` | `Scout.App` | `HealthNoStalls` | Sin bloqueos en la última hora. | No freezes in the last hour. |
 | `StatusTile.RetainedCount` | `Scout.App` | `StatusTileRetainedCount` | {0:N0} retenidos | {0:N0} retained |
 | `StatusTile.BlockedCount` | `Scout.App` | `StatusTileBlockedCount` | {0:N0} bloqueados | {0:N0} blocked |
 | `StatusTile.InaccessibleCount` | `Scout.App` | `StatusTileInaccessibleCount` | {0:N0} omitidos / sin acceso | {0:N0} skipped / inaccessible |
@@ -1725,10 +1757,10 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Preview.LegacyOfficeFallback` | `Scout.App` | `PreviewLegacyOfficeFallback` | No se pudo mostrar la vista previa nativa de este documento de Office. | This legacy Office document could not be rendered natively. |
 | `Preview.OmittedPreviousLines` | `Scout.App` | `PreviewOmittedPreviousLines` | … ({0:N0} líneas anteriores omitidas) | … ({0:N0} previous lines omitted) |
 | `Setup.Integration.ShortcutDescription` | `Scout.Setup` | `SetupShortcutDescription` | Scout — búsqueda local | Scout — local search |
-| `Updates.ChannelTitle` | `Scout.Core` | `UpdatesChannelTitle` | Canal de actualizaciones | Update channel |
-| `Updates.ChannelHint` | `Scout.Core` | `UpdatesChannelHint` | Elige si Scout detecta cualquier lanzamiento público (alfa, beta y estable) o solo versiones estables. | Choose whether Scout detects any public release (alpha, beta, and stable) or stable releases only. |
-| `Updates.ChannelAll` | `Scout.Core` | `UpdatesChannelAll` | Todos (alfa, beta y estable) | All (alpha, beta, and stable) |
-| `Updates.ChannelStable` | `Scout.Core` | `UpdatesChannelStable` | Solo estable | Stable only |
+| `Updates.ChannelTitle` | `Scout.App` | `UpdatesChannelTitle` | Canal de actualizaciones | Update channel |
+| `Updates.ChannelHint` | `Scout.App` | `UpdatesChannelHint` | Elige si Scout detecta cualquier lanzamiento público (alfa, beta y estable) o solo versiones estables. | Choose whether Scout detects any public release (alpha, beta, and stable) or stable releases only. |
+| `Updates.ChannelAll` | `Scout.App` | `UpdatesChannelAll` | Todos (alfa, beta y estable) | All (alpha, beta, and stable) |
+| `Updates.ChannelStable` | `Scout.App` | `UpdatesChannelStable` | Solo estable | Stable only |
 | `Voice.Dictate` | `Scout.App` | `VoiceDictate` | Dictar | Dictate |
 | `Voice.DictateHint` | `Scout.App` | `VoiceDictateHint` | Dictar búsqueda por voz | Dictate search by voice |
 | `Voice.DictateStopHint` | `Scout.App` | `VoiceDictateStopHint` | Detener dictado y transcribir (Esc cancela) | Stop dictation and transcribe (Esc cancels) |
@@ -1759,7 +1791,24 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.WindowsSearchConfirmRestore` | `Scout.App` | `SettingsWindowsSearchConfirmRestore` | ¿Restaurar el servicio Windows Search (WSearch) a inicio automático retrasado? Esto requiere confirmación de administrador (UAC).<br><br>Comandos:<br>{0} | Restore the Windows Search (WSearch) service to Automatic (Delayed Start)? This requires administrator confirmation (UAC).<br><br>Commands:<br>{0} |
 | `Settings.WindowsSearchUnavailable` | `Scout.App` | `SettingsWindowsSearchUnavailable` | No instalado | Not installed |
 | `Settings.WebWidgets` | `Scout.App` | `SettingsWebWidgets` | Accesos web | Web shortcuts |
-| `Settings.WebWidgetsHint` | `Scout.App` | `SettingsWebWidgetsHint` | Elige los accesos que aparecerán en Acciones (Ctrl+K). | Choose which shortcuts appear in Actions (Ctrl+K). |
+| `Settings.WebWidgetsHint` | `Scout.App` | `SettingsWebWidgetsHint` | Avisan dos páginas como máximo, cuando ya las abriste alguna vez. Sin «Texto», el aviso solo dice cuántos mensajes hay. | Two pages at most announce news, once you have opened them. Without “Text”, the notice only says how many messages there are. |
+| `Settings.OwnWidgets` | `Scout.App` | `SettingsOwnWidgets` | Widgets de Scout | Scout widgets |
+| `Settings.OwnWidgetsHint` | `Scout.App` | `SettingsOwnWidgetsHint` | Salen al pulsar Mayús F4, solo cuando tienen algo que decir. | They show with Shift F4, only when they have something to say. |
+| `Settings.WidgetOn` | `Scout.App` | `SettingsWidgetOn` | Encendido | On |
+| `Settings.WidgetTells` | `Scout.App` | `SettingsWidgetTells` | Avisar | Notify |
+| `Settings.WidgetQuotes` | `Scout.App` | `SettingsWidgetQuotes` | Texto | Text |
+| `Settings.WidgetTasks` | `Scout.App` | `SettingsWidgetTasks` | Lo que Scout está haciendo | What Scout is doing |
+| `Settings.WidgetTimer` | `Scout.App` | `SettingsWidgetTimer` | Temporizador | Timer |
+| `Settings.WidgetReading` | `Scout.App` | `SettingsWidgetReading` | Seguir leyendo | Keep reading |
+| `Settings.WidgetMachine` | `Scout.App` | `SettingsWidgetMachine` | Estado del equipo | This computer |
+| `Settings.WidgetAgenda` | `Scout.App` | `SettingsWidgetAgenda` | Tu siguiente cita | Your next appointment |
+| `Settings.WidgetAgendaHint` | `Scout.App` | `SettingsWidgetAgendaHint` | Pega la dirección secreta de tu calendario. En Google Calendar, desde la computadora: Configuración, tu calendario, «Integrar el calendario», «Dirección secreta en formato iCal». Quien tenga esa dirección puede ver tu calendario; Scout la guarda cifrada con tu usuario de Windows. | Paste the secret address of your calendar. In Google Calendar, on a computer: Settings, your calendar, “Integrate calendar”, “Secret address in iCal format”. Whoever has that address can see your calendar; Scout keeps it encrypted with your Windows user. |
+| `Settings.CalendarLink` | `Scout.App` | `SettingsCalendarLink` | Dirección secreta del calendario | Secret address of the calendar |
+| `Settings.CalendarConnect` | `Scout.App` | `SettingsCalendarConnect` | Conectar | Connect |
+| `Settings.CalendarForget` | `Scout.App` | `SettingsCalendarForget` | Desconectar | Disconnect |
+| `Settings.CalendarFailed` | `Scout.App` | `SettingsCalendarFailed` | No se pudo cambiar. Inténtalo otra vez. | It could not be changed. Try again. |
+| `Settings.WidgetCopied` | `Scout.App` | `SettingsWidgetCopied` | Lo último que copiaste | Last things you copied |
+| `Settings.WidgetCopiedNote` | `Scout.App` | `SettingsWidgetCopiedNote` | Los últimos cinco textos viven solo en la memoria y se borran al cerrar Scout. Un programa puede marcar una contraseña para que nadie la guarde, y Scout respeta esa marca. No todos la ponen: una contraseña copiada a mano desde una nota sí aparecería. | The last five texts live only in memory and are gone when Scout closes. A program can mark a password so nobody keeps it, and Scout respects that mark. Not all of them do: a password copied by hand from a note would show up. |
 | `Menu.Widgets` | `Scout.App` | `MenuWidgets` | Widgets | Widgets |
 | `Menu.WebWidgets` | `Scout.App` | `MenuWebWidgets` | Widgets web | Web widgets |
 | `Settings.MascotWizard` | `Scout.App` | `SettingsMascotWizard` | Asistente de configuración (Mascota) | Setup wizard (Mascot) |
@@ -1823,4 +1872,49 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Voice.StudioAllCaptured` | `Scout.App` | `VoiceStudioAllCaptured` | ¡Perfil completo al 100 %! Pulsa Guardar perfil para activar «Hey Scout». | Profile 100% complete! Press Save profile to enable "Hey Scout". |
 | `Voice.StudioZeroSignalWarning` | `Scout.App` | `VoiceStudioZeroSignalWarning` | Sin señal del micrófono… verifica que no esté silenciado. | No microphone signal… check that it is not muted. |
 | `Voice.StudioMicNoSignal` | `Scout.App` | `VoiceStudioMicNoSignal` | Sin señal de audio | No audio signal |
+| `Ask.CloseOne` | `Scout.App` | `AskCloseOne` | ¿Cerrar «{0}»? | Close “{0}”? |
+| `Ask.CloseOneAfter` | `Scout.App` | `AskCloseOneAfter` | La app puede pedirte guardar cambios antes de cerrarse. | The app may ask you to save changes before it closes. |
+| `Ask.CloseMany` | `Scout.App` | `AskCloseMany` | ¿Cerrar {0} ventanas? | Close {0} windows? |
+| `Ask.CloseManyAfter` | `Scout.App` | `AskCloseManyAfter` | Las apps pueden pedirte guardar cambios. Ninguna se cierra a la fuerza. | Apps may ask you to save changes. None is forced to close. |
+| `Ask.CloseAction` | `Scout.App` | `AskCloseAction` | Cerrar ventanas | Close windows |
+| `Ask.CloseOneAction` | `Scout.App` | `AskCloseOneAction` | Cerrar ventana | Close window |
+| `Ask.QuitAfter` | `Scout.App` | `AskQuitAfter` | Deja de responder a su atajo hasta que lo abras otra vez. | Its shortcut stops working until you open it again. |
+| `Ask.Quit` | `Scout.App` | `AskQuit` | Salir | Quit |
+| `Ask.Recycle` | `Scout.App` | `AskRecycle` | ¿Mandar {0} archivos a la papelera? | Move {0} files to the Recycle Bin? |
+| `Ask.RecycleOne` | `Scout.App` | `AskRecycleOne` | ¿Mandar 1 archivo a la papelera? | Move 1 file to the Recycle Bin? |
+| `Ask.RecycleAfter` | `Scout.App` | `AskRecycleAfter` | Son {0}. Puedes recuperarlos desde la papelera de Windows. Los que hayan cambiado o estén en uso se quedan donde están. | They take up {0}. You can restore them from the Windows Recycle Bin. Any that changed or are in use stay where they are. |
+| `Ask.RecycleAction` | `Scout.App` | `AskRecycleAction` | Mandar a la papelera | Move to Recycle Bin |
+| `Ask.Reprocess` | `Scout.App` | `AskReprocess` | ¿Borrar lo aprendido y empezar de cero? | Erase what was learned and start over? |
+| `Ask.ReprocessAfter` | `Scout.App` | `AskReprocessAfter` | Scout vuelve a leer tus documentos para buscar por significado. Tus archivos, tus preferencias y los modelos descargados no se borran. | Scout reads your documents again to search by meaning. Your files, preferences and downloaded models are not deleted. |
+| `Ask.ReprocessAction` | `Scout.App` | `AskReprocessAction` | Borrar y empezar | Erase and start over |
+| `Ask.WindowsSearchOff` | `Scout.App` | `AskWindowsSearchOff` | ¿Desactivar la búsqueda de Windows? | Turn off Windows Search? |
+| `Ask.WindowsSearchOffAfter` | `Scout.App` | `AskWindowsSearchOffAfter` | Windows te va a pedir permiso de administrador. Puedes volver a activarla cuando quieras. | Windows will ask for administrator permission. You can turn it back on at any time. |
+| `Ask.WindowsSearchOffAction` | `Scout.App` | `AskWindowsSearchOffAction` | Desactivar | Turn off |
+| `Ask.WindowsSearchOn` | `Scout.App` | `AskWindowsSearchOn` | ¿Activar otra vez la búsqueda de Windows? | Turn Windows Search back on? |
+| `Ask.WindowsSearchOnAfter` | `Scout.App` | `AskWindowsSearchOnAfter` | Windows te va a pedir permiso de administrador. Arranca sola un poco después de encender el equipo. | Windows will ask for administrator permission. It starts by itself shortly after the computer turns on. |
+| `Ask.WindowsSearchOnAction` | `Scout.App` | `AskWindowsSearchOnAction` | Activar | Turn on |
+| `Page.Add` | `Scout.App` | `PageAdd` | Añadir | Add |
+| `Page.Undo` | `Scout.App` | `PageUndo` | Deshacer | Undo |
+| `Page.MoveHelp` | `Scout.App` | `PageMoveHelp` | Arrastra para mover, o usa Alt y las flechas | Drag to move, or use Alt and the arrow keys |
+| `Page.FolderRemoved` | `Scout.App` | `PageFolderRemoved` | Scout deja de buscar en {0}. Tus archivos no se borran. | Scout stops searching in {0}. Your files are not deleted. |
+| `Page.ExclusionRemoved` | `Scout.App` | `PageExclusionRemoved` | Scout vuelve a buscar en {0}. | Scout searches in {0} again. |
+| `Page.FolderKeeps` | `Scout.App` | `PageFolderKeeps` | Quitar de la lista. Tus archivos no se borran | Remove from the list. Your files are not deleted |
+| `Page.ExclusionHint` | `Scout.App` | `PageExclusionHint` | Scout no busca en estas carpetas, aunque estén dentro de otra que sí. | Scout does not search in these folders, even inside one it does search. |
+| `Page.NoFolders` | `Scout.App` | `PageNoFolders` | Todavía no hay carpetas. Añade una y Scout busca en sus documentos. | No folders yet. Add one and Scout searches its documents. |
+| `Page.NoExclusions` | `Scout.App` | `PageNoExclusions` | No hay carpetas excluidas. | There are no excluded folders. |
+| `Status.UpdateFiles` | `Scout.App` | `StatusUpdateFiles` | Actualizar | Update |
+| `Status.Analyze` | `Scout.App` | `StatusAnalyze` | Analizar | Analyze |
+| `Status.CopyReport` | `Scout.App` | `StatusCopyReport` | Copiar informe | Copy report |
+| `Update.See` | `Scout.App` | `UpdateSee` | Ver | View |
+| `Cleanup.SendMany` | `Scout.App` | `CleanupSendMany` | Mandar {0} archivos a la papelera | Move {0} files to the Recycle Bin |
+| `Cleanup.SendOne` | `Scout.App` | `CleanupSendOne` | Mandar 1 archivo a la papelera | Move 1 file to the Recycle Bin |
+| `Ask.RemoveModel` | `Scout.App` | `AskRemoveModel` | ¿Quitar {0}? | Remove {0}? |
+| `Ask.RemoveModelAfter` | `Scout.App` | `AskRemoveModelAfter` | Se liberan {0}. Puedes descargarlo otra vez cuando quieras. | This frees {0}. You can download it again at any time. |
+| `Ask.RemoveModelAction` | `Scout.App` | `AskRemoveModelAction` | Quitar modelo | Remove model |
+| `Models.InUseNow` | `Scout.App` | `ModelsInUseNow` | En uso | In use |
+| `About.Licenses` | `Scout.App` | `AboutLicenses` | Licencias | Licenses |
+| `About.LicenseTexts` | `Scout.App` | `AboutLicenseTexts` | Ver los textos completos | See the full texts |
+| `About.Credits` | `Scout.App` | `AboutCredits` | Scout: licencia Apache 2.0.<br>Iconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).<br>Letra: Inter (SIL OFL 1.1).<br>Piezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).<br>Los modelos que descargas conservan su propia licencia. | Scout: Apache License 2.0.<br>Icons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).<br>Typeface: Inter (SIL OFL 1.1).<br>Parts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).<br>The models you download keep their own license. |
+| `Browser.EscapeHint` | `Scout.App` | `BrowserEscapeHint` | Esc vuelve a los resultados | Esc goes back to the results |
+| `Browser.Secure` | `Scout.App` | `BrowserSecure` | Conexión segura | Secure connection |
 <!-- END_TRANSLATION_INDEX -->
