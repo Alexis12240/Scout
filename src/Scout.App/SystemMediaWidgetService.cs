@@ -162,7 +162,14 @@ internal sealed class SystemMediaWidgetService : IDisposable
     }
 
     internal Task<bool> TryTogglePlayPauseAsync(CancellationToken cancellationToken = default) =>
-        ExecuteTransportActionAsync(static s => s.TryTogglePlayPauseAsync().AsTask(), cancellationToken);
+        ExecuteTransportActionAsync(static async s =>
+        {
+            var status = s.GetPlaybackInfo()?.PlaybackStatus;
+            bool handled = status == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing
+                ? await s.TryPauseAsync().AsTask().ConfigureAwait(false)
+                : await s.TryPlayAsync().AsTask().ConfigureAwait(false);
+            return handled || await s.TryTogglePlayPauseAsync().AsTask().ConfigureAwait(false);
+        }, cancellationToken);
 
     internal Task<bool> TryNextAsync(CancellationToken cancellationToken = default) =>
         ExecuteTransportActionAsync(static s => s.TrySkipNextAsync().AsTask(), cancellationToken);
