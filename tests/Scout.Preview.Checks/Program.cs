@@ -55,6 +55,7 @@ internal static partial class Program
                 await Slides(root);
                 await Word(root);
                 await Sheets(root);
+                await Fine(root);
                 await Tools(root);
                 await Places(root);
                 await Beside(root);
