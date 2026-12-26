@@ -1525,6 +1525,8 @@ K	Presentation.8	es-MX	Automático: en reposo · esperando nuevos cambios
 K	Presentation.8	en-US	Automatic indexing: idle · waiting for new changes
 K	Presentation.9	es-MX	Perfil FP32 conservado: elige llama.cpp en Preferencias para usar esta edición, o continúa el índice anterior con la compilación de referencia.
 K	Presentation.9	en-US	FP32 profile preserved: choose llama.cpp in Preferences to use this edition, or continue the previous index with the reference build.
+K	Preview.ActualSize	es-MX	Tamaño real
+K	Preview.ActualSize	en-US	Actual size
 K	Preview.CodeLine	es-MX	Línea {0}
 K	Preview.CodeLine	en-US	Line {0}
 K	Preview.Copy	es-MX	Copiar
@@ -1535,10 +1537,14 @@ K	Preview.EnterButton	es-MX	Vista previa · ↵
 K	Preview.EnterButton	en-US	Preview · ↵
 K	Preview.Evidence	es-MX	evidencia
 K	Preview.Evidence	en-US	evidence
+K	Preview.Failed	es-MX	No se pudo mostrar la vista previa
+K	Preview.Failed	en-US	The preview could not be shown
 K	Preview.FindInDocument	es-MX	Buscar en el documento
 K	Preview.FindInDocument	en-US	Find in document
 K	Preview.FindWithinPages	es-MX	en {0} páginas
 K	Preview.FindWithinPages	en-US	in {0} pages
+K	Preview.Fit	es-MX	Ajustar
+K	Preview.Fit	en-US	Fit
 K	Preview.HideSidebar	es-MX	Ocultar panel
 K	Preview.HideSidebar	en-US	Hide panel
 K	Preview.JumpToMatch	es-MX	Ir a coincidencia
@@ -1547,6 +1553,8 @@ K	Preview.JumpToMatches	es-MX	Ir a coincidencias
 K	Preview.JumpToMatches	en-US	Jump to matches
 K	Preview.LegacyOfficeFallback	es-MX	No se pudo mostrar la vista previa nativa de este documento de Office.
 K	Preview.LegacyOfficeFallback	en-US	This legacy Office document could not be rendered natively.
+K	Preview.Lines	es-MX	{0} líneas
+K	Preview.Lines	en-US	{0} lines
 K	Preview.MatchCount	es-MX	{0} coincidencias
 K	Preview.MatchCount	en-US	{0} matches
 K	Preview.MatchedMoments	es-MX	Momentos coincidentes:
@@ -1557,10 +1565,24 @@ K	Preview.NextMatch	es-MX	Coincidencia siguiente
 K	Preview.NextMatch	en-US	Next match
 K	Preview.NextSlide	es-MX	Siguiente
 K	Preview.NextSlide	en-US	Next
+K	Preview.None	es-MX	Este formato no tiene vista previa
+K	Preview.None	en-US	This format has no preview
+K	Preview.NoneHint	es-MX	Ábrelo con su programa de siempre
+K	Preview.NoneHint	en-US	Open it with its usual program
 K	Preview.OmittedPreviousLines	es-MX	… ({0:N0} líneas anteriores omitidas)
 K	Preview.OmittedPreviousLines	en-US	… ({0:N0} previous lines omitted)
+K	Preview.OneLine	es-MX	1 línea
+K	Preview.OneLine	en-US	1 line
+K	Preview.OnePage	es-MX	1 página
+K	Preview.OnePage	en-US	1 page
+K	Preview.OneSheet	es-MX	1 hoja
+K	Preview.OneSheet	en-US	1 sheet
+K	Preview.OneSlide	es-MX	1 diapositiva
+K	Preview.OneSlide	en-US	1 slide
 K	Preview.OpenDefaultAppHint	es-MX	Abrir en aplicación predeterminada
 K	Preview.OpenDefaultAppHint	en-US	Open in default app
+K	Preview.Pages	es-MX	{0} páginas
+K	Preview.Pages	en-US	{0} pages
 K	Preview.PillAudioMoment	es-MX	Audio en {0}
 K	Preview.PillAudioMoment	en-US	Audio at {0}
 K	Preview.PillCode	es-MX	Código
@@ -1605,6 +1627,8 @@ K	Preview.SheetJumpMatch	es-MX	Hoja {0} · Ir a coincidencia
 K	Preview.SheetJumpMatch	en-US	Sheet {0} · Jump to match
 K	Preview.SheetRowLabel	es-MX	Fila {0}
 K	Preview.SheetRowLabel	en-US	Row {0}
+K	Preview.Sheets	es-MX	{0} hojas
+K	Preview.Sheets	en-US	{0} sheets
 K	Preview.ShellLoading	es-MX	Cargando vista previa del Explorador…
 K	Preview.ShellLoading	en-US	Loading Explorer preview…
 K	Preview.ShellLoadingNote	es-MX	Cargando vista previa · 
@@ -1621,6 +1645,8 @@ K	Preview.SlideJumpMatch	es-MX	Diapositiva {0} · Ir a coincidencia
 K	Preview.SlideJumpMatch	en-US	Slide {0} · Jump to match
 K	Preview.SlideSpeakerNotes	es-MX	Notas del orador
 K	Preview.SlideSpeakerNotes	en-US	Speaker notes
+K	Preview.Slides	es-MX	{0} diapositivas
+K	Preview.Slides	en-US	{0} slides
 K	Preview.ThumbnailMatchedPage	es-MX	Vista previa · pág. {0}
 K	Preview.ThumbnailMatchedPage	en-US	Preview · page {0}
 K	Preview.ThumbnailVideoFrame	es-MX	Fotograma · {0}
@@ -1633,6 +1659,8 @@ K	Preview.ViewMatchedExcerpt	es-MX	Ver fragmento
 K	Preview.ViewMatchedExcerpt	en-US	View matched excerpt
 K	Preview.WordHeadingCount	es-MX	{0} secciones
 K	Preview.WordHeadingCount	en-US	{0} sections
+K	Preview.WrapLines	es-MX	Ajustar líneas
+K	Preview.WrapLines	en-US	Wrap lines
 K	PreviewExtra.0	es-MX	Buscar en ajustes
 K	PreviewExtra.0	en-US	Search settings
 K	PreviewExtra.1	es-MX	No se pudieron guardar los cambios. Revisa los ajustes e inténtalo de nuevo.
