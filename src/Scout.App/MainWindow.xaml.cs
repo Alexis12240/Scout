@@ -1067,6 +1067,64 @@ public partial class MainWindow : Window
             if(actionPanel.MaxHeight>maxPanelHeight)actionPanel.LimitHeight(maxPanelHeight);
         }
     }
+    async Task CaptureSnapshotToClipboardAsync()
+    {
+        bool toggledSnip=false;
+        try
+        {
+            if(liquidBackdrop is {IsEnabled:true,UseExcludeFromCapture:true,IsSuspended:false})
+            {
+                liquidBackdrop.ToggleSnipping();
+                toggledSnip=true;
+                await Task.Delay(70);
+            }
+            if(exiting||!IsVisible)return;
+            UpdateLayout();
+            var dpi=System.Windows.Media.VisualTreeHelper.GetDpi(this);
+            var tl=PointToScreen(new Point(0,0));
+            int left=(int)Math.Floor(tl.X);
+            int top=(int)Math.Floor(tl.Y);
+            int right=(int)Math.Ceiling(tl.X+ActualWidth*dpi.DpiScaleX);
+            int bottom=(int)Math.Ceiling(tl.Y+ActualHeight*dpi.DpiScaleY);
+            if(widgetsPanel is {IsOpen:true} wp && wp.Handle!=IntPtr.Zero && TryGetWindowRectPixels(wp.Handle,out int wl,out int wt,out int wr,out int wb))
+            {
+                left=Math.Min(left,wl);top=Math.Min(top,wt);
+                right=Math.Max(right,wr);bottom=Math.Max(bottom,wb);
+            }
+            int width=Math.Max(1,right-left),height=Math.Max(1,bottom-top);
+            using var bmp=new System.Drawing.Bitmap(width,height,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using(var g=System.Drawing.Graphics.FromImage(bmp))
+                g.CopyFromScreen(left,top,0,0,new System.Drawing.Size(width,height),System.Drawing.CopyPixelOperation.SourceCopy);
+            IntPtr hBitmap=bmp.GetHbitmap();
+            try
+            {
+                var source=System.Windows.Interop.Imaging.CreateBitmapSourceFromHBitmap(
+                    hBitmap,IntPtr.Zero,Int32Rect.Empty,System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+                source.Freeze();
+                Clipboard.SetImage(source);
+            }
+            finally{DeleteGdiObject(hBitmap);}
+            Notify(UiText.Language.StartsWith("en",StringComparison.OrdinalIgnoreCase)
+                ? "Screenshot copied to clipboard"
+                : "Captura copiada al portapapeles");
+        }
+        catch(Exception error){FailureLog.RecordTolerated(error,"f8-clipboard-capture");}
+        finally
+        {
+            if(toggledSnip&&!exiting)liquidBackdrop?.ToggleSnipping();
+        }
+    }
+    [System.Runtime.InteropServices.DllImport("gdi32.dll",EntryPoint="DeleteObject")]
+    static extern bool DeleteGdiObject(IntPtr hObject);
+    [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="GetWindowRect")]
+    static extern bool GetWindowRectNative(IntPtr hWnd,out Win32Rect rect);
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct Win32Rect{public int Left,Top,Right,Bottom;}
+    static bool TryGetWindowRectPixels(IntPtr hwnd,out int l,out int t,out int r,out int b)
+    {
+        if(GetWindowRectNative(hwnd,out var rc)&&rc.Right>rc.Left&&rc.Bottom>rc.Top){l=rc.Left;t=rc.Top;r=rc.Right;b=rc.Bottom;return true;}
+        l=t=r=b=0;return false;
+    }
     void SaveGlassSnapshot()
     {
         try
@@ -1092,11 +1150,12 @@ public partial class MainWindow : Window
         try
         {
             if(Keyboard.FocusedElement is ShortcutEditor {Listening:true})return;
-            if(e.Key==Key.F8 && Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Control)
+            if(e.Key==Key.F8 && Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Control or ModifierKeys.Shift)
             {
                 e.Handled=true;
                 if(e.IsRepeat)return;
-                if(Keyboard.Modifiers==ModifierKeys.None)liquidBackdrop?.ToggleSnipping();
+                if(Keyboard.Modifiers==ModifierKeys.None)await CaptureSnapshotToClipboardAsync();
+                else if(Keyboard.Modifiers==ModifierKeys.Shift)liquidBackdrop?.ToggleSnipping();
                 else SaveGlassSnapshot();
                 return;
             }
