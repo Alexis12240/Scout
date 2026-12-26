@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2119 (`es-MX` / `en-US`)  
-- `Scout.App`: 1701 claves
+**Total de claves sincronizadas:** 2124 (`es-MX` / `en-US`)  
+- `Scout.App`: 1706 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -2174,4 +2174,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Permission.NoticesAfter` | `Scout.App` | `PermissionNoticesAfter` | Scout recuerda tu respuesta para esta página. | Scout remembers your answer for this page. |
 | `Permission.Allow` | `Scout.App` | `PermissionAllow` | Permitir | Allow |
 | `Permission.Refuse` | `Scout.App` | `PermissionRefuse` | No permitir | Do not allow |
+| `Settings.Permissions` | `Scout.App` | `SettingsPermissions` | Permisos de las páginas | Page permissions |
+| `Settings.PermissionsHint` | `Scout.App` | `SettingsPermissionsHint` | Lo que contestaste cuando una página te lo pidió. Puedes cambiarlo cuando quieras. | What you answered when a page asked. You can change it whenever you want. |
+| `Settings.PermissionsNone` | `Scout.App` | `SettingsPermissionsNone` | Ninguna página ha pedido leer lo que copiaste ni mandarte avisos. | No page has asked to read what you copied or to send you notices. |
+| `Settings.PermissionCopied` | `Scout.App` | `SettingsPermissionCopied` | Leer lo copiado | Read copied |
+| `Settings.PermissionAgain` | `Scout.App` | `SettingsPermissionAgain` | Volver a preguntar | Ask again |
 <!-- END_TRANSLATION_INDEX -->

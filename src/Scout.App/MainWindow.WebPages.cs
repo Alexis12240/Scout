@@ -87,5 +87,24 @@ public partial class MainWindow
     }
 
     // The browser may go away between two calls.
+    void ConnectPermissions(PreferencesWindow dialog)
+    {
+        dialog.PermissionsNow=()=>PagePermission.Kept.Shown(settings.EnabledWebWidgets);
+        dialog.ChangePermission=(site,what,allowed)=>{PagePermission.Kept.Change(site,what,allowed);SyncPermissions().Observe("page-permissions");};
+        PagePermission.Kept.Changed-=RefreshPermissions;PagePermission.Kept.Changed+=RefreshPermissions;
+        dialog.RefreshPermissions();
+        // Whatever was answered before Scout kept its own list.
+        SyncPermissions().Observe("page-permissions");
+    }
+
+    void RefreshPermissions(){if(!exiting)activePreferences?.RefreshPermissions();}
+
+    /// <summary>Any open page speaks for the whole profile. With none, it waits until one opens.</summary>
+    async Task SyncPermissions()
+    {
+        foreach(var core in webTabs.Values.Select(tab=>tab.CoreWebView2).Concat(webWidgets.Values.Select(window=>window.Core)).OfType<CoreWebView2>().ToArray())
+            if(await PagePermission.Sync(core))return;
+    }
+
     static bool Gone(Exception error)=>error is COMException or InvalidOperationException or ObjectDisposedException;
 }

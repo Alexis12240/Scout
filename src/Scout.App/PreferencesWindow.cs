@@ -106,6 +106,10 @@ internal sealed class PreferencesWindow : InternalPageWindow
     internal Func<WebWidgetDescriptor,System.Windows.Media.Imaging.BitmapSource?>? PageIcon { get; set; }
     internal Action<string>? PressAccount { get; set; }
     internal Action RefreshAccounts { get; private set; }=()=>{};
+    /// <summary>What was answered to each page, and changing it; with nothing, the page asks again.</summary>
+    internal Func<IReadOnlyList<PageAnswer>>? PermissionsNow { get; set; }
+    internal Action<string,PageAsk,bool?>? ChangePermission { get; set; }
+    internal Action RefreshPermissions { get; private set; }=()=>{};
     internal bool FrostFromDesktop;
     internal int Tint,LiquidGlassIntensity,GlassRelief;
     Action? refreshGlassIntensityLabel;
@@ -550,6 +554,10 @@ internal sealed class PreferencesWindow : InternalPageWindow
                 page.IconKey=="music"?null:Tells(page.Id),page.IconKey=="music"?null:On(QuotingWidgets,page.Id)){Account=new(page.Title,()=>AccountOf?.Invoke(page.Id)??WebAccount.None,()=>PressAccount?.Invoke(page.Id),signOut:true),Badge=()=>PageBadge.Make(page,PageIcon?.Invoke(page))})]));
         RefreshAccounts=pages.Refresh;
         Row(PreferenceSection.Widgets,UiStrings.SettingsWebWidgets,UiStrings.SettingsWebWidgetsHint,"material:widgets",pages,"iniciar cerrar sesion cuenta sign in account whatsapp spotify apple music calendar widgets web avisos notices");
+        var permissions=new PermissionLines(()=>PermissionsNow?.Invoke()??[],(site,what,allowed)=>ChangePermission?.Invoke(site,what,allowed),EnableLiquidThumb);
+        permissions.Refresh();
+        RefreshPermissions=permissions.Refresh;
+        Row(PreferenceSection.Widgets,UiStrings.SettingsPermissions,UiStrings.SettingsPermissionsHint,"material:widgets",permissions,"permisos portapapeles copiar pegar avisos notificaciones paginas sitios clipboard notifications sites browser navegador");
     }
     static WidgetSwitches Lively(WidgetSwitches switches){foreach(var check in switches.Children.OfType<CheckBox>())EnableLiquidThumb(check);return switches;}
     void AddCalendarRow()
@@ -649,7 +657,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         (UiStrings.GroupVersions,[UiStrings.UpdatesTitle,UiStrings.UpdatesChannelTitle,UiStrings.UpdatesCheck]),
         (UiStrings.GroupGettingToKnow,[UiStrings.SettingsMascotWizard,UiStrings.SettingsWhatsNew]),
         (UiStrings.SettingsOwnWidgets,[UiStrings.SettingsOwnWidgets,UiStrings.SettingsWidgetAgenda]),
-        (UiStrings.SettingsWebWidgets,[UiStrings.SettingsWebWidgets])
+        (UiStrings.SettingsWebWidgets,[UiStrings.SettingsWebWidgets,UiStrings.SettingsPermissions])
     ];
     FrameworkElement Row(PreferenceSection group,UiString title,UiString detail,string icon,FrameworkElement control,string aliases="",TextBlock? extra=null)
     {

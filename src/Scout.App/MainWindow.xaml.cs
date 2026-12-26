@@ -1360,6 +1360,8 @@ public partial class MainWindow : Window
         await createdBrowser.EnsureCoreWebView2Async(environment);
         if(exiting||!webTabs.TryGetValue(tabId,out live)||!ReferenceEquals(live,createdBrowser)){try{createdBrowser.Dispose();}catch{}throw new OperationCanceledException();}
         var core=createdBrowser.CoreWebView2;
+        await PagePermission.Sync(core);
+        if(exiting||!webTabs.TryGetValue(tabId,out live)||!ReferenceEquals(live,createdBrowser)){try{createdBrowser.Dispose();}catch{}throw new OperationCanceledException();}
         core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
         core.Settings.AreDefaultScriptDialogsEnabled=true;
         core.Settings.IsGeneralAutofillEnabled=true;

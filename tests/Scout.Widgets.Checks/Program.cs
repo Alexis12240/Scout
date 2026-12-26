@@ -552,6 +552,32 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
         File.WriteAllText(accountsFile, "{"); Check(!Kept().Offered && Kept().Of("spotify-web") == WebAccount.None, "A damaged file starts over");
     }
     finally { accountsFolder.Delete(true); }
+
+    var permissionsFolder = Directory.CreateTempSubdirectory("scout-permissions");
+    try
+    {
+        const string site = "https://example.com"; string permissionsFile = Path.Combine(permissionsFolder.FullName, "permissions.json"); int told = 0;
+        PagePermissions Kept() => new(permissionsFile);
+        var permissions = Kept(); permissions.Changed += () => told++;
+        Check(PagePermissions.SiteOf("https://Example.com:443/a?b") == site && PagePermissions.SiteOf("http://example.com") is null && PagePermissions.SiteOf("https://[*.]example.com") is null && PagePermissions.SiteOf(null) is null, "A permission belongs to a secure site, not to one address of it");
+        permissions.Answered(site, PageAsk.Copied, false);
+        Check(told == 1 && Kept().Of(site, PageAsk.Copied) == false && Kept().Of(site, PageAsk.Notices) is null && Kept().Waiting.Count == 0, "An answer is kept, only for what was asked");
+        permissions.Change(site, PageAsk.Copied, true);
+        var first = Kept().Waiting.Single();
+        Check(first.Allowed == true && Kept().Of(site, PageAsk.Copied) == true, "A change waits for the browser, even if Scout is closed");
+        permissions.Learn(site, PageAsk.Copied, false);
+        Check(permissions.Of(site, PageAsk.Copied) == true, "What the browser had does not undo a change that is waiting");
+        permissions.Change(site, PageAsk.Copied, null); permissions.Applied(first);
+        Check(permissions.Waiting.Single().Allowed is null && permissions.Shown([]).Count == 0, "The last change wins over one that was on its way");
+        permissions.Applied(permissions.Waiting.Single());
+        Check(Kept().Waiting.Count == 0 && Kept().Of(site, PageAsk.Copied) is null, "Once the browser forgets, nothing is left");
+        permissions.Learn(site, PageAsk.Notices, true); permissions.Learn("https://open.spotify.com", PageAsk.Notices, true);
+        Check(permissions.Shown([]).Single() == new PageAnswer(site, PageAsk.Notices, true, false), "Answers from before are listed, and the switches of the widgets are not taken for answers");
+        permissions.Answered("https://open.spotify.com", PageAsk.Notices, false); permissions.Answered("https://open.spotify.com", PageAsk.Copied, false);
+        Check(permissions.Shown([]).Count == 3 && permissions.Shown(["spotify-web"]).Count == 2, "The notices of a web shortcut that is on are decided by its own switch");
+        File.WriteAllText(permissionsFile, "[null,{\"Site\":\"http://a.com\",\"Allowed\":true}]"); Check(Kept().Shown([]).Count == 0, "A damaged list never allows anything");
+    }
+    finally { permissionsFolder.Delete(true); }
     Check(WebWidgetCatalog.Presets.All(page => WebSession.Leaving(page.Id, []).Count > 0 && WebSession.Owns(WebSession.Leaving(page.Id, []), new Uri(page.Url).Host)), "Every page of the catalog has its site");
 }
 

@@ -89,6 +89,7 @@ internal sealed class BrowserPopupWindow : Window
                     nav.Cancel = true;
                 }
             };
+            PagePermission.Watch(core, () => closed ? null : this);
             core.WindowCloseRequested += (_, _) =>
             {
                 if (!closed)

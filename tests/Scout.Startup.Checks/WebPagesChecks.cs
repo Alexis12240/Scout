@@ -86,6 +86,26 @@ internal static partial class Program
             Check(asked.Count==1&&asked[0].Title.Contains("scout-permission.invalid")&&no.Contains("\"denied\""),"a page asks before it sends notices, by its name, and a no is a no");
             allow=true;
             Check((await Request()).Contains("\"denied\"")&&asked.Count==1,"the answer is remembered and the page cannot insist");
+
+            // The same «no», changed from Settings while the page is open.
+            const string its="https://scout-permission.invalid";
+            var kept=Scout.PagePermission.Kept;
+            Check(kept.Of(its,Scout.PageAsk.Notices)==false,"the answer can be seen in Settings");
+            kept.Change(its,Scout.PageAsk.Notices,true);
+            await ((Task)Call(window,"SyncPermissions")!).WaitAsync(limit);
+            Check(kept.Waiting.Count==0&&(await Request()).Contains("\"granted\"")&&asked.Count==1,"a no turned into a yes in Settings reaches the page without asking");
+            kept.Change(its,Scout.PageAsk.Notices,null);
+            await ((Task)Call(window,"SyncPermissions")!).WaitAsync(limit);
+            allow=false;
+            Check((await Request()).Contains("\"denied\"")&&asked.Count==2,"asking again in Settings makes the page ask again");
+            // Changed with no page open: it waits, and it is there before the next page loads.
+            Call(window,"CloseLargeTab","permission",true);
+            kept.Change(its,Scout.PageAsk.Notices,true);
+            if(tabs.Count==0)Check(kept.Waiting.Count==1,"with no page open, the change waits");
+            tab=await Large("permission");
+            Serve(tab,"scout-permission.invalid");
+            await Until(async()=>await tab.ExecuteScriptAsync("location.host+document.title")=="\"scout-permission.invalidPrueba\"","the page opens again");
+            Check(kept.Waiting.Count==0&&await tab.ExecuteScriptAsync("Notification.permission")=="\"granted\""&&asked.Count==2,"a change made with the page closed is there when it opens");
         }
         finally
         {
