@@ -78,8 +78,6 @@ Ocho ramas apiladas que salen de `feature/cristal-musica`. Se unen en este orden
 - `WebSession.SharedWithBrowser` pasa a `true` si las ventanitas y el navegador de Scout comparten perfil.
 - Falta probar con cuentas reales cada servicio. Google puede rechazar navegadores dentro de otra app.
 
-La entrada «Widgets web» del menú principal todavía abre la página en el panel grande. Las ventanas chicas dibujan su tinte y su orilla encima de la lente; no pasan un `GlassLayers`.
-
 Las ventanas chicas dibujan su tinte y su orilla encima de la lente; no pasan un `GlassLayers`.
 
 ## Etapa 5 del manual: en el código, sin unir y sin verse en la laptop
