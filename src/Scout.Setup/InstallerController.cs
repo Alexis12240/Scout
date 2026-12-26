@@ -358,7 +358,7 @@ internal sealed class InstallerController:IDisposable
             try{await WindowsIntegration.ConfigureAsync(destination,palette.Name,Get<CheckBox>("CreateShortcut").IsChecked==true,Get<CheckBox>("StartWithWindows").IsChecked==true,ntfsAttempted,english?"en-US":"es-MX",languageChosenByUser);}
             catch(Exception error){configurationWarnings.Add(SetupNotice.FromException(error,UiStrings.SetupWindowsIntegrationPending));}
             await ShowCompleteAsync();
-            if(options.Update&&launchAllowed&&StartScout()){closeRequested=true;return;}
+            if(options.Update&&launchAllowed&&(options.StayClosed||StartScout())){closeRequested=true;return;}
             pose.InstallFinished();
             Show(ntfsPrepared&&keyboardPrepared?ViewState.Finish:ViewState.Permission,true);
         }
