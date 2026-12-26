@@ -641,11 +641,12 @@ public partial class MainWindow
                 return vectorStore.Search(vector,profile,info.Dimension,root,token,current,limit:resultLimit,canAdmit:eligibility.CanAdmit);
             },token);
             ObserveFault(primarySearchTask);
+            var mediaIntent=MediaQuery.DetectIntent(query,queryPlan);
             if(hasCachedMediaVector&&File.Exists(NativeMediaStorePath))
             {
                 preCapturedRepairVersion=mediaRepairVersion;
                 bool wantsAudio=MediaQuery.WantsAudio(query);
-                mediaSearchTask=Task.Run(()=>FindNativeMedia(cachedMediaVector!,profile,root,token,queryMedia,queryScope,wantsAudio,vector,queryPlan,resultLimit),token);
+                mediaSearchTask=Task.Run(()=>FindNativeMedia(cachedMediaVector!,profile,root,token,queryMedia,queryScope,wantsAudio,vector,queryPlan,resultLimit,mediaIntent),token);
                 ObserveFault(mediaSearchTask);
             }
             if(legacyProfile is not null&&legacyPath is not null&&File.Exists(legacyPath))
@@ -717,10 +718,10 @@ public partial class MainWindow
                 }
                 repairVersion=mediaRepairVersion;
                 Stage("media_embedding");
-                mediaHits=await Task.Run(()=>FindNativeMedia(mediaVector,profile,root,token,queryMedia,queryScope,MediaQuery.WantsAudio(query),vector,queryPlan,resultLimit),token);
+                mediaHits=await Task.Run(()=>FindNativeMedia(mediaVector,profile,root,token,queryMedia,queryScope,MediaQuery.WantsAudio(query),vector,queryPlan,resultLimit,mediaIntent),token);
                 Stage("media_search");
             }
-            hits=MediaQuery.Interleave(hits,mediaHits,resultLimit);
+            hits=MediaQuery.Interleave(hits,mediaHits,mediaIntent,resultLimit);
             token.ThrowIfCancellationRequested();
             if(session is {IsCurrent:true}&&useNativeMedia&&FindMediaTools() is {} replayTools&&File.Exists(NativeMediaStorePath))
                 semanticViewRefresh=new(session,new SavedSemanticQuery(new SearchDocumentRequest(query,root,queryPlan){ResultLimit=resultLimit},profile,info.Dimension,vector,

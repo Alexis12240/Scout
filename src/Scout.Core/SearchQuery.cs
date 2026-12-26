@@ -129,6 +129,14 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
         ["pptx"] = "powerpoint",
         ["presentacion"] = "powerpoint",
         ["presentaciones"] = "powerpoint",
+        ["diapositiva"] = "powerpoint",
+        ["diapositivas"] = "powerpoint",
+        ["slides"] = "powerpoint",
+        ["slide"] = "powerpoint",
+        ["deck"] = "powerpoint",
+        ["spreadsheet"] = "excel",
+        ["spreadsheets"] = "excel",
+        ["planilla"] = "excel",
         ["markdown"] = "markdown",
         ["documento"] = "document",
         ["documentos"] = "document",
@@ -140,6 +148,11 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
         ["imagenes"] = "image",
         ["foto"] = "image",
         ["fotos"] = "image",
+        ["captura"] = "image",
+        ["capturas"] = "image",
+        ["screenshot"] = "image",
+        ["screenshots"] = "image",
+        ["pantallazo"] = "image",
         ["image"] = "image",
         ["images"] = "image",
         ["photo"] = "image",
@@ -157,6 +170,13 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
         ["sound"] = "audio",
         ["video"] = "video",
         ["videos"] = "video",
+        ["clip"] = "video",
+        ["clips"] = "video",
+        ["grabacion"] = "video",
+        ["grabaciones"] = "video",
+        ["recording"] = "video",
+        ["recordings"] = "video",
+        ["pelicula"] = "video",
         ["texto"] = "text",
         ["textos"] = "text",
         ["text"] = "text"
@@ -306,20 +326,66 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
                 }
             }
 
+            if (TryParseStructuredExclusion(token, out var excludedFilter))
+            {
+                filters.Add(excludedFilter);
+                continue;
+            }
+
             bool quoted = token.Contains('"');
             remaining.Add(new(token, quoted ? "" : NormalizeNaturalToken(token), quoted));
         }
 
+        var preferredTypes = new List<string>();
+        SoftDateHint? approximateDate = null;
+        var mediaIntent = MediaQueryIntent.None;
+
         var text = new StringBuilder();
         int index = 0;
+
+        // First, let unambiguous Spotlight natural clauses (e.g. "¿Cuáles fueron los últimos archivos que abrí?")
+        // match from index 0; otherwise, strip conversational/voice request wrappers when meaningful content remains.
+        bool leadingNaturalClause = remaining.Count > 0
+            && !remaining[0].Quoted
+            && TryConsumeNaturalClause(remaining, 0, todayUtc, out _, out _);
+
+        if (!leadingNaturalClause)
+        {
+            index = StripConversationalRequestPrefix(remaining, preferredTypes, ref mediaIntent);
+        }
+
         while (index < remaining.Count)
         {
             var token = remaining[index];
-            if (!token.Quoted && TryConsumeNaturalClause(remaining, index, todayUtc, out int consumed, out var naturalFilters))
+            if (!token.Quoted)
             {
-                filters.AddRange(naturalFilters);
-                index += consumed;
-                continue;
+                if (TryConsumeNaturalClause(remaining, index, todayUtc, out int consumed, out var naturalFilters))
+                {
+                    filters.AddRange(naturalFilters);
+                    index += consumed;
+                    continue;
+                }
+
+                if (TryMatchNaturalNegation(remaining, index, out int negConsumed, out var negFilter))
+                {
+                    filters.Add(negFilter);
+                    index += negConsumed;
+                    continue;
+                }
+
+                if (TryMatchTentativeTypeHint(remaining, index, out int tentConsumed, out var tentType))
+                {
+                    AddPreferredType(preferredTypes, tentType, ref mediaIntent);
+                    index += tentConsumed;
+                    continue;
+                }
+
+                if (TryMatchSoftVagueDate(remaining, index, todayUtc, out int softDateConsumed, out var softHint))
+                {
+                    approximateDate ??= softHint;
+                    index += softDateConsumed;
+                    continue;
+                }
             }
 
             if (text.Length > 0)
@@ -330,7 +396,18 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
             index++;
         }
 
-        return new(text.ToString().Trim(), filters.AsReadOnly());
+        string cleanedText = text.ToString().Trim();
+        if (approximateDate is null && !filters.Any(f => f.Kind.StartsWith("modified-", StringComparison.Ordinal)))
+        {
+            approximateDate = TryDetectAmbientSoftDate(remaining, todayUtc);
+        }
+
+        mediaIntent = InferMediaIntentFromFilters(filters, mediaIntent);
+        var softHints = approximateDate is null && preferredTypes.Count == 0 && mediaIntent == MediaQueryIntent.None
+            ? QuerySoftHints.Empty
+            : new QuerySoftHints(approximateDate, preferredTypes.AsReadOnly(), mediaIntent);
+
+        return new(cleanedText, filters.AsReadOnly()) { SoftHints = softHints };
     }
 
     // Calendar dates describe UTC days, independent of machine locale/time zone.
@@ -936,7 +1013,8 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
             return false;
         }
 
-        if (!TryMatchNaturalDatePhrase(tokens, cursor, todayUtc, allowIsoDate: hasConnector, out int dateTokens, out var window))
+        if (!TryMatchNaturalDatePhrase(tokens, cursor, todayUtc, allowIsoDate: hasConnector, out int dateTokens, out var window)
+            && !TryMatchCalendarMonthOrYearDate(tokens, cursor, todayUtc, hasTemporalConnector: hasConnector, out dateTokens, out window))
         {
             return false;
         }
@@ -1241,6 +1319,26 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
         {
             if (filter.Kind is "target" or "recent" || IsMetadataFilter(filter.Kind))
             {
+                continue;
+            }
+            if (filter.Kind == "exclude-type")
+            {
+                if (MatchesCanonicalType(path, filter.Value))
+                {
+                    return false;
+                }
+                continue;
+            }
+            if (filter.Kind == "exclude-ext")
+            {
+                string targetExt = "." + filter.Value.TrimStart('.');
+                bool matched = targetExt.Length > 1 && targetExt.IndexOf('.', 1) > 0
+                    ? Path.GetFileName(path).EndsWith(targetExt, StringComparison.OrdinalIgnoreCase)
+                    : Path.GetExtension(path).Equals(targetExt, StringComparison.OrdinalIgnoreCase);
+                if (matched)
+                {
+                    return false;
+                }
                 continue;
             }
             if (filter.Kind == "in")

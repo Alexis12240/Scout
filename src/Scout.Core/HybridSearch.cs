@@ -30,6 +30,8 @@ public static partial class HybridSearch
     public const double SemanticScoreFloor = 0.25;
     public const double SemanticScoreCeiling = 0.90;
     public const double MaxSemanticScoreContribution = 0.005;
+    public const double MaxSoftDateContribution = 0.0045;
+    public const double MaxSoftTypeContribution = 0.0040;
     public const double SemanticAbsoluteWeight = 0.70;
     public const double SemanticRelativeWeight = 0.30;
     public const float WeakSemanticNoiseThreshold = 0.24f;
@@ -129,7 +131,7 @@ public static partial class HybridSearch
     }
 
     /// <summary>Input lists must already be ranked and filtered to the same eligible documents.</summary>
-    public static IReadOnlyList<HybridSearchHit> Fuse(string query,IReadOnlyList<Hit> lexical,IReadOnlyList<Hit> names,IReadOnlyList<SemanticHit>? semantic=null,int limit=MaximumResults,bool? naturalLanguage=null)
+    public static IReadOnlyList<HybridSearchHit> Fuse(string query,IReadOnlyList<Hit> lexical,IReadOnlyList<Hit> names,IReadOnlyList<SemanticHit>? semantic=null,int limit=MaximumResults,bool? naturalLanguage=null,QuerySoftHints? softHints=null)
     {
         ArgumentNullException.ThrowIfNull(query);ArgumentNullException.ThrowIfNull(lexical);ArgumentNullException.ThrowIfNull(names);
         ArgumentOutOfRangeException.ThrowIfNegative(limit);if(limit==0)return [];
@@ -164,13 +166,18 @@ public static partial class HybridSearch
                 {
                     candidate.NameRank = rank;
                     candidate.Score += nameWeight / (RankConstant + rank);
+                    if (candidate.Hit.StampUtcTicks <= 0 && hit.StampUtcTicks > 0)
+                    {
+                        candidate.Hit = candidate.Hit with { StampUtcTicks = hit.StampUtcTicks };
+                    }
                 }
                 else
                 {
                     candidate.LexicalRank = rank;
                     candidate.Score += 1.0 / (RankConstant + rank);
                     candidate.LexicalPreview = hit.Preview;
-                    candidate.Hit = hit;
+                    long preservedStamp = hit.StampUtcTicks > 0 ? hit.StampUtcTicks : candidate.Hit.StampUtcTicks;
+                    candidate.Hit = preservedStamp != hit.StampUtcTicks ? hit with { StampUtcTicks = preservedStamp } : hit;
                 }
             }
         }
@@ -209,6 +216,10 @@ public static partial class HybridSearch
                     {
                         Code = hit.Code
                     };
+                }
+                if (candidate.Hit.StampUtcTicks <= 0 && hit.StampUtcTicks > 0)
+                {
+                    candidate.Hit = candidate.Hit with { StampUtcTicks = hit.StampUtcTicks };
                 }
                 candidate.Score += 1.0 / (RankConstant + rank);
                 candidate.SemanticPreview = hit.Preview;
@@ -249,6 +260,25 @@ public static partial class HybridSearch
                     double calibrated = SemanticAbsoluteWeight * absMargin + SemanticRelativeWeight * relMargin;
                     candidate.SemanticScore = calibrated * MaxSemanticScoreContribution;
                     candidate.Score += candidate.SemanticScore;
+                }
+            }
+
+            // Soft evidence from vague queries (approximate date, tentative type/media intent):
+            // strictly additive and bounded; missing metadata stays neutral (0.0), never penalizing.
+            if (softHints is { HasAny: true })
+            {
+                if (softHints.ApproximateDate is { } dateHint && candidate.Hit.StampUtcTicks > 0)
+                {
+                    double temporalScore = dateHint.ScoreFor(candidate.Hit.StampUtcTicks);
+                    if (temporalScore > 0.0)
+                    {
+                        candidate.Score += temporalScore * MaxSoftDateContribution;
+                    }
+                }
+
+                if (softHints.MatchesPreferredType(candidate.Hit.Path))
+                {
+                    candidate.Score += MaxSoftTypeContribution;
                 }
             }
 

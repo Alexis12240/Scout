@@ -344,7 +344,8 @@ public sealed class VoiceIntentEngine
         new(VoiceActionKind.EmptyRecycleBin, "vaciar la papelera de reciclaje", null),
         new(VoiceActionKind.ClearClipboard, "limpiar borrar el portapapeles", null),
         new(VoiceActionKind.DeleteFile, "borrar eliminar un archivo o carpeta", null),
-        new(VoiceActionKind.SendMessage, "enviar mandar un mensaje o correo", null)
+        new(VoiceActionKind.SendMessage, "enviar mandar un mensaje o correo", null),
+        new(VoiceActionKind.SearchFiles, "buscar encontrar un archivo documento video foto o nota en la computadora", null)
     ];
 
     readonly Func<string, CancellationToken, Task<float[]?>>? embedText;
@@ -466,8 +467,71 @@ public sealed class VoiceIntentEngine
             return true;
         }
 
+        // Catch explicit natural search requests ("búscame el video de...", "encuentra el pdf de marzo", "find files from last week")
+        // so spoken searches resolve directly to SearchFiles with a cleaned query target.
+        if (TryResolveSearchFilesRule(command, elapsedMs, out result))
+        {
+            return true;
+        }
+
         result = VoiceIntentResult.Empty(elapsedMs);
         return false;
+    }
+
+    static bool TryResolveSearchFilesRule(string command, double elapsedMs, out VoiceIntentResult result)
+    {
+        result = VoiceIntentResult.Empty(elapsedMs);
+        string normalized = Ranking.Normalize(command);
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return false;
+        }
+
+        // Do not intercept negated phrasing ("no busques...").
+        if (normalized.StartsWith("no ", StringComparison.Ordinal)
+            || normalized.StartsWith("dont ", StringComparison.Ordinal)
+            || normalized.StartsWith("don't ", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string[] prefixes =
+        [
+            "buscame ", "busca ", "buscar ", "encuentrame ", "encuentra ", "encontrar ",
+            "muestrame ", "ensename ", "necesito encontrar ", "necesito buscar ", "quiero encontrar ",
+            "find me ", "search for ", "look for ", "looking for ", "find "
+        ];
+
+        bool matchedPrefix = false;
+        for (int i = 0; i < prefixes.Length; i++)
+        {
+            if (normalized.StartsWith(prefixes[i], StringComparison.Ordinal) && normalized.Length > prefixes[i].Length)
+            {
+                matchedPrefix = true;
+                break;
+            }
+        }
+
+        if (!matchedPrefix)
+        {
+            return false;
+        }
+
+        var parsed = SearchQuery.Parse(command);
+        if (string.IsNullOrWhiteSpace(parsed.Text) && !parsed.HasFilters && !parsed.HasSoftHints)
+        {
+            return false;
+        }
+
+        result = new VoiceIntentResult(
+            Action: VoiceActionKind.SearchFiles,
+            Target: command.Trim(),
+            Value: parsed.Text.Length > 0 ? parsed.Text : null,
+            Confidence: 0.90f,
+            Level: VoiceIntentLevel.Rule,
+            RequiresConfirmation: false,
+            ElapsedMs: elapsedMs);
+        return true;
     }
 
     async Task<VoiceIntentResult?> TryResolveLevel2Async(string command, CancellationToken ct)

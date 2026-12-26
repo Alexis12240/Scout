@@ -74,8 +74,12 @@ public static class MediaFormats
     // HEIC/HEIF is what phones save (127 of the 131 photos of the owner's trip folder were
     // .HEIC and were never analysed); WebP is common in downloads.
     static readonly HashSet<string> Images = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".gif", ".heic", ".heif", ".webp" };
-    static readonly HashSet<string> AudioVideo = new(StringComparer.OrdinalIgnoreCase) { ".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac", ".wma", ".mp4", ".mkv", ".mov", ".avi", ".webm", ".wmv" };
+    static readonly HashSet<string> Audio = new(StringComparer.OrdinalIgnoreCase) { ".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac", ".wma", ".opus" };
+    static readonly HashSet<string> Video = new(StringComparer.OrdinalIgnoreCase) { ".mp4", ".mkv", ".mov", ".avi", ".webm", ".wmv", ".m4v" };
+    static readonly HashSet<string> AudioVideo = new(StringComparer.OrdinalIgnoreCase) { ".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac", ".wma", ".opus", ".mp4", ".mkv", ".mov", ".avi", ".webm", ".wmv", ".m4v" };
     public static bool IsImage(string path) => Images.Contains(System.IO.Path.GetExtension(path));
+    public static bool IsAudio(string path) => Audio.Contains(System.IO.Path.GetExtension(path));
+    public static bool IsVideo(string path) => Video.Contains(System.IO.Path.GetExtension(path));
     public static bool IsAudioVideo(string path) => AudioVideo.Contains(System.IO.Path.GetExtension(path));
 }
 

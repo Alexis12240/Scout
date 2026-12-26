@@ -41,6 +41,6 @@ public sealed partial class IndexStore
         return result;
     }
 
-    static bool Timed(SemanticHit hit) => hit.Hit.Media is { StartSeconds: not null, Channel: "audio_native" or "video_frame" }
+    static bool Timed(SemanticHit hit) => hit.Hit.Media is { StartSeconds: not null, Channel: "audio_native" or "video_frame" or "transcript_text" }
         && MediaFormats.IsAudioVideo(hit.Hit.Path);
 }

@@ -217,7 +217,7 @@ public static class MediaChannels
     }
     public static string Label(string channel,int? page,double? start,double? end,string? language)
     {
-        var name=channel switch{"image_visual"=>UiStrings.MediaVisualContent,"pdf_visual"=>UiStrings.MediaVisualPage,"pdf_text"=>UiStrings.MediaPdfText,"pdf_ocr"=>UiStrings.MediaPageOcrText,"audio_native"=>UiStrings.MediaAudio,"video_frame"=>UiStrings.MediaVideoFrame,_=>UiStrings.MediaGeneric};
+        var name=channel switch{"image_visual"=>UiStrings.MediaVisualContent,"pdf_visual"=>UiStrings.MediaVisualPage,"pdf_text"=>UiStrings.MediaPdfText,"pdf_ocr"=>UiStrings.MediaPageOcrText,"audio_native" or "transcript_text"=>UiStrings.MediaAudio,"video_frame"=>UiStrings.MediaVideoFrame,_=>UiStrings.MediaGeneric};
         // Numbers keep the process culture, as the stored preview text always did.
         string position=page is int number?ScoutLocalization.Get(UiStrings.MediaAtPage,language,number.ToString()):
             start is double from?channel=="video_frame"?ScoutLocalization.Get(UiStrings.MediaAtInstant,language,from.ToString("F1")):ScoutLocalization.Get(UiStrings.MediaSpan,language,from.ToString("F1"),end?.ToString("F1")):"";

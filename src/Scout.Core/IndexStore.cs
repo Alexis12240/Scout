@@ -323,7 +323,10 @@ public sealed partial class IndexStore
                     {
                         continue;
                     }
-                    var hit = new Hit(entry.Name, entry.Path, System.IO.Path.GetFileName(entry.Root), "", HitKinds.File);
+                    var hit = new Hit(entry.Name, entry.Path, System.IO.Path.GetFileName(entry.Root), "", HitKinds.File)
+                    {
+                        StampUtcTicks = entry.Stamp
+                    };
                     if (isExact || families.Add(family)) hits.Add(hit);
                     else if (repeated.Count < limit) repeated.Add(hit);
                 }
