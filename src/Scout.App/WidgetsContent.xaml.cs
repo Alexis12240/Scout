@@ -216,7 +216,7 @@ public partial class WidgetsContent : UserControl
             glyph.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,"Muted");
             DockPanel.SetDock(glyph,Dock.Right);
             var detail=new TextBlock{Text=kind,Style=(Style)Resources["CardText"],FontSize=12,Margin=new Thickness(0)};
-            var words=new StackPanel{Children={new TextBlock{Text=preview,FontSize=14,TextTrimming=TextTrimming.CharacterEllipsis},detail}};
+            var words=new StackPanel{Children={new TextBlock{Text=preview,FontSize=14.5,TextTrimming=TextTrimming.CharacterEllipsis},detail}};
             var button=new Button{Style=(Style)Resources["CopiedButton"],Content=new DockPanel{Children={glyph,words}},Margin=new Thickness(0,CopiedRows.Children.Count>0?6:0,0,0)};
             AutomationProperties.SetName(button,(English?"Copy again: ":"Volver a copiar: ")+preview);
             button.Click+=(_,_)=>

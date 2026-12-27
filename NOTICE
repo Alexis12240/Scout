@@ -40,7 +40,8 @@ docs/licenses/ (and src/Scout.Setup/Fonts/LICENSE.txt).
      Licensed under the SIL Open Font License, Version 1.1.
      See src/Scout.App/Assets/Fonts/GoogleSans-OFL.txt.
    - Google Material Icons / Material Symbols (vector paths)
-     Copyright Google LLC. Apache License 2.0 (see LICENSE).
+     Copyright Google LLC. Apache License 2.0.
+     See docs/licenses/MaterialIcons-LICENSE.txt.
    - Lucide Icons (derived vector geometries)
      Copyright (c) 2026 Lucide Icons and Contributors (ISC License).
      See docs/licenses/Lucide-LICENSE.txt.

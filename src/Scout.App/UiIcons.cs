@@ -216,7 +216,46 @@ internal static class UiIcons
         "DatabaseMaterialIcon",
         "TrashMaterialIcon",
         "HardDriveMaterialIcon",
-        "LayersMaterialIcon"
+        "LayersMaterialIcon",
+        "AddMaterialIcon",
+        "BackMaterialIcon",
+        "BatteryMaterialIcon",
+        "BluetoothMaterialIcon",
+        "BrainMaterialIcon",
+        "CastMaterialIcon",
+        "CenterMaterialIcon",
+        "CheckMaterialIcon",
+        "ClipboardMaterialIcon",
+        "CommandMaterialIcon",
+        "CopyMaterialIcon",
+        "CpuMaterialIcon",
+        "DownloadMaterialIcon",
+        "DragHandleMaterialIcon",
+        "ExitMaterialIcon",
+        "ExternalMaterialIcon",
+        "EyeMaterialIcon",
+        "HotspotMaterialIcon",
+        "LanguageMaterialIcon",
+        "LinkMaterialIcon",
+        "ListMaterialIcon",
+        "LockMaterialIcon",
+        "MaximizeMaterialIcon",
+        "MemoryMaterialIcon",
+        "MonitorMaterialIcon",
+        "MoonMaterialIcon",
+        "PanelLeftMaterialIcon",
+        "PinMaterialIcon",
+        "PowerMaterialIcon",
+        "RemoveMaterialIcon",
+        "RestoreMaterialIcon",
+        "ShieldMaterialIcon",
+        "StartupMaterialIcon",
+        "StopMaterialIcon",
+        "SunMoonMaterialIcon",
+        "TypeMaterialIcon",
+        "UpdateMaterialIcon",
+        "ViewSidebarMaterialIcon",
+        "WifiMaterialIcon"
     };
 
     static readonly Dictionary<string, string> MaterialNameKeys = new(StringComparer.OrdinalIgnoreCase)
@@ -295,9 +334,10 @@ internal static class UiIcons
         var name=key[..^4] switch {
             "Calculator"=>"Calculate","FileText"=>"Description","SkipBack"=>"SkipPrevious",
             "SkipForward"=>"SkipNext","Paint"=>"Palette","Music"=>"MusicNote","Activity"=>"Equalizer",
-            "Launcher"=>"Apps","AppWindow"=>"Apps",var other=>other
+            "Launcher"=>"Apps","AppWindow"=>"Apps","Reload"=>"Refresh","Minus"=>"Remove","Plus"=>"Add",
+            "PanelRight"=>"ViewSidebar",var other=>other
         };
-        var candidate=name=="MusicNote"?"MusicNoteIcon":name+"MaterialIcon";
+        var candidate=name switch{"MusicNote"=>"MusicNoteIcon","Sparkles"=>"SparklesGlassIcon",_=>name+"MaterialIcon"};
         return MaterialSymbolKeys.Contains(candidate)?candidate:key;
     }
     internal static bool IsMaterialSymbol(string? resourceKey) =>

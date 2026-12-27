@@ -14,8 +14,8 @@
   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
   <Border Width="44" Height="44" CornerRadius="22" Margin="9,0,0,0" Background="#24FFFFFF"><Grid><Path x:Name="Icon" Width="20" Height="20" Stretch="Uniform" Fill="{DynamicResource Ink}"/><Image x:Name="Own" Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality"/></Grid></Border>
   <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
-   <TextBlock x:Name="Title" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-   <TextBlock x:Name="Detail" FontSize="13" Margin="0,2,0,0" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+   <TextBlock x:Name="Title" FontSize="14.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+   <TextBlock x:Name="Detail" FontSize="12.5" Margin="0,2,0,0" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
   </StackPanel>
   <Button x:Name="Action" Grid.Column="2" Style="{StaticResource SecondaryButton}" Margin="0,0,12,0" VerticalAlignment="Center" Focusable="False" Click="Action_Click"/>
  </Grid>
