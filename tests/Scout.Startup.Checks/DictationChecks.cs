@@ -60,6 +60,46 @@ internal static partial class Program
         catch(Exception error){Console.Error.WriteLine(error);return 1;}
     }
 
+    /// <summary>The whole way with a microphone of Windows: --microphone Scout.exe folder recording.wav
+    /// The recording is played in a virtual cable whose other end is the default microphone.</summary>
+    static int RunMicrophoneChecks(string[] command)
+    {
+        try{Task.Run(()=>MicrophoneChecks(command[1],command[2],command[3])).GetAwaiter().GetResult();Console.WriteLine($"PASS microphone {checks}");return 0;}
+        catch(Exception error){Console.Error.WriteLine(error);return 1;}
+    }
+
+    static async Task MicrophoneChecks(string scout,string home,string wave)
+    {
+        ScoutSettings.ConfigureDataDirectory(Path.Combine(home,"microphone"));
+        foreach(var one in DictationController.EnumerateMicrophones())Console.WriteLine($"Microphone: {one.FriendlyName} default={one.IsDefault}");
+        DictationWorkerInit? Assets(DictationOptions options)=>DictationController.ResolveSpeechAssets(options,appBase:home,localAppData:Path.Combine(home,"none"),modelsDirectory:Path.Combine(home,"models"));
+        using var enhancer=new FastDpdfNetEnhancer(new SpeechEnhancerOptions(Enabled:true));
+        using var dictation=new DictationController(Assets,scout,speechEnhancer:enhancer);
+        var clock=Stopwatch.StartNew();float loudest=0;bool live=false;
+        dictation.AudioLevelChanged+=level=>loudest=Math.Max(loudest,level);
+        dictation.EventRaised+=e=>{live|=e is {State:DictationState.Listening,Text.Length:>0};Console.WriteLine($"{clock.Elapsed.TotalSeconds,6:0.0}s {e.State} {e.ErrorCode} {e.Text}");};
+        double seconds=ReadWave(wave).Length/16000d;
+        for(int round=1;round<=2;round++)
+        {
+            live=false;loudest=0;
+            await dictation.StartListeningAsync(new());
+            Check(dictation.State==DictationState.Listening,$"microphone {round}: it opens ({dictation.MicrophoneName})");
+            using(var player=new System.Media.SoundPlayer(wave)){player.Play();await Task.Delay(TimeSpan.FromSeconds(seconds+1));}
+            var final=await dictation.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
+            Console.WriteLine($"loudest={loudest:0.0000}");
+            Check(loudest>.01f,$"microphone {round}: the sound arrives");
+            Check(live,$"microphone {round}: it is written while speaking");
+            Check(final?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true,$"microphone {round}: what was said is written");
+        }
+        // Opening and closing quickly must not leave anything waiting.
+        for(int round=0;round<40;round++)
+        {
+            await dictation.StartListeningAsync(new()).WaitAsync(TimeSpan.FromSeconds(10));await Task.Delay(40+round*3);
+            await Task.Run(dictation.Cancel).WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        Check(true,"microphone: opening and closing 40 times does not hang");
+    }
+
     static async Task DictationChecks(string scout,string home,string wave)
     {
         ScoutSettings.ConfigureDataDirectory(Path.Combine(home,"profile"));
@@ -104,6 +144,15 @@ internal static partial class Program
         {
             await processor.StartListeningAsync(new());await Task.Delay(TimeSpan.FromSeconds(speech.Length/16000d+.5));
             Check((await processor.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60)))?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true,"dictation: when the graphics card fails, the processor writes it");
+        }
+
+        // The engine leaves by itself when it is not used.
+        using(var brief=new DictationController(tap=>new RecordedMicrophone(tap,()=>recording),options=>Assets(options)! with{IdleTimeoutSeconds=15},scout))
+        {
+            await brief.StartListeningAsync(new(IdleTimeout:TimeSpan.FromMinutes(5)));await Task.Delay(3000);brief.Cancel();
+            Check(brief.WorkerProcessId is not null,"dictation: the engine waits a while for the next one");
+            await Task.Delay(TimeSpan.FromSeconds(20));
+            Check(brief.WorkerProcessId is null,"dictation: without use the engine closes and gives its memory back");
         }
 
         // An engine that cannot start is said at once, without waiting for Stop.

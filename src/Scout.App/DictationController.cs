@@ -320,7 +320,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                 ? CancellationTokenSource.CreateLinkedTokenSource(token, activeCts.Token)
                 : CancellationTokenSource.CreateLinkedTokenSource(token);
 
-            string transcript = await TranscribeInWorkerAsync(options, pcm, linkedCts.Token).ConfigureAwait(false);
+            string transcript = await TranscribeInWorkerAsync(options, pcm, DictationMessageKind.Transcribe, linkedCts.Token).ConfigureAwait(false);
 
             if (linkedCts.IsCancellationRequested)
             {
@@ -493,7 +493,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
 
                 // Pass sessionToken (not partialToken) so StopAndFinalizeAsync never kills a warm
                 // worker mid-frame; workerGate serializes the final pass cleanly right after.
-                string rawTranscript = await TranscribeInWorkerAsync(options, snapshot, sessionToken).ConfigureAwait(false);
+                string rawTranscript = await TranscribeInWorkerAsync(options, snapshot, DictationMessageKind.TranscribePartial, sessionToken).ConfigureAwait(false);
                 lastSamplePosition = currentSamplePosition;
                 failuresInARow = 0;
 
@@ -674,12 +674,12 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
 
     /// <summary>Cancelling only drops the answer. The engine finishes the request and stays loaded: stopping it
     /// here made the next dictation pay the cold start again, about ten seconds on a GPU.</summary>
-    async Task<string> TranscribeInWorkerAsync(DictationOptions options, float[] pcm16kMono, CancellationToken token)
+    async Task<string> TranscribeInWorkerAsync(DictationOptions options, float[] pcm16kMono, DictationMessageKind kind, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         // Encoded before waiting, because the caller zeroes its audio as soon as it gives up.
         byte[] requestBody = DictationFraming.EncodeTranscribe(options.NormalizedLanguage(), pcm16kMono);
-        Task<string> exchange = ExchangeWithWorkerAsync(options, requestBody, token);
+        Task<string> exchange = ExchangeWithWorkerAsync(options, requestBody, kind, token);
         try
         {
             return await exchange.WaitAsync(token).ConfigureAwait(false);
@@ -691,7 +691,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         }
     }
 
-    async Task<string> ExchangeWithWorkerAsync(DictationOptions options, byte[] requestBody, CancellationToken token)
+    async Task<string> ExchangeWithWorkerAsync(DictationOptions options, byte[] requestBody, DictationMessageKind kind, CancellationToken token)
     {
         try
         {
@@ -700,11 +700,11 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             {
                 try
                 {
-                    return await ExchangeLockedAsync(options, requestBody, token).ConfigureAwait(false);
+                    return await ExchangeLockedAsync(options, requestBody, kind, token).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (TryLeaveGpu(options, ex))
                 {
-                    return await ExchangeLockedAsync(options, requestBody, token).ConfigureAwait(false);
+                    return await ExchangeLockedAsync(options, requestBody, kind, token).ConfigureAwait(false);
                 }
             }
             finally
@@ -718,7 +718,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         }
     }
 
-    async Task<string> ExchangeLockedAsync(DictationOptions options, byte[] requestBody, CancellationToken token)
+    async Task<string> ExchangeLockedAsync(DictationOptions options, byte[] requestBody, DictationMessageKind kind, CancellationToken token)
     {
         StopIdleTimer();
         await EnsureWorkerLockedAsync(options, lifetime.Token).ConfigureAwait(false);
@@ -733,7 +733,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         {
             await DictationFraming.WriteFrameAsync(
                 proc.StandardInput.BaseStream,
-                DictationMessageKind.Transcribe,
+                kind,
                 requestBody,
                 DictationFraming.MaxTranscribeFrameBytes,
                 deadline.Token).ConfigureAwait(false);
@@ -903,13 +903,15 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
 
         if (!await workerGate.WaitAsync(0).ConfigureAwait(false))
         {
-            return;
+            return; // In use: whoever holds the engine sets the timer again.
         }
 
         try
         {
             if (gate.IsActive)
             {
+                // The session may end without using the engine, and then nobody else would unload it.
+                ResetIdleTimer(activeOptions.EffectiveIdleTimeout);
                 return;
             }
 

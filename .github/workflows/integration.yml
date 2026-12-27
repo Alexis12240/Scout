@@ -118,7 +118,8 @@ jobs:
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --storage-progress
 
   # El dictado con el motor de verdad: el whisper.cpp fijado (solo procesador) y el modelo del paquete.
-  # La máquina no tiene micrófono: la voz sale de una grabación pública al ritmo real.
+  # La voz sale de una grabación pública: primero directa y después por un micrófono de Windows, con un cable
+  # de sonido virtual, porque la máquina no tiene ninguno.
   dictation:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -157,3 +158,11 @@ jobs:
         shell: pwsh
         timeout-minutes: 6
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --dictation (Resolve-Path out/voz/Scout.exe) "$env:RUNNER_TEMP/voz" "$env:RUNNER_TEMP/voz/voz.wav"
+      - name: Install a virtual sound cable
+        if: always()
+        uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+      - name: Dictate through a Windows microphone
+        if: always()
+        shell: pwsh
+        timeout-minutes: 5
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --microphone (Resolve-Path out/voz/Scout.exe) "$env:RUNNER_TEMP/voz" "$env:RUNNER_TEMP/voz/voz.wav"

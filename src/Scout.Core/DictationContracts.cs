@@ -638,7 +638,9 @@ public enum DictationMessageKind : byte
     Shutdown = 3,
     Ready = 10,
     Transcript = 11,
-    Error = 12
+    Error = 12,
+    /// <summary>What has been said so far, while the user is still talking: speed counts more than the last detail.</summary>
+    TranscribePartial = 13
 }
 
 public sealed record DictationWorkerInit(
@@ -664,7 +666,42 @@ public static class DictationFraming
     public const int MaxLanguageUtf8Bytes = 32;
     public const int MaxErrorCodeUtf8Bytes = 256;
 
-    public static async Task WriteFrameAsync(
+    /// <summary>The pipes between Scout and its voice process ignore cancellation once a read or a write has begun,
+    /// so the wait is what gets cancelled. The stream cannot be used again after that: the process must be stopped.</summary>
+    static async Task<T> CancellableAsync<T>(Func<Task<T>> transfer, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        Task<T> running = Task.Run(transfer, CancellationToken.None);
+        try
+        {
+            return await running.WaitAsync(token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!running.IsCompleted)
+        {
+            _ = running.ContinueWith(static task => _ = task.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            throw;
+        }
+    }
+
+    public static Task WriteFrameAsync(
+        Stream stream,
+        DictationMessageKind kind,
+        ReadOnlyMemory<byte> body,
+        int maxBytes,
+        CancellationToken token) =>
+        CancellableAsync(async () =>
+        {
+            await WriteFrameCoreAsync(stream, kind, body, maxBytes, token).ConfigureAwait(false);
+            return true;
+        }, token);
+
+    public static Task<(DictationMessageKind Kind, byte[] Body)?> ReadFrameAsync(
+        Stream stream,
+        int maxBytes,
+        CancellationToken token) =>
+        CancellableAsync(() => ReadFrameCoreAsync(stream, maxBytes, token), token);
+
+    static async Task WriteFrameCoreAsync(
         Stream stream,
         DictationMessageKind kind,
         ReadOnlyMemory<byte> body,
@@ -695,7 +732,7 @@ public static class DictationFraming
         await stream.FlushAsync(token).ConfigureAwait(false);
     }
 
-    public static async Task<(DictationMessageKind Kind, byte[] Body)?> ReadFrameAsync(
+    static async Task<(DictationMessageKind Kind, byte[] Body)?> ReadFrameCoreAsync(
         Stream stream,
         int maxBytes,
         CancellationToken token)
