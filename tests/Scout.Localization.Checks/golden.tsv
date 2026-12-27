@@ -4095,20 +4095,28 @@ K	Voice.ErrorMicDenied	es-MX	Sin permiso para usar el micrófono. Revisa la priv
 K	Voice.ErrorMicDenied	en-US	No permission to use the microphone. Check Windows privacy settings.
 K	Voice.ErrorMicUnavailable	es-MX	No se encontró un micrófono activo disponible.
 K	Voice.ErrorMicUnavailable	en-US	No active microphone is available.
-K	Voice.ErrorRuntimeUnavailable	es-MX	El motor local de voz (Whisper) no está disponible.
-K	Voice.ErrorRuntimeUnavailable	en-US	The local speech engine (Whisper) is not available.
+K	Voice.ErrorRuntimeDamaged	es-MX	El motor de voz está incompleto o dañado. Vuelve a copiar la carpeta «runtime» junto a Scout.
+K	Voice.ErrorRuntimeDamaged	en-US	The speech engine is incomplete or damaged. Copy the "runtime" folder next to Scout again.
+K	Voice.ErrorRuntimeUnavailable	es-MX	Falta el motor de voz: la carpeta «runtime» tiene que estar junto a Scout.
+K	Voice.ErrorRuntimeUnavailable	en-US	The speech engine is missing: the "runtime" folder must be next to Scout.
 K	Voice.Hotspot	es-MX	Punto de acceso
 K	Voice.Hotspot	en-US	Hotspot
+K	Voice.Listening	es-MX	Te escucho…
+K	Voice.Listening	en-US	Listening…
 K	Voice.Muted	es-MX	Sonido silenciado
 K	Voice.Muted	en-US	Sound muted
 K	Voice.Next	es-MX	Siguiente canción
 K	Voice.Next	en-US	Next song
+K	Voice.NoAudio	es-MX	No llega sonido de «{0}». Elige otro micrófono en Ajustes, Voz.
+K	Voice.NoAudio	en-US	No sound is coming from "{0}". Choose another microphone in Settings, Voice.
 K	Voice.NoBrightness	es-MX	No se pudo cambiar el brillo
 K	Voice.NoBrightness	en-US	Could not change the brightness
 K	Voice.NoDelete	es-MX	Scout no borra archivos por voz
 K	Voice.NoDelete	en-US	Scout does not delete files by voice
 K	Voice.NoSend	es-MX	Scout no manda mensajes por voz
 K	Voice.NoSend	en-US	Scout does not send messages by voice
+K	Voice.NoSpeech	es-MX	No entendí ninguna palabra. Prueba más cerca del micrófono.
+K	Voice.NoSpeech	en-US	No words were understood. Try closer to the microphone.
 K	Voice.NoVolume	es-MX	No se pudo cambiar el volumen
 K	Voice.NoVolume	en-US	Could not change the volume
 K	Voice.NothingPlaying	es-MX	No hay nada sonando
@@ -4117,6 +4125,8 @@ K	Voice.Paused	es-MX	Música en pausa
 K	Voice.Paused	en-US	Music paused
 K	Voice.Playing	es-MX	Música en marcha
 K	Voice.Playing	en-US	Music playing
+K	Voice.Preparing	es-MX	Te escucho, preparando la voz…
+K	Voice.Preparing	en-US	Listening, getting the voice ready…
 K	Voice.Previous	es-MX	Canción anterior
 K	Voice.Previous	en-US	Previous song
 K	Voice.Sample.Failed	es-MX	No salió bien. Grábala otra vez.
