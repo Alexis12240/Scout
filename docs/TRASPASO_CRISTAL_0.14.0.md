@@ -84,6 +84,7 @@ Ocho ramas apiladas que salen de `feature/cristal-musica`. Se unen en este orden
 - Se entra en la página real, dentro de la ventanita. Si no deja entrar, ofrece abrirla en el navegador de siempre.
 - `WebSession.SharedWithBrowser` está en `true` en la unión con el back-end: las ventanitas y el navegador de Scout comparten perfil.
 - Falta probar con cuentas reales cada servicio. Google puede rechazar navegadores dentro de otra app.
+- El primer arranque es un solo recorrido (`MainWindow.FirstRun.cs`): asistente, voz, último paso y servicios. Al guardar la voz sigue al último paso; al cancelarla vuelve al suyo. El paso pendiente se guarda en `first-run`, en la carpeta de datos, y si se cierra a medias sigue ahí al arrancar de nuevo. Omitir lo termina. Se prueba con `Scout.Startup.Checks --first-run`.
 
 Las ventanas chicas dibujan su tinte y su orilla encima de la lente; no pasan un `GlassLayers`.
 
