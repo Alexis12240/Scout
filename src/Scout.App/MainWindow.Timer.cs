@@ -66,6 +66,23 @@ public partial class MainWindow
         return true;
     }
 
+    /// <summary>The same, said. False when it is not about a timer, and then it may be another order.</summary>
+    internal bool TryTimerOrder(string utterance)
+    {
+        if(exiting||!WidgetOn("timer"))return false;
+        if(TimerText.Asks(utterance))
+        {
+            QueryBox.Clear();
+            if(widgetsPanel is null)ToggleWidgets().Observe("timer-order");
+            return true;
+        }
+        if(TimerText.Ordered(utterance) is not {} asked)return false;
+        QueryBox.Clear();
+        if(StartCountdown(asked.Time,asked.Name))NotifyDone(TimerWords.Offer(asked.Time,EnglishLevels)+(EnglishLevels?", running":", en marcha"));
+        widgetsPanel?.Refresh();
+        return true;
+    }
+
     /// <summary>One countdown at a time: another one asks before taking its place.</summary>
     internal bool StartCountdown(TimeSpan time,string? name)
     {

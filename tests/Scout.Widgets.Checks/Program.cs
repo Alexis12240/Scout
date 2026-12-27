@@ -354,6 +354,19 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
         Check(TimerText.Asks(text) && TimerText.Parse(text) is null, $"«{text}» asks for a timer without a time");
     foreach (var text in new[] { "temporizadores", "timers.xlsx", "informe temporizador", "temporizador cocina", "25 min" })
         Check(!TimerText.Asks(text), $"«{text}» does not open the timer");
+    void Said(string text, int seconds, string? name = null) =>
+        Check(TimerText.Ordered(text) is { } read && read.Time == TimeSpan.FromSeconds(seconds) && read.Name == name, $"«{text}» said is a timer");
+    Said("Pon un temporizador de 10 minutos.", 600); Said("¿Ponme un temporizador de diez minutos?", 600); Said("Temporizador de media hora", 1800); Said("pon un temporizador de una hora y media", 5400);
+    Said("Avísame en veinticinco minutos.", 1500); Said("avísame dentro de una hora", 3600); Said("pon un temporizador de cinco minutos para la pasta", 300, "la pasta"); Said("Set a timer for twenty five minutes.", 1500); Said("remind me in half an hour", 1800);
+    foreach (var text in new[] { "25 min", "pon música", "avísame", "avísame cuando llegue", "abre el temporizador" })
+        Check(TimerText.Ordered(text) is null && !TimerText.Asks(text), $"«{text}» said is another order");
+
+    // A profile from before the widgets: the ones of Scout are on, and nothing the user had is lost.
+    string old = Path.Combine(Path.GetTempPath(), "scout-old-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(old);
+    File.WriteAllText(Path.Combine(old, "settings.json"), """{"IdentityVersion":1,"Theme":"Oscuro","EnabledWebWidgets":["whatsapp-web"]}""");
+    var before = ScoutSettings.Load(old); before.Save(old); var after = ScoutSettings.Load(old);
+    Check(after.EnabledOwnWidgets.SequenceEqual(["reading", "tasks", "machine", "timer", "agenda"]) && after.EnabledWebWidgets.SequenceEqual(["whatsapp-web"]), "An older profile gets the widgets of Scout");
+    Directory.Delete(old, true);
     Check(TimerText.Parse("temporizador cocina") is null, "A file about timers is still a search");
 
     var now = new DateTime(2026, 12, 26, 16, 5, 0, DateTimeKind.Utc);
