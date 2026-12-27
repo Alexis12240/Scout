@@ -8,7 +8,7 @@ static class SpringChecks
         foreach (var (name, spring, ninety, past) in new[]
         {
             ("respuesta", Spring.Response, 0.088, 0.0), ("forma", Spring.Shape, 0.146, 0.001),
-            ("líquido", Spring.Liquid, 0.190, 0.02), ("ambiente", Spring.Ambient, 0.310, 0.0),
+            ("líquido", Spring.Liquid, 0.190, 0.02), ("pieza flotante", Spring.Floating, 0.156, 0.03), ("ambiente", Spring.Ambient, 0.310, 0.0),
         })
         {
             double arrives = 0, highest = 0;

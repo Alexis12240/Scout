@@ -14,7 +14,7 @@ namespace Scout;
 public partial class NoticeWindow : Window
 {
     internal const double CapsuleWidth=349,CapsuleHeight=62;
-    const double Stiffness=320,Damping=26.7,CloseSeconds=0.16,ContentFrom=0.6;
+    const double ContentFrom=0.6;
     static readonly TimeSpan Reading=TimeSpan.FromSeconds(6);
 
     readonly Func<double,Point> place;
@@ -58,6 +58,7 @@ public partial class NoticeWindow : Window
         Show();
         Follow();
         if(growth<1)StartTicking();
+        else if(Motion.Level==MotionLevel.Reduced)Body.BeginAnimation(OpacityProperty,Motion.FadeFloating(1,0));
         if(!notice.Stays)leaving.Start();
         UIElementAutomationPeer.CreatePeerForElement(Contents)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
@@ -72,8 +73,17 @@ public partial class NoticeWindow : Window
     {
         leaving.Stop();
         if(gone)return;
-        if(atOnce||!ScoutMotion.Enabled||!IsVisible){Finish();return;}
+        if(atOnce||Motion.Level==MotionLevel.None||!IsVisible){Finish();return;}
         if(closing>=0)return;
+        if(!ScoutMotion.Enabled)
+        {
+            closing=0;
+            Contents.IsHitTestVisible=false;
+            var fade=Motion.FadeFloating(0);
+            fade.Completed+=(_,_)=>Finish();
+            Body.BeginAnimation(OpacityProperty,fade);
+            return;
+        }
         closing=0;closingFrom=Math.Clamp(growth,0,1);
         StartTicking();
     }
@@ -115,9 +125,10 @@ public partial class NoticeWindow : Window
         double dt=frames.Advance(e);
         if(dt<=0)return;
         glass.Advance(dt);
+        if(closing>=0&&!ScoutMotion.Enabled){if(glass.Settled)StopTicking();return;}
         if(closing>=0)
         {
-            closing+=dt/CloseSeconds;
+            closing+=dt/Motion.FloatLeaveSeconds;
             if(closing>=1){Finish();return;}
             growth=closingFrom*(1-closing*closing);
         }
@@ -126,7 +137,7 @@ public partial class NoticeWindow : Window
             for(double left=dt;left>0;left-=0.004)
             {
                 double step=Math.Min(left,0.004);
-                speed+=(Stiffness*(1-growth)-Damping*speed)*step;
+                speed+=(Spring.Floating.Stiffness*(1-growth)-Spring.Floating.Damping*speed)*step;
                 growth+=speed*step;
             }
             if(Math.Abs(1-growth)<0.0008&&Math.Abs(speed)<0.02){growth=1;speed=0;}
