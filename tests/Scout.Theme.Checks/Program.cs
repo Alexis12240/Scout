@@ -102,7 +102,7 @@ internal static class Program
   PageIconChecks.Run();
   RenderNotice();
   RenderWebFrames();
-  RenderMusicWelcome();
+  RenderMusicWelcome();RenderCalendarWelcome();
   RenderNews();
   RenderCopied();
   HearCopies();
@@ -390,6 +390,43 @@ internal static class Program
    string all=string.Join("|",heard.Distinct());
    if(all!="uno|dos|tres")throw new Exception("Del portapapeles se oyó: "+all);
    Console.WriteLine("PASS Portapapeles: oye lo copiado, respeta las marcas de contraseña y calla al apagarse.");
+  }
+  // What Scout shows before a calendar: what comes next, nothing for the week, and a calendar without its link.
+  void RenderCalendarWelcome()
+  {
+   var sheet=new StackPanel{Orientation=Orientation.Horizontal,Background=new SolidColorBrush(Color.FromRgb(70,80,96))};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   var now=new DateTimeOffset(DateTime.Today.AddHours(11).AddMinutes(5));
+   Scout.Appointment One(string title,DateTimeOffset at)=>new(title,title,at);
+   var glances=new[]
+   {
+    new Scout.CalendarGlance([One("Junta con el equipo",now.AddMinutes(25)),One("Comida con un nombre tan largo que no cabe en la ventanita",now.AddHours(3)),One("",now.AddDays(1))]),
+    new Scout.CalendarGlance([],"Nada con hora en los próximos siete días. Los eventos de todo el día están en el calendario."),
+    new Scout.CalendarGlance([],"Conecta el enlace de este calendario y aquí saldrán tus próximos eventos.",Connect:true)
+   };
+   var heights=new List<double>();var asked=new List<string>();int resized=0;
+   foreach(var glance in glances)
+   {
+    var page=Scout.Core.WebWidgetCatalog.FindById(heights.Count==1?"outlook-calendar":"google-calendar")!;var welcome=new Scout.CalendarWelcome();
+    welcome.OpenRequested+=()=>asked.Add("abrir");welcome.NewRequested+=()=>asked.Add("nuevo");welcome.ConnectRequested+=()=>asked.Add("conectar");
+    var frame=new Scout.WebWidgetFrame{Welcome=welcome};frame.ShowPage(page,null);frame.ShowState(Scout.WebPageState.Opening);frame.ShowWelcome(true);welcome.Show(glance,now);
+    welcome.Resized+=()=>resized++;welcome.Show(glance,now.AddSeconds(20));
+    var place=new Border{Width=400,CornerRadius=new CornerRadius(28),Margin=new Thickness(12),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),VerticalAlignment=VerticalAlignment.Top,Child=frame};
+    sheet.Children.Add(place);Layout(sheet,1272,420);heights.Add(place.Height=frame.HeightWithWelcome(400));
+   }
+   host.Content=sheet;Layout(sheet,1272,420);
+   if(resized>0)throw new Exception("La portada del calendario cambia de tamaño sin que cambie nada.");
+   if(heights[0]<=heights[1]||heights.Max()>396||heights.Min()<180)throw new Exception("La portada del calendario mide mal: "+string.Join(", ",heights));
+   foreach(var welcome in Find<Scout.CalendarWelcome>(sheet))
+   {
+    var buttons=Find<Button>(welcome).Where(b=>Shown(b)).ToArray();
+    if(buttons.Any(b=>b.ActualHeight<30||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))&&b.Content is not string))throw new Exception("Un botón de la portada del calendario es chico o no tiene nombre.");
+    foreach(var button in buttons)button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   }
+   if(!asked.SequenceEqual(["abrir","nuevo","abrir","nuevo","conectar","abrir","nuevo"]))throw new Exception("Los botones de la portada del calendario piden: "+string.Join(", ",asked));
+   if(!Find<TextBlock>(sheet).Any(text=>text.Text=="Cita sin título"))throw new Exception("Una cita sin título se queda en blanco.");
+   var bitmap=new RenderTargetBitmap(2544,840,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"calendar-welcome.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Portada de calendario: lo que sigue, la semana libre y el enlace por conectar, con sus botones.");
   }
   // What Scout shows before a page of music: with a song, with one that a change would cut, and with nothing.
   void RenderMusicWelcome()

@@ -333,6 +333,9 @@ internal sealed class WebWidgetPage : IDisposable
         Tolerate(()=>{if(controller is not null)controller.IsVisible=true;});
     }
 
+    /// <summary>What it had to say was seen in the welcome, with the page still behind.</summary>
+    internal void NewsSeen(){if(disposed)return;News.Seen();Quote=null;NewsChanged?.Invoke(false);}
+
     /// <summary>Whether it was asked to load and has not closed since.</summary>
     internal bool Started=>starting is not null;
 

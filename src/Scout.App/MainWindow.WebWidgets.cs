@@ -84,6 +84,7 @@ public partial class MainWindow
         window.NewsChanged+=announce=>OnWebNews(window,announce);
         WatchAccount(window);
         window.UseWelcome(()=>(mediaWidgetService,TryTogglePlayPauseWebTabAsync));
+        WelcomeCalendar(window);
         window.Slept+=()=>ForgetOnScreen(window);
         window.Finished+=()=>
         {

@@ -68,7 +68,7 @@ public partial class WebWidgetFrame : UserControl
         PageBack.Visibility=PageSlot.Visibility=on?Visibility.Collapsed:Visibility.Visible;
         // The page has not been asked for: there is nothing of it to pin, enlarge or go back in.
         Home.IsHitTestVisible=Home.Focusable=!on&&WelcomeSlot.Children.Count>0;
-        if(Home.IsHitTestVisible)Label(Home,English?"Back to the start, with what is playing":"Volver al principio, con lo que suena");else Home.ToolTip=null;
+        if(Home.IsHitTestVisible)Label(Home,shown?.IconKey=="calendar"?English?"Back to the start, with your events":"Volver al principio, con tus eventos":English?"Back to the start, with what is playing":"Volver al principio, con lo que suena");else Home.ToolTip=null;
         ShowArrows();
     }
 

@@ -7,16 +7,17 @@ using Scout.Core;
 using Scout.Glass;
 namespace Scout;
 
-/// <summary>A page of music starts with something of Scout: the page comes, and only then is loaded, when it is asked for.</summary>
+/// <summary>A page of music, or a calendar, starts with something of Scout: the page comes, and only then is loaded, when it is asked for.</summary>
 internal sealed partial class WebWidgetWindow
 {
     const double WelcomeWidth=400;
     MusicWelcome? welcome;
+    bool HasWelcome=>welcome is not null||events is not null;
     bool welcoming;
     /// <summary>What the glass grows from; the drop beside the bar, or the welcome when the page takes its place.</summary>
     Size growsFrom=new(Seed,Seed);
 
-    /// <summary>Gives the window its welcome. Only the pages of music have one.</summary>
+    /// <summary>Gives the window the welcome of the pages of music.</summary>
     internal void UseWelcome(Func<(SystemMediaWidgetService? Player,Func<Task<bool>> Ask)> music)
     {
         if(welcome is not null||MusicPlaces.Of(Page).Count==0)return;
@@ -25,13 +26,16 @@ internal sealed partial class WebWidgetWindow
         welcome.ShowPage(Page);
         welcome.Ordered+=Order;
         welcome.Chosen+=address=>Enter(address);
-        welcome.Resized+=()=>{if(!welcoming)return;FitWelcome();if(IsVisible&&closing<0)Settle();};
+        welcome.Resized+=RefitWelcome;
         welcome.SongOpened+=()=>Enter(null);
         frame.Welcome=welcome;
         frame.HomeRequested+=ShowWelcome;
         IsVisibleChanged+=(_,_)=>Listen();
     }
     Func<(SystemMediaWidgetService? Player,Func<Task<bool>> Ask)>? listen;
+
+    void RefitWelcome(){if(!welcoming)return;FitWelcome();if(IsVisible&&closing<0)Settle();}
+    void FocusWelcome(){welcome?.FocusSearch();events?.FocusFirst();}
 
     SystemMediaWidgetService? player;
     Func<Task<bool>>? askPage;
@@ -76,7 +80,8 @@ internal sealed partial class WebWidgetWindow
     /// <summary>With the page already there it opens as it was left; to sign in, or with somewhere to go, the page is wanted at once.</summary>
     void ChooseWelcome(string? address)
     {
-        bool wanted=welcome is not null&&address is null&&!signingIn&&(welcoming||page?.Started!=true);
+        // A calendar is asked what comes next each time; its page may already be there only to watch for notices.
+        bool wanted=HasWelcome&&address is null&&!signingIn&&(welcoming||events is not null||page?.Started!=true);
         SetWelcoming(wanted);
         if(wanted)FitWelcome();else FitPageSize();
     }
@@ -86,7 +91,7 @@ internal sealed partial class WebWidgetWindow
         welcoming=on;
         frame.ShowWelcome(on,left:page?.Started==true);
         foreach(var grip in grips)grip.Visibility=on?Visibility.Collapsed:Visibility.Visible;
-        Listen();
+        Listen();Glance();
     }
 
     void FitWelcome()
@@ -104,12 +109,12 @@ internal sealed partial class WebWidgetWindow
     /// <summary>Back to the welcome. The page stays behind as it is, and its music goes on.</summary>
     internal void ShowWelcome()
     {
-        if(gone||welcome is null||welcoming||closing>=0||!IsVisible)return;
+        if(gone||!HasWelcome||welcoming||closing>=0||!IsVisible)return;
         SetWelcoming(true);
         ShowState();
         FitWelcome();
         Settle();
-        welcome.FocusSearch();
+        FocusWelcome();
     }
 
     /// <summary>From the welcome to the page.</summary>

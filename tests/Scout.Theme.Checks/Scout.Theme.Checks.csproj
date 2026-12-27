@@ -11,5 +11,8 @@
   <Compile Include="../../src/Scout.App/MusicPlaces.cs" Link="MusicPlaces.cs"/>
   <Compile Include="../../src/Scout.App/MusicOrder.cs" Link="MusicOrder.cs"/>
   <Compile Include="../../src/Scout.App/Glass/TrackLine.cs" Link="TrackLine.cs"/>
+  <Page Include="../../src/Scout.App/CalendarWelcome.xaml" Link="CalendarWelcome.xaml"/>
+  <Compile Include="../../src/Scout.App/CalendarWelcome.xaml.cs" Link="CalendarWelcome.xaml.cs"/>
+  <Compile Include="../../src/Scout.App/CalendarPlaces.cs" Link="CalendarPlaces.cs"/>
  </ItemGroup>
 </Project>

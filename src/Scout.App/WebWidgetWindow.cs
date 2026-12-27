@@ -149,7 +149,7 @@ internal sealed partial class WebWidgetWindow : Window
         // Only now does the window have the scale of its screen.
         if(!visible&&!moved)Follow();
         Activate();
-        if(welcoming){welcome?.FocusSearch();if(growth!=1)StartTicking();else Landed();return;}
+        if(welcoming){FocusWelcome();if(growth!=1)StartTicking();else Landed();return;}
         page!.Wake();
         if(address is not null)page.Go(address);
         else if(page.State is WebPageState.Offline or WebPageState.Failed or WebPageState.Refused)page.Retry();else page.Start().Observe("web-widget");

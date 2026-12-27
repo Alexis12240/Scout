@@ -436,9 +436,32 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     foreach (var page in WebWidgetCatalog.Presets)
     {
         var places = MusicPlaces.Of(page);
-        Check(places.Count == (MusicOrder.IsMusic(page) ? 3 : 0), page.Title + (places.Count > 0 ? " has three shortcuts" : " opens at once, without a welcome"));
+        Check(places.Count == (MusicOrder.IsMusic(page) ? 3 : 0), page.Title + (places.Count > 0 ? " has three shortcuts" : " has no shortcuts of music"));
         Check(places.All(place => WebWidgetCatalog.IsAllowedWidgetUrl(place.Address) && new Uri(place.Address).Host == new Uri(page.Url).Host && MusicPlaces.Name(place.Kind, false).Length > 0), page.Title + ": its shortcuts stay in the service");
     }
+}
+
+// 14d. The welcome of the calendars
+{
+    foreach (var page in WebWidgetCatalog.Presets)
+    {
+        string? compose = CalendarPlaces.NewEvent(page);
+        Check(compose is not null == (page.IconKey == "calendar"), page.Title + (compose is null ? " has no welcome of a calendar" : " knows where a new event is written"));
+        if (compose is not null) Check(WebWidgetCatalog.IsAllowedWidgetUrl(compose) && new Uri(compose).Host == new Uri(page.Url).Host, page.Title + ": a new event stays in the service");
+    }
+    Check(CalendarPlaces.Keeper("https://calendar.google.com/calendar/ical/x/private-y/basic.ics") == "google-calendar" && CalendarPlaces.Keeper("https://outlook.live.com/owa/calendar/x/y/calendar.ics") == "outlook-calendar" && CalendarPlaces.Keeper("https://outlook.office365.com/owa/calendar/x/calendar.ics") == "outlook-calendar", "Each link is known by its service");
+    Check(CalendarPlaces.Keeper("https://calendar.google.com.example.org/basic.ics") is null && CalendarPlaces.Keeper("https://p01-caldav.icloud.com/x") is null && CalendarPlaces.Keeper("nada") is null, "One of another service is not taken for ours");
+    var at = new DateTime(2026, 12, 27, 11, 5, 0);
+    DateTimeOffset Local(DateTime wall) => new(wall, TimeZoneInfo.Local.GetUtcOffset(wall));
+    var now = Local(at);
+    Appointment One(string title, DateTime wall) => new(title, title, Local(wall));
+    var agenda = new[] { One("martes", at.Date.AddDays(2).AddHours(9)), One("junta", at.AddMinutes(25)), One("vieja", at.AddMinutes(-11)), One("mañana", at.Date.AddDays(1).AddHours(9)), One("tarde", at.Date.AddHours(17)), One("recién", at.AddMinutes(-5)) };
+    var next = CalendarPlaces.Next(agenda, now);
+    Check(next.Select(a => a.Title).SequenceEqual(["recién", "junta", "tarde"]), "Three at most, in order, and what just started stays");
+    var spanish = System.Globalization.CultureInfo.GetCultureInfo("es-MX");
+    string When(int n) => CalendarPlaces.When(agenda[n], now, spanish);
+    string Hour(int n) => agenda[n].Start.LocalDateTime.ToString("t", spanish);
+    Check(When(1) == "En 25 minutos · " + Hour(1) && When(5) == "Empezó hace 5 minutos · " + Hour(5) && When(4) == "Hoy · " + Hour(4) && When(3) == "Mañana · " + Hour(3) && When(0) == "Martes 29 · " + Hour(0), "It says when in the words of a person: " + string.Join(", ", new[] { 1, 5, 4, 3, 0 }.Select(When)));
 }
 
 // 15. News of the web pages
