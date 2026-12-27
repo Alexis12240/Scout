@@ -838,6 +838,8 @@ internal static class Program
         var layers = new GlassLayers(new Border(), tint, rim); layers.Watch(true);
         int redrawn = 0; layers.Changed += () => redrawn++;
         var legibility = new LiquidLegibility(tint, null, rim: rim); legibility.SetBaseline(tint.Background, true, Colors.Gray);
+        // A change of theme blends the glass by itself first, and for 300 ms what is behind does not count.
+        System.Threading.Thread.Sleep(350);
         double Over(double level, bool still = true) { legibility.Observe(new(level, level, 0, level)); if (still) legibility.Advance(1, false); return rim.Boost; }
         double Light() => GlassFrame.Still(new(IslandPose.Rest(new Rect(0, 0, 300, 48), 24), layers.Material), new(0.9, 1), 1)[GlassFrame.Rims].Z;
 
