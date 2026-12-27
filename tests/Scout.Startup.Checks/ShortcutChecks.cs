@@ -99,6 +99,14 @@ internal static partial class Program
                     await Task.Delay(120);
                     Press(Key.I,Key.LeftCtrl);
                     Expect(await When(Details),$"and Ctrl I works in them, {name}");
+
+                    // Pressed before the menu has taken the keyboard.
+                    await Clean();await go();
+                    Press(Key.K,Key.LeftCtrl);
+                    await When(()=>Get(window,"actionPanel") is Scout.ActionPanel {IsOpen:true});
+                    query.Focus();
+                    Press(Key.I,Key.LeftCtrl);
+                    Expect(await When(Details),$"also right after opening them, {name}");
                 }
 
                 await Clean();await go();

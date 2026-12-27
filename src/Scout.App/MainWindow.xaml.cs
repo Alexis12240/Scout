@@ -1173,6 +1173,8 @@ public partial class MainWindow : Window
             if(actionPanel?.IsOpen==true)
             {
                 if(e.Key==Key.OemComma&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;actionPanel.Close();Preferences();}
+                // Just opened, the menu may not have the keyboard yet, and the key would be lost.
+                else if(!actionPanel.IsKeyboardFocusWithin&&ResultGesture(e) is not null){actionPanel.Close();TryRunResultShortcut(e);}
                 return;
             }
             if(e.Key==Key.Escape&&IsDictationActive){e.Handled=true;CancelDictationSynchronously();return;}
