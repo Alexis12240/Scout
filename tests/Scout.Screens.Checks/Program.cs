@@ -505,17 +505,17 @@ internal static class Program
         void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         IEnumerable<string> Offered(DependencyObject root) => Tree(root).OfType<Button>().Where(b => b.IsVisible && b.Content is string).Select(b => (string)b.Content);
         var states = new Dictionary<string, WebAccount>(); WebAccount Of(string id) => states.GetValueOrDefault(id);
-        var chosen = WebWidgetCatalog.ResolveEnabled(["spotify-web", "google-calendar", "whatsapp-web"]);
-        string? entered = null; bool left = false;
-        var card = new ServicesCard(chosen, true, _ => null, Of, page => entered = page.Id, () => left = true);
-        var window = Page(new ScrollViewer { Content = card, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 720, 520); Draw(window, "services-1-offer");
-        Check(Offered(card).Count(text => text == UiText.Get(UiStrings.AccountSignIn)) == 3 && Offered(card).Contains(UiText.Get(UiStrings.ServicesLater)), "services: one button for each page that was turned on, and a way to leave it for later");
-        Click(Tree(card).OfType<Button>().First(b => Equals(b.Content, UiText.Get(UiStrings.AccountSignIn)))); Check(entered == chosen[0].Id, "services: the button opens its own page");
-        states["spotify-web"] = WebAccount.In; states["google-calendar"] = WebAccount.Refused; states["whatsapp-web"] = WebAccount.Opened; card.Refresh(); Pump(200); Draw(window, "services-2-some");
-        Check(Offered(card).Order().SequenceEqual(new[] { UiStrings.AccountRetry, UiStrings.AccountOpen, UiStrings.ServicesDone }.Select(text => UiText.Get(text)).Order()), "services: the one that is in has nothing left to press, and the way out says it is done");
-        Click(Tree(card).OfType<Button>().Single(b => Equals(b.Content, UiText.Get(UiStrings.ServicesDone)))); Check(left, "services: it closes"); window.Close();
-        card = new ServicesCard(WebWidgetCatalog.Presets, false, _ => null, _ => WebAccount.None, _ => { }, () => { }); window = Page(new ScrollViewer { Content = card, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 720, 600); Draw(window, "services-3-all");
-        var last = Tree(card).OfType<Button>().Last(); Check(last.TranslatePoint(new Point(0, last.ActualHeight), window).Y < window.ActualHeight, "services: with all six it fits without scrolling"); window.Close();
+        // The last step of the wizard, at the height the window gives it.
+        string? entered = null; bool done = false;
+        var wizard = new MascotWizardView(); wizard.LoadSettings(new ScoutSettings { OnboardingCompleted = true }, "es-MX"); wizard.Completed += () => done = true;
+        var list = new ServicesList(WebWidgetCatalog.Presets, _ => null, Of, page => entered = page.Id); wizard.ShowServices(list); wizard.GoTo(3);
+        var window = Page(new ScrollViewer { Content = wizard, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 720, 570); Draw(window, "services-1-step");
+        Check(Offered(list).Count(text => text == UiText.Get(UiStrings.AccountSignIn)) == WebWidgetCatalog.Presets.Count, "services: one button for each page");
+        var next = (Button)wizard.FindName("NextButton"); Check(next.TranslatePoint(new Point(0, next.ActualHeight), window).Y < window.ActualHeight, "services: with all six the last step fits without scrolling");
+        Click(Tree(list).OfType<Button>().First()); Check(entered == WebWidgetCatalog.Presets[0].Id, "services: the button opens its own page");
+        states["spotify-web"] = WebAccount.In; states["google-calendar"] = WebAccount.Refused; states["whatsapp-web"] = WebAccount.Opened; list.Refresh(); Pump(200); Draw(window, "services-2-some");
+        Check(Offered(list).Order().SequenceEqual(new[] { UiStrings.AccountRetry, UiStrings.AccountOpen, UiStrings.AccountSignIn, UiStrings.AccountSignIn, UiStrings.AccountSignIn }.Select(text => UiText.Get(text)).Order()), "services: the one that is in has nothing left to press");
+        Click(next); Check(done, "services: finishing does not ask to sign in"); window.Close();
 
         string? pressed = null;
         var page = new PreferencesWindow(new ScoutSettings { BrandColor = "ShellViolet", EnabledWebWidgets = ["spotify-web", "google-calendar", "whatsapp-web"] }, PreferenceSection.Widgets, ["es-MX"], () => new TextBlock(), SampleStatus) { AccountOf = Of, PressAccount = id => pressed = id };

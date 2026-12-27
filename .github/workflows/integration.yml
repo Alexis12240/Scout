@@ -104,6 +104,10 @@ jobs:
         if: always()
         timeout-minutes: 6
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --window-freeze
+      - name: First run
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --first-run
       - name: Voice orders
         if: always()
         timeout-minutes: 6

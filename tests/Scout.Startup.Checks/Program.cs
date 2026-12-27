@@ -120,6 +120,7 @@ internal static partial class Program
                 if(command.Contains("--daily-0135"))await RunDailyUsabilityChecks(window,store,library,root);
                 if(command.Contains("--web-pages")){await RunPinnedPageChecks(window);await RunWebPagesChecks(window);}
                 if(command.Contains("--quiet-notices"))await RunQuietNoticeChecks(window);
+                if(command.Contains("--first-run"))await RunFirstRunChecks(window);
                 if(command.Contains("--voice-orders"))await RunVoiceOrderChecks(window);
                 if(command.Contains("--key-bridge"))await RunKeyBridgeChecks(window);
                 if(command.Contains("--incident-ui")||command.Contains("--incident-hidden"))await RunIncidentUiChecks(window,root);

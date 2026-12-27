@@ -80,12 +80,13 @@ Ocho ramas apiladas que salen de `feature/cristal-musica`. Se unen en este orden
 | 80 | `feature/cristal-widgets-arreglos` | Sale de la base con todo unido. El temporizador se empieza desde la ventana (`TimerIdle`), escribiendo «temporizador 25 min» o por voz (`TryTimerOrder`); botón de widgets en la barra y orden «widgets»; textos de los widgets sin datos; la agenda lee el calendario guardado al abrir (`LoadCalendar`) y dice cuando no hay citas; la música de una página de Scout lleva su nombre y la abre (`PlayingPages`); lo que se abre junto a la barra no cae sobre una ventanita anclada (`BesideBar`), y la anclada que tapa a Scout se hace a un lado, o pasa atrás si no cabe, hasta que Scout se va (`MainWindow.PinnedPages`, `WebWidgetWindow.Aside`) | Verlo en la laptop. La voz depende del dictado |
 
 **Entrar en tus servicios** (`feature/cristal-conectar-servicios`, sale de `feature/cristal-pulido-etapa-5`). Lo pidió Alexis.
-- `ServicesCard`: tarjeta que sale una sola vez al terminar el asistente (no al omitirlo), con las páginas encendidas. El asistente no cambia.
+- `ServicesList`: el último paso del asistente, «Tus servicios», con los seis servicios y su botón para entrar. Entrar en uno lo enciende. Lo decidió Alexis el 27 de diciembre; sustituye a los interruptores del paso 4 y a la tarjeta que salía después.
 - Ajustes, Widgets, Accesos web: `AccountLine` pone el estado y un botón bajo cada página encendida. Cerrar una sesión pregunta antes y nombra lo que se cierra con ella.
 - `WebSession` sabe si hay sesión por el nombre de una cookie, sin leer su valor. WhatsApp y Outlook no dejan una señal fiable: ahí solo se dice «Ya la abriste».
 - Se entra en la página real, dentro de la ventanita. Si no deja entrar, ofrece abrirla en el navegador de siempre.
 - `WebSession.SharedWithBrowser` está en `true` en la unión con el back-end: las ventanitas y el navegador de Scout comparten perfil.
 - Falta probar con cuentas reales cada servicio. Google puede rechazar navegadores dentro de otra app.
+- El primer arranque es un solo recorrido (`MainWindow.FirstRun.cs`): apariencia, atajo, voz y servicios. Al guardar la voz sigue al último paso; al cancelarla vuelve al suyo. El paso pendiente se guarda en `first-run`, en la carpeta de datos, y si se cierra a medias sigue ahí al arrancar de nuevo. Omitir lo termina. Se prueba con `Scout.Startup.Checks --first-run`.
 
 Las ventanas chicas dibujan su tinte y su orilla encima de la lente; no pasan un `GlassLayers`.
 

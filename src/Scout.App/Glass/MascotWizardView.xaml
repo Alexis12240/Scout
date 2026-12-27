@@ -195,42 +195,8 @@
                         </Border>
                     </StackPanel>
 
-                    <!-- Step 4: Widgets & Ready -->
-                    <StackPanel x:Name="Step4Panel" Visibility="Collapsed">
-                        <Border CornerRadius="13"
-                                Background="{DynamicResource GlassControlFill}"
-                                Padding="16,12"
-                                Margin="0,0,0,12">
-                            <StackPanel>
-                                <TextBlock x:Name="MediaInfoTitleText"
-                                           Text="Now Playing y controles rápidos"
-                                           FontSize="13"
-                                           FontWeight="SemiBold"
-                                           Foreground="{DynamicResource Ink}"/>
-                                <TextBlock x:Name="MediaInfoBodyText"
-                                           Text="Controla tu música activa (SMTC), volumen y brillo directamente desde la barra de Scout."
-                                           FontSize="12"
-                                           Foreground="{DynamicResource Muted}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,3,0,0"/>
-                            </StackPanel>
-                        </Border>
-
-                        <TextBlock x:Name="WebWidgetsLabel"
-                                   Text="Widgets web opcionales (opt-in)"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource Ink}"
-                                   Margin="0,0,0,4"/>
-                        <TextBlock x:Name="WebWidgetsHintText"
-                                   Text="Se descargan automáticamente tras inactividad para mantener Scout ligero."
-                                   FontSize="12.5"
-                                   Foreground="{DynamicResource Muted}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,0,0,8"/>
-
-                        <UniformGrid x:Name="WebWidgetsPanel" Columns="2" Margin="0,0,-32,0"/>
-                    </StackPanel>
+                    <!-- Step 4: the web services, given by the window -->
+                    <ContentControl x:Name="Step4Panel" Focusable="False" Visibility="Collapsed"/>
                 </Grid>
             </Grid>
 

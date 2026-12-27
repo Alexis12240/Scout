@@ -2124,13 +2124,8 @@ public static partial class UiStrings
     public static readonly UiString AccountAskOutBrowser=S("Account.AskOutBrowser","También se cierra en el navegador de Scout.","It is signed out in the browser of Scout too.");
     public static readonly UiString AccountOutFailed=S("Account.OutFailed","No se pudo cerrar la sesión de {0}. Inténtalo otra vez.","{0} could not be signed out. Try again.");
     public static readonly UiString ServicesTitle=S("Services.Title","Tus servicios","Your services");
-    public static readonly UiString ServicesChosen=S("Services.Chosen","Entra a lo que elegiste","Sign in to what you chose");
-    public static readonly UiString ServicesAny=S("Services.Any","¿Quieres entrar a tus servicios?","Do you want to sign in to your services?");
     public static readonly UiString ServicesWhy=S("Services.Why","Lo haces una vez y quedan listos en tus widgets. Scout nunca ve tu contraseña.","You do it once and they are ready in your widgets. Scout never sees your password.");
-    public static readonly UiString ServicesLater=S("Services.Later","Ahora no","Not now");
-    public static readonly UiString ServicesDone=S("Services.Done","Listo","Done");
     public static readonly UiString ServicesWhere=S("Services.Where","Siempre está en Ajustes, Widgets","It is always in Settings, Widgets");
-    public static readonly UiString ServicesRest=S("Services.Rest","Los demás te esperan en Ajustes, Widgets","The rest wait for you in Settings, Widgets");
     public static readonly UiString PermissionCopied=S("Permission.Copied","¿Dejar que {0} lea lo que copiaste?","Let {0} read what you copied?");
     public static readonly UiString PermissionCopiedAfter=S("Permission.CopiedAfter","Podrá leer lo que tengas copiado cada vez que lo abras. Scout recuerda tu respuesta.","It will be able to read what you have copied whenever you open it. Scout remembers your answer.");
     public static readonly UiString PermissionNotices=S("Permission.Notices","¿Dejar que {0} te mande avisos?","Let {0} send you notices?");
