@@ -99,8 +99,7 @@ public partial class MainWindow
         // The button shrinks towards its right end, so the place of the cover is counted from there.
         var end=NowPlayingToggleButton.TranslatePoint(new Point(NowPlayingToggleButton.ActualWidth,NowPlayingToggleButton.ActualHeight*0.5),IslandsGrid);
         var from=new Point(end.X-PlayingBars.Wide+PlayingBars.CoverCentre.X,end.Y);
-        var rest=NowPlayingStrip.CoverCentre;
-        var to=new Point(island.X+rest.X,island.Y+rest.Y);
+        var to=NowPlayingStrip.CoverCentreIn(IslandsGrid)??new Point(island.X+island.Height*0.5,island.Y+island.Height*0.5);
         var (centre,size)=CoverPath.At(along,from,PlayingBars.CoverSize,to,NowPlayingBar.CoverSize);
         double scale=size/NowPlayingBar.CoverSize;
         coverPlace.Matrix=new Matrix(scale,0,0,scale,centre.X-size*0.5,centre.Y-size*0.5);

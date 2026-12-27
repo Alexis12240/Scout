@@ -309,15 +309,9 @@ public partial class NowPlayingBar : UserControl
 
     internal const double CoverSize = 46.0;
 
-    /// <summary>Middle of the cover at rest, from the corner of the island.</summary>
-    internal Point CoverCentre
-    {
-        get
-        {
-            var centre = ArtFrame.TranslatePoint(new Point(CoverSize / 2, CoverSize / 2), RootHost);
-            return ArtFrame.ActualWidth > 0.0 ? centre : new Point(9.0 + CoverSize / 2, BarHeight / 2);
-        }
-    }
+    /// <summary>Where the cover is right now, moving with the island. Null before the island has been laid out.</summary>
+    internal Point? CoverCentreIn(UIElement place) =>
+        ArtFrame.ActualWidth > 0.0 ? ArtFrame.TranslatePoint(new Point(CoverSize / 2, CoverSize / 2), place) : null;
 
     /// <summary>The cover of what plays, once it is read, and its average colour.</summary>
     internal ImageBrush? Cover { get; private set; }

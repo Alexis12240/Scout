@@ -293,8 +293,9 @@ public partial class MainWindow
             player=playerMoving?LiquidIslandMotion.Player(Math.Max(0.0001,playerProgress),rest,playerClosing):IslandPose.Rest(rest,LiquidIslandMotion.PlayerCornerRadius);
             if(playerMoving)
             {
-                ShowCoverTravel(rest);
                 NowPlayingStrip.ShowProgress(Math.Clamp(playerProgress,0.0001,0.9999),player,rest.Top);
+                // After the island: the cover lands on it, and follows it while it settles.
+                ShowCoverTravel(rest);
                 // The player pushes the results down on its way out and lets them rise again on its way in.
                 push=Math.Clamp(player.Box.Bottom-rest.Bottom,-(NowPlayingBar.BarHeight+NowPlayingBar.IslandGap),NowPlayingBar.IslandGap);
             }
