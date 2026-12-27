@@ -418,6 +418,9 @@ internal static class Program
     buttons.Last().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
    }
    if(chosen.Count!=3||chosen.Any(address=>!address.StartsWith("https://",StringComparison.Ordinal)))throw new Exception("Los atajos de la portada no llevan a la página.");
+   // The page was left behind playing: forward, or its song, goes back to it without loading it again.
+   var left=Find<Scout.WebWidgetFrame>(sheet).ElementAt(1);left.ShowWelcome(true,left:true);Layout(sheet,1272,420);
+   if(!Find<Button>(left).Any(b=>Shown(b)&&b.Name=="Forward"&&b.IsEnabled))throw new Exception("De la portada no se puede volver a la página que quedó detrás.");
    // Once in the page, the arrow is there from the start: it goes back to the welcome.
    var entered=Find<Scout.WebWidgetFrame>(sheet).First();entered.ShowWelcome(false);Layout(sheet,1272,420);
    if(Find<Button>(entered).Count(b=>Shown(b)&&b.Name is "Back" or "Home"&&b.IsHitTestVisible)!=2||Find<Scout.MusicWelcome>(entered).Any(w=>w.IsVisible))throw new Exception("De la página no se puede volver a la portada.");

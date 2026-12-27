@@ -55,14 +55,15 @@ public partial class WebWidgetFrame : UserControl
         Drawing.Visibility=icon is null?Visibility.Visible:Visibility.Collapsed;
     }
 
-    bool back,forward,welcoming;
+    bool back,forward,welcoming,left;
 
     /// <summary>What Scout shows before the page, on the ones that have it.</summary>
-    internal MusicWelcome? Welcome{set{WelcomeSlot.Children.Clear();if(value is not null)WelcomeSlot.Children.Add(value);}}
+    internal FrameworkElement? Welcome{set{WelcomeSlot.Children.Clear();if(value is not null)WelcomeSlot.Children.Add(value);}}
 
-    internal void ShowWelcome(bool on)
+    /// <param name="left">The page was left behind as it was, and forward goes back to it.</param>
+    internal void ShowWelcome(bool on,bool left=false)
     {
-        welcoming=on;
+        welcoming=on;this.left=left;
         WelcomeSlot.Visibility=on?Visibility.Visible:Visibility.Collapsed;
         PageBack.Visibility=PageSlot.Visibility=on?Visibility.Collapsed:Visibility.Visible;
         // The page has not been asked for: there is nothing of it to pin, enlarge or go back in.
@@ -82,7 +83,7 @@ public partial class WebWidgetFrame : UserControl
 
     void ShowArrows()
     {
-        bool back=!welcoming&&(this.back||WelcomeSlot.Children.Count>0),forward=!welcoming&&this.forward;
+        bool back=!welcoming&&(this.back||WelcomeSlot.Children.Count>0),forward=welcoming?left:this.forward;
         // The first one stays while there is somewhere to go, so the other does not change place under the pointer.
         Back.Visibility=back||forward?Visibility.Visible:Visibility.Collapsed;Back.IsEnabled=back;
         Forward.Visibility=forward?Visibility.Visible:Visibility.Collapsed;

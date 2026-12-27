@@ -81,7 +81,7 @@ internal sealed partial class WebWidgetWindow : Window
         frame.RetryRequested+=()=>{if(this.page?.State==WebPageState.Refused)Refused?.Invoke(false);this.page?.Retry();};
         // With nothing before it, back is the welcome.
         frame.BackRequested+=()=>{if(this.page?.Back()!=true)ShowWelcome();};
-        frame.ForwardRequested+=()=>this.page?.Forward();
+        frame.ForwardRequested+=()=>{if(welcoming)Enter(null);else this.page?.Forward();};
         frame.RefusalRequested+=()=>this.page?.Refuse();
         frame.OutsideRequested+=()=>{MainWindow.OpenOutside(page);Leave();};
         frame.PinRequested+=()=>{Pinned=!Pinned;frame.ShowPinned(Pinned);};
@@ -149,7 +149,7 @@ internal sealed partial class WebWidgetWindow : Window
         // Only now does the window have the scale of its screen.
         if(!visible&&!moved)Follow();
         Activate();
-        if(welcoming){if(growth!=1)StartTicking();else Landed();return;}
+        if(welcoming){welcome?.FocusSearch();if(growth!=1)StartTicking();else Landed();return;}
         page!.Wake();
         if(address is not null)page.Go(address);
         else if(page.State is WebPageState.Offline or WebPageState.Failed or WebPageState.Refused)page.Retry();else page.Start().Observe("web-widget");
@@ -164,7 +164,7 @@ internal sealed partial class WebWidgetWindow : Window
         if(page is not null)live.Follow(page.Handle);
     }
 
-    void Landed(){ShowState();if(welcoming)welcome?.FocusSearch();else page?.Focus();}
+    void Landed(){ShowState();page?.Focus();}
 
     void ShowState()
     {

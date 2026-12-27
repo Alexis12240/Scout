@@ -22,14 +22,19 @@ public partial class MusicWelcome : UserControl
 
     readonly DispatcherTimer clock=new(DispatcherPriority.Background);
     WebWidgetDescriptor? page;
-    SystemMediaWidgetService? player;
-    Func<Task<bool>>? askPage;
     NowPlayingSnapshot track=NowPlayingSnapshot.Empty;
     TrackLine line;
     byte[]? art;
 
     /// <summary>Where to take the page.</summary>
     internal event Action<string>? Chosen;
+    /// <summary>The user asks for the song before, to play or pause, or for the next one.</summary>
+    internal enum Order{Previous,Play,Next}
+    internal event Action<Order,Button>? Ordered;
+    /// <summary>Reads a cover at a width; away from the window.</summary>
+    internal Func<byte[],int,BitmapSource?>? ReadCover { get; init; }
+    /// <summary>The song of the page behind was touched: the page is wanted as it is.</summary>
+    internal event Action? SongOpened;
     /// <summary>It takes more or less room than before.</summary>
     internal event Action? Resized;
 
@@ -45,9 +50,10 @@ public partial class MusicWelcome : UserControl
             Chosen?.Invoke(address);
         };
         Field.MouseLeftButtonDown+=(_,e)=>{Search.Focus();e.Handled=true;};
-        Previous.Click+=(_,_)=>Ask(Previous,media=>media.TryPreviousAsync());
-        Next.Click+=(_,_)=>Ask(Next,media=>media.TryNextAsync());
-        Play.Click+=(_,_)=>Ask(Play,async media=>await media.TryTogglePlayPauseAsync()||askPage is {} ask&&await Dispatcher.Invoke(ask));
+        Previous.Click+=(_,_)=>Ordered?.Invoke(Order.Previous,Previous);
+        Play.Click+=(_,_)=>Ordered?.Invoke(Order.Play,Play);
+        Next.Click+=(_,_)=>Ordered?.Invoke(Order.Next,Next);
+        SongRow.MouseLeftButtonUp+=(_,e)=>{if(Cuts.Visibility!=Visibility.Visible)return;e.Handled=true;SongOpened?.Invoke();};
         Rail.SizeChanged+=(_,_)=>ShowLine();
         clock.Tick+=(_,_)=>ShowLine();
         IsVisibleChanged+=(_,_)=>ShowLine();
@@ -71,25 +77,8 @@ public partial class MusicWelcome : UserControl
         }
     }
 
-    /// <param name="ask">Some pages leave without answer what Windows asks of them; then the page itself is asked.</param>
-    internal void Connect(SystemMediaWidgetService? media,Func<Task<bool>>? ask)
-    {
-        askPage=ask;
-        if(ReferenceEquals(player,media))return;
-        if(player is not null)player.SnapshotChanged-=Hear;
-        player=media;
-        if(player is null){ShowTrack(NowPlayingSnapshot.Empty);return;}
-        player.SnapshotChanged+=Hear;
-        ShowTrack(player.CurrentSnapshot);
-    }
-
-    void Hear(NowPlayingSnapshot next)
-    {
-        if(!Dispatcher.HasShutdownStarted)Dispatcher.BeginInvoke(DispatcherPriority.Background,()=>{if(player is not null)ShowTrack(next);});
-    }
-
     /// <summary>The page behind is the one that plays: taking it to another place cuts the song, and that is said first.</summary>
-    internal bool PagePlays{set{if(value==(Cuts.Visibility==Visibility.Visible))return;Cuts.Visibility=value?Visibility.Visible:Visibility.Collapsed;Resized?.Invoke();}}
+    internal bool PagePlays{set{if(value==(Cuts.Visibility==Visibility.Visible))return;Cuts.Visibility=value?Visibility.Visible:Visibility.Collapsed;SongRow.Cursor=value?Cursors.Hand:null;Resized?.Invoke();}}
 
     internal void FocusSearch(){Search.Focus();Keyboard.Focus(Search);}
 
@@ -107,37 +96,24 @@ public partial class MusicWelcome : UserControl
         Song.Text=string.IsNullOrWhiteSpace(next.Title)?next.Artist:next.Title;
         Artist.Text=string.IsNullOrWhiteSpace(next.Title)?"":next.Artist;
         Artist.Visibility=Artist.Text.Length>0?Visibility.Visible:Visibility.Collapsed;
-        Assign(Previous,"SkipBackIcon");Assign(Play,next.IsPlaying?"PauseIcon":"PlayIcon");Assign(Next,"SkipForwardIcon");
+        Play.Content=Resources[next.IsPlaying?"PauseGlyph":"PlayGlyph"];
         Previous.IsEnabled=next.CanPrevious;Next.IsEnabled=next.CanNext;Play.IsEnabled=next.CanPlayPause||next.IsPlaying;
         ShowCover(next.ThumbnailBytes);
         ShowLine();
         if(was!=(Now.Visibility==Visibility.Visible))Resized?.Invoke();
     }
 
-    static void Assign(Button button,string key)
-    {
-        string selected=UiIcons.PreferredKey(key);
-        button.SetResourceReference(ContentProperty,selected);
-        if(UiIcons.IsMaterialSymbol(selected))button.SetResourceReference(ContentTemplateProperty,"MaterialSymbolIconTemplate");
-        else button.ClearValue(ContentTemplateProperty);
-    }
-
-    void Ask(Button button,Func<SystemMediaWidgetService,Task<bool>> order)
-    {
-        IconBend.Tap(button);
-        if(player is {} media)Task.Run(()=>order(media)).Observe("music-welcome");
-    }
-
     void ShowCover(byte[]? bytes)
     {
         if(ReferenceEquals(art,bytes)||art is not null&&bytes is not null&&art.AsSpan().SequenceEqual(bytes))return;
         art=bytes;
-        if(bytes is not {Length:>0}){Put(null);return;}
-        Task.Run(()=>
+        if(bytes is not {Length:>0}||ReadCover is not {} read){Put(null);return;}
+        // A cover that cannot be read comes back as none.
+        _=Task.Run(()=>
         {
-            var decoded=NowPlayingBar.DecodeArt(bytes,128);
+            var decoded=read(bytes,128);
             if(!Dispatcher.HasShutdownStarted)Dispatcher.BeginInvoke(DispatcherPriority.Background,()=>{if(ReferenceEquals(art,bytes))Put(decoded);});
-        }).Observe("music-welcome-cover");
+        });
 
         void Put(BitmapSource? cover)
         {

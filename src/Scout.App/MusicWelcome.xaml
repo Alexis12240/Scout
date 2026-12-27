@@ -5,14 +5,19 @@
   <Geometry x:Key="LibraryPlace">M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z</Geometry>
   <Geometry x:Key="LikedPlace">M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z</Geometry>
   <Geometry x:Key="NewPlace">M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z</Geometry>
+  <Geometry x:Key="PreviousGlyph">M6 6h2v12H6zm3.5 6l8.5 6V6z</Geometry>
+  <Geometry x:Key="PlayGlyph">M8 5v14l11-7z</Geometry>
+  <Geometry x:Key="PauseGlyph">M6 19h4V5H6v14zm8-14v14h4V5h-4z</Geometry>
+  <Geometry x:Key="NextGlyph">M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z</Geometry>
   <Style x:Key="PlaceButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
    <Style.Resources><CornerRadius x:Key="ButtonCorner">22</CornerRadius></Style.Resources>
    <Setter Property="Width" Value="44"/><Setter Property="Height" Value="44"/><Setter Property="Margin" Value="0,0,0,6"/><Setter Property="Padding" Value="0"/>
    <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><Path Data="{Binding}" Width="20" Height="20" Stretch="Uniform" Fill="{DynamicResource Ink}"/></DataTemplate></Setter.Value></Setter>
   </Style>
-  <Style x:Key="PlayerButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+  <Style x:Key="PlayerButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
    <Style.Resources><CornerRadius x:Key="ButtonCorner">20</CornerRadius></Style.Resources>
    <Setter Property="Width" Value="40"/><Setter Property="Height" Value="40"/><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0"/>
+   <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><Path Data="{Binding}" Width="16" Height="16" Stretch="Uniform" Fill="{DynamicResource Ink}"/></DataTemplate></Setter.Value></Setter>
   </Style>
  </UserControl.Resources>
  <StackPanel Margin="4,2,4,4">
@@ -28,8 +33,14 @@
   <StackPanel x:Name="Now" Margin="0,16,0,0" Visibility="Collapsed">
    <TextBlock x:Name="NowLabel" FontSize="13" Margin="10,0,8,8" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
    <Border CornerRadius="18" Background="#12FFFFFF" Padding="12">
-    <Grid>
-     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <DockPanel>
+     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+      <Button x:Name="Previous" Content="{StaticResource PreviousGlyph}" Style="{StaticResource PlayerButton}" ToolTip="{DynamicResource Ui.NowPlaying.Previous}" AutomationProperties.Name="{DynamicResource Ui.NowPlaying.Previous}"/>
+      <Button x:Name="Play" Content="{StaticResource PlayGlyph}" Style="{StaticResource PlayerButton}" Background="#21FFFFFF" ToolTip="{DynamicResource Ui.NowPlaying.PlayPause}" AutomationProperties.Name="{DynamicResource Ui.NowPlaying.PlayPause}"/>
+      <Button x:Name="Next" Content="{StaticResource NextGlyph}" Style="{StaticResource PlayerButton}" ToolTip="{DynamicResource Ui.NowPlaying.Next}" AutomationProperties.Name="{DynamicResource Ui.NowPlaying.Next}"/>
+     </StackPanel>
+     <Grid x:Name="SongRow" Background="Transparent">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
      <Border x:Name="Cover" Width="64" Height="64" CornerRadius="14" Background="{DynamicResource IconSurfaceBrush}">
       <Path x:Name="NoCover" Data="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" Width="22" Height="22" Stretch="Uniform" Fill="{DynamicResource Ink}"/>
      </Border>
@@ -41,12 +52,8 @@
        <Border x:Name="Elapsed" CornerRadius="1.5" Background="#EBFFFFFF" HorizontalAlignment="Left" Width="0"/>
       </Grid>
      </StackPanel>
-     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-      <Button x:Name="Previous" Style="{StaticResource PlayerButton}" ToolTip="{DynamicResource Ui.NowPlaying.Previous}" AutomationProperties.Name="{DynamicResource Ui.NowPlaying.Previous}"/>
-      <Button x:Name="Play" Style="{StaticResource PlayerButton}" Background="#21FFFFFF" ToolTip="{DynamicResource Ui.NowPlaying.PlayPause}" AutomationProperties.Name="{DynamicResource Ui.NowPlaying.PlayPause}"/>
-      <Button x:Name="Next" Style="{StaticResource PlayerButton}" ToolTip="{DynamicResource Ui.NowPlaying.Next}" AutomationProperties.Name="{DynamicResource Ui.NowPlaying.Next}"/>
-     </StackPanel>
-    </Grid>
+     </Grid>
+    </DockPanel>
    </Border>
   </StackPanel>
   <UniformGrid x:Name="Places" Rows="1" Margin="0,18,0,0"/>
