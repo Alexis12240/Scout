@@ -464,20 +464,23 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     {
         var sizes = new WebWidgetState(file);
         Check(sizes.SizeOf("apple-music-web") == new WebWidgetState.Size(400, 520), "A page opens at 400 by 520 the first time");
-        Check(sizes.SizeOf("spotify-web") == new WebWidgetState.Size(560, 560) && sizes.SizeOf("whatsapp-web") == new WebWidgetState.Size(520, 560), "The pages made for a wide window open wider");
+        Check(sizes.SizeOf("spotify-web") == new WebWidgetState.Size(640, 620) && sizes.SizeOf("whatsapp-web") == new WebWidgetState.Size(640, 620), "The pages made for a wide window open wider");
         Directory.CreateDirectory(folder); File.WriteAllText(file, "{\"spotify-web\":{\"Width\":400,\"Height\":520}}");
-        Check(new WebWidgetState(file) is var old && old.Opened("spotify-web") && old.SizeOf("spotify-web").Width == 560, "The old first size, that nobody chose, does not stay");
+        Check(new WebWidgetState(file) is var old && old.Opened("spotify-web") && old.SizeOf("spotify-web").Width == 640, "The old first size, that nobody chose, does not stay");
         sizes.Keep("spotify-web", 512.4, 700); sizes.Keep("whatsapp-web", 10, double.NaN);
         var again = new WebWidgetState(file);
         Check(again.SizeOf("SPOTIFY-WEB") == new WebWidgetState.Size(512, 700), "Each page remembers its size");
-        Check(again.SizeOf("whatsapp-web") == new WebWidgetState.Size(378, 560), "A size that makes no sense is corrected");
+        Check(again.SizeOf("whatsapp-web") == new WebWidgetState.Size(378, 620), "A size that makes no sense is corrected");
         Check(WebWidgetState.LeastWidthOf("spotify-web") == 510 && WebWidgetState.LeastWidthOf("whatsapp-web") == 378 && WebWidgetState.LeastWidthOf("youtube-music") == 320, "No window gets so narrow that its page is cut");
         Check(again.SizeOf("google-calendar") == new WebWidgetState.Size(400, 520), "The size of one page does not reach the others");
         Check(!sizes.Opened("google-calendar") && sizes.Opened("spotify-web"), "It knows which pages have been opened");
         sizes.MarkOpened("google-calendar"); sizes.MarkOpened("spotify-web");
         Check(sizes.Opened("google-calendar") && sizes.SizeOf("spotify-web").Width == 512, "Opening a page again does not lose its size");
         File.WriteAllText(file, "{ broken");
-        Check(new WebWidgetState(file).SizeOf("spotify-web") == new WebWidgetState.Size(560, 560), "A damaged file goes back to the first size");
+        File.WriteAllText(file, "{\"whatsapp-web\":{\"Width\":520,\"Height\":560},\"spotify-web\":{\"Width\":700,\"Height\":600}}");
+        Check(new WebWidgetState(file) is var older && older.SizeOf("whatsapp-web") == new WebWidgetState.Size(640, 620) && older.SizeOf("spotify-web") == new WebWidgetState.Size(700, 600), "The first size of before grows, and one chosen by hand stays");
+        File.WriteAllText(file, "{");
+        Check(new WebWidgetState(file).SizeOf("spotify-web") == new WebWidgetState.Size(640, 620), "A damaged file goes back to the first size");
     }
     finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
 }
