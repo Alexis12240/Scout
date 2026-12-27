@@ -1056,6 +1056,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Group.Calculator` | `Scout.App` | `GroupCalculator` | Calculadora | Calculator |
 | `Group.ByMeaning` | `Scout.App` | `GroupByMeaning` | Por significado | By meaning |
 | `Group.BestMatch` | `Scout.App` | `GroupBestMatch` | Mejor coincidencia | Top hit |
+| `Group.AlsoIn` | `Scout.App` | `GroupAlsoIn` | También en | Also on |
 | `Kind.Calculator` | `Scout.Core` | `KindCalculator` | Calculadora | Calculator |
 | `Shortcut.Preview` | `Scout.App` | `ShortcutPreview` | Ctrl Espacio | Ctrl+Space |
 | `Phase.CheckingChanges` | `Scout.Core` | `PhaseCheckingChanges` | Comprobando cambios | Checking for changes |

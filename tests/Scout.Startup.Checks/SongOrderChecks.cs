@@ -27,6 +27,8 @@ internal static partial class Program
         }
         async Task<ResultItem?> Offer(string typed)
         {
+            // The news of the version open by themselves some time after Scout starts, over the list: they are read and closed first.
+            if((bool)Get(window,"internalPageOpen")!)Call(window,"CloseInternalPage",true);
             box.Text=typed;box.CaretIndex=typed.Length;
             await ((Task)Call(window,"RefreshResults",false)!).WaitAsync(limit);
             return ((ResultPublisher<ResultItem>)Get(window,"results")!).Visible.FirstOrDefault(row=>row.Command?.Id==MusicOrder.Command);
@@ -43,8 +45,7 @@ internal static partial class Program
             var row=await Offer("reproduce Noche de verano en Spotify");
             Check(row is {IsBest:true,Title:"Noche de verano",Subtitle:"Buscar en Spotify"}&&row.BestAction==UiText.Get(UiStrings.ActionSearch),$"song: the tall row names the song and where it is looked for (best {row?.IsBest}, '{row?.Title}', '{row?.Subtitle}', '{row?.BestAction}', page {Get(window,"internalPageOpen")})");
             Check(ReferenceEquals(((ListBox)Get(window,"Results")!).SelectedItem,row),"song: it is the one that Enter runs");
-            await Task.Delay(400);
-            DrawRow((ListBox)Get(window,"Results")!);
+            Check(!await window.TryWrittenOrder()&&windows.Count==0,"song: written, Enter leaves it to its row");
 
             await ((Task)Call(window,"ExecuteItem",row)!).WaitAsync(limit);
             const string first="https://open.spotify.com/search/Noche%20de%20verano";
@@ -60,6 +61,22 @@ internal static partial class Program
             await Closed(spotify,"https://open.spotify.com/search/Bailando");
             Check(windows.Count==1,"song: it goes to the last page used, in the window that was open");
             Check(settings.EnabledWebWidgets.Count==0,"song: looking for a song turns nothing on in Settings");
+
+            // With several pages on and none named, the last one is first and the others follow.
+            settings.EnabledWebWidgets=["apple-music-web","spotify-web","youtube-music"];
+            await Offer("reproduce Noche de verano");
+            var offers=((ResultPublisher<ResultItem>)Get(window,"results")!).Visible.Where(one=>one.Command?.Id==MusicOrder.Command).ToArray();
+            Check(offers.Select(one=>one.Subtitle).SequenceEqual(["Buscar en Spotify","Buscar en Apple Music","Buscar en YouTube Music"])
+                &&offers[0].IsBest&&offers.Skip(1).All(one=>one.Group==ResultGroups.AlsoIn),"song: with no page named, the others that are on are offered below ("+string.Join(", ",((ResultPublisher<ResultItem>)Get(window,"results")!).Visible.Select(one=>one.Group+"/"+one.Title+"/"+one.Subtitle))+")");
+            Check(ReferenceEquals(((ListBox)Get(window,"Results")!).SelectedItem,offers[0]),"song: and Enter still runs the first one");
+            await Task.Delay(400);
+            DrawRow((ListBox)Get(window,"Results")!);
+            await ((Task)Call(window,"ExecuteItem",offers[1])!).WaitAsync(limit);
+            Check(windows["apple-music-web"].IsVisible&&!windows["spotify-web"].IsVisible&&Going("apple-music-web")!.EndsWith("/search?term=Noche%20de%20verano",StringComparison.Ordinal),"song: choosing another page looks for it there");
+            Check((await Offer("reproduce Noche de verano en Spotify"))?.IsBest==true
+                &&((ResultPublisher<ResultItem>)Get(window,"results")!).Visible.Count(one=>one.Command?.Id==MusicOrder.Command)==1,"song: with the page named, only that one is offered");
+
+            await RunSongToIslandChecks(window,windows,limit);
         }
         finally
         {
@@ -70,9 +87,70 @@ internal static partial class Program
         }
     }
 
+    /// <summary>The small window leaves when the song starts. The page is an invented one under the name of the real one, with a tone.</summary>
+    static async Task RunSongToIslandChecks(MainWindow window,Dictionary<string,WebWidgetWindow> windows,TimeSpan limit)
+    {
+        var spotify=windows["spotify-web"];
+        var folder=Directory.CreateTempSubdirectory("scout-song-");
+        var island=typeof(MainWindow).GetField("islandHasSong",BindingFlags.Instance|BindingFlags.NonPublic)!;
+        async Task<bool> Until(Func<bool> ready)
+        {
+            for(var end=DateTime.UtcNow+limit;!ready();await Task.Delay(50))if(DateTime.UtcNow>end)return false;
+            return true;
+        }
+        try
+        {
+            using(var writer=new BinaryWriter(File.Create(Path.Combine(folder.FullName,"tone.wav"))))
+            {
+                const int rate=8000,length=rate*2;
+                writer.Write("RIFF"u8);writer.Write(36+length);writer.Write("WAVEfmt "u8);writer.Write(16);writer.Write((short)1);writer.Write((short)1);
+                writer.Write(rate);writer.Write(rate);writer.Write((short)1);writer.Write((short)8);writer.Write("data"u8);writer.Write(length);
+                for(int at=0;at<length;at++)writer.Write((byte)(128+60*Math.Sin(at*2*Math.PI*440/rate)));
+            }
+            File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<title>Prueba</title><audio loop preload='auto' src='tone.wav'></audio>");
+            var core=spotify.Core!;
+            core.SetVirtualHostNameToFolderMapping("open.spotify.com",folder.FullName,CoreWebView2HostResourceAccessKind.Allow);
+            async Task Play()
+            {
+                core.Navigate("https://open.spotify.com/index.html");
+                for(var end=DateTime.UtcNow+limit;await core.ExecuteScriptAsync("document.querySelector('audio')?.duration>0")!="true";await Task.Delay(50))if(DateTime.UtcNow>end)throw new TimeoutException("the song never loaded");
+                await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate","{\"expression\":\"document.querySelector('audio').play()\",\"awaitPromise\":true,\"userGesture\":true}").WaitAsync(limit);
+                Check(await Until(()=>core.IsDocumentPlayingAudio),"song: the page plays");
+            }
+
+            island.SetValue(window,(Func<bool>)(()=>false));
+            Check(window.TrySongOrder("reproduce Bailando en Spotify")&&spotify.IsVisible,"song: it is asked for again");
+            await Task.Delay(1000);
+            Check(spotify is {IsVisible:true,Leaving:false},"song: with nothing playing, the small window stays");
+            await Play();
+            await Task.Delay(1500);
+            Check(spotify is {IsVisible:true,Leaving:false},"song: it also stays while the island has nothing to show");
+            island.SetValue(window,(Func<bool>)(()=>true));
+            Check(await Until(()=>!spotify.IsVisible),"song: once it plays, the small window leaves by itself");
+            await Task.Delay(500);
+            Check(core.IsDocumentPlayingAudio&&window.IsVisible,"song: the music goes on and the bar is still there");
+
+            await ((Task)Call(window,"OpenWebWindow",spotify.Page,null)!).WaitAsync(limit);
+            await Task.Delay(1500);
+            Check(spotify is {IsVisible:true,Leaving:false},"song: opened again by hand, it stays");
+
+            Check(window.TrySongOrder("reproduce Bailando en Spotify"),"song: another order");
+            typeof(WebWidgetWindow).GetProperty("Pinned",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(spotify,true);
+            await Play();
+            await Task.Delay(1500);
+            Check(spotify is {IsVisible:true,Leaving:false},"song: pinned, it stays too");
+        }
+        finally
+        {
+            island.SetValue(window,null);
+            spotify.Finish();
+            try{folder.Delete(true);}catch(IOException){}
+        }
+    }
+
     static void DrawRow(ListBox list)
     {
-        const double height=130;
+        const double height=240;
         var sheet=new DrawingVisual();
         using(var drawing=sheet.RenderOpen())
         {

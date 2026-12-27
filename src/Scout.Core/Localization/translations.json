@@ -7013,6 +7013,13 @@
       "en-US": "Top hit"
     },
     {
+      "key": "Group.AlsoIn",
+      "field": "GroupAlsoIn",
+      "scope": "Scout.App",
+      "es-MX": "También en",
+      "en-US": "Also on"
+    },
+    {
       "key": "Kind.Calculator",
       "field": "KindCalculator",
       "scope": "Scout.Core",
