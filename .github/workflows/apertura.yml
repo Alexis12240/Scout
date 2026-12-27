@@ -5,33 +5,41 @@ on:
 permissions:
   contents: read
 jobs:
-  medir:
+  publicar:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        include:
+          - { nombre: base, rama: feature/scout-0.14.0-clean }
+          - { nombre: nueva, rama: feature/cristal-apertura }
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+        with: { ref: '${{ matrix.rama }}' }
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 10.0.x }
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: x86_64-pc-windows-msvc }
-      - name: Publicar
-        shell: pwsh
-        run: |
-          $common = '-c','Release','-r','win-x64','--self-contained','true','-p:PublishReadyToRun=true'
-          dotnet publish src/Scout.App/Scout.App.csproj @common -o out/base
-          if ($LASTEXITCODE) { exit 1 }
-          dotnet publish src/Scout.App/Scout.App.csproj @common -p:PublishReadyToRunComposite=true -o out/junta
-          "junta: $LASTEXITCODE"
-          Get-ChildItem out -Directory | ForEach-Object { "$($_.Name) $([int]((Get-ChildItem $_ -Recurse | Measure-Object Length -Sum).Sum/1MB)) MB" }
-          dotnet build tools/evaluation/apertura -c Release -o out/medidor
-          exit 0
+      - run: dotnet publish src/Scout.App/Scout.App.csproj -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o out
+      - uses: actions/upload-artifact@v4
+        with: { name: 'medir-${{ matrix.nombre }}', path: out, retention-days: 1, compression-level: 1 }
+  medir:
+    needs: publicar
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        modo: [ '4', '4 ', '1 --espera-real' ]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/download-artifact@v4
+        with: { pattern: medir-*, path: out }
+      - run: dotnet build tools/evaluation/apertura -c Release -o out/medidor
       - name: Medir
         shell: pwsh
         run: |
-          $v = @('base=out/base/Scout.exe','sin-pgo=out/base/Scout.exe|DOTNET_TieredPGO=0')
-          if (Test-Path out/junta/Scout.exe) { $v += 'junta=out/junta/Scout.exe' }
-          out/medidor/apertura.exe 5 @v
-      - name: Con la espera real
-        shell: pwsh
-        run: out/medidor/apertura.exe 1 base=out/base/Scout.exe --espera-real
+          $extra = '${{ matrix.modo }}'.Trim().Split(' ')
+          out/medidor/apertura.exe $extra[0] base=out/medir-base/Scout.exe nueva=out/medir-nueva/Scout.exe @($extra | Select-Object -Skip 1)
