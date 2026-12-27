@@ -356,7 +356,7 @@ public sealed partial class SemanticStore : IDisposable
         if(Volatile.Read(ref disposed)!=0)return;
         lock(pathSignatureGate){pathSignatureCache=null;currentPathsCache=null;}
         searchGate.Wait();
-        try{searchSnapshot=null;quantizedHeader=null;}
+        try{searchSnapshot=null;quantizedHeader=null;nameVectors=null;}
         finally{searchGate.Release();}
     }
     public void Dispose()
@@ -364,7 +364,7 @@ public sealed partial class SemanticStore : IDisposable
         if(Interlocked.Exchange(ref disposed,1)!=0)return;
         lock(pathSignatureGate){pathSignatureCache=null;currentPathsCache=null;}
         searchGate.Wait();
-        try{searchSnapshot=null;quantizedHeader=null;}
+        try{searchSnapshot=null;quantizedHeader=null;nameVectors=null;}
         finally{searchGate.Release();}
         searchGate.Dispose();
     }
@@ -410,6 +410,7 @@ public sealed partial class SemanticStore : IDisposable
             c.CommandText=$"CREATE TRIGGER IF NOT EXISTS scout_pending_{table}_{operation} AFTER {operation} ON {table} BEGIN UPDATE semantic_pending_revision SET revision=revision+1 WHERE singleton=1; END";
             c.ExecuteNonQuery();
         }
+        InitializeNames(c);
         EnsureSearchChangeLog(db);MetadataChangeLog.Initialize(db,false);
     }
     string ConnectionString()=>new SqliteConnectionStringBuilder{DataSource=database,ForeignKeys=true,DefaultTimeout=10,Mode=readOnly?SqliteOpenMode.ReadOnly:SqliteOpenMode.ReadWriteCreate}.ToString();
@@ -1043,6 +1044,7 @@ public sealed partial class SemanticStore : IDisposable
             var admitted=new List<(string Path,float Score,int Ordinal)>(Math.Min(limit,DetailsBatchSize));
             bool usedQuantized=false;
             var scale=new MeaningScale();
+            var names=ScoreNames(db,transaction,profile,dimension,query,token);
             if (resident is not null)
             {
                 var docs=resident.Documents;
@@ -1212,11 +1214,12 @@ public sealed partial class SemanticStore : IDisposable
                         }
 
                         heap = ArrayPool<(int DocIndex, float Score, int Ordinal)>.Shared.Rent(docCount);
+                        var nameRows = names?.Map(docs, docCount, d => docs[d].Path);
                         for (int d = 0; d < docCount; d++)
                         {
                             if (mergedHas[d] != 0)
                             {
-                                float score = mergedScore[d];
+                                float score = nameRows is null ? mergedScore[d] : names!.Best(nameRows[d], mergedScore[d]);
                                 if (float.IsFinite(score))
                                 {
                                     heap[heapCount++] = (d, score, mergedOrdinal[d]);
@@ -1304,7 +1307,7 @@ public sealed partial class SemanticStore : IDisposable
             else if (quantized is not null
                 && TrySearchQuantized(
                     db, transaction, quantized, quantizedDeltaPaths, profile, query, dimension, root, eligiblePaths, limit, canAdmit,
-                    order, hits, admitted, phase, token, ref scale,
+                    order, hits, admitted, phase, token, ref scale, names,
                     out scoringMs, out sortingMs, out accessMs, out detailsMs, out accessChecks, out documentsScored))
             {
                 usedQuantized = true;
@@ -1422,6 +1425,10 @@ public sealed partial class SemanticStore : IDisposable
                 documentsScored = best.Count;
                 var ranked = new (string Path, float Score, int Ordinal)[best.Count];
                 best.Values.CopyTo(ranked, 0);
+                if (names is not null)
+                {
+                    for (int i = 0; i < ranked.Length; i++) ranked[i].Score = names.Best(ranked[i].Path, ranked[i].Score);
+                }
                 foreach (var scored in ranked) scale.Add(scored.Score);
                 Array.Sort(ranked, order);
                 sortingMs=phase.Elapsed.TotalMilliseconds;
@@ -1651,6 +1658,7 @@ public sealed partial class SemanticStore : IDisposable
         Stopwatch phase,
         CancellationToken token,
         ref MeaningScale scale,
+        NameScores? names,
         out double scoringMs,
         out double sortingMs,
         out double accessMs,
@@ -1730,12 +1738,14 @@ public sealed partial class SemanticStore : IDisposable
                     return false;
                 }
 
+                var nameRows = names?.Map(docs, docCount, d => docs[d].Path);
                 for (int d = 0; d < docCount; d++)
                 {
                     if (mergedHas[d] != 0 && float.IsFinite(mergedScore[d]))
                     {
-                        heap[heapCount++] = (d, mergedScore[d], mergedOrdinal[d]);
-                        scale.Add(mergedScore[d]);
+                        float score = nameRows is null ? mergedScore[d] : names!.Best(nameRows[d], mergedScore[d]);
+                        heap[heapCount++] = (d, score, mergedOrdinal[d]);
+                        scale.Add(score);
                     }
                 }
             }
@@ -1748,6 +1758,11 @@ public sealed partial class SemanticStore : IDisposable
             if (hasDelta)
             {
                 deltaScored = ScoreDeltaDocumentsFloat32(db, transaction, profile, root, eligiblePaths, deltaPaths!, query, dimension, order, token);
+                if (names is not null)
+                {
+                    names.Lift(deltaScored);
+                    deltaScored.Sort(order);
+                }
                 foreach (var scored in deltaScored) scale.Add(scored.Score);
             }
 
@@ -1790,6 +1805,7 @@ public sealed partial class SemanticStore : IDisposable
 
                     phase.Restart();
                     RescoreCandidatesFloat32(db, transaction, candidatePaths, query, dimension, rescored, token);
+                    names?.Lift(rescored);
                     rescored.Sort(order);
                     scoringMs += phase.Elapsed.TotalMilliseconds;
                 }

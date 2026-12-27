@@ -2253,6 +2253,8 @@ K	Progress.8	es-MX	Archivo pendiente por error ·
 K	Progress.8	en-US	File pending due to error · 
 K	Progress.9	es-MX	Archivo modificado, diferido o sin texto · pendiente en la siguiente pasada: 
 K	Progress.9	en-US	File changed, deferred, or without text · pending next pass: 
+K	Progress.Names	es-MX	Aprendiendo los nombres de los archivos · {0:N0} de {1:N0}
+K	Progress.Names	en-US	Learning file names · {0:N0} of {1:N0}
 K	Query.ForgetFailed	es-MX	No se pudieron borrar las preferencias de búsqueda: {0}
 K	Query.ForgetFailed	en-US	Could not clear search preferences: {0}
 K	Query.Forgotten	es-MX	Preferencias de búsqueda olvidadas. Se aplicará a las próximas consultas.

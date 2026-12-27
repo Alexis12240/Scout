@@ -6285,6 +6285,13 @@
       "en-US": "Processing · {0} · fragment {1}/{2}"
     },
     {
+      "key": "Progress.Names",
+      "field": "ReadingFileNames",
+      "scope": "Scout.App",
+      "es-MX": "Aprendiendo los nombres de los archivos · {0:N0} de {1:N0}",
+      "en-US": "Learning file names · {0:N0} of {1:N0}"
+    },
+    {
       "key": "Progress.31",
       "field": "ProgressSavedFirstFragments",
       "scope": "Scout.App",

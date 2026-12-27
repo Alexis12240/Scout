@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2143 (`es-MX` / `en-US`)  
-- `Scout.App`: 1725 claves
+**Total de claves sincronizadas:** 2144 (`es-MX` / `en-US`)  
+- `Scout.App`: 1726 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -952,6 +952,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Progress.28` | `Scout.App` | `NamesAvailable` | Nombres disponibles | Names available |
 | `Progress.29` | `Scout.App` | `ContinuingPendingWorkFiles` | Continuando pendiente · {0:N0} archivos ya guardados · {1:N0} fragmentos recuperables | Continuing pending work · {0:N0} files already saved · {1:N0} recoverable fragments |
 | `Progress.30` | `Scout.App` | `ProcessingFragment` | Procesando · {0} · fragmento {1}/{2} | Processing · {0} · fragment {1}/{2} |
+| `Progress.Names` | `Scout.App` | `ReadingFileNames` | Aprendiendo los nombres de los archivos · {0:N0} de {1:N0} | Learning file names · {0:N0} of {1:N0} |
 | `Progress.31` | `Scout.App` | `ProgressSavedFirstFragments` | Avance guardado · {0} · primeros {1} fragmentos; completará después de otros archivos (aún no disponible por significado) | Progress saved · {0} · first {1} fragments; will finish after other files (not yet available by meaning) |
 | `Progress.32` | `Scout.App` | `PassCompletedFilesSaved` | Pasada terminada · {0:N0} archivos guardados · multimedia pendiente; consulta su estado de procesamiento | Pass completed · {0:N0} files saved · media pending; check its processing status |
 | `Progress.33` | `Scout.App` | `BatchSavedFileTasks` | Lote guardado · {0} tareas de archivo revisadas · continuará automáticamente | Batch saved · {0} file tasks checked · will continue automatically |

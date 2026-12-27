@@ -332,6 +332,7 @@ public partial class MainWindow
     static SemanticStore OpenLegacySearchStore(string path)=>new(path,LegacySearchCacheBytes,readOnly:true);
     bool InSemanticScope(string path)=>InSemanticScope(path,settings.SemanticScope);
     static bool InSemanticScope(string path,string scope)=>SemanticScopePolicy.Contains(path,scope==SemanticScopes.Documents);
+    static readonly TimeSpan AutomaticNameBudget=TimeSpan.FromMinutes(10);
     Task IndexSemantic()=>backendActivities.RunAsync(IndexSemanticCore);
     async Task IndexSemanticCore()
     {
@@ -545,6 +546,20 @@ public partial class MainWindow
             semanticDeferred+=passResult.Blocked;semanticDone+=passResult.Blocked;
             if(mediaPreparationPending)RetryAutomaticSemantics();
             if (mediaPass is not null) UpdateNativeMediaPass(mediaPass);
+            // Names go last, once the text is in: a small vector per file, also for an index made before they existed.
+            if(initialSession.Options.Native)
+            {
+                var names=await SemanticNamePass.RunAsync(vectorStore,profile,SemanticModelContract.Dimension,async(texts,ct)=>
+                {
+                    var session=await ReadyWorker(ct).ConfigureAwait(false);
+                    var values=await session.Embed(texts,"similarity",ct).ConfigureAwait(false);
+                    if(session.ActiveProfile!=profile)throw new InvalidDataException("El perfil del lote no coincide con el perfil de la pasada.");
+                    return values;
+                },async ct=>{await WaitForIndexTurn(ct,inference:true).ConfigureAwait(false);await CheckResourceBudget(ct).ConfigureAwait(false);},
+                (done,all)=>RecordSemanticProgressAndStatus(()=>{semanticStatus=UiText.Get(UiStrings.ReadingFileNames,done,all);lastSemanticActivity=semanticLastUse=DateTime.UtcNow;}),
+                passAutomatic?AutomaticNameBudget:null,token);
+                if(names.Remaining>0)RecordSemanticProgress(RequestAutomaticSemantics);
+            }
             semanticStatus=mediaPreparationPending?UiText.Get(UiStrings.PassCompletedFilesSaved,semanticDone-semanticDeferred-semanticErrors):automaticSemanticRunning&&automaticSemanticRequested?UiText.Get(UiStrings.BatchSavedFileTasks,Percentage(semanticDone,semanticTotal)):semanticDeferred>0?UiText.Get(UiStrings.PassCompletedSavedFiles,semanticDone-semanticErrors-semanticDeferred,semanticDeferred):UiText.Get(UiStrings.SemanticIndexReadyFiles,semanticDone,semanticTotal,semanticErrors);if(!automaticSemanticRunning)Notify(semanticStatus);
         }
         catch(OperationCanceledException){semanticStatus=UiText.Get(UiStrings.TaskStoppedSavedDocuments);Notify(semanticStatus);}
