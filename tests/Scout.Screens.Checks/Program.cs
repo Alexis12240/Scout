@@ -900,7 +900,7 @@ internal static class Program
         var tabs = Tree(content).OfType<TabControl>().Single(); tabs.SelectedIndex = 1; Pump(300); Draw(window, "favorites-2-frequent");
         tabs.SelectedIndex = 0; Pump(200); Buttons((ListBoxItem)list.Items[0]!)[0].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(200);
         Draw(window, "favorites-3-edit");
-        Check(Tree(window).OfType<TextBox>().Where(field => field.IsVisible && !field.IsReadOnly).All(field => field.BorderThickness.Left == 1 && field.BorderBrush is SolidColorBrush { Color: { A: 51, R: 255 } } && field.Background is SolidColorBrush { Color.A: 20 }), "fields: their line tells them from a button");
+        Check(Tree(window).OfType<TextBox>().Where(field => field.IsVisible).All(field => field.BorderThickness.Left == 1 && field.BorderBrush is SolidColorBrush { Color: { A: 51, R: 255 } } && field.Background is SolidColorBrush { Color.A: 20 }), "fields: their line tells them from a button");
         var bare = new TextBox { BorderThickness = new Thickness(0) }; var plain = new TextBox();
         var pair = Page(new StackPanel { Children = { bare, plain } }, 300, 120); Pump(100);
         Check(((Border)plain.Template.FindName("Chrome", plain)).ActualWidth == plain.ActualWidth && ((Border)bare.Template.FindName("Line", bare)).Visibility != Visibility.Visible, "fields: one without a line, as the search of the bar, gets none"); pair.Close();

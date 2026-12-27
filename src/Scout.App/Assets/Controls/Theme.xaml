@@ -216,12 +216,10 @@
    <Border x:Name="Line" BorderBrush="{DynamicResource FieldFocusBrush}" BorderThickness="1.5" CornerRadius="16" Visibility="Collapsed" IsHitTestVisible="False"/>
    </Grid>
    <ControlTemplate.Triggers>
-    <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsKeyboardFocused" Value="True"/><Condition Property="IsReadOnly" Value="False"/><Condition Property="BorderThickness" Value="1"/></MultiTrigger.Conditions><Setter TargetName="Line" Property="Visibility" Value="Visible"/><Setter TargetName="Chrome" Property="BorderBrush" Value="Transparent"/></MultiTrigger>
+    <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsKeyboardFocused" Value="True"/><Condition Property="BorderThickness" Value="1"/></MultiTrigger.Conditions><Setter TargetName="Line" Property="Visibility" Value="Visible"/><Setter TargetName="Chrome" Property="BorderBrush" Value="Transparent"/></MultiTrigger>
     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Opacity" Value="{StaticResource DisabledOpacity}"/></Trigger>
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
-  <!-- Text that is only read is not a field. -->
-  <Style.Triggers><Trigger Property="IsReadOnly" Value="True"><Setter Property="BorderBrush" Value="Transparent"/></Trigger></Style.Triggers>
  </Style>
  <!-- Closed it is a normal button with an arrow; open, a menu as wide as the button or more. -->
  <Style TargetType="ComboBox">
