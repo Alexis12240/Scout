@@ -62,10 +62,14 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Window.BackHint` | `Scout.App` | `WindowBackHint` | Volver · Escape | Back · Escape |
 | `Window.Back` | `Scout.App` | `WindowBack` | Volver | Back |
 | `Search.Mode` | `Scout.App` | `SearchMode` | Tipo de búsqueda | Search mode |
-| `Search.Filter` | `Scout.App` | `SearchFilter` | Filtrar | Filter |
 | `Mode.All` | `Scout.App` | `ModeAll` | Todo | All |
 | `Mode.Favorites` | `Scout.App` | `ModeFavorites` | Favoritos | Favorites |
 | `Mode.Apps` | `Scout.App` | `ModeApps` | Apps | Apps |
+| `Mode.Photos` | `Scout.App` | `ModePhotos` | Fotos | Photos |
+| `Mode.Videos` | `Scout.App` | `ModeVideos` | Videos | Videos |
+| `Mode.AllFiles` | `Scout.App` | `ModeAllFiles` | Todos los archivos | All files |
+| `Photos.SeeAll` | `Scout.App` | `PhotosSeeAll` | Ver todas | See all |
+| `Search.ModeHint` | `Scout.App` | `SearchModeHint` | Cambia con Tab | Change with Tab |
 | `Mode.Files` | `Scout.App` | `ModeFiles` | Archivos | Files |
 | `Mode.System` | `Scout.App` | `ModeSystem` | Sistema | System |
 | `Mode.Web` | `Scout.App` | `ModeWeb` | Internet | Internet |
@@ -1409,6 +1413,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Group.FileNames` | `Scout.App` | `GroupFileNames` | Archivos · nombre | Files · name |
 | `Group.FilePaths` | `Scout.App` | `GroupFilePaths` | Archivos · ruta | Files · path |
 | `Group.ContentMatches` | `Scout.App` | `GroupContentMatches` | Coincidencias de contenido | Content matches |
+| `Group.ProgramFiles` | `Scout.App` | `GroupProgramFiles` | Archivos de programas | Program files |
 | `Group.Libraries` | `Scout.App` | `GroupLibraries` | Contenido · bibliotecas | Content · libraries |
 | `PdfEvidence.Exact` | `Scout.Core` | `PdfEvidenceExact` | Fragmento del resultado localizado en el documento | Result passage located in the document |
 | `PdfEvidence.Prefix` | `Scout.Core` | `PdfEvidencePrefix` | Inicio del fragmento localizado en el documento | Start of the passage located in the document |

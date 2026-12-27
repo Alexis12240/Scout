@@ -500,7 +500,7 @@ public partial class MainWindow : Window
         {
             ResetResultPages();
             if(Results is null)return;
-            mode=wanted;if(previewOpen)ClosePreview();
+            mode=wanted;ShowPhotoGrid(wanted==SearchModes.Photos);if(previewOpen)ClosePreview();
             if(webVisible)ReturnToLauncher();UpdateLauncherLayout();InvalidateSearch();await RefreshResults();QueryBox.Focus();
         }
         catch(Exception error){FailureLog.RecordTolerated(error,"mode-changed");NotifyFailure(PlainError.Text(error,UiText.Language));}
@@ -619,10 +619,11 @@ public partial class MainWindow : Window
                         return;
                     }
                     if(!searchSession.IsCurrent)return;
+                    bool programFilesAskedFor=FileUse.AskedFor(query);
                     void Documents(IEnumerable<Hit> documents)
                     {
                         hits.RemoveAll(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder&&(recentPaths is null||!recentPaths.Contains(h.Hit.Path)));
-                        hits.AddRange(documents.Where(h=>queryPlan.Matches(h.Path)&&(recentPaths is null||!recentPaths.Contains(h.Path))).Select(h=>new ResultItem(h with{Project=h.Project+" · "+Path.GetFileName(Path.GetDirectoryName(h.Path))},MediaQuery.WantsAudio(query)?h.Media?.Channel=="audio_native"?ResultGroups.AudioVideo:ResultGroups.TextMatches:ResultGroups.Documents)));
+                        hits.AddRange(documents.Where(h=>queryPlan.Matches(h.Path)&&(recentPaths is null||!recentPaths.Contains(h.Path))).Select(h=>new ResultItem(h with{Project=h.Project+" · "+Path.GetFileName(Path.GetDirectoryName(h.Path))},MediaQuery.WantsAudio(query)?h.Media?.Channel=="audio_native"?ResultGroups.AudioVideo:ResultGroups.TextMatches:h.Kind==HitKinds.File&&FileUse.GoesLast(h.Title,h.Path,query,programFilesAskedFor)?ResultGroups.ProgramFiles:mode==SearchModes.Photos?ResultGroups.Photos:ResultGroups.Documents)));
                         if(hits.Any(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder))timingRun.LocalPublished(Now());
                     }
                     void Progress(SearchDocumentSnapshot snapshot)
@@ -699,7 +700,8 @@ public partial class MainWindow : Window
         var groupOrder=new ResultGroupComparer(home:query.Length==0);
         IEnumerable<ResultItem> ranked=bestMatch.Apply(hits,selectedMode,query,results.UserSelected);
         if(directPathItem is { } directHit)ranked=new[]{directHit}.Concat(ranked.Where(r=>r.Group!=ResultGroups.BestMatch));
-        var plan=results.Plan(ranked,new(selectedMode,RootFilter.SelectedIndex,query),Comparer<string>.Create((a,b)=>groupOrder.Compare(a,b)),previousSelection as ResultItem);
+        ranked=ShelvePhotos(ranked.ToList(),selectedMode,query);
+        var plan=results.Plan(ranked,new(SearchModes.FileType(mode) is null?selectedMode:mode,RootFilter.SelectedIndex,query),Comparer<string>.Create((a,b)=>groupOrder.Compare(a,b)),previousSelection as ResultItem);
         var queryKey=plan.Query.Key;bool queryChanged=plan.QueryChanged;
         var viewer=resultsScrollViewer??=SmoothScroll.Find<ScrollViewer>(Results);
         if(queryChanged){scroller?.Stop();viewer?.ScrollToTop();}
@@ -715,7 +717,7 @@ public partial class MainWindow : Window
             Results.SelectedItem=selected;
         }
         BrandMascot.SearchPublished(searchRevision,plan.LocalCount,changed,complete);
-        UpdateMoreResults(plan.DocumentCount,complete);
+        UpdateMoreResults(plan.DocumentCount+photoShelf.Count,complete);
         if(queryChanged)
         {
             var publishedRevision=searchRevision;
@@ -806,7 +808,7 @@ public partial class MainWindow : Window
     // says when its current view can show refreshed results.
     Task RefreshIndexedResults()
     {
-        bool Eligible()=>!exiting&&IsVisible&&!compact&&!actionPanelOpen&&!internalPageOpen&&!webVisible&&!previewOpen&&(mode is SearchModes.All or SearchModes.Files);
+        bool Eligible()=>!exiting&&IsVisible&&!compact&&!actionPanelOpen&&!internalPageOpen&&!webVisible&&!previewOpen&&SearchModes.ShowsFiles(mode);
         bool CanRefresh()=>Eligible()&&resultRefresh.ForegroundSearches==0&&!queryBusy&&!searchTimer.IsEnabled;
         return resultRefresh.RefreshAsync(Eligible(),CanRefresh,()=>refreshCurrentDocuments,()=>RefreshResults(background:true),ex=>changeJournalError="Resultados pendientes: "+ex.Message);
     }
@@ -1199,6 +1201,7 @@ public partial class MainWindow : Window
                 return;
             }
             if(e.Key==Key.Enter && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)){e.Handled=true;if(compact){showSuggestions=true;UpdateLauncherLayout();searchTimer.Stop();await RefreshResults();if(showSuggestions&&!compact&&QueryBox.Text.Length==0)Results.Focus();return;}if(searchTimer.IsEnabled){searchTimer.Stop();await RefreshResults();}if(!e.IsRepeat&&QueryBox.IsKeyboardFocusWithin&&await TryWrittenOrder())return;await ExecuteSelected();}
+            else if(StepPhoto(e.Key))e.Handled=true;
             else if((e.Key is Key.Down or Key.Up) && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin))
             {if(compact){showSuggestions=true;UpdateLauncherLayout();searchTimer.Stop();await RefreshResults();if(showSuggestions&&!compact&&QueryBox.Text.Length==0)Results.Focus();e.Handled=true;return;}scroller?.Stop();var delta=e.Key==Key.Down ? 1 : -1;if(Results.Items.Count>0){Results.SelectedIndex=Math.Clamp(Results.SelectedIndex+delta,0,Results.Items.Count-1);Results.ScrollIntoView(Results.SelectedItem);}e.Handled=true;}
         }

@@ -23,6 +23,7 @@ internal sealed class ResultGroupComparer : IComparer
         ResultGroups.FilePaths=>11,
         ResultGroups.ContentMatches=>20,
         ResultGroups.Libraries=>30,
+        ResultGroups.ProgramFiles=>40,
         _=>5
     };
     public int Compare(object? a,object? b)

@@ -99,8 +99,10 @@
        <RowDefinition Height="Auto"/>
        <RowDefinition Height="*"/>
        <RowDefinition Height="Auto"/>
+       <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
-      <Button x:Name="MoreResultsButton" Grid.Row="4" Visibility="Collapsed" Margin="14,6" HorizontalAlignment="Center" Click="MoreResults_Click"/>
+      <Border x:Name="PhotoShelfHost" Grid.Row="4" Visibility="Collapsed" Margin="6,4,6,8"/>
+      <Button x:Name="MoreResultsButton" Grid.Row="5" Visibility="Collapsed" Margin="14,6" HorizontalAlignment="Center" Click="MoreResults_Click"/>
       <Border x:Name="LevelPanel" Grid.Row="0" Visibility="Collapsed" Padding="8,4,14,6" CornerRadius="15">
        <Border.Resources>
         <Style x:Key="LevelPreset" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
@@ -344,12 +346,6 @@
        </Grid.ColumnDefinitions>
        <Path Data="{DynamicResource SearchMaterialIcon}" Width="14" Height="14" Stretch="Uniform" Fill="{DynamicResource Muted}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
        <TextBlock x:Name="Status" Grid.Column="1" Cursor="SizeAll" ToolTip="{DynamicResource Ui.Footer.ProgressHint}" MouseLeftButtonDown="Header_Drag" Text="Scout" FontSize="12" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
-       <Button x:Name="FilterButton" Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource QuietButton}" Visibility="Collapsed" Focusable="False" Click="Filter_Click">
-        <StackPanel Orientation="Horizontal">
-         <TextBlock Text="{DynamicResource Ui.Search.Filter}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-         <Border Style="{StaticResource KeyChip}"><TextBlock Text="Tab" FontSize="12" Foreground="{DynamicResource Muted}"/></Border>
-        </StackPanel>
-       </Button>
        <Button x:Name="OpenButton" Grid.Column="3" VerticalAlignment="Center" Style="{StaticResource PrimaryButton}" Content="{DynamicResource Ui.Action.OpenEnter}" Click="Open_Click"/>
        <Button x:Name="ActionsButton" Grid.Column="4" VerticalAlignment="Center" Style="{StaticResource QuietButton}" Click="Actions_Click">
         <StackPanel Orientation="Horizontal">

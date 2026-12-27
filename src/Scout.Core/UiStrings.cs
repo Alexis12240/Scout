@@ -13,10 +13,14 @@ public static partial class UiStrings
     public static readonly UiString WindowBackHint=S("Window.BackHint","Volver · Escape","Back · Escape");
     public static readonly UiString WindowBack=S("Window.Back","Volver","Back");
     public static readonly UiString SearchMode=S("Search.Mode","Tipo de búsqueda","Search mode");
-    public static readonly UiString SearchFilter=S("Search.Filter","Filtrar","Filter");
     public static readonly UiString ModeAll=S("Mode.All","Todo","All");
     public static readonly UiString ModeFavorites=S("Mode.Favorites","Favoritos","Favorites");
     public static readonly UiString ModeApps=S("Mode.Apps","Apps","Apps");
+    public static readonly UiString ModePhotos=S("Mode.Photos","Fotos","Photos");
+    public static readonly UiString ModeVideos=S("Mode.Videos","Videos","Videos");
+    public static readonly UiString ModeAllFiles=S("Mode.AllFiles","Todos los archivos","All files");
+    public static readonly UiString PhotosSeeAll=S("Photos.SeeAll","Ver todas","See all");
+    public static readonly UiString SearchModeHint=S("Search.ModeHint","Cambia con Tab","Change with Tab");
     public static readonly UiString ModeFiles=S("Mode.Files","Archivos","Files");
     public static readonly UiString ModeSystem=S("Mode.System","Sistema","System");
     public static readonly UiString ModeWeb=S("Mode.Web","Internet","Internet");
@@ -1360,6 +1364,7 @@ public static partial class UiStrings
     public static readonly UiString GroupFileNames=S("Group.FileNames","Archivos · nombre","Files · name");
     public static readonly UiString GroupFilePaths=S("Group.FilePaths","Archivos · ruta","Files · path");
     public static readonly UiString GroupContentMatches=S("Group.ContentMatches","Coincidencias de contenido","Content matches");
+    public static readonly UiString GroupProgramFiles=S("Group.ProgramFiles","Archivos de programas","Program files");
     public static readonly UiString GroupLibraries=S("Group.Libraries","Contenido · bibliotecas","Content · libraries");
     public static readonly UiString PdfEvidenceExact=S("PdfEvidence.Exact","Fragmento del resultado localizado en el documento","Result passage located in the document");
     public static readonly UiString PdfEvidencePrefix=S("PdfEvidence.Prefix","Inicio del fragmento localizado en el documento","Start of the passage located in the document");

@@ -408,6 +408,10 @@ public sealed partial class IndexStore
                 }
             }
 
+            // What programs leave on the disk goes last, or it fills the places of what the person keeps.
+            bool askedFor=FileUse.AskedFor(trimmed);
+            var programs1=askedFor?[]:TakeProgramFiles(pass1,trimmed);
+            var programs2=askedFor?[]:TakeProgramFiles(pass2,trimmed);
             AdmitRanked(pass1, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
 
             if(hits.Count<limit&&pass2.Count>0)
@@ -420,6 +424,16 @@ public sealed partial class IndexStore
                     return cmp!=0?cmp:StringComparer.Ordinal.Compare(a.Entry.Path,b.Entry.Path);
                 });
                 AdmitRanked(pass2, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
+            }
+            if(hits.Count+repeated.Count<limit)
+            {
+                AdmitRanked(programs1, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
+                programs2.Sort(static (a,b)=>
+                {
+                    int cmp=b.Score.CompareTo(a.Score);
+                    return cmp!=0?cmp:StringComparer.Ordinal.Compare(a.Entry.Path,b.Entry.Path);
+                });
+                AdmitRanked(programs2, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
             }
             // Pass 3 (zero-hit typo recovery): only runs when normal exact/prefix passes found nothing
             // and at least one query token has >= 5 characters, adding 0 ns overhead to normal searches.
@@ -631,6 +645,8 @@ public sealed partial class IndexStore
             var families = hits.Select(h => DocumentNameRanking.Family(h.Title)).ToHashSet(StringComparer.Ordinal);
             var selected = new List<(string Name, string Path, string Root, long Id, long Stamp)>();
             var repeated = new List<(string Name, string Path, string Root, long Id, long Stamp)>();
+            var programs = new List<(string Name, string Path, string Root, long Id, long Stamp)>();
+            bool askedFor = FileUse.AskedFor(trimmed);
             while (selected.Count < budget && reader.Read())
             {
                 token.ThrowIfCancellationRequested();
@@ -642,7 +658,15 @@ public sealed partial class IndexStore
                 }
 
                 var row = (Name: reader.GetString(0), Path: path, Root: candidateRoot, Id: reader.GetInt64(3), Stamp: reader.GetInt64(4));
-                if (families.Add(DocumentNameRanking.Family(row.Name)))
+                // A log or a data file full of words must not use up the places of the person's own documents.
+                if (FileUse.GoesLast(row.Name, row.Path, trimmed, askedFor))
+                {
+                    if (programs.Count < budget)
+                    {
+                        programs.Add(row);
+                    }
+                }
+                else if (families.Add(DocumentNameRanking.Family(row.Name)))
                 {
                     selected.Add(row);
                 }
@@ -652,6 +676,7 @@ public sealed partial class IndexStore
                 }
             }
             selected.AddRange(repeated.Take(budget - selected.Count));
+            selected.AddRange(programs.Take(budget - selected.Count));
             if (selected.Count > 0)
             {
                 // Generating snippets before sorting forces SQLite to decode
@@ -994,6 +1019,20 @@ public sealed partial class IndexStore
     // extraction/model queues: a just-saved video, binary or PDF is searchable by name first.
     public Task UpdatePathsAsync(IEnumerable<string> paths,IEnumerable<string> selectedRoots,CancellationToken token=default)
         =>UpdateMetadataPathsAsync(paths,selectedRoots,true,token);
+
+    static List<(NameIndexCache.NameEntry Entry, int Score)> TakeProgramFiles(List<(NameIndexCache.NameEntry Entry, int Score)> ranked, string query)
+    {
+        var taken = new List<(NameIndexCache.NameEntry Entry, int Score)>();
+        int kept = 0;
+        for (int i = 0; i < ranked.Count; i++)
+        {
+            var row = ranked[i];
+            if (FileUse.GoesLast(row.Entry.Name, row.Entry.Path, query, askedFor: false)) taken.Add(row);
+            else ranked[kept++] = row;
+        }
+        ranked.RemoveRange(kept, ranked.Count - kept);
+        return taken;
+    }
 
     static string NormalizePath(string path)
         => CatalogPathRange.Normalize(System.IO.Path.GetFullPath(path));

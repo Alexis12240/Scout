@@ -378,6 +378,7 @@ public static class LauncherSelection
         if (documents is not null)
         {
             bool queryMentionsExt = DocumentNameRanking.QueryMentionsExtension(trimmed);
+            bool askedFor = FileUse.AskedFor(trimmed);
             foreach (var document in documents)
             {
                 if (string.IsNullOrWhiteSpace(document.Title) || string.IsNullOrWhiteSpace(document.Path))
@@ -385,7 +386,8 @@ public static class LauncherSelection
                     continue;
                 }
                 bool obscureUnrequested = !queryMentionsExt && DocumentNameRanking.IsObscureExtension(document.Title);
-                if (obscureUnrequested && normalizedQuery.Length < 4)
+                bool goesLast = document.Kind == HitKinds.File && FileUse.GoesLast(document.Title, document.Path, trimmed, askedFor);
+                if ((obscureUnrequested || goesLast) && normalizedQuery.Length < 4)
                 {
                     continue;
                 }
@@ -401,7 +403,7 @@ public static class LauncherSelection
                     : exactDocument
                         ? 2100 + Math.Clamp(docScore - 1900, 0, 99)
                         : 1400 + Math.Min(docScore - 1400, 599);
-                if (obscureUnrequested)
+                if (obscureUnrequested || goesLast)
                 {
                     rankScore -= 500;
                 }
