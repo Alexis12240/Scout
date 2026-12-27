@@ -1,8 +1,10 @@
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Microsoft.Web.WebView2.Core;
 using Scout;
 using Scout.Core;
 internal static partial class Program
@@ -10,8 +12,11 @@ internal static partial class Program
     /// <summary>A song asked for by its name, in the real window: the row, its button, and the page with the search done.</summary>
     static async Task RunSongChecks(MainWindow window,TextBox box,Func<string,bool> said)
     {
-        // The pages are real ones: their browser goes through a door that is closed, so nothing goes out to the internet.
-        Environment.SetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS","--proxy-server=127.0.0.1:9");
+        // The pages are real ones: their browser is made here, before Scout asks for it, and finds no address, so nothing goes out to the internet.
+        var browsers=(Dictionary<string,Task<CoreWebView2Environment>>)typeof(SharedWebEnvironment).GetField("Cache",BindingFlags.Static|BindingFlags.NonPublic)!.GetValue(null)!;
+        string profile=Path.GetFullPath(Path.Combine(ScoutSettings.DataDirectory,"WebProfile"));
+        Check(!browsers.ContainsKey(profile),"song: no page has been opened before");
+        browsers[profile]=CoreWebView2Environment.CreateAsync(null,profile,new CoreWebView2EnvironmentOptions("--host-resolver-rules=\"MAP * ~NOTFOUND\" --no-proxy-server"));
         var limit=TimeSpan.FromSeconds(40);
         var settings=(ScoutSettings)Get(window,"settings")!;var enabled=settings.EnabledWebWidgets;
         var windows=(Dictionary<string,WebWidgetWindow>)Get(window,"webWidgets")!;
