@@ -207,9 +207,64 @@ public static partial class VoiceIntentPolicy
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex SendVerbRegex();
 
-    [GeneratedRegex(@"\b(?:cierra|cerrar|close)\b.*\b(?:ventana|ventanas|window|windows|app|aplicaci[oó]n)\b",
+    [GeneratedRegex(@"\b(?:cierra|cerrar|close)\b.*\b(?:ventanas?|windows?|apps?|aplicaci[oó]n|aplicaciones)\b",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex CloseWindowRegex();
+
+    [GeneratedRegex(@"\b(?:todas|todo|all|every)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex EveryRegex();
+
+    // Orders whose verb changes from one person to another. They are whole sentences, so a search with the same words is not taken for one.
+    const string Polite = @"(?:por favor |please )?", Ending = @"(?: por favor| please| ya| ahora| now)?$";
+
+    [GeneratedRegex("^" + Polite + @"(?:(?<up>sube(?:le|me)?|subir|aumenta(?:le)?|aumentar|mas|raise|increase|turn up)|(?<down>baja(?:le|me)?|bajar|disminuye|disminuir|reduce|reducir|menos|lower|decrease|dim|turn down))(?: un poco)?(?: el| al| de| the)? (?:brillo|brightness)(?: (?:de|a) la pantalla)?(?: un poco)?" + Ending, RegexOptions.CultureInvariant)]
+    private static partial Regex BrightnessRegex();
+
+    [GeneratedRegex("^" + Polite + @"(?:vacia|vaciar|limpia|limpiar|borra|borrar|empty|clear)(?: la| the)? (?:papelera(?: de reciclaje)?|recycle bin|trash)" + Ending, RegexOptions.CultureInvariant)]
+    private static partial Regex RecycleBinRegex();
+
+    [GeneratedRegex("^" + Polite + @"(?:limpia|limpiar|vacia|vaciar|borra|borrar|clear|empty)(?: el| the)? (?:portapapeles|clipboard)" + Ending, RegexOptions.CultureInvariant)]
+    private static partial Regex ClipboardRegex();
+
+    [GeneratedRegex("^" + Polite + @"(?:cierra|cerrar|cierrate|sal de|salir de|close|quit|exit)(?: a)?(?: scout)?" + Ending, RegexOptions.CultureInvariant)]
+    private static partial Regex ExitRegex();
+
+    [GeneratedRegex("^" + Polite + @"(?:(?<pause>pausa|pausar|pause|(?:pausa|pausar|pause|deten|detener|para|parar|stop)(?: la| el| the)? (?:musica|cancion|video|reproduccion|music|song))|(?:reanuda|reanudar|continua|continuar|sigue|reproduce|resume|play)(?: con)?(?: la| el| the)? (?:musica|cancion|video|reproduccion|music|song))" + Ending, RegexOptions.CultureInvariant)]
+    private static partial Regex PlaybackRegex();
+
+    // Only short names: a longer sentence describes something. The name is looked for among the installed applications, and when it is none of them nothing is opened.
+    [GeneratedRegex("^" + Polite + @"(?:abre|abrir|abreme|inicia|iniciar|lanza|ejecuta|pon|ponme|open|launch|start)(?: el| la| los| las| the| mi| my)?(?: app| aplicacion| programa)?(?: de)? (?<name>[^ ]+(?: [^ ]+){0,2}?)" + Ending, RegexOptions.CultureInvariant)]
+    private static partial Regex OpenRegex();
+
+    [GeneratedRegex(@"[\s,.;:!?¡¿]+", RegexOptions.CultureInvariant)]
+    private static partial Regex GapRegex();
+
+    internal static (VoiceActionKind Action, string? Value, string? Target)? PlainOrder(string command)
+    {
+        string words = GapRegex().Replace(Ranking.Normalize(command), " ").Trim();
+        if (BrightnessRegex().Match(words) is { Success: true } level)
+            return (VoiceActionKind.SetBrightness, level.Groups["up"].Success ? "up" : "down", null);
+        if (RecycleBinRegex().IsMatch(words)) return (VoiceActionKind.EmptyRecycleBin, null, null);
+        if (ClipboardRegex().IsMatch(words)) return (VoiceActionKind.ClearClipboard, null, null);
+        if (words.Contains("scout", StringComparison.Ordinal) && ExitRegex().IsMatch(words)) return (VoiceActionKind.ExitScout, null, null);
+        if (PlaybackRegex().Match(words) is { Success: true } playback)
+            return (VoiceActionKind.MediaPlayPause, playback.Groups["pause"].Success ? "pause" : "play", null);
+        if (OpenRegex().Match(words) is { Success: true } open)
+            return (VoiceActionKind.OpenApp, null, open.Groups["name"].Value);
+        return null;
+    }
+
+    /// <summary>The play key only alternates. The words say which of the two was meant.</summary>
+    internal static string? PlaybackAsked(string command)
+    {
+        string first = Ranking.Normalize(command).Trim().Split(' ')[0];
+        return first switch
+        {
+            "pausa" or "pausar" or "pausame" or "pause" or "deten" or "detener" or "para" or "parar" or "stop" => "pause",
+            "reanuda" or "reanudar" or "continua" or "continuar" or "sigue" or "reproduce" or "reproducir" or "resume" or "play" => "play",
+            _ => null
+        };
+    }
 
     public static bool IsDestructive(VoiceActionKind action) => DestructiveActions.Contains(action);
 
@@ -273,8 +328,7 @@ public static partial class VoiceIntentPolicy
         if (SendVerbRegex().IsMatch(command)) return VoiceActionKind.SendMessage;
         if (CloseWindowRegex().IsMatch(command))
         {
-            return command.Contains("todas", StringComparison.OrdinalIgnoreCase)
-                || command.Contains("all", StringComparison.OrdinalIgnoreCase)
+            return EveryRegex().IsMatch(command)
                 ? VoiceActionKind.CloseAllWindows
                 : VoiceActionKind.CloseWindow;
         }
@@ -431,6 +485,10 @@ public sealed class VoiceIntentEngine
                     DesiredToggleState.Off => "off",
                     _ => null
                 });
+                if (action == VoiceActionKind.MediaPlayPause)
+                {
+                    value ??= VoiceIntentPolicy.PlaybackAsked(command);
+                }
                 const float confidence = 0.95f;
                 bool confirm = legacy.IsDestructive || VoiceIntentPolicy.RequiresConfirmation(action, confidence);
                 result = new VoiceIntentResult(
@@ -453,6 +511,22 @@ public sealed class VoiceIntentEngine
             return true;
         }
 
+        // "Baja el brillo", "vacía la papelera", "limpia el portapapeles", "cierra Scout".
+        if (VoiceIntentPolicy.PlainOrder(command) is { } plain)
+        {
+            const float confidence = 0.93f;
+            result = new VoiceIntentResult(
+                Action: plain.Action,
+                Target: plain.Target,
+                Value: plain.Value,
+                Confidence: confidence,
+                Level: VoiceIntentLevel.Rule,
+                RequiresConfirmation: VoiceIntentPolicy.RequiresConfirmation(plain.Action, confidence),
+                CommandId: VoiceIntentPolicy.DefaultCommandId(plain.Action, plain.Value),
+                ElapsedMs: elapsedMs);
+            return true;
+        }
+
         // Catch explicit high-risk delete/send phrasing so it never silently executes or misroutes.
         if (VoiceIntentPolicy.DetectExplicitHighRiskVerb(command) is { } riskAction)
         {
@@ -463,6 +537,7 @@ public sealed class VoiceIntentEngine
                 Confidence: 0.85f,
                 Level: VoiceIntentLevel.Rule,
                 RequiresConfirmation: true,
+                CommandId: VoiceIntentPolicy.DefaultCommandId(riskAction),
                 ElapsedMs: elapsedMs);
             return true;
         }
@@ -623,8 +698,8 @@ public sealed class VoiceIntentEngine
         bool isBrightness = match.Groups["kind"].Value.StartsWith("brill", StringComparison.OrdinalIgnoreCase)
             || match.Groups["kind"].Value.StartsWith("bright", StringComparison.OrdinalIgnoreCase);
         var action = isBrightness ? VoiceActionKind.SetBrightness : VoiceActionKind.SetVolume;
-        int nearest = (int)Math.Round(rawLevel / 25.0) * 25;
-        string cmdId = isBrightness ? $"brightness-{Math.Clamp(nearest, 25, 100)}" : $"volume-{Math.Clamp(nearest, 0, 100)}";
+        // There are commands only for some levels. The nearest one would leave another level than the one asked for: Value has it exact.
+        string? cmdId = rawLevel % 25 != 0 || isBrightness && rawLevel == 0 ? null : isBrightness ? $"brightness-{rawLevel}" : $"volume-{rawLevel}";
         result = new VoiceIntentResult(
             Action: action,
             Target: null,

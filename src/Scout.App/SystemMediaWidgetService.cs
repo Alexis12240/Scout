@@ -393,6 +393,7 @@ internal sealed class SystemMediaWidgetService : IDisposable
         bool canPlayPause = false;
         bool canNext = false;
         bool canPrevious = false;
+        bool canSeek = false;
 
         try
         {
@@ -406,6 +407,7 @@ internal sealed class SystemMediaWidgetService : IDisposable
                     canPlayPause = controls.IsPlayPauseToggleEnabled || controls.IsPlayEnabled || controls.IsPauseEnabled;
                     canNext = controls.IsNextEnabled;
                     canPrevious = controls.IsPreviousEnabled;
+                    canSeek = controls.IsPlaybackPositionEnabled;
                 }
             }
         }
@@ -442,7 +444,8 @@ internal sealed class SystemMediaWidgetService : IDisposable
             CanPrevious: canPrevious,
             Position: position,
             Duration: duration,
-            ThumbnailBytes: thumbnailBytes);
+            ThumbnailBytes: thumbnailBytes,
+            CanSeek: canSeek);
     }
 
     static async Task<byte[]?> TryReadThumbnailAsync(IRandomAccessStreamReference thumbnailRef, CancellationToken cancellationToken)

@@ -6,7 +6,7 @@ name: Pruebas completas
 # ya está en el traspaso y sus arreglos están en la unión.
 on:
   push:
-    branches: [ feature/cristal-integracion ]
+    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones ]
   workflow_dispatch:
 
 permissions:
@@ -100,6 +100,10 @@ jobs:
         if: always()
         timeout-minutes: 6
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --web-pages
+      - name: Voice orders
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --voice-orders
       - name: Storage pages
         if: always()
         timeout-minutes: 6

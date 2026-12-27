@@ -847,4 +847,151 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
         $"Lab E10: 5,000-candidate prefix lookup takes less than 5 ms ({fastest:F2} ms)");
 }
 
+// The gray text of the search bar: only what continues the letters already typed.
+{
+    string[] apps = ["Spy++", "Spotify", "Visual Studio Code", "Música de fondo"], commands = ["Bloquear equipo"], docs = ["Informe final.docx"];
+    string Rest(string typed, params string[] used) => InlineCompletion.Rest(typed, used, apps, commands, docs);
+    Check(Rest("vis") == "ual Studio Code" && Rest("bloq") == "uear equipo" && Rest("inf") == "orme final.docx", "completion: applications, commands and documents continue what is typed");
+    Check(Rest("sp") == "y++" && Rest("sp", "Spotify") == "otify", "completion: an application in use wins over a shorter name");
+    Check(Rest("musi") == "ca de fondo", "completion: a missing accent does not get in the way");
+    Check(Rest("vsc") == "" && Rest("spotiyf") == "" && Rest("studio") == "" && Rest("s") == "" && Rest("spotify") == "" && Rest(" sp") == "", "completion: nothing that would not read as one word");
+}
+
+// DigUp-inspired ranking calibration: conceptual semantic prominence, generated noise demotion,
+// code-vs-document lane separation, and multimodal parity
+{
+    // 1. Strong conceptual semantic hit (0.82 cosine) outranks weak single-word lexical hit on natural query
+    var weakLex = H(@"C:\docs\notas_generales.txt", "mención breve de motor sin contexto");
+    var strongSem = H(@"C:\docs\tesis_control_dinamico.pdf", "regulación de velocidad en actuadores rotativos");
+    var semFused = HybridSearch.Fuse(
+        "como regular velocidad de un motor",
+        lexical: [weakLex],
+        names: [],
+        semantic: [new(strongSem, 0.82f)]);
+    Check(semFused.Count == 2 && semFused[0].Hit.Path == strongSem.Path,
+        "DigUp calibration: strong conceptual semantic hit (0.82) outranks weak single-word lexical hit");
+
+    // 2. Generated noise (MainWindow.g.cs / package-lock.json) is demoted below real documents
+    var genNoise = H(@"C:\repo\obj\Debug\MainWindow.g.cs", "package lock generated");
+    var realDoc = H(@"C:\docs\arquitectura_ventana.md", "diseño de ventana principal");
+    var noiseFused = HybridSearch.Fuse(
+        "ventana principal arquitectura",
+        lexical: [genNoise, realDoc],
+        names: [genNoise],
+        semantic: null);
+    Check(noiseFused.Count == 2 && noiseFused[0].Hit.Path == realDoc.Path,
+        "DigUp calibration: generated obj/*.g.cs artifact is demoted below real document");
+
+    // 3. Code vs. personal document separation
+    var codeFile = H(@"C:\repo\src\MotorController.cs", "motor control loop");
+    var docFile = H(@"C:\docs\reporte_motor.pdf", "reporte del motor de pruebas");
+    var nonCodeQuery = HybridSearch.Fuse(
+        "reporte del motor de pruebas",
+        lexical: [codeFile, docFile],
+        names: [],
+        semantic: [new(codeFile, 0.65f), new(docFile, 0.65f)]);
+    Check(nonCodeQuery[0].Hit.Path == docFile.Path,
+        "DigUp calibration: non-code natural query prefers personal PDF over .cs code file");
+
+    var codeQuery = HybridSearch.Fuse(
+        "codigo funcion motor controller",
+        lexical: [docFile, codeFile],
+        names: [],
+        semantic: [new(docFile, 0.65f), new(codeFile, 0.65f)]);
+    Check(codeQuery[0].Hit.Path == codeFile.Path,
+        "DigUp calibration: explicit code query promotes .cs source file over PDF");
+
+    // 4. Multimodal parity: photo/PDF-page with Media evidence and strong cosine beats plain text tie
+    var textTie = H(@"C:\docs\apuntes.txt", "diagrama de sistema");
+    var mediaHit = H(@"C:\photos\grafica_motor.png", "imagen") with
+    {
+        Media = new("image_visual", 0, 0)
+    };
+    var mediaFused = HybridSearch.Fuse(
+        "grafica de un motor electrico",
+        lexical: [],
+        names: [],
+        semantic: [new(textTie, 0.68f), new(mediaHit, 0.68f)]);
+    Check(mediaFused[0].Hit.Path == mediaHit.Path,
+        "DigUp calibration: native multimodal image/page receives parity boost on descriptive query");
+
+    // 5. Claude's 9-doc regression: 3-word query, 1 semantic-only doc (0.88) vs 8 files matching
+    //    only 1 stray word in BOTH filename and text -> semantic doc must rank 1st, not 9th.
+    var eightDistractors = Enumerable.Range(1, 8)
+        .Select(i => H($@"C:\docs\bateria_nota_{i}.txt", $"nota breve sobre bateria numero {i}"))
+        .ToArray();
+    var trueSemanticDoc = H(@"C:\docs\diseno_disipacion_celdas.pdf", "gestion de temperatura en packs de litio");
+    var nineDocFused = HybridSearch.Fuse(
+        "regulacion termica bateria",
+        lexical: eightDistractors,
+        names: eightDistractors,
+        semantic: [new(trueSemanticDoc, 0.88f)]);
+    Check(nineDocFused.Count == 9 && nineDocFused[0].Hit.Path == trueSemanticDoc.Path,
+        "DigUp calibration: 0.88 semantic doc ranks #1 over 8 single-word lexical+name distractors on 3-word query");
+
+    // 6. Real-world variant: all 8 distractors ALSO appear in the semantic list 0.20 below (0.68 vs 0.88)
+    var semanticListWithDistractors = new List<SemanticHit> { new(trueSemanticDoc, 0.88f) };
+    semanticListWithDistractors.AddRange(eightDistractors.Select(d => new SemanticHit(d, 0.68f)));
+    var nineDocAllSemFused = HybridSearch.Fuse(
+        "regulacion termica bateria",
+        lexical: eightDistractors,
+        names: eightDistractors,
+        semantic: semanticListWithDistractors);
+    Check(nineDocAllSemFused.Count == 9 && nineDocAllSemFused[0].Hit.Path == trueSemanticDoc.Path,
+        "DigUp calibration: 0.88 semantic doc stays #1 even when all 8 single-word distractors also appear in semantic list at 0.68");
+
+    // 7. School/everyday words (even multiple ambiguous words) and arbitrary camelCase brands
+    //    must stay neutral (Ambiguous -> neither boost nor demote), so a stronger PDF (0.65)
+    //    always beats a weaker .cs (0.63) without any hardcoded brand list.
+    string[] nonCodeSchoolAndBrandQueries =
+    [
+        "apuntes de la clase de motores",
+        "función de transferencia del motor",
+        "método de elementos finitos",
+        "propagación de error en mediciones",
+        "recibo de mi iPhone",
+        "presentación PowerPoint de motores",
+        "error del método de Euler",
+        "función del kernel gaussiano",
+        "apuntes de clase método de Gauss",
+        "error en la función de costo",
+        "clase sobre el método científico",
+        "plano AutoCAD del motor",
+        "ensamble SolidWorks de motor",
+        "instrumento LabVIEW de motor",
+        "documento LaTeX del motor",
+        "pedido MercadoLibre",
+        "estado BanCoppel",
+        "factura McDonalds",
+        "interface de usuario del motor",
+        "tarea API de historia",
+        "diagrama de bloques Simulink",
+        "resumen de física YouTube"
+    ];
+    var motorCs = H(@"C:\repo\src\Motor.cs", "motor");
+    var motorPdf = H(@"C:\docs\motor_estudio.pdf", "motor");
+    foreach (string q in nonCodeSchoolAndBrandQueries)
+    {
+        var qFused = HybridSearch.Fuse(
+            q,
+            lexical: [],
+            names: [],
+            semantic: [new(motorPdf, 0.65f), new(motorCs, 0.63f)]);
+        Check(qFused[0].Hit.Path == motorPdf.Path,
+            $"DigUp calibration: non-code query prefers PDF over .cs: {q}");
+    }
+
+    // 8. All-caps acronym / proper noun in filename ("cfe.pdf" on "recibo de luz CFE marzo")
+    //    keeps full name weight instead of being downgraded as a generic stray word.
+    var cfePdf = H(@"C:\docs\cfe.pdf", "comprobante de servicio electrico");
+    var gasPdf = H(@"C:\docs\recibo gas.pdf", "recibo de servicio domestico");
+    var cfeFused = HybridSearch.Fuse(
+        "recibo de luz CFE marzo",
+        lexical: [gasPdf, cfePdf],
+        names: [cfePdf, gasPdf],
+        semantic: [new(cfePdf, 0.65f), new(gasPdf, 0.65f)]);
+    Check(cfeFused[0].Hit.Path == cfePdf.Path,
+        "DigUp calibration: all-caps acronym filename (cfe.pdf) keeps full name weight over generic word match (recibo gas.pdf)");
+}
+
 Console.WriteLine($"{checks}/{checks} checks passed");

@@ -50,6 +50,7 @@ internal static class Program
         Plain();
         ScrollBars();
         Music();
+        Completion();
         Sample();
         LargeText();
         LargeWindows();
@@ -724,6 +725,36 @@ internal static class Program
         window.Close();
     }
 
+    // What the gray offers and what the arrow writes, in a box like the one of the bar.
+    static void Completion()
+    {
+        foreach (double size in new[] { 1, 2.25 })
+        {
+            var box = new TextBox { FontSize = 20, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center };
+            box.SetResourceReference(Control.FontFamilyProperty, "UiFont"); box.SetResourceReference(Control.ForegroundProperty, "Ink");
+            var line = new Grid { Width = 520, Height = 40 * size }; line.Children.Add(box);
+            string[] names = ["Spotify", "Calendario", "Un documento con un nombre que de ninguna manera cabe en la barra.docx"];
+            var gray = new QueryCompletion(box, typed => InlineCompletion.Rest(typed, [], names, [], [])); line.Children.Add(gray);
+            var window = Page(line, 640, 60 + 40 * size); TextScale.SetFactor(line, size); Pump(100);
+            void Type(string value) { box.Text = value; box.CaretIndex = value.Length; Pump(100); }
+            Type("spo");
+            Check(gray.Offered == "tify", "completion: the rest of the word is offered");
+            var ghost = Tree(gray).OfType<TextBlock>().First(); var end = box.TranslatePoint(box.GetRectFromCharacterIndex(3).TopRight, line);
+            Check(Math.Abs(ghost.TranslatePoint(new Point(), line).X - end.X) < 1.5, "completion: it starts where the caret is");
+            // Each one measures its own letters: both baselines have to meet.
+            double typedLine = end.Y + box.FontFamily.Baseline * box.FontSize, grayLine = ghost.TranslatePoint(new Point(0, ghost.BaselineOffset), line).Y;
+            Check(Math.Abs(typedLine - grayLine) < 1.5 * size, $"completion: both parts rest on the same line ({typedLine:F1}, {grayLine:F1})");
+            Draw(window, size == 1 ? "completion-1" : "completion-2-large");
+            box.CaretIndex = 1; Pump(100); Check(gray.Offered == "" && !gray.Take(), "completion: with the caret inside the word the arrow is only an arrow");
+            box.CaretIndex = 3; Pump(100); box.Select(0, 3); Pump(100); Check(gray.Offered == "", "completion: nor with something selected");
+            Type("spo"); Check(gray.Take() && box.Text == "spotify" && box.CaretIndex == 7, "completion: the arrow writes the rest and leaves the caret at the end");
+            Pump(100); Check(gray.Offered == "", "completion: a whole word needs nothing"); box.Undo(); Check(box.Text == "spo", "completion: and Ctrl+Z takes it back");
+            Type("spx"); Check(gray.Offered == "", "completion: typing on ignores it");
+            Type("un documento"); Check(gray.Offered == "", "completion: what does not fit is not offered in half");
+            window.Close();
+        }
+    }
+
     static void Music()
     {
         var bar = new NowPlayingBar { VerticalAlignment = VerticalAlignment.Top };
@@ -741,6 +772,23 @@ internal static class Program
         Check(bar.HasTrack && title.Text == song.Title, "music: the last song stays when its application closes");
         Check(Tree(bar).OfType<Button>().Where(button => button.IsVisible).All(button => !button.IsEnabled), "music: and there is nothing left to press");
         Draw(window, "common-10-music-closed");
+
+        // The line moves the song only where the application lets it.
+        var seek = Tree(bar).OfType<Slider>().Single(); var rail = (FrameworkElement)bar.FindName("Rail"); var knob = (FrameworkElement)bar.FindName("Knob"); var artist = (TextBlock)bar.FindName("ArtistText");
+        var paused = song with { Title = "Noche de verano", Artist = "Los Faroles", PlaybackState = MediaPlaybackState.Paused };
+        bar.ApplyMediaSnapshot(paused); Pump(200);
+        Check(!seek.IsEnabled && rail.ActualHeight == 3 && knob.Opacity == 0 && artist.Text == "Los Faroles", "music: where the song cannot be moved the line only shows");
+        TimeSpan? asked = null; bool lets = true, refused = false; bar.MoveSong = to => { asked = to; return Task.FromResult(lets); }; bar.SeekRefused += () => refused = true;
+        paused = paused with { CanSeek = true }; bar.ApplyMediaSnapshot(paused); Pump(200);
+        Check(seek.IsEnabled && seek.Value == 60 && seek.Maximum == 200 && seek.ActualHeight == 14, "music: where it can, there is room to aim at the line and it says where the song is");
+        double tall = bar.ActualHeight; seek.Value = 130; Pump(150);
+        Check(asked is null && artist.Text == UiText.Get(UiStrings.NowPlayingTimeOf, "2:10", "3:20") && rail.ActualHeight > 3 && knob.Opacity > .9 && bar.ActualHeight == tall, "music: while it is moved the time is seen and the island keeps its size");
+        Draw(window, "common-12-music-seek");
+        Pump(500); Check(asked == TimeSpan.FromSeconds(130) && seek.Value == 130 && artist.Text == "Los Faroles", "music: it is asked once, when the movement stops, and the line goes there");
+        bar.ApplyMediaSnapshot(paused with { ThumbnailBytes = [1] }); Pump(100); Check(seek.Value == 130, "music: an old report does not take the line back");
+        lets = false; bar.Seek(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult(); Check(refused && seek.Value == 130, "music: if the application refuses, the line comes back and it is said");
+        lets = true; seek.Value = 150; bar.ApplyMediaSnapshot(paused with { Title = "Otra", Position = TimeSpan.Zero }); asked = null; Pump(500); Check(asked is null && seek.Value == 0, "music: a movement half way does not reach the next song");
+        bar.SeekBy(TimeSpan.FromSeconds(-30)).GetAwaiter().GetResult(); Check(asked == TimeSpan.Zero, "music: it never goes before the start");
         window.Close();
     }
 

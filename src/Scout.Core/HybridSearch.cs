@@ -167,7 +167,20 @@ public static partial class HybridSearch
                 if (isName)
                 {
                     candidate.NameRank = rank;
-                    candidate.Score += nameWeight / (RankConstant + rank);
+                    double effectiveNameWeight = nameWeight;
+                    if (natural && evidenceTerms.Length >= 3 && !DocumentNameRanking.Exact(hit.Title, query))
+                    {
+                        var titleWords = ExtractWordSet(hit.Title);
+                        ComputeWeightedTermCoverage(titleWords, evidenceTerms, out int titleMatches);
+                        if (titleMatches <= 1 && !MatchesAllCapsAcronym(titleWords, query))
+                        {
+                            // A filename matching only 1 generic stray term of a 3+ word conceptual query
+                            // should not double-vote over lexical and bury a strong semantic match.
+                            // Distinct all-caps acronyms (e.g. "CFE", "SAT") keep full name weight.
+                            effectiveNameWeight = candidate.LexicalRank.HasValue ? 0.12 : 0.25;
+                        }
+                    }
+                    candidate.Score += effectiveNameWeight / (RankConstant + rank);
                     if (candidate.Hit.StampUtcTicks <= 0 && hit.StampUtcTicks > 0)
                     {
                         candidate.Hit = candidate.Hit with { StampUtcTicks = hit.StampUtcTicks };
@@ -176,7 +189,19 @@ public static partial class HybridSearch
                 else
                 {
                     candidate.LexicalRank = rank;
-                    candidate.Score += 1.0 / (RankConstant + rank);
+                    double effectiveLexicalWeight = 1.0;
+                    if (natural && evidenceTerms.Length >= 3 && !hit.PhraseMatch)
+                    {
+                        var lexWords = ExtractWordSet(hit.Title + " " + hit.Preview);
+                        ComputeWeightedTermCoverage(lexWords, evidenceTerms, out int lexMatches);
+                        if (lexMatches <= 1)
+                        {
+                            // On 3+ word conceptual queries, a lexical hit matching only 1 stray
+                            // word should not receive the same full RRF vote as a multi-term match.
+                            effectiveLexicalWeight = 0.35;
+                        }
+                    }
+                    candidate.Score += effectiveLexicalWeight / (RankConstant + rank);
                     candidate.LexicalPreview = hit.Preview;
                     long preservedStamp = hit.StampUtcTicks > 0 ? hit.StampUtcTicks : candidate.Hit.StampUtcTicks;
                     candidate.Hit = preservedStamp != hit.StampUtcTicks ? hit with { StampUtcTicks = preservedStamp } : hit;
@@ -333,16 +358,68 @@ public static partial class HybridSearch
             // Literal filename/stem equality is direct evidence even when punctuation
             // splits the name into several tokens (music-library-respaldo), or the
             // filename contains spaces. Natural-language inference must not erase it.
-            // Obscure/internal extensions (e.g. .msg, .dat, .mui, .tmp, .log) do not
-            // receive exact-stem Tier 3 override unless the user explicitly asked for
-            // an extension, preventing artifacts like "hi.msg" from outranking real docs.
-            bool obscureUnrequested = !DocumentNameRanking.QueryMentionsExtension(query)
-                && DocumentNameRanking.IsObscureExtension(candidate.Hit.Title);
+            // Obscure/internal extensions (e.g. .msg, .dat, .mui, .tmp, .log) and generated
+            // artifacts (lockfiles, *.g.cs, obj/, bin/, node_modules/) do not receive exact-stem
+            // Tier 3 override unless the user explicitly asked for an extension.
+            bool queryMentionsExt = DocumentNameRanking.QueryMentionsExtension(query);
+            var codeIntent = DocumentNameRanking.ClassifyCodeIntent(query);
+            bool obscureUnrequested = !queryMentionsExt && DocumentNameRanking.IsObscureExtension(candidate.Hit.Title);
+            bool generatedNoise = !queryMentionsExt && DocumentNameRanking.IsGeneratedNoise(candidate.Hit.Title, candidate.Hit.Path);
             if (obscureUnrequested)
             {
                 candidate.Score = Math.Max(0.0, candidate.Score - 0.012);
             }
-            bool exact = !obscureUnrequested && candidate.NameRank.HasValue && DocumentNameRanking.Exact(candidate.Hit.Title, query);
+            if (generatedNoise)
+            {
+                candidate.Score = Math.Max(0.0, candidate.Score - 0.018);
+            }
+
+            // DigUp-inspired conceptual semantic prominence & multimodal parity on natural queries:
+            // strong semantic cosine (>= 0.55) lifts conceptual hits over weak single-word lexical hits,
+            // and native multimodal evidence (photos, PDF pages, audio/video) competes evenly with text.
+            if (natural && !obscureUnrequested && !generatedNoise)
+            {
+                if (candidate.RawSemanticScore is float rawSem && float.IsFinite(rawSem))
+                {
+                    if (rawSem >= 0.55f)
+                    {
+                        double margin = Math.Clamp((rawSem - 0.45) / 0.40, 0.0, 1.0);
+                        candidate.Score += 0.0028 * margin;
+                    }
+                    if (evidenceTerms.Length >= 3 && hasCalibratedSemantic && candidate.SemanticRank is int semRank)
+                    {
+                        // Smoothly attenuate trailing semantic RRF votes as cosine gap grows past 0.08
+                        // on 3+ word conceptual queries, avoiding both a hard cliff and rank-adjacency flattening.
+                        double cosineGap = maxAboveFloor - rawSem;
+                        if (cosineGap > 0.08)
+                        {
+                            double attenuation = Math.Clamp((cosineGap - 0.08) / 0.22, 0.0, 0.65);
+                            candidate.Score = Math.Max(0.0, candidate.Score - (attenuation / (RankConstant + semRank)));
+                        }
+                    }
+                    if (candidate.Hit.Media is not null && rawSem >= StrongSemanticEvidenceThreshold)
+                    {
+                        double mediaMargin = Math.Clamp((rawSem - 0.40) / 0.45, 0.0, 1.0);
+                        candidate.Score += 0.006 * mediaMargin;
+                    }
+                }
+                if (!queryMentionsExt && DocumentNameRanking.IsCodeFile(candidate.Hit.Title))
+                {
+                    if (codeIntent == CodeQueryIntent.Explicit)
+                    {
+                        candidate.Score += 0.006;
+                    }
+                    else if (codeIntent == CodeQueryIntent.None)
+                    {
+                        // The user's own file that has every word asked for is an answer, whatever its extension.
+                        bool answers = evidenceTerms.Length >= 2 && ContainsAllTerms(candidate.GetEvidenceWords(), evidenceTerms);
+                        if (!answers)
+                            candidate.Score = Math.Max(0.0, candidate.Score - 0.009);
+                    }
+                }
+            }
+
+            bool exact = !obscureUnrequested && !generatedNoise && candidate.NameRank.HasValue && DocumentNameRanking.Exact(candidate.Hit.Title, query);
             candidate.EvidenceTier = exact
                 ? 3
                 : natural && candidate.Hit.PhraseMatch
@@ -792,6 +869,23 @@ public static partial class HybridSearch
             }
         }
         return totalWeight > 0.0 ? matchedWeight / totalWeight : 0.0;
+    }
+
+    static bool MatchesAllCapsAcronym(HashSet<string> titleWords, string query)
+    {
+        if (titleWords.Count == 0 || string.IsNullOrWhiteSpace(query)) return false;
+        foreach (string raw in query.Split([' ', '\t', ',', ';', ':', '(', ')', '[', ']', '"', '\''], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (raw.Length < 2 || raw.Length > 8) continue;
+            bool allUpper = true;
+            for (int i = 0; i < raw.Length; i++)
+            {
+                if (!char.IsUpper(raw[i])) { allUpper = false; break; }
+            }
+            if (allUpper && titleWords.Contains(Ranking.Normalize(raw)))
+                return true;
+        }
+        return false;
     }
 
     static bool ContainsAllTerms(HashSet<string> words, string[] terms)
