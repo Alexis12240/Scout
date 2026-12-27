@@ -9,6 +9,7 @@ public sealed record SearchDocumentRequest(string Query, string? Root, SearchQue
 {
     public int ResultLimit {get;init;}=100;
     public bool? ShouldUseSemantic { get; init; }
+    public IReadOnlyDictionary<string, double>? ContextBoosts { get; init; }
     public string EmbeddingKind => Filter.CodeOnly ? "code" : "query";
     // Code uses a different native prompt. Root/extension restrictions select
     // documents, but do not change the query representation within that prompt.
@@ -226,7 +227,7 @@ public sealed partial class SearchCoordinator : IDisposable
                         lexicalFirstPublished = true;
                         var namesSnapshot = completedNames ?? [];
                         PublishBounded(SearchPublicationStage.LexicalFirst,
-                            ExtractHits(HybridSearch.Fuse(request.Query, partialSnapshot, namesSnapshot, limit: request.ResultLimit)));
+                            ExtractHits(HybridSearch.Fuse(request.Query, partialSnapshot, namesSnapshot, limit: request.ResultLimit, softHints: request.Filter?.SoftHints, contextBoosts: request.ContextBoosts)));
                     }
                 }, token), localPhaseCts.Token).ConfigureAwait(false);
                 return ToBoundedArray(raw, request.ResultLimit);
@@ -296,7 +297,7 @@ public sealed partial class SearchCoordinator : IDisposable
                             localLexical = completedLocalLexical;
                         }
                         var enriched = ExtractHits(HybridSearch.Fuse(request.Query, localLexical!, localNames!,
-                            boundedText, limit: request.ResultLimit));
+                            boundedText, limit: request.ResultLimit, softHints: request.Filter?.SoftHints, contextBoosts: request.ContextBoosts));
                         // A source may finish while its earlier callback is still
                         // enumerating. Commit only before phase closure; never share
                         // a variable with the immutable final result.
@@ -371,11 +372,14 @@ public sealed partial class SearchCoordinator : IDisposable
         {
             lock (localPublishSync) localPhaseClosed = true;
         }
-        Hit[] documents = ExtractHits(HybridSearch.Fuse(request.Query, lexical, names, limit: request.ResultLimit));
+        Hit[] documents = ExtractHits(HybridSearch.Fuse(request.Query, lexical, names, limit: request.ResultLimit, softHints: request.Filter?.SoftHints, contextBoosts: request.ContextBoosts));
         PublishBounded(SearchPublicationStage.Lexical, documents);
         if (!semantic) return new(documents, false);
 
-        if (documents.Length == 0 && semanticDelayCts is not null)
+        bool wakeSemanticEarly = documents.Length == 0
+            || request.Filter?.HasSoftHints == true
+            || (phrase && documents.Length <= 3 && !documents.Any(d => d.PhraseMatch));
+        if (wakeSemanticEarly && semanticDelayCts is not null)
         {
             try { semanticDelayCts.Cancel(); }
             catch (ObjectDisposedException) { }
@@ -392,7 +396,7 @@ public sealed partial class SearchCoordinator : IDisposable
         }
         if (deferredText is not null)
         {
-            var enriched = ExtractHits(HybridSearch.Fuse(request.Query, lexical, names, deferredText, limit: request.ResultLimit));
+            var enriched = ExtractHits(HybridSearch.Fuse(request.Query, lexical, names, deferredText, limit: request.ResultLimit, softHints: request.Filter?.SoftHints, contextBoosts: request.ContextBoosts));
             lock (semanticProgressSync)
             {
                 semanticTextDocuments ??= enriched;
@@ -416,7 +420,7 @@ public sealed partial class SearchCoordinator : IDisposable
             return new(accepted ?? documents, accepted is not null, semanticOutcome.Error);
         }
         var finalDocuments = ExtractHits(HybridSearch.Fuse(request.Query, lexical, names,
-            ToBoundedArray(semanticOutcome.Meaning!, request.ResultLimit), limit: request.ResultLimit));
+            ToBoundedArray(semanticOutcome.Meaning!, request.ResultLimit), limit: request.ResultLimit, softHints: request.Filter?.SoftHints, contextBoosts: request.ContextBoosts));
         PublishBounded(SearchPublicationStage.Semantic, finalDocuments, true);
         return new(finalDocuments, true);
     }
@@ -468,7 +472,7 @@ public sealed partial class SearchCoordinator : IDisposable
             }
             var meaning=(await RunSource(semanticGate,ScoutComponent.SearchSemantic,session,ct=>sources.SemanticAsync(request,_=>{},ct),token).ConfigureAwait(false)).Take(request.ResultLimit).ToArray();
             token.ThrowIfCancellationRequested();session.ThrowIfObsolete();
-            return new(semanticOnly?meaning.Select(h=>h.Hit).ToArray():HybridSearch.Fuse(request.Query,lexical,names,meaning,limit:request.ResultLimit).Select(h=>h.Hit).ToArray(),true);
+            return new(semanticOnly?meaning.Select(h=>h.Hit).ToArray():HybridSearch.Fuse(request.Query,lexical,names,meaning,limit:request.ResultLimit,softHints:request.Filter?.SoftHints,contextBoosts:request.ContextBoosts).Select(h=>h.Hit).ToArray(),true);
         }
         finally{Volatile.Write(ref session.refreshActive,0);}
     }

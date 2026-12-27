@@ -37,6 +37,14 @@ static class LauncherSurfaceChecks
             && !LauncherSurface.Footer(degraded with { QueryBusy = true }).NtfsPending,
             "NTFS notice waits until the index is ready and no indexing, semantic or query work is running");
 
+        string[] names = ["Presupuesto 2026", "Bloc de notas", "Calculadora", "Configuración"];
+        check(NearName.Find("presupesto", names) == "presupuesto" && NearName.Find("calcualdora", names) == "calculadora" && NearName.Find("bloc de ntoas", names) == "bloc de notas",
+            "a missing letter or two swapped ones still find the word that was meant");
+        check(NearName.Find("configuracion", names) is null && NearName.Find("notas", names) is null,
+            "a word that already exists, with or without its accent, is not corrected");
+        check(NearName.Find("zanahoria", names) is null && NearName.Find("blo", names) is null && NearName.Find("presupesto zanahoria", names) is null && NearName.Find("", names) is null,
+            "nothing is suggested when no word is near enough");
+
         var none = LauncherSurface.Empty(ready, complete: true);
         check(ReferenceEquals(none.Title, UiStrings.EmptyTitle) && ReferenceEquals(none.Detail, UiStrings.EmptyScopeHint),
             "final empty results on a ready idle index suggest checking the search scope");

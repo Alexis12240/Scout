@@ -93,7 +93,7 @@ internal sealed class WindowsKey : IDisposable
         if(nextKeyboard==IntPtr.Zero)
         {
             RemoveHooks();
-            throw new InvalidOperationException("Windows no permitió instalar el atajo. Usa el atajo alternativo o la bandeja.");
+            throw new InvalidOperationException(Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.ErrorHookRefused,Scout.Core.ScoutLocalization.CurrentLanguage));
         }
         Volatile.Write(ref hook,nextKeyboard);
     }

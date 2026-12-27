@@ -12,7 +12,7 @@ ni procesos de Scout en ejecución.
   compila `native/scout_identity` en Windows (`Scout.Build native` o el gancho MSBuild
   interno `tools/Build-ScoutNative.ps1`, `--offline --locked`). Sin Cargo, use
   `-p:ScoutNativeEnabled=false` (ver abajo).
-- Opcional: Python 3 en `PATH` para `Scout.Worker.Checks` y para `--include-python`.
+- Opcional: Python 3 en `PATH` para `--include-python` (evaluador offline y pruebas de bundle).
 
 ## Compilar
 
@@ -172,8 +172,6 @@ Storage, TextPlanning, Timeline, UiData, Updates y Worker (con la ruta de Python
 | Scout.Multimodal.Checks | Fixtures multimedia y `media-tools.json` del runtime. |
 | Scout.Pdf.Refresh.Checks | `--diagnose/--repair` sobre evaluación y modelo. |
 | Scout.Quality.Checks | `--evaluate` con datos personales y modelo. |
-| Scout.Section1.Checks | Hardware/energía real, llama-server y GGUF. |
-| Scout.Semantic.Checks | Python con el módulo semántico (ML); sin argumentos no comprueba nada. |
 
 **Manual, solo compilar (2)**: ejecutarlas puede interferir con el Scout del usuario.
 

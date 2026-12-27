@@ -130,42 +130,53 @@ public sealed partial class TranscriptStore
             JOIN transcript_window w ON w.id=transcript_fts.rowid WHERE transcript_fts MATCH $q
             ORDER BY bm25(transcript_fts),w.path,w.start
             """;
-        c.Parameters.AddWithValue("$q", fts);
+        c.Parameters.Add("$q", SqliteType.Text);
         using var cancel = token.Register(c.Cancel);
-        using var rows = c.ExecuteReader();
         var hits = new List<Hit>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var rejected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        while (hits.Count < limit && rows.Read())
+        void ReadExpression(string expr)
         {
-            token.ThrowIfCancellationRequested();
-            string path = rows.GetString(0);
-            if (seen.Contains(path) || rejected.Contains(path))
+            c.Parameters["$q"].Value = expr;
+            using var rows = c.ExecuteReader();
+            while (hits.Count < limit && rows.Read())
             {
-                continue;
-            }
+                token.ThrowIfCancellationRequested();
+                string path = rows.GetString(0);
+                if (seen.Contains(path) || rejected.Contains(path))
+                {
+                    continue;
+                }
 
-            var doc = eligible(path);
-            if (doc is null || rows.GetString(1) != Signature(doc))
-            {
-                rejected.Add(path);
-                continue;
-            }
+                var doc = eligible(path);
+                if (doc is null || rows.GetString(1) != Signature(doc))
+                {
+                    rejected.Add(path);
+                    continue;
+                }
 
-            var evidence = JsonSerializer.Deserialize<MediaEvidence[]>(rows.GetString(3)) ?? [];
-            string text = rows.GetString(2);
-            // Select the first segment with the highest lexical term match count once per candidate.
-            var match = SelectBestEvidence(evidence, text, terms);
-            if (match is null)
-            {
-                continue;
-            }
+                var evidence = JsonSerializer.Deserialize<MediaEvidence[]>(rows.GetString(3)) ?? [];
+                string text = rows.GetString(2);
+                // Select the first segment with the highest lexical term match count once per candidate.
+                var match = SelectBestEvidence(evidence, text, terms);
+                if (match is null)
+                {
+                    continue;
+                }
 
-            seen.Add(path);
-            hits.Add(new(doc.Title, path, Path.GetFileName(doc.Root), text.Substring(match.StartUtf16, match.LengthUtf16), HitKinds.File)
-            {
-                Media = match
-            });
+                seen.Add(path);
+                hits.Add(new(doc.Title, path, Path.GetFileName(doc.Root), text.Substring(match.StartUtf16, match.LengthUtf16), HitKinds.File)
+                {
+                    Media = match,
+                    StampUtcTicks = doc.Stamp
+                });
+            }
+        }
+
+        ReadExpression(fts);
+        if (hits.Count == 0 && ContentCandidateFusion.BuildRelaxedFtsOrQuery(fts) is { } relaxed)
+        {
+            ReadExpression(relaxed);
         }
         return hits;
     }

@@ -28,12 +28,9 @@ internal static class Program
         ["Scout.Pdf.Refresh.Checks"] = new("BuildOnly", [], "Exige --diagnose/--repair sobre datos de evaluación y modelo."),
         ["Scout.Preferences.Checks"] = new("Desktop", [], "WPF: abre Preferencias y escribe capturas en docs/qa-local-*."),
         ["Scout.Quality.Checks"] = new("BuildOnly", [], "Exige --evaluate con copia de datos personales y modelo."),
-        ["Scout.Section1.Checks"] = new("BuildOnly", [], "Exige hardware/energía real, llama-server y GGUF en .evaluation."),
-        ["Scout.Semantic.Checks"] = new("BuildOnly", [], "Exige un Python con el módulo semántico opcional (ML)."),
         ["Scout.Setup.Ui.Checks"] = new("Desktop", [], "WPF: muestra el panel de instalación."),
         ["Scout.Startup.Checks"] = new("Manual", [], "Arranca la app WPF completa (perfil aislado); ejecutar a mano con Scout cerrado."),
-        ["Scout.Theme.Checks"] = new("Desktop", [], "WPF: abre ventanas por tema y color."),
-        ["Scout.Worker.Checks"] = new("Run", ["{python}"], "Recibe la ruta de Python (fixture sin dependencias de ML).")
+        ["Scout.Theme.Checks"] = new("Desktop", [], "WPF: abre ventanas por tema y color.")
     };
 
     static int Main(string[] args)

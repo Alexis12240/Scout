@@ -4,6 +4,8 @@ using System.Text.RegularExpressions;
 
 namespace Scout.Core;
 
+public enum CodeQueryIntent { None, Ambiguous, Explicit }
+
 // Name relevance must not depend on FTS document length (which includes body).
 public static partial class DocumentNameRanking
 {
@@ -110,6 +112,149 @@ public static partial class DocumentNameRanking
             builder.Append(trimmed.IsEmpty ? "0" : trimmed);
         }
         return builder.ToString();
+    }
+
+    static readonly HashSet<string> ObscureExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".msg", ".mui", ".dat", ".bin", ".tmp", ".temp", ".bak", ".old", ".log", ".etl",
+        ".dmp", ".mdmp", ".idx", ".pack", ".lock", ".cache", ".cat", ".inf", ".sys", ".drv",
+        ".nls", ".tlb", ".ocx", ".cpl", ".msc", ".pri", ".winmd", ".pdb", ".ilk", ".obj",
+        ".pch", ".ipch", ".tlog", ".suo", ".meta", ".pyc", ".pyo", ".class", ".map", ".lnk",
+        ".ini", ".cfg", ".reg", ".manifest", ".mum", ".man", ".rll", ".efi", ".rom"
+    };
+
+    static readonly HashSet<string> GeneratedLockFiles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "cargo.lock",
+        "composer.lock", "poetry.lock", "pipfile.lock", "packages.lock.json"
+    };
+
+    static readonly string[] GeneratedSuffixes =
+    [
+        ".g.cs", ".g.i.cs", ".designer.cs", ".generated.cs",
+        ".min.js", ".min.css", ".js.map", ".css.map"
+    ];
+
+    static readonly string[] GeneratedPathSegments =
+    [
+        "\\obj\\", "\\bin\\", "\\node_modules\\", "\\.git\\",
+        "\\target\\", "\\__pycache__\\", "\\.evaluation\\"
+    ];
+
+    static readonly HashSet<string> SourceCodeExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".cs", ".fs", ".vb", ".py", ".rs", ".ts", ".tsx", ".js", ".jsx",
+        ".cpp", ".cc", ".cxx", ".c", ".h", ".hpp", ".ino",
+        ".java", ".go", ".kt", ".swift", ".rb", ".php",
+        ".sql", ".sh", ".ps1", ".bat", ".cmd",
+        ".xaml", ".csproj", ".fsproj", ".vbproj", ".sln", ".slnx",
+        ".cmake", ".yaml", ".yml", ".toml", ".json"
+    };
+
+    static readonly HashSet<string> UnambiguousCodeTerms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "code", "codigo", "código", "python", "rust", "csharp", "arduino",
+        "shader", "hlsl", "glsl", "sql", "regex", "commit", "github",
+        "xaml", "json", "xml", "yaml", "toml", "docker", "cmake", "makefile",
+        "compiler", "compilador", "simd", "avx2", "csproj"
+    };
+
+    static readonly HashSet<string> AmbiguousCodeTerms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "clase", "class", "funcion", "función", "function", "metodo", "método", "method",
+        "script", "bug", "error", "kernel", "api", "interface", "struct", "git",
+        "stacktrace", "exception", "dll", "exe"
+    };
+
+    /// <summary>Returns true when the file is a generated artifact, lockfile, minified bundle,
+    /// or sits inside a build/vendored directory that should not outrank real user documents
+    /// unless explicitly requested.</summary>
+    public static bool IsGeneratedNoise(string title, string path)
+    {
+        if (!string.IsNullOrWhiteSpace(title))
+        {
+            if (GeneratedLockFiles.Contains(title)) return true;
+            foreach (string suffix in GeneratedSuffixes)
+                if (title.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                    return true;
+        }
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            string norm = path.Replace('/', '\\');
+            foreach (string seg in GeneratedPathSegments)
+                if (norm.Contains(seg, StringComparison.OrdinalIgnoreCase))
+                    return true;
+        }
+        return false;
+    }
+
+    /// <summary>Returns true when the filename uses a source-code or build-configuration extension.</summary>
+    public static bool IsCodeFile(string title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return false;
+        string ext = Path.GetExtension(title);
+        return ext.Length > 1 && SourceCodeExtensions.Contains(ext);
+    }
+
+    /// <summary>Classifies whether the query explicitly targets source code (Explicit: boost code),
+    /// contains ambiguous academic/brand/identifier cues (Ambiguous: neutral, neither boost nor demote),
+    /// or has no code signal at all (None: prefer personal documents over source code).</summary>
+    public static CodeQueryIntent ClassifyCodeIntent(string query)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return CodeQueryIntent.None;
+        if (QueryMentionsExtension(query)) return CodeQueryIntent.Explicit;
+        if (query.Contains("code:", StringComparison.OrdinalIgnoreCase)
+            || query.Contains("c#", StringComparison.OrdinalIgnoreCase)
+            || query.Contains("c++", StringComparison.OrdinalIgnoreCase)
+            || query.Contains('_', StringComparison.Ordinal))
+        {
+            return CodeQueryIntent.Explicit;
+        }
+
+        bool sawAmbiguous = false;
+        foreach (string rawToken in query.Split([' ', '\t', ',', ';', ':', '(', ')', '[', ']', '"', '\''], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (rawToken.Length >= 3)
+            {
+                for (int i = 1; i < rawToken.Length; i++)
+                {
+                    if (char.IsLower(rawToken[i - 1]) && char.IsUpper(rawToken[i]))
+                    {
+                        sawAmbiguous = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        foreach (string token in Ranking.Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (UnambiguousCodeTerms.Contains(token)) return CodeQueryIntent.Explicit;
+            if (AmbiguousCodeTerms.Contains(token)) sawAmbiguous = true;
+        }
+
+        return sawAmbiguous ? CodeQueryIntent.Ambiguous : CodeQueryIntent.None;
+    }
+
+    public static bool QueryTargetsCode(string query) => ClassifyCodeIntent(query) == CodeQueryIntent.Explicit;
+
+    /// <summary>Returns true when the filename uses an internal, system, or artifact
+    /// extension that users rarely intend to open unless they type the extension explicitly.</summary>
+    public static bool IsObscureExtension(string title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return false;
+        string ext = Path.GetExtension(title);
+        return ext.Length > 1 && ObscureExtensions.Contains(ext);
+    }
+
+    /// <summary>Returns true when the query explicitly names a file extension (e.g. "hi.msg", ".msg", "ext:msg").</summary>
+    public static bool QueryMentionsExtension(string query)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return false;
+        return query.Contains('.', StringComparison.Ordinal)
+            || query.Contains("ext:", StringComparison.OrdinalIgnoreCase)
+            || query.Contains("tipo:", StringComparison.OrdinalIgnoreCase)
+            || query.Contains("type:", StringComparison.OrdinalIgnoreCase);
     }
 
     public static bool Exact(string title, string query)

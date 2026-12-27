@@ -27,6 +27,9 @@
        <Trigger Property="IsSelected" Value="True">
         <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource SelectionBrush}"/>
        </Trigger>
+       <Trigger Property="Tag" Value="chosen">
+        <Setter TargetName="ItemChrome" Property="Background" Value="{DynamicResource Accent}"/>
+       </Trigger>
        <Trigger Property="IsEnabled" Value="False">
         <Setter Property="Opacity" Value="0.45"/>
        </Trigger>
@@ -38,7 +41,7 @@
  </UserControl.Resources>
  <Border x:Name="PanelSurface" Background="Transparent" BorderThickness="0" Margin="0" CornerRadius="19" Padding="0" ClipToBounds="True">
   <Grid>
-   <Grid Margin="12,10,12,9">
+   <Grid x:Name="Body" Margin="12,10,12,9">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <Grid Margin="4,2,4,5"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
      <Image x:Name="HeadingIcon" Width="24" Height="24" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="Collapsed"/>

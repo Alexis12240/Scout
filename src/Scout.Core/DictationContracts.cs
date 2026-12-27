@@ -25,7 +25,8 @@ public sealed record DictationOptions(
     int MaxUtteranceSeconds = 60,
     bool UseGpu = true,
     int GpuDevice = DictationOptions.AutoGpuDevice,
-    int Threads = 4)
+    int Threads = 4,
+    string? InitialPrompt = null)
 {
     /// <summary>Let the worker choose, preferring a discrete GPU. Vulkan lists integrated GPUs first on many
     /// laptops, where large Whisper models run ~20x slower.</summary>
@@ -891,5 +892,128 @@ public static class DictationFraming
         }
 
         return len == 0 ? "dictation_error" : Encoding.UTF8.GetString(body.Slice(4, len));
+    }
+}
+
+/// <summary>Builds a compact, dynamic Whisper initial_prompt from the user's own
+/// indexed app and project/folder names (no hardcoded brand or app lists) so proper
+/// nouns and technical terms transcribe accurately without irreversible post-editing.</summary>
+public static class DictationHotwordPrompt
+{
+    public const int DefaultMaxChars = 220;
+
+    public static string? Build(
+        IEnumerable<string>? appNames,
+        IEnumerable<string>? folderNames = null,
+        int maxChars = DefaultMaxChars)
+    {
+        if (maxChars < 16)
+        {
+            return null;
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var selected = new List<string>(24);
+        int length = 0;
+
+        void TryAddSequence(IEnumerable<string>? source)
+        {
+            if (source is null)
+            {
+                return;
+            }
+
+            foreach (string raw in source)
+            {
+                if (string.IsNullOrWhiteSpace(raw))
+                {
+                    continue;
+                }
+
+                string candidate = NormalizeTerm(raw);
+                if (candidate.Length is < 3 or > 36 || !IsUsefulHotword(candidate))
+                {
+                    continue;
+                }
+
+                if (!seen.Add(candidate))
+                {
+                    continue;
+                }
+
+                int added = selected.Count == 0 ? candidate.Length : candidate.Length + 2;
+                if (length + added > maxChars)
+                {
+                    continue;
+                }
+
+                selected.Add(candidate);
+                length += added;
+                if (length >= maxChars - 4)
+                {
+                    break;
+                }
+            }
+        }
+
+        TryAddSequence(appNames);
+        TryAddSequence(folderNames);
+
+        return selected.Count == 0 ? null : string.Join(", ", selected);
+    }
+
+    static string NormalizeTerm(string raw)
+    {
+        var sb = new StringBuilder(raw.Length);
+        bool prevSpace = false;
+        foreach (char ch in raw.Trim())
+        {
+            if (ch is '\r' or '\n' or '\t' or ',')
+            {
+                if (!prevSpace && sb.Length > 0)
+                {
+                    sb.Append(' ');
+                    prevSpace = true;
+                }
+
+                continue;
+            }
+
+            if (char.IsWhiteSpace(ch))
+            {
+                if (!prevSpace && sb.Length > 0)
+                {
+                    sb.Append(' ');
+                    prevSpace = true;
+                }
+
+                continue;
+            }
+
+            sb.Append(ch);
+            prevSpace = false;
+        }
+
+        return sb.ToString().Trim();
+    }
+
+    static bool IsUsefulHotword(string term)
+    {
+        if (term.IndexOfAny(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) >= 0)
+        {
+            return false;
+        }
+
+        bool hasLetter = false;
+        foreach (char ch in term)
+        {
+            if (char.IsLetter(ch))
+            {
+                hasLetter = true;
+                break;
+            }
+        }
+
+        return hasLetter;
     }
 }

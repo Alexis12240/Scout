@@ -30,12 +30,6 @@ public partial class MainWindow
         RecordSemanticProgress(()=>pdfTextStatus=UiText.Get(UiStrings.PDFText,doc.Title));
         var progress=await Task.Run(()=>PdfText.ExtractAsync(doc,count,token),token).ConfigureAwait(false);await UpdatePdfTextCoverage().ConfigureAwait(false);return progress;
     }
-    internal async Task<int> ExtractInitialPdfTextBurstAsync(int maxDocuments,CancellationToken token)
-    {
-        var results=await Task.Run(()=>PdfText.ExtractInitialTextBurstAsync(maxDocuments,PdfTextCoordinator.InitialPageBurst,token),token).ConfigureAwait(false);
-        await UpdatePdfTextCoverage().ConfigureAwait(false);
-        return results.Count(r=>r.State=="published");
-    }
     Task RunPdfTextMaintenance()=>backendActivities.RunAsync(RunPdfTextMaintenanceCore);
     async Task RunPdfTextMaintenanceCore()
     {

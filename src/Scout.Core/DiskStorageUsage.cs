@@ -78,54 +78,148 @@ public static class DiskStorageUsage
     {
         if(maxEntries<1)throw new ArgumentOutOfRangeException(nameof(maxEntries));
         var watch=Stopwatch.StartNew();var limit=timeLimit??TimeSpan.FromSeconds(25);
-        var seenPaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);var seenIds=new HashSet<string>();var values=new Dictionary<(string Root,string Key),(long Bytes,int Files)>();
-        var largest=new Dictionary<string,PriorityQueue<DiskStorageFile,long>>();
         bool physical=footprint is null&&OperatingSystem.IsWindows();footprint??=LocalStorageFootprint.Read;
-        int visited=0,files=0,unreadable=0,links=0,online=0,unknownAllocation=0;bool limited=false;
+        var programsTask=Task.Run(InstalledPrograms,cancellation);
+        var seenPaths=new System.Collections.Concurrent.ConcurrentDictionary<string,byte>(StringComparer.OrdinalIgnoreCase);
+        var seenIds=new System.Collections.Concurrent.ConcurrentDictionary<string,byte>(StringComparer.Ordinal);
+        var aggregateGate=new object();
+        var values=new Dictionary<(string Root,string Key),(long Bytes,int Files)>();
+        var largest=new Dictionary<string,PriorityQueue<DiskStorageFile,long>>();
+        int visited=0,files=0,unreadable=0,links=0,online=0,unknownAllocation=0;int limitedFlag=0;
         long lastPublication=0;
-        DiskStorageAnalysis Snapshot(IReadOnlyList<InstalledStorageProgram> programs)=>new(values.Select(p=>new DiskStorageCategory(p.Key.Key,p.Value.Bytes,p.Value.Files,p.Key.Root)).OrderByDescending(c=>c.Bytes).ToArray(),programs,roots,files,unreadable,links,limited)
-        {LargestFiles=largest.Values.SelectMany(q=>q.UnorderedItems.Select(p=>p.Element)).OrderByDescending(f=>f.Bytes).ToArray(),OnlineOnlySkipped=online,AllocationUnavailable=unknownAllocation,MeasuresAllocation=physical};
-        void Publish(){if(partial is null||watch.ElapsedMilliseconds-lastPublication<250)return;lastPublication=watch.ElapsedMilliseconds;partial(Snapshot([]));}
-        bool Admit(){cancellation.ThrowIfCancellationRequested();if(visited++>=maxEntries||watch.Elapsed>=limit){limited=true;return false;}return true;}
-        var queue=new Queue<string>();
+        DiskStorageAnalysis Snapshot(IReadOnlyList<InstalledStorageProgram> programs)
+        {
+            lock(aggregateGate)
+                return new(values.Select(p=>new DiskStorageCategory(p.Key.Key,p.Value.Bytes,p.Value.Files,p.Key.Root)).OrderByDescending(c=>c.Bytes).ToArray(),
+                    programs,roots,Volatile.Read(ref files),Volatile.Read(ref unreadable),Volatile.Read(ref links),Volatile.Read(ref limitedFlag)!=0)
+                {LargestFiles=largest.Values.SelectMany(q=>q.UnorderedItems.Select(p=>p.Element)).OrderByDescending(f=>f.Bytes).ToArray(),
+                 OnlineOnlySkipped=Volatile.Read(ref online),AllocationUnavailable=Volatile.Read(ref unknownAllocation),MeasuresAllocation=physical};
+        }
+        void Publish()
+        {
+            if(partial is null)return;
+            long now=watch.ElapsedMilliseconds;
+            long prev=Volatile.Read(ref lastPublication);
+            if(now-prev<250||Interlocked.CompareExchange(ref lastPublication,now,prev)!=prev)return;
+            partial(Snapshot([]));
+        }
+        bool Admit()
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if(Volatile.Read(ref limitedFlag)!=0)return false;
+            if(Interlocked.Increment(ref visited)>maxEntries||watch.Elapsed>=limit){Volatile.Write(ref limitedFlag,1);return false;}
+            return true;
+        }
+        var queue=new System.Collections.Concurrent.ConcurrentQueue<string>();
         foreach(string root in roots.Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            if(limited)break;
+            if(Volatile.Read(ref limitedFlag)!=0)break;
             try
             {
                 bool linked=false;
                 for(string? ancestor=Path.GetFullPath(root);ancestor is not null;ancestor=Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(ancestor)))
                     if(!LocalStorageFootprint.CanEnumerateDirectory(ancestor)){linked=true;break;}
-                if(linked){links++;continue;}
+                if(linked){Interlocked.Increment(ref links);continue;}
                 queue.Enqueue(Path.GetFullPath(root));
             }
-            catch(Exception error) when(error is IOException or UnauthorizedAccessException){unreadable++;}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException){Interlocked.Increment(ref unreadable);}
         }
-        while(queue.TryDequeue(out var directory)&&!limited)
+        void ProcessDirectory(string directory)
         {
-                    if(!Admit())break;if(!seenPaths.Add(directory))continue;
+            if(!Admit())return;
+            if(!seenPaths.TryAdd(directory,0))return;
+            var localValues=new Dictionary<(string Root,string Key),(long Bytes,int Files)>();
+            var localLargest=new List<DiskStorageFile>();
+            try
+            {
+                foreach(var entry in new DirectoryInfo(directory).EnumerateFileSystemInfos())
+                {
+                    if(!Admit())break;
+                    Publish();
                     try
                     {
-                        foreach(var entry in new DirectoryInfo(directory).EnumerateFileSystemInfos())
+                        var attrs=entry.Attributes;
+                        if((attrs&FileAttributes.Directory)!=0)
                         {
-                            if(!Admit())break;Publish();
-                            try
+                            if(((attrs&FileAttributes.ReparsePoint)!=0||LocalStorageFootprint.RecallRequired(attrs))&&!LocalStorageFootprint.CanEnumerateDirectory(entry.FullName))
                             {
-                                if((entry.Attributes&FileAttributes.Directory)!=0){if(!LocalStorageFootprint.CanEnumerateDirectory(entry.FullName)){if(LocalStorageFootprint.RecallRequired(entry.Attributes))online++;else links++;continue;}queue.Enqueue(entry.FullName);continue;}
-                                if(!seenPaths.Add(entry.FullName))continue;
-                                var size=footprint(entry.FullName);if(size is null){if((entry.Attributes&FileAttributes.ReparsePoint)!=0)links++;else unknownAllocation++;continue;}if(size.OnlineOnly){online++;continue;}
-                                if(size.Identity is {} identity&&!seenIds.Add(identity))continue;
-                                string key=Category(entry.FullName,applicationRoots,scoutRoots);var group=(Path.GetPathRoot(entry.FullName)??"",key);var previous=values.GetValueOrDefault(group);long bytes=size.AllocatedBytes;
-                                values[group]=(previous.Bytes+bytes,previous.Files+1);files++;
-                                if(!largest.TryGetValue(key,out var top))largest[key]=top=new();top.Enqueue(new(key,entry.FullName,bytes),bytes);if(top.Count>6)top.Dequeue();
-                                if(files%1000==0)progress?.Invoke(files);
+                                if(LocalStorageFootprint.RecallRequired(attrs))Interlocked.Increment(ref online);else Interlocked.Increment(ref links);
+                                continue;
                             }
-                            catch(Exception error) when(error is IOException or UnauthorizedAccessException){unreadable++;}
+                            queue.Enqueue(entry.FullName);continue;
                         }
+                        if(!seenPaths.TryAdd(entry.FullName,0))continue;
+                        var size=footprint(entry.FullName);
+                        if(size is null){if((attrs&FileAttributes.ReparsePoint)!=0)Interlocked.Increment(ref links);else Interlocked.Increment(ref unknownAllocation);continue;}
+                        if(size.OnlineOnly){Interlocked.Increment(ref online);continue;}
+                        if(size.Identity is {} identity&&!seenIds.TryAdd(identity,0))continue;
+                        string key=Category(entry.FullName,applicationRoots,scoutRoots);
+                        var group=(Path.GetPathRoot(entry.FullName)??"",key);
+                        var previous=localValues.GetValueOrDefault(group);
+                        long bytes=size.AllocatedBytes;
+                        localValues[group]=(previous.Bytes+bytes,previous.Files+1);
+                        localLargest.Add(new(key,entry.FullName,bytes));
+                        int count=Interlocked.Increment(ref files);
+                        if(count%1000==0)progress?.Invoke(count);
                     }
-                    catch(Exception error) when(error is IOException or UnauthorizedAccessException){unreadable++;}
+                    catch(Exception error) when(error is IOException or UnauthorizedAccessException){Interlocked.Increment(ref unreadable);}
+                }
+            }
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException){Interlocked.Increment(ref unreadable);}
+            if(localValues.Count>0)
+            {
+                lock(aggregateGate)
+                {
+                    foreach(var pair in localValues)
+                    {
+                        var prev=values.GetValueOrDefault(pair.Key);
+                        values[pair.Key]=(prev.Bytes+pair.Value.Bytes,prev.Files+pair.Value.Files);
+                    }
+                    foreach(var file in localLargest)
+                    {
+                        if(!largest.TryGetValue(file.Category,out var top))largest[file.Category]=top=new();
+                        top.Enqueue(file,file.Bytes);if(top.Count>6)top.Dequeue();
+                    }
+                }
+            }
+        }
+        int workers=physical?Math.Clamp(Environment.ProcessorCount/2,2,4):1;
+        if(workers==1)
+        {
+            while(queue.TryDequeue(out var directory)&&Volatile.Read(ref limitedFlag)==0)ProcessDirectory(directory);
+        }
+        else
+        {
+            int activeWorkers=0;
+            var workerTasks=Enumerable.Range(0,workers).Select(_=>Task.Run(()=>
+            {
+                while(Volatile.Read(ref limitedFlag)==0)
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    if(queue.TryDequeue(out var directory))
+                    {
+                        Interlocked.Increment(ref activeWorkers);
+                        try{ProcessDirectory(directory);}
+                        finally{Interlocked.Decrement(ref activeWorkers);}
+                    }
+                    else if(Volatile.Read(ref activeWorkers)==0&&queue.IsEmpty)
+                    {
+                        break;
+                    }
+                    else
+                    {
+                        Thread.Sleep(1);
+                    }
+                }
+            },cancellation)).ToArray();
+            try{Task.WaitAll(workerTasks,cancellation);}
+            catch(AggregateException agg) when(agg.InnerExceptions.All(e=>e is OperationCanceledException)){throw new OperationCanceledException(cancellation);}
         }
         cancellation.ThrowIfCancellationRequested();
-        return Snapshot(InstalledPrograms());
+        IReadOnlyList<InstalledStorageProgram> programs;
+        try{programs=programsTask.GetAwaiter().GetResult();}
+        catch(OperationCanceledException){throw;}
+        catch{programs=[];}
+        return Snapshot(programs);
     }
 }
