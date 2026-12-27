@@ -76,10 +76,10 @@ internal static partial class Program
         catch(Exception error){Console.Error.WriteLine(error);return 1;}
     }
 
-    /// <summary>What Windows gives and what Scout makes of it, side by side: --microphone-sound folder recording.wav</summary>
+    /// <summary>What Windows gives and what Scout makes of it must be the recording that was played: --microphone-sound folder recording.wav</summary>
     static int RunMicrophoneSound(string[] command)
     {
-        try{Task.Run(()=>MicrophoneSound(command[1],command[2])).GetAwaiter().GetResult();return 0;}
+        try{Task.Run(()=>MicrophoneSound(command[1],command[2])).GetAwaiter().GetResult();Console.WriteLine($"PASS microphone sound {checks}");return 0;}
         catch(Exception error){Console.Error.WriteLine(error);return 1;}
     }
 
@@ -87,23 +87,66 @@ internal static partial class Program
     {
         double seconds=ReadWave(wave).Length/16000d;
         async Task Play(){using var player=new System.Media.SoundPlayer(wave);player.Play();await Task.Delay(TimeSpan.FromSeconds(seconds+1));}
-        foreach(var (name,speechCategory) in new[]{("windows",false),("windows-speech",true),("windows-again",false)})
+        var original=Spectrum(ReadWave(wave));
+        var plain=new List<byte>();
+        using(var raw=new NAudio.CoreAudioApi.WasapiCapture())
         {
-            var plain=new List<byte>();
-            using var raw=new NAudio.CoreAudioApi.WasapiCapture();
-            if(speechCategory)Console.WriteLine($"speech category accepted: {WasapiSpeechCategoryHelper.TryConfigureSpeechCategory(raw)}");
-            Console.WriteLine($"{name}: {raw.WaveFormat}");
+            Console.WriteLine(raw.WaveFormat);
             raw.DataAvailable+=(_,e)=>{lock(plain)plain.AddRange(e.Buffer.AsSpan(0,e.BytesRecorded).ToArray());};
             raw.StartRecording();await Play();raw.StopRecording();
-            lock(plain)SaveWave(Path.Combine(home,name+".wav"),PcmAudioResampler.ResampleFloat32BytesTo16kMono(plain.ToArray(),raw.WaveFormat.SampleRate,raw.WaveFormat.Channels));
+            lock(plain)Compare("windows",PcmAudioResampler.ResampleFloat32BytesTo16kMono(plain.ToArray(),raw.WaveFormat.SampleRate,raw.WaveFormat.Channels),.95);
         }
-        foreach(bool clean in new[]{true,false})
+        foreach(bool clean in new[]{false,true})
         {
             using var enhancer=clean?new FastDpdfNetEnhancer(new SpeechEnhancerOptions(Enabled:true)):null;
             using var alone=new AudioCaptureService(enhancer);
             alone.Start(null,60);await Play();
-            SaveWave(Path.Combine(home,clean?"scout.wav":"scout-plain.wav"),alone.StopAndDrain());
+            Compare(clean?"scout":"scout-plain",alone.StopAndDrain(),.88);
         }
+        void Compare(string name,float[] heard,double least)
+        {
+            SaveWave(Path.Combine(home,name+".wav"),heard);
+            double same=Likeness(original,Spectrum([..heard,..new float[48000]]));
+            Console.WriteLine($"{name}: {same:0.000}");
+            Check(same>=least,$"microphone sound: {name} is the voice that was spoken");
+        }
+    }
+
+    /// <summary>Loudness of each frequency every 10 ms.</summary>
+    static double[][] Spectrum(float[] audio)
+    {
+        const int size=400,step=160,bins=size/2+1;
+        var window=Enumerable.Range(0,size).Select(i=>.5-.5*Math.Cos(2*Math.PI*i/(size-1))).ToArray();
+        var cosine=Enumerable.Range(0,size).Select(i=>Math.Cos(2*Math.PI*i/size)).ToArray();
+        var sine=Enumerable.Range(0,size).Select(i=>Math.Sin(2*Math.PI*i/size)).ToArray();
+        return Enumerable.Range(0,(audio.Length-size)/step+1).AsParallel().AsOrdered().Select(frame=>
+        {
+            var levels=new double[bins];
+            for(int bin=0;bin<bins;bin++)
+            {
+                double real=0,imaginary=0;
+                for(int i=0;i<size;i++){double value=audio[frame*step+i]*window[i];real+=value*cosine[bin*i%size];imaginary+=value*sine[bin*i%size];}
+                levels[bin]=Math.Log10(real*real+imaginary*imaginary+1e-6);
+            }
+            return levels;
+        }).ToArray();
+    }
+
+    /// <summary>Correlation of the two spectra where they match best, up to three seconds later: 1 is the same sound.</summary>
+    static double Likeness(double[][] original,double[][] heard)
+    {
+        double best=0;
+        for(int late=0;late<300&&late+original.Length<=heard.Length;late++)
+        {
+            double n=0,a=0,b=0,aa=0,bb=0,ab=0;
+            for(int frame=0;frame<original.Length;frame++)for(int bin=0;bin<original[frame].Length;bin++)
+            {
+                double x=original[frame][bin],y=heard[late+frame][bin];
+                n++;a+=x;b+=y;aa+=x*x;bb+=y*y;ab+=x*y;
+            }
+            best=Math.Max(best,(n*ab-a*b)/Math.Sqrt(Math.Max(1e-9,(n*aa-a*a)*(n*bb-b*b))));
+        }
+        return best;
     }
 
     static async Task MicrophoneChecks(string scout,string home,string wave)

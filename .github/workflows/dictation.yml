@@ -8,6 +8,7 @@ on:
       - src/Scout.App/Audio*.cs
       - src/Scout.App/Dictation*.cs
       - src/Scout.App/NativeWhisperApi.cs
+      - src/Scout.App/WakeWordListenerService.cs
       - src/Scout.Core/DictationContracts.cs
       - src/Scout.Core/SpeechEnhancerContracts.cs
       - tests/Scout.Startup.Checks/DictationChecks.cs
@@ -71,7 +72,7 @@ jobs:
         timeout-minutes: 5
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --microphone (Resolve-Path out/voz/Scout.exe) "$env:RUNNER_TEMP/voz" "$env:RUNNER_TEMP/voz/voz.wav"
 
-  # El mismo sonido como lo da Windows y como lo deja Scout, para compararlos.
+  # Lo que da Windows y lo que deja Scout tienen que sonar como la grabación: si algo deforma la voz, falla aquí.
   microphone-sound:
     runs-on: windows-latest
     timeout-minutes: 15
