@@ -25,7 +25,7 @@ public partial class MainWindow
         string? page=await PageBehind(track);
         if(exiting)return;
         if(page is not null){await ShowPlayingPage(page);return;}
-        if(!RunningApps.FocusMedia(track)&&!RunningApps.ShowMediaApp(track))
+        if(!RunningApps.FocusMedia(track)&&!await OffWindow.Run(()=>RunningApps.ShowMediaApp(track)))
             NotifyFailure(EnglishLevels?"Couldn't find the player window":"No se encontró la ventana del reproductor");
     }
 
