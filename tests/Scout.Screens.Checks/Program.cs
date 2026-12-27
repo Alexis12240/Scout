@@ -860,7 +860,7 @@ internal static class Program
             return text;
         }
         // The heights and sizes of the rows of the launcher and of its menu.
-        var texts = new[] { Row(70, ("Informe de residencia", 17), ("Documento de Word en Descargas", 12.5)), Row(43, ("Presupuesto.xlsx", 14), ("Descargas", 11)), Row(36, ("Abrir con…", 14)) };
+        var texts = new[] { Row(70, ("Informe de residencia", 17), ("Documento de Word en Descargas", 12.5)), Row(43, ("Presupuesto.xlsx", 14.5), ("Descargas", 12.5)), Row(36, ("Abrir con…", 14)) };
         var field = new TextBox { FontSize = 20, Text = "informe", Padding = new Thickness(0), BorderThickness = new Thickness(0), FontFamily = (FontFamily)Application.Current.Resources["UiFont"] }; rows.Children.Add(field);
         var icon = new Grid { Width = 30, Height = 38 }; rows.Children.Add(icon);
         var preset = new Button { Width = 64, Content = "100 %", FontSize = 12 }; rows.Children.Add(preset);
