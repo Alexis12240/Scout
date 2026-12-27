@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Microsoft.Web.WebView2.Core;
 using Scout.Core;
@@ -15,7 +14,7 @@ internal static class SharedWebEnvironment
     static readonly object Gate = new();
     static readonly Dictionary<string, Task<CoreWebView2Environment>> Cache = new(StringComparer.OrdinalIgnoreCase);
 
-    [ModuleInitializer]
+    // Called by App, not on module load: naming HtmlPreview brings in all of WPF, which helper processes never use.
     internal static void RegisterHtmlPreviewProvider()
     {
         HtmlPreview.EnvironmentProvider = GetAsync;
