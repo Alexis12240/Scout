@@ -57,6 +57,7 @@ Cinco ramas apiladas. La primera sale de `feature/cristal-musica`; la del video 
 | 68 | `feature/cristal-lugares` | Carpeta con lo que cambió al último y ficha de aplicación con icono, versión y ubicación (`PreviewView.Places.cs`); Ctrl Espacio las abre con la misma cabecera | Versión de accesos que pasan por otro programa |
 | 71 | `feature/cristal-vista-pulida` | Sale de `feature/cristal-todo-junto`. Espacio abre el documento al lado de la lista, 55 y 45 % (`MainWindow.Beside.cs`, `PreviewView.Beside.cs`), y Esc regresa un paso cada vez. Excel: iconos y minigráficas (`SheetMarks`). Word: fórmulas en una línea (`OfficeMath`), alto de filas y texto al centro. PowerPoint: sombras. EMF y WMF en los tres (`OfficeMetafile`) | Fracciones y raíces apiladas, sombras de texto, reflejos |
 | 73 | `feature/cristal-al-seleccionar` | Sale de `feature/cristal-todo-junto`. Al seleccionar un archivo o una carpeta se ve el documento al lado de la lista, sin ficha ni botones repetidos, y abajo dónde está lo buscado (`PaintPlace`). Espacio lo amplía y Esc lo regresa. Los videos esperan quietos. Sin sitio para 320 px, la lista usa todo el ancho | Nada |
+| 104 | `feature/cristal-video-controles` | Los controles del video se van a los 2 segundos aunque el puntero quede sobre un botón, y se reintenta si algo lo impide. `ScreenReader` dice si hay un lector de pantalla | Verlo con un video real |
 
 Alexis autorizó cambiar `PdfPreview.cs`, `PdfEvidence.cs`, `PdfSelection.cs`, `PdfSelectionOcr.cs`, `PdfGestures.cs` y `HtmlPreview.cs`. La suite `Preview` abre la vista previa real con archivos inventados y deja sus dibujos en `interface-renders`; el video se prueba con una imagen en su lugar.
 
@@ -148,6 +149,26 @@ Pruebas que ya fallaban en el back-end solo, y su causa:
 - `Health`, `Core01` y `KeyBridge`: las pruebas se habían quedado atrás de cambios hechos a propósito (un argumento nuevo, «buscar» no se busca, un cuadro de video se abre en su propio instante, el número de versión, que ahora se lee del repositorio).
 
 Una página del navegador o de una ventanita pregunta antes de leer lo copiado o mandar avisos (`PagePermission`). La respuesta se guarda con la sesión. Se ve y se cambia en Ajustes, Widgets, «Permisos de las páginas» (`PermissionLines`, rama `feature/cristal-permisos`): la lista es de Scout (`PagePermissions`, en `WebProfile/permissions.json`) y el navegador recibe cada cambio en cuanto haya una página abierta, antes de cargarla. Los avisos de un acceso web encendido los decide su propio interruptor y no salen en la lista.
+
+## Menos trabajo en reposo y repaso de fugas (27 de diciembre): sin unir y sin verse en la laptop
+
+Rama `feature/cristal-menos-trabajo`. Medido en Linux con la base real y un diario de Windows simulado, 10 minutos con Scout oculto y sin tocar ningún archivo:
+
+| | Antes | Ahora |
+|---|---|---|
+| Sincronizaciones forzadas del disco | 573 | 120 |
+| Escrituras | 11 617 | 3 404 |
+| Archivos temporales de la base que se crean y borran | 2 255 | 251 |
+| Procesador por pasada | 10 ms | 6 ms |
+
+- El diario de cambios contesta de memoria mientras nada cambie, y la posición de lectura del diario de Windows se guarda una vez por minuto o con el primer cambio que importa. Un cierre brusco relee como mucho ese tramo; no se pierde ningún cambio.
+- El medidor de la tarjeta gráfica solo corre mientras el análisis lo consulta y se apaga a los 30 segundos. Falta medir en la laptop cuánto ahorra.
+- La portada de la canción se lee una vez, no en cada aviso de posición (hasta 512 KB cada uno).
+- Los últimos PDF vistos (hasta 64 MB) se sueltan un minuto después de ocultar Scout.
+- Lo que un corte de luz, un cierre forzado o una actualización dejan en la carpeta temporal (pedazos de páginas, texto, audio, el paquete completo) se borra al día siguiente.
+- Los detalles técnicos de Estado ya no releen los dos registros cada segundo.
+- Quitar o devolver la búsqueda de Windows llama a las herramientas del sistema por su ruta completa.
+- Revisado sin encontrar fallos: actualizaciones, instalador, servicio NTFS y su canal, ayudante de teclado, calendario, vista previa de HTML, permisos de páginas, descarga de modelos y registros.
 
 ## El dictado (27 de diciembre): en `feature/cristal-dictado`, sin unir y sin verse en la laptop
 

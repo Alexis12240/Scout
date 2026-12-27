@@ -10,9 +10,14 @@ public sealed partial class ChangeJournal
     /// the offline window from it, or records its own gap when the journal moved on.</summary>
     public bool HasNtfsCursor()
     {
+        // Cursors are only ever added or replaced.
+        if(Volatile.Read(ref ntfsCursorSaved))return true;
         using var db=Open();using var c=db.CreateCommand();
-        c.CommandText="SELECT EXISTS(SELECT 1 FROM ntfs_cursor)";return Convert.ToInt64(c.ExecuteScalar())!=0;
+        c.CommandText="SELECT EXISTS(SELECT 1 FROM ntfs_cursor)";bool saved=Convert.ToInt64(c.ExecuteScalar())!=0;
+        if(saved)Volatile.Write(ref ntfsCursorSaved,true);
+        return saved;
     }
+    bool ntfsCursorSaved;
     public NtfsCursor? ReadNtfsCursor(string volume)
     {
         using var db=Open();using var c=db.CreateCommand();
@@ -107,6 +112,8 @@ public sealed partial class ChangeJournal
             c.Parameters.AddWithValue("$n", next.NextUsn);
             c.ExecuteNonQuery();
             tx.Commit();
+            // The reading position is not part of any answer about pending changes.
+            if (events.Count > 0 || gaps.Count > 0) Written();
         }, CancellationToken.None).ConfigureAwait(false);
     }
 }
