@@ -76,6 +76,10 @@ internal static partial class Program
                 window.Hide();await Task.Delay(400);
                 if(Affinity(one.PageHandle)!=seen||Affinity(one.Handle)!=seen)failures.Add($"Scout left and its hidden windows changed ({Affinity(one.Handle)}, {Affinity(one.PageHandle)})");
                 window.Show();await Task.Delay(500);
+                await Open(one);one.Leave(atOnce:true);await Task.Delay(300);
+                window.Hide();await Task.Delay(400);
+                if(Affinity(one.PageHandle)!=seen||Affinity(one.Handle)!=seen)failures.Add($"closed before, its windows changed when Scout left ({Affinity(one.Handle)}, {Affinity(one.PageHandle)})");
+                window.Show();await Task.Delay(500);
                 await Open(one);
                 glass.ToggleSnipping();
                 if(Affinity(one.PageHandle)!=0)failures.Add("its page is missing from a screenshot");

@@ -8,6 +8,10 @@ jobs:
   sonda:
     runs-on: windows-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [ --web-pages, --leftover-windows ]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -16,10 +20,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
-      - run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --web-pages
+      - run: dotnet run --project tests/Scout.Startup.Checks -c Release -- ${{ matrix.part }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: leftover
+          name: leftover${{ matrix.part }}
           path: tests/Scout.Startup.Checks/bin/Release/**/leftover-*.png
           retention-days: 7
