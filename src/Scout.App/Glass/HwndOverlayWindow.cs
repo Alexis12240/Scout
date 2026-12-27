@@ -6,6 +6,13 @@ using System.Windows.Media;
 
 namespace Scout.Glass;
 
+/// <summary>A window whose glass must not read the pages over it as part of the desktop.</summary>
+internal interface IPageHolder
+{
+    /// <summary>One of its windows with a page has just been created.</summary>
+    void FollowPages();
+}
+
 /// <summary>
 /// Lightweight non-layered owned <see cref="Window"/> that hosts an <see cref="HwndHost"/> control
 /// (such as <c>WebView2</c> or <c>ShellPreviewHost</c>) pixel-for-pixel over a target
@@ -243,7 +250,7 @@ public sealed class HwndOverlayWindow : Window, IDisposable
         if (hwnd != IntPtr.Zero)
         {
             ApplyNativeStyles(hwnd);
-            (owner as MainWindow)?.FollowPages();
+            (owner as IPageHolder)?.FollowPages();
         }
     }
 

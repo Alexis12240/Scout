@@ -6,7 +6,7 @@ using System.Windows.Media;
 using Scout.Glass;
 namespace Scout;
 
-public partial class MainWindow
+public partial class MainWindow : IPageHolder
 {
     LiquidBackdropCapture? awayGlass;
     Window? awayWindow;
@@ -78,6 +78,8 @@ public partial class MainWindow
         backdrop.Companion=companion;
         if(companion!=IntPtr.Zero)backdrop.RequestImmediateCapture();
     }
+
+    void IPageHolder.FollowPages()=>FollowPages();
 
     /// <summary>Keeps every window with a web page out of the desktop the glass reads, or in it while the user takes a
     /// screenshot. Read as part of the desktop, each frame of the page would blur and draw all the glass again.</summary>
