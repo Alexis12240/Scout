@@ -1,6 +1,5 @@
 using System;
 using System.Globalization;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -931,7 +930,6 @@ public sealed class WakeWordListenerService : IDisposable
     {
         activeDeviceId = targetDevice.ID;
         capture = new WasapiCapture(targetDevice);
-        WasapiSpeechCategoryHelper.TryConfigureSpeechCategory(capture);
         WaveFormat format = capture.WaveFormat;
         sourceSampleRate = format.SampleRate;
         sourceChannels = format.Channels;
@@ -1482,97 +1480,5 @@ public sealed class WakeWordListenerService : IDisposable
             Task.Run(() => owner.HandleDeviceNotification(errorCode, deviceId, isDefaultChange)).Observe("wakeword-device");
 
         public void OnPropertyValueChanged(string pwstrDeviceId, PropertyKey key) { }
-    }
-}
-
-/// <summary>Configures <c>IAudioClient2::SetClientProperties</c> with <c>AudioCategory_Speech</c>
-/// on an uninitialized <see cref="WasapiCapture"/> so OEM laptop microphone-array beamforming and
-/// hardware AGC activate automatically, falling back silently if unsupported.</summary>
-internal static class WasapiSpeechCategoryHelper
-{
-    static readonly FieldInfo? WasapiAudioClientField =
-        typeof(WasapiCapture).GetField("audioClient", BindingFlags.Instance | BindingFlags.NonPublic);
-    static readonly FieldInfo? AudioClientInterfaceField =
-        typeof(AudioClient).GetField("audioClientInterface", BindingFlags.Instance | BindingFlags.NonPublic);
-
-    internal static bool TryConfigureSpeechCategory(WasapiCapture capture)
-    {
-        if (capture is null)
-        {
-            return false;
-        }
-
-        try
-        {
-            object? audioClient = WasapiAudioClientField?.GetValue(capture);
-            object? rawClient = audioClient is not null ? AudioClientInterfaceField?.GetValue(audioClient) : null;
-            if (rawClient is not IAudioClient2 client2)
-            {
-                return false;
-            }
-
-            var props = new AudioClientProperties
-            {
-                cbSize = (uint)Marshal.SizeOf<AudioClientProperties>(),
-                bIsOffload = false,
-                eCategory = AudioStreamCategory.Speech,
-                Options = AudioClientStreamOptions.None
-            };
-
-            return client2.SetClientProperties(ref props) == 0;
-        }
-        catch
-        {
-            // Driver or OS does not support IAudioClient2/AudioCategory_Speech; continue with standard capture.
-            return false;
-        }
-    }
-
-    enum AudioStreamCategory : int
-    {
-        Other = 0,
-        Speech = 9,
-        FarFieldSpeech = 12
-    }
-
-    [Flags]
-    enum AudioClientStreamOptions : int
-    {
-        None = 0
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    struct AudioClientProperties
-    {
-        public uint cbSize;
-        [MarshalAs(UnmanagedType.Bool)]
-        public bool bIsOffload;
-        public AudioStreamCategory eCategory;
-        public AudioClientStreamOptions Options;
-    }
-
-    [ComImport]
-    [Guid("726778CD-F60A-4eda-82DE-E47610CD78AA")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IAudioClient2
-    {
-        // IAudioClient vtable slots (12 methods)
-        [PreserveSig] int Initialize(int shareMode, uint streamFlags, long hnsBufferDuration, long hnsPeriodicity, IntPtr pFormat, IntPtr audioSessionGuid);
-        [PreserveSig] int GetBufferSize(out uint pNumBufferFrames);
-        [PreserveSig] int GetStreamLatency(out long phnsLatency);
-        [PreserveSig] int GetCurrentPadding(out uint pNumPaddingFrames);
-        [PreserveSig] int IsFormatSupported(int shareMode, IntPtr pFormat, out IntPtr ppClosestMatch);
-        [PreserveSig] int GetMixFormat(out IntPtr ppDeviceFormat);
-        [PreserveSig] int GetDevicePeriod(out long phnsDefaultDevicePeriod, out long phnsMinimumDevicePeriod);
-        [PreserveSig] int Start();
-        [PreserveSig] int Stop();
-        [PreserveSig] int Reset();
-        [PreserveSig] int SetEventHandle(IntPtr eventHandle);
-        [PreserveSig] int GetService(ref Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object ppv);
-
-        // IAudioClient2 vtable slots
-        [PreserveSig] int IsOffloadCapable(AudioStreamCategory category, [MarshalAs(UnmanagedType.Bool)] out bool pbOffloadCapable);
-        [PreserveSig] int SetClientProperties(ref AudioClientProperties pProperties);
-        [PreserveSig] int GetBufferSizeLimits(IntPtr pFormat, [MarshalAs(UnmanagedType.Bool)] bool bEventDriven, out long phnsMinBufferDuration, out long phnsMaxBufferDuration);
     }
 }

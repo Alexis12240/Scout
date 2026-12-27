@@ -334,8 +334,8 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
     {
         activeDeviceId = targetDevice.ID;
         try { DeviceName = targetDevice.FriendlyName; } catch { DeviceName = null; }
+        // Do not ask Windows for its speech category: its processing deforms the voice and Whisper writes something else.
         capture = new WasapiCapture(targetDevice);
-        WasapiSpeechCategoryHelper.TryConfigureSpeechCategory(capture);
         WaveFormat format = capture.WaveFormat;
         sourceSampleRate = format.SampleRate;
         sourceChannels = format.Channels;
