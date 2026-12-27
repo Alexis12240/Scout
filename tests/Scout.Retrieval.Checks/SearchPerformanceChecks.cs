@@ -23,6 +23,75 @@ internal static class SearchPerformanceChecks
         CheckRustInt8SimdAndManagedParity(check);
         CheckQuantizedSq8MmapSearchAndRescoreParity(directory, check);
         CheckNameIndexCacheParitySpeedAndInvalidation(directory, check);
+        CheckSnippetsReadTogether(check);
+    }
+
+    // The previews of a page of results are read in one walk of the index. They must be the ones SQLite gives row by row,
+    // and a short prefix must not be expanded again for each row.
+    static void CheckSnippetsReadTogether(Action<bool, string> check)
+    {
+        using var db = new SqliteConnection("Data Source=:memory:");
+        db.Open();
+        using var command = db.CreateCommand();
+        command.CommandText = "CREATE VIRTUAL TABLE t USING fts5(name,body,tokenize='unicode61 remove_diacritics 2')";
+        command.ExecuteNonQuery();
+        var random = new Random(7);
+        string[] fixedWords = ["renta", "canción", "contrato.", "de", "según"];
+        using (var tx = db.BeginTransaction())
+        {
+            command.Transaction = tx;
+            command.CommandText = "INSERT INTO t(name,body) VALUES($n,$b)";
+            command.Parameters.Add("$n", SqliteType.Text);
+            command.Parameters.Add("$b", SqliteType.Text);
+            for (int i = 0; i < 1500; i++)
+            {
+                var words = Enumerable.Range(0, 20 + random.Next(300)).Select(_ => random.Next(3) == 0
+                    ? "co" + random.Next(9000).ToString("x", CultureInfo.InvariantCulture)
+                    : fixedWords[random.Next(fixedWords.Length)]);
+                command.Parameters["$n"].Value = "co nombre " + i;
+                command.Parameters["$b"].Value = string.Join(' ', words);
+                command.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+
+        double together = 0, separate = 0;
+        foreach (string expression in new[] { "body : (\"co\"*)", "body : (\"cancion\"* AND \"co\"*)", "body : \"canción contrato\"", "body : (\"renta\"* OR \"nada\"*)" })
+        {
+            using var ranked = db.CreateCommand();
+            ranked.CommandText = "SELECT rowid FROM t WHERE t MATCH $q ORDER BY bm25(t),rowid LIMIT 100";
+            ranked.Parameters.AddWithValue("$q", expression);
+            var rows = new List<long>();
+            using (var reader = ranked.ExecuteReader())
+                while (reader.Read()) rows.Add(reader.GetInt64(0));
+
+            var watch = Stopwatch.StartNew();
+            var actual = FtsSnippets.Read(db, "t", 1, expression, rows, CancellationToken.None);
+            together += watch.Elapsed.TotalMilliseconds;
+            using var single = db.CreateCommand();
+            single.CommandText = "SELECT snippet(t,1,'[',']',' … ',40) FROM t WHERE rowid=$id AND t MATCH $q";
+            single.Parameters.AddWithValue("$q", expression);
+            single.Parameters.AddWithValue("$id", 0L);
+            watch.Restart();
+            var expected = new Dictionary<long, string>();
+            foreach (long row in rows)
+            {
+                single.Parameters["$id"].Value = row;
+                expected[row] = (string)single.ExecuteScalar()!;
+            }
+            separate += watch.Elapsed.TotalMilliseconds;
+            check(rows.Count == 100 && actual.Count == 100 && rows.All(row => actual[row] == expected[row]),
+                "Previews read together match the ones SQLite gives row by row: " + expression);
+        }
+        Console.WriteLine($"Snippets together {together:F0} ms, row by row {separate:F0} ms");
+        check(together * 3 < separate, "A page of previews does not expand a short prefix once per row");
+        check(FtsSnippets.Read(db, "t", 1, "body : (\"co\"*)", [], CancellationToken.None).Count == 0, "No admitted rows need no preview query");
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        bool stopped = false;
+        try { FtsSnippets.Read(db, "t", 1, "body : (\"co\"*)", [1], cancelled.Token); }
+        catch (OperationCanceledException) { stopped = true; }
+        check(stopped, "A cancelled query does not read previews");
     }
 
     static byte[] HashFile(string path) => SHA256.HashData(File.ReadAllBytes(path));

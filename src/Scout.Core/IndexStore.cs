@@ -621,10 +621,6 @@ public sealed partial class IndexStore
                 """;
             command.Parameters.AddWithValue("$query", fts);
             command.Parameters.AddWithValue("$root", (object?)root ?? DBNull.Value);
-            using var snippet = db.CreateCommand();
-            snippet.CommandText = "SELECT snippet(search,2,'[',']',' … ',40) FROM search WHERE rowid=$id AND search MATCH $query";
-            snippet.Parameters.AddWithValue("$query", fts);
-            snippet.Parameters.AddWithValue("$id", 0L);
             token.ThrowIfCancellationRequested();
             using var cancel = token.Register(command.Cancel);
             using var reader = command.ExecuteReader();
@@ -658,14 +654,13 @@ public sealed partial class IndexStore
             selected.AddRange(repeated.Take(budget - selected.Count));
             if (selected.Count > 0)
             {
-                using var cancelSnippet = token.Register(snippet.Cancel);
+                // Generating snippets before sorting forces SQLite to decode
+                // bodies for losing rows. Only admitted candidates need text.
+                var previews = FtsSnippets.Read(db, "search", 2, fts, selected.Select(row => row.Id).ToArray(), token);
                 foreach (var row in selected)
                 {
                     token.ThrowIfCancellationRequested();
-                    // Generating snippets before sorting forces SQLite to decode
-                    // bodies for losing rows. Only admitted candidates need text.
-                    snippet.Parameters["$id"].Value = row.Id;
-                    var preview = snippet.ExecuteScalar() as string ?? "";
+                    var preview = previews.GetValueOrDefault(row.Id, "");
                     hits.Add(new(row.Name, row.Path, System.IO.Path.GetFileName(row.Root), preview, HitKinds.File)
                     {
                         PhraseMatch = exact,
