@@ -163,8 +163,8 @@ public partial class MainWindow : Window
             EnsureMode();
             UpdateRoots();ApplyLauncherLayout(allowMotion:false);
             if(pendingSelectAllRevision!=0&&pendingSelectAllRevision==shortcutActivationRevision)SelectQueryTextForActivation(pendingSelectAllRevision);
-            else QueryBox.Focus();
-            if(Environment.GetCommandLineArgs().Contains("--background")&&!startupVisibilityRequested){if(!startedHidden)ArmBackgroundBootGrace();Hide();}
+            else if(!preparingHidden)QueryBox.Focus();
+            if(!preparingHidden&&Environment.GetCommandLineArgs().Contains("--background")&&!startupVisibilityRequested){if(!startedHidden)ArmBackgroundBootGrace();Hide();}
             StartUiStallMonitor();
             _ = Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(()=>
             {
@@ -232,7 +232,7 @@ public partial class MainWindow : Window
     void ShowScout()
     {
         long showStarted=System.Diagnostics.Stopwatch.GetTimestamp();
-        CancelBackgroundBootGrace();
+        CancelBackgroundBootGrace();FinishHiddenPreparation();
         var target=Native.Capture();if(Native.ValidExternal(target))previous=target;
         long activation=++shortcutActivationRevision;
         startupVisibilityRequested=true;ShowActivated=true;

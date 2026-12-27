@@ -33,6 +33,9 @@ internal interface ISemanticEngineAdapter : IDisposable
     double LastLoadMilliseconds=>0;
     double LastEncodeMilliseconds=>0;
     string? MediaProfile=>null;
+    /// <summary>The profile this engine will have, known seconds before the model finishes loading. A hint to read its
+    /// index ahead, never a verification.</summary>
+    Task<string> ExpectedProfile=>new TaskCompletionSource<string>().Task;
     int LastBatchSize=>0;
     bool LastWasCalibration=>false;
 }
@@ -46,6 +49,8 @@ internal sealed class SemanticEngineSession : IDisposable, IAsyncDisposable
     internal SemanticEngineOptions Options {get;}
     internal string NormalizedMode=>SemanticModes.Normalize(Options.Mode);
     internal string? ActiveProfile=>coordinator.Profile?.Id;
+    internal Task<string> ExpectedProfile=>adapter.ExpectedProfile;
+    internal string ExpectedStorePath(string profile)=>Options.Native?NativeStorePath(dataDirectory,profile):Path.Combine(dataDirectory,"semantic.sqlite");
     internal InferenceCoordinatorSnapshot Coordination=>coordinator.Snapshot;
     internal string? StorePath=>!Options.Native?Path.Combine(dataDirectory,"semantic.sqlite"):ActiveProfile is null?null:NativeStorePath(dataDirectory,ActiveProfile);
     internal string BackendDescription=>Options.Native?"llama.cpp Q8 · experimental · índice separado":"PyTorch FP32 · índice de referencia";
@@ -114,6 +119,27 @@ internal sealed class SemanticEngineSession : IDisposable, IAsyncDisposable
     {
         var info=await coordinator.ProfileAsync(token).ConfigureAwait(false);
         return new(info.Id,info.Dimension);
+    }
+    readonly object interactiveStartGate=new();
+    Task<SemanticEngineInfo>? interactiveStart;
+    /// <summary>Info for a typed query. Loading the model takes seconds and every keystroke cancels the
+    /// previous query: the caller stops waiting, but the start goes on and the next query joins it.
+    /// Retiring the session still cancels the start.</summary>
+    internal Task<SemanticEngineInfo> InfoForQuery(CancellationToken token)
+    {
+        if(token.IsCancellationRequested)return Task.FromCanceled<SemanticEngineInfo>(token);
+        Task<SemanticEngineInfo> start;
+        lock(interactiveStartGate)
+        {
+            if(interactiveStart is null||interactiveStart.IsCompleted)
+            {
+                interactiveStart=Info(CancellationToken.None);
+                // Every caller may have left by the time it fails; the next query starts again and reports it.
+                _=interactiveStart.ContinueWith(t=>_=t.Exception,CancellationToken.None,TaskContinuationOptions.OnlyOnFaulted,TaskScheduler.Default);
+            }
+            start=interactiveStart;
+        }
+        return start.WaitAsync(token);
     }
     internal Task<float[][]> Embed(string[] texts,string kind,CancellationToken token)
     {
@@ -239,6 +265,8 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
     public string PowerDescription{get;private set;}="Pendiente";
     public string LastDiagnostic{get;private set;}="";
     public string? MediaProfile=>profile is null?null:CompatibleMediaProfile(profile);
+    readonly TaskCompletionSource<string> expectedProfile=new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public Task<string> ExpectedProfile=>expectedProfile.Task;
     static string CompatibleMediaProfile(string textProfile)=>LlamaRuntimeContracts.MediaProfileId(textProfile,LlamaBackendOptions.PinnedProjectorSha256);
     public int? ProcessId=>(backend as INativeEmbeddingBackend)?.ProcessId;
     internal long CommitBudgetBytes=>(backend as INativeEmbeddingBackend)?.CommitBudgetBytes??LlamaRuntimeContracts.NativeMemoryBudget();
@@ -343,6 +371,7 @@ internal sealed class NativeSemanticEngineAdapter : ISemanticEngineAdapter
         // The actual adapter defines its full pinned profile. It excludes device
         // ID, so switching AC/battery preserves this native index's identity.
         if(profile is null){using var template=new BackendProfileProbe(createBackend(runtime.CreateOptions("none",threads)));profile=template.Backend.Profile.Id;}
+        expectedProfile.TrySetResult(profile);
         DateTimeOffset now=Clock();
         bool onBattery=power.Resolve(ReadOnBattery(),now);var preference=SemanticDevicePolicy.ParsePreference(options.NativeDevice);
         bool integratedAuto=options.NativeDevice.Trim().Equals(NativeDevices.AutoIntegrated,StringComparison.OrdinalIgnoreCase);
