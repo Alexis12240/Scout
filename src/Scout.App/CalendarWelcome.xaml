@@ -14,7 +14,7 @@
   <Border CornerRadius="18" Background="#12FFFFFF" Padding="16,14">
    <StackPanel>
     <StackPanel x:Name="Events"/>
-    <TextBlock x:Name="Said" FontSize="14" TextWrapping="Wrap" LineHeight="20"/>
+    <TextBlock x:Name="Said" FontSize="14.5" TextWrapping="Wrap" LineHeight="20"/>
     <Button x:Name="Connect" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,12,0,0"/>
     <TextBlock x:Name="Note" FontSize="12.5" Margin="0,10,0,0" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
    </StackPanel>
