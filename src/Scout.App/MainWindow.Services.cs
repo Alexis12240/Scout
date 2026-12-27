@@ -34,8 +34,9 @@ public partial class MainWindow
     /// <summary>Once, after the wizard: with what was turned on in it, or with every page if nothing was.</summary>
     void OfferServices()
     {
-        if(exiting||Accounts.Offered)return;
-        Accounts.Offered=true;
+        if(exiting)return;
+        if(Accounts.Offered){ForgetFirstRun();return;}
+        MarkFirstRun(ServicesStep);
         // The wizard only writes them down.
         RefreshOwnWidgets();
         var chosen=WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets);
@@ -43,7 +44,7 @@ public partial class MainWindow
         pageIcons.Load(pages);
         servicesCard=new(pages,chosen.Count>0,pageIcons.Find,Accounts.Of,EnterPage,()=>CloseInternalPage());
         ShowInternalPage(UiText.Get(UiStrings.ServicesTitle),
-            new ScrollViewer{Content=servicesCard,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled},()=>servicesCard=null);
+            new ScrollViewer{Content=servicesCard,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled},()=>{servicesCard=null;if(exiting)return;Accounts.Offered=true;ForgetFirstRun();});
     }
 
     void ConnectAccounts(PreferencesWindow dialog)
