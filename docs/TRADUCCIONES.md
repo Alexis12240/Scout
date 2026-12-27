@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2143 (`es-MX` / `en-US`)  
-- `Scout.App`: 1725 claves
+**Total de claves sincronizadas:** 2138 (`es-MX` / `en-US`)  
+- `Scout.App`: 1720 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -2161,13 +2161,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Account.AskOutBrowser` | `Scout.App` | `AccountAskOutBrowser` | También se cierra en el navegador de Scout. | It is signed out in the browser of Scout too. |
 | `Account.OutFailed` | `Scout.App` | `AccountOutFailed` | No se pudo cerrar la sesión de {0}. Inténtalo otra vez. | {0} could not be signed out. Try again. |
 | `Services.Title` | `Scout.App` | `ServicesTitle` | Tus servicios | Your services |
-| `Services.Chosen` | `Scout.App` | `ServicesChosen` | Entra a lo que elegiste | Sign in to what you chose |
-| `Services.Any` | `Scout.App` | `ServicesAny` | ¿Quieres entrar a tus servicios? | Do you want to sign in to your services? |
 | `Services.Why` | `Scout.App` | `ServicesWhy` | Lo haces una vez y quedan listos en tus widgets. Scout nunca ve tu contraseña. | You do it once and they are ready in your widgets. Scout never sees your password. |
-| `Services.Later` | `Scout.App` | `ServicesLater` | Ahora no | Not now |
-| `Services.Done` | `Scout.App` | `ServicesDone` | Listo | Done |
 | `Services.Where` | `Scout.App` | `ServicesWhere` | Siempre está en Ajustes, Widgets | It is always in Settings, Widgets |
-| `Services.Rest` | `Scout.App` | `ServicesRest` | Los demás te esperan en Ajustes, Widgets | The rest wait for you in Settings, Widgets |
 | `Permission.Copied` | `Scout.App` | `PermissionCopied` | ¿Dejar que {0} lea lo que copiaste? | Let {0} read what you copied? |
 | `Permission.CopiedAfter` | `Scout.App` | `PermissionCopiedAfter` | Podrá leer lo que tengas copiado cada vez que lo abras. Scout recuerda tu respuesta. | It will be able to read what you have copied whenever you open it. Scout remembers your answer. |
 | `Permission.Notices` | `Scout.App` | `PermissionNotices` | ¿Dejar que {0} te mande avisos? | Let {0} send you notices? |

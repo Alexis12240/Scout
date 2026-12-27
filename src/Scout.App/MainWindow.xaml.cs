@@ -2240,14 +2240,14 @@ public partial class MainWindow : Window
             catch(Exception ex){FailureLog.RecordTolerated(ex,"wizard-finish");}
             CloseInternalPage();
         }
-        view.StepChanged+=RememberStep;view.GoTo(step);
+        view.ShowServices(MakeServices());view.StepChanged+=RememberStep;view.GoTo(step);
         view.SettingsChanged+=ApplyWizardSettings;
         view.RequestVoiceEnrollment+=EnrollFromWizard;
         view.RequestWindowsSearchAction+=disable=>ApplyWindowsSearchFromWizardAsync(view,disable).Observe("wizard-wsearch");
-        view.Completed+=FinishWizard;view.Completed+=OfferServices;
+        view.Completed+=FinishWizard;view.Completed+=ForgetFirstRun;
         view.Skipped+=FinishWizard;view.Skipped+=ForgetFirstRun;
         mascotWizardOpen=true;
-        ShowInternalPage(UiText.Get(UiStrings.WizardTitle),new ScrollViewer{Content=view,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled},()=>{mascotWizardOpen=false;SetHotkeyCapture(false);});
+        ShowInternalPage(UiText.Get(UiStrings.WizardTitle),new ScrollViewer{Content=view,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled},()=>{mascotWizardOpen=false;servicesList=null;SetHotkeyCapture(false);});
     }
     async Task ApplyWindowsSearchFromWizardAsync(MascotWizardView wizard,bool disable)
     {

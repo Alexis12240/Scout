@@ -3,15 +3,14 @@ using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Windows.Controls;
 using Scout.Core;
 namespace Scout;
 
-/// <summary>Signing in to the web pages: the invitation when the wizard ends, and what Settings says about each one.</summary>
+/// <summary>Signing in to the web pages: the last step of the wizard, and what Settings says about each one.</summary>
 public partial class MainWindow
 {
     WebAccounts? webAccounts;
-    ServicesCard? servicesCard;
+    ServicesList? servicesList;
 
     WebAccounts Accounts
     {
@@ -27,24 +26,15 @@ public partial class MainWindow
     void RefreshServices()
     {
         if(exiting)return;
-        servicesCard?.Refresh();
+        servicesList?.Refresh();
         activePreferences?.RefreshAccounts();
     }
 
-    /// <summary>Once, after the wizard: with what was turned on in it, or with every page if nothing was.</summary>
-    void OfferServices()
+    /// <summary>The last step of the wizard. Signing in turns the page on.</summary>
+    ServicesList MakeServices()
     {
-        if(exiting)return;
-        if(Accounts.Offered){ForgetFirstRun();return;}
-        MarkFirstRun(ServicesStep);
-        // The wizard only writes them down.
-        RefreshOwnWidgets();
-        var chosen=WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets);
-        var pages=chosen.Count>0?chosen:WebWidgetCatalog.Presets;
-        pageIcons.Load(pages);
-        servicesCard=new(pages,chosen.Count>0,pageIcons.Find,Accounts.Of,EnterPage,()=>CloseInternalPage());
-        ShowInternalPage(UiText.Get(UiStrings.ServicesTitle),
-            new ScrollViewer{Content=servicesCard,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled},()=>{servicesCard=null;if(exiting)return;Accounts.Offered=true;ForgetFirstRun();});
+        pageIcons.Load(WebWidgetCatalog.Presets);
+        return servicesList=new(WebWidgetCatalog.Presets,pageIcons.Find,Accounts.Of,EnterPage);
     }
 
     void ConnectAccounts(PreferencesWindow dialog)

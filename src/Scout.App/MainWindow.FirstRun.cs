@@ -4,11 +4,11 @@ using System.IO;
 using Scout.Core;
 namespace Scout;
 
-/// <summary>The first time Scout opens: the wizard, the voice and the services, one after another. Every part can be
-/// skipped, and what was left halfway goes on where it was.</summary>
+/// <summary>The first time Scout opens: the wizard, with the voice and the services in it. Everything can be skipped, and
+/// what was left halfway goes on where it was.</summary>
 public partial class MainWindow
 {
-    const int VoiceStep=2,ServicesStep=4;
+    const int VoiceStep=2,LastStep=3;
     static string FirstRunMark=>Path.Combine(ScoutSettings.DataDirectory,"first-run");
 
     /// <summary>From Settings and the menu, from the beginning.</summary>
@@ -18,14 +18,8 @@ public partial class MainWindow
     bool ResumeFirstRun()
     {
         if(ManualInitialization||App.SuppressAutomaticStartup||internalPageOpen||FirstRunStep() is not {} step)return false;
-        ContinueFirstRun(step);
+        ShowMascotWizard(step);
         return true;
-    }
-
-    void ContinueFirstRun(int step)
-    {
-        if(step>=ServicesStep)OfferServices();
-        else ShowMascotWizard(step);
     }
 
     /// <summary>Records the voice and comes back to the wizard: to the next step with the voice saved, or to the same one
@@ -42,15 +36,14 @@ public partial class MainWindow
 
     int? FirstRunStep()
     {
-        try{return File.Exists(FirstRunMark)&&int.TryParse(File.ReadAllText(FirstRunMark),NumberStyles.None,CultureInfo.InvariantCulture,out int step)&&step<=ServicesStep?step:null;}
+        try{return File.Exists(FirstRunMark)&&int.TryParse(File.ReadAllText(FirstRunMark),NumberStyles.None,CultureInfo.InvariantCulture,out int step)&&step<=LastStep?step:null;}
         catch(Exception error) when(error is IOException or UnauthorizedAccessException){return null;}
     }
 
     /// <summary>Only the first time; opening the wizard again later leaves nothing pending.</summary>
-    void RememberStep(int step){if(!settings.OnboardingCompleted)MarkFirstRun(step);}
-
-    static void MarkFirstRun(int step)
+    void RememberStep(int step)
     {
+        if(settings.OnboardingCompleted)return;
         try{Directory.CreateDirectory(ScoutSettings.DataDirectory);File.WriteAllText(FirstRunMark,step.ToString(CultureInfo.InvariantCulture));}
         catch(Exception error) when(error is IOException or UnauthorizedAccessException){FailureLog.RecordTolerated(error,"first-run-mark");}
     }

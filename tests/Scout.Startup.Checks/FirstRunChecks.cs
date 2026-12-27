@@ -23,7 +23,7 @@ internal static partial class Program
         async Task Press(FrameworkElement page,string name){((Button)page.FindName(name)).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));await Task.Delay(100);}
         void Raise(object page,string name,params object[] said)=>((Delegate)page.GetType().GetField(name,BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(page)!).DynamicInvoke(said);
         MascotWizardView Wizard()=>Page() as MascotWizardView??throw new InvalidOperationException("The wizard is not open: "+Page());
-        void Continue()=>Call(window,"ContinueFirstRun",(int)Call(window,"FirstRunStep")!);
+        void Continue()=>Call(window,"ShowMascotWizard",(int)Call(window,"FirstRunStep")!);
 
         settings.OnboardingCompleted=false;settings.WakeWordProfileJson="";
         window.ShowMascotWizard();
@@ -45,12 +45,9 @@ internal static partial class Program
 
         Call(window,"CloseInternalPage",true);Check(Page() is null&&Marked()=="3","first run: closed halfway, it is still pending");
         Continue();Check(Wizard().CurrentStep==3,"first run: it goes on where it was");
+        Check(((ContentControl)Wizard().FindName("Step4Panel")).Content is ServicesList,"first run: the last step has the services");
         await Press(Wizard(),"NextButton");
-        Check(Page() is ServicesCard&&settings.OnboardingCompleted&&Marked()=="4","first run: after the last step come the services");
-        // As if Scout had closed with the card open.
-        Set(window,"servicesCard",null!);Set(window,"internalPageClosed",null!);Call(window,"CloseInternalPage",true);
-        Continue();Check(Page() is ServicesCard,"first run: the services are still offered if Scout closed before");
-        Call(window,"CloseInternalPage",true);Check(Marked()==""&&Call(window,"FirstRunStep") is null,"first run: leaving the services for later ends it");
+        Check(Page() is null&&settings.OnboardingCompleted&&Marked()==""&&Call(window,"FirstRunStep") is null,"first run: finishing ends it, without signing in to anything");
         window.ShowMascotWizard();Check(Wizard().CurrentStep==0&&Marked()=="","first run: opening the wizard again leaves nothing pending");
         await Press(Wizard(),"SkipButton");Check(Page() is null&&Marked()=="","first run: skipping closes it");
 
