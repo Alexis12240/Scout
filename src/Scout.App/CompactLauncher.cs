@@ -118,6 +118,8 @@ public partial class MainWindow
             LauncherPanel.Visibility=(!collapsingResults&&(compact||compactMenu))||webVisible||internalPageOpen||previewOpen?Visibility.Collapsed:Visibility.Visible;
             Footer.Visibility=hideMode?Visibility.Collapsed:Visibility.Visible;
             ShowFilters();
+            // Over a page or the big preview, Enter has nothing left to open.
+            OpenButton.Visibility=webVisible||previewOpen?Visibility.Collapsed:Visibility.Visible;
             ModeColumn.Width=new GridLength(0);
             // Keep SettingsButton right next to DictateButton in BOTH compact and expanded modes.
             SettingsButton.Visibility=internalPageOpen?Visibility.Collapsed:Visibility.Visible;

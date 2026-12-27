@@ -100,6 +100,11 @@ jobs:
         if: always()
         timeout-minutes: 6
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --fragile-flows
+      # Los atajos que Scout anuncia, con el teclado en la barra, en la lista, al lado y en la vista previa.
+      - name: Announced shortcuts
+        if: always()
+        timeout-minutes: 4
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --shortcuts
       # Páginas inventadas: no sale a internet.
       - name: Web pages, sign-in and music
         if: always()

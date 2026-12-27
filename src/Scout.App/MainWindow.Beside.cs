@@ -56,6 +56,16 @@ public partial class MainWindow
         else if (PreviewHost.IsVisible) preview.ResumePlayback();
     }
 
+    /// <summary>The menu of actions is drawn in Scout's window, so a page of any kind would cover it.</summary>
+    void CoverPages(bool covered)
+    {
+        CoverBeside(covered);
+        if (previewOpen) preview?.CoverPage(covered);
+        if (!webVisible) return;
+        if (covered) browserOverlay?.DetachAndHide();
+        else if (browser is { } page) AttachBrowserHost(page);
+    }
+
     /// <summary>Its room is kept, so the list has the same width when Scout comes back.</summary>
     void DropBeside()
     {
