@@ -347,11 +347,13 @@ internal sealed partial class WebWidgetPage : IDisposable
         return IntPtr.Zero;
     }
 
-    internal void Show()
+    /// <summary>True when it was not on screen yet.</summary>
+    internal bool Show()
     {
-        if(disposed||shown)return;
+        if(disposed||shown)return false;
         shown=true;
         ShowWindow(host.Handle,ShowQuietly);
+        return true;
     }
 
     /// <summary>Visible to the browser again, it goes on by itself; it can load before its window is on screen.</summary>
