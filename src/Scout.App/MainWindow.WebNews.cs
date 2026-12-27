@@ -45,7 +45,7 @@ public partial class MainWindow
         if(WebWidgetPage.Paused){RefreshNews();return;}
         foreach(var page in watched)
         {
-            if(webWidgets.ContainsKey(page.Id)||InLargePanel(page)||!CloseLargeTab(page.Id))continue;
+            if(webWidgets.ContainsKey(page.Id)||InLargePanel(page)&&!LargePanelSleeps||!CloseLargeTab(page.Id))continue;
             var window=WebWindowFor(page);
             window.Announces=true;window.Quotes=settings.QuotingWidgets.Contains(page.Id);
             window.StartAsleep();
@@ -55,6 +55,17 @@ public partial class MainWindow
 
     /// <summary>Some pages only work in one place at a time, and the large panel uses the same session.</summary>
     bool InLargePanel(WebWidgetDescriptor page)=>webVisible&&PageIcons.Owner(browser?.Source?.ToString())?.Id==page.Id;
+
+    /// <summary>With Scout hidden the large panel goes to sleep after a while, and asleep it hears nothing: from then on its page
+    /// is watched like the others.</summary>
+    bool LargePanelSleeps
+    {
+        get
+        {
+            try{return !IsVisible&&browser?.CoreWebView2 is {IsSuspended:true};}
+            catch(Exception error) when(Gone(error)){return false;}
+        }
+    }
 
     IReadOnlyList<WebWidgetWindow> PagesWithNews()=>webWidgets.Values.Where(window=>window.Announces&&window.News.Any).ToArray();
 
