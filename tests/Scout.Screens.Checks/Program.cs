@@ -829,6 +829,47 @@ internal static class Program
         Draw(window, "common-11-glass-sample");
         window.Close();
         EdgeOverBlack();
+        TintHeld();
+    }
+
+    // Passing over a white window on the way must not touch the tint; what is behind counts when the glass is let go.
+    static void TintHeld()
+    {
+        var text = Color.FromRgb(0xB4, 0xB7, 0xC2);
+        var tint = new Border { Background = new LinearGradientBrush(Color.FromArgb(240, 0, 0, 0), Color.FromArgb(158, 0, 0, 0), 90) };
+        var legibility = new LiquidLegibility(tint, null) { Held = true }; legibility.SetBaseline(tint.Background, true, text);
+        System.Threading.Thread.Sleep(350);
+        void Over(double level) => legibility.Observe(new(level, level, 0, level));
+        byte Foot() => ((LinearGradientBrush)tint.Background).GradientStops[1].Color.A;
+
+        Over(20);
+        Check(Foot() == 158 && legibility.Settled, "tint held: the first look at the desktop is applied at once");
+        foreach (double level in new[] { 255.0, 0, 255, 0, 255 }) { Over(level); legibility.Advance(1, false); }
+        Check(Foot() == 158 && legibility.Settled, "tint held: nothing that goes by behind it changes it");
+        legibility.Held = false;
+        Check(!legibility.Settled, "tint held: let go, it has to answer to where it stopped");
+        legibility.Advance(0.02, true); byte half = Foot(); legibility.Advance(1, false);
+        Check(half > 158 && half < Foot() && Foot() > 175, $"tint held: it gets there little by little (158, {half}, {Foot()})");
+        legibility.Held = true; legibility.Held = false;
+        Check(legibility.Settled, "tint held: with nothing new behind it, letting go changes nothing");
+
+        // Ten seconds from black to white: no jump, and the text always at 4.5 to 1.
+        Over(0); legibility.Advance(1, false);
+        double limit = GlassContrast.BackgroundLimit(text, true), before = Foot(), jump = 0, brightest = 0;
+        for (int i = 0; i <= 200; i++)
+        {
+            double level = 255.0 * i / 200;
+            Over(level);
+            // The tint takes a few hundredths of a second to arrive: two levels are that wait.
+            for (int frame = 0; frame < 3; frame++) legibility.Advance(1.0 / 60, true);
+            jump = Math.Max(jump, Math.Abs(Foot() - before)); before = Foot();
+            brightest = Math.Max(brightest, level * (1 - Foot() / 255.0));
+        }
+        Check(jump <= 6, $"tint: from black to white in ten seconds without a jump ({jump})");
+        Check(brightest <= limit + 2, $"tint: and the text can be read all the way ({brightest:0} of {limit:0})");
+        var still = tint.Background;
+        for (int i = 0; i < 20; i++) { Over(i % 2 == 0 ? 251 : 255); legibility.Advance(1.0 / 60, true); }
+        Check(ReferenceEquals(still, tint.Background), "tint: a blinking caret does not move it");
     }
 
     // Over an almost black desktop the edge is all there is of an island, so it gets 30 % more light, and only there.

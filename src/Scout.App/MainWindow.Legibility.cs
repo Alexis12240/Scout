@@ -49,7 +49,22 @@ public partial class MainWindow
         if(island is not null)island.Observe(sample);
         else if(widgetsPanel is not null)widgetsPanel.Observe(lens,sample);
         else return;
-        if((island?.Settled??widgetsPanel!.Settled)||legibilityTicking)return;
+        StartLegibility();
+    }
+    /// <summary>Passing over three windows would change the tint three times in a second, and so would islands that part.</summary>
+    void HoldTints()
+    {
+        bool held=windowDragging||islandsTicking;
+        if(barLegibility is not null)barLegibility.Held=held;
+        if(panelLegibility is not null)panelLegibility.Held=held;
+        if(playerLegibility is not null)playerLegibility.Held=held;
+        widgetsPanel?.HoldTint(held);
+        StartLegibility();
+    }
+    bool TintsSettled=>widgetsPanel is not {Settled:false}&&barLegibility is not {Settled:false}&&panelLegibility is not {Settled:false}&&playerLegibility is not {Settled:false};
+    void StartLegibility()
+    {
+        if(legibilityTicking||TintsSettled)return;
         legibilityTicking=true;
         legibilityClock.Reset();
         CompositionTarget.Rendering+=OnLegibilityFrame;
@@ -64,7 +79,7 @@ public partial class MainWindow
         panelLegibility?.Advance(elapsed,animate);
         playerLegibility?.Advance(elapsed,animate);
         widgetsPanel?.AdvanceLegibility(elapsed,animate);
-        if(widgetsPanel is not {Settled:false}&&barLegibility is not {Settled:false}&&panelLegibility is not {Settled:false}&&playerLegibility is not {Settled:false})StopLegibility();
+        if(TintsSettled)StopLegibility();
     }
     void StopLegibility()
     {

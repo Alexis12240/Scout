@@ -19,6 +19,8 @@ internal sealed class GlassPlate : Grid
     /// <summary>The tint has to change; <see cref="Advance"/> takes it there.</summary>
     internal event Action? Unsettled;
     internal bool Settled=>legibility.Settled;
+    /// <summary>The tint waits while the window travels.</summary>
+    internal bool Held{set{legibility.Held=value;if(!legibility.Settled)Unsettled?.Invoke();}}
 
     /// <param name="slim">A thin piece, like a capsule, casts about half the shadow of a panel.</param>
     internal GlassPlate(double radius,bool slim)

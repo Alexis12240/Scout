@@ -32,6 +32,8 @@ public sealed class LiquidLegibility
     bool sampled;
     double level, targetLevel, busy, targetBusy, boost = 1.0, targetBoost = 1.0;
     long holdUntil;
+    bool held;
+    BackdropSample? waiting;
 
     /// <param name="slim">The bar and the player are thin pieces and cast about half the shadow of a panel.</param>
     public LiquidLegibility(Border tint, ContactShadow? shadow, double textBottom = 1.0, bool slim = false, GlassRim? rim = null)
@@ -42,9 +44,33 @@ public sealed class LiquidLegibility
         this.tint = tint;
         this.shadow = shadow;
         this.rim = rim;
+        // What was behind it the last time says nothing about where it comes back.
+        tint.IsVisibleChanged += (_, _) => Forget();
     }
 
     public bool Settled { get; private set; } = true;
+
+    /// <summary>While the glass travels or changes shape its tint stays as it is, whatever goes by behind it. The last thing
+    /// seen counts when it is let go. The desktop itself stays live.</summary>
+    public bool Held
+    {
+        get => held;
+        set
+        {
+            held = value;
+            if (held || waiting is not { } last) return;
+            waiting = null;
+            Observe(last);
+        }
+    }
+
+    /// <summary>The next look at the desktop counts as the first one, and is applied at once.</summary>
+    void Forget()
+    {
+        sampled = false;
+        waiting = null;
+        Settled = true;
+    }
 
     /// <summary>The tint the user chose. Null turns the adaptation off, as in high contrast.</summary>
     public void SetBaseline(Brush? brush, bool isDark, Color textColor)
@@ -53,6 +79,7 @@ public sealed class LiquidLegibility
         {
             // The theme change blends the glass by itself first.
             sampled = false;
+            waiting = null;
             holdUntil = Environment.TickCount64 + 300;
         }
         baseline = brush as LinearGradientBrush;
@@ -77,6 +104,11 @@ public sealed class LiquidLegibility
         {
             return;
         }
+        if (held && sampled)
+        {
+            waiting = sample;
+            return;
+        }
         double worst = dark ? sample.Brightest : sample.Darkest;
         if (!sampled)
         {
@@ -87,8 +119,9 @@ public sealed class LiquidLegibility
             Show();
             return;
         }
-        // A dead band: noise, a blinking caret or a cursor behind the glass must not move it.
-        if (Math.Abs(worst - targetLevel) > 6.0) targetLevel = worst;
+        // A dead band: noise, a blinking caret or a cursor behind the glass must not move it, as long as the tint covers them.
+        double covered = Step(targetLevel) * LevelStep;
+        if (Math.Abs(worst - targetLevel) > 6.0 || (dark ? worst > covered : worst < covered)) targetLevel = worst;
         if (Math.Abs(sample.Busy - targetBusy) > 0.12) targetBusy = sample.Busy;
         targetBoost = BoostOver(sample.Average);
         Settled = Arrived;
@@ -130,14 +163,16 @@ public sealed class LiquidLegibility
         return Math.Abs(target - value) <= snap ? target : value;
     }
 
+    // Rounded towards the unfavourable side, so a step never leaves the text short of contrast.
+    int Step(double value) => (int)(dark ? Math.Ceiling(value / LevelStep) : Math.Floor(value / LevelStep));
+
     void Show()
     {
         if (baseline is not LinearGradientBrush source)
         {
             return;
         }
-        // Rounded towards the unfavourable side, so a step never leaves the text short of contrast.
-        int step = dark ? (int)Math.Ceiling(level / LevelStep) : (int)Math.Floor(level / LevelStep);
+        int step = Step(level);
         int busyStep = (int)Math.Round(busy * BusySteps);
         var key = ((Brush)source, step, text, textBottom);
         if (!cache.TryGetValue(key, out var brush))
