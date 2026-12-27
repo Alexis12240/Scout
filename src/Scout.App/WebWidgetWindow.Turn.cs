@@ -213,15 +213,20 @@ internal sealed partial class WebWidgetWindow
         frame.Turn(turned);
     }
 
+    /// <summary>The frame fills the window again.</summary>
+    void Release()
+    {
+        frame.StopTurning();
+        foreach(var property in new[]{WidthProperty,HeightProperty,MarginProperty,HorizontalAlignmentProperty,VerticalAlignmentProperty})pane.ClearValue(property);
+    }
+
     /// <summary>The glass is where it was going, also when it is cut short, and the window goes back to its own size.</summary>
     void EndTurn()
     {
         if(!turning)return;
         var after=OnScreen(turnTo);var size=turnTo.Size;
         turning=false;growth=1;speed=0;
-        frame.StopTurning();
         LeaveGuest();
-        foreach(var property in new[]{WidthProperty,HeightProperty,MarginProperty,HorizontalAlignmentProperty,VerticalAlignmentProperty})pane.ClearValue(property);
         Pose(1,size);
         Span(after);
         Width=size.Width+Room*2;Height=size.Height+Room*2;

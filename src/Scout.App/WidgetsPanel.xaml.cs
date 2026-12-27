@@ -107,6 +107,9 @@ public partial class WidgetsPanel : Popup
         StartTicking();
     }
 
+    /// <summary>Another glass is already taking its place, with the live desktop.</summary>
+    internal bool HandedOver{get;private set;}
+
     /// <summary>The glass of a page takes its place: what that needs to start from here. The panel stays, without its icon and
     /// without answering, until the other one is on screen. Null when there is nothing whole to take.</summary>
     internal GlassHandOver? HandOver(string page)
@@ -125,6 +128,7 @@ public partial class WidgetsPanel : Popup
             }
         }
         Contents.IsHitTestVisible=false;
+        HandedOver=true;
         return new(OnScreen(Glass),Tint.CornerRadius.TopLeft,GlassHandOver.Picture(Scroller,scale),icon,picture);
 
         static Rect OnScreen(FrameworkElement one)=>new(one.PointToScreen(new Point()),one.PointToScreen(new Point(one.ActualWidth,one.ActualHeight)));

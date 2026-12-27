@@ -44,11 +44,11 @@ public partial class MainWindow
         if(webWidget is {Pinned:false} other&&other.Page.Id!=page.Id)other.Leave(atOnce:true);
         var window=WebWindowFor(page);
         webWidget=window;
-        var (live,material,edge)=SmallGlass(window);
         // The widgets turn into the page, in the same glass: they go once it is on screen in their place.
         var widgets=widgetsPanel;
         var from=window.TakesOver?widgets?.HandOver(page.Id):null;
         if(from is null)widgets?.Leave(atOnce:true);
+        var (live,material,edge)=SmallGlass(window);
         window.Open(live,material,edge,address??there,from);
         if(from is not null)window.OnceDrawn(()=>widgets!.Leave(atOnce:true));
         RefreshSmallGlass();

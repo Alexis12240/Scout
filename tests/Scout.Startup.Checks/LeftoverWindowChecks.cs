@@ -73,12 +73,16 @@ internal static partial class Program
                 await Open(one);
                 uint seen=Affinity(one.PageHandle);
                 if(seen==0||seen!=Affinity(new System.Windows.Interop.WindowInteropHelper(window).Handle))failures.Add($"on screen, its page does not follow the glass ({seen})");
+                // A window that is not layered loses it when Windows hides it, with nobody else asking: that is what is to be found, and no other change.
+                ShowWindow(one.Handle,0);await Task.Delay(100);
+                uint left=Affinity(one.Handle);
+                ShowWindow(one.Handle,4);SetWindowDisplayAffinity(one.Handle,seen);await Task.Delay(100);
                 window.Hide();await Task.Delay(400);
-                if(Affinity(one.Handle)!=seen)failures.Add($"the window that left with Scout changed ({Affinity(one.Handle)})");
+                if(Affinity(one.Handle)!=left)failures.Add($"the window that left with Scout changed ({Affinity(one.Handle)})");
                 window.Show();await Task.Delay(500);
                 await Open(one);one.Leave(atOnce:true);await Task.Delay(300);
-                // Windows itself forgets it for the page on hiding it: put back, a change of ours can be told.
-                SetWindowDisplayAffinity(one.PageHandle,seen);
+                // Windows itself forgets it on hiding them: put back, a change of ours can be told.
+                SetWindowDisplayAffinity(one.PageHandle,seen);SetWindowDisplayAffinity(one.Handle,seen);
                 window.Hide();await Task.Delay(400);
                 if(Affinity(one.PageHandle)!=seen||Affinity(one.Handle)!=seen)failures.Add($"closed before, its windows changed when Scout left ({Affinity(one.Handle)}, {Affinity(one.PageHandle)})");
                 window.Show();await Task.Delay(500);

@@ -335,6 +335,14 @@ internal sealed partial class WebWidgetWindow : Window
         glass.HorizontalAlignment=fromRight?HorizontalAlignment.Right:HorizontalAlignment.Left;
         glass.Margin=new Thickness(fromRight?-Room/2:0,0,fromRight?0:-Room/2,-Room/2);
         glass.Radius=Seed/2+(Radius-Seed/2)*round;
+        // The frame goes with the glass, whichever side it grows from: nothing of it is seen outside.
+        if(t==1)Release();
+        else
+        {
+            pane.Width=glass.Width;pane.Height=glass.Height;pane.Margin=glass.Margin;
+            pane.HorizontalAlignment=glass.HorizontalAlignment;pane.VerticalAlignment=VerticalAlignment.Top;
+            frame.BeginTurn(cover,cross:false);
+        }
         pane.Opacity=Math.Clamp((t-ContentFrom)/(1-ContentFrom),0,1);
         frame.IsHitTestVisible=pane.Opacity>0.5&&closing<0;
     }

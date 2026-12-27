@@ -19,7 +19,7 @@ internal static partial class Program
         const string host="scout-turn.invalid";
         var folder=Directory.CreateTempSubdirectory("scout-turn-");
         File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<title>Prueba</title><body style='background:#123'><input><button>Uno</button><button>Dos</button>");
-        var page=new WebWidgetDescriptor("spotify","Prueba",$"https://{host}/index.html","music",WebWidgetCatalog.DefaultUnloadAfterIdleSeconds,true);
+        var page=new WebWidgetDescriptor("spotify-web","Prueba",$"https://{host}/index.html","music",WebWidgetCatalog.DefaultUnloadAfterIdleSeconds,true);
         Call(window,"ShowScout");
         await Until(()=>window.IsVisible,"Scout on screen");
         var small=(Scout.WebWidgetWindow)Call(window,"WebWindowFor",page)!;
@@ -35,6 +35,7 @@ internal static partial class Program
             var frame=(Scout.WebWidgetFrame)Get(small,"frame")!;var pane=(FrameworkElement)Get(small,"pane")!;
             var welcome=(FrameworkElement)Get(frame,"WelcomeHost")!;var back=(FrameworkElement)Get(frame,"PageBack")!;
 
+            bool framed=true;
             Rect Glass()=>(Rect)Call(small,"OnScreen",Get(small,"GlassNow")!)!;
             Rect Browser(){if(!IsWindowVisible(inside.Handle))return Rect.Empty;GetWindowRect(inside.Handle,out var at);return new(at.Left,at.Top,at.Right-at.Left,at.Bottom-at.Top);}
             async Task<List<(Rect Glass,Rect Page,double Content)>> Film(string name,Action act,Func<bool> done)
@@ -45,8 +46,10 @@ internal static partial class Program
                     if(!small.IsVisible)return;
                     double Of(FrameworkElement one)=>one.IsVisible?one.Opacity:0;
                     var browser=Browser();
+                    var edge=(FrameworkElement)Get(small,"glass")!;
+                    if(pane.Opacity>0&&pane.IsArrangeValid&&edge.IsArrangeValid)framed&=Math.Abs(pane.ActualWidth-edge.ActualWidth)<=1&&Math.Abs(pane.TranslatePoint(new Point(),edge).X)<=1;
                     seen.Add((Glass(),browser,pane.Opacity*Math.Max(Of(welcome),Of(back))));
-                    if(pictures.Count<14)pictures.Add(Picture(browser));
+                    if(pictures.Count<14&&(seen.Count<2||seen[^1]!=seen[^2]))pictures.Add(Picture(browser));
                 }
                 BitmapSource Picture(Rect browser)
                 {
@@ -79,6 +82,7 @@ internal static partial class Program
             var opening=await Film("open",()=>small.Open(null,Brushes.Black,0),Still);
             var page1=Glass();
             Check(opening.Count(one=>!one.Page.IsEmpty)>=2&&opening.Any(one=>!one.Page.IsEmpty&&one.Glass.Height<page1.Height*0.95),"turn: a page that is ready opens with its glass, not after it");
+            Check(framed,"turn: nothing of the frame is seen outside the glass");
             Check(opening.All(one=>Within(one.Page,one.Glass)),"turn: the page never comes out of the glass");
             var whole=Browser();
 
@@ -104,7 +108,7 @@ internal static partial class Program
             Check(!IsWindowVisible(inside.Handle),"turn: and nothing of it is left");
 
             // The widgets turn into the page.
-            var settings=(ScoutSettings)Get(window,"settings")!;var enabled=settings.EnabledWebWidgets;settings.EnabledWebWidgets=["spotify"];
+            var settings=(ScoutSettings)Get(window,"settings")!;var enabled=settings.EnabledWebWidgets;settings.EnabledWebWidgets=["spotify-web"];
             try
             {
                 await ((Task)Call(window,"ToggleWidgets")!).WaitAsync(limit);
