@@ -262,10 +262,16 @@ public static partial class DocumentNameRanking
         var normalizedQuery = Ranking.Normalize(query.Trim());
         var stem = Ranking.Normalize(Path.GetFileNameWithoutExtension(title));
         return Ranking.Normalize(title) == normalizedQuery
-            || stem == normalizedQuery
-            || Spaced(stem) == Spaced(normalizedQuery);
+            || stem == normalizedQuery;
     }
 
-    // Nobody types the underscores: "cv 2026" is the name of cv_2026.docx.
+    /// <summary><see cref="Exact"/>, or the name as people type it: "cv 2026" for cv_2026.docx.</summary>
+    public static bool ExactAsTyped(string title, string query)
+    {
+        if (Exact(title, query)) return true;
+        string typed = Spaced(Ranking.Normalize(query));
+        return typed.Length > 0 && Spaced(Ranking.Normalize(Path.GetFileNameWithoutExtension(title))) == typed;
+    }
+
     static string Spaced(string name) => string.Join(' ', name.Split(['_', '-', ' '], StringSplitOptions.RemoveEmptyEntries));
 }

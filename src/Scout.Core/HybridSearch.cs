@@ -476,7 +476,7 @@ public static partial class HybridSearch
                 }
             }
 
-            bool exact = !obscureUnrequested && !generatedNoise && candidate.NameRank.HasValue && DocumentNameRanking.Exact(candidate.Hit.Title, query);
+            bool exact = !obscureUnrequested && !generatedNoise && candidate.NameRank.HasValue && DocumentNameRanking.ExactAsTyped(candidate.Hit.Title, query);
             candidate.EvidenceTier = exact
                 ? 3
                 : natural && candidate.Hit.PhraseMatch
