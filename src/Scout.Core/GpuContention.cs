@@ -8,12 +8,19 @@ namespace Scout.Core;
 /// Scout's own embedding inference keeps running while the user types or browses; it
 /// yields only when another program genuinely loads the 3D or compute engines (a game,
 /// a render, another model). Sampling runs on its own timer so no caller waits for it.
+/// Windows lists hundreds of counters per sample, so the timer runs only while somebody
+/// reads the load: it stops after half a minute without readers and the next one starts it.
 /// </summary>
 public sealed partial class GpuContention : IDisposable
 {
     /// <summary>Load on one engine, summed over other processes, from which Scout yields.</summary>
     public const double StressThreshold = 60;
     static readonly TimeSpan Interval = TimeSpan.FromSeconds(2);
+    /// <summary>Time without readers after which sampling stops.</summary>
+    public static readonly TimeSpan UnreadLimit = TimeSpan.FromSeconds(30);
+    /// <summary>Windows gives a finished program's number to a new one: what is known about
+    /// each number is looked up again after this many samples (half a minute).</summary>
+    const int ProcessMemorySamples = 15;
 
     public static GpuContention Process { get; } = new();
 
@@ -24,10 +31,27 @@ public sealed partial class GpuContention : IDisposable
     IntPtr query, counter;
     bool unavailable, starting;
     double? externalLoad;
+    long lastRead;
+    int samples;
 
     /// <summary>Highest summed load of another program on one 3D or compute engine, in
-    /// percent; null until a sample exists or where the counters are unavailable.</summary>
-    public double? ExternalLoad { get { Start(); lock (gate) return externalLoad; } }
+    /// percent; null until a sample exists or where the counters are unavailable. The first
+    /// reads after a stop get the last load known, until the next sample a moment later.</summary>
+    public double? ExternalLoad
+    {
+        get
+        {
+            Volatile.Write(ref lastRead, Environment.TickCount64);
+            Start();
+            lock (gate) return externalLoad;
+        }
+    }
+
+    /// <summary>True while the counters are open and sampled.</summary>
+    public bool Sampling { get { lock (gate) return timer is not null; } }
+
+    /// <summary>Whether sampling goes on, given the time since the last read.</summary>
+    public static bool KeepSampling(TimeSpan sinceLastRead) => sinceLastRead < UnreadLimit;
 
     /// <summary>True only on a measured load: an unknown GPU never reads as stressed.</summary>
     public bool Stressed => ExternalLoad >= StressThreshold;
@@ -100,8 +124,11 @@ public sealed partial class GpuContention : IDisposable
         {
             lock (gate)
             {
+                if (query != IntPtr.Zero && !KeepSampling(TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref lastRead))))
+                    Stop();
                 if (query == IntPtr.Zero || PdhCollectQueryData(query) != 0)
                     return;
+                if (++samples % ProcessMemorySamples == 0) ownProcess.Clear();
             }
             load = ExternalEngineLoad(ReadInstances(), IsOwn);
         }
@@ -161,13 +188,17 @@ public sealed partial class GpuContention : IDisposable
 
     public void Dispose()
     {
-        lock (gate)
-        {
-            timer?.Dispose();
-            timer = null;
-            if (query != IntPtr.Zero) PdhCloseQuery(query);
-            query = IntPtr.Zero;
-        }
+        lock (gate) Stop();
+    }
+
+    // Under the gate.
+    void Stop()
+    {
+        timer?.Dispose();
+        timer = null;
+        if (query != IntPtr.Zero) PdhCloseQuery(query);
+        query = IntPtr.Zero;
+        ownProcess.Clear();
     }
 
     [StructLayout(LayoutKind.Sequential)]
