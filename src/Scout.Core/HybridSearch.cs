@@ -167,7 +167,18 @@ public static partial class HybridSearch
                 if (isName)
                 {
                     candidate.NameRank = rank;
-                    candidate.Score += nameWeight / (RankConstant + rank);
+                    double effectiveNameWeight = nameWeight;
+                    if (natural && evidenceTerms.Length >= 3 && !DocumentNameRanking.Exact(hit.Title, query))
+                    {
+                        ComputeWeightedTermCoverage(ExtractWordSet(hit.Title), evidenceTerms, out int titleMatches);
+                        if (titleMatches <= 1)
+                        {
+                            // A filename matching only 1 stray term of a 3+ word conceptual query
+                            // should not double-vote over lexical and bury a strong semantic match.
+                            effectiveNameWeight = candidate.LexicalRank.HasValue ? 0.12 : 0.25;
+                        }
+                    }
+                    candidate.Score += effectiveNameWeight / (RankConstant + rank);
                     if (candidate.Hit.StampUtcTicks <= 0 && hit.StampUtcTicks > 0)
                     {
                         candidate.Hit = candidate.Hit with { StampUtcTicks = hit.StampUtcTicks };

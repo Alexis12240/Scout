@@ -897,6 +897,20 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
         semantic: [new(textTie, 0.68f), new(mediaHit, 0.68f)]);
     Check(mediaFused[0].Hit.Path == mediaHit.Path,
         "DigUp calibration: native multimodal image/page receives parity boost on descriptive query");
+
+    // 5. Claude's 9-doc regression: 3-word query, 1 semantic-only doc (0.88) vs 8 files matching
+    //    only 1 stray word in BOTH filename and text -> semantic doc must rank 1st, not 9th.
+    var eightDistractors = Enumerable.Range(1, 8)
+        .Select(i => H($@"C:\docs\bateria_nota_{i}.txt", $"nota breve sobre bateria numero {i}"))
+        .ToArray();
+    var trueSemanticDoc = H(@"C:\docs\diseno_disipacion_celdas.pdf", "gestion de temperatura en packs de litio");
+    var nineDocFused = HybridSearch.Fuse(
+        "regulacion termica bateria",
+        lexical: eightDistractors,
+        names: eightDistractors,
+        semantic: [new(trueSemanticDoc, 0.88f)]);
+    Check(nineDocFused.Count == 9 && nineDocFused[0].Hit.Path == trueSemanticDoc.Path,
+        "DigUp calibration: 0.88 semantic doc ranks #1 over 8 single-word lexical+name distractors on 3-word query");
 }
 
 Console.WriteLine($"{checks}/{checks} checks passed");
