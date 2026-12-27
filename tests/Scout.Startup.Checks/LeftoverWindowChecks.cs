@@ -66,6 +66,32 @@ internal static partial class Program
                 await Open(one);await Open(two);
                 one.Leave(atOnce:true);await Task.Delay(200);two.Leave(atOnce:true);
             });
+            // On changing whether a hidden window comes out in pictures, Windows paints it again: empty, over the desktop.
+            await Step("left alone while hidden",async()=>
+            {
+                Console.WriteLine($"  glass: {(glass.IsSuspended?"suspended, "+glass.SuspendReason+" "+glass.LastError:"live")}");
+                await Open(one);
+                uint seen=Affinity(one.PageHandle);
+                if(seen==0||seen!=Affinity(new System.Windows.Interop.WindowInteropHelper(window).Handle))failures.Add($"on screen, its page does not follow the glass ({seen})");
+                // A window that is not layered loses it when Windows hides it, with nobody else asking: that is what is to be found, and no other change.
+                ShowWindow(one.Handle,0);await Task.Delay(100);
+                uint left=Affinity(one.Handle);
+                ShowWindow(one.Handle,4);SetWindowDisplayAffinity(one.Handle,seen);await Task.Delay(100);
+                window.Hide();await Task.Delay(400);
+                if(Affinity(one.Handle)!=left)failures.Add($"the window that left with Scout changed ({Affinity(one.Handle)})");
+                window.Show();await Task.Delay(500);
+                await Open(one);one.Leave(atOnce:true);await Task.Delay(300);
+                // Windows itself forgets it on hiding them: put back, a change of ours can be told.
+                SetWindowDisplayAffinity(one.PageHandle,seen);SetWindowDisplayAffinity(one.Handle,seen);
+                window.Hide();await Task.Delay(400);
+                if(Affinity(one.PageHandle)!=seen||Affinity(one.Handle)!=seen)failures.Add($"closed before, its windows changed when Scout left ({Affinity(one.Handle)}, {Affinity(one.PageHandle)})");
+                window.Show();await Task.Delay(500);
+                await Open(one);
+                glass.ToggleSnipping();
+                if(Affinity(one.PageHandle)!=0)failures.Add("its page is missing from a screenshot");
+                glass.ToggleSnipping();
+                if(Affinity(one.PageHandle)!=seen)failures.Add("after a screenshot its page does not follow the glass");
+            });
             var dice=new Random(7);
             await Step("opened and closed many times",async()=>
             {
@@ -109,6 +135,7 @@ internal static partial class Program
             Tell(name);
             one.Leave(atOnce:true);two.Leave(atOnce:true);await Task.Delay(100);
         }
+        static uint Affinity(IntPtr handle){if(!GetWindowDisplayAffinity(handle,out uint value))throw new System.ComponentModel.Win32Exception();return value;}
         void Tell(string name)=>Console.WriteLine($"  {name}: "+string.Join(" | ",new[]{one,two}.Select(page=>$"{page.Page.Id} frame {State(page.Handle)} page {State(page.PageHandle)}")));
         static string State(IntPtr handle)
         {
@@ -122,5 +149,6 @@ internal static partial class Program
     [DllImport("user32.dll")]static extern bool IsIconic(IntPtr window);
     [DllImport("user32.dll")]static extern bool ShowWindow(IntPtr window,int command);
     [DllImport("user32.dll")]static extern bool ShowOwnedPopups(IntPtr window,bool show);
+    [DllImport("user32.dll")]static extern bool SetWindowDisplayAffinity(IntPtr window,uint affinity);
     [DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr window,out ScreenArea area);
 }

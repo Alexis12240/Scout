@@ -14,8 +14,8 @@ internal sealed partial class WebWidgetWindow
     MusicWelcome? welcome;
     bool HasWelcome=>welcome is not null||events is not null;
     bool welcoming;
-    /// <summary>What the glass grows from; the drop beside the bar, or the welcome when the page takes its place.</summary>
-    Size growsFrom=new(Seed,Seed);
+    /// <summary>Of the glass around the welcome.</summary>
+    Size cover;
 
     /// <summary>Gives the window the welcome of the pages of music.</summary>
     internal void UseWelcome(Func<(SystemMediaWidgetService? Player,Func<Task<bool>> Ask)> music)
@@ -34,7 +34,14 @@ internal sealed partial class WebWidgetWindow
     }
     Func<(SystemMediaWidgetService? Player,Func<Task<bool>> Ask)>? listen;
 
-    void RefitWelcome(){if(!welcoming)return;FitWelcome();if(IsVisible&&closing<0)Settle();}
+    /// <summary>Something came or went in it, and it changes height with it.</summary>
+    void RefitWelcome()
+    {
+        if(!welcoming)return;
+        if(!IsVisible||closing>=0||!ScoutMotion.Enabled||growth!=1&&!turning){FitWelcome();if(IsVisible&&closing<0)Settle();return;}
+        var before=cover;
+        if(MeasureWelcome()!=before)TurnTo(cover,cross:false);
+    }
     void FocusWelcome(){welcome?.FocusSearch();events?.FocusFirst();}
 
     SystemMediaWidgetService? player;
@@ -80,7 +87,6 @@ internal sealed partial class WebWidgetWindow
     /// <summary>With the page already there it opens as it was left; to sign in, or with somewhere to go, the page is wanted at once.</summary>
     void ChooseWelcome(string? address)
     {
-        growsFrom=new(Seed,Seed);
         // A calendar is asked what comes next each time; its page may already be there only to watch for notices.
         bool wanted=HasWelcome&&address is null&&!signingIn&&(welcoming||events is not null||page?.Started!=true);
         SetWelcoming(wanted);
@@ -97,9 +103,10 @@ internal sealed partial class WebWidgetWindow
 
     void FitWelcome()
     {
-        Width=WelcomeWidth+Room*2;
-        Height=frame.HeightWithWelcome(WelcomeWidth)+Room*2;
+        MeasureWelcome();
+        Width=cover.Width+Room*2;Height=cover.Height+Room*2;
     }
+    Size MeasureWelcome()=>cover=new(WelcomeWidth,frame.HeightWithWelcome(WelcomeWidth));
 
     void FitPageSize()
     {
@@ -111,10 +118,11 @@ internal sealed partial class WebWidgetWindow
     internal void ShowWelcome()
     {
         if(gone||!HasWelcome||welcoming||closing>=0||!IsVisible)return;
+        double title=frame.TitleAt;
         SetWelcoming(true);
         ShowState();
-        FitWelcome();
-        Settle();
+        if(ScoutMotion.Enabled){MeasureWelcome();TurnTo(cover,cross:true);SlideTitle(title);}
+        else{FitWelcome();Settle();}
         FocusWelcome();
     }
 
@@ -123,12 +131,12 @@ internal sealed partial class WebWidgetWindow
     void Enter(string? address)
     {
         if(gone||!welcoming||closing>=0||page is null)return;
-        var before=new Size(Width-Room*2,Height-Room*2);
+        double title=frame.TitleAt;
         SetWelcoming(false);
         sizes.MarkOpened(Page.Id);
-        if(ScoutMotion.Enabled){growsFrom=before;growth=0;speed=0;}else growth=1;
-        FitPageSize();
-        Settle();
+        if(IsVisible&&ScoutMotion.Enabled){var size=sizes.SizeOf(Page.Id);TurnTo(new(size.Width,size.Height),cross:true);SlideTitle(title);}
+        else{EndTurn();growth=1;FitPageSize();Settle();}
+        PlacePage();
         page.Wake();
         if(address is not null)page.Go(address);
         else if(page.State is WebPageState.Offline or WebPageState.Failed or WebPageState.Refused)page.Retry();

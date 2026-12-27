@@ -56,6 +56,16 @@ public partial class MainWindow
         else if (PreviewHost.IsVisible) preview.ResumePlayback();
     }
 
+    /// <summary>The menu of actions is drawn in Scout's window, so a page of any kind would cover it.</summary>
+    void CoverPages(bool covered)
+    {
+        CoverBeside(covered);
+        if (previewOpen) preview?.CoverPage(covered);
+        if (!webVisible) return;
+        if (covered) browserOverlay?.DetachAndHide();
+        else if (browser is { } page) AttachBrowserHost(page);
+    }
+
     /// <summary>Its room is kept, so the list has the same width when Scout comes back.</summary>
     void DropBeside()
     {
@@ -141,7 +151,7 @@ public partial class MainWindow
     }
 
     /// <summary>Esc: from the whole screen to the panel, and from the panel to the list.</summary>
-    void BackFromPreview() { if (preview?.BackOneStep() != true) ClosePreview(); }
+    void BackFromPreview() { if (preview?.BackOneStep() != true && !BackToFolder()) ClosePreview(); }
 
     /// <summary>The big one goes back to the side of the list when it grew from there. The document stays where it was being read.</summary>
     bool StepBackBeside()

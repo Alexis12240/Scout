@@ -287,7 +287,7 @@ public partial class PreviewView
         WordDocumentModel? model = null;
         try
         {
-            model = await Task.Run(() => WordDocumentModel.Parse(hit.Path, maxBlocks: 600, maxChars: 120_000, token: cancellation.Token), cancellation.Token);
+            model = await Task.Run(() => WordDocumentModel.Parse(hit.Path, maxBlocks: ShownBlocks, maxChars: ContentReader.MaxTextChars, token: cancellation.Token), cancellation.Token);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
@@ -334,25 +334,29 @@ public partial class PreviewView
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            return WordSheet.Read(file, 2500, token);
+            return WordSheet.Read(file, 20_000, token);
         }
         catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException or FormatException) { return null; }
     }
 
     /// <param name="typed">What was written in the search of the document, or null for what was searched in Scout.</param>
-    void DrawWordSheet(WordSheet sheet, OfficePictures pictures, WordDocumentModel model, Hit hit, string query, string? typed, CancellationToken token)
+    void DrawWordSheet(WordSheet whole, OfficePictures pictures, WordDocumentModel model, Hit hit, string query, string? typed, CancellationToken token)
     {
+        var sheet = PartWithPassage(whole, hit, query, typed);
         ResetTextCardFrame(documentSheet: true, codeSheet: false);
         textBarIsWordDocument = true;
         matchAnchors.Clear();
         syntaxRuns.Clear();
         primaryWashParagraphs.Clear();
         primaryMatchParagraph = null;
+        primaryMatchOffset = 0;
         currentMatchIndex = 0;
 
         var terms = typed is null ? DocumentTerms(hit, query, words => WordPaper.Texts(sheet).Any(text => ContainsAnyTerm(text, words))) : [typed];
         string? section = typed is not null ? null : model.FindMatchingSection(!string.IsNullOrWhiteSpace(hit.Preview) ? hit.Preview : query) ?? (string.IsNullOrWhiteSpace(query) ? null : model.FindMatchingSection(query));
-        var document = WordPaper.Draw(sheet, pictures, terms, (paragraph, mark, place, heading) => matchAnchors.Add((paragraph, mark, place, heading)));
+        var written = new List<(Paragraph Drawn, string Text, string? Heading)>();
+        var document = WordPaper.Draw(sheet, pictures, terms, (paragraph, mark, place, heading) => matchAnchors.Add((paragraph, mark, place, heading)),
+            (paragraph, text, heading) => written.Add((paragraph, text, heading)));
         if (sheet.Truncated)
         {
             var notice = new Paragraph(new Run(UiText.Get(UiStrings.PreviewLimited).TrimStart('\r', '\n'))) { FontSize = 11 };
@@ -366,9 +370,15 @@ public partial class PreviewView
         matchesArePartial = sheet.Truncated;
         WrapButton.Visibility = Visibility.Collapsed;
         ShowWrap();
+        int start;
+        if (typed is null && PassageLocator.Find(written.Select(w => w.Text).ToArray(), hit.Preview, query, token) is { } found)
+        {
+            start = StartAtPassage(written.Select(w => (w.Drawn, w.Text)).ToArray(), found, terms);
+            section = written[found.Piece].Heading;
+        }
+        else start = section is null ? 0 : Math.Max(0, matchAnchors.FindIndex(a => string.Equals(a.Label, section, StringComparison.OrdinalIgnoreCase)));
         TextLineLabel.Text = string.IsNullOrWhiteSpace(section) ? "" : UiText.Get(UiStrings.PillReasonSection, TruncateLabel(section, 48));
-        int start = section is null ? -1 : matchAnchors.FindIndex(a => string.Equals(a.Label, section, StringComparison.OrdinalIgnoreCase));
-        ShowFirstTextMatch(Math.Max(0, start), token);
+        ShowFirstTextMatch(start, token);
     }
 
     /// <summary>The paper takes the width there is. When it is little, first its margins give way and then the whole sheet is seen smaller.</summary>
@@ -406,6 +416,7 @@ public partial class PreviewView
         syntaxRuns.Clear();
         primaryWashParagraphs.Clear();
         primaryMatchParagraph = null;
+        primaryMatchOffset = 0;
         currentMatchIndex = 0;
 
         (inactiveMatchBrush, activeMatchBrush, lineWashBrush) = CreateHighlightBrushes();
@@ -429,6 +440,7 @@ public partial class PreviewView
         int headingCount = 0;
         int blockIndex = 0;
         string? runningHeading = null;
+        var written = new List<(Paragraph Drawn, string Text, string? Heading)>();
 
         bool yieldBetweenBlocks = model.Blocks.Count > 80;
         const int maxWordTableRows = 60, maxWordTableCols = 12;
@@ -464,6 +476,7 @@ public partial class PreviewView
                     }
                     var localRuns = new List<MatchMark>();
                     AppendRichRuns(p.Inlines, h.Runs, terms, inactiveMatchBrush, localRuns, monoFont);
+                    written.Add((p, WordDocumentModel.JoinRuns(h.Runs), runningHeading));
                     foreach (var r in localRuns)
                         matchAnchors.Add((p, r, blockIndex, runningHeading));
                     if (localRuns.Count > 0 && primaryMatchParagraph is null)
@@ -489,6 +502,7 @@ public partial class PreviewView
                     };
                     var localRuns = new List<MatchMark>();
                     AppendRichRuns(p.Inlines, para.Runs, terms, inactiveMatchBrush, localRuns, monoFont);
+                    written.Add((p, WordDocumentModel.JoinRuns(para.Runs), runningHeading));
                     foreach (var r in localRuns)
                         matchAnchors.Add((p, r, blockIndex, runningHeading));
                     if (localRuns.Count > 0 && primaryMatchParagraph is null)
@@ -528,6 +542,7 @@ public partial class PreviewView
 
                     var localRuns = new List<MatchMark>();
                     AppendRichRuns(p.Inlines, li.Runs, terms, inactiveMatchBrush, localRuns, monoFont);
+                    written.Add((p, WordDocumentModel.JoinRuns(li.Runs), runningHeading));
                     foreach (var r in localRuns)
                         matchAnchors.Add((p, r, blockIndex, runningHeading));
                     if (localRuns.Count > 0 && primaryMatchParagraph is null)
@@ -578,6 +593,7 @@ public partial class PreviewView
                             {
                                 var localRuns = new List<MatchMark>();
                                 AppendRichRuns(cellParagraph.Inlines, sourceRow[cIdx], terms, inactiveMatchBrush, localRuns, monoFont);
+                                written.Add((cellParagraph, WordDocumentModel.JoinRuns(sourceRow[cIdx]), runningHeading));
                                 foreach (var run in localRuns)
                                     matchAnchors.Add((cellParagraph, run, blockIndex, runningHeading));
                                 if (localRuns.Count > 0 && primaryMatchParagraph is null)
@@ -612,12 +628,17 @@ public partial class PreviewView
         matchesArePartial = model.Truncated;
         WrapButton.Visibility = Visibility.Collapsed;
         ShowWrap();
+        int start;
+        if (typed is null && PassageLocator.Find(written.Select(w => w.Text).ToArray(), hit.Preview, query, token) is { } found)
+        {
+            start = StartAtPassage(written.Select(w => (w.Drawn, w.Text)).ToArray(), found, terms);
+            matchedSection = written[found.Piece].Heading;
+        }
+        // The section of the result is where to start: the same word may be many pages before it.
+        else start = matchedSection is null ? 0 : Math.Max(0, matchAnchors.FindIndex(a => string.Equals(a.Label, matchedSection, StringComparison.OrdinalIgnoreCase)));
         TextLineLabel.Text = !string.IsNullOrWhiteSpace(matchedSection) ? UiText.Get(UiStrings.PillReasonSection, TruncateLabel(matchedSection, 48))
             : headingCount > 0 ? UiText.Get(UiStrings.PreviewWordHeadingCount, headingCount) : "";
-        // The section of the result is where to start: the same word may be many pages before it.
-        int start = matchedSection is null ? -1 : matchAnchors.FindIndex(a => string.Equals(a.Label, matchedSection, StringComparison.OrdinalIgnoreCase));
-        ShowFirstTextMatch(Math.Max(0, start), token);
-
+        ShowFirstTextMatch(start, token);
     }
 
     async Task LoadPowerPointPreviewAsync(Hit hit, IndexStore store, string query)
@@ -669,10 +690,14 @@ public partial class PreviewView
         preferredSlide ??= matchedByModel?.Number;
 
         int? opensAt = preferredSlide is int number ? model.Slides.ToList().FindIndex(s => s.Number == number) : null;
-        RenderSlides(model, DocumentTerms(hit, query, words => HasWords(model, words)), opensAt);
+        var terms = DocumentTerms(hit, query, words => HasWords(model, words));
+        // What the result says is looked for in the slides themselves. The number is only for when its words are not there.
+        int match = 0;
+        if (PassageInSlides(model, hit, query, terms) is { } passage) (opensAt, match) = passage;
+        RenderSlides(model, terms, opensAt, match);
         OpenFind(query, (typed, _) =>
         {
-            if (typed is null) RenderSlides(model, DocumentTerms(hit, query, words => HasWords(model, words)), opensAt);
+            if (typed is null) RenderSlides(model, terms, opensAt, match);
             else RenderSlides(model, [typed], null);
             return Task.CompletedTask;
         });
@@ -710,7 +735,7 @@ public partial class PreviewView
         [slide.Title ?? "", .. slide.Bullets, .. slide.Tables.SelectMany(row => row), slide.Notes ?? ""];
 
     /// <param name="opensAt">The slide of the result, which is shown even if none of the words is in it.</param>
-    void RenderSlides(PresentationModel model, List<string> terms, int? opensAt)
+    void RenderSlides(PresentationModel model, List<string> terms, int? opensAt, int match = 0)
     {
         SlidesScroller.ItemsSource = null;
         slideEntries.Clear();
@@ -750,7 +775,7 @@ public partial class PreviewView
         ShowSlideThumbs(model);
         ShowSlideNumber(Math.Clamp(opensAt ?? 0, 0, Math.Max(0, slideCount - 1)));
 
-        int start = opensAt is int slideIndex ? slideMatches.FindIndex(m => m.SlideIndex == slideIndex) : slideMatches.Count > 0 ? 0 : -1;
+        int start = opensAt is int slideIndex ? slideMatches.FindIndex(m => m.SlideIndex == slideIndex && m.Item2 == match) : slideMatches.Count > 0 ? 0 : -1;
         if (start >= 0) JumpToSlideMatch(start);
         else
         {
@@ -1053,7 +1078,7 @@ public partial class PreviewView
     /// <summary>A match is a cell, however many times the word is in it: that is what is looked for in a table.</summary>
     async Task FindCellsAsync(WorkbookModel model, Hit hit, string query, string? typed, int fromSheet, CancellationToken token)
     {
-        var (terms, cells) = await Task.Run(() =>
+        var (terms, cells, place) = await Task.Run(() =>
         {
             var words = typed is not null ? [typed] : DocumentTerms(hit, query, some => model.Sheets.Any(s => s.Rows.Any(row => row.Any(cell => ContainsAnyTerm(cell, some)))));
             var found = new List<(int, int, int)>();
@@ -1065,7 +1090,8 @@ public partial class PreviewView
                     for (int c = 0; c < Math.Min(row.Count, MaxSheetColumns); c++)
                         if (ContainsAnyTerm(row[c], words)) found.Add((s, r, c));
                 }
-            return (words, found);
+            var all = typed is not null ? [] : model.Sheets.SelectMany((sheet, s) => sheet.Rows.SelectMany((row, r) => row.Take(MaxSheetColumns).Select((text, c) => (s, r, c, text)))).ToArray();
+            return (words, found, typed is not null ? null : PassageInCells(all, hit, query, fromSheet, found, token));
         }, token);
         if (token.IsCancellationRequested) return;
 
@@ -1077,7 +1103,14 @@ public partial class PreviewView
         for (int s = 0; s < sheetTabButtons.Count; s++)
             sheetTabButtons[s].Content = model.Sheets[s].Name + (excelMatches.Any(m => m.SheetIndex == s) ? " •" : "");
 
-        int start = excelMatches.FindIndex(m => m.SheetIndex >= fromSheet);
+        if (place is { } cell && !excelMatches.Contains(cell))
+        {
+            SelectExcelSheet(cell.Sheet);
+            ShowCount();
+            if (activeSheetList is { } list && activeSheetRows is { } rows && cell.Row < rows.Count) list.ScrollIntoView(rows[cell.Row]);
+            return;
+        }
+        int start = place is { } there ? excelMatches.IndexOf(there) : excelMatches.FindIndex(m => m.SheetIndex >= fromSheet);
         if (start < 0 && excelMatches.Count > 0) start = 0;
         SelectExcelSheet(start >= 0 ? excelMatches[start].SheetIndex : fromSheet);
         if (start >= 0) JumpToCellMatch(start);

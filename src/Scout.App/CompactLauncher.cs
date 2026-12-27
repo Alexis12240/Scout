@@ -87,7 +87,7 @@ public partial class MainWindow
         {
             if(collapse)
             {
-                expandedHeight=Math.Max(ExpandedMinHeight,Height);compact=true;
+                expandedHeight=Math.Max(ExpandedMinHeight,wishedHeight.Of(Height));compact=true;
                 if(allowMotion&&IsLoaded&&Motion.Level!=MotionLevel.None&&!compactMenu&&ResultsIsland is {Visibility:Visibility.Visible})
                 {
                     collapsingResults=true;
@@ -102,7 +102,7 @@ public partial class MainWindow
             }
             else
             {
-                compact=false;MinHeight=ExpandedMinHeight;Height=Math.Max(ExpandedMinHeight,expandedHeight);
+                compact=false;MinHeight=ExpandedMinHeight;Height=wishedHeight.Fit(Math.Max(ExpandedMinHeight,expandedHeight),CurrentWorkArea().Height);
                 expandingResults=allowMotion&&IsLoaded;
                 ClampWindow();
             }
@@ -118,6 +118,8 @@ public partial class MainWindow
             LauncherPanel.Visibility=(!collapsingResults&&(compact||compactMenu))||webVisible||internalPageOpen||previewOpen?Visibility.Collapsed:Visibility.Visible;
             Footer.Visibility=hideMode?Visibility.Collapsed:Visibility.Visible;
             ShowFilters();
+            // Over a page or the big preview, Enter has nothing left to open.
+            OpenButton.Visibility=webVisible||previewOpen?Visibility.Collapsed:Visibility.Visible;
             ModeColumn.Width=new GridLength(0);
             // Keep SettingsButton right next to DictateButton in BOTH compact and expanded modes.
             SettingsButton.Visibility=internalPageOpen?Visibility.Collapsed:Visibility.Visible;

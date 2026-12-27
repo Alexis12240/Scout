@@ -169,7 +169,7 @@ internal static class PdfiumNative
             if (!info.Exists || info.Length <= 0 || info.Length > MaxPdfBytes) return false;
             length = info.Length;
             ticks = info.LastWriteTimeUtc.Ticks;
-            pdfBytes = File.ReadAllBytes(fullPath);
+            pdfBytes = Scout.Core.SharedFile.ReadAllBytes(fullPath);
         }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }

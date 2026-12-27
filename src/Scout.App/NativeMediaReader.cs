@@ -282,7 +282,7 @@ internal sealed class NativeMediaReader
     {
         var file=new FileInfo(path);string request=Path.Combine(work,"request.json"),response=Path.Combine(work,"response.json");
         await File.WriteAllTextAsync(request,JsonSerializer.Serialize(new MediaVisualWorker.Request(path,file.Length,file.LastWriteTimeUtc.Ticks,page,options.MaxPixels,Math.Clamp(width,112,4800))),token);
-        await Run(executable,new[]{"--media-visual-worker",request,response},work,token);
+        await Run(executable,new[]{"--media-visual-worker",request,response},work,token,interactive:true);
         var reply=JsonSerializer.Deserialize<MediaVisualWorker.Reply>(await File.ReadAllTextAsync(response,token))??throw new InvalidDataException("Missing PDF worker reply.");
         if(reply.Width<1||reply.Height<1||(long)reply.Width*reply.Height>options.MaxPixels||reply.Total<=page)throw new InvalidDataException("Invalid PDF worker dimensions.");
         return reply;
@@ -395,7 +395,7 @@ internal sealed class NativeMediaReader
         // Owned Scout worker: the decoder runs in its per-job scratch folder,
         // never in the installation directory, and is bounded by a job object.
         var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=work,RedirectStandardOutput=true,RedirectStandardError=true};foreach(string a in args)info.ArgumentList.Add(a);
-        using var job=new ProcessResourceJob((interactive?384L:768L)*1024*1024,interactive?50:20);using var process=Process.Start(info)??throw new IOException("No inició el lector multimedia.");
+        using var job=new ProcessResourceJob(768L*1024*1024,interactive?50:20);using var process=Process.Start(info)??throw new IOException("No inició el lector multimedia.");
         try
         {
             job.Assign(process);var error=ReadDiagnostic(process.StandardError,token);

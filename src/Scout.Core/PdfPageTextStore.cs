@@ -222,6 +222,10 @@ public sealed partial class PdfPageTextStore
             {
                 Read(exact, true);
             }
+            if (hits.Count < limit && Queries.ToWholeWordFts(query) is { } whole)
+            {
+                Read(whole, false);
+            }
             if (hits.Count < limit)
             {
                 Read(fts, false);
@@ -233,6 +237,10 @@ public sealed partial class PdfPageTextStore
         }
         if (hits.Count < limit)
         {
+            if (Queries.ToWholeWordFts(query) is { } wholeWords)
+            {
+                SearchOcr(db, query, wholeWords, root, current, seen, rejected, hits, limit, token);
+            }
             SearchOcr(db, query, fts, root, current, seen, rejected, hits, limit, token);
         }
         return hits;

@@ -343,7 +343,7 @@ public partial class PreviewView : UserControl, IDisposable
                 await LoadHtml(hit, query);
                 return;
             }
-            if (ext == ".pdf") { await LoadPdf(hit, query); return; }
+            if (ext == ".pdf") { await LoadPdf(hit, store, query); return; }
             if (MediaFormats.IsAudioVideo(hit.Path))
             {
                 await LoadMediaPreview(hit, store);
@@ -471,6 +471,7 @@ public partial class PreviewView : UserControl, IDisposable
         syntaxRuns.Clear();
         primaryWashParagraphs.Clear();
         primaryMatchParagraph = null;
+        primaryMatchOffset = 0;
         SlidesScroller.ItemsSource = null;
         slideEntries.Clear();
         slideMatches.Clear();

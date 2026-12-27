@@ -7111,6 +7111,20 @@
       "en-US": "Glass tint level"
     },
     {
+      "key": "Shortcut.NeedsResult",
+      "field": "ShortcutNeedsResult",
+      "scope": "Scout.App",
+      "es-MX": "Elige primero un resultado.",
+      "en-US": "Choose a result first."
+    },
+    {
+      "key": "Shortcut.NotForResult",
+      "field": "ShortcutNotForResult",
+      "scope": "Scout.App",
+      "es-MX": "{0} no sirve con este resultado.",
+      "en-US": "{0} does not work with this result."
+    },
+    {
       "key": "Settings.ShortcutInvalid",
       "field": "SettingsShortcutInvalid",
       "scope": "Scout.App",
@@ -12165,6 +12179,20 @@
       "en-US": "Page {0}"
     },
     {
+      "key": "Preview.OpenInWindows",
+      "field": "PreviewOpenInWindows",
+      "scope": "Scout.App",
+      "es-MX": "Abrir en Windows",
+      "en-US": "Open in Windows"
+    },
+    {
+      "key": "Preview.FolderMatches",
+      "field": "PreviewFolderMatches",
+      "scope": "Scout.App",
+      "es-MX": "Coincide con «{0}»",
+      "en-US": "Matches “{0}”"
+    },
+    {
       "key": "Preview.Recent",
       "field": "PreviewRecent",
       "scope": "Scout.App",
@@ -13120,8 +13148,8 @@
       "key": "Settings.LiquidRefractionCaptureNote",
       "field": "SettingsLiquidRefractionCaptureNote",
       "scope": "Scout.App",
-      "es-MX": "F8 · Pausar para Recortes (30 s)     Ctrl+F8 · Guardar PNG",
-      "en-US": "F8 · Pause for Snipping Tool (30 s)     Ctrl+F8 · Save PNG"
+      "es-MX": "F8 · Copiar una captura     Ctrl+F8 · Guardar PNG     Mayús+F8 · Pausar para Recortes (30 s)",
+      "en-US": "F8 · Copy a screenshot     Ctrl+F8 · Save PNG     Shift+F8 · Pause for Snipping Tool (30 s)"
     },
     {
       "key": "Settings.LiquidGlassSection",
@@ -15152,6 +15180,48 @@
       "scope": "Scout.App",
       "es-MX": "Scout no manda mensajes por voz",
       "en-US": "Scout does not send messages by voice"
+    },
+    {
+      "key": "Page.Leave",
+      "field": "PageLeave",
+      "scope": "Scout.App",
+      "es-MX": "¿Salir de {0}?",
+      "en-US": "Leave {0}?"
+    },
+    {
+      "key": "Page.LeaveAfter",
+      "field": "PageLeaveAfter",
+      "scope": "Scout.App",
+      "es-MX": "Puede que no se guarde lo que estabas haciendo ahí.",
+      "en-US": "What you were doing there may not be saved."
+    },
+    {
+      "key": "Page.LeaveAction",
+      "field": "PageLeaveAction",
+      "scope": "Scout.App",
+      "es-MX": "Salir",
+      "en-US": "Leave"
+    },
+    {
+      "key": "Page.Stay",
+      "field": "PageStay",
+      "scope": "Scout.App",
+      "es-MX": "Quedarme",
+      "en-US": "Stay"
+    },
+    {
+      "key": "Page.Says",
+      "field": "PageSays",
+      "scope": "Scout.App",
+      "es-MX": "{0} dice",
+      "en-US": "{0} says"
+    },
+    {
+      "key": "Page.Accept",
+      "field": "PageAccept",
+      "scope": "Scout.App",
+      "es-MX": "Aceptar",
+      "en-US": "OK"
     }
   ]
 }

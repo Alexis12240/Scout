@@ -66,7 +66,10 @@ public partial class WebWidgetFrame : UserControl
     internal void ShowWelcome(bool on,bool left=false)
     {
         welcoming=on;this.left=left;
-        WelcomeSlot.Visibility=on?Visibility.Visible:Visibility.Collapsed;
+        // Turned round half way, it goes back from as much of it as was seen.
+        seen=!turning?1:on?PageBack.Opacity:WelcomeHost.Opacity;
+        StopTurning();
+        WelcomeHost.Visibility=on?Visibility.Visible:Visibility.Collapsed;
         PageBack.Visibility=PageSlot.Visibility=on?Visibility.Collapsed:Visibility.Visible;
         // The page has not been asked for: there is nothing of it to pin, enlarge or go back in.
         Home.IsHitTestVisible=Home.Focusable=!on&&WelcomeSlot.Children.Count>0;
@@ -74,13 +77,81 @@ public partial class WebWidgetFrame : UserControl
         ShowArrows();
     }
 
+    // --- One taking the place of the other
+
+    /// <summary>Content that leaves is gone after this; the one that arrives comes in right behind it.</summary>
+    internal const double LeaveSeconds=0.09,ArriveFrom=0.05,ArriveSeconds=0.08;
+    bool turning,crossing;
+    double seen=1;
+
+    /// <summary>Where the page goes, counted from the edges of the frame.</summary>
+    internal Thickness AroundPage
+    {
+        get
+        {
+            var root=(Grid)Content;Thickness edge=root.Margin,slot=PageSlot.Margin;
+            double below=SignInRow.Visibility==Visibility.Visible?SignInRow.ActualHeight+SignInRow.Margin.Top+SignInRow.Margin.Bottom:0;
+            return new(edge.Left+slot.Left,edge.Top+root.RowDefinitions[0].Height.Value+slot.Top,edge.Right+slot.Right,edge.Bottom+slot.Bottom+below);
+        }
+    }
+
+    /// <summary>After <see cref="ShowWelcome"/>: what was there before is back, and <see cref="Turn"/> takes it out. While the
+    /// frame changes size the welcome keeps its own, so nothing in it moves.</summary>
+    /// <param name="whole">The size of the frame around the welcome.</param>
+    /// <param name="cross">False when only the size changes.</param>
+    internal void BeginTurn(Size whole,bool cross)
+    {
+        var edge=((Grid)Content).Margin;
+        turning=true;ClipToBounds=true;
+        WelcomeHost.HorizontalAlignment=HorizontalAlignment.Left;WelcomeHost.VerticalAlignment=VerticalAlignment.Top;
+        WelcomeHost.Width=Math.Max(0,whole.Width-edge.Left-edge.Right);
+        WelcomeHost.Height=Math.Max(0,whole.Height-edge.Top-edge.Bottom-((Grid)Content).RowDefinitions[0].Height.Value);
+        // Half way through a change, the new size does not start the change of content again.
+        if(cross){crossing=true;WelcomeHost.Visibility=PageBack.Visibility=Visibility.Visible;WelcomeHost.IsHitTestVisible=welcoming;Turn(0);}
+    }
+
+    /// <param name="seconds">Since it began.</param>
+    internal void Turn(double seconds)
+    {
+        if(!crossing)return;
+        double leaves=1-Math.Clamp(seconds/LeaveSeconds,0,1),arrives=Math.Clamp((seconds-ArriveFrom)/ArriveSeconds,0,1);
+        FrameworkElement before=welcoming?PageBack:WelcomeHost,after=welcoming?WelcomeHost:PageBack;
+        before.Opacity=seen*leaves;after.Opacity=arrives;
+        if(leaves==0)before.Visibility=Visibility.Collapsed;
+        if(arrives==1){crossing=false;before.Visibility=Visibility.Collapsed;}
+    }
+
+    /// <summary>Everything in its place, at once.</summary>
+    internal void StopTurning()
+    {
+        if(!turning)return;
+        turning=crossing=false;
+        ClearValue(ClipToBoundsProperty);
+        foreach(var property in new[]{WidthProperty,HeightProperty,HorizontalAlignmentProperty,VerticalAlignmentProperty,OpacityProperty,IsHitTestVisibleProperty})WelcomeHost.ClearValue(property);
+        PageBack.ClearValue(OpacityProperty);
+        WelcomeHost.Visibility=welcoming?Visibility.Visible:Visibility.Collapsed;
+        PageBack.Visibility=welcoming?Visibility.Collapsed:Visibility.Visible;
+    }
+
+    /// <summary>Where the title is; the arrows push it when they come and go.</summary>
+    internal double TitleAt=>Title.IsVisible?Title.TranslatePoint(new Point(),Header).X:double.NaN;
+    internal FrameworkElement Heading=>Title;
+    /// <summary>Its icon, where the one that was pressed ends up.</summary>
+    internal FrameworkElement Badge=>Home;
+    internal Button[] Arrows=>[Back,Forward];
+
     /// <summary>How tall the whole frame is with the welcome in it.</summary>
     internal double HeightWithWelcome(double width)
     {
         // What changed inside is only told outwards at the next layout; until then the measure of before would be given again.
+        // What is on its way out does not count, and neither does the size it is held at.
+        var page=PageBack.Visibility;PageBack.Visibility=Visibility.Collapsed;
+        WelcomeHost.Width=WelcomeHost.Height=double.NaN;
         Forget(this);
         Measure(new Size(width,double.PositiveInfinity));
-        return Math.Ceiling(DesiredSize.Height);
+        double height=Math.Ceiling(DesiredSize.Height);
+        PageBack.Visibility=page;
+        return height;
 
         static void Forget(Visual from)
         {

@@ -85,7 +85,7 @@ public partial class PreviewView
             PreviewSurface.Pdf when pdfItems.Count > 0 => Joined(UiText.Get(UiStrings.PreviewPageStarts, pageIndex + 1) + " " + UiText.Get(UiStrings.PageCountOf, pdfItems.Count), Matches(pdfMatches.Count)),
             PreviewSurface.Office when officeIsPowerPoint && slideCount > 0 => Joined(UiText.Get(UiStrings.PreviewSlideHeader, currentSlide + 1) + " " + UiText.Get(UiStrings.PageCountOf, slideCount), Matches(slideMatches.Count)),
             PreviewSurface.Office => Joined(SheetPlace(), Matches(excelMatches.Count)),
-            PreviewSurface.Text when matchAnchors.Count > 0 => Joined(TextLineLabel.Text, Matches(matchAnchors.Count)),
+            PreviewSurface.Text when matchAnchors.Count > 0 || primaryMatchParagraph is not null && TextLineLabel.Text.Length > 0 => Joined(TextLineLabel.Text, Matches(matchAnchors.Count)),
             PreviewSurface.Html => Matches(htmlMatches.Total),
             PreviewSurface.Video when foundMoments.Count > 0 => UiText.Get(UiStrings.PreviewFoundAt, string.Join(" · ", foundMoments.Select(m => MediaChannels.Clock(m.Seconds)).Take(3)) + (foundMoments.Count > 3 ? "…" : "")),
             PreviewSurface.Picture when shownHit?.Media?.Channel is "ocr" or "image_ocr" => UiText.Get(UiStrings.PillReasonImageOcr),

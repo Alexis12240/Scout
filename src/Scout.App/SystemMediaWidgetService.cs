@@ -15,7 +15,8 @@ namespace Scout;
 internal sealed class SystemMediaWidgetService : IDisposable
 {
     const int CoalesceDelayMs = 60;
-    const int MaxThumbnailBytes = 512 * 1024;
+    // Some services hand over the cover at full size; it is drawn small and never kept twice.
+    const int MaxThumbnailBytes = 8 * 1024 * 1024;
 
     readonly object _gate = new();
     readonly SemaphoreSlim _refreshLock = new(1, 1);
@@ -173,6 +174,30 @@ internal sealed class SystemMediaWidgetService : IDisposable
                 : await s.TryPlayAsync().AsTask().ConfigureAwait(false);
             return handled || await s.TryTogglePlayPauseAsync().AsTask().ConfigureAwait(false);
         }, cancellationToken);
+
+    /// <summary>Pauses the music applications that are playing. Windows offers no way to lower them little by little.</summary>
+    internal async Task PauseMusicAppsAsync()
+    {
+        GlobalSystemMediaTransportControlsSessionManager? manager;
+        lock (_gate)
+            manager = _disposed ? null : _manager;
+        if (manager is null)
+            return;
+        try
+        {
+            foreach (var session in manager.GetSessions())
+                if (PlayingPages.IsMusicApp(session.SourceAppUserModelId ?? "")
+                    && session.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                    await session.TryPauseAsync().AsTask(_lifetimeCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex) when (IsRecoverableMediaError(ex))
+        {
+            FailureLog.RecordTolerated(ex, "music-apps");
+        }
+    }
 
     internal Task<bool> TryNextAsync(CancellationToken cancellationToken = default) =>
         ExecuteTransportActionAsync(static s => s.TrySkipNextAsync().AsTask(), cancellationToken);
@@ -382,9 +407,8 @@ internal sealed class SystemMediaWidgetService : IDisposable
                 title = props.Title ?? "";
                 artist = props.Artist ?? "";
                 album = props.AlbumTitle ?? "";
-                if (props.Thumbnail is not null)
-                    thumbnailBytes = await _cover.GetAsync(sourceAppId, title, artist, album,
-                        () => TryReadThumbnailAsync(props.Thumbnail, cancellationToken)).ConfigureAwait(false);
+                thumbnailBytes = await _cover.GetAsync(sourceAppId, title, artist, album,
+                    () => props.Thumbnail is { } thumbnail ? TryReadThumbnailAsync(thumbnail, cancellationToken) : Task.FromResult<byte[]?>(null)).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)

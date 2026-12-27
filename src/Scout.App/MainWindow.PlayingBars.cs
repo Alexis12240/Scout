@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -29,13 +30,17 @@ public partial class MainWindow
         UpdatePlayingBars();
     }
 
+    /// <summary>A small window of Scout, such as the page that plays, counts as Scout.</summary>
+    bool ScoutIsUsed=>IsActive||Application.Current?.Windows.Cast<Window>().Any(window=>window.IsActive)==true;
+
     void UpdatePlayingBars()
     {
         if(exiting)return;
         PlayingBars.Playing=mediaWidgetService?.CurrentSnapshot?.IsPlaying==true;
         PlayingBars.HasTrack=NowPlayingStrip.HasTrack;
         if(!playerMoving)PlayingBars.CoverAway=NowPlayingStrip.IsExpanded?1.0:0.0;
-        if(!IsVisible||!IsActive||!LiquidSpring.MotionEnabled){StopPlayingBars(rest:true);return;}
+        PlayingBars.Live=ScoutIsUsed;
+        if(!IsVisible||!LiquidSpring.MotionEnabled){StopPlayingBars(rest:true);return;}
         if(playingBarsTimer is null)
         {
             playingBarsTimer=new DispatcherTimer(DispatcherPriority.Render){Interval=BarsPace};
@@ -47,7 +52,8 @@ public partial class MainWindow
     }
     void OnPlayingBarsTick(object? sender,EventArgs e)
     {
-        if(exiting||!IsVisible||!IsActive||!LiquidSpring.MotionEnabled){StopPlayingBars(rest:true);return;}
+        if(exiting||!IsVisible||!LiquidSpring.MotionEnabled){StopPlayingBars(rest:true);return;}
+        PlayingBars.Live=ScoutIsUsed;
         double dt=Stopwatch.GetElapsedTime(playingBarsAt).TotalSeconds;
         playingBarsAt=Stopwatch.GetTimestamp();
         if(!PlayingBars.Advance(dt))playingBarsTimer!.Stop();
@@ -67,7 +73,7 @@ public partial class MainWindow
 
     /// <summary>Only a cover that the button shows, or gave, can travel. Otherwise the island brings its own.</summary>
     bool CoverCanTravel=>coverTravels||NowPlayingStrip.Cover is not null&&!barMoving&&!LiquidBrushes.IsHighContrast
-        &&NowPlayingToggleButton.IsVisible&&(NowPlayingStrip.IsExpanded?PlayingBars.CoverHere:PlayingBars.Playing);
+        &&NowPlayingToggleButton.IsVisible&&(NowPlayingStrip.IsExpanded?PlayingBars.CoverHere:PlayingBars.Playing||PlayingBars.HasTrack);
     void BeginCoverTravel()
     {
         if(coverTravels)return;

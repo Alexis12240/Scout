@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2164 (`es-MX` / `en-US`)  
-- `Scout.App`: 1745 claves
+**Total de claves sincronizadas:** 2174 (`es-MX` / `en-US`)  
+- `Scout.App`: 1755 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1070,6 +1070,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Phase.UpdatingContent` | `Scout.Core` | `PhaseUpdatingContent` | Actualizando contenido | Updating content |
 | `Phase.UpdatingBatchContent` | `Scout.Core` | `PhaseUpdatingBatchContent` | Actualizando contenido del lote | Updating batch content |
 | `Settings.TintAccessible` | `Scout.App` | `SettingsTintAccessible` | Oscurecimiento del cristal | Glass tint level |
+| `Shortcut.NeedsResult` | `Scout.App` | `ShortcutNeedsResult` | Elige primero un resultado. | Choose a result first. |
+| `Shortcut.NotForResult` | `Scout.App` | `ShortcutNotForResult` | {0} no sirve con este resultado. | {0} does not work with this result. |
 | `Settings.ShortcutInvalid` | `Scout.App` | `SettingsShortcutInvalid` | Usa modificadores + letra, número, Espacio o F1–F11. | Use modifiers plus a letter, number, Space or F1–F11. |
 | `Settings.EnginePathsPending` | `Scout.App` | `SettingsEnginePathsPending` | Consulta el estado para verificar el motor. La búsqueda de nombres y texto no lo necesita. | Check the status to verify the engine. Name and text search do not need it. |
 | `AppPreview.StartMenu` | `Scout.App` | `AppPreviewStartMenu` | Acceso del menú Inicio | Start menu shortcut |
@@ -1792,6 +1794,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Preview.OnePage` | `Scout.App` | `PreviewOnePage` | 1 página | 1 page |
 | `Preview.Pages` | `Scout.App` | `PreviewPages` | {0} páginas | {0} pages |
 | `Preview.PageStarts` | `Scout.App` | `PreviewPageStarts` | Página {0} | Page {0} |
+| `Preview.OpenInWindows` | `Scout.App` | `PreviewOpenInWindows` | Abrir en Windows | Open in Windows |
+| `Preview.FolderMatches` | `Scout.App` | `PreviewFolderMatches` | Coincide con «{0}» | Matches “{0}” |
 | `Preview.Recent` | `Scout.App` | `PreviewRecent` | Lo más reciente | Most recent |
 | `Preview.FolderEmpty` | `Scout.App` | `PreviewFolderEmpty` | Esta carpeta está vacía | This folder is empty |
 | `Preview.FolderOutside` | `Scout.App` | `PreviewFolderOutside` | Scout no busca en esta carpeta, por eso no enseña lo que tiene. | Scout does not search this folder, so its contents are not shown. |
@@ -1928,7 +1932,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `NowPlaying.NothingPlaying` | `Scout.App` | `NowPlayingNothingPlaying` | Nada en reproducción | Nothing playing |
 | `Widgets.ShortcutHint` | `Scout.App` | `WidgetsShortcutHint` | Mayús F4 · Widgets | Shift F4 · Widgets |
 | `NowPlaying.ShortcutHint` | `Scout.App` | `NowPlayingShortcutHint` | F4 · Reproduciendo ahora | F4 · Now Playing |
-| `Settings.LiquidRefractionCaptureNote` | `Scout.App` | `SettingsLiquidRefractionCaptureNote` | F8 · Pausar para Recortes (30 s)     Ctrl+F8 · Guardar PNG | F8 · Pause for Snipping Tool (30 s)     Ctrl+F8 · Save PNG |
+| `Settings.LiquidRefractionCaptureNote` | `Scout.App` | `SettingsLiquidRefractionCaptureNote` | F8 · Copiar una captura     Ctrl+F8 · Guardar PNG     Mayús+F8 · Pausar para Recortes (30 s) | F8 · Copy a screenshot     Ctrl+F8 · Save PNG     Shift+F8 · Pause for Snipping Tool (30 s) |
 | `Settings.LiquidGlassSection` | `Scout.App` | `SettingsLiquidGlassSection` | Cristal líquido | Liquid Glass |
 | `Settings.GlassRelief` | `Scout.App` | `GlassRelief` | Relieve del cristal | Glass relief |
 | `Settings.GlassReliefHint` | `Scout.App` | `GlassReliefHint` | Luz y profundidad en los bordes. | Light and depth at the edges. |
@@ -2219,4 +2223,10 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Voice.ClipboardCleared` | `Scout.App` | `VoiceClipboardCleared` | Portapapeles vacío | Clipboard cleared |
 | `Voice.NoDelete` | `Scout.App` | `VoiceNoDelete` | Scout no borra archivos por voz | Scout does not delete files by voice |
 | `Voice.NoSend` | `Scout.App` | `VoiceNoSend` | Scout no manda mensajes por voz | Scout does not send messages by voice |
+| `Page.Leave` | `Scout.App` | `PageLeave` | ¿Salir de {0}? | Leave {0}? |
+| `Page.LeaveAfter` | `Scout.App` | `PageLeaveAfter` | Puede que no se guarde lo que estabas haciendo ahí. | What you were doing there may not be saved. |
+| `Page.LeaveAction` | `Scout.App` | `PageLeaveAction` | Salir | Leave |
+| `Page.Stay` | `Scout.App` | `PageStay` | Quedarme | Stay |
+| `Page.Says` | `Scout.App` | `PageSays` | {0} dice | {0} says |
+| `Page.Accept` | `Scout.App` | `PageAccept` | Aceptar | OK |
 <!-- END_TRANSLATION_INDEX -->

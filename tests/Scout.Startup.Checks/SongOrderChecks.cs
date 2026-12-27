@@ -77,6 +77,7 @@ internal static partial class Program
                 &&((ResultPublisher<ResultItem>)Get(window,"results")!).Visible.Count(one=>one.Command?.Id==MusicOrder.Command)==1,"song: with the page named, only that one is offered");
 
             await RunSongToIslandChecks(window,windows,limit);
+            await RunOneMusicChecks(window,windows,limit);
         }
         finally
         {
@@ -100,13 +101,7 @@ internal static partial class Program
         }
         try
         {
-            using(var writer=new BinaryWriter(File.Create(Path.Combine(folder.FullName,"tone.wav"))))
-            {
-                const int rate=8000,length=rate*2;
-                writer.Write("RIFF"u8);writer.Write(36+length);writer.Write("WAVEfmt "u8);writer.Write(16);writer.Write((short)1);writer.Write((short)1);
-                writer.Write(rate);writer.Write(rate);writer.Write((short)1);writer.Write((short)8);writer.Write("data"u8);writer.Write(length);
-                for(int at=0;at<length;at++)writer.Write((byte)(128+60*Math.Sin(at*2*Math.PI*440/rate)));
-            }
+            WriteTone(folder.FullName);
             File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<title>Prueba</title><audio loop preload='auto' src='tone.wav'></audio>");
             var core=spotify.Core!;
             core.SetVirtualHostNameToFolderMapping("open.spotify.com",folder.FullName,CoreWebView2HostResourceAccessKind.Allow);
@@ -145,6 +140,82 @@ internal static partial class Program
             island.SetValue(window,null);
             spotify.Finish();
             try{folder.Delete(true);}catch(IOException){}
+        }
+    }
+
+    /// <summary>Two invented pages under the names of the real ones: the second to start silences the first, little by little.</summary>
+    static async Task RunOneMusicChecks(MainWindow window,Dictionary<string,WebWidgetWindow> windows,TimeSpan limit)
+    {
+        var folder=Directory.CreateTempSubdirectory("scout-one-music-");
+        async Task<bool> Until(Func<Task<bool>> ready)
+        {
+            for(var end=DateTime.UtcNow+limit;!await ready();await Task.Delay(50))if(DateTime.UtcNow>end)return false;
+            return true;
+        }
+        async Task<CoreWebView2> Open(string id,string host)
+        {
+            await ((Task)Call(window,"OpenWebWindow",WebWidgetCatalog.FindById(id)!,$"https://{host}/index.html")!).WaitAsync(limit);
+            var page=(WebWidgetPage)Get(windows[id],"page")!;
+            // First it finds no address, and only then is the invented page put there.
+            Check(await Until(()=>Task.FromResult(page.Core is not null&&page.State is WebPageState.Offline or WebPageState.Failed)),"one music: the window of "+id+" opens");
+            var core=page.Core!;
+            core.SetVirtualHostNameToFolderMapping(host,folder.FullName,CoreWebView2HostResourceAccessKind.Allow);
+            core.Navigate($"https://{host}/index.html");
+            Check(await Until(async()=>await core.ExecuteScriptAsync("window.song?.duration>0")=="true"),"one music: the song of "+id+" is ready");
+            return core;
+        }
+        Task Play(CoreWebView2 core)=>core.CallDevToolsProtocolMethodAsync("Runtime.evaluate","{\"expression\":\"levels.length=0;song.play()\",\"awaitPromise\":true,\"userGesture\":true}").WaitAsync(limit);
+        static async Task<bool> Says(CoreWebView2 core,string what)=>await core.ExecuteScriptAsync(what)=="true";
+        try
+        {
+            WriteTone(folder.FullName);
+            // The player is not in the document, as in several of the real pages, and beside it goes a silent moving cover.
+            File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<title>Prueba</title><audio id='cover' muted loop preload='auto' src='tone.wav'></audio><script>const levels=[];window.song=new Audio('tone.wav');song.loop=true;song.volume=0.8;song.onvolumechange=()=>levels.push(song.volume)</script>");
+            var spotify=await Open("spotify-web","open.spotify.com");
+            await Play(spotify);
+            Check(await Until(()=>Task.FromResult(spotify.IsDocumentPlayingAudio)),"one music: the first page is heard");
+            var apple=await Open("apple-music-web","music.apple.com");
+            Check(await Says(spotify,"!song.paused"),"one music: opening another page does not stop it");
+            await Play(apple);
+            Check(await Until(()=>Says(spotify,"song.paused")),"one music: when the second starts, the first stops");
+            Check(await Says(spotify,"levels.filter(level=>level>0&&level<0.8).length>=3"),"one music: it goes down little by little");
+            Check(await Says(spotify,"song.volume===0.8"),"one music: its own volume comes back");
+            Check(await Says(apple,"!song.paused&&song.volume===0.8"),"one music: the second goes on as it was");
+            Check(await Until(()=>Task.FromResult(!spotify.IsDocumentPlayingAudio)),"one music: the first is silent");
+            // Only in the window on screen: out of sight, the browser itself stops what is silent.
+            await apple.ExecuteScriptAsync("cover.play()");
+            Check(await Until(()=>Says(apple,"!cover.paused&&cover.currentTime>0")),"one music: a silent cover moves beside the song");
+            await Play(spotify);
+            Check(await Until(()=>Says(apple,"song.paused"))&&await Says(spotify,"!song.paused"),"one music: and back again");
+            Check(await Says(apple,"!cover.paused"),"one music: the silent cover is left alone");
+            // From one to the other before the browser has said that the one before stopped.
+            for(int turn=0;turn<6;turn++)
+            {
+                var (now,before)=turn%2==0?(apple,spotify):(spotify,apple);
+                var since=System.Diagnostics.Stopwatch.StartNew();
+                await Play(now);
+                Check(await Until(()=>Says(before,"song.paused"))&&since.ElapsedMilliseconds<2000,$"one music: changing in a hurry also stops the one before at once ({turn+1}, {since.ElapsedMilliseconds} ms)");
+                await Task.Delay(200);
+                Check(await Says(now,"!song.paused&&song.volume===0.8"),"one music: and the one that was asked for goes on");
+            }
+            await Task.Delay(5000);
+            Check(await Says(spotify,"!song.paused&&song.volume===0.8")&&await Says(apple,"song.paused"),"one music: and it stays that way");
+        }
+        finally
+        {
+            foreach(string id in new[]{"spotify-web","apple-music-web"})if(windows.TryGetValue(id,out var open))open.Finish();
+            try{folder.Delete(true);}catch(IOException){}
+        }
+    }
+
+    static void WriteTone(string folder)
+    {
+        using(var writer=new BinaryWriter(File.Create(Path.Combine(folder,"tone.wav"))))
+        {
+            const int rate=8000,length=rate*2;
+            writer.Write("RIFF"u8);writer.Write(36+length);writer.Write("WAVEfmt "u8);writer.Write(16);writer.Write((short)1);writer.Write((short)1);
+            writer.Write(rate);writer.Write(rate);writer.Write((short)1);writer.Write((short)8);writer.Write("data"u8);writer.Write(length);
+            for(int at=0;at<length;at++)writer.Write((byte)(128+60*Math.Sin(at*2*Math.PI*440/rate)));
         }
     }
 

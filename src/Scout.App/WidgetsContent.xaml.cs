@@ -251,7 +251,7 @@ public partial class WidgetsContent : UserControl
     {
         Shortcuts.Children.Clear();
         foreach(var page in pages)
-            Add(page.Title,page.Title,page.IconKey switch{"message-circle"=>"ChatGlyph","calendar"=>"CalendarGlyph",_=>"MusicGlyph"},()=>WebOpened?.Invoke(page),pageIcon?.Invoke(page));
+            Add(page.Title,page.Title,page.IconKey switch{"message-circle"=>"ChatGlyph","calendar"=>"CalendarGlyph",_=>"MusicGlyph"},()=>WebOpened?.Invoke(page),pageIcon?.Invoke(page)).Tag=page.Id;
         Add(English?"Choose pages":"Elegir páginas",English?"Choose":"Elegir","AddGlyph",()=>AddRequested?.Invoke()).Opacity=0.7;
 
         StackPanel Add(string name,string caption,string icon,Action run,BitmapSource? own=null)
@@ -271,6 +271,13 @@ public partial class WidgetsContent : UserControl
             Shortcuts.Children.Add(cell);
             return cell;
         }
+    }
+
+    /// <summary>The round button of a page, if it has one.</summary>
+    internal Button? ShortcutOf(string id)
+    {
+        foreach(var child in Shortcuts.Children)if(child is StackPanel{Tag:string its} cell&&its==id)return cell.Children[0] as Button;
+        return null;
     }
 
     void Task_Click(object sender,RoutedEventArgs e){if(Task is {} task)TaskAction?.Invoke(task);}

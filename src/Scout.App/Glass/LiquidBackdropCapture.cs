@@ -72,6 +72,8 @@ public sealed class LiquidBackdropCapture : IDisposable
     bool isEnabled;
     bool isSuspended;
     bool affinityApplied;
+    /// <summary>Hidden before it could be put back in pictures; done once it is shown.</summary>
+    bool affinityStale;
     bool useExcludeFromCapture = DefaultUseExcludeFromCapture;
     bool hasPreShowSnapshot;
     bool isRenderingHooked;
@@ -129,6 +131,9 @@ public sealed class LiquidBackdropCapture : IDisposable
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
+
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(IntPtr hwnd);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("user32.dll")]
@@ -438,7 +443,14 @@ public sealed class LiquidBackdropCapture : IDisposable
 
     /// <summary>Gives a small window of the launcher the same visibility as the launcher itself: out of the picture its own
     /// glass bends, or in sight while the user takes a screenshot (F8).</summary>
-    internal void Follow(IntPtr small) => SetWindowDisplayAffinity(small, affinityApplied ? WdaExcludeFromCapture : WdaNone);
+    /// <remarks>Not a hidden one: Windows paints it again on changing this, empty and over everything. It follows once it is shown.</remarks>
+    internal void Follow(IntPtr small)
+    {
+        if (IsWindowVisible(small))
+        {
+            SetWindowDisplayAffinity(small, affinityApplied ? WdaExcludeFromCapture : WdaNone);
+        }
+    }
 
     IntPtr[] pages = [];
 
@@ -1243,6 +1255,7 @@ public sealed class LiquidBackdropCapture : IDisposable
                     return;
                 }
                 affinityApplied = true;
+                affinityStale = false;
             }
         }
         else
@@ -1327,13 +1340,15 @@ public sealed class LiquidBackdropCapture : IDisposable
 
     void ClearDisplayAffinity()
     {
-        if (!affinityApplied)
+        if (!affinityApplied && !affinityStale)
         {
             return;
         }
         affinityApplied = false;
         IntPtr hwnd = GetWindowHandle();
-        if (hwnd != IntPtr.Zero)
+        // Hidden it is in no picture either way, and changing it would paint it again.
+        affinityStale = hwnd != IntPtr.Zero && !IsWindowVisible(hwnd);
+        if (hwnd != IntPtr.Zero && !affinityStale)
         {
             SetWindowDisplayAffinity(hwnd, WdaNone);
         }

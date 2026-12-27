@@ -18,7 +18,10 @@
     <Compile Include="../../src/Scout.App/PagePermissions.cs" Link="PagePermissions.cs" />
     <Compile Include="../../src/Scout.App/WebSession.cs" Link="WebSession.cs" />
     <Compile Include="../../src/Scout.App/PageFit.cs" Link="PageFit.cs" />
+    <Compile Include="../../src/Scout.App/PageNeeds.cs" Link="PageNeeds.cs" />
+    <Compile Include="../../src/Scout.App/SizeWish.cs" Link="SizeWish.cs" />
     <Compile Include="../../src/Scout.App/PageCalm.cs" Link="PageCalm.cs" />
+    <Compile Include="../../src/Scout.App/PageStep.cs" Link="PageStep.cs" />
     <Compile Include="../../src/Scout.App/MusicPlaces.cs" Link="MusicPlaces.cs" />
     <Compile Include="../../src/Scout.App/CalendarPlaces.cs" Link="CalendarPlaces.cs" />
     <Compile Include="../../src/Scout.App/PageLinks.cs" Link="PageLinks.cs" />

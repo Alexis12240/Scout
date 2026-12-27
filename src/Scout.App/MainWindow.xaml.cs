@@ -187,7 +187,8 @@ public partial class MainWindow : Window
         };
         Deactivated+=(_,_)=>
         {
-            StopPlayingBars(rest:false);
+            // The window that takes the focus may also be one of Scout: it is known a moment later.
+            Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(UpdatePlayingBars));
             QueueBackdropRefresh();
         };
         IsEnabledChanged+=(_,_)=>QueueBackdropRefresh();
@@ -900,7 +901,7 @@ public partial class MainWindow : Window
             bool storeFileAllowed=false;
             if(item.Hit.Kind==HitKinds.Folder)
             {
-                bool allowed=await EnsureIndexReady()&&await Task.Run(()=>store.CanAccessDirectory(item.Hit.Path));
+                bool allowed=storeFileAllowed=await EnsureIndexReady()&&await Task.Run(()=>store.CanAccessDirectory(item.Hit.Path));
                 if(!allowed&&isDirectPath)allowed=await Task.Run(()=>DirectPathResolver.CanAccess(item.Hit.Path,true,settings.ExcludedFolders));
                 if(!allowed){NotifyFailure(UiText.Get(UiStrings.FolderNoLongerAvailableOutside));return;}
             }
@@ -925,7 +926,7 @@ public partial class MainWindow : Window
                 if(message is not null){Remember(item);if(command.Id.StartsWith("volume-")||command.Id=="mute"){foreach(var row in results.Visible.Where(r=>r.Command?.Id.StartsWith("volume-")==true||r.Command?.Id=="mute"))row.SetFeedback(message);DeliverAnswer(item);}else if(command.Id.StartsWith("brightness-")||QuickToggles.ReportsInRow(command.Id)){item.SetFeedback(message);DeliverAnswer(item);}else if(message.Length>0)Notify(message);else Hide();}
                 return;
             }
-            if(OpensInPreview(item.Hit)&&(!isDirectPath||storeFileAllowed)){EnsureMediaExtractionConfigured();await ShowPreview();Remember(item);if(previewOpen&&string.Equals(previewPath,item.Hit.Path,StringComparison.OrdinalIgnoreCase))await LearnQuerySelectionAsync(selectionQuery,item);return;}
+            if(OpensInPreview(item.Hit)&&(!isDirectPath||storeFileAllowed)){EnsureMediaExtractionConfigured();await SeeInScout(item);Remember(item);if(previewOpen&&string.Equals(previewPath,item.Hit.Path,StringComparison.OrdinalIgnoreCase))await LearnQuerySelectionAsync(selectionQuery,item);return;}
             BrandMascot.Launch();
             string? appTarget=item.Hit.Kind==HitKinds.App
                 ? (ShortcutMetadata.CachedTarget(item.Hit.Path) is {Length:>0} cachedTarget ? cachedTarget : await Task.Run(()=>ShortcutMetadata.Read(item.Hit.Path).Target))
@@ -1032,8 +1033,8 @@ public partial class MainWindow : Window
         bool wasCompact=compact;
         var entries=new List<PanelAction>();
         // A result's own actions come first; Scout-wide actions stay reachable by filtering.
-        bool forResult=!wasCompact && !internalPageOpen && !webVisible && Results.SelectedItem is ResultItem;
-        if(forResult)entries.AddRange(ResultActions((ResultItem)Results.SelectedItem));
+        var inHand=!wasCompact && !internalPageOpen && !webVisible ? ResultInHand() : null;bool forResult=inHand is not null;
+        if(inHand is not null)entries.AddRange(ResultActions(inHand));
         void Add(UiString title,UiString group,string icon,Action run,string shortcut="",bool always=false)=>entries.Add(new(UiText.Get(title),UiText.Get(group),icon,run,shortcut,null,forResult&&!always));
         {
             if(settings.QueryLearningEnabled&&indexReady)
@@ -1066,7 +1067,7 @@ public partial class MainWindow : Window
         // Pinning follows the submenus under their line, without a heading for a single row.
         string personal=UiText.Get(UiStrings.MenuPersonalize);
         if(entries.Any(entry=>entry.Opens&&!entry.OnlyWhenSearching))entries=entries.Select(entry=>entry.Group==personal?entry with{Section=""}:entry).ToList();
-        var subject=forResult?(ResultItem)Results.SelectedItem:null;
+        var subject=inHand;
         actionPanel=new ActionPanel(wasCompact ? SettingsButton : ActionsButton,subject?.Title ?? UiText.Get(UiStrings.MenuActionsTitle),entries,wasCompact,
             subject is null?"":ResultLocation.Short(subject.Hit.Kind,subject.Hit.Path) is { Length: >0 } location?location:subject.Command is null?"":subject.Subtitle,subject?.Icon);
         if(!wasCompact&&ResultsIsland is {ActualHeight:>40})
@@ -1172,6 +1173,8 @@ public partial class MainWindow : Window
             if(actionPanel?.IsOpen==true)
             {
                 if(e.Key==Key.OemComma&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;actionPanel.Close();Preferences();}
+                // Just opened, the menu may not have the keyboard yet, and the key would be lost.
+                else if(!actionPanel.IsKeyboardFocusWithin&&ResultGesture(e) is not null){actionPanel.Close();TryRunResultShortcut(e);}
                 return;
             }
             if(e.Key==Key.Escape&&IsDictationActive){e.Handled=true;CancelDictationSynchronously();return;}
@@ -1181,9 +1184,10 @@ public partial class MainWindow : Window
             if(e.Key==Key.Escape&&widgetsPanel is {Leaving:false} widgets){e.Handled=true;widgets.Leave();return;}
             if(e.Key==Key.Escape&&!previewOpen&&!webVisible&&LeaveFilters()){e.Handled=true;return;}
             if(e.Key==Key.Escape){e.Handled=true;if(previewOpen){BackFromPreview();return;}if(!webVisible&&LeaveBesideKeyboard())return;if(webVisible)ReturnToLauncher();else if(settings.CompactLauncher&&(QueryBox.Text.Length>0||showSuggestions)){QueryBox.Clear();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();}else LeaveScout();return;}
-            if(previewOpen)return;
-            if((e.Key==Key.Space&&Keyboard.Modifiers==ModifierKeys.Control)||(e.Key==Key.Space&&Results.IsKeyboardFocusWithin)){e.Handled=true;EnsureMediaExtractionConfigured();await ShowPreview();return;}
+            if(!webVisible&&e.Key==Key.Space&&(Keyboard.Modifiers==ModifierKeys.Control||!previewOpen&&Results.IsKeyboardFocusWithin)){e.Handled=true;EnsureMediaExtractionConfigured();await ShowPreview();return;}
             if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.K){e.Handled=true;ShowActions();return;}
+            if(!webVisible&&TryRunResultShortcut(e))return;
+            if(previewOpen)return;
             if(webVisible)
             {
                 if(e.Key==Key.Enter && QueryBox.IsKeyboardFocusWithin){e.Handled=true;var text=QueryBox.Text.Trim();if(text.StartsWith("web:",StringComparison.OrdinalIgnoreCase))text=text[4..].Trim();await Navigate(text.Length==0 ? "https://www.google.com/" : Queries.Google(text));}
@@ -1192,7 +1196,6 @@ public partial class MainWindow : Window
             }
             if((QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)&&Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.C&&TryCopySelectedResult()){e.Handled=true;return;}
             if(e.Key==Key.Tab&&QueryBox.IsKeyboardFocusWithin&&StepFilter()){e.Handled=true;return;}
-            if((QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)&&TryRunResultShortcut(e))return;
             if(e.Key==Key.Enter && QueryBox.IsKeyboardFocusWithin && LevelPanel.IsVisible && typedLevel is int level)
             {
                 e.Handled=true;
@@ -1229,7 +1232,7 @@ public partial class MainWindow : Window
         webVisible=false;
         browserOverlay?.DetachAndHide();
         BrowserPanel.Visibility=Visibility.Collapsed;LauncherPanel.Visibility=Visibility.Visible;
-        OpenButton.Visibility=Visibility.Visible;ActionsButton.Visibility=Visibility.Visible;Title="Scout";
+        ActionsButton.Visibility=Visibility.Visible;Title="Scout";
 
         UpdateLauncherLayout();ClampWindow();QueryBox.Focus();UpdateStatus();
         SuspendBrowserAndScheduleTeardown();
@@ -1241,11 +1244,12 @@ public partial class MainWindow : Window
         var dpi=System.Windows.Media.VisualTreeHelper.GetDpi(this);
         return new Rect(area.Left/dpi.DpiScaleX,area.Top/dpi.DpiScaleY,area.Width/dpi.DpiScaleX,area.Height/dpi.DpiScaleY);
     }
+    readonly SizeWish wishedWidth=new(),wishedHeight=new();
     void ClampWindow()
     {
         if(WindowState!=WindowState.Normal)return;
         var area=CurrentWorkArea();
-        Width=Math.Min(Width,area.Width);Height=Math.Min(Height,area.Height);
+        Width=wishedWidth.Fit(Width,area.Width);Height=wishedHeight.Fit(Height,area.Height);
         Left=Math.Clamp(Left,area.Left,Math.Max(area.Left,area.Right-Width));Top=Math.Clamp(Top,area.Top,Math.Max(area.Top,area.Bottom-Height));
     }
     void SuspendBrowserAndScheduleTeardown(bool immediateSuspend = false)
@@ -1368,7 +1372,7 @@ public partial class MainWindow : Window
         await PagePermission.Sync(core);
         if(exiting||!webTabs.TryGetValue(tabId,out live)||!ReferenceEquals(live,createdBrowser)){try{createdBrowser.Dispose();}catch{}throw new OperationCanceledException();}
         core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
-        core.Settings.AreDefaultScriptDialogsEnabled=true;
+        PageDialogs.Watch(core,()=>!exiting&&webVisible&&IsVisible&&ReferenceEquals(browser,createdBrowser)?this:null);
         core.Settings.IsGeneralAutofillEnabled=true;
         core.Settings.IsPasswordAutosaveEnabled=true;
         core.Settings.AreDefaultContextMenusEnabled=true;
@@ -1392,7 +1396,7 @@ public partial class MainWindow : Window
         core.IsDocumentPlayingAudioChanged+=(_,_)=>
         {
             // The next song has started: the silence between the two must not put the page to sleep later.
-            if(core.IsDocumentPlayingAudio)webIdleTeardownTimer.Stop();
+            if(core.IsDocumentPlayingAudio){webIdleTeardownTimer.Stop();OnPageHeard(tabId,core);}
             if(!exiting&&(!webVisible||!IsVisible||!ReferenceEquals(browser,createdBrowser))&&!core.IsDocumentPlayingAudio)
             {
                 SuspendBrowserAndScheduleTeardown(immediateSuspend:false);
@@ -1411,6 +1415,8 @@ public partial class MainWindow : Window
                 if(e.Key is Key.OemPlus or Key.Add){e.Handled=true;createdBrowser.ZoomFactor=Math.Clamp(createdBrowser.ZoomFactor+0.1,0.5,2.0);return;}
                 if(e.Key is Key.D0 or Key.NumPad0){e.Handled=true;fitter.Restore();return;}
             }
+            // The page is a window of its own: what it does not use has to be handed to Scout.
+            Window_KeyDown(this,e);
         };
         if(!exiting&&(!webVisible||!IsVisible)&&!core.IsDocumentPlayingAudio)SuspendBrowserAndScheduleTeardown(immediateSuspend:false);
     }
@@ -1432,7 +1438,7 @@ public partial class MainWindow : Window
             browser=null;
             browserInitialization=null;
         }
-        ResumeBrowserAndCancelTeardown();UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;BrowserPanel.Visibility=Visibility.Visible;OpenButton.Visibility=Visibility.Collapsed;ActionsButton.Visibility=Visibility.Collapsed;if(!string.IsNullOrWhiteSpace(windowTitle))Title="Scout · "+windowTitle;UpdateStatus();ClampWindow();
+        ResumeBrowserAndCancelTeardown();UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;BrowserPanel.Visibility=Visibility.Visible;ActionsButton.Visibility=Visibility.Collapsed;if(!string.IsNullOrWhiteSpace(windowTitle))Title="Scout · "+windowTitle;UpdateStatus();ClampWindow();
         if(browser is not null)
         {
             AttachBrowserHost(browser);
@@ -2324,7 +2330,7 @@ public partial class MainWindow : Window
     void OnMediaWidgetSnapshotChanged(NowPlayingSnapshot snapshot)
     {
         if(exiting||Dispatcher.HasShutdownStarted)return;
-        Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(UpdateNowPlayingStripVisibility));
+        Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>{OnMusicApp(snapshot);UpdateNowPlayingStripVisibility();}));
     }
     void NowPlayingToggle_Click(object sender,RoutedEventArgs e)=>ToggleNowPlaying();
     Task? mediaStarting;

@@ -24,20 +24,24 @@ internal static class HtmlFind
 {
     /// <param name="go">Also goes to the first match. Otherwise the page stays where it is.</param>
     internal static string Search(IReadOnlyList<string> terms, bool go) => "(" + Script + ")(" + JsonSerializer.Serialize(terms) + (go ? ",1)" : ",0)");
+    /// <summary>What the page says, as the search read it.</summary>
+    internal const string Read = "(() => window[Symbol.for('scout.find')]?.text ?? '')()";
+    /// <summary>Goes to the first match between two letters of what was read, or to the place itself when there is none.</summary>
+    internal static string Go(int at, int from, int to) => "(" + Script + ")(null,0,[" + at + "," + from + "," + to + "])";
     internal static string Step(int by) => "(" + Script + ")(null," + by + ")";
 
     // Like MatchFinder: capitals and accents do not matter, and a match may cross letters of several styles, but not two paragraphs.
     const string Script = """
-        (terms, by) => {
+        (terms, by, place) => {
           const key = Symbol.for('scout.find'), none = [-1, 0, false];
           if (!window.CSS || !CSS.highlights || !document.body) return none;
           const search = words => {
             const maxText = 2000000, maxMatches = 5000;
-            const nodes = [], owner = [], place = [], blocks = new Map(), seen = new Map();
+            const nodes = [], owner = [], spots = [], blocks = new Map(), seen = new Map();
             const letters = [];
             let block = null, partial = false;
             const flat = c => c < '\x80' ? c.toLowerCase() : c.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-            const add = (c, node, at) => { letters.push(c); owner.push(node); place.push(at); };
+            const add = (c, node, at) => { letters.push(c); owner.push(node); spots.push(at); };
             const blockOf = e => {
               if (!blocks.has(e)) {
                 const inside = ['inline', 'contents', 'ruby'].includes(getComputedStyle(e).display) && e.parentElement;
@@ -74,13 +78,13 @@ internal static class HtmlFind
             if (merged.length > maxMatches) { merged.length = maxMatches; partial = true; }
             const ranges = merged.map(([from, to]) => {
               const range = new Range(), end = nodes[owner[to - 1]];
-              let stop = place[to - 1] + 1;
+              let stop = spots[to - 1] + 1;
               while (stop < end.length && /\p{M}/u.test(end.data[stop])) stop++;
-              range.setStart(nodes[owner[from]], place[from]);
+              range.setStart(nodes[owner[from]], spots[from]);
               range.setEnd(end, stop);
               return range;
             });
-            return { words, ranges, partial, current: -1 };
+            return { words, ranges, partial, current: -1, text, merged, spot: at => { while (at < owner.length && owner[at] < 0) at++; return at < owner.length ? [nodes[owner[at]], spots[at]] : null; } };
           };
           let state = window[key];
           if (terms) state = search(terms);
@@ -93,6 +97,22 @@ internal static class HtmlFind
           }
           const { ranges } = state, total = ranges.length;
           if (total && by) state.current = state.current < 0 ? (by < 0 ? total - 1 : 0) : ((state.current + by) % total + total) % total;
+          if (place) {
+            const [at, from, to] = place, near = state.merged.map(([a], i) => [a, i]).filter(([a]) => a >= from && a < to);
+            const found = near.find(([a]) => a >= at) ?? near[near.length - 1];
+            if (found) state.current = found[1];
+            else {
+              const start = state.spot(at);
+              if (start?.[0].isConnected) {
+                const here = new Range();
+                here.setStart(...start);
+                here.setEnd(start[0], Math.min(start[0].length, start[1] + 1));
+                start[0].parentElement.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+                const spot = here.getBoundingClientRect();
+                window.scrollBy({ top: spot.top + spot.height / 2 - innerHeight / 2, behavior: 'instant' });
+              }
+            }
+          }
           window[key] = state;
           if (!total) {
             CSS.highlights.delete('scout-match');

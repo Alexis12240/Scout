@@ -18,7 +18,7 @@ internal static partial class Program
         var failures=new List<string>();
         const string use="<button>Uno</button><button>Dos</button><button>Tres</button>";
         // Wider than any small window, and it says so, like a chat with two columns.
-        File.WriteAllText(Path.Combine(folder.FullName,"wide.html"),$"<title>Ancha</title><body style='margin:0'><div style='min-width:748px;height:400px;background:#234'>{use}</div>");
+        File.WriteAllText(Path.Combine(folder.FullName,"wide.html"),$"<title>Ancha</title><body style='margin:0'><div style='min-width:600px;height:400px;background:#234'>{use}</div>");
         File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<title>Inicio</title><body>"+use);
         File.WriteAllText(Path.Combine(folder.FullName,"other.html"),"<title>Otra</title><body>"+use);
         File.WriteAllText(Path.Combine(folder.FullName,"keeps.html"),$"<title>Pregunta</title><body>{use}<script>addEventListener('beforeunload',e=>{{e.preventDefault();e.returnValue='x'}})</script>");
@@ -124,17 +124,33 @@ internal static partial class Program
             }
             finally{tall.Finish();}
 
+            // The pages of Scout have the same size, also when the results were left small.
+            var kept=(ScoutSettings)Get(window,"settings")!;bool small=kept.CompactLauncher;
+            kept.CompactLauncher=false;Call(window,"UpdateLauncherLayout");
+            double left=window.Height;
+            var pages=new List<double>();
+            window.Height=500;
+            foreach(string page in new[]{"ShowScoutInformation","Preferences"})
+            {
+                Call(window,page);
+                pages.Add(window.Height);
+                Call(window,"CloseInternalPage",true);
+                Expect(Math.Abs(window.Height-500)<1,$"after a page, Scout goes back to its size ({window.Height:0})");
+            }
+            Expect(pages.Distinct().Count()==1,$"every page of Scout opens with the same height ({string.Join(" and ",pages)})");
+            window.Height=left;kept.CompactLauncher=small;Call(window,"UpdateLauncherLayout");
+
             // The window of Scout, passing through a small screen.
             var settings=(ScoutSettings)Get(window,"settings")!;
             bool compact=settings.CompactLauncher;
             settings.CompactLauncher=false;Call(window,"UpdateLauncherLayout");
             double before=window.Height;
             var room=(Rect)Call(window,"CurrentWorkArea")!;
-            window.Height=room.Height+160;
+            window.Height=room.Height+60;
             Call(window,"ClampWindow");
             Expect(Math.Abs(window.Height-room.Height)<1,"Scout is never taller than its screen");
             Call(window,"SaveBounds");
-            Expect(Math.Abs(settings.WindowHeight-(room.Height+160))<1,$"a small screen does not change the size that is kept ({settings.WindowHeight:0} of {room.Height+160:0})");
+            Expect(Math.Abs(settings.WindowHeight-(room.Height+60))<1,$"a small screen does not change the size that is kept ({settings.WindowHeight:0} of {room.Height+60:0})");
             window.Height=before;settings.CompactLauncher=compact;Call(window,"UpdateLauncherLayout");Call(window,"SaveBounds");
         }
         finally
@@ -148,7 +164,21 @@ internal static partial class Program
 
     static async Task RunLeavingChecks(Scout.WebWidgetWindow asks,Scout.WebWidgetPage page,Action<bool,string> expect,Func<Func<Task<bool>>,TimeSpan?,Task<bool>> soon)
     {
-        page.Go("https://flow-asks.invalid/other.html");
-        expect(await soon(()=>Task.FromResult(page.State==Scout.WebPageState.Ready&&page.Core!.Source.EndsWith("/other.html")),TimeSpan.FromSeconds(8)),"a page that asks not to be left does not stop Scout");
+        // A dialog of Scout asks, and here the check answers for the user.
+        var answer=Scout.PageDialogs.Answer;int asked=0;
+        async Task<bool> Goes(string? said)
+        {
+            Scout.PageDialogs.Answer=(_,_,_)=>{asked++;return said;};
+            page.Go("https://flow-asks.invalid/other.html");
+            return await soon(()=>Task.FromResult(asked>0&&page.State==Scout.WebPageState.Ready),TimeSpan.FromSeconds(8));
+        }
+        try
+        {
+            expect(await Goes(null)&&page.Core!.Source.EndsWith("/keeps.html"),$"told to stay, the page stays and stops saying that it opens ({page.State})");
+            expect(asked==1,$"and Scout asked once, in its own words ({asked})");
+            asked=0;
+            expect(await Goes("")&&await soon(()=>Task.FromResult(page.Core!.Source.EndsWith("/other.html")),TimeSpan.FromSeconds(8)),"told to leave, it goes where the user chose");
+        }
+        finally{Scout.PageDialogs.Answer=answer;}
     }
 }

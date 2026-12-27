@@ -24,7 +24,9 @@ public partial class MainWindow
         var subject=new ResultActionSubject(result.Hit.Kind,favorite,result.Group==ResultGroups.Frequent,canElevate);
         // When Enter already opens Scout's preview, a second "Preview" row would repeat it.
         bool openIsPreview=OpensInPreview(result.Hit);
-        return ResultActionPlan.For(subject).Where(entry=>!(openIsPreview&&entry.Action==ResultAction.Preview)).Select(entry=>Bind(entry,result,favorite)).ToList();
+        // In the big preview, neither of the two would do anything but close it.
+        bool shown=previewOpen;
+        return ResultActionPlan.For(subject).Where(entry=>!(entry.Action==ResultAction.Preview&&(openIsPreview||shown)||entry.Action==ResultAction.Open&&openIsPreview&&shown)).Select(entry=>Bind(entry,result,favorite)).ToList();
     }
 
     PanelAction Bind(ResultActionEntry entry,ResultItem result,bool favorite)
@@ -37,7 +39,7 @@ public partial class MainWindow
         (UiString Label,string Icon,Action Run) binding=entry.Action switch
         {
             ResultAction.Open=>(PrimaryLabel(result),"ExternalIcon",async()=>await ExecuteItem(result)),
-            ResultAction.Preview=>(UiStrings.MenuPreview,"EyeIcon",async()=>await ShowPreview()),
+            ResultAction.Preview=>(UiStrings.MenuPreview,"EyeIcon",async()=>await SeeInScout(result)),
             ResultAction.Reveal=>(UiStrings.MenuLocation,"FolderIcon",()=>Outside(()=>Launcher.Reveal(RevealTarget(result)))),
             ResultAction.OpenWith=>(UiStrings.MenuOpenWith,"AppWindowIcon",()=>Outside(()=>Launcher.OpenWith(path),remember:true)),
             ResultAction.RunAsAdmin=>(UiStrings.MenuRunAsAdmin,"ShieldIcon",()=>Guard(()=>OpenAndLeave(path,()=>Launcher.RunAsAdministrator(path),result))),
@@ -72,8 +74,8 @@ public partial class MainWindow
         return UiStrings.ActionOpen;
     }
 
-    /// <summary>Enter opens previewable files in Scout's own preview, not in another app.</summary>
-    static bool OpensInPreview(Hit hit) => hit.Kind == HitKinds.File && IsPreviewableFile(hit.Path);
+    /// <summary>Enter shows folders and previewable files in Scout, not in another app.</summary>
+    static bool OpensInPreview(Hit hit) => hit.Kind == HitKinds.Folder || hit.Kind == HitKinds.File && IsPreviewableFile(hit.Path);
 
     /// <summary>An app is revealed at the program its shortcut starts, not at the Start menu shortcut.</summary>
     static string RevealTarget(ResultItem result)
@@ -87,14 +89,6 @@ public partial class MainWindow
     void SearchInside(string folder)
     {
         QueryBox.Text="in:\""+folder+"\" ";QueryBox.CaretIndex=QueryBox.Text.Length;QueryBox.Focus();
-    }
-
-    /// <summary>Launcher shortcut for the selected result, matched against the same plan the panel shows.</summary>
-    bool TryRunResultShortcut(KeyEventArgs e)
-    {
-        if(Keyboard.Modifiers==ModifierKeys.None||compact||Results.SelectedItem is not ResultItem selected)return false;
-        if(ResultActions(selected).FirstOrDefault(action=>action.Matches(e)) is not { } action)return false;
-        e.Handled=true;action.Run();return true;
     }
 
     static string ShortcutText(string gesture)=>gesture switch

@@ -56,10 +56,14 @@ public partial class MainWindow
 
     string PreviewSignature(ResultItem item) => item.Hit.Path + "\n" + QueryBox.Text + "\n" + item.Hit.Preview;
 
-    async Task ShowPreview()
+    /// <summary>Opens and closes the preview of what is selected in the list.</summary>
+    Task ShowPreview() => SeeInScout(null);
+
+    /// <param name="chosen">What was pressed. The photos under the results are never the one that is selected in the list.</param>
+    async Task SeeInScout(ResultItem? chosen)
     {
-        if (previewOpen) { ClosePreview(); return; }
-        if (Results.SelectedItem is not ResultItem item || item.Hit.Kind is not (HitKinds.File or HitKinds.App or HitKinds.Folder))
+        if (previewOpen && (chosen is null || string.Equals(previewPath, chosen.Hit.Path, StringComparison.OrdinalIgnoreCase))) { ClosePreview(); return; }
+        if ((chosen ?? Results.SelectedItem as ResultItem) is not { } item || item.Hit.Kind is not (HitKinds.File or HitKinds.App or HitKinds.Folder))
         {
             Notify(UiText.Get(UiStrings.SelectApplicationFileView));
             return;
@@ -73,8 +77,16 @@ public partial class MainWindow
             return;
         }
         string requested = PreviewSignature(item);
-        if ((isFile && !LocalHtmlDocument.Supports(item.Hit.Path) && !await EnsureIndexReady()) || !IsVisible || Results.SelectedItem is not ResultItem current || PreviewSignature(current) != requested) return;
-        await OpenPreview(item.Hit, PreviewSignature(item), isFile ? null : () => ExecuteItem(item).Observe("preview-open"));
+        if ((isFile && !LocalHtmlDocument.Supports(item.Hit.Path) && !await EnsureIndexReady()) || !IsVisible) return;
+        // While it was being checked, another search may have been written or another result selected.
+        if ((chosen ?? Results.SelectedItem as ResultItem) is not { } current || PreviewSignature(current) != requested) return;
+        await OpenPreview(item.Hit, PreviewSignature(item), item.Hit.Kind switch
+        {
+            HitKinds.File => null,
+            // Enter already showed it here, so its button is the way to Windows.
+            HitKinds.Folder => () => OpenAndLeave(item.Hit.Path, () => { Launcher.Open(item.Hit.Path); return true; }, item, () => HideAfterChoosing(item)).Observe("preview-open"),
+            _ => () => ExecuteItem(item).Observe("preview-open")
+        });
     }
 
     /// <summary>Opens a file that Scout is allowed to read, whether or not it is in the results.</summary>
@@ -111,6 +123,12 @@ public partial class MainWindow
         previewSignature = signature;
         view.CloseRequested += () => { if (previewOpen) ClosePreview(); else { Activate(); QueryBox.Focus(); } };
         if (open is not null) view.OpenRequested += open;
+        if (hit.Kind == HitKinds.Folder) view.EntryChosen += entry =>
+        {
+            foldersBehind.Push((hit, open));
+            OpenPreview(entry, "inside\n" + entry.Path + "\n" + QueryBox.Text, entry.Kind == HitKinds.Folder ? () => OpenAndLeave(entry.Path, () => { Launcher.Open(entry.Path); return true; }, null).Observe("preview-open") : null).Observe("preview-inside");
+        };
+        view.PageKeyDown += (_, e) => Window_KeyDown(this, e);
         view.MaximizeRequested += () =>
         {
             if (view.Beside) ShowPreview().Observe("preview-grow");
@@ -197,6 +215,8 @@ public partial class MainWindow
     void ShowResultDetails(ResultItem item)
     {
         previewCardCancellation?.Cancel();
+        // The document leaves, and the keyboard would go nowhere with it.
+        if (PreviewHost.IsKeyboardFocusWithin) QueryBox.Focus();
         preview?.Dispose();
         preview = null;
         previewPath = item.Hit.Path;
@@ -222,8 +242,19 @@ public partial class MainWindow
             () => ExecuteItem(item).Observe("result-open"), place ? Reveal : null, ClosePreview));
     }
 
+    /// <summary>The folders that were left to see something that is in them, the last one first.</summary>
+    readonly Stack<(Hit Folder, Action? Open)> foldersBehind = new();
+
+    bool BackToFolder()
+    {
+        if (!previewOpen || !foldersBehind.TryPop(out var last)) return false;
+        OpenPreview(last.Folder, "inside\n" + last.Folder.Path + "\n" + QueryBox.Text, last.Open).Observe("preview-back");
+        return true;
+    }
+
     void ClosePreview()
     {
+        foldersBehind.Clear();
         // Always release the expanded view: keeping it paused retained the PDF
         // document, decoded bitmaps and the media element after closing.
         previewSelectionTimer.Stop();

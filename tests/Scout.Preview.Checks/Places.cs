@@ -63,6 +63,29 @@ internal static partial class Program
             Check(((TextBlock)view.FindName("FolderEmpty")).IsVisible && !((TextBlock)view.FindName("FolderRecentLabel")).IsVisible && ((TextBlock)view.FindName("Fact")).Text == "0 elementos", "Folder: an empty one says so");
             return Task.CompletedTask;
         });
+        string house = Directory.CreateDirectory(Path.Combine(library, "Casa")).FullName, bill = Path.Combine(house, "Lista de pagos.txt");
+        File.WriteAllText(bill, "Renta pagada.\nEl recibo de luz de diciembre ya se pagó.");
+        foreach (string other in new[] { "Recibo de luz.txt", "Contrato.txt", "Seguro.txt" }) File.WriteAllText(Path.Combine(house, other), "Sin novedad.");
+        File.WriteAllText(Path.Combine(library, "recibo de luz de otra casa.txt"), "recibo de luz");
+        await store.IndexMetadataAsync([library], null, default);
+        while (await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256, default) > 0) { }
+        await See(store, house, HitKinds.Folder, "Carpeta-con-lo-que-coincide", view =>
+        {
+            var list = (ListBox)view.FindName("FolderItems");
+            var rows = list.Items.OfType<PreviewView.PlaceEntry>().ToList();
+            var matching = rows.Where(r => r.Group.StartsWith("Coincide")).ToList();
+            Check(matching.Select(r => r.Name).SequenceEqual(["Lista de pagos.txt", "Recibo de luz.txt"]) && rows.Count == 4, "Folder: first what it has for what was searched, and only of this folder, " + string.Join("|", rows.Select(r => r.Group + ":" + r.Name)));
+            Check(matching[0].Says.Contains("recibo de luz de diciembre") && !matching[0].Says.Contains('['), "Folder: with what it says, " + matching[0].Says);
+            Check(Visuals(list).OfType<TextBlock>().Any(t => t.IsVisible && t.Text == "Coincide con «recibo de luz»") && Visuals(list).OfType<TextBlock>().Any(t => t.IsVisible && t.Text == "Lo más reciente"), "Folder: each part has its title");
+            Hit? shown = null;
+            view.EntryChosen += entry => shown = entry;
+            opened = "";
+            list.SelectedItem = matching[0];
+            list.UpdateLayout();
+            Send(list, Key.Enter);
+            Check(shown?.Path == bill && shown.Preview.Length > 0 && opened == "", "Folder: the chosen one is seen in Scout, at what was found");
+            return Task.CompletedTask;
+        }, "recibo de luz");
         string outside = Directory.CreateDirectory(Path.Combine(root, "privada")).FullName;
         File.WriteAllText(Path.Combine(outside, "secreto.txt"), "x");
         await See(store, outside, HitKinds.Folder, "Carpeta-fuera", view =>
@@ -83,11 +106,11 @@ internal static partial class Program
         Check(PreviewView.ShortVersion("10, 0, 2, 5") == "10.0.2.5" && PreviewView.ShortVersion("2.4.1+a1b2c3") == "2.4.1" && PreviewView.ShortVersion("0.0.0.0") == "" && PreviewView.ShortVersion(null) == "", "Application: only the number of the version is shown");
     }
 
-    static async Task See(IndexStore store, string path, string kind, string name, Func<PreviewView, Task> look)
+    static async Task See(IndexStore store, string path, string kind, string name, Func<PreviewView, Task> look, string query = "")
     {
         using var view = new PreviewView();
         var window = Host(view);
-        await view.Load(new Hit(Path.GetFileNameWithoutExtension(path), path, "", "", kind), store, "");
+        await view.Load(new Hit(Path.GetFileNameWithoutExtension(path), path, "", "", kind), store, query);
         await Settle();
         await Task.Delay(400);
         await Settle();

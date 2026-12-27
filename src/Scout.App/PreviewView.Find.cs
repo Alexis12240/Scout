@@ -237,7 +237,7 @@ public partial class PreviewView
         {
             if (token.IsCancellationRequested || cancellation.IsCancellationRequested) return;
             if (currentMatchIndex >= 0) JumpToTextMatch(currentMatchIndex);
-            else primaryMatchParagraph?.BringIntoView();
+            else ShowPassage();
             DrawTextTicks();
         });
     }
@@ -251,8 +251,7 @@ public partial class PreviewView
         mark.Show(true);
         mark.First.BringIntoView();
         Text.UpdateLayout();
-        var place = mark.First.ContentStart.GetCharacterRect(LogicalDirection.Forward);
-        if (!place.IsEmpty) Text.ScrollToVerticalOffset(Math.Max(0, Text.VerticalOffset + place.Top + place.Height / 2 - Text.ViewportHeight / 2));
+        CenterText(mark.First.ContentStart);
         if (!textBarIsWordDocument) TextLineLabel.Text = UiText.Get(UiStrings.PreviewCodeLine, line);
         else if (!string.IsNullOrWhiteSpace(section)) TextLineLabel.Text = UiText.Get(UiStrings.PillReasonSection, TruncateLabel(section, 48));
         ShowCount();
