@@ -6,7 +6,11 @@
   Archivo en ASCII a proposito: Windows PowerShell 5.1 lee mal UTF-8 sin BOM.
 #>
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Scout)
+param(
+    [Parameter(Mandatory)][string]$Scout,
+    # Falla si un proceso auxiliar vuelve a cargar la interfaz.
+    [switch]$RequireLight
+)
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path -LiteralPath $Scout).Path
 $workers = [ordered]@{
@@ -37,6 +41,7 @@ try {
         }
     }
     $rows | Format-Table -AutoSize | Out-String | Write-Host
+    if ($RequireLight -and ($rows | Where-Object CargaWpf)) { throw 'Un proceso auxiliar carga la interfaz de Scout.' }
     # El dictado espera 30 s su primer mensaje y despues deberia cerrarse solo.
     $dictation = $running[0].Process
     $closed = $dictation.WaitForExit(27000)

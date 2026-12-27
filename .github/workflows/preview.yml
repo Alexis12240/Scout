@@ -115,7 +115,7 @@ jobs:
       # Cuánto pesa un proceso auxiliar recién abierto, antes de cargar su motor.
       - name: Measure idle workers
         shell: pwsh
-        run: ./tools/Measure-ScoutWorkers.ps1 -Scout out/preview/Scout.exe
+        run: ./tools/Measure-ScoutWorkers.ps1 -Scout out/preview/Scout.exe -RequireLight
 
       # Instala de verdad el auxiliar en la máquina de pruebas, que se desecha.
       - name: Windows key helper follows the copy that asks
