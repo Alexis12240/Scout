@@ -1,0 +1,154 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+using Scout.Core;
+
+internal static partial class Program
+{
+    /// <summary>What was seen going wrong on a real laptop: a page that opens cut and shrinks in sight, a question of the browser that
+    /// leaves the page opening for ever, a place that is lost on the way, and windows that do not fit where they are.</summary>
+    static async Task RunFragileFlowChecks(Scout.MainWindow window)
+    {
+        var limit=TimeSpan.FromSeconds(30);
+        var folder=Directory.CreateTempSubdirectory("scout-flows-");
+        var failures=new List<string>();
+        const string use="<button>Uno</button><button>Dos</button><button>Tres</button>";
+        // Wider than any small window, and it says so, like a chat with two columns.
+        File.WriteAllText(Path.Combine(folder.FullName,"wide.html"),$"<title>Ancha</title><body style='margin:0'><div style='min-width:748px;height:400px;background:#234'>{use}</div>");
+        File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<title>Inicio</title><body>"+use);
+        File.WriteAllText(Path.Combine(folder.FullName,"other.html"),"<title>Otra</title><body>"+use);
+        File.WriteAllText(Path.Combine(folder.FullName,"keeps.html"),$"<title>Pregunta</title><body>{use}<script>addEventListener('beforeunload',e=>{{e.preventDefault();e.returnValue='x'}})</script>");
+        void Expect(bool good,string what){Console.WriteLine((good?"  ok: ":"  FAILS: ")+what);if(!good)failures.Add(what);}
+        async Task<bool> Soon(Func<Task<bool>> ready,TimeSpan? patience=null)
+        {
+            for(var end=DateTime.UtcNow+(patience??limit);DateTime.UtcNow<end;await Task.Delay(15))if(await ready())return true;
+            return false;
+        }
+        Task<bool> When(Func<bool> ready)=>Soon(()=>Task.FromResult(ready()));
+        Scout.WebWidgetWindow Make(string id,string? site=null)
+            =>(Scout.WebWidgetWindow)Call(window,"WebWindowFor",new WebWidgetDescriptor(id,"Prueba",$"https://{site??id}.invalid/index.html","music",WebWidgetCatalog.DefaultUnloadAfterIdleSeconds,true))!;
+        Scout.WebWidgetPage Inside(Scout.WebWidgetWindow one){Call(one,"Prepare");return (Scout.WebWidgetPage)Get(one,"page")!;}
+        async Task Serve(Scout.WebWidgetWindow one,string file)
+        {
+            var page=Inside(one);
+            await page.Start().WaitAsync(limit);
+            // The first try finds no such site; from here on it is served from the folder.
+            await When(()=>page.State!=Scout.WebPageState.Opening);
+            string host=new Uri(one.Page.Url).Host;
+            page.Core!.SetVirtualHostNameToFolderMapping(host,folder.FullName,CoreWebView2HostResourceAccessKind.Allow);
+            page.Go($"https://{host}/{file}");
+        }
+        async Task<double[]> Widths(CoreWebView2 core)=>System.Text.Json.JsonSerializer.Deserialize<double[]>(await core.ExecuteScriptAsync("[document.documentElement.scrollWidth,innerWidth]"))!;
+
+        Call(window,"ShowScout");
+        await When(()=>window.IsVisible);
+        await Task.Delay(500);
+        try
+        {
+            // It loads out of sight to watch for messages, and opens later.
+            foreach(string time in new[]{"the first time","opened again from nothing"})
+            {
+                var wide=Make("flow-wide");
+                try
+                {
+                    wide.StartAsleep();
+                    await Serve(wide,"wide.html");
+                    var page=Inside(wide);
+                    await When(()=>page.State==Scout.WebPageState.Ready);
+                    wide.Open(null,Brushes.Black,0);
+                    bool seen=await When(()=>(bool)Get(page,"shown")!);
+                    var at=await Widths(page.Core!);
+                    Expect(seen&&at[1]>300&&at[0]<=at[1]+14,$"a wide page loaded out of sight is whole from the moment it is seen, {time} ({at[0]:0} in {at[1]:0})");
+                }
+                finally{wide.Finish();}
+            }
+
+            // The page asks not to be left; Scout takes it elsewhere because the user chose it.
+            var asks=Make("flow-asks");
+            try
+            {
+                await Serve(asks,"keeps.html");
+                asks.Open(null,Brushes.Black,0);
+                var page=Inside(asks);
+                await When(()=>(bool)Get(page,"shown")!);
+                // The browser only asks when somebody has used the page.
+                await page.Core!.CallDevToolsProtocolMethodAsync("Runtime.evaluate","{\"expression\":\"document.title\",\"userGesture\":true}").WaitAsync(limit);
+                await RunLeavingChecks(asks,page,Expect,Soon);
+            }
+            finally{asks.Finish();}
+
+            // Large and back, in the place where it was.
+            var moves=Make("flow-moves");
+            try
+            {
+                await Serve(moves,"other.html");
+                moves.Open(null,Brushes.Black,0);
+                var page=Inside(moves);
+                await When(()=>(bool)Get(page,"shown")!);
+                var frame=(Scout.WebWidgetFrame)Get(moves,"frame")!;
+                ((Button)frame.FindName("Expand")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                var tabs=(Dictionary<string,WebView2>)Get(window,"webTabs")!;
+                string Large()=>tabs.TryGetValue("flow-moves",out var tab)?tab.CoreWebView2?.Source??"":"";
+                bool there=await Soon(()=>Task.FromResult(Large().Contains(".invalid/")));
+                Expect(there&&Large().EndsWith("/other.html"),$"made large, the page stays where it was ({Large()})");
+                Call(window,"ReturnToLauncher");
+                await ((Task)Call(window,"OpenWebWindow",moves.Page,null)!).WaitAsync(limit);
+                var back=(Scout.WebWidgetPage)Get(Make("flow-moves"),"page")!;
+                there=await Soon(()=>Task.FromResult(back.Core?.Source.Contains(".invalid/")==true));
+                Expect(there&&back.Core!.Source.EndsWith("/other.html"),$"and back in a small window too ({back.Core?.Source})");
+            }
+            finally{Call(window,"CloseLargeTab","flow-moves",true);Make("flow-moves").Finish();}
+
+            // A window as tall as with a large zoom of Windows, and one left on a screen that is no longer there.
+            var sizes=(Scout.WebWidgetState)Get(window,"webWidgetSizes")!;
+            sizes.MarkOpened("flow-tall");sizes.Keep("flow-tall",3000,3000);
+            var tall=Make("flow-tall");
+            try
+            {
+                System.Drawing.Rectangle Area()=>System.Windows.Forms.Screen.FromHandle(tall.Handle).WorkingArea;
+                bool Whole(){var at=tall.GlassBounds;var area=Area();return at.Left>=area.Left-1&&at.Top>=area.Top-1&&at.Right<=area.Right+1&&at.Bottom<=area.Bottom+1;}
+                tall.Open(null,Brushes.Black,0);
+                await When(()=>Get(tall,"growth")! is 1.0);
+                Expect(Whole(),$"a window larger than the screen becomes as large as the screen ({tall.GlassBounds} in {Area()})");
+                Expect(sizes.SizeOf("flow-tall").Height==3000,"and keeps the size of the user for a larger one");
+                Set(tall,"moved",true);
+                Call(tall,"MoveTo",new Point(-9000,-9000));
+                tall.Leave(atOnce:true);
+                tall.Open(null,Brushes.Black,0);
+                await When(()=>Get(tall,"growth")! is 1.0);
+                Expect(Whole(),$"left where there is no screen any more, it opens in sight ({tall.GlassBounds})");
+            }
+            finally{tall.Finish();}
+
+            // The window of Scout, passing through a small screen.
+            var settings=(ScoutSettings)Get(window,"settings")!;
+            bool compact=settings.CompactLauncher;
+            settings.CompactLauncher=false;Call(window,"UpdateLauncherLayout");
+            double before=window.Height;
+            var room=(Rect)Call(window,"CurrentWorkArea")!;
+            window.Height=room.Height+160;
+            Call(window,"ClampWindow");
+            Expect(Math.Abs(window.Height-room.Height)<1,"Scout is never taller than its screen");
+            Call(window,"SaveBounds");
+            Expect(Math.Abs(settings.WindowHeight-(room.Height+160))<1,$"a small screen does not change the size that is kept ({settings.WindowHeight:0} of {room.Height+160:0})");
+            window.Height=before;settings.CompactLauncher=compact;Call(window,"UpdateLauncherLayout");Call(window,"SaveBounds");
+        }
+        finally
+        {
+            window.Hide();
+            try{folder.Delete(true);}catch(IOException){}
+        }
+        if(failures.Count>0)throw new InvalidOperationException("Flows that break:\n  "+string.Join("\n  ",failures));
+        Check(true,"pages and windows keep their size and their place on the way");
+    }
+
+    static async Task RunLeavingChecks(Scout.WebWidgetWindow asks,Scout.WebWidgetPage page,Action<bool,string> expect,Func<Func<Task<bool>>,TimeSpan?,Task<bool>> soon)
+    {
+        page.Go("https://flow-asks.invalid/other.html");
+        expect(await soon(()=>Task.FromResult(page.State==Scout.WebPageState.Ready&&page.Core!.Source.EndsWith("/other.html")),TimeSpan.FromSeconds(8)),"a page that asks not to be left does not stop Scout");
+    }
+}
