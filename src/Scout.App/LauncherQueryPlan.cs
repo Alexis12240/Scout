@@ -53,9 +53,10 @@ internal sealed record LauncherQueryPlan(
                 "web" => SearchModes.Web,
                 _ => mode == SearchModes.Semantic ? SearchModes.Semantic : SearchModes.Files
             };
-        // Telemetry covers file searches as typed, before a web: prefix redirects them.
+        // Telemetry covers file searches as typed, before a web: prefix or pasted URL redirects them.
         bool observed = query.Length > 0 && (selected is SearchModes.All or SearchModes.Files);
         if (query.StartsWith("web:", StringComparison.OrdinalIgnoreCase)) { selected = SearchModes.Web; query = query[4..].Trim(); }
+        else if (selected == SearchModes.All && Queries.IsWeb(input.Trim())) { selected = SearchModes.Web; query = input.Trim(); observed = false; }
         bool settingsQuery = SettingsCatalog.IsCategoryQuery(query);
         if (selected == SearchModes.All && settingsQuery) selected = SearchModes.System;
         bool evaluatedQuery = selected is SearchModes.All or SearchModes.System;

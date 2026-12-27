@@ -310,12 +310,19 @@ internal sealed class LlamaPinnedRuntime
         }
         return false;
     }
-    internal async Task<IReadOnlyList<LlamaDevice>> EnumerateDevicesAsync(CancellationToken token)
+    internal static Func<bool>? LiveNvidiaPresent { get; set; }
+
+    internal async Task<IReadOnlyList<LlamaDevice>> EnumerateDevicesAsync(CancellationToken token,bool forceRefresh=false)
     {
         await enumerationGate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            if(cachedDevices is not null)return cachedDevices;
+            if(!forceRefresh&&cachedDevices is not null)
+            {
+                // If a discrete NVIDIA GPU hot-plugged (e.g. Armoury Crate Eco -> Standard), refresh stale inventory.
+                bool hasCachedNvidia=cachedDevices.Any(d=>d.Name.Contains("NVIDIA",StringComparison.OrdinalIgnoreCase)||d.Id.StartsWith("CUDA",StringComparison.OrdinalIgnoreCase));
+                if(hasCachedNvidia||LiveNvidiaPresent?.Invoke()!=true)return cachedDevices;
+            }
             if(UseWorkerInventory){cachedDevices=await NativeWorkerBackend.EnumerateDevices(template,token).ConfigureAwait(false);return cachedDevices;}
             foreach(var artifact in new[]{template.Server}.Concat(template.RuntimeDependencies))await LlamaRuntimeContracts.VerifyArtifact(artifact,token).ConfigureAwait(false);
             // Owned Scout worker: a short device probe that needs the runtime

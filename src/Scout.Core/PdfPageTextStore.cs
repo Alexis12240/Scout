@@ -175,7 +175,7 @@ public sealed partial class PdfPageTextStore
                 }
 
                 c.Parameters["$q"].Value = expression;
-                var selected = new List<(long PageId, string Title, string Path, string Root, int Page)>();
+                var selected = new List<(long PageId, string Title, string Path, string Root, int Page, long Stamp)>();
                 using (var rows = c.ExecuteReader())
                 {
                     while (selected.Count < budget && rows.Read())
@@ -201,7 +201,7 @@ public sealed partial class PdfPageTextStore
                         }
 
                         seen.Add(path);
-                        selected.Add((rows.GetInt64(0), doc.Title, path, doc.Root, rows.GetInt32(6)));
+                        selected.Add((rows.GetInt64(0), doc.Title, path, doc.Root, rows.GetInt32(6), doc.Stamp));
                     }
                 }
 
@@ -219,7 +219,8 @@ public sealed partial class PdfPageTextStore
                     hits.Add(new(row.Title, row.Path, Path.GetFileName(row.Root), preview, HitKinds.File)
                     {
                         PhraseMatch = phrase,
-                        Media = new("pdf_text", 0, 0, row.Page)
+                        Media = new("pdf_text", 0, 0, row.Page),
+                        StampUtcTicks = row.Stamp
                     });
                 }
             }
@@ -231,6 +232,10 @@ public sealed partial class PdfPageTextStore
             if (hits.Count < limit)
             {
                 Read(fts, false);
+            }
+            if (hits.Count == 0 && ContentCandidateFusion.BuildRelaxedFtsOrQuery(fts) is { } relaxed)
+            {
+                Read(relaxed, false);
             }
         }
         if (hits.Count < limit)

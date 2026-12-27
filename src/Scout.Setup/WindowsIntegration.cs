@@ -185,10 +185,10 @@ internal static class WindowsIntegration
             {
                 using var registry=RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,RegistryView.Registry64);
                 using var desktop=registry.OpenSubKey(@"SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App");
-                if(desktop is null||!desktop.GetValueNames().Any(v=>v.StartsWith("10.",StringComparison.Ordinal)))result.Add(new(UiStrings.SetupMissingDotnetRuntime,true));
+                if(desktop is null||!desktop.GetValueNames().Any(v=>v.StartsWith("10.",StringComparison.Ordinal)))result.Add(SetupNotice.Missing(".NET 10 Desktop Runtime",UiStrings.SetupMissingDotnetRuntime,"https://dotnet.microsoft.com/download/dotnet/10.0",true));
             }
         }
-        catch(Exception error){result.Add(new(UiStrings.SetupRuntimeCheckFailed,true,error.GetType().Name));}
+        catch(Exception error){result.Add(new(UiStrings.SetupRuntimeCheckFailed,true,error.GetType().Name){Kind=SetupNoticeKind.Requirement});}
         bool webview=false;
         foreach(var hive in new[]{RegistryHive.LocalMachine,RegistryHive.CurrentUser})
         foreach(var view in new[]{RegistryView.Registry32,RegistryView.Registry64})
@@ -199,7 +199,7 @@ internal static class WindowsIntegration
             foreach(string name in clients.GetSubKeyNames())
             {using var client=clients.OpenSubKey(name);if((client?.GetValue("name") as string)?.Contains("WebView2",StringComparison.OrdinalIgnoreCase)==true&&Version.TryParse(client.GetValue("pv") as string,out var version)&&version.Major>0)webview=true;}
         }
-        if(!webview)result.Add(new(UiStrings.SetupMissingWebView2));
+        if(!webview)result.Add(SetupNotice.Missing("WebView2",UiStrings.SetupMissingWebView2,"https://developer.microsoft.com/microsoft-edge/webview2/"));
         return result;
     }
     static void NoLinks(string path)

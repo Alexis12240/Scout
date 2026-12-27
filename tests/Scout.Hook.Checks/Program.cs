@@ -90,7 +90,7 @@ internal static class Program
   var popupHandle=new System.Windows.Interop.WindowInteropHelper(popup).EnsureHandle();
   if(!Scout.WindowMaterial.Apply(popup,true,30,out var popupStatus))throw new Exception(popupStatus);
   if(!GetClientRect(popupHandle,out var client)||!GetWindowRect(popupHandle,out var bounds)||client.Bottom-client.Top!=bounds.Bottom-bounds.Top)throw new Exception("Tray has a reserved non-client caption strip.");
-  Console.WriteLine("PASS tray full client area: acrylic has no reserved native caption strip.");
+  Console.WriteLine("PASS tray full client area: no reserved native caption strip.");
   int closing=0;popup.Closing+=(_,_)=>{closing++;popup.Dismiss();};
   popup.Dismiss();popup.Dismiss();
   if(closing!=1)throw new Exception("Tray popup reentered closing.");

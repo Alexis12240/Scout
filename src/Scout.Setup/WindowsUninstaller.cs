@@ -500,7 +500,7 @@ internal static class WindowsUninstaller
                 string files = damaged.Count == 0
                     ? Tr(UiStrings.SetupFilesComplete)
                     : Tr(UiStrings.SetupFilesDamaged, damaged.Count);
-                return string.Join("\n\n", new[] { files }.Concat(notes));
+                return new UninstallerController.Result(string.Join("\n\n", new[] { files }.Concat(notes)), damaged.Count == 0);
             };
 
             Func<bool, UninstallerController.Operation> Uninstall = erase => async progress =>
@@ -568,10 +568,10 @@ internal static class WindowsUninstaller
                 }
 
                 progress.Report((Tr(UiStrings.AboutDone), 1));
-                return message.ToString();
+                return new UninstallerController.Result(message.ToString());
             };
 
-            using (var panel = new UninstallerController(window, english, destination, Repair, Uninstall, () => ScoutDataEraser.Measure(ScoutDataEraser.DefaultDataDirectory)))
+            using (var panel = new UninstallerController(window, english, destination, Repair, Uninstall, () => ScoutDataEraser.Measure(ScoutDataEraser.DefaultDataDirectory), WindowsIntegration.ExistingColor()))
             {
                 app.Run(window);
                 if (outcome != "Completed" && panel.Outcome == "Completed") outcome = "Repaired";
@@ -582,11 +582,7 @@ internal static class WindowsUninstaller
         }
         catch (Exception error)
         {
-            MessageBox.Show(
-                Tr(UiStrings.SetupUninstallerFatalMessage) + error.Message,
-                title,
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            FailureWindow.Show(null, title, Tr(UiStrings.SetupUninstallerFatalMessage).Trim() + " " + PlainError.Text(error, language), PlainError.Technical(error), language);
             return 1;
         }
         finally

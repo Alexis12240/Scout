@@ -5,7 +5,7 @@ using System.Windows;
 
 namespace Scout.Setup;
 
-internal sealed record SetupArguments(string ManifestPath,string Destination,bool Update=false)
+internal sealed record SetupArguments(string ManifestPath,string Destination,bool Update=false,bool StayClosed=false)
 {
     internal static string ResolveDefaultPayload(string baseDirectory)
     {
@@ -26,12 +26,14 @@ internal sealed record SetupArguments(string ManifestPath,string Destination,boo
 
     internal static SetupArguments Parse(string[] args)
     {
-        string payload = ResolveDefaultPayload(AppContext.BaseDirectory), destination = null; bool update = false;
+        string payload = ResolveDefaultPayload(AppContext.BaseDirectory), destination = null; bool update = false, stayClosed = false;
         for(int i=0;i<args.Length;i++)
         {
             // --update: started by Scout's updater after it downloaded and verified this
             // package; installs with the existing preferences and reopens Scout.
             if(args[i]=="--update"){update=true;continue;}
+            // The user chose to install it when Scout closed, so it stays closed.
+            if(args[i]=="--stay-closed"){stayClosed=true;continue;}
             if(args[i] is not ("--payload" or "--destination")||i+1>=args.Length)throw new ArgumentException("Uso: Scout.Setup.exe [--payload carpeta-o-scout-package.json] [--destination carpeta]");
             string name=args[i++];if(name=="--payload")payload=args[i];else destination=args[i];
         }
@@ -43,7 +45,7 @@ internal sealed record SetupArguments(string ManifestPath,string Destination,boo
             // Keep one product destination. A legacy/unmanaged directory must be
             // reviewed explicitly; never silently create a second Scout installation.
         }
-        return new(manifest,Path.GetFullPath(destination),update);
+        return new(manifest,Path.GetFullPath(destination),update,stayClosed);
     }
 }
 
@@ -73,7 +75,7 @@ internal static class Program
         catch(Exception error)
         {
             string lang=Scout.Core.ScoutLocalization.SystemLanguage();
-            MessageBox.Show(Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupStartupErrorPrefix,lang)+error.Message,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupInstallerWindowTitle,lang),MessageBoxButton.OK,MessageBoxImage.Error);return 1;
+            FailureWindow.Show(null,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupStartupErrorPrefix,lang).Trim().TrimEnd('.'),error,lang);return 1;
         }
         finally
         {
@@ -81,7 +83,7 @@ internal static class Program
             catch(Exception error)
             {
                 string lang=Scout.Core.ScoutLocalization.SystemLanguage();
-                MessageBox.Show(Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupCleanupFontsFailed,lang)+error.Message,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupCleanupPendingTitle,lang),MessageBoxButton.OK,MessageBoxImage.Warning);
+                FailureWindow.Show(null,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupCleanupPendingTitle,lang),Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupCleanupFontsFailed,lang).Trim(),PlainError.Technical(error),lang);
             }
         }
     }
@@ -89,8 +91,12 @@ internal static class Program
     {
         if(!brandLoaded)
         {
-            using var brand=OpenResource("ScoutBrand.xaml");
-            Application.Current.Resources.MergedDictionaries.Add((ResourceDictionary)System.Windows.Markup.XamlReader.Load(brand));brandLoaded=true;
+            foreach(string shared in new[]{"ScoutBrand.xaml","SetupStyles.xaml"})
+            {
+                using var file=OpenResource(shared);
+                Application.Current.Resources.MergedDictionaries.Add((ResourceDictionary)System.Windows.Markup.XamlReader.Load(file));
+            }
+            brandLoaded=true;
         }
         using var stream=OpenResource(name);var window=(Window)System.Windows.Markup.XamlReader.Load(stream);
         window.SourceInitialized+=(_,_)=>WindowAppearance.RequestRoundedCorners(window);return window;

@@ -39,6 +39,17 @@ try
     var (_,_,batterySpeechRows)=ScoutHealth.Evaluate(new HealthFacts(true,100,0,true,false,false,100,100,0,0,"CPU · en batería",false,true,"Whisper base",false,null,null,Array.Empty<(string,int)>(),Array.Empty<UiStall>()),"es-MX");
     var batterySpeechRow=batterySpeechRows.Single(r=>r.Area=="Transcripción de audio y vídeo");
     Check(batterySpeechRow.Level==HealthLevel.Ok&&batterySpeechRow.Action is null,"conservative battery speech without pending recommendation stays informative and never prompts downloading Whisper small");
+    Check(UiStallSampleFormatter.Format(42,Array.Empty<UiStallSample>()) is null,"empty UI stall samples produce null stack");
+    string? formattedStall=UiStallSampleFormatter.Format(42,new[]
+    {
+        new UiStallSample(510,@"C:\Users\private-user\AppData\Local\Programs\Scout\e_sqlite3.dll",0x1A2B),
+        new UiStallSample(1020,"/home/private-user/atidxx64.dll",0x40),
+        new UiStallSample(1530,null,0xBEEF)
+    });
+    Check(formattedStall is not null&&formattedStall.Contains("os-tid=42")&&formattedStall.Contains("+510ms ip=e_sqlite3.dll+0x1A2B")&&formattedStall.Contains("+1020ms ip=atidxx64.dll+0x40")&&formattedStall.Contains("+1530ms ip=unmapped+0xBEEF")&&!formattedStall.Contains("private-user")&&!formattedStall.Contains("AppData"),"UI stall sample formatter strips directories and records bare module+offset");
+    var manySamples=Enumerable.Range(0,20).Select(i=>new UiStallSample(500*(i+1),"ntdll.dll",(ulong)i)).ToArray();
+    string? boundedStall=UiStallSampleFormatter.Format(7,manySamples);
+    Check(boundedStall is not null&&boundedStall.Split('\n').Length==UiStallSampleFormatter.MaxSamples+1,"UI stall sample formatter caps samples to MaxSamples");
     Console.WriteLine($"{checks} health checks passed; inference and search sources are synthetic, persistence/FTS are real temporary SQLite.");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(directory,true);}

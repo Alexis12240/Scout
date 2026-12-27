@@ -12,7 +12,7 @@ public static class ScoutPreferenceCatalog
         new("scout-pref-ejecutable-nativo",PreferenceSection.Semantic,UiStrings.SettingsRuntime),
         new("scout-pref-modelo-nativo",PreferenceSection.Semantic,UiStrings.SettingsModel),
         new("scout-pref-movimiento",PreferenceSection.Appearance,UiStrings.SettingsMotion,"animacion animaciones mascota movimiento animations"),
-        new("scout-pref-oscurecimiento",PreferenceSection.Appearance,UiStrings.SettingsTint,"opacidad tinte opacity tint"),
+        new("scout-pref-oscurecimiento",PreferenceSection.Appearance,UiStrings.SettingsTint,"oscurecimiento opacidad tinte opacity tint"),
         new("scout-pref-tema",PreferenceSection.Appearance,UiStrings.SettingsTheme),
         new("scout-pref-tipografia",PreferenceSection.Appearance,UiStrings.SettingsFont),
         new("scout-pref-transparencia",PreferenceSection.Appearance,UiStrings.SettingsTransparency),

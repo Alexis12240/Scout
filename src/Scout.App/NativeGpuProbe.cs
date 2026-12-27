@@ -1,5 +1,7 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace Scout;
 
@@ -7,13 +9,37 @@ namespace Scout;
 /// whether hardware GPU / NVIDIA adapters exist without spawning a worker or touching WMI.</summary>
 internal static class NativeGpuProbe
 {
+    [ModuleInitializer]
+    internal static void RegisterRuntimeProbe() => LlamaPinnedRuntime.LiveNvidiaPresent = HasNvidiaGpu;
     internal sealed record ProbeResult(bool HasHardwareGpu, bool HasNvidiaGpu);
 
-    static readonly Lazy<ProbeResult> Cached = new(ProbeCore);
+    const long CacheTtlMs = 5_000;
+    static readonly object CacheGate = new();
+    static ProbeResult? cachedResult;
+    static long cachedAtTick;
 
-    internal static ProbeResult Detect() => Cached.Value;
-    internal static bool HasHardwareGpu() => Cached.Value.HasHardwareGpu;
-    internal static bool HasNvidiaGpu() => Cached.Value.HasNvidiaGpu;
+    internal static ProbeResult Detect()
+    {
+        long now = Environment.TickCount64;
+        var current = cachedResult;
+        if (current is not null && now - Volatile.Read(ref cachedAtTick) < CacheTtlMs)
+        {
+            return current;
+        }
+        lock (CacheGate)
+        {
+            now = Environment.TickCount64;
+            if (cachedResult is not null && now - cachedAtTick < CacheTtlMs)
+            {
+                return cachedResult;
+            }
+            cachedResult = ProbeCore();
+            Volatile.Write(ref cachedAtTick, now);
+            return cachedResult;
+        }
+    }
+    internal static bool HasHardwareGpu() => Detect().HasHardwareGpu;
+    internal static bool HasNvidiaGpu() => Detect().HasNvidiaGpu;
 
     const uint DxgiAdapterFlagSoftware = 2;
     const uint NvidiaVendorId = 0x10DE;

@@ -68,16 +68,20 @@ public partial class MainWindow
             if(!installed)return;
             Dispatcher.BeginInvoke(new Action(async()=>
             {
-                if(exiting||!settings.AutoProvisionCuda)return;
-                cudaPendingWorkerSwap=true;
-                if(!semanticBusy&&!queryBusy&&semanticWorker is {HasVerifiedCudaRuntime:false})
+                try
                 {
-                    cudaPendingWorkerSwap=false;
-                    textPlanLiveCache.Invalidate();
-                    ReleaseWorker();
-                    await semanticRelease;
-                    UpdateStatus();
+                    if(exiting||!settings.AutoProvisionCuda)return;
+                    cudaPendingWorkerSwap=true;
+                    if(!semanticBusy&&!queryBusy&&semanticWorker is {HasVerifiedCudaRuntime:false})
+                    {
+                        cudaPendingWorkerSwap=false;
+                        textPlanLiveCache.Invalidate();
+                        ReleaseWorker();
+                        await semanticRelease;
+                        UpdateStatus();
+                    }
                 }
+                catch(Exception ex){_=FailureLog.Record(ex,"cuda-swap");}
             }));
         },onError:ex=>_=FailureLog.Record(ex,"cuda-provision"));
     }
@@ -166,20 +170,52 @@ public partial class MainWindow
             var idleRelease=modelSessions.RetireIfIdleAsync(new(idle,semanticBusy,semanticPaused,queryBusy){IdleTimeoutOverride=idleTimeout},session=>session.RequestActive);
             semanticRelease=Task.WhenAll(idleRelease,modelSessions.Retirement);
         }
+        var cacheIdleWindow=!IsVisible?TimeSpan.FromMinutes(1):TimeSpan.FromMinutes(5);
         if(!exiting&&!clearingIdleSearchCaches&&!semanticBusy&&!queryBusy&&resultRefresh.ForegroundSearches==0&&backgroundSearchReads==0
-            &&!checkingSemanticProfile&&DateTime.UtcNow-cacheUse>TimeSpan.FromMinutes(5))
+            &&!checkingSemanticProfile&&DateTime.UtcNow-cacheUse>cacheIdleWindow)
         {
-            clearingIdleSearchCaches=true;var clearedFor=cacheUse;
+            clearingIdleSearchCaches=true;var clearedFor=cacheUse;bool hiddenAtClear=!IsVisible;
             var stores=legacySearchStores.Values.Concat(semanticStore is null?Array.Empty<SemanticStore>():new[]{semanticStore}).Distinct().ToArray();
             // Clear UI-owned references only at admission. A query may start while
             // the worker waits for a search gate, and its new state must survive.
             legacySearchStores.Clear();recentQueryVectors.Clear();
-            try{if(stores.Length>0)await backendActivities.RunAsync(()=>Task.Run(()=>{foreach(var cached in stores){cached.ClearSearchCache();cached.ClearConnectionPool();}}));idleCachesClearedFor=clearedFor;}
+            try
+            {
+                await backendActivities.RunAsync(()=>Task.Run(()=>
+                {
+                    foreach(var cached in stores){cached.ClearSearchCache();cached.ClearConnectionPool();}
+                    ClearResidentMultimodalSearchCache();
+                    Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+                    if(hiddenAtClear)
+                    {
+                        // Compact LOH and trim OS working set only while Scout is hidden so
+                        // visible animations or WebView2 playback never hitch.
+                        System.Runtime.GCSettings.LargeObjectHeapCompactionMode=System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+                        GC.Collect(GC.MaxGeneration,GCCollectionMode.Forced,blocking:true,compacting:true);
+                        TrimProcessWorkingSet();
+                    }
+                    else
+                    {
+                        GC.Collect(GC.MaxGeneration,GCCollectionMode.Optimized,blocking:false);
+                    }
+                }));
+                idleCachesClearedFor=clearedFor;
+            }
             catch(Exception ex){semanticError=UiText.Get(UiStrings.CouldNotReleaseSearch)+ex.Message;}
             finally{clearingIdleSearchCaches=false;}
         }
         }
         catch(Exception error){FailureLog.RecordTolerated(error,"release-idle-model");}
+    }
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    static extern IntPtr GetCurrentProcess();
+    [System.Runtime.InteropServices.DllImport("kernel32.dll",SetLastError=true)]
+    [return:System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    static extern bool SetProcessWorkingSetSize(IntPtr hProcess,nint dwMinimumWorkingSetSize,nint dwMaximumWorkingSetSize);
+    static void TrimProcessWorkingSet()
+    {
+        try{SetProcessWorkingSetSize(GetCurrentProcess(),-1,-1);}
+        catch{}
     }
     SemanticEngineOptions CurrentEngineOptions=>engineContext.Resolve(ConfiguredEngineOptions);
     SemanticEngineOptions ConfiguredEngineOptions=>new(settings.SemanticBackend,settings.SemanticDevice,settings.SemanticNativeDevice,settings.SemanticNativeRuntimePath,settings.SemanticNativeModelPath,settings.SemanticMode);
@@ -189,10 +225,45 @@ public partial class MainWindow
         try
         {
             if(semanticStore is null||semanticStorePath!=path||semanticStoreKey!=key)
-            {semanticStore=await Task.Run(()=>new SemanticStore(path,384L*1024*1024,false,coordinatorHealth));semanticStorePath=path;semanticStoreKey=key;}
+            {semanticStore=await Task.Run(()=>new SemanticStore(path,256L*1024*1024,false,coordinatorHealth));semanticStorePath=path;semanticStoreKey=key;}
             return semanticStore;
         }
         finally{semanticStoreGate.Release();}
+    }
+    Task PreWarmSemanticSearchAsync() => backendActivities.RunAsync(PreWarmSemanticSearchCoreAsync);
+    async Task PreWarmSemanticSearchCoreAsync()
+    {
+        if(exiting||ManualInitialization||App.SuppressAutomaticStartup||!settings.SemanticEnabled)return;
+        try
+        {
+            // Yield past first frame, app discovery, and watchers before warming semantic search.
+            await Task.Delay(2000,ntfsAccessLifetime.Token).ConfigureAwait(false);
+            if(exiting||!settings.SemanticEnabled)return;
+            // Never hold 150-256 MiB of pre-warmed vector caches when Scout started hidden in tray.
+            bool visibleNow=await Dispatcher.InvokeAsync(()=>IsVisible);
+            if(!visibleNow)return;
+            var gov=ResourceGovernor.Process;
+            // Keep RAM and battery light: skip startup pre-warm under memory/CPU pressure or on battery.
+            if(gov.Policy.DelayMilliseconds>=ResourceGovernor.StressedDelayMilliseconds)return;
+            bool onBattery=workerPowerGate.Resolve(SemanticPower.OnBattery(),DateTimeOffset.UtcNow);
+            if(onBattery)return;
+            // Warm the native embedding worker + bounded vector snapshot in background so the
+            // very first semantic search returns immediately instead of paying cold load.
+            var session=await ModelSessions.GetAsync(CurrentEngineOptions,ntfsAccessLifetime.Token).ConfigureAwait(false);
+            if(exiting||ntfsAccessLifetime.IsCancellationRequested)return;
+            await session.Info(ntfsAccessLifetime.Token).ConfigureAwait(false);
+            if(exiting||ntfsAccessLifetime.IsCancellationRequested)return;
+            var vectors=await SessionVectorsAsync(session).ConfigureAwait(false);
+            string? profile=session.ActiveProfile;
+            if(!string.IsNullOrWhiteSpace(profile)&&!exiting)
+            {
+                await Task.Run(()=>vectors.TryWarmSearchSnapshot(profile,SemanticModelContract.Dimension,ntfsAccessLifetime.Token),ntfsAccessLifetime.Token).ConfigureAwait(false);
+                // Mark semanticLastUse so ReleaseIdleModel() always reclaims the warmed cache once hidden/idle.
+                await Dispatcher.InvokeAsync(()=>{semanticLastUse=DateTime.UtcNow;});
+            }
+        }
+        catch(OperationCanceledException){}
+        catch(Exception ex){if(!exiting)_=FailureLog.Record(ex,"semantic-prewarm");}
     }
     SemanticStore? DiagnosticVectors=>semanticStoreKey==CurrentEngineOptions.Key?semanticStore:null;
     async Task<SemanticStore> SessionVectorsAsync(SemanticEngineSession session)
@@ -257,7 +328,7 @@ public partial class MainWindow
     // snapshot every query re-read all its vectors from SQLite: seconds warm, far
     // more after idle. The snapshot uses the same bounded budget as the current
     // index and is released with the other search caches after 5 idle minutes.
-    internal const long LegacySearchCacheBytes=384L*1024*1024;
+    internal const long LegacySearchCacheBytes=128L*1024*1024;
     static SemanticStore OpenLegacySearchStore(string path)=>new(path,LegacySearchCacheBytes,readOnly:true);
     bool InSemanticScope(string path)=>InSemanticScope(path,settings.SemanticScope);
     static bool InSemanticScope(string path,string scope)=>SemanticScopePolicy.Contains(path,scope==SemanticScopes.Documents);
@@ -608,13 +679,42 @@ public partial class MainWindow
             // Eligibility reads only the catalog: overlap it with the query embedding.
             eligibilityTask=Task.Run(()=>store.CreateSemanticEligibility(token),token);
             ObserveFault(eligibilityTask);
-            var queryRequest=new SearchDocumentRequest(query,root,queryPlan);
+            string effectiveQuery=!string.IsNullOrWhiteSpace(queryPlan.Text)?queryPlan.Text:query;
+            var queryRequest=new SearchDocumentRequest(effectiveQuery,root,queryPlan);
             string embeddingKind=queryRequest.EmbeddingKind,key=queryRequest.QueryVectorKey(profile);
+            bool useNativeMedia=CurrentEngineOptions.Native&&queryMedia.NativeMultimodalEnabled;
+            string mediaKey=profile+"\nmedia-similarity-v1\n"+effectiveQuery;
+            float[]? cachedMediaVector=null;
+            bool hasCachedMediaVector=useNativeMedia&&recentQueryVectors.TryGetValue(mediaKey,out cachedMediaVector);
+            bool hasMediaStore=useNativeMedia&&File.Exists(NativeMediaStorePath);
             if(!recentQueryVectors.TryGetValue(key,out var vector))
             {
-                vector=(await querySession.Embed(new[]{query},embeddingKind,token))[0];
-                if(recentQueryVectors.Count>=16)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
+                if(hasMediaStore&&!hasCachedMediaVector)
+                {
+                    // Single IPC + single GPU batch: encode the prefixed text query and the unprefixed
+                    // cross-modal similarity query together in one round-trip.
+                    var textKind=embeddingKind=="code"?EmbeddingInputKind.CodeQuery:EmbeddingInputKind.SearchQuery;
+                    string preparedTextPrompt=EmbeddingText.Prepare(effectiveQuery,textKind);
+                    var dual=await querySession.Embed([preparedTextPrompt,effectiveQuery],"similarity",token);
+                    vector=dual[0];
+                    cachedMediaVector=dual[1];
+                    hasCachedMediaVector=true;
+                    if(recentQueryVectors.Count>=128)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
+                    recentQueryVectors[mediaKey]=cachedMediaVector;
+                }
+                else
+                {
+                    vector=(await querySession.Embed([effectiveQuery],embeddingKind,token))[0];
+                }
+                if(recentQueryVectors.Count>=128)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
                 recentQueryVectors[key]=vector;
+            }
+            else if(hasMediaStore&&!hasCachedMediaVector)
+            {
+                cachedMediaVector=(await querySession.Embed([effectiveQuery],"similarity",token))[0];
+                if(recentQueryVectors.Count>=128)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
+                recentQueryVectors[mediaKey]=cachedMediaVector;
+                hasCachedMediaVector=true;
             }
             Stage("embedding");semanticQueryEncodeMs=watch.Elapsed.TotalMilliseconds;watch.Restart();
             var eligibility=await eligibilityTask;Stage("eligibility");
@@ -628,24 +728,21 @@ public partial class MainWindow
             IReadOnlyCollection<IndexedDocument> liveDocs=needsFilter
                 ? eligibility.Documents.Where(d=>queryPlan.Matches(d)&&InSemanticScope(d.Path,queryScope)).ToArray()
                 : eligibility.Documents;
-            bool useNativeMedia=CurrentEngineOptions.Native&&queryMedia.NativeMultimodalEnabled;
-            string mediaKey=profile+"\nmedia-similarity-v1\n"+query;
-            float[]? cachedMediaVector=null;
-            bool hasCachedMediaVector=useNativeMedia&&recentQueryVectors.TryGetValue(mediaKey,out cachedMediaVector);
             long? preCapturedRepairVersion=null;
-            // Overlap primary text, legacy text, and cached-vector native media scans
-            // across independent stores while keeping legacySearchStores strictly on WPF.
+            // Overlap primary text, legacy text, and native media scans across independent stores
+            // while keeping legacySearchStores strictly on WPF.
             primarySearchTask=Task.Run(()=>
             {
                 var current=vectorStore.CurrentPaths(liveDocs,profile);
                 return vectorStore.Search(vector,profile,info.Dimension,root,token,current,limit:resultLimit,canAdmit:eligibility.CanAdmit);
             },token);
             ObserveFault(primarySearchTask);
-            if(hasCachedMediaVector&&File.Exists(NativeMediaStorePath))
+            var mediaIntent=MediaQuery.DetectIntent(query,queryPlan);
+            if(hasCachedMediaVector&&hasMediaStore)
             {
                 preCapturedRepairVersion=mediaRepairVersion;
                 bool wantsAudio=MediaQuery.WantsAudio(query);
-                mediaSearchTask=Task.Run(()=>FindNativeMedia(cachedMediaVector!,profile,root,token,queryMedia,queryScope,wantsAudio,vector,queryPlan,resultLimit),token);
+                mediaSearchTask=Task.Run(()=>FindNativeMedia(cachedMediaVector!,profile,root,token,queryMedia,queryScope,wantsAudio,vector,queryPlan,resultLimit,mediaIntent),token);
                 ObserveFault(mediaSearchTask);
             }
             if(legacyProfile is not null&&legacyPath is not null&&File.Exists(legacyPath))
@@ -685,7 +782,10 @@ public partial class MainWindow
                 }
                 if(candidates.Count==0)return new List<SemanticHit>();
                 var current=SemanticStore.FilterCurrentBatch(store,candidates.Select(c=>c.Doc).ToArray(),token);
-                return candidates.Where(c=>current.Contains(c.Doc.Path)).Select(c=>c.Hit).ToList();
+                return candidates
+                    .Where(c=>current.Contains(c.Doc.Path))
+                    .Select(c=>c.Hit.Hit.StampUtcTicks>0?c.Hit:c.Hit with{Hit=c.Hit.Hit with{StampUtcTicks=c.Doc.Stamp}})
+                    .ToList();
             },token);
             Stage("text_revalidation");
             token.ThrowIfCancellationRequested();textReady?.Invoke(hits);
@@ -710,17 +810,17 @@ public partial class MainWindow
                     if(hasCachedMediaVector)mediaVector=cachedMediaVector!;
                     else
                     {
-                        mediaVector=(await querySession.Embed(new[]{query},"similarity",token))[0];
+                        mediaVector=(await querySession.Embed(new[]{effectiveQuery},"similarity",token))[0];
                         if(recentQueryVectors.Count>=32)recentQueryVectors.Remove(recentQueryVectors.Keys.First());
                         recentQueryVectors[mediaKey]=mediaVector;
                     }
                 }
                 repairVersion=mediaRepairVersion;
                 Stage("media_embedding");
-                mediaHits=await Task.Run(()=>FindNativeMedia(mediaVector,profile,root,token,queryMedia,queryScope,MediaQuery.WantsAudio(query),vector,queryPlan,resultLimit),token);
+                mediaHits=await Task.Run(()=>FindNativeMedia(mediaVector,profile,root,token,queryMedia,queryScope,MediaQuery.WantsAudio(query),vector,queryPlan,resultLimit,mediaIntent),token);
                 Stage("media_search");
             }
-            hits=MediaQuery.Interleave(hits,mediaHits,resultLimit);
+            hits=MediaQuery.Interleave(hits,mediaHits,mediaIntent,resultLimit);
             token.ThrowIfCancellationRequested();
             if(session is {IsCurrent:true}&&useNativeMedia&&FindMediaTools() is {} replayTools&&File.Exists(NativeMediaStorePath))
                 semanticViewRefresh=new(session,new SavedSemanticQuery(new SearchDocumentRequest(query,root,queryPlan){ResultLimit=resultLimit},profile,info.Dimension,vector,

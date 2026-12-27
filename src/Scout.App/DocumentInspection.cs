@@ -1,7 +1,5 @@
 using System;
 using System.Threading.Tasks;
-using System.Windows;
-using System.Windows.Controls;
 using Scout.Core;
 namespace Scout;
 public partial class MainWindow
@@ -16,10 +14,8 @@ public partial class MainWindow
             if(exiting||catalogConfigurationChanging||searchRevision!=revision)return;
             if(inspection.State==DocumentInspectionState.Available&&!store.CanAccessPath(path))
                 inspection=new(DocumentInspectionState.Restricted,DocumentTextState.NotChecked,"access_changed");
-            var panel=new StackPanel{Margin=new Thickness(18)};
-            void Line(string text,bool heading=false)=>panel.Children.Add(new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap,FontSize=heading?20:14,Margin=new Thickness(0,0,0,12)});
-            Line(UiText.Get(UiStrings.MenuIndexState),true);
-            if(inspection.Name is {} name)Line(name);
+            // The page says it in one sentence; what the engine recorded goes with the technical details.
+            var technical=new System.Text.StringBuilder();void Line(string text)=>technical.AppendLine(text);
             Line(inspection.State switch
             {
                 DocumentInspectionState.NotIndexed=>UiText.Get(UiStrings.FileNotCurrentCatalog),
@@ -60,10 +56,9 @@ public partial class MainWindow
                 Line(UiText.Get(UiStrings.RevisionExtractionVersionExtraction,inspection.RevisionEpoch,inspection.BodyVersion,inspection.ExtractorProfile??UiText.Get(UiStrings.NotRecorded),inspection.IdentityProvider??UiText.Get(UiStrings.NotRecorded)));
                 Line(UiText.Get(UiStrings.ViewChecksCatalogText));
             }
-            var back=new Button{Content=UiText.Get(UiStrings.BackScout),HorizontalAlignment=HorizontalAlignment.Right,MinWidth=110};back.Click+=(_,_)=>BackInternalPage();panel.Children.Add(back);
-            ShowInternalPage(UiText.Get(UiStrings.MenuIndexState),new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+            ShowInternalPage(UiText.Get(UiStrings.MenuIndexState),DocumentStatusPage.Build(inspection,technical.ToString().Trim()));
         }
         catch(OperationCanceledException)when(ntfsAccessLifetime.IsCancellationRequested||exiting){}
-        catch(Exception error){if(!exiting)Notify(UiText.Get(UiStrings.CouldNotCheckFile)+error.GetType().Name);}
+        catch(Exception error){if(!exiting){FailureLog.RecordTolerated(error,"document-status");Notify(UiText.Get(UiStrings.FileStatusFailed));}}
     });
 }

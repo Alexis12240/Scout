@@ -20,7 +20,7 @@ internal static class DialogTheme
         {
             if(window is MaterialWindow material){material.SetMaterial(scout.UseGlass,scout.GlassTint);return;}
             bool enabled=WindowMaterial.Apply(window,scout.UseGlass,scout.GlassTint,out _);
-            window.Background=WindowMaterial.Tint(enabled,scout.GlassTint);
+            window.Background=WindowMaterial.Tint(enabled,scout.GlassTint,window.ActualHeight>0?window.ActualHeight:window.Height);
         }
     }
 }

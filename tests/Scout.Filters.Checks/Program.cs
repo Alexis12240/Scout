@@ -353,4 +353,132 @@ try
 }
 finally { SqliteConnection.ClearAllPools(); Directory.Delete(orderFolder, true); }
 
+// --- Natural query understanding: calendar months/years, negations, soft vague dates, tentative types & voice cleanup ---
+{
+    var march2025 = FixedQ("pdf de marzo 2025");
+    Check(
+        march2025.Text == ""
+        && march2025.Matches("/fixture/informe.pdf", At(2025, 3, 15), 10)
+        && !march2025.Matches("/fixture/informe.pdf", At(2025, 4, 1), 10)
+        && !march2025.Matches("/fixture/informe.txt", At(2025, 3, 15), 10),
+        "natural ES month+year 'pdf de marzo 2025' enforces exact month UTC bounds");
+
+    var aprilImplicit = FixedQ("videos de abril");
+    Check(
+        aprilImplicit.Text == ""
+        && aprilImplicit.SoftHints.MediaIntent == MediaQueryIntent.Video
+        && aprilImplicit.Matches("/fixture/demo.mp4", At(2026, 4, 10), 10)
+        && !aprilImplicit.Matches("/fixture/demo.mp4", At(2026, 5, 1), 10),
+        "natural ES implicit-year month 'videos de abril' selects most recent past occurrence and video intent");
+
+    var yearFilter = FixedQ("archivos de 2024");
+    Check(
+        yearFilter.Text == ""
+        && yearFilter.Matches("/fixture/old.bin", At(2024, 6, 1), 10)
+        && !yearFilter.Matches("/fixture/old.bin", At(2025, 1, 1), 10),
+        "natural ES year filter 'archivos de 2024' covers exact UTC year");
+
+    var last3Months = FixedQ("presentaciones de los últimos 3 meses");
+    Check(
+        last3Months.Text == ""
+        && last3Months.Matches("/fixture/deck.pptx", At(2026, 8, 1), 10)
+        && !last3Months.Matches("/fixture/deck.pptx", At(2026, 7, 27), 10),
+        "natural ES 'presentaciones de los últimos 3 meses' parses powerpoint type and 3-month rolling window");
+
+    var negatedNatural = FixedQ("presupuesto sin pdf");
+    Check(
+        negatedNatural.Text == "presupuesto"
+        && negatedNatural.Matches("/fixture/presupuesto.xlsx", At(2026, 10, 28), 10)
+        && !negatedNatural.Matches("/fixture/presupuesto.pdf", At(2026, 10, 28), 10),
+        "natural negation 'presupuesto sin pdf' excludes PDFs and strips negation from encoder text");
+
+    var negatedStructured = FixedQ("-ext:log -type:image reporte");
+    Check(
+        negatedStructured.Text == "reporte"
+        && negatedStructured.Matches("/fixture/reporte.txt", At(2026, 10, 28), 10)
+        && !negatedStructured.Matches("/fixture/reporte.log", At(2026, 10, 28), 10)
+        && !negatedStructured.Matches("/fixture/reporte.png", At(2026, 10, 28), 10),
+        "structured exclusions -ext:log and -type:image filter out matching paths");
+
+    var vagueMemory = FixedQ("trabajo de la escuela hace unos meses creo que era un pdf");
+    Check(
+        vagueMemory.Filters.Count == 0
+        && vagueMemory.Text == "trabajo de la escuela"
+        && vagueMemory.SoftHints.ApproximateDate is not null
+        && vagueMemory.SoftHints.MatchesPreferredType("/fixture/tarea.pdf")
+        && vagueMemory.SoftHints.ApproximateDate.ScoreFor(At(2026, 7, 30)) > vagueMemory.SoftHints.ApproximateDate.ScoreFor(At(2022, 1, 1)),
+        "vague memory extracts non-excluding soft date and tentative type while leaving clean topic text");
+
+    var spokenVideo = FixedQ("oye scout búscame el video donde salimos en la playa");
+    Check(
+        spokenVideo.Filters.Count == 0
+        && spokenVideo.Text == "salimos en la playa"
+        && spokenVideo.SoftHints.MediaIntent == MediaQueryIntent.Video
+        && spokenVideo.SoftHints.MatchesPreferredType("/fixture/playa.mp4"),
+        "spoken video query strips conversational wrapper and sets soft Video intent");
+
+    var ambientLiteral = FixedQ("notas de ayer");
+    Check(
+        ambientLiteral.Filters.Count == 0
+        && ambientLiteral.Text == "notas de ayer"
+        && ambientLiteral.SoftHints.ApproximateDate is not null
+        && ambientLiteral.SoftHints.ApproximateDate.ScoreFor(At(2026, 10, 27, 12)) > 0.9,
+        "ambiguous literal phrase 'notas de ayer' preserves literal text/no hard filters while providing ambient soft date hint");
+
+    var vagueExcel = FixedQ("el archivo de excel donde tengo mis gastos");
+    Check(
+        vagueExcel.Text == "gastos"
+        && vagueExcel.Matches("/fixture/finanzas.xlsx", At(2026, 10, 28), 10)
+        && !vagueExcel.Matches("/fixture/finanzas.pdf", At(2026, 10, 28), 10),
+        "vague phrasing 'el archivo de excel donde tengo mis gastos' extracts explicit excel type and clean topic 'gastos'");
+
+    var vagueSlides = FixedQ("esa presentación donde explicábamos el proyecto");
+    Check(
+        vagueSlides.Filters.Count == 0
+        && vagueSlides.Text == "proyecto"
+        && vagueSlides.SoftHints.MatchesPreferredType("/fixture/pitch.pptx"),
+        "vague phrasing 'esa presentación donde explicábamos el proyecto' extracts soft powerpoint type and clean topic");
+
+    var folderAndNegation = FixedQ("laguna en descargas, no mar");
+    Check(
+        folderAndNegation.Filters.Count == 0
+        && folderAndNegation.Text == "laguna"
+        && folderAndNegation.SoftHints.MatchesPreferredFolder(@"C:\Data\Downloads\foto.png")
+        && folderAndNegation.SoftHints.NegatedTerms.Contains("mar"),
+        "soft folder hint ('en descargas') and explicit content negation (', no mar') extract cleanly without hard-filtering");
+
+    var positiveSin = FixedQ("receta sin gluten");
+    Check(
+        positiveSin.Filters.Count == 0
+        && positiveSin.Text == "receta sin gluten"
+        && positiveSin.SoftHints.NegatedTerms.Count == 0,
+        "positive attribute phrase 'receta sin gluten' is NOT falsely turned into an excluded term");
+
+    var tentativeWithDate = FixedQ("creo que era un pdf de la semana pasada sobre motores");
+    Check(
+        tentativeWithDate.Filters.Count == 0
+        && tentativeWithDate.Text == "motores"
+        && tentativeWithDate.SoftHints.MatchesPreferredType("/fixture/guia.pdf")
+        && tentativeWithDate.SoftHints.ApproximateDate is not null,
+        "tentative type + natural date absorbs date into SoftDateHint and leaves clean topic 'motores'");
+
+    var whereSavedEs = FixedQ("¿dónde guardé el contrato de renta?");
+    Check(
+        whereSavedEs.Filters.Count == 0
+        && whereSavedEs.Text == "contrato de renta?",
+        "interrogative ES location wrapper '¿dónde guardé el ...' strips location filler cleanly");
+
+    var whereSavedEn = FixedQ("where did i save my resume?");
+    Check(
+        whereSavedEn.Filters.Count == 0
+        && whereSavedEn.Text == "resume?",
+        "interrogative EN location wrapper 'where did i save my ...' strips location filler cleanly");
+
+    var knowledgeQuestion = FixedQ("¿cómo funciona el motor?");
+    Check(
+        knowledgeQuestion.Filters.Count == 0
+        && knowledgeQuestion.Text == "¿cómo funciona el motor?",
+        "knowledge question '¿cómo funciona el motor?' is preserved intact");
+}
+
 Console.WriteLine($"{checks} structured filter checks passed; temporary catalogue only, no model or Windows acceptance.");
