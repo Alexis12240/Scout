@@ -309,6 +309,7 @@ public partial class PreviewView : UserControl, IDisposable
 
         Heading.Text = hit.Title;
         Heading.ToolTip = openPath = hit.Path;
+        openIsThere = false;
         Note.Text = "";
         kindOfFile = sizeOfFile = whenOfFile = "";
         shownHit = hit;
@@ -328,8 +329,12 @@ public partial class PreviewView : UserControl, IDisposable
                 await LoadAppAsync(hit);
                 return;
             }
-            if (!File.Exists(hit.Path)) throw new IOException(UiText.Get(UiStrings.FileUnavailable));
-            if (!await Task.Run(() => store.CanAccessPath(hit.Path), cancellation.Token))
+            var token = cancellation.Token;
+            bool there = await Task.Run(() => File.Exists(hit.Path), token);
+            token.ThrowIfCancellationRequested();
+            if (!there) throw new IOException(UiText.Get(UiStrings.FileUnavailable));
+            openIsThere = true;
+            if (!await Task.Run(() => store.CanAccessPath(hit.Path), token))
                 throw new IOException(UiText.Get(UiStrings.FileNoLongerAvailableWithin));
             await ReadFileFactAsync(hit.Path);
 

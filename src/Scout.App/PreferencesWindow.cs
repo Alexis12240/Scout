@@ -899,7 +899,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         var value=new TextBlock{Text=exists?System.IO.Path.GetFileName(path):UiText.Get(UiStrings.UnavailableLowercase),FontSize=12,TextTrimming=TextTrimming.CharacterEllipsis};value.SetResourceReference(TextBlock.ForegroundProperty,exists?"Ink":"Muted");line.Children.Add(value);
         if(exists)
         {
-            var copy=new MenuItem{Header=UiText.Get(UiStrings.MenuCopyPath)};copy.Click+=(_,_)=>{try{Clipboard.SetText(path);}catch(System.Runtime.InteropServices.ExternalException){}};
+            var copy=new MenuItem{Header=UiText.Get(UiStrings.MenuCopyPath)};copy.Click+=async(_,_)=>{try{await SharedClipboard.SetText(path);}catch(System.Runtime.InteropServices.ExternalException){}};
             line.ContextMenu=new ContextMenu{Items={copy}};
         }
         return line;
