@@ -1323,6 +1323,10 @@ K	Health.MeaningPending	es-MX	{0} elementos por procesar.
 K	Health.MeaningPending	en-US	{0} items to process.
 K	Health.MeaningReady	es-MX	Todo procesado.
 K	Health.MeaningReady	en-US	Everything processed.
+K	Health.MeaningAllReady	es-MX	Todo procesado, también los nombres de los archivos.
+K	Health.MeaningAllReady	en-US	Everything processed, file names included.
+K	Health.MeaningNames	es-MX	El texto ya está completo. Faltan {0} nombres de archivos; Scout los aprende cuando no lo usas.
+K	Health.MeaningNames	en-US	The text is complete. {0} file names are left; Scout learns them while you are not using it.
 K	Health.MeaningScopeDocuments	es-MX	Alcance: Documentos ({0:N0}/{1:N0})
 K	Health.MeaningScopeDocuments	en-US	Scope: Documents ({0:N0}/{1:N0})
 K	Health.NoStalls	es-MX	Sin bloqueos en la última hora.

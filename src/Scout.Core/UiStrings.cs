@@ -1643,6 +1643,8 @@ public static partial class UiStrings
     public static readonly UiString HealthMeaningFailed=S("Health.MeaningFailed","La última tarea terminó con un error; Scout la reintentará sola.","The last task ended with an error; Scout will retry it on its own.");
     public static readonly UiString HealthMeaningPending=S("Health.MeaningPending","{0} elementos por procesar.","{0} items to process.");
     public static readonly UiString HealthMeaningReady=S("Health.MeaningReady","Todo procesado.","Everything processed.");
+    public static readonly UiString HealthMeaningAllReady=S("Health.MeaningAllReady","Todo procesado, también los nombres de los archivos.","Everything processed, file names included.");
+    public static readonly UiString HealthMeaningNames=S("Health.MeaningNames","El texto ya está completo. Faltan {0} nombres de archivos; Scout los aprende cuando no lo usas.","The text is complete. {0} file names are left; Scout learns them while you are not using it.");
     public static readonly UiString HealthPace=S("Health.Pace","Ritmo: {0} en la última hora (unas {1} restantes a este ritmo).","Pace: {0} in the last hour (about {1} left at this pace).");
     public static readonly UiString HealthPaceStarting=S("Health.PaceStarting","Empezando.","Starting.");
     public static readonly UiString HealthPaceWaiting=S("Health.PaceWaiting","Sin avance en la última hora.","No progress in the last hour.");

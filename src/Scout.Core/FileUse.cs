@@ -42,6 +42,15 @@ public static class FileUse
     // Inside AppData, where messages and mail leave what the person received or opened.
     static readonly string[] Received = ["\\transfers\\", "\\attachments\\", "\\downloads\\", "\\content.outlook\\"];
 
+    static volatile ProgramFolderMap programFolders = ProgramFolderMap.Empty;
+
+    /// <summary>What the catalog showed about its folders. It is replaced whole when the catalog changes.</summary>
+    public static ProgramFolderMap ProgramFolderMap { get => programFolders; set => programFolders = value ?? ProgramFolderMap.Empty; }
+
+    /// <summary>A file that nobody makes by hand, only by what it is called.</summary>
+    internal static bool IsDataOfProgram(ReadOnlySpan<char> title, string extension)
+        => extension.Length <= 1 ? !KnownNames.GetAlternateLookup<ReadOnlySpan<char>>().Contains(title) : !Personal.Contains(extension);
+
     /// <summary>True for a file that belongs to a program and not to a person. Only the folders below <paramref name="root"/>
     /// tell: whoever chose that folder to search in it already said that it is theirs. A hit knows its root only by name,
     /// so the name alone is enough.</summary>
@@ -50,7 +59,7 @@ public static class FileUse
         if (string.IsNullOrWhiteSpace(path)) return false;
         string title = path[(path.LastIndexOfAny(['\\', '/']) + 1)..];
         string extension = Path.GetExtension(title), stem = Path.GetFileNameWithoutExtension(title);
-        if (extension.Length <= 1 ? !KnownNames.Contains(title) : !Personal.Contains(extension)) return true;
+        if (IsDataOfProgram(title, extension) || programFolders.Holds(path)) return true;
         foreach (string paper in ProgramPapers)
             if (stem.StartsWith(paper, StringComparison.OrdinalIgnoreCase) && (stem.Length == paper.Length || !char.IsLetter(stem[paper.Length])) && extension is "" or ".txt" or ".md" or ".html" or ".rtf")
                 return true;
