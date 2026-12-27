@@ -21,7 +21,9 @@ internal static partial class Program
         string file=Path.Combine(folder.FullName,"nota.txt");
         File.WriteAllText(file,"una nota");
         var failures=new List<string>();
-        void Expect(bool good,string what){Console.WriteLine((good?"  ok: ":"  FAILS: ")+what);if(!good)failures.Add(what);}
+        // Where Scout was, so that a failure says why.
+        string Now()=>$"visible {window.IsVisible}, active {window.IsActive}, small {Get(window,"compact")}, page {Get(window,"internalPageOpen")}, web {Get(window,"webVisible")}, big {Get(window,"previewOpen")}, document {Get(window,"preview") is not null}, menu {(Get(window,"actionPanel") as Scout.ActionPanel)?.IsOpen}, keyboard on {Keyboard.FocusedElement?.GetType().Name} {(Keyboard.FocusedElement as FrameworkElement)?.Name}, chosen {((Get(window,"Results") as ListBox)?.SelectedItem as Scout.ResultItem)?.Hit.Path}, of {(Get(window,"Results") as ListBox)?.Items.Count}";
+        void Expect(bool good,string what){if(!good)what+=$" [{Now()}]";Console.WriteLine((good?"  ok: ":"  FAILS: ")+what);if(!good)failures.Add(what);}
         async Task<bool> When(Func<bool> ready){for(var end=DateTime.UtcNow.AddSeconds(5);DateTime.UtcNow<end;await Task.Delay(20))if(ready())return true;return ready();}
 
         // As the keyboard does it: WPF reads which keys are held from the state of the thread.
@@ -64,7 +66,7 @@ internal static partial class Program
             if((bool)Get(window,"internalPageOpen")!)Call(window,"CloseInternalPage");
             if(Big())Call(window,"ClosePreview");
             await Task.Delay(60);
-            // A search of Scout that was still on its way would put its own results over this one.
+            // A search that was still on its way would come in the middle of a check.
             ((System.Windows.Threading.DispatcherTimer)Get(window,"searchTimer")!).Stop();
             Call(window,"InvalidateSearch");
             Choose(note);
@@ -77,8 +79,13 @@ internal static partial class Program
         await When(()=>window.IsVisible&&window.IsActive);
         Call(window,"UpdateLauncherLayout");
         await Task.Delay(400);
+        string written=query.Text;
         try
         {
+            // The list is alive, and Scout searches again by itself, more so just after it opens: with the path of the note written,
+            // every one of those searches finds the note, instead of leaving in its place something without information.
+            query.Text=file;
+            if(!await When(()=>(list.SelectedItem as Scout.ResultItem)?.Hit.Path==file))throw new InvalidOperationException("Scout does not find the note by its path ["+Now()+"]");
             var places=new (string Name,Func<Task> Go)[]
             {
                 ("in the bar",()=>{query.Focus();return Task.CompletedTask;}),
@@ -89,8 +96,10 @@ internal static partial class Program
             foreach(var (name,go) in places)
             {
                 await Clean();await go();
-                Press(Key.I,Key.LeftCtrl);
-                Expect(await When(Details),$"Ctrl I opens the information, with the keyboard {name}");
+                string at=Now();
+                bool taken=Press(Key.I,Key.LeftCtrl);string then=Now();
+                bool told=await When(Details);
+                Expect(told,$"Ctrl I opens the information, with the keyboard {name}{(told?"":$" (taken {taken}; before {at}; after {then})")}");
                 if(Details()){Press(Key.I,Key.LeftCtrl);Expect(await When(()=>!Details()),$"and Ctrl I again leaves it, {name}");}
 
                 await Clean();await go();
@@ -150,6 +159,7 @@ internal static partial class Program
         finally
         {
             await Clean();
+            query.Text=written;
             settings.CompactLauncher=compact;
             window.Hide();
             try{folder.Delete(true);}catch(IOException){}
