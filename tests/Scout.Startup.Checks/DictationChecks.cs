@@ -76,6 +76,79 @@ internal static partial class Program
         catch(Exception error){Console.Error.WriteLine(error);return 1;}
     }
 
+    /// <summary>What Windows gives and what Scout makes of it must be the recording that was played: --microphone-sound folder recording.wav</summary>
+    static int RunMicrophoneSound(string[] command)
+    {
+        try{Task.Run(()=>MicrophoneSound(command[1],command[2])).GetAwaiter().GetResult();Console.WriteLine($"PASS microphone sound {checks}");return 0;}
+        catch(Exception error){Console.Error.WriteLine(error);return 1;}
+    }
+
+    static async Task MicrophoneSound(string home,string wave)
+    {
+        double seconds=ReadWave(wave).Length/16000d;
+        async Task Play(){using var player=new System.Media.SoundPlayer(wave);player.Play();await Task.Delay(TimeSpan.FromSeconds(seconds+1));}
+        var original=Spectrum(ReadWave(wave));
+        var plain=new List<byte>();
+        using(var raw=new NAudio.CoreAudioApi.WasapiCapture())
+        {
+            Console.WriteLine(raw.WaveFormat);
+            raw.DataAvailable+=(_,e)=>{lock(plain)plain.AddRange(e.Buffer.AsSpan(0,e.BytesRecorded).ToArray());};
+            raw.StartRecording();await Play();raw.StopRecording();
+            lock(plain)Compare("windows",PcmAudioResampler.ResampleFloat32BytesTo16kMono(plain.ToArray(),raw.WaveFormat.SampleRate,raw.WaveFormat.Channels),.95);
+        }
+        foreach(bool clean in new[]{false,true})
+        {
+            using var enhancer=clean?new FastDpdfNetEnhancer(new SpeechEnhancerOptions(Enabled:true)):null;
+            using var alone=new AudioCaptureService(enhancer);
+            alone.Start(null,60);await Play();
+            Compare(clean?"scout":"scout-plain",alone.StopAndDrain(),.88);
+        }
+        void Compare(string name,float[] heard,double least)
+        {
+            SaveWave(Path.Combine(home,name+".wav"),heard);
+            double same=Likeness(original,Spectrum([..heard,..new float[48000]]));
+            Console.WriteLine($"{name}: {same:0.000}");
+            Check(same>=least,$"microphone sound: {name} is the voice that was spoken");
+        }
+    }
+
+    /// <summary>Loudness of each frequency every 10 ms.</summary>
+    static double[][] Spectrum(float[] audio)
+    {
+        const int size=400,step=160,bins=size/2+1;
+        var window=Enumerable.Range(0,size).Select(i=>.5-.5*Math.Cos(2*Math.PI*i/(size-1))).ToArray();
+        var cosine=Enumerable.Range(0,size).Select(i=>Math.Cos(2*Math.PI*i/size)).ToArray();
+        var sine=Enumerable.Range(0,size).Select(i=>Math.Sin(2*Math.PI*i/size)).ToArray();
+        return Enumerable.Range(0,(audio.Length-size)/step+1).AsParallel().AsOrdered().Select(frame=>
+        {
+            var levels=new double[bins];
+            for(int bin=0;bin<bins;bin++)
+            {
+                double real=0,imaginary=0;
+                for(int i=0;i<size;i++){double value=audio[frame*step+i]*window[i];real+=value*cosine[bin*i%size];imaginary+=value*sine[bin*i%size];}
+                levels[bin]=Math.Log10(real*real+imaginary*imaginary+1e-6);
+            }
+            return levels;
+        }).ToArray();
+    }
+
+    /// <summary>Correlation of the two spectra where they match best, up to three seconds later: 1 is the same sound.</summary>
+    static double Likeness(double[][] original,double[][] heard)
+    {
+        double best=0;
+        for(int late=0;late<300&&late+original.Length<=heard.Length;late++)
+        {
+            double n=0,a=0,b=0,aa=0,bb=0,ab=0;
+            for(int frame=0;frame<original.Length;frame++)for(int bin=0;bin<original[frame].Length;bin++)
+            {
+                double x=original[frame][bin],y=heard[late+frame][bin];
+                n++;a+=x;b+=y;aa+=x*x;bb+=y*y;ab+=x*y;
+            }
+            best=Math.Max(best,(n*ab-a*b)/Math.Sqrt(Math.Max(1e-9,(n*aa-a*a)*(n*bb-b*b))));
+        }
+        return best;
+    }
+
     static async Task MicrophoneChecks(string scout,string home,string wave)
     {
         ScoutSettings.ConfigureDataDirectory(Path.Combine(home,"microphone"));
@@ -87,24 +160,6 @@ internal static partial class Program
         dictation.AudioLevelChanged+=level=>loudest=Math.Max(loudest,level);
         dictation.EventRaised+=e=>{live|=e is {State:DictationState.Listening,Text.Length:>0};Console.WriteLine($"{clock.Elapsed.TotalSeconds,6:0.0}s {e.State} {e.ErrorCode} {e.Text}");};
         double seconds=ReadWave(wave).Length/16000d;
-        // The sound by itself, before any words: as Windows gives it and as Scout prepares it.
-        var plain=new List<byte>();
-        using(var raw=new NAudio.CoreAudioApi.WasapiCapture())
-        {
-            Console.WriteLine($"Format: {raw.WaveFormat}");
-            raw.DataAvailable+=(_,e)=>{lock(plain)plain.AddRange(e.Buffer.AsSpan(0,e.BytesRecorded).ToArray());};
-            raw.StartRecording();
-            using(var player=new System.Media.SoundPlayer(wave)){player.Play();await Task.Delay(TimeSpan.FromSeconds(seconds+1));}
-            raw.StopRecording();
-            lock(plain)SaveWave(Path.Combine(home,"windows.wav"),PcmAudioResampler.ResampleFloat32BytesTo16kMono(plain.ToArray(),raw.WaveFormat.SampleRate,raw.WaveFormat.Channels));
-        }
-        using(var alone=new AudioCaptureService(enhancer))
-        {
-            alone.Start(null,60);
-            using(var player=new System.Media.SoundPlayer(wave)){player.Play();await Task.Delay(TimeSpan.FromSeconds(seconds+1));}
-            var heard=alone.StopAndDrain();Console.WriteLine($"Scout heard {heard.Length/16000d:0.00}s");
-            SaveWave(Path.Combine(home,"scout.wav"),heard);
-        }
         for(int round=1;round<=2;round++)
         {
             live=false;loudest=0;

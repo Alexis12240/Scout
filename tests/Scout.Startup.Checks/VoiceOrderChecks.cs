@@ -57,10 +57,23 @@ internal static partial class Program
 
         await RunSongChecks(window,box,Said);
 
+        // Written or said, an order is answered the same way.
+        async Task<bool> Write(string phrase){Call(window,"HideNotice");box.Text=phrase;return await window.TryWrittenOrder().WaitAsync(TimeSpan.FromSeconds(20));}
+        await Say("pausa la música");string said=notice.Text;
+        Check(await Write("pausa la música")&&Said(said),"voice: written, it answers the same as said");
+        string written=Theme();
+        Check(await Write(written==dark?"pon el modo claro":"pon el modo oscuro")&&Theme()!=written&&undo.IsVisible,"voice: written, the theme changes and can be undone");
+        await Undo(()=>Theme()==written);
+        Check(!await Write("presupuesto 2026")&&box.Text=="presupuesto 2026","voice: written, a search stays as a search");
+
         // What dictation shows in the bar: the words while speaking, and the reason when there are none.
         async Task Hear(DictationState state,string text,string? code=null){Call(window,"OnDictationEvent",new DictationEvent(1,1,state,text,state is DictationState.Finalized or DictationState.Error,code));await window.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.Background);}
         Call(window,"HideNotice");box.Clear();
-        await Hear(DictationState.Listening,"");await Hear(DictationState.Listening,"presupuesto");await Hear(DictationState.Listening,"presupuesto anual");
+        await Hear(DictationState.Listening,"");
+        var hint=(TextBlock)Get(window,"Placeholder")!;
+        Check(hint.Text==UiText.Get(UiStrings.VoiceListening)&&hint.IsVisible&&host.Visibility!=Visibility.Visible,"voice: the empty bar says it is listening, without a notice");
+        await Hear(DictationState.Listening,"presupuesto");await Hear(DictationState.Listening,"presupuesto anual");
+        await Hear(DictationState.Cancelled,"");Check(hint.Text==UiText.Get(UiStrings.SearchPlaceholder),"voice: afterwards the bar invites to search again");
         Check(box.Text=="presupuesto anual","voice: the words are written in the bar while speaking");
         Call(window,"HideNotice");box.Clear();
         await Hear(DictationState.Listening,"");await Hear(DictationState.Finalized,"",DictationController.NoAudio);

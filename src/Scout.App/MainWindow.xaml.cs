@@ -1199,7 +1199,7 @@ public partial class MainWindow : Window
                 if(!e.IsRepeat)QueueLevel(level);
                 return;
             }
-            if(e.Key==Key.Enter && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)){e.Handled=true;if(compact){showSuggestions=true;UpdateLauncherLayout();searchTimer.Stop();await RefreshResults();if(showSuggestions&&!compact&&QueryBox.Text.Length==0)Results.Focus();return;}if(searchTimer.IsEnabled){searchTimer.Stop();await RefreshResults();}await ExecuteSelected();}
+            if(e.Key==Key.Enter && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)){e.Handled=true;if(compact){showSuggestions=true;UpdateLauncherLayout();searchTimer.Stop();await RefreshResults();if(showSuggestions&&!compact&&QueryBox.Text.Length==0)Results.Focus();return;}if(searchTimer.IsEnabled){searchTimer.Stop();await RefreshResults();}if(!e.IsRepeat&&QueryBox.IsKeyboardFocusWithin&&await TryWrittenOrder())return;await ExecuteSelected();}
             else if((e.Key is Key.Down or Key.Up) && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin))
             {if(compact){showSuggestions=true;UpdateLauncherLayout();searchTimer.Stop();await RefreshResults();if(showSuggestions&&!compact&&QueryBox.Text.Length==0)Results.Focus();e.Handled=true;return;}scroller?.Stop();var delta=e.Key==Key.Down ? 1 : -1;if(Results.Items.Count>0){Results.SelectedIndex=Math.Clamp(Results.SelectedIndex+delta,0,Results.Items.Count-1);Results.ScrollIntoView(Results.SelectedItem);}e.Handled=true;}
         }
@@ -1596,12 +1596,10 @@ public partial class MainWindow : Window
                     if(evt.Text.Length==0)
                     {
                         dictationHeard=false;
-                        if(!wakeDictation&&dictation?.IsEngineReady==false)Notify(UiText.Get(UiStrings.VoicePreparing));
                     }
                     else
                     {
                         dictationHeard=true;voiceSeen=true;wakeLastVoiceTick=Environment.TickCount64; // New words: still talking.
-                        if(Toast.Text==UiText.Get(UiStrings.VoicePreparing))HideNotice();
                     }
                     if(!string.IsNullOrWhiteSpace(evt.Text))
                     {
@@ -1618,12 +1616,8 @@ public partial class MainWindow : Window
                         }
                     }
                     break;
-                case DictationState.Transcribing:
-                    Notify(UiText.Get(UiStrings.VoiceTranscribing));
-                    break;
                 case DictationState.Finalized:
                     BrandMascot.Typing(false);
-                    if(Toast.Text==UiText.Get(UiStrings.VoiceTranscribing))HideNotice();
                     // Hands-free, silence after the phrase is a change of mind; with the button it is a failure to explain.
                     if(string.IsNullOrWhiteSpace(evt.Text)&&!wakeDictation&&!dictationHeard)SayNothingHeard(evt.ErrorCode);
                     if(!string.IsNullOrWhiteSpace(evt.Text))
@@ -1733,8 +1727,21 @@ public partial class MainWindow : Window
         }
     }
     bool dictateShownActive;
+    /// <summary>What dictation is doing goes in the empty bar, where the words will be, and not in a notice.</summary>
+    void ApplyDictationHint(DictationState state)
+    {
+        UiString? hint=state switch
+        {
+            DictationState.Starting or DictationState.Listening=>dictation?.IsEngineReady==false?UiStrings.VoicePreparing:UiStrings.VoiceListening,
+            DictationState.Transcribing=>UiStrings.VoiceTranscribing,
+            _=>null
+        };
+        if(hint is {} text)Placeholder.Text=UiText.Get(text);
+        else Placeholder.SetResourceReference(TextBlock.TextProperty,"Ui.Search.Placeholder");
+    }
     void ApplyDictateButtonVisual(DictationState state)
     {
+        ApplyDictationHint(state);
         if(DictateButton is null)return;
         if(state!=DictationState.Listening)ResetDictateButtonLevelVisual();
         bool active=state is DictationState.Starting or DictationState.Listening or DictationState.Transcribing;

@@ -12567,8 +12567,15 @@
       "key": "Voice.Preparing",
       "field": "VoicePreparing",
       "scope": "Scout.App",
-      "es-MX": "Te escucho. El motor de voz se está preparando: el texto tarda unos segundos.",
-      "en-US": "Listening. The speech engine is getting ready: the text takes a few seconds."
+      "es-MX": "Te escucho, preparando la voz…",
+      "en-US": "Listening, getting the voice ready…"
+    },
+    {
+      "key": "Voice.Listening",
+      "field": "VoiceListening",
+      "scope": "Scout.App",
+      "es-MX": "Te escucho…",
+      "en-US": "Listening…"
     },
     {
       "key": "Voice.NoSpeech",
