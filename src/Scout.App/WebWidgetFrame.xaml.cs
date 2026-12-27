@@ -85,7 +85,7 @@ public partial class WebWidgetFrame : UserControl
     {
         bool back=!welcoming&&(this.back||WelcomeSlot.Children.Count>0),forward=welcoming?left:this.forward;
         // The first one stays while there is somewhere to go, so the other does not change place under the pointer.
-        Back.Visibility=back||forward?Visibility.Visible:Visibility.Collapsed;Back.IsEnabled=back;
+        Back.Visibility=back||forward&&!welcoming?Visibility.Visible:Visibility.Collapsed;Back.IsEnabled=back;
         Forward.Visibility=forward?Visibility.Visible:Visibility.Collapsed;
     }
 
