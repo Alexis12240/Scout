@@ -4,6 +4,8 @@ using System.Reflection;
 using System.Windows;
 using System.Xml.Linq;
 using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -33,6 +35,7 @@ internal static class Program
         Dialogs();
         Failures();
         Filters();
+        Photos();
         Selector();
         FavoritesAndFolders();
         Status();
@@ -222,16 +225,88 @@ internal static class Program
 
     static void Filters()
     {
-        Check(SearchFilters.Step(SearchModes.All, false) == SearchModes.Apps && SearchFilters.Step(SearchModes.Files, false) == SearchModes.Web, "filters: Tab walks them in order");
+        Check(SearchFilters.Step(SearchModes.All, false) == SearchModes.Documents && SearchFilters.Step(SearchModes.Documents, false) == SearchModes.Photos && SearchFilters.Step(SearchModes.Photos, false) == SearchModes.Apps, "filters: Tab walks them in order");
         Check(SearchFilters.Step(SearchModes.Web, false) is null && SearchFilters.Step(SearchModes.All, true) is null, "filters: past either end Tab goes on as usual");
-        var row = SearchFilters.Create(); SearchFilters.Name(row); row.SelectedKey = SearchModes.Files; row.Margin = new Thickness(16); row.HorizontalAlignment = HorizontalAlignment.Left;
+        var filters = new SearchFilters(); var row = filters.Row; row.Margin = new Thickness(16); row.HorizontalAlignment = HorizontalAlignment.Left;
+        string Parts() => string.Join("|", Tree(row).OfType<TextBlock>().Select(text => text.Text));
         var window = new Window { Width = 520, Height = 96, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Content = new Border { Child = row } }; window.SetResourceReference(Control.FontFamilyProperty, "UiFont");
         Offscreen(window); Pump(600);
-        Check(row.SelectedIndex == 2 && Tree(row).OfType<TextBlock>().Count() == SearchFilters.All.Length, "filters: one selector with the chosen part marked");
+        Check(row.SelectedIndex == 0 && Parts() == "Todo|Documentos|Fotos|Más ▾", "filters: four parts in sight and the rest in the last one: " + Parts());
         Draw(window, "filters");
-        string? chosen = null; row.SelectionChanged += (_, key) => chosen = key;
-        row.SelectedKey = SearchModes.Web; Check(chosen == SearchModes.Web, "filters: walking them with Tab changes what is searched too");
+        string? chosen = null; int times = 0; filters.Chosen += mode => { chosen = mode; times++; };
+        row.SelectedKey = SearchModes.Photos; Pump(600);
+        Check(chosen == SearchModes.Photos && filters.Selected == SearchModes.Photos && times == 1, "filters: pressing Photos searches photos, once"); Draw(window, "filters-photos");
+        filters.Selected = SearchModes.Videos; Pump(100);
+        Check(chosen == SearchModes.Videos && times == 2 && row.SelectedKey == SearchFilters.MoreKey && Parts() == "Todo|Documentos|Fotos|Videos ▾", "filters: the last part says what was chosen in its list: " + Parts()); Draw(window, "filters-more");
+        filters.Selected = SearchModes.All; Pump(100);
+        Check(times == 3 && row.SelectedIndex == 0 && Parts().EndsWith("Más ▾"), "filters: back to everything, the last part is again the rest");
+        row.SelectedKey = SearchFilters.MoreKey; Pump(100);
+        Check(filters.Rest.IsOpen && filters.Rest.Items.Count == SearchFilters.All.Length - SearchFilters.InSight && times == 3, "filters: the last part opens the list and searches nothing yet");
+        filters.Rest.IsOpen = false; Pump(300);
+        Check(row.SelectedIndex == 0 && filters.Selected == SearchModes.All, "filters: closing the list without choosing leaves things as they were");
         window.Close();
+    }
+
+    /// <summary>The photos as a grid and as the row under the results, with pictures made here.</summary>
+    static void Photos()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "ScoutPhotos-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
+        try
+        {
+            ResultItem Photo(int n)
+            {
+                string path = Path.Combine(folder, $"foto {n}.png");
+                var drawing = new DrawingVisual();
+                using (var canvas = drawing.RenderOpen())
+                {
+                    canvas.DrawRectangle(new LinearGradientBrush(Color.FromRgb((byte)(60 + n * 20), 140, 200), Color.FromRgb(240, (byte)(200 - n * 12), 120), 90), null, new Rect(0, 0, 640, 480));
+                    canvas.DrawEllipse(Brushes.White, null, new Point(120 + n * 45, 130), 50, 50);
+                }
+                var bitmap = new RenderTargetBitmap(640, 480, 96, 96, PixelFormats.Pbgra32); bitmap.Render(drawing);
+                var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap)); using (var file = File.Create(path)) encoder.Save(file);
+                return new(new(Path.GetFileName(path), path, folder, "", HitKinds.File), ResultGroups.Photos);
+            }
+            var photos = Enumerable.Range(0, 8).Select(Photo).ToArray();
+            var list = new ListBox { Width = 603, Height = 460, Background = Brushes.Transparent, BorderThickness = new Thickness(0), ItemTemplate = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(TextBlock)) } };
+            ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled); ScrollViewer.SetCanContentScroll(list, true);
+            VirtualizingPanel.SetScrollUnit(list, ScrollUnit.Pixel); VirtualizingPanel.SetVirtualizationMode(list, VirtualizationMode.Recycling); VirtualizingPanel.SetIsVirtualizingWhenGrouping(list, true);
+            list.GroupStyle.Add(new GroupStyle());
+            var view = new ListCollectionView(photos); view.GroupDescriptions.Add(new PropertyGroupDescription("Group")); list.ItemsSource = view;
+            var (rowTemplate, rowPanel) = (list.ItemTemplate, list.ItemsPanel);
+            var window = new Window { Width = 640, Height = 500, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Content = list }; window.SetResourceReference(Control.FontFamilyProperty, "UiFont");
+            Offscreen(window); Pump(200);
+            MainWindow.LayPhotos(list); list.SelectedIndex = 0; Pump(200);
+            var tiles = Tree(list).OfType<PhotoTile>().ToArray();
+            for (int wait = 0; wait < 40 && !tiles.All(tile => tile.ShowsPicture); wait++) Pump(100);
+            Check(tiles.Length == 8 && tiles.All(tile => tile.ShowsPicture), "photos: every photo shows its picture: " + tiles.Count(tile => tile.ShowsPicture) + " of " + tiles.Length);
+            Point At(int n) => tiles[n].TranslatePoint(new Point(), list);
+            Check(At(1).Y == At(0).Y && At(2).X > At(1).X && At(3).Y > At(0).Y + PhotoTile.PictureHeight && Math.Abs(At(3).X - At(0).X) < 1, "photos: three in each row");
+            Draw(window, "photos-grid");
+            list.ScrollIntoView(photos[7]); Pump(200);
+            Check(At(7).Y >= 0 && At(7).Y < list.ActualHeight, "photos: going down brings the last one into view");
+            list.ItemTemplate = rowTemplate; list.ItemsPanel = rowPanel; ScrollViewer.SetCanContentScroll(list, true); Pump(200);
+            Check(!Tree(list).OfType<PhotoTile>().Any() && list.SelectedIndex == 0, "photos: back to everything it is a list again, with the same one chosen");
+            window.Close();
+            Check(MainWindow.PhotoStep(0, 8, Key.Down) == 3 && MainWindow.PhotoStep(5, 8, Key.Down) == 7 && MainWindow.PhotoStep(7, 8, Key.Down) == 7 && MainWindow.PhotoStep(1, 8, Key.Up) == 1 && MainWindow.PhotoStep(4, 8, Key.Up) == 1 && MainWindow.PhotoStep(0, 8, Key.Left) == 0 && MainWindow.PhotoStep(7, 8, Key.Right) == 7 && MainWindow.PhotoStep(-1, 8, Key.Down) == 0 && MainWindow.PhotoStep(0, 8, Key.Enter) is null, "photos: the arrows move by rows and by columns, and stop at the edges");
+
+            var letter = new ResultItem(new("carta.docx", Path.Combine(folder, "carta.docx"), folder, "", HitKinds.File), ResultGroups.Documents);
+            ResultItem Found(ResultItem photo) => new(photo.Hit, ResultGroups.Documents);
+            var mixed = photos.Select(Found).Prepend(letter).ToList(); var taken = PhotoShelf.Take(mixed);
+            var few = photos.Take(2).Select(Found).Prepend(letter).ToList(); var alone = photos.Select(Found).ToList();
+            Check(taken.Count == 8 && mixed.Count == 1 && PhotoShelf.Take(few).Count == 0 && few.Count == 3 && PhotoShelf.Take(alone).Count == 0 && alone.Count == 8, "photos: they get their own row only when there are several and something else to show");
+            var shelf = new PhotoShelf { Width = 590 }; ResultItem? opened = null; bool asked = false; shelf.Opened += item => opened = item; shelf.AllAsked += () => asked = true; shelf.Show(taken);
+            var below = new Window { Width = 620, Height = 140, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Content = shelf }; below.SetResourceReference(Control.FontFamilyProperty, "UiFont");
+            Offscreen(below); Pump(300);
+            var small = Tree(shelf).OfType<PhotoTile>().ToArray();
+            for (int wait = 0; wait < 40 && !small.All(tile => tile.ShowsPicture); wait++) Pump(100);
+            var buttons = Tree(shelf).OfType<Button>().ToArray();
+            Check(small.Length == PhotoShelf.InSight && small.All(tile => tile.ShowsPicture) && buttons.Length == PhotoShelf.InSight + 1, "photos: the row shows the first five");
+            Draw(below, "photos-shelf");
+            foreach (var button in buttons) button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(asked && opened?.Hit.Path == photos[4].Hit.Path, "photos: each one opens and the title leads to all of them");
+            below.Close();
+        }
+        finally { PhotoPictures.Forget(); try { Directory.Delete(folder, true); } catch (IOException) { } }
     }
 
     /// <summary>The selector, moved by hand frame by frame and drawn at each step.</summary>

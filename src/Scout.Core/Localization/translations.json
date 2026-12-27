@@ -55,13 +55,6 @@
       "en-US": "Search mode"
     },
     {
-      "key": "Search.Filter",
-      "field": "SearchFilter",
-      "scope": "Scout.App",
-      "es-MX": "Filtrar",
-      "en-US": "Filter"
-    },
-    {
       "key": "Mode.All",
       "field": "ModeAll",
       "scope": "Scout.App",
@@ -81,6 +74,41 @@
       "scope": "Scout.App",
       "es-MX": "Apps",
       "en-US": "Apps"
+    },
+    {
+      "key": "Mode.Photos",
+      "field": "ModePhotos",
+      "scope": "Scout.App",
+      "es-MX": "Fotos",
+      "en-US": "Photos"
+    },
+    {
+      "key": "Mode.Videos",
+      "field": "ModeVideos",
+      "scope": "Scout.App",
+      "es-MX": "Videos",
+      "en-US": "Videos"
+    },
+    {
+      "key": "Mode.AllFiles",
+      "field": "ModeAllFiles",
+      "scope": "Scout.App",
+      "es-MX": "Todos los archivos",
+      "en-US": "All files"
+    },
+    {
+      "key": "Photos.SeeAll",
+      "field": "PhotosSeeAll",
+      "scope": "Scout.App",
+      "es-MX": "Ver todas",
+      "en-US": "See all"
+    },
+    {
+      "key": "Search.ModeHint",
+      "field": "SearchModeHint",
+      "scope": "Scout.App",
+      "es-MX": "Cambia con Tab",
+      "en-US": "Change with Tab"
     },
     {
       "key": "Mode.Files",

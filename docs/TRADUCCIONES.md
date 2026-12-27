@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2145 (`es-MX` / `en-US`)  
-- `Scout.App`: 1727 claves
+**Total de claves sincronizadas:** 2149 (`es-MX` / `en-US`)  
+- `Scout.App`: 1731 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -62,10 +62,14 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Window.BackHint` | `Scout.App` | `WindowBackHint` | Volver · Escape | Back · Escape |
 | `Window.Back` | `Scout.App` | `WindowBack` | Volver | Back |
 | `Search.Mode` | `Scout.App` | `SearchMode` | Tipo de búsqueda | Search mode |
-| `Search.Filter` | `Scout.App` | `SearchFilter` | Filtrar | Filter |
 | `Mode.All` | `Scout.App` | `ModeAll` | Todo | All |
 | `Mode.Favorites` | `Scout.App` | `ModeFavorites` | Favoritos | Favorites |
 | `Mode.Apps` | `Scout.App` | `ModeApps` | Apps | Apps |
+| `Mode.Photos` | `Scout.App` | `ModePhotos` | Fotos | Photos |
+| `Mode.Videos` | `Scout.App` | `ModeVideos` | Videos | Videos |
+| `Mode.AllFiles` | `Scout.App` | `ModeAllFiles` | Todos los archivos | All files |
+| `Photos.SeeAll` | `Scout.App` | `PhotosSeeAll` | Ver todas | See all |
+| `Search.ModeHint` | `Scout.App` | `SearchModeHint` | Cambia con Tab | Change with Tab |
 | `Mode.Files` | `Scout.App` | `ModeFiles` | Archivos | Files |
 | `Mode.System` | `Scout.App` | `ModeSystem` | Sistema | System |
 | `Mode.Web` | `Scout.App` | `ModeWeb` | Internet | Internet |

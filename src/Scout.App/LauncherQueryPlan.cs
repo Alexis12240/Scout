@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Scout.Core;
 
 namespace Scout;
@@ -43,6 +44,12 @@ internal sealed record LauncherQueryPlan(
         bool customEvaluator = evaluate is not null;
         evaluate ??= QuickCalculator.Evaluate;
         var filter = SearchQuery.Parse(input.Trim());
+        // A chosen kind of file is the same as typing it; a type that was typed wins.
+        if (SearchModes.FileType(mode) is { } type)
+        {
+            if (!filter.Filters.Any(f => f.Kind is "type" or "ext")) filter = filter with { Filters = [.. filter.Filters, new SearchFilter("type", type)] };
+            mode = SearchModes.Files;
+        }
         string query = filter.Text;
         string selected = mode;
         if (filter.HasFilters)

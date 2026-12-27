@@ -13,10 +13,14 @@ public static partial class UiStrings
     public static readonly UiString WindowBackHint=S("Window.BackHint","Volver · Escape","Back · Escape");
     public static readonly UiString WindowBack=S("Window.Back","Volver","Back");
     public static readonly UiString SearchMode=S("Search.Mode","Tipo de búsqueda","Search mode");
-    public static readonly UiString SearchFilter=S("Search.Filter","Filtrar","Filter");
     public static readonly UiString ModeAll=S("Mode.All","Todo","All");
     public static readonly UiString ModeFavorites=S("Mode.Favorites","Favoritos","Favorites");
     public static readonly UiString ModeApps=S("Mode.Apps","Apps","Apps");
+    public static readonly UiString ModePhotos=S("Mode.Photos","Fotos","Photos");
+    public static readonly UiString ModeVideos=S("Mode.Videos","Videos","Videos");
+    public static readonly UiString ModeAllFiles=S("Mode.AllFiles","Todos los archivos","All files");
+    public static readonly UiString PhotosSeeAll=S("Photos.SeeAll","Ver todas","See all");
+    public static readonly UiString SearchModeHint=S("Search.ModeHint","Cambia con Tab","Change with Tab");
     public static readonly UiString ModeFiles=S("Mode.Files","Archivos","Files");
     public static readonly UiString ModeSystem=S("Mode.System","Sistema","System");
     public static readonly UiString ModeWeb=S("Mode.Web","Internet","Internet");

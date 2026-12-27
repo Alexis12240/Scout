@@ -1521,6 +1521,12 @@ K	Mode.Favorites	es-MX	Favoritos
 K	Mode.Favorites	en-US	Favorites
 K	Mode.Files	es-MX	Archivos
 K	Mode.Files	en-US	Files
+K	Mode.Photos	es-MX	Fotos
+K	Mode.Photos	en-US	Photos
+K	Mode.Videos	es-MX	Videos
+K	Mode.Videos	en-US	Videos
+K	Mode.AllFiles	es-MX	Todos los archivos
+K	Mode.AllFiles	en-US	All files
 K	Mode.Semantic	es-MX	Semántica
 K	Mode.Semantic	en-US	Semantic
 K	Mode.System	es-MX	Sistema
@@ -2467,14 +2473,16 @@ K	Search.ExecutableKind	es-MX	Ejecutable
 K	Search.ExecutableKind	en-US	Executable
 K	Search.Failed	es-MX	No se pudo completar la búsqueda. Inténtalo de nuevo.
 K	Search.Failed	en-US	Search could not be completed. Please try again.
-K	Search.Filter	es-MX	Filtrar
-K	Search.Filter	en-US	Filter
 K	Search.Google	es-MX	Buscar «{0}» en Google
 K	Search.Google	en-US	Search Google for “{0}”
 K	Search.LoadingMore	es-MX	Cargando más resultados…
 K	Search.LoadingMore	en-US	Loading more results…
 K	Search.Mode	es-MX	Tipo de búsqueda
 K	Search.Mode	en-US	Search mode
+K	Search.ModeHint	es-MX	Cambia con Tab
+K	Search.ModeHint	en-US	Change with Tab
+K	Photos.SeeAll	es-MX	Ver todas
+K	Photos.SeeAll	en-US	See all
 K	Search.Placeholder	es-MX	Busca apps, archivos o comandos…
 K	Search.Placeholder	en-US	Search apps, files or commands…
 K	Search.Project	es-MX	Proyecto
