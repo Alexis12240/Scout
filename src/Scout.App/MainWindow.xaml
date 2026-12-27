@@ -361,9 +361,9 @@
     </Grid>
    </Border>
   </Grid>
+  </Grid>
   <!-- The cover on its way between its button and the island -->
   <Ellipse x:Name="CoverTravel" Grid.RowSpan="3" Panel.ZIndex="10" Width="46" Height="46" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False"/>
-  </Grid>
  </Grid>
 
 </Grid>

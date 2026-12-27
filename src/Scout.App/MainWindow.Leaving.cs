@@ -21,6 +21,7 @@ public partial class MainWindow
     bool barMoving,barLeaving,barSwallows;
     double barOpen=1.0,barSpeed,barLeaveSeconds;
     readonly TranslateTransform mascotShift=new();
+    readonly SolidColorBrush noticeVeil=new(Colors.Black);
     readonly RectangleGeometry barClip=new();
 
     /// <summary>What was chosen, or the calmer way that what is on the screen allows.</summary>
@@ -204,7 +205,7 @@ public partial class MainWindow
 
     Rect BarBox=>CapsuleMotion.Box(barMoving?barOpen:1.0,new Size(BarIsland.ActualWidth,BarIsland.ActualHeight));
 
-    /// <summary>The mascot goes with the round end of the bar, and the rest is only seen when it fits.</summary>
+    /// <summary>The mascot and the text go with the round end of the bar, and the rest is only seen when it fits.</summary>
     void ShowBar()
     {
         bool whole=!barMoving;
@@ -218,13 +219,18 @@ public partial class MainWindow
         BarGlow.Opacity=content;
         if(whole)
         {
-            WindowDragHandle.RenderTransform=Transform.Identity;
+            foreach(var part in new FrameworkElement[]{WindowDragHandle,SearchHeader,PageHeader})part.RenderTransform=Transform.Identity;
+            ToastHost.OpacityMask=null;
             Surface.Clip=BarGlass.Clip=null;
             return;
         }
         var box=BarBox;
         mascotShift.X=box.X;
-        if(!ReferenceEquals(WindowDragHandle.RenderTransform,mascotShift))WindowDragHandle.RenderTransform=mascotShift;
+        if(!ReferenceEquals(WindowDragHandle.RenderTransform,mascotShift))
+            foreach(var part in new FrameworkElement[]{WindowDragHandle,SearchHeader,PageHeader})part.RenderTransform=mascotShift;
+        // A notice that hangs under the bar does not stay alone while the bar closes.
+        noticeVeil.Opacity=content;
+        if(NoticeHangs&&ToastHost.OpacityMask is null)ToastHost.OpacityMask=noticeVeil;
         barClip.Rect=box;barClip.RadiusX=barClip.RadiusY=LiquidIslandMotion.BarCornerRadius;
         if(!ReferenceEquals(Surface.Clip,barClip))Surface.Clip=barClip;
         // Without the shader the bar draws its own glass, cut to the same shape.
