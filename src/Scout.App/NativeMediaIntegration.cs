@@ -26,6 +26,12 @@ public partial class MainWindow
             return residentMultimodalStore;
         }
     }
+    void ClearResidentMultimodalSearchCache()
+    {
+        MultimodalStore? active;
+        lock(multimodalStoreGate)active=residentMultimodalStore;
+        active?.ClearSearchCache();
+    }
     DateTime nativeMediaSummaryAt=DateTime.MinValue;
     StatusText nativeMediaStoredSummary=UiStrings.MediaReadingSavedIndex;
     bool nativeMediaSummarySampling;

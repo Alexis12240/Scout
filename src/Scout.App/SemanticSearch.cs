@@ -170,7 +170,7 @@ public partial class MainWindow
             var idleRelease=modelSessions.RetireIfIdleAsync(new(idle,semanticBusy,semanticPaused,queryBusy){IdleTimeoutOverride=idleTimeout},session=>session.RequestActive);
             semanticRelease=Task.WhenAll(idleRelease,modelSessions.Retirement);
         }
-        var cacheIdleWindow=!IsVisible?TimeSpan.FromMinutes(2):TimeSpan.FromMinutes(5);
+        var cacheIdleWindow=!IsVisible?TimeSpan.FromMinutes(1):TimeSpan.FromMinutes(5);
         if(!exiting&&!clearingIdleSearchCaches&&!semanticBusy&&!queryBusy&&resultRefresh.ForegroundSearches==0&&backgroundSearchReads==0
             &&!checkingSemanticProfile&&DateTime.UtcNow-cacheUse>cacheIdleWindow)
         {
@@ -181,10 +181,14 @@ public partial class MainWindow
             legacySearchStores.Clear();recentQueryVectors.Clear();
             try
             {
-                if(stores.Length>0)await backendActivities.RunAsync(()=>Task.Run(()=>
+                await backendActivities.RunAsync(()=>Task.Run(()=>
                 {
                     foreach(var cached in stores){cached.ClearSearchCache();cached.ClearConnectionPool();}
-                    GC.Collect(2,GCCollectionMode.Forced,blocking:false,compacting:true);
+                    ClearResidentMultimodalSearchCache();
+                    Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+                    System.Runtime.GCSettings.LargeObjectHeapCompactionMode=System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+                    GC.Collect(GC.MaxGeneration,GCCollectionMode.Forced,blocking:true,compacting:true);
+                    TrimProcessWorkingSet();
                 }));
                 idleCachesClearedFor=clearedFor;
             }
@@ -194,6 +198,16 @@ public partial class MainWindow
         }
         catch(Exception error){FailureLog.RecordTolerated(error,"release-idle-model");}
     }
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    static extern IntPtr GetCurrentProcess();
+    [System.Runtime.InteropServices.DllImport("kernel32.dll",SetLastError=true)]
+    [return:System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    static extern bool SetProcessWorkingSetSize(IntPtr hProcess,nint dwMinimumWorkingSetSize,nint dwMaximumWorkingSetSize);
+    static void TrimProcessWorkingSet()
+    {
+        try{SetProcessWorkingSetSize(GetCurrentProcess(),-1,-1);}
+        catch{}
+    }
     SemanticEngineOptions CurrentEngineOptions=>engineContext.Resolve(ConfiguredEngineOptions);
     SemanticEngineOptions ConfiguredEngineOptions=>new(settings.SemanticBackend,settings.SemanticDevice,settings.SemanticNativeDevice,settings.SemanticNativeRuntimePath,settings.SemanticNativeModelPath,settings.SemanticMode);
     async Task<SemanticStore> StoreForAsync(string path,string key)
@@ -202,7 +216,7 @@ public partial class MainWindow
         try
         {
             if(semanticStore is null||semanticStorePath!=path||semanticStoreKey!=key)
-            {semanticStore=await Task.Run(()=>new SemanticStore(path,384L*1024*1024,false,coordinatorHealth));semanticStorePath=path;semanticStoreKey=key;}
+            {semanticStore=await Task.Run(()=>new SemanticStore(path,256L*1024*1024,false,coordinatorHealth));semanticStorePath=path;semanticStoreKey=key;}
             return semanticStore;
         }
         finally{semanticStoreGate.Release();}
@@ -216,6 +230,9 @@ public partial class MainWindow
             // Yield past first frame, app discovery, and watchers before warming semantic search.
             await Task.Delay(2000,ntfsAccessLifetime.Token).ConfigureAwait(false);
             if(exiting||!settings.SemanticEnabled)return;
+            // Never hold 150-256 MiB of pre-warmed vector caches when Scout started hidden in tray.
+            bool visibleNow=await Dispatcher.InvokeAsync(()=>IsVisible);
+            if(!visibleNow)return;
             var gov=ResourceGovernor.Process;
             // Keep RAM and battery light: skip startup pre-warm under memory/CPU pressure or on battery.
             if(gov.Policy.DelayMilliseconds>=ResourceGovernor.StressedDelayMilliseconds)return;
@@ -232,6 +249,8 @@ public partial class MainWindow
             if(!string.IsNullOrWhiteSpace(profile)&&!exiting)
             {
                 await Task.Run(()=>vectors.TryWarmSearchSnapshot(profile,SemanticModelContract.Dimension,ntfsAccessLifetime.Token),ntfsAccessLifetime.Token).ConfigureAwait(false);
+                // Mark semanticLastUse so ReleaseIdleModel() always reclaims the warmed cache once hidden/idle.
+                await Dispatcher.InvokeAsync(()=>{semanticLastUse=DateTime.UtcNow;});
             }
         }
         catch(OperationCanceledException){}
