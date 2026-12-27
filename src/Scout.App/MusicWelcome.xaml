@@ -35,9 +35,9 @@
    <Border CornerRadius="18" Background="#12FFFFFF" Padding="12">
     <DockPanel>
      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-      <Button x:Name="Previous" Content="{StaticResource PreviousGlyph}" Style="{StaticResource PlayerButton}" ToolTip="{DynamicResource Ui.NowPlaying.Previous}" AutomationProperties.Name="{DynamicResource Ui.NowPlaying.Previous}"/>
-      <Button x:Name="Play" Content="{StaticResource PlayGlyph}" Style="{StaticResource PlayerButton}" Background="#21FFFFFF" ToolTip="{DynamicResource Ui.NowPlaying.PlayPause}" AutomationProperties.Name="{DynamicResource Ui.NowPlaying.PlayPause}"/>
-      <Button x:Name="Next" Content="{StaticResource NextGlyph}" Style="{StaticResource PlayerButton}" ToolTip="{DynamicResource Ui.NowPlaying.Next}" AutomationProperties.Name="{DynamicResource Ui.NowPlaying.Next}"/>
+      <Button x:Name="Previous" Content="{StaticResource PreviousGlyph}" Style="{StaticResource PlayerButton}"/>
+      <Button x:Name="Play" Content="{StaticResource PlayGlyph}" Style="{StaticResource PlayerButton}" Background="#21FFFFFF"/>
+      <Button x:Name="Next" Content="{StaticResource NextGlyph}" Style="{StaticResource PlayerButton}"/>
      </StackPanel>
      <Grid x:Name="SongRow" Background="Transparent">
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>

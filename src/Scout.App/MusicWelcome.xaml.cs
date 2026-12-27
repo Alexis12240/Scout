@@ -41,6 +41,10 @@ public partial class MusicWelcome : UserControl
     public MusicWelcome()
     {
         InitializeComponent();
+        foreach(var (button,name) in new[]{(Previous,UiStrings.NowPlayingPrevious),(Play,UiStrings.NowPlayingPlayPause),(Next,UiStrings.NowPlayingNext)})
+        {
+            UiText.Bind(button,ToolTipProperty,name);UiText.Bind(button,AutomationProperties.NameProperty,name);
+        }
         Search.TextChanged+=(_,_)=>Hint.Visibility=Search.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
         Search.IsKeyboardFocusWithinChanged+=(_,_)=>Field.BorderBrush=Search.IsKeyboardFocusWithin?FieldEdge:Brushes.Transparent;
         Search.KeyDown+=(_,e)=>

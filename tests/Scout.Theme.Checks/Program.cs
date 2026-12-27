@@ -413,7 +413,7 @@ internal static class Program
    {
     var buttons=Find<Button>(welcome).Where(b=>Shown(b)).ToArray();
     bool song=!ReferenceEquals(welcome,Find<Scout.MusicWelcome>(sheet).Last());
-    if(buttons.Length!=(song?6:3)||buttons.Any(b=>b.ActualHeight<40||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))))throw new Exception("A la portada le falta un botón, es chico o no tiene nombre.");
+    if(buttons.Length!=(song?6:3)||buttons.Any(b=>b.ActualHeight<40||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))))throw new Exception("A la portada le falta un botón, es chico o no tiene nombre: "+string.Join(", ",buttons.Select(b=>System.Windows.Automation.AutomationProperties.GetName(b)+" "+b.ActualHeight)));
     if(Find<TextBlock>(welcome).Any(text=>text.Text.Contains("Edge")))throw new Exception("La portada llama Edge a una página de Scout.");
     buttons.Last().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
    }
