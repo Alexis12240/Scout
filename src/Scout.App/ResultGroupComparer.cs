@@ -10,6 +10,7 @@ internal sealed class ResultGroupComparer : IComparer
     {
         ResultGroups.Calculator=>-3,
         ResultGroups.BestMatch=>-2,
+        ResultGroups.AlsoIn=>-1,
         ResultGroups.Web=>question?-1:90,
         ResultGroups.Scout=>home?4:0,
         ResultGroups.Favorites or ResultGroups.Pinned=>1,

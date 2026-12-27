@@ -19,6 +19,8 @@ public partial class MainWindow
         string text=QueryBox.Text.Trim();
         if(mode!=SearchModes.All||!text.Contains(' ')||Results.SelectedIndex>0)return false;
         if(Results.SelectedItem is ResultItem row&&string.Equals(row.Title,text,StringComparison.CurrentCultureIgnoreCase))return false;
+        // A song that was asked for comes before any other order, as when it is said.
+        if(Results.SelectedItem is ResultItem{Command.Id:MusicOrder.Command})return false;
         var order=await writtenOrders.ResolveAsync(text);
         if(order.Level!=VoiceIntentLevel.Rule||order.Action==VoiceActionKind.OpenApp||VoiceOrders.Outcome(order) is not (VoiceOutcome.Run or VoiceOutcome.Ask))return false;
         if(!string.Equals(QueryBox.Text.Trim(),text,StringComparison.Ordinal))return false;

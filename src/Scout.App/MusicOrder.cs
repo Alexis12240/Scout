@@ -91,6 +91,10 @@ internal static partial class MusicOrder
 
     internal static bool IsMusic(WebWidgetDescriptor page)=>Address(page.Id,"")is not null;
 
+    /// <summary>The other pages of music that are on.</summary>
+    internal static IReadOnlyList<WebWidgetDescriptor> Others(WebWidgetDescriptor page,IEnumerable<string>? enabled)
+        =>[..WebWidgetCatalog.ResolveEnabled(enabled).Where(other=>IsMusic(other)&&other.Id!=page.Id)];
+
     /// <summary>Where to look when no page was named: the last one used, then the first one that is on.</summary>
     internal static WebWidgetDescriptor? Usual(string? last,IEnumerable<string>? enabled)
     {
