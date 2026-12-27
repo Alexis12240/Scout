@@ -147,6 +147,26 @@ Pruebas que ya fallaban en el back-end solo, y su causa:
 
 Una página del navegador o de una ventanita pregunta antes de leer lo copiado o mandar avisos (`PagePermission`). La respuesta se guarda con la sesión. Se ve y se cambia en Ajustes, Widgets, «Permisos de las páginas» (`PermissionLines`, rama `feature/cristal-permisos`): la lista es de Scout (`PagePermissions`, en `WebProfile/permissions.json`) y el navegador recibe cada cambio en cuanto haya una página abierta, antes de cargarla. Los avisos de un acceso web encendido los decide su propio interruptor y no salen en la lista.
 
+## Menos trabajo en reposo y repaso de fugas (27 de diciembre): sin unir y sin verse en la laptop
+
+Rama `feature/cristal-menos-trabajo`. Medido en Linux con la base real y un diario de Windows simulado, 10 minutos con Scout oculto y sin tocar ningún archivo:
+
+| | Antes | Ahora |
+|---|---|---|
+| Sincronizaciones forzadas del disco | 573 | 120 |
+| Escrituras | 11 617 | 3 404 |
+| Archivos temporales de la base que se crean y borran | 2 255 | 251 |
+| Procesador por pasada | 10 ms | 6 ms |
+
+- El diario de cambios contesta de memoria mientras nada cambie, y la posición de lectura del diario de Windows se guarda una vez por minuto o con el primer cambio que importa. Un cierre brusco relee como mucho ese tramo; no se pierde ningún cambio.
+- El medidor de la tarjeta gráfica solo corre mientras el análisis lo consulta y se apaga a los 30 segundos. Falta medir en la laptop cuánto ahorra.
+- La portada de la canción se lee una vez, no en cada aviso de posición (hasta 512 KB cada uno).
+- Los últimos PDF vistos (hasta 64 MB) se sueltan un minuto después de ocultar Scout.
+- Lo que un corte de luz, un cierre forzado o una actualización dejan en la carpeta temporal (pedazos de páginas, texto, audio, el paquete completo) se borra al día siguiente.
+- Los detalles técnicos de Estado ya no releen los dos registros cada segundo.
+- Quitar o devolver la búsqueda de Windows llama a las herramientas del sistema por su ruta completa.
+- Revisado sin encontrar fallos: actualizaciones, instalador, servicio NTFS y su canal, ayudante de teclado, calendario, vista previa de HTML, permisos de páginas, descarga de modelos y registros.
+
 ## El dictado (27 de diciembre): en `feature/cristal-dictado`, sin unir y sin verse en la laptop
 
 Alexis lo probó y no escribía nada. Quiere que el texto salga en la barra mientras habla y que la orden se entienda al terminar.
