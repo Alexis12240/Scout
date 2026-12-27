@@ -18,7 +18,7 @@ namespace Scout;
 internal sealed partial class WebWidgetWindow : Window
 {
     const double Radius=28,Seed=44,Room=12,GripSize=10;
-    const double Stiffness=320,Damping=26.7,CloseSeconds=0.16,ContentFrom=0.6;
+    const double ContentFrom=0.6;
 
     readonly Grid body=new(){Margin=new Thickness(Room),UseLayoutRounding=true,SnapsToDevicePixels=true};
     readonly GlassPlate glass=new(Radius,slim:false){VerticalAlignment=VerticalAlignment.Top};
@@ -30,6 +30,8 @@ internal sealed partial class WebWidgetWindow : Window
     IslandFrameClock frames;
     double growth,speed,closing=-1,closingFrom;
     bool ticking,gone,fromRight,moved;
+    bool fading;
+    int turn;
 
     internal WebWidgetDescriptor Page{get;}
     internal bool Pinned{get;private set;}
@@ -136,7 +138,8 @@ internal sealed partial class WebWidgetWindow : Window
     {
         if(gone)return;
         bool visible=IsVisible;
-        closing=-1;
+        closing=-1;fading=false;turn++;
+        body.BeginAnimation(OpacityProperty,!visible&&Motion.Level==MotionLevel.Reduced?Motion.FadeFloating(1,0):null);
         if(!visible){growth=ScoutMotion.Enabled?0:1;speed=0;}
         Prepare();
         if(!visible)ChooseWelcome(address);
@@ -191,7 +194,17 @@ internal sealed partial class WebWidgetWindow : Window
         if(!atOnce&&closing>=0)return;
         signingIn=false;
         page?.Hide(sleep:true);
-        if(atOnce||!ScoutMotion.Enabled){Away();return;}
+        if(atOnce||Motion.Level==MotionLevel.None){Away();return;}
+        if(!Motion.Enabled)
+        {
+            closing=0;fading=true;
+            int mine=++turn;
+            var fade=Motion.FadeFloating(0);
+            // Opened again in the meantime, it stays.
+            fade.Completed+=(_,_)=>{if(mine==turn&&!gone)Away();};
+            body.BeginAnimation(OpacityProperty,fade);
+            return;
+        }
         closing=0;closingFrom=Math.Clamp(growth,0,1);
         StartTicking();
     }
@@ -199,7 +212,8 @@ internal sealed partial class WebWidgetWindow : Window
     void Away()
     {
         StopTicking();
-        closing=-1;growth=0;
+        closing=-1;growth=0;fading=false;turn++;
+        body.BeginAnimation(OpacityProperty,null);
         glass.Detach();
         ForgetAside();
         Hide();
@@ -242,9 +256,10 @@ internal sealed partial class WebWidgetWindow : Window
         double dt=frames.Advance(e);
         if(dt<=0)return;
         glass.Advance(dt);
+        if(fading){if(glass.Settled)StopTicking();return;}
         if(closing>=0)
         {
-            closing+=dt/CloseSeconds;
+            closing+=dt/Motion.FloatLeaveSeconds;
             if(closing>=1){Away();return;}
             growth=closingFrom*(1-closing*closing);
         }
@@ -254,7 +269,7 @@ internal sealed partial class WebWidgetWindow : Window
             for(double left=dt;left>0;left-=0.004)
             {
                 double step=Math.Min(left,0.004);
-                speed+=(Stiffness*(1-growth)-Damping*speed)*step;
+                speed+=(Spring.Floating.Stiffness*(1-growth)-Spring.Floating.Damping*speed)*step;
                 growth+=speed*step;
             }
             if(Math.Abs(1-growth)<0.0008&&Math.Abs(speed)<0.02){growth=1;speed=0;Pose(1);glass.Moved();Landed();return;}
