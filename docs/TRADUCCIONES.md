@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2148 (`es-MX` / `en-US`)  
-- `Scout.App`: 1729 claves
+**Total de claves sincronizadas:** 2149 (`es-MX` / `en-US`)  
+- `Scout.App`: 1730 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -2027,6 +2027,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Disk.Missing` | `Scout.App` | `DiskMissing` | Falta prepararla | Needs to be set up |
 | `Disk.MissingWhy` | `Scout.App` | `DiskMissingWhy` | Windows te pedirá permiso una vez. Mientras tanto puedes buscar, pero Scout tarda más en ver los cambios. | Windows will ask for permission once. Meanwhile you can search, but Scout takes longer to see changes. |
 | `Disk.Declined` | `Scout.App` | `DiskDeclined` | La última vez no se dio el permiso. | Permission was not given last time. |
+| `Disk.NotReady` | `Scout.App` | `DiskNotReady` | La lectura del disco no está lista. Puedes buscar, pero Scout tarda más en ver los cambios. | Disk reading is not ready. You can search, but Scout takes longer to see changes. |
 | `Disk.Repair` | `Scout.App` | `DiskRepair` | Necesita una reparación | Needs a repair |
 | `Disk.Checking` | `Scout.App` | `DiskChecking` | Comprobando… | Checking… |
 | `Disk.CheckingWhy` | `Scout.App` | `DiskCheckingWhy` | Puedes buscar mientras tanto. | You can search meanwhile. |
