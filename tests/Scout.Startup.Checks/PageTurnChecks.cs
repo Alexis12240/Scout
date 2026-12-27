@@ -12,6 +12,9 @@ internal static partial class Program
     /// in the real window. It leaves a strip of each, with the browser as a green box.</summary>
     static async Task RunPageTurnChecks(Scout.MainWindow window)
     {
+        // Every fault is told at once: the pictures of what comes after one also help to understand it.
+        var faults=new List<string>();
+        void Check(bool right,string what){if(right)Program.Check(true,what);else{faults.Add(what);Console.WriteLine("FAIL "+what);}}
         Application.Current.Resources["UseAnimations"]=true;
         Check(Scout.ScoutMotion.Enabled,"turn: Windows lets things move in this session");
         var limit=TimeSpan.FromSeconds(30);
@@ -128,5 +131,6 @@ internal static partial class Program
             finally{settings.EnabledWebWidgets=enabled;((Scout.WidgetsPanel?)Get(window,"widgetsPanel"))?.Leave(atOnce:true);}
         }
         finally{small.Finish();window.Hide();try{folder.Delete(true);}catch(IOException){}}
+        Program.Check(faults.Count==0,"turn: "+(faults.Count==0?"everything goes with its glass":faults.Count+" faults: "+string.Join("; ",faults)));
     }
 }
