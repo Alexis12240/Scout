@@ -76,6 +76,7 @@ internal sealed partial class WebWidgetWindow
     /// <summary>With the page already there it opens as it was left; to sign in, or with somewhere to go, the page is wanted at once.</summary>
     void ChooseWelcome(string? address)
     {
+        growsFrom=new(Seed,Seed);
         bool wanted=welcome is not null&&address is null&&!signingIn&&(welcoming||page?.Started!=true);
         SetWelcoming(wanted);
         if(wanted)FitWelcome();else FitPageSize();
