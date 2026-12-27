@@ -6,7 +6,7 @@ name: Pruebas completas
 # ya está en el traspaso y sus arreglos están en la unión.
 on:
   push:
-    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final ]
+    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final, feature/cristal-dictado ]
   workflow_dispatch:
 
 permissions:

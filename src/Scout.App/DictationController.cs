@@ -15,7 +15,8 @@ namespace Scout;
 /// revision-gated events. Never persists audio or transcripts and never executes actions.</summary>
 public sealed class DictationController : IDisposable, IAsyncDisposable
 {
-    const long WorkerMemoryLimitBytes = 2L * 1024 * 1024 * 1024;
+    // whisper-large-v3-turbo on Vulkan holds about 1.6 GiB of private memory.
+    const long WorkerMemoryLimitBytes = 3L * 1024 * 1024 * 1024;
     const int WorkerCpuPercent = 60;
     static readonly TimeSpan WorkerStartupTimeout = TimeSpan.FromSeconds(30);
     static readonly TimeSpan TranscribeRequestTimeout = TimeSpan.FromSeconds(45);
@@ -25,13 +26,18 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     const int MinPartialTotalSamples = 4800; // ~300 ms minimum before first partial pass
     const int CrashCooldownThreshold = 2;
 
+    /// <summary>The session ended well but nothing came from the microphone.</summary>
+    internal const string NoAudio = "no_audio";
+    /// <summary>There was sound, but no words in it.</summary>
+    internal const string NoSpeech = "no_speech";
+
     readonly Func<DictationOptions, DictationWorkerInit?> assetResolver;
     readonly string workerExecutable;
     readonly Func<ProcessStartInfo, Process?> processStarter;
     readonly DictationRevisionGate gate = new();
     readonly ISpeechEnhancer? speechEnhancer;
     readonly StreamingTapSpeechEnhancer streamingTap;
-    readonly AudioCaptureService capture;
+    readonly IMicrophoneCapture capture;
     readonly SemaphoreSlim workerGate = new(1, 1);
     readonly object sessionSync = new();
 
@@ -42,6 +48,10 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     DictationOptions activeOptions = new();
     CancellationTokenSource? sessionCts;
     CancellationTokenSource? partialCts;
+    readonly CancellationTokenSource lifetime = new();
+    volatile bool engineReady;
+    bool gpuFailed; // guarded by workerGate
+    readonly Stopwatch sessionClock = new();
     float[] seedPcm = []; // guarded by sessionSync
     int consecutiveCrashFailures;
     long crashCooldownUntilTick;
@@ -59,6 +69,10 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
 
     public DictationState State => gate.CurrentState;
     public int? WorkerProcessId => workerProcess is { HasExited: false } active ? active.Id : null;
+    /// <summary>False while the speech engine is still loading: the first words take seconds to appear.</summary>
+    public bool IsEngineReady => engineReady;
+    /// <summary>The microphone of the latest session, as Windows names it.</summary>
+    public string? MicrophoneName => capture.DeviceName;
     public SpeechEnhancerMetrics? SpeechEnhancerMetrics => speechEnhancer?.GetMetrics();
     public bool IsCrashCooldownActive
     {
@@ -74,6 +88,16 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         string? workerExecutable = null,
         Func<ProcessStartInfo, Process?>? processStarter = null,
         ISpeechEnhancer? speechEnhancer = null)
+        : this(tap => new AudioCaptureService(tap), assetResolver, workerExecutable, processStarter, speechEnhancer)
+    {
+    }
+
+    internal DictationController(
+        Func<ISpeechEnhancer, IMicrophoneCapture> microphone,
+        Func<DictationOptions, DictationWorkerInit?>? assetResolver = null,
+        string? workerExecutable = null,
+        Func<ProcessStartInfo, Process?>? processStarter = null,
+        ISpeechEnhancer? speechEnhancer = null)
     {
         this.assetResolver = assetResolver ?? ResolveDefaultSpeechAssets;
         this.workerExecutable = workerExecutable
@@ -82,7 +106,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         this.processStarter = processStarter ?? Process.Start;
         this.speechEnhancer = speechEnhancer;
         this.streamingTap = new StreamingTapSpeechEnhancer(speechEnhancer);
-        this.capture = new AudioCaptureService(streamingTap);
+        this.capture = microphone(streamingTap);
 
         capture.AudioLevelChanged += OnCaptureAudioLevelChanged;
         capture.DeviceInterrupted += OnCaptureDeviceInterrupted;
@@ -175,6 +199,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             partialCts = CancellationTokenSource.CreateLinkedTokenSource(sessionCts.Token);
             localCts = sessionCts;
             localPartialCts = partialCts;
+            sessionClock.Restart();
         }
 
         streamingTap.Configure(options.EffectiveMaxUtteranceSeconds * PcmAudioResampler.TargetSampleRate);
@@ -271,14 +296,15 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                 return null;
             }
 
-            if (pcm.Length == 0 || !PcmAudioResampler.HasSpeechActivity(pcm))
+            if (!PcmAudioResampler.HasSpeechActivityAnywhere(pcm))
             {
                 if (!gate.TryAdvance(sessionId, DictationState.Finalized, out long emptyRev))
                 {
                     return null;
                 }
 
-                var emptyEvent = new DictationEvent(sessionId, emptyRev, DictationState.Finalized, string.Empty, IsFinal: true);
+                var emptyEvent = new DictationEvent(sessionId, emptyRev, DictationState.Finalized, string.Empty, IsFinal: true,
+                    ErrorCode: PcmAudioResampler.IsDeadSilence(pcm) ? NoAudio : NoSpeech);
                 EventRaised?.Invoke(emptyEvent);
                 return emptyEvent;
             }
@@ -294,7 +320,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                 ? CancellationTokenSource.CreateLinkedTokenSource(token, activeCts.Token)
                 : CancellationTokenSource.CreateLinkedTokenSource(token);
 
-            string transcript = await TranscribeInWorkerAsync(options, pcm, linkedCts.Token).ConfigureAwait(false);
+            string transcript = await TranscribeInWorkerAsync(options, pcm, DictationMessageKind.Transcribe, linkedCts.Token).ConfigureAwait(false);
 
             if (linkedCts.IsCancellationRequested)
             {
@@ -307,7 +333,8 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                 return null;
             }
 
-            var finalEvent = new DictationEvent(sessionId, finalRev, DictationState.Finalized, transcript, IsFinal: true);
+            var finalEvent = new DictationEvent(sessionId, finalRev, DictationState.Finalized, transcript, IsFinal: true,
+                ErrorCode: string.IsNullOrWhiteSpace(transcript) ? NoSpeech : null);
             EventRaised?.Invoke(finalEvent);
             return finalEvent;
         }
@@ -410,7 +437,19 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         CancellationToken sessionToken)
     {
         // Always warm the worker first so StopAndFinalizeAsync is instant even if partials are skipped.
-        await WarmWorkerAsync(options, sessionToken).ConfigureAwait(false);
+        if (await WarmWorkerAsync(options, sessionToken).ConfigureAwait(false) is { } startError)
+        {
+            // Said now, not after the user has spoken to an engine that is not there.
+            // With Stop already pressed, the final pass tries once more and reports it.
+            if (!partialToken.IsCancellationRequested && gate.CurrentState == DictationState.Listening
+                && PublishError(sessionId, startError) is not null)
+            {
+                capture.Cancel();
+                streamingTap.Reset();
+            }
+
+            return;
+        }
 
         if (!EnableStreamingPartials)
         {
@@ -420,6 +459,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         TimeSpan interval = TimeSpan.FromMilliseconds(
             Math.Clamp(PartialTranscribeInterval.TotalMilliseconds, 200, 3000));
         long lastSamplePosition = 0;
+        int failuresInARow = 0;
         string lastEmittedText = string.Empty;
 
         while (!partialToken.IsCancellationRequested && !sessionToken.IsCancellationRequested)
@@ -446,15 +486,16 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             {
                 if (currentSamplePosition - lastSamplePosition < MinPartialNewSamples
                     || snapshot.Length < MinPartialTotalSamples
-                    || !PcmAudioResampler.HasSpeechActivity(snapshot))
+                    || !PcmAudioResampler.HasSpeechActivityAnywhere(snapshot))
                 {
                     continue;
                 }
 
                 // Pass sessionToken (not partialToken) so StopAndFinalizeAsync never kills a warm
                 // worker mid-frame; workerGate serializes the final pass cleanly right after.
-                string rawTranscript = await TranscribeInWorkerAsync(options, snapshot, sessionToken).ConfigureAwait(false);
+                string rawTranscript = await TranscribeInWorkerAsync(options, snapshot, DictationMessageKind.TranscribePartial, sessionToken).ConfigureAwait(false);
                 lastSamplePosition = currentSamplePosition;
+                failuresInARow = 0;
 
                 if (partialToken.IsCancellationRequested
                     || sessionToken.IsCancellationRequested
@@ -488,6 +529,11 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                         return;
                     }
 
+                    if (lastEmittedText.Length == 0)
+                    {
+                        RecordTiming("first-words");
+                    }
+
                     lastEmittedText = stepText;
                     EventRaised?.Invoke(new DictationEvent(
                         sessionId,
@@ -501,10 +547,16 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             {
                 break;
             }
-            catch
+            catch (Exception ex)
             {
-                // Transient partial failure must never abort active mic capture;
-                // StopAndFinalizeAsync will surface any real worker error cleanly.
+                // One failure may be transient; the next one is said instead of listening to no one.
+                if (++failuresInARow >= 2 && !partialToken.IsCancellationRequested
+                    && PublishError(sessionId, ErrorCodeOf(ex, "transcription_failed")) is not null)
+                {
+                    capture.Cancel();
+                    streamingTap.Reset();
+                    return;
+                }
             }
             finally
             {
@@ -558,98 +610,171 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         return steps;
     }
 
-    async Task WarmWorkerAsync(DictationOptions options, CancellationToken token)
+    /// <summary>Starts the engine ahead of the first words. Returns the error code when it cannot start.</summary>
+    async Task<string?> WarmWorkerAsync(DictationOptions options, CancellationToken token)
     {
         try
         {
             await workerGate.WaitAsync(token).ConfigureAwait(false);
             try
             {
-                await EnsureWorkerLockedAsync(options, token).ConfigureAwait(false);
+                try
+                {
+                    await EnsureWorkerLockedAsync(options, lifetime.Token).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (TryLeaveGpu(options, ex))
+                {
+                    await EnsureWorkerLockedAsync(options, lifetime.Token).ConfigureAwait(false);
+                }
+
                 ResetIdleTimer(options.EffectiveIdleTimeout);
+                RecordTiming("engine-ready");
+                return null;
             }
             finally
             {
                 workerGate.Release();
             }
         }
-        catch
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
         {
-            // Warmup failure will be surfaced cleanly on StopAndFinalizeAsync if still active.
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ErrorCodeOf(ex, "worker_start_failed");
         }
     }
 
-    async Task<string> TranscribeInWorkerAsync(DictationOptions options, float[] pcm16kMono, CancellationToken token)
+    /// <summary>With the graphics card failing, dictation goes on with the processor and the model that suits it
+    /// until Scout is closed. Call while holding the worker gate.</summary>
+    bool TryLeaveGpu(DictationOptions options, Exception error)
     {
-        await workerGate.WaitAsync(token).ConfigureAwait(false);
+        if (gpuFailed || !options.UseGpu || lifetime.IsCancellationRequested || error is OperationCanceledException or ObjectDisposedException)
+        {
+            return false;
+        }
+
+        gpuFailed = true;
+        StopWorkerLocked();
+        Interlocked.Exchange(ref consecutiveCrashFailures, 0);
+        Volatile.Write(ref crashCooldownUntilTick, 0);
+        FailureLog.Record(error, "dictation", component: "dictation", stateTransition: "gpu-to-cpu-" + ErrorCodeOf(error, "failed"));
+        return true;
+    }
+
+    /// <summary>How long the engine and the first words take since the microphone was opened. Never what was said.</summary>
+    void RecordTiming(string moment) =>
+        _ = DiagnosticEventLog.Record(DiagnosticEventLog.Create("dictation", "dictation", moment, elapsedMs: sessionClock.ElapsedMilliseconds), static () => ScoutSettings.DataDirectory);
+
+    static string ErrorCodeOf(Exception error, string fallback) =>
+        error is InvalidOperationException or TimeoutException && !string.IsNullOrWhiteSpace(error.Message) && !error.Message.Contains(' ')
+            ? error.Message
+            : fallback;
+
+    /// <summary>Cancelling only drops the answer. The engine finishes the request and stays loaded: stopping it
+    /// here made the next dictation pay the cold start again, about ten seconds on a GPU.</summary>
+    async Task<string> TranscribeInWorkerAsync(DictationOptions options, float[] pcm16kMono, DictationMessageKind kind, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        // Encoded before waiting, because the caller zeroes its audio as soon as it gives up.
+        byte[] requestBody = DictationFraming.EncodeTranscribe(options.NormalizedLanguage(), pcm16kMono);
+        Task<string> exchange = ExchangeWithWorkerAsync(options, requestBody, kind, token);
         try
         {
-            StopIdleTimer();
-            await EnsureWorkerLockedAsync(options, token).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();
+            return await exchange.WaitAsync(token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!exchange.IsCompleted)
+        {
+            _ = exchange.ContinueWith(static task => _ = task.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            throw;
+        }
+    }
 
-            Process proc = workerProcess ?? throw new InvalidOperationException("worker_not_running");
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-            deadline.CancelAfter(TranscribeRequestTimeout);
-
-            byte[] requestBody = DictationFraming.EncodeTranscribe(options.NormalizedLanguage(), pcm16kMono);
+    async Task<string> ExchangeWithWorkerAsync(DictationOptions options, byte[] requestBody, DictationMessageKind kind, CancellationToken token)
+    {
+        try
+        {
+            await workerGate.WaitAsync(token).ConfigureAwait(false);
             try
             {
-                await DictationFraming.WriteFrameAsync(
-                    proc.StandardInput.BaseStream,
-                    DictationMessageKind.Transcribe,
-                    requestBody,
-                    DictationFraming.MaxTranscribeFrameBytes,
-                    deadline.Token).ConfigureAwait(false);
-
-                var response = await DictationFraming.ReadFrameAsync(
-                    proc.StandardOutput.BaseStream,
-                    DictationFraming.MaxResponseFrameBytes,
-                    deadline.Token).ConfigureAwait(false);
-
-                if (response is null)
+                try
                 {
-                    RecordWorkerCrash();
-                    StopWorkerLocked();
-                    throw new InvalidOperationException("worker_exited");
+                    return await ExchangeLockedAsync(options, requestBody, kind, token).ConfigureAwait(false);
                 }
-
-                Interlocked.Exchange(ref consecutiveCrashFailures, 0);
-                ResetIdleTimer(options.EffectiveIdleTimeout);
-
-                return response.Value.Kind switch
+                catch (Exception ex) when (TryLeaveGpu(options, ex))
                 {
-                    DictationMessageKind.Transcript => DictationFraming.DecodeTranscript(response.Value.Body),
-                    DictationMessageKind.Error => throw new InvalidOperationException(DictationFraming.DecodeError(response.Value.Body)),
-                    _ => throw new InvalidDataException("unexpected_worker_response")
-                };
-            }
-            catch (OperationCanceledException) when (!token.IsCancellationRequested)
-            {
-                StopWorkerLocked();
-                throw new TimeoutException("transcription_timeout");
-            }
-            catch (OperationCanceledException)
-            {
-                // Abandoning an in-flight native call requires recycling the worker so
-                // the pipe stays synchronized for the next dictation session.
-                StopWorkerLocked();
-                throw;
-            }
-            catch (IOException)
-            {
-                RecordWorkerCrash();
-                StopWorkerLocked();
-                throw new InvalidOperationException("worker_io_failed");
+                    return await ExchangeLockedAsync(options, requestBody, kind, token).ConfigureAwait(false);
+                }
             }
             finally
             {
-                CryptographicOperations.ZeroMemory(requestBody);
+                workerGate.Release();
             }
         }
         finally
         {
-            workerGate.Release();
+            CryptographicOperations.ZeroMemory(requestBody);
+        }
+    }
+
+    async Task<string> ExchangeLockedAsync(DictationOptions options, byte[] requestBody, DictationMessageKind kind, CancellationToken token)
+    {
+        StopIdleTimer();
+        await EnsureWorkerLockedAsync(options, lifetime.Token).ConfigureAwait(false);
+        ResetIdleTimer(options.EffectiveIdleTimeout);
+        token.ThrowIfCancellationRequested();
+        StopIdleTimer();
+
+        Process proc = workerProcess ?? throw new InvalidOperationException("worker_not_running");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        deadline.CancelAfter(TranscribeRequestTimeout);
+        try
+        {
+            await DictationFraming.WriteFrameAsync(
+                proc.StandardInput.BaseStream,
+                kind,
+                requestBody,
+                DictationFraming.MaxTranscribeFrameBytes,
+                deadline.Token).ConfigureAwait(false);
+
+            var response = await DictationFraming.ReadFrameAsync(
+                proc.StandardOutput.BaseStream,
+                DictationFraming.MaxResponseFrameBytes,
+                deadline.Token).ConfigureAwait(false);
+
+            if (response is null)
+            {
+                RecordWorkerCrash();
+                StopWorkerLocked();
+                throw new InvalidOperationException("worker_exited");
+            }
+
+            Interlocked.Exchange(ref consecutiveCrashFailures, 0);
+            ResetIdleTimer(options.EffectiveIdleTimeout);
+
+            return response.Value.Kind switch
+            {
+                DictationMessageKind.Transcript => DictationFraming.DecodeTranscript(response.Value.Body),
+                DictationMessageKind.Error => throw new InvalidOperationException(DictationFraming.DecodeError(response.Value.Body)),
+                _ => throw new InvalidDataException("unexpected_worker_response")
+            };
+        }
+        catch (OperationCanceledException) when (!lifetime.IsCancellationRequested)
+        {
+            StopWorkerLocked();
+            throw new TimeoutException("transcription_timeout");
+        }
+        catch (OperationCanceledException)
+        {
+            StopWorkerLocked();
+            throw;
+        }
+        catch (IOException)
+        {
+            RecordWorkerCrash();
+            StopWorkerLocked();
+            throw new InvalidOperationException("worker_io_failed");
         }
     }
 
@@ -659,6 +784,11 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         if (workerProcess is { HasExited: false })
         {
             return;
+        }
+
+        if (gpuFailed)
+        {
+            options = options with { UseGpu = false };
         }
 
         if (IsCrashCooldownActive)
@@ -724,6 +854,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             }
 
             Interlocked.Exchange(ref consecutiveCrashFailures, 0);
+            engineReady = true;
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
@@ -772,13 +903,15 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
 
         if (!await workerGate.WaitAsync(0).ConfigureAwait(false))
         {
-            return;
+            return; // In use: whoever holds the engine sets the timer again.
         }
 
         try
         {
             if (gate.IsActive)
             {
+                // The session may end without using the engine, and then nobody else would unload it.
+                ResetIdleTimer(activeOptions.EffectiveIdleTimeout);
                 return;
             }
 
@@ -810,6 +943,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     void StopWorkerLocked()
     {
         StopIdleTimer();
+        engineReady = false;
         if (workerProcess is not null)
         {
             try
@@ -1145,6 +1279,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
 
         disposed = true;
         Cancel();
+        lifetime.Cancel();
         capture.AudioLevelChanged -= OnCaptureAudioLevelChanged;
         capture.DeviceInterrupted -= OnCaptureDeviceInterrupted;
         capture.Dispose();
