@@ -16,6 +16,7 @@ public partial class MainWindow
     static readonly TimeSpan GatherHold=TimeSpan.FromMilliseconds(50);
     static readonly Duration GatherFade=TimeSpan.FromMilliseconds(80);
     int leaving,leavingTurn;
+    bool gathering;
 
     bool barMoving,barLeaving,barSwallows;
     double barOpen=1.0,barSpeed,barLeaveSeconds;
@@ -84,6 +85,7 @@ public partial class MainWindow
         arriveScale.CenterX=Stage.ActualWidth*0.5;arriveScale.CenterY=CompactBarHeight*0.5;
         Stage.RenderTransform=arriveScale;
         var shrink=Motion.To(GatheredScale,Spring.Shape.Exit,1.0);
+        gathering=true;
         arriveScale.Changed+=FollowGather;
         arriveScale.BeginAnimation(ScaleTransform.ScaleXProperty,shrink);
         arriveScale.BeginAnimation(ScaleTransform.ScaleYProperty,shrink);
@@ -100,7 +102,8 @@ public partial class MainWindow
         leaving=0;
         Stage.IsHitTestVisible=true;
         Stage.BeginAnimation(OpacityProperty,null);Stage.Opacity=1.0;
-        arriveScale.Changed-=FollowGather;
+        // WPF refuses to take away what was never added.
+        if(gathering){gathering=false;arriveScale.Changed-=FollowGather;}
         arriveScale.BeginAnimation(ScaleTransform.ScaleXProperty,null);arriveScale.BeginAnimation(ScaleTransform.ScaleYProperty,null);
         if(Topmost)Topmost=false;
         ResultsAnswer.Clear();

@@ -35,6 +35,7 @@ internal static partial class Program
         if(command.FirstOrDefault()=="--microphone-sound")return RunMicrophoneSound(command);
         if(command.FirstOrDefault()=="--microphone")return RunMicrophoneChecks(command);
         if(command.FirstOrDefault()=="--reliability")return RunReliabilityChecks(command);
+        AllowAnimations(command);
         // Select the isolated profile before constructing any WPF Application.
         var root=Path.Combine(Environment.CurrentDirectory,".evaluation","startup-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
