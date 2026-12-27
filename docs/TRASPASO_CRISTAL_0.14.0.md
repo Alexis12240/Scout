@@ -52,6 +52,24 @@ Ocho ramas apiladas que salen de `feature/cristal-musica`. Se unen en este orden
 
 La entrada «Widgets web» del menú principal todavía abre la página en el panel grande. Las ventanas chicas dibujan su tinte y su orilla encima de la lente; no pasan un `GlassLayers`.
 
+## Etapa 5 del manual: en el código, sin unir y sin verse en la laptop
+
+Nueve ramas apiladas; la primera sale de `feature/cristal-musica`. Se unen en este orden, después de la etapa 1.
+
+| PR | Rama | Qué trae | Falta |
+|---|---|---|---|
+| 41 | `feature/cristal-instalador` | Instalador y desinstalador, siempre oscuros, con anillo de avance | Papelera en «Desinstalar y borrar»; en ventanas pequeñas el texto se corta en vez de disolverse; el desinstalador no sigue el tamaño de texto de Windows |
+| 50 | `feature/cristal-actualizador` | Oferta, descarga, lista para reiniciar y fallo, con un botón principal | Reintentar vuelve a descargar desde cero |
+| 53 | `feature/cristal-ajustes` | Secciones a la izquierda y tarjetas con el control a la derecha (tabla `Groups`) | El estado de WSearch sale en inglés: es texto del back-end |
+| 54 | `feature/cristal-dialogos` | `ConfirmDialog.Ask` recibe un `Question`: pregunta, consecuencia y botón con el nombre de la acción | Ver el oscurecido sobre el panel real |
+| 57 | `feature/cristal-favoritos` | Acciones en la fila elegida (`PageRow`), una equis por carpeta y Deshacer | Arrastrar con el ratón |
+| 60 | `feature/cristal-diagnostico` | Tarjetas con anillo, estado y un botón; lo técnico plegado | Dibujar la limpieza |
+| 61 | `feature/cristal-paginas` | Modelos (`ModelCard`), voz, asistente de inicio y licencias en Acerca de | Micrófono y descarga reales |
+| 62 | `feature/cristal-bandeja` | Filas de 36, sin iconos | Abrirla desde la bandeja real |
+| 63 | `feature/cristal-navegador` | Una fila con solo el dominio y candado (`MainWindow.Browser.cs`, `WebAddress`) | Navegar en una página real |
+
+`Scout.Screens.Checks` abre estas pantallas en Windows con datos inventados y deja sus dibujos en `interface-renders`. Los fondos de esos dibujos son de mentira: no enseñan el cristal. El menú contextual y los desplegables no se tocaron, porque viven en `App.xaml` y `Theme.xaml`.
+
 ## Dónde está todo
 
 | Rama | Qué es |
@@ -96,7 +114,7 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 | 3. Una sola fórmula | **A medias** | Cápsula, separación de 12, sombra, y misma fórmula en reposo y en fusión | El texto HLSL ya es uno solo, `GlassShader.cs`. Los lados de la barra y de la isla de música se aclaran siguiendo el contorno (`Sides`, 0.35); el panel no, a propósito. `GlassFrame` describe cada cuadro y es la única entrada al sombreador, quieto o en movimiento; cada isla dice de qué está hecha en su `GlassLayers` |
 | 4. Respuesta | **A medias** | Desenfoque de 3 a 5 al escribir (la guía pedía de 0,6 a 2; se leía el texto de atrás), luz al pulsar botones, menú que nace y vuelve a su botón, submenús. Una sola tabla de movimiento, `Spring` (respuesta, forma, líquido, ambiente), y tres niveles en `Motion`: completo, reducido (solo funde) y ninguno. Luz del toque dentro del cristal (`TouchLight`, `GlassTouch`): 4 % encima, 16 % al presionar y 35 % en las islas vecinas. Iconos que se doblan (`IconBend`, fuerza media): los tres de la música cuando se rompe el cuello y al tocarlos, y el micrófono al empezar a dictar | En movimiento reducido las islas y los menús aún se van de golpe, filas del menú que se aclaran desde borrosas, botón que se funde en el menú, sombra del menú que crece, entrada de la lente al abrir, cursor con halo |
 | 5. Efectos y widgets | Hecha | Luz al escribir y al responder («La orilla»). La de buscar se quitó: Alexis la vio redundante con la mascota, anillo en actualizador, instalador y Almacenamiento, ventana de widgets (`Mayús+F4`), rehecha en la etapa 4 del manual | «La orilla» solo se encendió a mano |
-| 6. El resto de la casa | **Sin empezar** | Solo el anillo de avance | Ajustes, bandeja, diálogos, rediseño del instalador y del actualizador |
+| 6. El resto de la casa | En ramas, sin unir | Ver «Etapa 5 del manual» | Verla en la laptop |
 
 ## Pendientes, en orden
 
@@ -108,7 +126,7 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 2. **Arrastre con el panel abierto:** 74 cuadros/s en una pantalla de 144. Ver abajo.
 3. **Ver en Windows la etapa 2 del cristal** (un solo sombreador, `GlassFrame`, lados claros, tabla de movimiento, luz del toque e iconos que se doblan). Está compilada y con pruebas, pero nadie la ha visto sobre cristal real.
 4. **Etapa 4:** el resto de la fila.
-5. **Etapa 6:** ajustes, bandeja, diálogos, instalador y actualizador.
+5. **Etapa 6:** ya está en el código, es la etapa 5 del manual. Falta que Alexis la vea.
 6. Widgets con páginas, calendario y mensajes reales, y «La orilla» con una respuesta semántica real.
 7. Suite `Startup`: falla con «Parameter count mismatch» desde antes del rediseño, porque `CreateAdapter` cambió de parámetros.
 

@@ -75,7 +75,7 @@ internal static partial class Program
     var openWatch=Stopwatch.StartNew();Call(window,"ShowDiagnostics");await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
     var page=(Scout.StatusView)((Panel)((Decorator)Get(window,"InternalPageHost")!).Child).Children[0];
     Check(((TextBlock)page.FindName("Issue")).Visibility==Visibility.Collapsed&&((TextBlock)page.FindName("SemanticState")).Text.Contains("recuperable"),"Reintento normal permanece en estado sin ocupar la alerta global");
-    Check(((Panel)page.FindName("Actions")).Children.OfType<Button>().Any(b=>(string)b.Content=="Archivos pendientes"),"Panel expone acceso a archivos y motivos");
+    Check(((Panel)page.FindName("TechnicalActions")).Children.OfType<Button>().Any(b=>(string)b.Content=="Archivos pendientes"),"Panel expone acceso a archivos y motivos");
     Check(openWatch.ElapsedMilliseconds<500,"Panel de estado se abre sin trabajo SQLite síncrono prolongado");
     await Task.Delay(200);Check(delays.Count>10&&delays.Max()<1500,"Dispatcher conserva respuesta durante lectura de medios y PDF");
    }

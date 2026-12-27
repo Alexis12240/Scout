@@ -36,7 +36,7 @@ internal sealed class StorageCleanupView:UserControl
         SetResourceReference(ForegroundProperty,"Ink");SetResourceReference(FontFamilyProperty,"UiFont");
         this.policy=policy;this.read=read;this.changed=changed;this.recycle=recycle;
         // Scout's own confirmation, like every other one; it opens with Cancel focused, as the system box defaulted to No.
-        this.confirm=confirm??((count,bytes)=>ConfirmDialog.Ask(Window.GetWindow(this),UiText.Get(UiStrings.CleanupConfirm,count,StorageUsage.FormatBytes(bytes)),destroys:UiText.Get(UiStrings.CleanupSend,count)));
+        this.confirm=confirm??((count,bytes)=>ConfirmDialog.Ask(Window.GetWindow(this),new Question(count==1?UiText.Get(UiStrings.AskRecycleOne):UiText.Get(UiStrings.AskRecycle,count),UiText.Get(UiStrings.AskRecycleAfter,StorageUsage.FormatBytes(bytes)),UiText.Get(UiStrings.AskRecycleAction),Destroys:true)));
         var panel=new StackPanel{Margin=new Thickness(20)};
         panel.Children.Add(new TextBlock{Text=UiText.Get(UiStrings.CleanupTitle),FontSize=20,FontWeight=FontWeights.SemiBold});
         panel.Children.Add(new TextBlock{Text=UiText.Get(UiStrings.CleanupExplanation),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,0)});panel.Children.Add(status);panel.Children.Add(list);
@@ -66,7 +66,7 @@ internal sealed class StorageCleanupView:UserControl
     }
     void UpdateSelection()
     {
-        int count=rows.Count(row=>row.Selected);send.Content=ButtonContent.WithTrash(UiText.Get(UiStrings.CleanupSend,count));send.IsEnabled=!working&&count is >0 and <=100;
+        int count=rows.Count(row=>row.Selected);send.Content=ButtonContent.WithTrash(count==1?UiText.Get(UiStrings.CleanupSendOne):UiText.Get(UiStrings.CleanupSendMany,count));send.IsEnabled=!working&&count is >0 and <=100;
     }
     internal async Task Commit()
     {

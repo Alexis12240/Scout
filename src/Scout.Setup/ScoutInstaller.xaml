@@ -3,359 +3,254 @@
         x:Name="ScoutWindow" Title="Scout — Instalación"
         Width="1080" Height="690" MinWidth="720" MinHeight="540"
         WindowStartupLocation="CenterScreen" WindowStyle="None"
-        AllowsTransparency="False" ResizeMode="CanResize"
-        Background="{DynamicResource WindowSurface}" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        AllowsTransparency="False" ResizeMode="CanResize" Focusable="True" FocusVisualStyle="{x:Null}"
+        Background="{DynamicResource BaseBrush}" UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
   <Window.Resources>
-    <SolidColorBrush x:Key="Accent" Color="#793DF0" />
-    <SolidColorBrush x:Key="AccentHover" Color="#6B32DC" />
-    <SolidColorBrush x:Key="AccentPressed" Color="#5D29C4" />
-    <SolidColorBrush x:Key="Mark" Color="#B98AFF" />
-    <Style x:Key="Heading" TargetType="TextBlock">
-      <!-- Los títulos grandes en escala de grises evitan las franjas RGB del
-           antialiasing subpíxel visibles en algunas capturas. -->
-      <Setter Property="TextOptions.TextRenderingMode" Value="Grayscale" />
-      <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
-    </Style>
-    <Style x:Key="Primary" TargetType="Button">
-      <Setter Property="Background" Value="{DynamicResource Accent}" />
-      <Setter Property="Foreground" Value="White" />
-      <Setter Property="FontSize" Value="18" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="Surface" Background="{TemplateBinding Background}"
-                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                CornerRadius="12" ClipToBounds="True">
-          <Grid>
-            <Border VerticalAlignment="Top" Height="1" Margin="12,0" IsHitTestVisible="False" Background="#44FFFFFF" />
-            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="10,0" />
-          </Grid>
-        </Border>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource AccentHover}" /></Trigger>
-          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource AccentPressed}" /></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value="0.48" /><Setter Property="Cursor" Value="Arrow" /></Trigger>
-        </ControlTemplate.Triggers>
-      </ControlTemplate></Setter.Value></Setter>
-    </Style>
-    <Style x:Key="Secondary" TargetType="Button">
-      <Setter Property="Background" Value="{DynamicResource SecondarySurface}" />
-      <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
-      <Setter Property="FontSize" Value="18" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="BorderThickness" Value="1.2" />
-      <Setter Property="BorderBrush" Value="{DynamicResource GlassCardBorder}" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="Surface" Background="{TemplateBinding Background}"
-                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                CornerRadius="12" ClipToBounds="True">
-          <Grid>
-            <Border VerticalAlignment="Top" Height="1" Margin="12,0" IsHitTestVisible="False" Background="{DynamicResource GlassRimTop}" />
-            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" Margin="10,0" />
-          </Grid>
-        </Border>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True">
-            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource SecondaryHover}" />
-            <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource SecondaryHoverBorder}" />
-          </Trigger>
-          <Trigger Property="IsPressed" Value="True">
-            <Setter TargetName="Surface" Property="Background" Value="{DynamicResource SecondaryPressed}" />
-            <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource SecondaryHoverBorder}" />
-          </Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value="0.48" /><Setter Property="Cursor" Value="Arrow" /></Trigger>
-        </ControlTemplate.Triggers>
-      </ControlTemplate></Setter.Value></Setter>
-    </Style>
-    <Style x:Key="ChromeButton" TargetType="Button">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource ChromeBrush}" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Width" Value="43" /><Setter Property="Height" Value="37" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="8">
-          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </Border>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource ChromeHover}" /></Trigger>
-          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource ChromePressed}" /></Trigger>
-        </ControlTemplate.Triggers>
-      </ControlTemplate></Setter.Value></Setter>
-    </Style>
-    <Style x:Key="ChromeCloseButton" TargetType="Button">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource ChromeBrush}" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Width" Value="43" /><Setter Property="Height" Value="37" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="8">
-          <Path x:Name="Glyph" Data="M5 5 L19 19 M19 5 L5 19" Width="17" Height="17" Stretch="Uniform"
-                Stroke="{TemplateBinding Foreground}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </Border>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True">
-            <Setter TargetName="Surface" Property="Background" Value="#C42B1C" />
-            <Setter TargetName="Glyph" Property="Stroke" Value="White" />
-          </Trigger>
-          <Trigger Property="IsPressed" Value="True">
-            <Setter TargetName="Surface" Property="Background" Value="#A22316" />
-            <Setter TargetName="Glyph" Property="Stroke" Value="White" />
-          </Trigger>
-        </ControlTemplate.Triggers>
-      </ControlTemplate></Setter.Value></Setter>
-    </Style>
-    <Style x:Key="LanguageOption" TargetType="Button">
-      <Setter Property="FontSize" Value="13" /><Setter Property="FontWeight" Value="Normal" />
-      <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
-      <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Left" />
-      <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="8">
-          <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" Margin="10,0" />
-        </Border>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource OptionHover}" /></Trigger>
-          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource OptionPressed}" /></Trigger>
-        </ControlTemplate.Triggers>
-      </ControlTemplate></Setter.Value></Setter>
-    </Style>
     <Style x:Key="ColorChoice" TargetType="RadioButton">
       <Setter Property="GroupName" Value="ScoutColors" /><Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Width" Value="64" /><Setter Property="Height" Value="64" /><Setter Property="Margin" Value="0,0,12,0" />
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusCard}" />
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
-        <Border x:Name="ChoiceBorder" Background="Transparent" BorderBrush="Transparent"
-                BorderThickness="2" CornerRadius="12" Padding="7">
+        <Border x:Name="ChoiceBorder" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" CornerRadius="18">
           <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsChecked" Value="True"><Setter TargetName="ChoiceBorder" Property="BorderBrush" Value="{DynamicResource Accent}" /><Setter TargetName="ChoiceBorder" Property="Background" Value="{DynamicResource ChoiceSelected}" /></Trigger>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ChoiceBorder" Property="Background" Value="{DynamicResource ChoiceHover}" /></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ChoiceBorder" Property="Background" Value="{DynamicResource CardFill}" /></Trigger>
+          <Trigger Property="IsChecked" Value="True">
+            <Setter TargetName="ChoiceBorder" Property="BorderBrush" Value="{DynamicResource Accent}" />
+            <Setter TargetName="ChoiceBorder" Property="Background" Value="{DynamicResource NeutralFill}" />
+          </Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
   </Window.Resources>
-  <!-- Una sola superficie WPF refluye con la ventana. Los Viewbox son exclusivos
-       del arte vectorial; nunca escalan títulos, controles ni texto. -->
-  <Border x:Name="AppFrame" CornerRadius="23" BorderBrush="{DynamicResource GlassFrameBorder}"
-          BorderThickness="1" Background="{DynamicResource WindowSurface}">
-        <Grid x:Name="AppSurface" ClipToBounds="True">
-          <Grid.Clip><RectangleGeometry x:Name="AppClip" Rect="0,0,1080,690" RadiusX="16" RadiusY="16" /></Grid.Clip>
-          <Grid.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="{DynamicResource GradStart}" Offset="0" /><GradientStop Color="{DynamicResource GradMid}" Offset="0.53" /><GradientStop Color="{DynamicResource GradEnd}" Offset="1" />
-          </LinearGradientBrush></Grid.Background>
-          <Grid.ColumnDefinitions><ColumnDefinition x:Name="ArtColumn" Width="610*" /><ColumnDefinition x:Name="ContentColumn" Width="470*" /></Grid.ColumnDefinitions>
-          <!-- Diagonales de la maqueta aprobada, por debajo de todos los controles. -->
-          <Viewbox Grid.ColumnSpan="2" Stretch="Fill" IsHitTestVisible="False">
-          <Canvas Width="1080" Height="690">
-            <Path Data="M-50,22 L560,297 L835,533 L-50,170 Z" Fill="{DynamicResource DecorFirst}" Opacity="0.55" />
-            <Path Data="M-20,5 L535,353 L880,640 L-20,314 Z" Fill="{DynamicResource DecorSecond}" Opacity="0.18" />
-            <Path Data="M-60,478 L440,685 L830,690 L-60,635 Z" Fill="{DynamicResource DecorThird}" Opacity="0.57" />
-          </Canvas></Viewbox>
-          <!-- Liquid Glass specular sheen & top luminous rim (High Contrast safe via theme tokens). -->
-          <Border Grid.ColumnSpan="2" IsHitTestVisible="False" Background="{DynamicResource GlassPolishOverlay}" />
-          <Border Grid.ColumnSpan="2" Height="1" VerticalAlignment="Top" Margin="20,0,20,0" IsHitTestVisible="False" Background="{DynamicResource GlassRimTop}" />
-          <!-- Mascota única, mismo path y ojos originales. Los gestos animan transforms separados. -->
-          <Viewbox x:Name="MascotArea" Grid.Column="0" Stretch="Uniform" IsHitTestVisible="False">
-          <Canvas Width="610" Height="690">
-            <Viewbox Canvas.Left="-125" Canvas.Top="52" Width="709" Height="709" Stretch="Fill">
-              <Canvas x:Name="MascotRig" Width="256" Height="256">
-                <Canvas.RenderTransform><TransformGroup>
-                  <RotateTransform x:Name="BodyRotation" CenterX="128" CenterY="128" />
-                  <TranslateTransform x:Name="BodyMove" />
-                  <!-- Pose layer shared with the app mascot (MascotReaction): squash, tilt, bob. -->
-                  <ScaleTransform x:Name="PoseScale" CenterX="128" CenterY="128" />
-                  <RotateTransform x:Name="PoseTilt" CenterX="128" CenterY="128" />
-                  <TranslateTransform x:Name="PoseBob" />
-                </TransformGroup></Canvas.RenderTransform>
-                <Path x:Name="MascotBody" Data="{DynamicResource ScoutGeometry}">
-                  <Path.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#CF9FFF" Offset="0" />
-                    <GradientStop Color="#A768F3" Offset="0.43" />
-                    <GradientStop Color="#7439D0" Offset="1" />
-                  </LinearGradientBrush></Path.Fill>
-                </Path>
-                <Canvas x:Name="Eyes" Width="256" Height="256">
-                  <Canvas.RenderTransform><TransformGroup>
-                    <ScaleTransform x:Name="EyeBlink" ScaleY="1" CenterX="128" CenterY="127" />
-                    <ScaleTransform x:Name="PoseEyeHeight" ScaleY="1" CenterX="128" CenterY="127" />
-                    <TranslateTransform x:Name="EyeGaze" />
-                    <TranslateTransform x:Name="PoseEyes" />
-                  </TransformGroup></Canvas.RenderTransform>
-                  <Path x:Name="EyeShapes" Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" />
-                  <Path x:Name="HappyEyeShapes" Data="M 99.5,130 Q 109.5,117 119.5,130 M 136.5,130 Q 146.5,117 156.5,130" Stroke="#172333" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0" Visibility="Collapsed" />
-                </Canvas>
-              </Canvas>
-            </Viewbox>
-          </Canvas></Viewbox>
-          <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Left"
-                      VerticalAlignment="Top" Margin="27,21,0,0" Height="32" Panel.ZIndex="20"
-                      RenderOptions.ClearTypeHint="Enabled">
-            <Viewbox Width="30" Height="30" Margin="0,0,11,0"><Canvas Width="256" Height="256">
-              <Path Data="{DynamicResource ScoutGeometry}" Fill="{DynamicResource Mark}" />
-              <Path Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" />
-            </Canvas></Viewbox>
-            <TextBlock Text="SCOUT" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource HeaderBrush}" VerticalAlignment="Center" />
-            <TextBlock x:Name="InstallerLabel" Text="Instalador" Margin="15,0,0,0" FontSize="14" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+  <!-- Una sola superficie que refluye con la ventana. El Viewbox es solo del dibujo: nunca escala textos ni controles.
+       Las esquinas las redondea Windows; aquí no hay ningún radio propio. -->
+  <Grid x:Name="AppSurface" ClipToBounds="True" Background="{DynamicResource BaseBrush}">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition x:Name="ArtColumn" Width="540*" /><ColumnDefinition x:Name="ContentColumn" Width="460*" /><ColumnDefinition x:Name="FreeColumn" Width="80*" />
+    </Grid.ColumnDefinitions>
+    <!-- El piso: negro para leer y, abajo, el color elegido. -->
+    <Border x:Name="FloorColor" Grid.ColumnSpan="3" IsHitTestVisible="False" Background="{DynamicResource FloorBrush}" />
+
+    <!-- La mascota y el anillo van en el mismo lienzo para que crezcan juntos. -->
+    <Viewbox x:Name="MascotArea" Grid.Column="0" Stretch="Uniform" HorizontalAlignment="Left" IsHitTestVisible="False">
+      <Canvas Width="540" Height="690">
+        <Ellipse x:Name="MascotPool" Canvas.Left="-324" Canvas.Top="220" Width="1040" Height="644" Fill="{DynamicResource PoolBrush}" Opacity="0.26" />
+        <Ellipse x:Name="RingPool" Canvas.Left="-80" Canvas.Top="26" Width="660" Height="660" Fill="{DynamicResource PoolBrush}" Opacity="0" />
+        <Border x:Name="ProgressRingHost" Canvas.Left="106" Canvas.Top="212" Opacity="0" RenderTransformOrigin="0.5,0.5">
+          <Border.RenderTransform><ScaleTransform x:Name="RingScale" /></Border.RenderTransform>
+        </Border>
+        <Viewbox Canvas.Left="-104" Canvas.Top="92" Width="600" Height="600" RenderTransformOrigin="0.5,0.5">
+          <Viewbox.RenderTransform><TransformGroup>
+            <ScaleTransform x:Name="AreaScale" /><TranslateTransform x:Name="AreaMove" />
+          </TransformGroup></Viewbox.RenderTransform>
+          <Canvas x:Name="MascotRig" Width="256" Height="256">
+            <Canvas.RenderTransform><TransformGroup>
+              <RotateTransform x:Name="BodyRotation" CenterX="128" CenterY="128" />
+              <TranslateTransform x:Name="BodyMove" />
+              <!-- Pose layer shared with the app mascot (MascotReaction): squash, tilt, bob. -->
+              <ScaleTransform x:Name="PoseScale" CenterX="128" CenterY="128" />
+              <RotateTransform x:Name="PoseTilt" CenterX="128" CenterY="128" />
+              <TranslateTransform x:Name="PoseBob" />
+            </TransformGroup></Canvas.RenderTransform>
+            <Path x:Name="MascotBody" Data="{DynamicResource ScoutGeometry}" Fill="{DynamicResource MascotBrush}" />
+            <Canvas x:Name="Eyes" Width="256" Height="256">
+              <Canvas.RenderTransform><TransformGroup>
+                <ScaleTransform x:Name="EyeBlink" ScaleY="1" CenterX="128" CenterY="127" />
+                <ScaleTransform x:Name="PoseEyeHeight" ScaleY="1" CenterX="128" CenterY="127" />
+                <TranslateTransform x:Name="EyeGaze" />
+                <TranslateTransform x:Name="PoseEyes" />
+              </TransformGroup></Canvas.RenderTransform>
+              <Path x:Name="EyeShapes" Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" />
+              <Path x:Name="HappyEyeShapes" Data="M 99.5,130 Q 109.5,117 119.5,130 M 136.5,130 Q 146.5,117 156.5,130" Stroke="#172333" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0" Visibility="Collapsed" />
+            </Canvas>
+          </Canvas>
+        </Viewbox>
+      </Canvas>
+    </Viewbox>
+
+    <!-- La luz de entrega, en la orilla de abajo, justo bajo «Abrir Scout». -->
+    <Grid x:Name="DeliveryLight" Grid.ColumnSpan="3" Width="300" Height="28" HorizontalAlignment="Right" VerticalAlignment="Bottom" Opacity="0" IsHitTestVisible="False">
+      <Rectangle Opacity="0.45">
+        <Rectangle.Fill><RadialGradientBrush Center="0.5,1" GradientOrigin="0.5,1" RadiusX="0.5" RadiusY="1">
+          <GradientStop Color="#66FFFFFF" Offset="0" /><GradientStop Color="#00FFFFFF" Offset="1" />
+        </RadialGradientBrush></Rectangle.Fill>
+      </Rectangle>
+      <Rectangle Height="2" VerticalAlignment="Bottom" Fill="{DynamicResource Accent}">
+        <Rectangle.OpacityMask><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#00FFFFFF" Offset="0" /><GradientStop Color="#FFFFFFFF" Offset="0.5" /><GradientStop Color="#00FFFFFF" Offset="1" /></LinearGradientBrush></Rectangle.OpacityMask>
+      </Rectangle>
+      <Rectangle Height="2" Width="130" VerticalAlignment="Bottom">
+        <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#00FFFFFF" Offset="0" /><GradientStop Color="#FFFFFFFF" Offset="0.5" /><GradientStop Color="#00FFFFFF" Offset="1" /></LinearGradientBrush></Rectangle.Fill>
+      </Rectangle>
+    </Grid>
+
+    <StackPanel Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="27,16,0,0" Height="32"
+                Panel.ZIndex="20" IsHitTestVisible="False">
+      <Viewbox Width="24" Height="24" Margin="0,0,11,0"><Canvas Width="256" Height="256">
+        <Path Data="{DynamicResource ScoutGeometry}" Fill="{DynamicResource Accent}" />
+        <Path Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" />
+      </Canvas></Viewbox>
+      <TextBlock Text="SCOUT" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TitleBrush}" VerticalAlignment="Center" />
+      <TextBlock x:Name="InstallerLabel" Text="Instalador" Margin="9,0,0,0" FontSize="13" Foreground="{DynamicResource DetailBrush}" VerticalAlignment="Center" />
+    </StackPanel>
+
+    <!-- Páginas. Cada una tiene su contenido arriba y su fila de botones siempre en el mismo lugar. -->
+    <Grid x:Name="PageHost" Grid.Column="1" Margin="0,66,0,40" Panel.ZIndex="5" RenderOptions.ClearTypeHint="Enabled">
+      <Grid x:Name="WelcomeScreen">
+        <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel VerticalAlignment="Center" Margin="0,0,0,56">
+            <TextBlock x:Name="WelcomeTitle" Style="{StaticResource Heading}" Text="Bienvenido a&#10;Scout" FontSize="46" LineHeight="52" />
+            <TextBlock x:Name="WelcomeSubtitle" Style="{StaticResource Body}" FontSize="17" Margin="0,14,0,0" />
           </StackPanel>
-          <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right"
-                      VerticalAlignment="Top" Margin="0,16,20,0" Panel.ZIndex="20">
+        </ScrollViewer>
+        <WrapPanel Grid.Row="1" HorizontalAlignment="Right" Margin="0,16,0,0">
+          <Button x:Name="WelcomeCancel" Style="{StaticResource Secondary}" IsCancel="True" />
+          <Button x:Name="WelcomeContinue" Margin="12,0,0,0" Style="{StaticResource Primary}" IsDefault="True" />
+        </WrapPanel>
+      </Grid>
 
-            <Button x:Name="MinimizeButton" Style="{StaticResource ChromeButton}" ToolTip="Minimizar"><Path Data="M4 12 H20" Width="17" Height="17" Stretch="Uniform" Stroke="{DynamicResource ChromeBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" /></Button>
-            <Button x:Name="MaximizeButton" Style="{StaticResource ChromeButton}" ToolTip="Maximizar"><Rectangle Width="12" Height="12" RadiusX="1.2" RadiusY="1.2" Stroke="{DynamicResource ChromeBrush}" StrokeThickness="1.5" Fill="Transparent" /></Button>
-            <Button x:Name="CloseButton" Style="{StaticResource ChromeCloseButton}" ToolTip="Cerrar" />
+      <Grid x:Name="ConfigScreen" Visibility="Collapsed">
+        <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel VerticalAlignment="Top" Margin="0,26,0,8">
+            <TextBlock x:Name="ConfigTitle" Style="{StaticResource Heading}" />
+            <TextBlock x:Name="ConfigSubtitle" Style="{StaticResource Body}" Margin="0,6,0,0" />
+            <TextBlock x:Name="ColorCaption" Style="{StaticResource RowTitle}" FontSize="13" Margin="0,26,0,10" />
+            <WrapPanel>
+              <RadioButton x:Name="ColorViolet" Style="{StaticResource ColorChoice}"><Viewbox Width="46" Height="46"><Canvas Width="256" Height="256"><Path Data="{DynamicResource ScoutGeometry}" Fill="#B98AFF" /><Path Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" /></Canvas></Viewbox></RadioButton>
+              <RadioButton x:Name="ColorCyan" Style="{StaticResource ColorChoice}"><Viewbox Width="46" Height="46"><Canvas Width="256" Height="256"><Path Data="{DynamicResource ScoutGeometry}" Fill="#46D9EE" /><Path Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" /></Canvas></Viewbox></RadioButton>
+              <RadioButton x:Name="ColorCoral" Style="{StaticResource ColorChoice}"><Viewbox Width="46" Height="46"><Canvas Width="256" Height="256"><Path Data="{DynamicResource ScoutGeometry}" Fill="#FF887E" /><Path Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" /></Canvas></Viewbox></RadioButton>
+              <RadioButton x:Name="ColorAmber" Style="{StaticResource ColorChoice}"><Viewbox Width="46" Height="46"><Canvas Width="256" Height="256"><Path Data="{DynamicResource ScoutGeometry}" Fill="#FFC05A" /><Path Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" /></Canvas></Viewbox></RadioButton>
+              <TextBlock x:Name="ColorHint" Style="{StaticResource Detail}" MaxWidth="140" Margin="4,0,0,0" VerticalAlignment="Center" />
+            </WrapPanel>
+            <Border Style="{StaticResource Card}" Margin="0,22,0,0">
+              <StackPanel>
+                <CheckBox x:Name="CreateShortcut" Style="{StaticResource SwitchRow}" IsChecked="True" />
+                <Border Height="1" Background="{DynamicResource CardLine}" />
+                <CheckBox x:Name="StartWithWindows" Style="{StaticResource SwitchRow}" />
+                <Border Height="1" Background="{DynamicResource CardLine}" />
+                <DockPanel MinHeight="68">
+                  <Button x:Name="ChangePathButton" DockPanel.Dock="Right" Margin="12,0,-5,0" VerticalAlignment="Center" Style="{StaticResource CardButton}" />
+                  <StackPanel VerticalAlignment="Center" Margin="0,12">
+                    <TextBlock x:Name="PathCaption" Style="{StaticResource RowTitle}" />
+                    <TextBox x:Name="InstallPathText" IsReadOnly="True" IsTabStop="False" BorderThickness="0" Padding="0" Margin="-2,3,0,0" Background="Transparent" FontSize="12.5" Foreground="{DynamicResource DetailBrush}" />
+                  </StackPanel>
+                </DockPanel>
+              </StackPanel>
+            </Border>
+            <TextBlock x:Name="IndexHint" Style="{StaticResource Detail}" Margin="2,14,0,0" />
           </StackPanel>
+        </ScrollViewer>
+        <WrapPanel Grid.Row="1" HorizontalAlignment="Right" Margin="0,16,0,0">
+          <Button x:Name="ConfigBack" Style="{StaticResource Secondary}" IsCancel="True" />
+          <Button x:Name="ConfigInstall" Margin="12,0,0,0" Style="{StaticResource Primary}" IsDefault="True" />
+        </WrapPanel>
+      </Grid>
 
-          <Grid x:Name="PageHost" Grid.Column="1" MaxWidth="520"
-                Margin="0,91,79,29" Panel.ZIndex="5"
-                RenderOptions.ClearTypeHint="Enabled">
-            <Grid x:Name="WelcomeScreen">
-              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,0,52">
-              <StackPanel VerticalAlignment="Top" Margin="0,75,32,0">
-                <TextBlock x:Name="WelcomeTitle" Style="{StaticResource Heading}" Text="Bienvenido a&#10;Scout" FontSize="53" FontWeight="Bold" TextWrapping="Wrap"
-                           Foreground="{DynamicResource HeadingBrush}" LineHeight="62" />
-                <TextBlock x:Name="WelcomeSubtitle" Text="Tu búsqueda, a un instante de distancia."
-                           TextWrapping="Wrap" FontSize="19" Foreground="{DynamicResource BodyBrush}" Margin="0,12,0,0" />
-                <Button x:Name="WelcomeContinue" Height="60" Margin="0,55,0,0" Style="{StaticResource Primary}">
-                  <StackPanel Orientation="Horizontal"><TextBlock x:Name="WelcomeContinueText" Text="Continuar" /><Path Data="M3 8 H15 M11 4 L15 8 L11 12" Stroke="White" StrokeThickness="1.6" Width="17" Height="17" Stretch="Uniform" Margin="12,2,0,0" /></StackPanel>
-                </Button>
-                <Button x:Name="WelcomeCancel" Height="60" Margin="0,11,0,0" Content="Cancelar" Style="{StaticResource Secondary}" />
-              </StackPanel>
-              </ScrollViewer>
-              <!-- Flyout propio en la composición visual, sin ContextMenu de Windows. -->
-              <Grid x:Name="LanguageSelector" Width="224" Height="146" HorizontalAlignment="Right" VerticalAlignment="Bottom" Panel.ZIndex="8">
-                <Border x:Name="LanguageFlyout" Height="91" VerticalAlignment="Top"
-                        Visibility="Collapsed" Background="{DynamicResource FlyoutSurface}" BorderBrush="{DynamicResource GlassCardBorder}"
-                        BorderThickness="1" CornerRadius="14" Padding="6">
-                  <StackPanel>
-                    <Button x:Name="LanguageEs" Height="38" Style="{StaticResource LanguageOption}"><DockPanel LastChildFill="True" Width="192">
-                      <Ellipse x:Name="LanguageDotEs" DockPanel.Dock="Right" Height="8" Width="8" Fill="{DynamicResource Accent}" Margin="8,0,4,0" />
-                      <TextBlock Text="Español (México)" VerticalAlignment="Center" />
-                    </DockPanel></Button>
-                    <Button x:Name="LanguageEn" Height="38" Style="{StaticResource LanguageOption}"><DockPanel LastChildFill="True" Width="192">
-                      <Ellipse x:Name="LanguageDotEn" DockPanel.Dock="Right" Height="8" Width="8" Visibility="Collapsed" Fill="{DynamicResource Accent}" Margin="8,0,4,0" />
-                      <TextBlock Text="English (US)" VerticalAlignment="Center" />
-                    </DockPanel></Button>
-                  </StackPanel>
-                </Border>
-                <Button x:Name="LanguageButton" Height="42" VerticalAlignment="Bottom" Style="{StaticResource Secondary}"
-                        FontSize="13" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" ToolTip="Cambiar idioma">
-                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Path Data="M8 1 A7 7 0 1 1 7.99 1 M1 8 H15 M8 1 C4 4 4 12 8 15 M8 1 C12 4 12 12 8 15" Width="16" Height="16" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.45" Stretch="Uniform" Margin="0,0,9,0" />
-                    <TextBlock x:Name="LanguageText" Text="Español (México)" VerticalAlignment="Center" />
-                    <Path Data="M2 4 L6 8 L10 4" Width="12" Height="12" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="Uniform" Margin="11,0,0,0" />
-                  </StackPanel>
-                </Button>
-              </Grid>
-            </Grid>
+      <Grid x:Name="ProgressScreen" Visibility="Collapsed">
+        <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <StackPanel x:Name="ProgressContent" VerticalAlignment="Center" Margin="0,34,0,0">
+          <TextBlock x:Name="PercentText" Style="{StaticResource Heading}" FontSize="64" Margin="-3,0,0,6" TextWrapping="NoWrap" />
+          <TextBlock x:Name="ProgressTitle" Style="{StaticResource Heading}" FontSize="22" />
+          <TextBlock x:Name="StageText" Foreground="{DynamicResource TextBrush}" FontSize="16" Margin="0,6,12,0" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock x:Name="ProgressDescription" Style="{StaticResource Detail}" FontSize="13" Margin="0,8,0,0" />
+        </StackPanel>
+        <!-- Sin Esc: cancelar es un clic a propósito. -->
+        <WrapPanel Grid.Row="1" HorizontalAlignment="Right" Margin="0,16,0,0">
+          <Button x:Name="ProgressCancel" Style="{StaticResource Secondary}" />
+        </WrapPanel>
+      </Grid>
 
-            <Grid x:Name="ConfigScreen" Visibility="Collapsed">
-              <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-              <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,8,0">
-              <StackPanel VerticalAlignment="Top" Margin="0,6,9,12">
-                <TextBlock x:Name="ConfigTitle" Style="{StaticResource Heading}" Text="Personaliza Scout" FontSize="36" FontWeight="Bold" Foreground="{DynamicResource HeadingBrush}" TextWrapping="Wrap" />
-                <TextBlock x:Name="ConfigSubtitle" Text="Vamos a dejar todo listo para ti." Margin="2,9,0,0" FontSize="16" Foreground="{DynamicResource BodyBrush}" TextWrapping="Wrap" />
-                <TextBlock x:Name="PathCaption" Text="Ubicación de instalación" Margin="2,18,0,8" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource CaptionBrush}" />
-                <Border x:Name="PathInputBorder" Height="50" Background="{DynamicResource FieldSurface}" BorderBrush="{DynamicResource GlassCardBorder}" BorderThickness="1" CornerRadius="12" ClipToBounds="True">
-                  <DockPanel LastChildFill="True">
-                    <Button x:Name="ChangePathButton" DockPanel.Dock="Right" Content="Cambiar" Width="83" FontSize="12" FontWeight="SemiBold" Style="{StaticResource Secondary}" BorderThickness="0" />
-                    <TextBox x:Name="InstallPathText" Text="" IsReadOnly="True" BorderThickness="0" Background="Transparent" VerticalContentAlignment="Center" Margin="11,0,0,0" FontSize="12" Foreground="{DynamicResource InputText}" />
-                  </DockPanel>
-                </Border>
-                <TextBlock x:Name="ColorCaption" Text="Elige tu color" Margin="2,16,0,8" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource CaptionBrush}" />
-                <StackPanel Orientation="Horizontal">
-                  <RadioButton x:Name="ColorViolet" Style="{StaticResource ColorChoice}" IsChecked="True" ToolTip="Violeta"><Viewbox Width="49" Height="49"><Canvas Width="256" Height="256"><Path Data="{DynamicResource ScoutGeometry}" Fill="#B98AFF" /><Path Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" /></Canvas></Viewbox></RadioButton>
-                  <RadioButton x:Name="ColorCyan" Style="{StaticResource ColorChoice}" ToolTip="Cian"><Viewbox Width="49" Height="49"><Canvas Width="256" Height="256"><Path Data="{DynamicResource ScoutGeometry}" Fill="#46D9EE" /><Path Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" /></Canvas></Viewbox></RadioButton>
-                  <RadioButton x:Name="ColorCoral" Style="{StaticResource ColorChoice}" ToolTip="Coral"><Viewbox Width="49" Height="49"><Canvas Width="256" Height="256"><Path Data="{DynamicResource ScoutGeometry}" Fill="#FF887E" /><Path Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" /></Canvas></Viewbox></RadioButton>
-                  <RadioButton x:Name="ColorAmber" Style="{StaticResource ColorChoice}" ToolTip="Ámbar"><Viewbox Width="49" Height="49"><Canvas Width="256" Height="256"><Path Data="{DynamicResource ScoutGeometry}" Fill="#FFC05A" /><Path Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" /></Canvas></Viewbox></RadioButton>
-                </StackPanel>
-                <TextBlock x:Name="ColorHint" Text="Puedes cambiarlo después desde Ajustes." FontSize="12" Foreground="{DynamicResource SmallMutedBrush}" Margin="2,10,0,0" TextWrapping="Wrap" />
-                <CheckBox x:Name="CreateShortcut" Content="Crear acceso directo en el escritorio" IsChecked="True" Foreground="{DynamicResource CaptionBrush}" Margin="2,14,0,0" FontSize="13" />
-                <CheckBox x:Name="StartWithWindows" Content="Iniciar Scout con Windows" Foreground="{DynamicResource CaptionBrush}" Margin="2,10,0,0" FontSize="13" />
-                <Border Margin="0,16,0,0" Background="{DynamicResource FieldSurface}" BorderBrush="{DynamicResource GlassCardBorder}" BorderThickness="1" CornerRadius="12" Padding="12,11">
-                  <DockPanel LastChildFill="True">
-                    <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Stroke="{DynamicResource Accent}" StrokeThickness="2" Margin="0,5,10,0" VerticalAlignment="Top" />
-                    <StackPanel>
-                      <TextBlock x:Name="IndexTitle" Text="Indexación automática de unidades NTFS locales" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource CaptionBrush}" FontSize="12" />
-                      <TextBlock x:Name="IndexHint" Text="Requiere autorización de Windows." Margin="0,5,0,0" Foreground="{DynamicResource SmallMutedBrush}" FontSize="11" TextWrapping="Wrap" />
-                    </StackPanel>
-                  </DockPanel>
-                </Border>
-              </StackPanel>
-              </ScrollViewer>
-              <Grid Grid.Row="1" MinHeight="52" VerticalAlignment="Bottom" Margin="0,8,17,3"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                <Button x:Name="ConfigBack" Grid.Column="0" MinWidth="110" Height="52" Content="Atrás" FontSize="16" Style="{StaticResource Secondary}" />
-                <Button x:Name="ConfigInstall" Grid.Column="2" Height="52" Content="Instalar" FontSize="17" Style="{StaticResource Primary}" />
-              </Grid>
-            </Grid>
+      <Grid x:Name="PermissionScreen" Visibility="Collapsed">
+        <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel VerticalAlignment="Center" Margin="0,0,0,40">
+            <TextBlock x:Name="PermissionTitle" Style="{StaticResource Heading}" LineHeight="36" />
+            <TextBlock x:Name="PermissionDescription" Style="{StaticResource Body}" Margin="0,12,0,0" />
+            <StackPanel x:Name="PermissionNotices" Margin="0,14,0,0" />
+            <TextBlock x:Name="PermissionFact1" Style="{StaticResource Body}" FontSize="13" Margin="2,16,0,0" />
+            <TextBlock x:Name="PermissionFact2" Style="{StaticResource Body}" FontSize="13" Margin="2,8,0,0" />
+          </StackPanel>
+        </ScrollViewer>
+        <WrapPanel x:Name="PermissionActions" Grid.Row="1" HorizontalAlignment="Right" Margin="0,16,0,0">
+          <Button x:Name="PermissionQuit" Style="{StaticResource Secondary}" IsCancel="True" />
+          <Button x:Name="PermissionRetry" Margin="12,0,0,0" Style="{StaticResource Secondary}" />
+          <Button x:Name="PermissionStandard" Margin="12,0,0,0" Style="{StaticResource Primary}" IsDefault="True" />
+        </WrapPanel>
+      </Grid>
 
-            <Grid x:Name="ProgressScreen" Visibility="Collapsed">
-              <StackPanel x:Name="ProgressContent" VerticalAlignment="Top" Margin="0,100,35,0">
-                <TextBlock x:Name="ProgressTitle" Style="{StaticResource Heading}" Text="Instalando Scout" FontSize="42" FontWeight="Bold" Foreground="{DynamicResource HeadingBrush}" TextWrapping="Wrap" />
-                <TextBlock x:Name="ProgressDescription" Text="Preparando los componentes." FontSize="16" Foreground="{DynamicResource BodyBrush}" Margin="0,18,0,0" TextWrapping="Wrap" />
-                <Grid Margin="-14,30,0,0">
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                  <Viewbox x:Name="ProgressRingArea" Width="192" Stretch="Uniform"><Grid>
-                    <Border x:Name="ProgressRingHost" />
-                    <Canvas Width="256" Height="256" HorizontalAlignment="Center" VerticalAlignment="Center">
-                      <Canvas.LayoutTransform><ScaleTransform ScaleX="0.34" ScaleY="0.34" /></Canvas.LayoutTransform>
-                      <Path Data="{DynamicResource ScoutGeometry}" Fill="{DynamicResource Mark}" />
-                      <Path Data="{DynamicResource ScoutEyesGeometry}" Fill="#172333" />
-                    </Canvas>
-                  </Grid></Viewbox>
-                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0">
-                    <TextBlock x:Name="PercentText" Text="0%" FontWeight="SemiBold" FontSize="44" Foreground="{DynamicResource StrongBrush}" />
-                    <TextBlock x:Name="StageText" HorizontalAlignment="Left" Text="Preparando..." Margin="0,2,12,0" TextTrimming="CharacterEllipsis" FontSize="13" Foreground="{DynamicResource BodyBrush}" />
-                  </StackPanel>
-                </Grid>
-              </StackPanel>
-              <Button x:Name="ProgressCancel" Height="52" Width="188" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,34,3" Content="Cancelar" Style="{StaticResource Secondary}" />
-            </Grid>
+      <Grid x:Name="FinishScreen" Visibility="Collapsed">
+        <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel VerticalAlignment="Center" Margin="0,0,0,56">
+            <TextBlock x:Name="FinishTitle" Style="{StaticResource Heading}" FontSize="36" />
+            <TextBlock x:Name="FinishDescription" Style="{StaticResource Body}" Margin="0,12,0,0" />
+            <StackPanel x:Name="FinishNotices" Margin="0,16,0,0" />
+          </StackPanel>
+        </ScrollViewer>
+        <WrapPanel Grid.Row="1" HorizontalAlignment="Right" Margin="0,16,0,0">
+          <Button x:Name="FinishClose" Style="{StaticResource Secondary}" IsCancel="True" />
+          <Button x:Name="FinishRestart" Margin="12,0,0,0" Style="{StaticResource Primary}" IsDefault="True" />
+        </WrapPanel>
+      </Grid>
 
-            <Grid x:Name="PermissionScreen" Visibility="Collapsed">
-              <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-              <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,23,0">
-              <StackPanel Margin="0,44,5,0" VerticalAlignment="Top">
-                <TextBlock x:Name="PermissionTitle" Style="{StaticResource Heading}" Text="Scout instalado;&#10;NTFS pendiente" FontSize="37" LineHeight="45" FontWeight="Bold" Foreground="{DynamicResource HeadingBrush}" TextWrapping="Wrap" />
-                <TextBlock x:Name="PermissionDescription" Text="La autorización del núcleo NTFS sigue pendiente. Puedes completarla ahora o desde Scout." TextWrapping="Wrap" FontSize="15" Foreground="{DynamicResource BodyBrush}" Margin="0,20,0,0" />
-                <StackPanel Margin="0,24,0,0">
-                  <TextBlock x:Name="PermissionFact1" Text="Búsqueda de aplicaciones y archivos" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource BodyBrush}" Margin="0,0,0,8" />
-                  <TextBlock x:Name="PermissionFact2" Text="Indexación progresiva en segundo plano" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource BodyBrush}" />
-                </StackPanel>
-                <Button x:Name="PermissionDetails" Content="Ver detalles" Height="36" Width="125" HorizontalAlignment="Left" Margin="0,20,0,0" FontSize="12" Style="{StaticResource Secondary}" />
-              </StackPanel>
-              </ScrollViewer>
-              <WrapPanel x:Name="PermissionActions" Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,30,3">
-                <Button x:Name="PermissionQuit" Content="Salir" MinWidth="75" Height="52" Padding="9,0" Margin="3" FontSize="14" Style="{StaticResource Secondary}" />
-                <Button x:Name="PermissionRetry" Content="Reintentar" MinWidth="112" Height="52" Padding="9,0" Margin="3" FontSize="14" Style="{StaticResource Secondary}" />
-                <Button x:Name="PermissionStandard" Content="Continuar" MinWidth="112" Height="52" Padding="9,0" Margin="3" FontSize="14" Style="{StaticResource Primary}" />
-              </WrapPanel>
-            </Grid>
+      <Grid x:Name="CanceledScreen" Visibility="Collapsed">
+        <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel VerticalAlignment="Center" Margin="0,0,0,56">
+            <Path x:Name="FailedIcon" Style="{StaticResource WarningGlyph}" Stroke="{DynamicResource ErrorIcon}" HorizontalAlignment="Left" Margin="0,0,0,12" />
+            <TextBlock x:Name="CancelTitle" Style="{StaticResource Heading}" />
+            <TextBlock x:Name="CancelDescription" Style="{StaticResource Body}" Foreground="{DynamicResource TextBrush}" Margin="0,10,0,0" />
+            <TextBlock x:Name="CancelNote" Style="{StaticResource Body}" FontSize="14" Margin="0,16,0,0" />
+          </StackPanel>
+        </ScrollViewer>
+        <WrapPanel Grid.Row="1" HorizontalAlignment="Right" Margin="0,16,0,0">
+          <Button x:Name="CanceledClose" Style="{StaticResource Secondary}" IsCancel="True" />
+          <Button x:Name="CanceledRestart" Margin="12,0,0,0" Style="{StaticResource Primary}" IsDefault="True" />
+        </WrapPanel>
+      </Grid>
+    </Grid>
 
-            <Grid x:Name="FinishScreen" Visibility="Collapsed"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><Grid MinHeight="520"><StackPanel VerticalAlignment="Center" Margin="0,0,32,0">
-              <TextBlock x:Name="FinishTitle" Style="{StaticResource Heading}" Text="Scout está instalado" FontSize="43" FontWeight="Bold" Foreground="{DynamicResource HeadingBrush}" TextWrapping="Wrap" />
-              <TextBlock x:Name="FinishDescription" Text="Los archivos de Scout fueron copiados y verificados." TextWrapping="Wrap" FontSize="15" Foreground="{DynamicResource BodyBrush}" Margin="0,19,0,52" />
-              <Button x:Name="FinishRestart" Height="58" Content="Abrir Scout" Style="{StaticResource Primary}" />
-              <Button x:Name="FinishClose" Height="53" Content="Cerrar" FontSize="15" Style="{StaticResource Secondary}" Margin="0,11,0,0" />
-            </StackPanel></Grid></ScrollViewer></Grid>
-            <Grid x:Name="CanceledScreen" Visibility="Collapsed"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><Grid MinHeight="520"><StackPanel VerticalAlignment="Center" Margin="0,0,32,0">
-              <TextBlock x:Name="CancelTitle" Style="{StaticResource Heading}" Text="Instalación interrumpida" FontSize="42" FontWeight="Bold" Foreground="{DynamicResource HeadingBrush}" TextWrapping="Wrap" />
-              <TextBlock x:Name="CancelDescription" Text="Revisa el resultado de la operación antes de volver a intentar." TextWrapping="Wrap" FontSize="15" Foreground="{DynamicResource BodyBrush}" Margin="0,18,0,48" />
-              <Button x:Name="CanceledRestart" Height="58" Content="Volver al inicio" Style="{StaticResource Primary}" />
-            </StackPanel></Grid></ScrollViewer></Grid>
-          </Grid>
-
-
+    <!-- Lo que falta, dentro de la misma ventana. -->
+    <Grid x:Name="DetailsLayer" Grid.ColumnSpan="3" Panel.ZIndex="15" Visibility="Collapsed" Background="{DynamicResource Scrim}">
+      <Border x:Name="DetailsPanel" Width="580" MinHeight="350" MaxHeight="520" Margin="20,66,20,20" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="22" Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource CardLine}" BorderThickness="1" Padding="20,24,20,20">
+        <Grid>
+          <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+          <TextBlock x:Name="DetailsTitle" Style="{StaticResource Heading}" FontSize="22" Margin="6,0,0,18" />
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False"><StackPanel x:Name="DetailsList" /></ScrollViewer>
+          <Button x:Name="DetailsDone" Grid.Row="2" HorizontalAlignment="Right" Margin="0,20,0,0" Style="{StaticResource Primary}" IsDefault="True" IsCancel="True" />
         </Grid>
-  </Border>
+      </Border>
+    </Grid>
+
+    <StackPanel Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,20,0" Panel.ZIndex="20">
+      <Button x:Name="LanguageButton" Style="{StaticResource Quiet}" Margin="0,0,8,0" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal">
+          <Path Data="M8 1 A7 7 0 1 1 7.99 1 M1 8 H15 M8 1 C4 4 4 12 8 15 M8 1 C12 4 12 12 8 15" Width="15" Height="15" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.3" Stretch="Uniform" Margin="0,0,8,0" />
+          <TextBlock x:Name="LanguageText" VerticalAlignment="Center" />
+          <Path Data="M2 4 L6 8 L10 4" Width="9" Height="6" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="Uniform" Margin="9,1,0,0" />
+        </StackPanel>
+      </Button>
+      <Button x:Name="MinimizeButton" Style="{StaticResource ChromeButton}"><Path Data="M4 12 H20" Width="13" Height="2" Stretch="Uniform" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /></Button>
+      <Button x:Name="MaximizeButton" Style="{StaticResource ChromeButton}"><Rectangle Width="12" Height="12" RadiusX="2" RadiusY="2" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.5" /></Button>
+      <Button x:Name="CloseButton" Style="{StaticResource ChromeCloseButton}" />
+    </StackPanel>
+    <!-- El menú nace de su botón, hacia abajo. -->
+    <Border x:Name="LanguageFlyout" Grid.ColumnSpan="3" Panel.ZIndex="21" MinWidth="198" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,55,157,0" Visibility="Collapsed"
+            Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource CardLine}" BorderThickness="1" CornerRadius="14" Padding="5">
+      <StackPanel>
+        <Button x:Name="LanguageEs" Style="{StaticResource MenuRow}"><DockPanel>
+          <Path x:Name="LanguageMarkEs" DockPanel.Dock="Right" Data="M1 5 L4.5 8.5 L11 1.5" Width="12" Height="9" Margin="16,0,2,0" Stretch="Uniform" Stroke="{DynamicResource Accent}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+          <TextBlock Text="Español (México)" VerticalAlignment="Center" />
+        </DockPanel></Button>
+        <Button x:Name="LanguageEn" Style="{StaticResource MenuRow}"><DockPanel>
+          <Path x:Name="LanguageMarkEn" DockPanel.Dock="Right" Data="M1 5 L4.5 8.5 L11 1.5" Width="12" Height="9" Margin="16,0,2,0" Stretch="Uniform" Stroke="{DynamicResource Accent}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+          <TextBlock Text="English (US)" VerticalAlignment="Center" />
+        </DockPanel></Button>
+      </StackPanel>
+    </Border>
+  </Grid>
 </Window>

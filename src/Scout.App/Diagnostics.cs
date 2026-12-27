@@ -134,9 +134,13 @@ public partial class MainWindow
     {
         var panel=new StatusView();
         var summary=panel.Phase;var progress=panel.Progress;var buttons=panel.Actions;var detail=panel.Technical;
-        Button Add(UiString label,Action run){var button=new Button{Content=UiText.Get(label)};button.Click+=(_,_)=>run();buttons.Children.Add(button);return button;}
-        var pause=Add(UiStrings.Pause,()=>{if(semanticBusy)ToggleSemanticPause();});var stop=Add(UiStrings.StopTask,StopSemanticIndexing);var cancel=Add(UiStrings.CancelQuery,()=>{InvalidateSearch();queryCancellation?.Cancel();});
-        var retry=Add(UiStrings.IndexResume,async()=>await IndexSemantic());
+        Button Add(UiString label,Action run,Panel? where=null){var button=new Button{Content=UiText.Get(label),Margin=new Thickness(0,0,8,8)};button.Click+=(_,_)=>run();(where??panel.TechnicalActions).Children.Add(button);return button;}
+        // What each area can do is in its card; here goes what stops a task, and the rest with the technical details.
+        panel.FileAction.Click+=async(_,_)=>{paused=false;await IndexNow();};
+        panel.SemanticAction.Click+=async(_,_)=>{if(semanticBusy)ToggleSemanticPause();else if(Equals(panel.SemanticAction.Content,UiText.Get(UiStrings.VerifyEngine)))await VerifySemanticProfile();else await IndexSemantic();};
+        panel.MediaAction.Click+=(_,_)=>{if(semanticBusy)ToggleSemanticPause();};
+        panel.UpdateAction.Click+=(_,_)=>ShowUpdater();
+        var stop=Add(UiStrings.StopTask,StopSemanticIndexing,buttons);var cancel=Add(UiStrings.CancelQuery,()=>{InvalidateSearch();queryCancellation?.Cancel();},buttons);
         var verify=Add(UiStrings.VerifyEngine,async()=>await VerifySemanticProfile());
         var retryMaintenance=Add(UiStrings.RetryMaintenance,RetryBackgroundMaintenance);
         Add(UiStrings.PendingFiles,async()=>
@@ -231,7 +235,8 @@ public partial class MainWindow
             finally{if(ready)sampleTime=DateTime.UtcNow;sampling=false;}
         }
         string Report()=>UiText.Get(UiStrings.DiagnosticsOriginalNotice)+"\n"+UiText.Get(UiStrings.ResourceManager)+Scout.Core.ResourceGovernor.Process.Policy.Reason+UiText.Get(UiStrings.Batches)+Scout.Core.ResourceGovernor.Process.Policy.BatchSize+UiText.Get(UiStrings.InferencePolicyLine,Scout.Core.ResourceGovernor.Process.InferencePolicy.Reason,Scout.Core.SemanticResourceBudget.TextBatchSize(Scout.Core.ResourceGovernor.Process.InferencePolicy),Scout.Core.GpuContention.Process.ExternalLoad?.ToString("F0") is string gpuLoad?gpuLoad+" %":"—")+UiText.Get(UiStrings.BackgroundAdmission)+Scout.Core.ResourceGovernor.Process.Policy.BackgroundParallelism+UiText.Get(UiStrings.OwnReadWriteBudgets)+Scout.Core.ResourceGovernor.Process.Policy.ReadBytesPerSecond/1048576+"/"+Scout.Core.ResourceGovernor.Process.Policy.WriteBytesPerSecond/1048576+UiText.Get(UiStrings.MiBPerSecondNotQuotas)+BackendAdmissionReport()+"\n"+CoordinatorReport()+"\n"+BuildIdentity.Report+"\n"+RecentFailuresReport()+"\n"+RenderRecovery.Status+"\n"+StartupReport()+"\n"+QueryRetrievalReport()+"\n"+SearchObservabilityReport()+"\n"+local+"\n"+stored+UiText.Get(UiStrings.LocalIndexEntries)+indexCount+UiText.Get(UiStrings.FileStatus)+indexPhase+UiText.Get(UiStrings.LastSearchUntilList)+UiText.Get(searchTiming.Scope)+UiText.Get(UiStrings.FirstResults)+SearchDuration(searchTiming.FirstMs)+UiText.Get(UiStrings.FirstLocalFile)+SearchDuration(searchTiming.LocalFirstMs)+UiText.Get(UiStrings.Complete)+SearchDuration(searchTiming.CompleteMs)+"\n"+ShortcutReport()+UiText.Get(UiStrings.DetectedApplications)+apps.Count+UiText.Get(UiStrings.LastApplicationScan)+lastAppScan.ToLocalTime().ToString("T")+UiText.Get(UiStrings.ApplicationError)+appDiscoveryError+"\nUI: "+results.Publications+UiText.Get(UiStrings.Publications)+results.Changes+UiText.Get(UiStrings.Changed)+previewCardBuilds+UiText.Get(UiStrings.CardsBuilt)+backdropApplications+UiText.Get(UiStrings.BackdropApplications)+UiText.Get(UiStrings.Glass)+backdropStatus+UiText.Get(UiStrings.WindowsIdentity)+shellIdentityStatus+"\n\n"+SemanticDetails(treePid==semanticWorker?.ProcessId?treeMemory:UiText.Get(UiStrings.UpdatingSample))+"\n\n"+gpu+"\n\n"+(treePid==semanticWorker?.ProcessId?tree:UiText.Get(UiStrings.UpdatingProcessSample));
-        Add(UiStrings.CopyDiagnostics,()=>{try{Clipboard.SetText(Report());}catch(Exception ex){Notify(ex.Message);}});
+        var copy=Add(UiStrings.StatusCopyReport,()=>{try{Clipboard.SetText(Report());}catch(Exception ex){Notify(ex.Message);}},buttons);copy.SetResourceReference(StyleProperty,"QuietButton");
+        foreach(var button in new[]{stop,cancel,copy})button.Margin=new Thickness(8,0,0,0);
         var timer=new DispatcherTimer{Interval=DiagnosticRefreshInterval};
         // Download progress updates the card directly; a finished download asks for one fresh sample.
         void HealthChanged()
@@ -267,7 +272,7 @@ public partial class MainWindow
             panel.Issue.Visibility=panel.Issue.Text.Length>0?Visibility.Visible:Visibility.Collapsed;
             // The rings show each area's progress; the page-wide bar repeated them.
             progress.Visibility=Visibility.Collapsed;
-            pause.Visibility=stop.Visibility=semanticBusy?Visibility.Visible:Visibility.Collapsed;cancel.Visibility=queryBusy?Visibility.Visible:Visibility.Collapsed;retry.Visibility=verify.Visibility=settings.SemanticEnabled&&!semanticBusy&&!queryBusy?Visibility.Visible:Visibility.Collapsed;pause.IsEnabled=stop.IsEnabled=semanticBusy;pause.Content=semanticPaused?UiText.Get(UiStrings.Resume):UiText.Get(UiStrings.Pause);cancel.IsEnabled=queryBusy;retry.IsEnabled=verify.IsEnabled=settings.SemanticEnabled&&!semanticBusy&&!queryBusy&&!checkingSemanticProfile;
+            stop.Visibility=semanticBusy?Visibility.Visible:Visibility.Collapsed;cancel.Visibility=queryBusy?Visibility.Visible:Visibility.Collapsed;verify.Visibility=settings.SemanticEnabled&&!semanticBusy&&!queryBusy?Visibility.Visible:Visibility.Collapsed;stop.IsEnabled=semanticBusy;cancel.IsEnabled=queryBusy;verify.IsEnabled=settings.SemanticEnabled&&!semanticBusy&&!queryBusy&&!checkingSemanticProfile;
         }
         timer.Tick+=(_,_)=>Refresh();Refresh();timer.Start();ShowInternalPage(UiText.Get(UiStrings.ScoutStatus),panel,()=>{closed=true;timer.Stop();});
     }

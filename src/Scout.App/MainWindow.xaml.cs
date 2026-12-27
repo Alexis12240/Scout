@@ -1218,7 +1218,7 @@ public partial class MainWindow : Window
         BrowserHost.Children.Clear();
         try{current?.Dispose();}catch{}
         SharedWebEnvironment.Release(Path.Combine(ScoutSettings.DataDirectory,activeWebProfileFolder));
-        PageFavicon.Source=null;Address.Text="";BrowserBackButton.IsEnabled=false;WebStatus.Text="";
+        ShowPageAddress("");WebStatus.Text="";
     }
     void AttachBrowserHost(WebView2 webView)
     {
@@ -1246,16 +1246,11 @@ public partial class MainWindow : Window
         if(exiting||generation!=browserGeneration||!ReferenceEquals(browser,createdBrowser)){try{createdBrowser.Dispose();}catch{}throw new OperationCanceledException();}
         var core=createdBrowser.CoreWebView2;
         core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
-        core.SourceChanged+=(_,_)=>Address.Text=createdBrowser.Source?.ToString()??"";
-        core.HistoryChanged+=(_,_)=>BrowserBackButton.IsEnabled=createdBrowser.CanGoBack;
+        WatchAddress(core,createdBrowser);
         core.DocumentTitleChanged+=(_,_)=>{if(webVisible)Title="Scout · "+core.DocumentTitle;};
         core.NavigationStarting+=(_,e)=>{if(!Queries.IsWeb(e.Uri) && e.Uri!="about:blank"){e.Cancel=true;WebStatus.Text=UiText.Get(UiStrings.BrowserBlocked);}};
         core.NewWindowRequested+=(_,e)=>{e.Handled=true;if(Queries.IsWeb(e.Uri))core.Navigate(e.Uri);};
-        core.NavigationCompleted+=(_,e)=>WebStatus.Text=e.IsSuccess ? UiText.Get(UiStrings.BrowserReady) : UiText.Get(UiStrings.BrowserLoadError,e.WebErrorStatus);
-        core.FaviconChanged+=async(_,_)=>
-        {
-            try{using var stream=await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);var icon=new BitmapImage();icon.BeginInit();icon.CacheOption=BitmapCacheOption.OnLoad;icon.StreamSource=stream;icon.EndInit();icon.Freeze();PageFavicon.Source=icon;}catch{PageFavicon.Source=null;}
-        };
+        core.NavigationCompleted+=(_,e)=>WebStatus.Text=e.IsSuccess ? UiText.Get(UiStrings.BrowserEscapeHint) : UiText.Get(UiStrings.BrowserLoadError,e.WebErrorStatus);
         createdBrowser.PreviewKeyDown+=(_,e)=>
         {if(e.Key==Key.Escape){e.Handled=true;ReturnToLauncher();}};
         if(!exiting&&(!webVisible||!IsVisible))SuspendBrowserAndScheduleTeardown();
@@ -2179,11 +2174,4 @@ public partial class MainWindow : Window
         if(hardwareSliderService!=null)hardwareSliderService.LevelsChanged-=HardwareUpdated;
         hardwareSliderService?.Dispose();hardwareSliderService=null;
     }
-    void Browser_Return(object sender,RoutedEventArgs e)=>ReturnToLauncher();
-    void Browser_Back(object sender,RoutedEventArgs e){if(browser?.CanGoBack==true)browser.GoBack();}
-    void Browser_Reload(object sender,RoutedEventArgs e){if(browser?.CoreWebView2 is not null)browser.Reload();}
-    void Browser_External(object sender,RoutedEventArgs e)
-    {try{if(Queries.IsWeb(Address.Text))Launcher.Open(Address.Text);}catch(Exception ex){WebStatus.Text=ex.Message;}}
-    async void Address_KeyDown(object sender,KeyEventArgs e)
-    {if(e.Key==Key.Enter){e.Handled=true;try{var text=Address.Text.Trim();await Navigate(Queries.IsWeb(text) ? text : Queries.Google(text));}catch(Exception error){FailureLog.RecordTolerated(error,"address-navigate");}}}
 }

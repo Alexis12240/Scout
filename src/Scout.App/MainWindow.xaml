@@ -327,24 +327,21 @@
        <RowDefinition Height="*"/>
        <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
-      <Grid Margin="8,4">
+      <Grid Margin="10,8,10,6">
        <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="Auto"/>
-        <ColumnDefinition Width="Auto"/>
-        <ColumnDefinition Width="24"/>
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="Auto"/>
        </Grid.ColumnDefinitions>
-       <Button Style="{StaticResource IconButton}" Content="{DynamicResource LauncherIcon}" AutomationProperties.Name="{DynamicResource Ui.Browser.Return}" Click="Browser_Return" ToolTip="{DynamicResource Ui.Browser.ResultsHint}"/>
-       <Button x:Name="BrowserBackButton" IsEnabled="False" Grid.Column="1" Style="{StaticResource IconButton}" Content="{DynamicResource BackIcon}" AutomationProperties.Name="{DynamicResource Ui.Browser.Previous}" Click="Browser_Back" ToolTip="{DynamicResource Ui.Browser.Previous}"/>
-       <Button Grid.Column="2" Style="{StaticResource IconButton}" Content="{DynamicResource ReloadIcon}" AutomationProperties.Name="{DynamicResource Ui.Browser.ReloadPage}" Click="Browser_Reload" ToolTip="{DynamicResource Ui.Browser.Reload}"/>
-       <Image x:Name="PageFavicon" Grid.Column="3" Width="16" Height="16" VerticalAlignment="Center"/>
-       <TextBox x:Name="Address" Grid.Column="4" Margin="4" FontSize="12" VerticalContentAlignment="Center" KeyDown="Address_KeyDown" AutomationProperties.Name="{DynamicResource Ui.Browser.Address}"/>
-       <Button Grid.Column="5" Style="{StaticResource IconButton}" Content="{DynamicResource ExternalIcon}" AutomationProperties.Name="{DynamicResource Ui.Browser.External}" Click="Browser_External" ToolTip="{DynamicResource Ui.Browser.AccountHint}"/>
+       <Button x:Name="BrowserBackButton" Width="34" Height="34" Padding="0" Margin="0,0,8,0" Content="{DynamicResource BackMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" AutomationProperties.Name="{DynamicResource Ui.Browser.Previous}" Click="Browser_Back" ToolTip="{DynamicResource Ui.Browser.Previous}"/>
+       <Button Grid.Column="1" Width="34" Height="34" Padding="0" Margin="0,0,12,0" Content="{DynamicResource RefreshMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" AutomationProperties.Name="{DynamicResource Ui.Browser.ReloadPage}" Click="Browser_Reload" ToolTip="{DynamicResource Ui.Browser.Reload}"/>
+       <TextBox x:Name="Address" Grid.Column="2" Height="34" Margin="0" Padding="34,0,12,0" FontSize="13" Background="{DynamicResource ButtonLabelFill}" BorderBrush="{DynamicResource BorderBrush}" VerticalContentAlignment="Center" KeyDown="Address_KeyDown" AutomationProperties.Name="{DynamicResource Ui.Browser.Address}"/>
+       <ContentControl x:Name="AddressLock" Grid.Column="2" Width="16" Height="16" Margin="12,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" Focusable="False" Foreground="{DynamicResource Muted}" Content="{DynamicResource LockMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" AutomationProperties.Name="{DynamicResource Ui.Browser.Secure}"/>
+       <Button Grid.Column="3" Width="34" Height="34" Padding="0" Margin="8,0,0,0" Content="{DynamicResource ExternalMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" AutomationProperties.Name="{DynamicResource Ui.Browser.External}" Click="Browser_External" ToolTip="{DynamicResource Ui.Browser.AccountHint}"/>
       </Grid>
       <Grid x:Name="BrowserHost" Grid.Row="1" Margin="6,0,6,0"/>
-      <TextBlock x:Name="WebStatus" Grid.Row="2" Text="{DynamicResource Ui.Browser.Ready}" Foreground="{DynamicResource Muted}" Margin="12,6" FontSize="11" TextWrapping="Wrap"/>
+      <TextBlock x:Name="WebStatus" Grid.Row="2" Text="{DynamicResource Ui.Browser.EscapeHint}" Foreground="{DynamicResource Muted}" Margin="14,6" FontSize="12.5" TextWrapping="Wrap"/>
      </Grid>
      <Border x:Name="InternalPageHost" Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="2" Visibility="Collapsed" Background="Transparent" TextElement.Foreground="{DynamicResource Ink}" Panel.ZIndex="20"/>
      <Grid x:Name="ActionHost" Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="2" Panel.ZIndex="30" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0"/>

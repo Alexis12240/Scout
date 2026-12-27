@@ -88,6 +88,7 @@
     <Project Path="tests/Scout.Shortcut.Checks/Scout.Shortcut.Checks.csproj" />
     <Project Path="tests/Scout.Setup.Ui.Checks/Scout.Setup.Ui.Checks.csproj" />
     <Project Path="tests/Scout.SpeechEnhancer.Checks/Scout.SpeechEnhancer.Checks.csproj" />
+    <Project Path="tests/Scout.Screens.Checks/Scout.Screens.Checks.csproj" />
     <Project Path="tests/Scout.Startup.Checks/Scout.Startup.Checks.csproj" />
     <Project Path="tests/Scout.StartupRegistration.Checks/Scout.StartupRegistration.Checks.csproj" />
     <Project Path="tests/Scout.Storage.Checks/Scout.Storage.Checks.csproj" />
