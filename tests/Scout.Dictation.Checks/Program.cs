@@ -346,6 +346,17 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     var eof = await DictationFraming.ReadFrameAsync(pipe, DictationFraming.MaxControlFrameBytes, CancellationToken.None);
     Check(eof is null, "framing_eof_returns_null");
 
+    // A real pipe with nobody writing: the wait ends when it is cancelled, not when data arrives.
+    using (var silent = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.In))
+    {
+        using var impatient = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        bool gaveUp = false;
+        try { await DictationFraming.ReadFrameAsync(silent, 64, impatient.Token).WaitAsync(TimeSpan.FromSeconds(5)); }
+        catch (OperationCanceledException) { gaveUp = true; }
+        catch (TimeoutException) { }
+        Check(gaveUp, "framing_read_on_silent_pipe_is_cancellable");
+    }
+
     // Oversized frame rejected on write
     using var oversizedOut = new MemoryStream();
     await CheckThrowsAsync<InvalidDataException>(

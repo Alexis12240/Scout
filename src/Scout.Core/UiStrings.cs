@@ -1796,7 +1796,12 @@ public static partial class UiStrings
     public static readonly UiString VoiceTranscribing=S("Voice.Transcribing","Transcribiendo dictado…","Transcribing dictation…");
     public static readonly UiString VoiceErrorMicDenied=S("Voice.ErrorMicDenied","Sin permiso para usar el micrófono. Revisa la privacidad de Windows.","No permission to use the microphone. Check Windows privacy settings.");
     public static readonly UiString VoiceErrorMicUnavailable=S("Voice.ErrorMicUnavailable","No se encontró un micrófono activo disponible.","No active microphone is available.");
-    public static readonly UiString VoiceErrorRuntimeUnavailable=S("Voice.ErrorRuntimeUnavailable","El motor local de voz (Whisper) no está disponible.","The local speech engine (Whisper) is not available.");
+    public static readonly UiString VoiceErrorRuntimeUnavailable=S("Voice.ErrorRuntimeUnavailable","Falta el motor de voz: la carpeta «runtime» tiene que estar junto a Scout.","The speech engine is missing: the \"runtime\" folder must be next to Scout.");
+    public static readonly UiString VoicePreparing=S("Voice.Preparing","Te escucho, preparando la voz…","Listening, getting the voice ready…");
+    public static readonly UiString VoiceListening=S("Voice.Listening","Te escucho…","Listening…");
+    public static readonly UiString VoiceNoSpeech=S("Voice.NoSpeech","No entendí ninguna palabra. Prueba más cerca del micrófono.","No words were understood. Try closer to the microphone.");
+    public static readonly UiString VoiceNoAudio=S("Voice.NoAudio","No llega sonido de «{0}». Elige otro micrófono en Ajustes, Voz.","No sound is coming from \"{0}\". Choose another microphone in Settings, Voice.");
+    public static readonly UiString VoiceErrorRuntimeDamaged=S("Voice.ErrorRuntimeDamaged","El motor de voz está incompleto o dañado. Vuelve a copiar la carpeta «runtime» junto a Scout.","The speech engine is incomplete or damaged. Copy the \"runtime\" folder next to Scout again.");
     public static readonly UiString VoiceErrorGeneric=S("Voice.ErrorGeneric","No se pudo completar el dictado ({0}).","Dictation could not be completed ({0}).");
     public static readonly UiString VoiceEnrollmentTitle=S("Voice.EnrollmentTitle","Configurar «Hey Scout»","Set up \"Hey Scout\"");
     public static readonly UiString VoiceEnrollmentSaved=S("Voice.EnrollmentSaved","Perfil de voz «Hey Scout» guardado.","\"Hey Scout\" voice profile saved.");
