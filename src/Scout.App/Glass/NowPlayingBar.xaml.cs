@@ -127,6 +127,7 @@ public partial class NowPlayingBar : UserControl
         OpenSource?.Invoke();
     }
     internal void ShowEdge(double opacity)=>Rim.Show(opacity);
+    internal GlassRim Edge=>Rim;
     internal GlassLayers Glass=>field??=new(BackdropLens,GlassTint,Rim,ContactShadowLayer){Sides=GlassLayers.CapsuleSides};
 
     public void SetExpanded(bool expanded)

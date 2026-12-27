@@ -8,7 +8,8 @@ namespace Scout.Glass;
 /// <param name="Darkest">Fifth percentile, so a few stray pixels do not decide.</param>
 /// <param name="Brightest">Ninety-fifth percentile.</param>
 /// <param name="Busy">0 over a flat colour, 1 over text or a detailed picture.</param>
-public readonly record struct BackdropSample(double Darkest, double Brightest, double Busy)
+/// <param name="Average">Mean of the whole sample.</param>
+public readonly record struct BackdropSample(double Darkest, double Brightest, double Busy, double Average)
 {
     public const int Columns = 24;
     public const int Rows = 6;
@@ -21,7 +22,7 @@ public readonly record struct BackdropSample(double Darkest, double Brightest, d
             return null;
         }
         Span<byte> levels = stackalloc byte[Columns * Rows];
-        int count = 0;
+        int count = 0, total = 0;
         double steps = 0;
         int pairs = 0;
         for (int row = 0; row < Rows; row++)
@@ -39,6 +40,7 @@ public readonly record struct BackdropSample(double Darkest, double Brightest, d
                 int c = Marshal.ReadInt32(pixels, y * stride + x * 4);
                 int level = (54 * ((c >> 16) & 255) + 183 * ((c >> 8) & 255) + 19 * (c & 255)) >> 8;
                 levels[count++] = (byte)level;
+                total += level;
                 if (previous >= 0)
                 {
                     steps += Math.Abs(level - previous);
@@ -54,7 +56,7 @@ public readonly record struct BackdropSample(double Darkest, double Brightest, d
         var seen = levels[..count];
         seen.Sort();
         double busy = pairs == 0 ? 0 : Math.Clamp((steps / pairs - 3.0) / 25.0, 0.0, 1.0);
-        return new(seen[count / 20], seen[count - 1 - count / 20], busy);
+        return new(seen[count / 20], seen[count - 1 - count / 20], busy, (double)total / count);
     }
 }
 
