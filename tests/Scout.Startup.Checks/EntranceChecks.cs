@@ -109,6 +109,16 @@ internal static partial class Program
             Check(Math.Abs(button.ActualWidth-PlayingBars.Wide)<1&&bars.CoverHere,$"music: the button makes room for the cover ({button.ActualWidth:0})");
             for(int i=0;i<12;i++)bars.Advance(0.035);
             Picture("music-button");
+            // In pause, and with nobody using Scout, the cover is still there.
+            var rested=song with{PlaybackState=MediaPlaybackState.Paused};
+            Set(service,"_currentSnapshot",rested);strip.ApplyMediaSnapshot(rested);Call(window,"UpdatePlayingBars");
+            for(int i=0;i<60;i++)bars.Advance(0.035);
+            window.UpdateLayout();Picture("music-paused");
+            Check(bars.CoverHere&&Math.Abs(button.ActualWidth-PlayingBars.Wide)<1,$"music: in pause the button keeps the cover ({button.ActualWidth:0})");
+            Set(service,"_currentSnapshot",song);strip.ApplyMediaSnapshot(song);Call(window,"UpdatePlayingBars");
+            bars.Live=false;bool settles=false;for(int i=0;i<120&&!settles;i++)settles=!bars.Advance(0.035);
+            Check(settles&&bars.CoverHere,"music: with another application in front the bars stop drawing and the cover stays");
+            bars.Live=true;Check(bars.Advance(0.035),"music: and they move again when Scout is used");
 
             var way=new List<(double Y,double Size,double Art)>();
             void Follow(object? sender,EventArgs e){if(cover.IsVisible){var m=cover.RenderTransform.Value;way.Add((m.OffsetY,m.M11,art.Opacity));}}
