@@ -36,7 +36,7 @@ public sealed class ActivityHalo : FrameworkElement
     {
         IsHitTestVisible=false;RenderTransformOrigin=new Point(.5,.5);RenderTransform=spin;
         SetResourceReference(AccentProperty,"Accent");SetResourceReference(AnimationsEnabledProperty,"UseAnimations");
-        Loaded+=(_,_)=>{SystemParameters.StaticPropertyChanged+=ParametersChanged;UpdateMotion();};
+        Loaded+=(_,_)=>{SystemParameters.StaticPropertyChanged-=ParametersChanged;SystemParameters.StaticPropertyChanged+=ParametersChanged;UpdateMotion();};
         Unloaded+=(_,_)=>{SystemParameters.StaticPropertyChanged-=ParametersChanged;StopMotion();};
         IsVisibleChanged+=(_,_)=>UpdateMotion();
     }

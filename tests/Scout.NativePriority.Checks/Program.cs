@@ -49,13 +49,21 @@ try
     var source=new Source(root,file);var pump=new NtfsChangePump(_=>(source,"fixture"),clock);
     await using var journal=new ChangeJournal(Path.Combine(directory,"changes.sqlite"));
     await journal.CommitNtfsAsync(null,new(source.Key,"000000000000000A",100),[],[root]);
-    await using var maintenance=new MaintenanceCoordinator(store,journal);
-    await using var catalog=new CatalogCoordinator(new Backend(store),clock:clock,discoveryDelay:()=>0,nativeChanges:pump);
+    await using var maintenance=new MaintenanceCoordinator(store,journal);var backend=new Backend(store);
+    await using var catalog=new CatalogCoordinator(backend,clock:clock,discoveryDelay:()=>0,nativeChanges:pump);
     await catalog.ReconcileAsync([root],null,maintenance,nativeJournal:journal);
     Check((await journal.SnapshotAsync()).Gaps.Count==0&&store.SearchContent("original").Count>0,"native baseline and initial own-content scan reconcile before incremental maintenance");
     clock.Advance(TimeSpan.FromMinutes(6));
     var idle=await catalog.ApplyChangesAsync([root],journal);
     Check(idle.Refresh is {Reconcile:false,NativePreferred:true},"production coordinator selects native maintenance after the five-minute boundary");
+    // Hidden, Scout asks every two seconds. Nothing changed: the catalog must stay closed.
+    int evidenceReads=backend.EvidenceReads;
+    for(int i=0;i<10;i++){clock.Advance(TimeSpan.FromSeconds(2));Check(!(await catalog.ApplyChangesAsync([root],journal)).Refresh.Reconcile,"idle pass "+i+" asks for no sweep");}
+    Check(backend.EvidenceReads-evidenceReads<=1,"ten idle passes read the scan receipts at most once, not ten times");
+    evidenceReads=backend.EvidenceReads;clock.Advance(TimeSpan.FromSeconds(31));await catalog.ApplyChangesAsync([root],journal);
+    Check(backend.EvidenceReads==evidenceReads+1,"idle scan receipts are read again after half a minute");
+    await catalog.ContinueExtractionAsync([root]);evidenceReads=backend.EvidenceReads;await catalog.ApplyChangesAsync([root],journal);
+    Check(backend.EvidenceReads==evidenceReads+1,"any other catalog work makes the next pass read the receipts again");
     File.WriteAllText(file,"incremental replacement body");journal.TryRecord(root,file);await journal.FlushAsync();
     var changed=await catalog.ApplyChangesAsync([root],journal);
     Check(changed.Applied==1&&changed.Changes.Events.Count==0&&!changed.Refresh.Reconcile,"verified ordinary change confirms its exact event without a full-root scan");
@@ -126,6 +134,7 @@ sealed class Backend(IndexStore store):ICatalogBackend
     public Task SeedAsync(IReadOnlyList<string> seedRoots,IReadOnlyList<string> roots,CancellationToken token)=>Task.CompletedTask;
     public Task<IReadOnlyList<string>> PendingMftRootsAsync(IReadOnlyList<string> roots,CancellationToken token)=>Task.FromResult<IReadOnlyList<string>>([]);
     public Task<IReadOnlyList<CatalogPathReceipt>> UpdateVerifiedPathsAsync(IReadOnlyList<string> paths,IReadOnlyList<string> roots,CancellationToken token,IReadOnlySet<string>? contentChanges=null)=>store.UpdateVerifiedPathsAsync(paths,roots,token,contentChanges);
-    public Task<IReadOnlyList<CatalogScanEvidence>> EvidenceAsync(IReadOnlyList<string> roots,CancellationToken token)=>store.ReconciliationEvidenceAsync(roots,token);
+    public int EvidenceReads;
+    public Task<IReadOnlyList<CatalogScanEvidence>> EvidenceAsync(IReadOnlyList<string> roots,CancellationToken token){EvidenceReads++;return store.ReconciliationEvidenceAsync(roots,token);}
     public Task<bool> ContinueExtractionAsync(CancellationToken token)=>store.ContinueExtractionAsync(token);
 }

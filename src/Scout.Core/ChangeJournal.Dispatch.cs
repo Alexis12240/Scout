@@ -17,8 +17,11 @@ public sealed partial class ChangeJournal
         string scope=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(roots.Select(r=>r.ToUpperInvariant())))));
         await FlushAsync().ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
+        string quietKey=$"next|{limit}|{scope}";
+        if(Quiet(quietKey) is { } unchanged)return unchanged;
         return await ExecuteWriteAsync(() =>
         {
+            long version=Interlocked.Read(ref writeVersion);
             using var db=Open();using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
             using var cancellation=token.Register(c.Cancel);
             c.CommandText="SELECT generation FROM change_clock";long generation=Convert.ToInt64(c.ExecuteScalar());
@@ -55,14 +58,15 @@ public sealed partial class ChangeJournal
                 Read(selection+" AND e.generation<=$after ORDER BY e.generation LIMIT $take",out long wrapped,out int wrapCount);
                 if(wrapCount>0)cursor=wrapped;
             }
-            c.CommandText="INSERT INTO change_dispatch_cursor VALUES($scope,$cursor) ON CONFLICT(scope) DO UPDATE SET generation=excluded.generation";c.Parameters.AddWithValue("$scope",scope);c.Parameters.AddWithValue("$cursor",cursor);c.ExecuteNonQuery();
+            // Rewriting the same position would sync the disk on every pass over a quiet journal.
+            if(cursor!=after){c.CommandText="INSERT INTO change_dispatch_cursor VALUES($scope,$cursor) ON CONFLICT(scope) DO UPDATE SET generation=excluded.generation";c.Parameters.AddWithValue("$scope",scope);c.Parameters.AddWithValue("$cursor",cursor);c.ExecuteNonQuery();}
             c.CommandText="SELECT EXISTS(SELECT 1 FROM change_events e WHERE e.root COLLATE NOCASE IN (SELECT value FROM json_each($roots)) LIMIT 1 OFFSET $limit)";c.Parameters.AddWithValue("$limit",events.Count);bool truncated=Convert.ToInt64(c.ExecuteScalar())!=0;
             c.CommandText="SELECT g.root,g.reason,g.generation,coalesce(i.generation,0),coalesce(i.revision_domain_changed,0) FROM change_gaps g LEFT JOIN change_integrity_gaps i ON i.root=g.root WHERE g.root COLLATE NOCASE IN (SELECT value FROM json_each($roots)) ORDER BY g.root";
             var gaps=new List<ChangeGap>();using(var rows=c.ExecuteReader())while(rows.Read())gaps.Add(new(rows.GetString(0),rows.GetString(1),rows.GetInt64(2)){IntegrityGeneration=rows.GetInt64(3),RevisionDomainChanged=rows.GetInt64(4)!=0});
             c.CommandText="SELECT identity FROM change_identity WHERE id=1";string identity=(string)c.ExecuteScalar()!;
             c.CommandText="SELECT DISTINCT root FROM change_content_events WHERE root COLLATE NOCASE IN (SELECT value FROM json_each($roots))";var changedRoots=new List<string>();using(var rows=c.ExecuteReader())while(rows.Read())changedRoots.Add(rows.GetString(0));
             token.ThrowIfCancellationRequested();tx.Commit();
-            return new ChangeSnapshot(generation,events,gaps){Truncated=truncated,JournalIdentity=identity,ContentChangedRoots=changedRoots};
+            return KeepQuiet(quietKey,version,new ChangeSnapshot(generation,events,gaps){Truncated=truncated,JournalIdentity=identity,ContentChangedRoots=changedRoots});
         },token).ConfigureAwait(false);
     }
 }

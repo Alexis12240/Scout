@@ -21,6 +21,7 @@ internal sealed class SystemMediaWidgetService : IDisposable
     readonly SemaphoreSlim _refreshLock = new(1, 1);
     readonly CancellationTokenSource _lifetimeCts = new();
     readonly Timer _coalesceTimer;
+    readonly TrackCover _cover = new();
 
     GlobalSystemMediaTransportControlsSessionManager? _manager;
     GlobalSystemMediaTransportControlsSession? _currentSession;
@@ -133,6 +134,7 @@ internal sealed class SystemMediaWidgetService : IDisposable
             AttachCurrentSession(session);
             if (session is null)
             {
+                _cover.Clear();
                 PublishSnapshot(NowPlayingSnapshot.Empty);
                 return NowPlayingSnapshot.Empty;
             }
@@ -312,8 +314,11 @@ internal sealed class SystemMediaWidgetService : IDisposable
         ScheduleCoalescedRefresh();
     }
 
-    void OnSessionMediaPropertiesChanged(GlobalSystemMediaTransportControlsSession sender, MediaPropertiesChangedEventArgs args) =>
+    void OnSessionMediaPropertiesChanged(GlobalSystemMediaTransportControlsSession sender, MediaPropertiesChangedEventArgs args)
+    {
+        _cover.Announce();
         ScheduleCoalescedRefresh();
+    }
 
     void OnSessionPlaybackInfoChanged(GlobalSystemMediaTransportControlsSession sender, PlaybackInfoChangedEventArgs args) =>
         ScheduleCoalescedRefresh();
@@ -357,7 +362,7 @@ internal sealed class SystemMediaWidgetService : IDisposable
         });
     }
 
-    static async Task<NowPlayingSnapshot> ReadSessionSnapshotAsync(
+    async Task<NowPlayingSnapshot> ReadSessionSnapshotAsync(
         GlobalSystemMediaTransportControlsSession session,
         CancellationToken cancellationToken)
     {
@@ -378,7 +383,8 @@ internal sealed class SystemMediaWidgetService : IDisposable
                 artist = props.Artist ?? "";
                 album = props.AlbumTitle ?? "";
                 if (props.Thumbnail is not null)
-                    thumbnailBytes = await TryReadThumbnailAsync(props.Thumbnail, cancellationToken).ConfigureAwait(false);
+                    thumbnailBytes = await _cover.GetAsync(sourceAppId, title, artist, album,
+                        () => TryReadThumbnailAsync(props.Thumbnail, cancellationToken)).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
