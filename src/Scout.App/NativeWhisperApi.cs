@@ -95,7 +95,7 @@ internal sealed class NativeWhisperApi : IDisposable
     }
 
     /// <summary>Transcribes in-memory 16 kHz mono float32 PCM audio. Never writes to disk.</summary>
-    internal string Transcribe(float[] pcm16kMono, string language, int threads, string? vadModelPath = null, string? initialPrompt = null)
+    internal string Transcribe(float[] pcm16kMono, string language, int threads, string? vadModelPath = null, string? initialPrompt = null, bool partial = false)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         if (pcm16kMono is null || pcm16kMono.Length == 0)
@@ -117,6 +117,12 @@ internal sealed class NativeWhisperApi : IDisposable
         fullParams.SuppressBlank = 1;
         fullParams.SuppressNst = 1;
         fullParams.NoSpeechThreshold = 0.6f;
+        if (partial)
+        {
+            // Whisper always encodes 30 s (1500 steps of 20 ms). Live text only needs what has been said,
+            // with room to spare: below about 10 s it starts to invent words.
+            fullParams.AudioContext = Math.Clamp((pcm16kMono.Length / 320) + 128, 512, 1500);
+        }
 
         IntPtr languagePtr = IntPtr.Zero;
         IntPtr vadPathPtr = IntPtr.Zero;
@@ -416,6 +422,7 @@ internal sealed class NativeWhisperApi : IDisposable
         [FieldOffset(25)] public byte PrintProgress;
         [FieldOffset(26)] public byte PrintRealtime;
         [FieldOffset(27)] public byte PrintTimestamps;
+        [FieldOffset(56)] public int AudioContext;
         [FieldOffset(72)] public IntPtr InitialPrompt;
         [FieldOffset(104)] public IntPtr Language;
         [FieldOffset(112)] public byte DetectLanguage;

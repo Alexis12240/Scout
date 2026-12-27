@@ -1,0 +1,247 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Scout;
+using Scout.Core;
+internal static partial class Program
+{
+    /// <summary>Recorded audio at the pace and through the same steps as the microphone.</summary>
+    sealed class RecordedMicrophone(ISpeechEnhancer enhancer,Func<float[]> recording):IMicrophoneCapture
+    {
+        readonly object sync=new();
+        readonly FarFieldAudioFrontEnd frontEnd=new();
+        List<float> heard=[];
+        CancellationTokenSource? playing;
+        public event Action<string>? DeviceInterrupted{add{}remove{}}
+        public event Action<float>? AudioLevelChanged;
+        public string? DeviceName=>"Grabación";
+        public void Start(string? deviceId,int maxUtteranceSeconds)
+        {
+            Cancel();
+            var audio=recording();var stop=playing=new CancellationTokenSource();
+            new Thread(()=>
+            {
+                var clock=Stopwatch.StartNew();
+                for(int at=0;at<audio.Length&&!stop.IsCancellationRequested;at+=800)
+                {
+                    while(clock.Elapsed.TotalSeconds<at/16000d)Thread.Sleep(5);
+                    var piece=audio.AsSpan(at,Math.Min(800,audio.Length-at)).ToArray();
+                    lock(sync)
+                    {
+                        if(stop.IsCancellationRequested)return;
+                        frontEnd.ProcessInPlace(piece);enhancer.ProcessInPlace(piece);heard.AddRange(piece);
+                    }
+                    AudioLevelChanged?.Invoke(PcmAudioResampler.ComputeRms(piece));
+                }
+            }){IsBackground=true}.Start();
+        }
+        public float[] StopAndDrain(){lock(sync){playing?.Cancel();var all=heard.ToArray();heard=[];return all;}}
+        public void Cancel(){lock(sync){playing?.Cancel();heard=[];frontEnd.Reset();}}
+        public void Dispose()=>Cancel();
+    }
+
+    static void SaveWave(string path,float[] samples)
+    {
+        using var file=new BinaryWriter(File.Create(path));
+        file.Write("RIFF"u8);file.Write(36+samples.Length*2);file.Write("WAVEfmt "u8);file.Write(16);file.Write((short)1);file.Write((short)1);
+        file.Write(16000);file.Write(32000);file.Write((short)2);file.Write((short)16);file.Write("data"u8);file.Write(samples.Length*2);
+        foreach(float sample in samples)file.Write((short)(Math.Clamp(sample,-1f,1f)*32767));
+    }
+
+    static float[] ReadWave(string path)
+    {
+        var bytes=File.ReadAllBytes(path);
+        int data=bytes.AsSpan().IndexOf("data"u8);
+        Check(data>0&&BitConverter.ToInt32(bytes,24)==16000&&BitConverter.ToInt16(bytes,22)==1&&BitConverter.ToInt16(bytes,34)==16,"dictation: the recording is 16 kHz mono");
+        return Enumerable.Range(0,(bytes.Length-data-8)/2).Select(i=>BitConverter.ToInt16(bytes,data+8+i*2)/32768f).ToArray();
+    }
+
+    /// <summary>Dictation from the voice to the text with the published Scout.exe and the real engine:
+    /// --dictation Scout.exe folder-that-holds-runtime recording.wav</summary>
+    static int RunDictationChecks(string[] command)
+    {
+        try{Task.Run(()=>DictationChecks(command[1],command[2],command[3])).GetAwaiter().GetResult();Console.WriteLine($"PASS dictation {checks}");return 0;}
+        catch(Exception error){Console.Error.WriteLine(error);return 1;}
+    }
+
+    /// <summary>The whole way with a microphone of Windows: --microphone Scout.exe folder recording.wav
+    /// The recording is played in a virtual cable whose other end is the default microphone.</summary>
+    static int RunMicrophoneChecks(string[] command)
+    {
+        try{Task.Run(()=>MicrophoneChecks(command[1],command[2],command[3])).GetAwaiter().GetResult();Console.WriteLine($"PASS microphone {checks}");return 0;}
+        catch(Exception error){Console.Error.WriteLine(error);return 1;}
+    }
+
+    /// <summary>What Windows gives and what Scout makes of it must be the recording that was played: --microphone-sound folder recording.wav</summary>
+    static int RunMicrophoneSound(string[] command)
+    {
+        try{Task.Run(()=>MicrophoneSound(command[1],command[2])).GetAwaiter().GetResult();Console.WriteLine($"PASS microphone sound {checks}");return 0;}
+        catch(Exception error){Console.Error.WriteLine(error);return 1;}
+    }
+
+    static async Task MicrophoneSound(string home,string wave)
+    {
+        double seconds=ReadWave(wave).Length/16000d;
+        async Task Play(){using var player=new System.Media.SoundPlayer(wave);player.Play();await Task.Delay(TimeSpan.FromSeconds(seconds+1));}
+        var original=Spectrum(ReadWave(wave));
+        var plain=new List<byte>();
+        using(var raw=new NAudio.CoreAudioApi.WasapiCapture())
+        {
+            Console.WriteLine(raw.WaveFormat);
+            raw.DataAvailable+=(_,e)=>{lock(plain)plain.AddRange(e.Buffer.AsSpan(0,e.BytesRecorded).ToArray());};
+            raw.StartRecording();await Play();raw.StopRecording();
+            lock(plain)Compare("windows",PcmAudioResampler.ResampleFloat32BytesTo16kMono(plain.ToArray(),raw.WaveFormat.SampleRate,raw.WaveFormat.Channels),.95);
+        }
+        foreach(bool clean in new[]{false,true})
+        {
+            using var enhancer=clean?new FastDpdfNetEnhancer(new SpeechEnhancerOptions(Enabled:true)):null;
+            using var alone=new AudioCaptureService(enhancer);
+            alone.Start(null,60);await Play();
+            Compare(clean?"scout":"scout-plain",alone.StopAndDrain(),.88);
+        }
+        void Compare(string name,float[] heard,double least)
+        {
+            SaveWave(Path.Combine(home,name+".wav"),heard);
+            double same=Likeness(original,Spectrum([..heard,..new float[48000]]));
+            Console.WriteLine($"{name}: {same:0.000}");
+            Check(same>=least,$"microphone sound: {name} is the voice that was spoken");
+        }
+    }
+
+    /// <summary>Loudness of each frequency every 10 ms.</summary>
+    static double[][] Spectrum(float[] audio)
+    {
+        const int size=400,step=160,bins=size/2+1;
+        var window=Enumerable.Range(0,size).Select(i=>.5-.5*Math.Cos(2*Math.PI*i/(size-1))).ToArray();
+        var cosine=Enumerable.Range(0,size).Select(i=>Math.Cos(2*Math.PI*i/size)).ToArray();
+        var sine=Enumerable.Range(0,size).Select(i=>Math.Sin(2*Math.PI*i/size)).ToArray();
+        return Enumerable.Range(0,(audio.Length-size)/step+1).AsParallel().AsOrdered().Select(frame=>
+        {
+            var levels=new double[bins];
+            for(int bin=0;bin<bins;bin++)
+            {
+                double real=0,imaginary=0;
+                for(int i=0;i<size;i++){double value=audio[frame*step+i]*window[i];real+=value*cosine[bin*i%size];imaginary+=value*sine[bin*i%size];}
+                levels[bin]=Math.Log10(real*real+imaginary*imaginary+1e-6);
+            }
+            return levels;
+        }).ToArray();
+    }
+
+    /// <summary>Correlation of the two spectra where they match best, up to three seconds later: 1 is the same sound.</summary>
+    static double Likeness(double[][] original,double[][] heard)
+    {
+        double best=0;
+        for(int late=0;late<300&&late+original.Length<=heard.Length;late++)
+        {
+            double n=0,a=0,b=0,aa=0,bb=0,ab=0;
+            for(int frame=0;frame<original.Length;frame++)for(int bin=0;bin<original[frame].Length;bin++)
+            {
+                double x=original[frame][bin],y=heard[late+frame][bin];
+                n++;a+=x;b+=y;aa+=x*x;bb+=y*y;ab+=x*y;
+            }
+            best=Math.Max(best,(n*ab-a*b)/Math.Sqrt(Math.Max(1e-9,(n*aa-a*a)*(n*bb-b*b))));
+        }
+        return best;
+    }
+
+    static async Task MicrophoneChecks(string scout,string home,string wave)
+    {
+        ScoutSettings.ConfigureDataDirectory(Path.Combine(home,"microphone"));
+        foreach(var one in DictationController.EnumerateMicrophones())Console.WriteLine($"Microphone: {one.FriendlyName} default={one.IsDefault}");
+        DictationWorkerInit? Assets(DictationOptions options)=>DictationController.ResolveSpeechAssets(options,appBase:home,localAppData:Path.Combine(home,"none"),modelsDirectory:Path.Combine(home,"models"));
+        using var enhancer=new FastDpdfNetEnhancer(new SpeechEnhancerOptions(Enabled:true));
+        using var dictation=new DictationController(Assets,scout,speechEnhancer:enhancer);
+        var clock=Stopwatch.StartNew();float loudest=0;bool live=false;
+        dictation.AudioLevelChanged+=level=>loudest=Math.Max(loudest,level);
+        dictation.EventRaised+=e=>{live|=e is {State:DictationState.Listening,Text.Length:>0};Console.WriteLine($"{clock.Elapsed.TotalSeconds,6:0.0}s {e.State} {e.ErrorCode} {e.Text}");};
+        double seconds=ReadWave(wave).Length/16000d;
+        for(int round=1;round<=2;round++)
+        {
+            live=false;loudest=0;
+            await dictation.StartListeningAsync(new());
+            Check(dictation.State==DictationState.Listening,$"microphone {round}: it opens ({dictation.MicrophoneName})");
+            using(var player=new System.Media.SoundPlayer(wave)){player.Play();await Task.Delay(TimeSpan.FromSeconds(seconds+1));}
+            var final=await dictation.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
+            Console.WriteLine($"loudest={loudest:0.0000}");
+            Check(loudest>.01f,$"microphone {round}: the sound arrives");
+            Check(live,$"microphone {round}: it is written while speaking");
+            Check(final?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true,$"microphone {round}: what was said is written");
+        }
+        // Opening and closing quickly must not leave anything waiting.
+        for(int round=0;round<40;round++)
+        {
+            await dictation.StartListeningAsync(new()).WaitAsync(TimeSpan.FromSeconds(10));await Task.Delay(40+round*3);
+            await Task.Run(dictation.Cancel).WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        Check(true,"microphone: opening and closing 40 times does not hang");
+    }
+
+    static async Task DictationChecks(string scout,string home,string wave)
+    {
+        ScoutSettings.ConfigureDataDirectory(Path.Combine(home,"profile"));
+        var speech=ReadWave(wave);
+        DictationWorkerInit? Assets(DictationOptions options)=>DictationController.ResolveSpeechAssets(options,appBase:home,localAppData:Path.Combine(home,"none"),modelsDirectory:Path.Combine(home,"models"));
+        Check(Assets(new()) is not null,"dictation: the engine is found next to Scout");
+        var recording=speech;
+        using var enhancer=new FastDpdfNetEnhancer(new SpeechEnhancerOptions(Enabled:true));
+        using var dictation=new DictationController(tap=>new RecordedMicrophone(tap,()=>recording),Assets,scout,speechEnhancer:enhancer);
+        var events=new List<(double At,DictationEvent Event)>();var clock=Stopwatch.StartNew();
+        dictation.EventRaised+=e=>{lock(events)events.Add((clock.Elapsed.TotalSeconds,e));Console.WriteLine($"{clock.Elapsed.TotalSeconds,6:0.0}s {e.State} {e.ErrorCode} {e.Text}");};
+        await dictation.StartListeningAsync(new());
+        await Task.Delay(TimeSpan.FromSeconds(speech.Length/16000d+.5));
+        var final=await dictation.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
+        Check(final is {State:DictationState.Finalized}&&final.Text.Contains("country",StringComparison.OrdinalIgnoreCase),"dictation: what was said is written");
+        Check(events.Any(e=>e.Event is {State:DictationState.Listening,Text.Length:>0}),"dictation: it is written while speaking");
+
+        // Closing Scout halfway drops the text but not the engine, which takes seconds to load.
+        int? engine=dictation.WorkerProcessId;
+        await dictation.StartListeningAsync(new());await Task.Delay(1500);dictation.Cancel();
+        await dictation.StartListeningAsync(new());await Task.Delay(TimeSpan.FromSeconds(speech.Length/16000d+.5));
+        final=await dictation.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
+        Check(engine is not null&&dictation.WorkerProcessId==engine,"dictation: cancelling keeps the engine loaded");
+        Check(final?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true,"dictation: after cancelling, the next one is written whole");
+
+        async Task<DictationEvent?> Hear(float[] audio)
+        {
+            recording=audio;await dictation.StartListeningAsync(new());await Task.Delay(TimeSpan.FromSeconds(audio.Length/16000d+.3));
+            return await dictation.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
+        }
+        Check(await Hear(new float[32000]) is {State:DictationState.Finalized,ErrorCode:DictationController.NoAudio},"dictation: a microphone without sound is said");
+        var random=new Random(1);
+        Check(await Hear(Enumerable.Range(0,32000).Select(_=>(random.NextSingle()-.5f)*.002f).ToArray()) is {State:DictationState.Finalized,ErrorCode:DictationController.NoSpeech},"dictation: a quiet room is not a broken microphone");
+        // A short phrase from far away and a long pause: the average of the recording is almost silence.
+        var quiet=speech.Take(38400).Select(sample=>sample*.02f).Concat(Enumerable.Range(0,96000).Select(_=>(random.NextSingle()-.5f)*.001f)).ToArray();
+        Check(await Hear(quiet) is {Text:var far}&&far.Contains("Americans",StringComparison.OrdinalIgnoreCase),"dictation: a quiet phrase before a pause is written");
+
+        // Without a usable graphics card it goes on with the processor.
+        recording=speech;
+        DictationWorkerInit? NoCard(DictationOptions options)=>options.UseGpu?Assets(options)! with{ModelSha256=new string('0',64)}:Assets(options);
+        using(var processor=new DictationController(tap=>new RecordedMicrophone(tap,()=>recording),NoCard,scout))
+        {
+            await processor.StartListeningAsync(new());await Task.Delay(TimeSpan.FromSeconds(speech.Length/16000d+.5));
+            Check((await processor.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60)))?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true,"dictation: when the graphics card fails, the processor writes it");
+        }
+
+        // The engine leaves by itself when it is not used.
+        using(var brief=new DictationController(tap=>new RecordedMicrophone(tap,()=>recording),options=>Assets(options)! with{IdleTimeoutSeconds=15},scout))
+        {
+            await brief.StartListeningAsync(new(IdleTimeout:TimeSpan.FromMinutes(5)));await Task.Delay(3000);brief.Cancel();
+            Check(brief.WorkerProcessId is not null,"dictation: the engine waits a while for the next one");
+            await Task.Delay(TimeSpan.FromSeconds(20));
+            Check(brief.WorkerProcessId is null,"dictation: without use the engine closes and gives its memory back");
+        }
+
+        // An engine that cannot start is said at once, without waiting for Stop.
+        DictationWorkerInit? Damaged(DictationOptions options)=>Assets(options)! with{ModelSha256=new string('0',64)};
+        using var broken=new DictationController(tap=>new RecordedMicrophone(tap,()=>recording),Damaged,scout);
+        var failed=new TaskCompletionSource<DictationEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        broken.EventRaised+=e=>{if(e.State==DictationState.Error)failed.TrySetResult(e);};
+        await broken.StartListeningAsync(new());
+        Check((await failed.Task.WaitAsync(TimeSpan.FromSeconds(20))).ErrorCode=="artifact_verification_failed"&&broken.State==DictationState.Error,"dictation: a damaged engine is said while listening");
+    }
+}
