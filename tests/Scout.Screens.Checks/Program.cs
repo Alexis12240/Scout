@@ -28,6 +28,8 @@ internal static class Program
         ButtonCapsule.Attach(); LiquidThumb.AttachToAll();
         UiText.Configure("es-MX");
         ThemePalette.Apply(app.Resources, "Oscuro", "ShellViolet", new(false, false));
+        UiIcons.PreferMaterial = true;
+        Icons();
         Updater();
         Settings();
         Dialogs();
@@ -624,6 +626,22 @@ internal static class Program
         window.Close();
     }
 
+    static void Icons()
+    {
+        // One family on every screen: whatever Scout asks for by its line name has a filled drawing, inside its 24 by 24.
+        var lines = new ResourceDictionary { Source = new Uri("pack://application:,,,/Assets/Controls/Lucide.xaml") };
+        var sheet = new WrapPanel { Width = 480, Margin = new Thickness(20) };
+        foreach (string key in lines.Keys.Cast<string>().Order(StringComparer.Ordinal))
+        {
+            string filled = UiIcons.PreferredKey(key);
+            Check(UiIcons.IsMaterialSymbol(filled) && Application.Current.TryFindResource(filled) is Geometry { Bounds: { IsEmpty: false } } drawing
+                && new Rect(-0.01, -0.01, 24.02, 24.02).Contains(drawing.Bounds), $"icons: {key} is drawn as {filled}");
+            var icon = UiIcons.CreateIcon(key, 20); icon.Margin = new Thickness(10);
+            sheet.Children.Add(icon);
+        }
+        var window = Page(sheet, 520, 440); Draw(window, "icons"); window.Close();
+    }
+
     static void Menus()
     {
         MenuMaterial.Attach();
@@ -842,7 +860,7 @@ internal static class Program
             return text;
         }
         // The heights and sizes of the rows of the launcher and of its menu.
-        var texts = new[] { Row(70, ("Informe de residencia", 17), ("Documento de Word en Descargas", 12.5)), Row(43, ("Presupuesto.xlsx", 14), ("Descargas", 11)), Row(36, ("Abrir con…", 14)) };
+        var texts = new[] { Row(70, ("Informe de residencia", 17), ("Documento de Word en Descargas", 12.5)), Row(43, ("Presupuesto.xlsx", 14.5), ("Descargas", 12.5)), Row(36, ("Abrir con…", 14)) };
         var field = new TextBox { FontSize = 20, Text = "informe", Padding = new Thickness(0), BorderThickness = new Thickness(0), FontFamily = (FontFamily)Application.Current.Resources["UiFont"] }; rows.Children.Add(field);
         var icon = new Grid { Width = 30, Height = 38 }; rows.Children.Add(icon);
         var preset = new Button { Width = 64, Content = "100 %", FontSize = 12 }; rows.Children.Add(preset);
@@ -955,6 +973,18 @@ internal static class Program
     static int buttonsSeen;
 
     /// <summary>Every button of every screen that is drawn here: a capsule, a label with its corner of 8, a row or a card.</summary>
+    static void LookAtText(FrameworkElement content, string screen)
+    {
+        if (text != 1) return;
+        foreach (var line in Tree(content).OfType<TextBlock>().Where(line => line.IsVisible && line.Text.Length > 0))
+        {
+            textsSeen++;
+            if (line.FontSize < 12) Small.Add($"{screen}: {line.FontSize:0.#} {line.Text}");
+        }
+    }
+    static readonly HashSet<string> Small = [];
+    static int textsSeen;
+
     static void LookAtButtons(FrameworkElement content, string screen)
     {
         foreach (var button in Tree(content).OfType<Button>().Where(button => button.IsVisible && button.ActualHeight > 0))
@@ -988,6 +1018,8 @@ internal static class Program
         Check(first[13].ActualHeight > 40, "buttons: they grow with the text");
         window.Close();
         foreach (var tall in Tall) Console.WriteLine("HEIGHT " + tall);
+        foreach (var small in Small) Console.WriteLine("SMALL TEXT " + small);
+        Check(Small.Count == 0 && textsSeen > 300, $"text: none of the {textsSeen} lines that were drawn is under 12");
         foreach (var square in Square) Console.WriteLine("NOT A CAPSULE " + square);
         Check(Square.Count == 0 && buttonsSeen > 100, $"buttons: all the {buttonsSeen} buttons that were drawn are capsules");
     }
@@ -996,7 +1028,7 @@ internal static class Program
     static void Draw(FrameworkElement content, string name, double halo = 0)
     {
         if (text > 1) { name += $"-{text * 100:0}"; content.UpdateLayout(); LookForCuts(content, name); }
-        LookAtButtons(content, name);
+        LookAtButtons(content, name); LookAtText(content, name);
         var size = new Rect(0, 0, content.ActualWidth + 2 * halo, content.ActualHeight + 2 * halo);
         var behind = new DrawingVisual();
         using (var dc = behind.RenderOpen())
