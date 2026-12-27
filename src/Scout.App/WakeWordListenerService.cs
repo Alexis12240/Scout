@@ -45,6 +45,8 @@ public sealed class WakeWordListenerService : IDisposable
     bool enabledRequested;
     bool powerEventsSubscribed;
     bool disposed;
+    // Whoever stops the capture holds the lock while waiting for its thread, so that thread must not wait for the lock.
+    volatile bool captureLeaving;
 
     MMDeviceEnumerator? enumerator;
     DeviceNotificationClient? notificationClient;
@@ -356,7 +358,29 @@ public sealed class WakeWordListenerService : IDisposable
     /// <summary>Processes a single 16 kHz mono float32 PCM frame through the pre-roll buffer,
     /// cheap RMS gate, IWakeWordEngine, and cooldown gate. Safe to invoke from WASAPI callbacks
     /// or deterministic tests.</summary>
-    public bool ProcessPcm16kFrame(ReadOnlySpan<float> pcm16kMono)
+    public bool ProcessPcm16kFrame(ReadOnlySpan<float> pcm16kMono) => ProcessFrame(pcm16kMono, fromCapture: false);
+
+    /// <summary>Takes the lock; false when it is the thread of the capture and the capture is being stopped.</summary>
+    bool Enter(bool fromCapture)
+    {
+        if (!fromCapture)
+        {
+            Monitor.Enter(sync);
+            return true;
+        }
+
+        while (!Monitor.TryEnter(sync, 5))
+        {
+            if (captureLeaving)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    bool ProcessFrame(ReadOnlySpan<float> pcm16kMono, bool fromCapture)
     {
         if (pcm16kMono.IsEmpty)
         {
@@ -367,7 +391,12 @@ public sealed class WakeWordListenerService : IDisposable
         WakeWordCandidateEvent? candidateEvent = null;
         WakeWordConfirmationEvent? syncConfirmEvent = null;
         WakeWordConfirmationEvent? syncCancelEvent = null;
-        lock (sync)
+        if (!Enter(fromCapture))
+        {
+            return false;
+        }
+
+        try
         {
             if (disposed || state != WakeWordState.ListeningIdle || preRollBuffer is null)
             {
@@ -537,6 +566,10 @@ public sealed class WakeWordListenerService : IDisposable
                     EngineId: engine.EngineId);
             }
         }
+        finally
+        {
+            Monitor.Exit(sync);
+        }
 
     NotifyOutsideLock:
         if (candidateEvent is not null)
@@ -556,7 +589,7 @@ public sealed class WakeWordListenerService : IDisposable
 
         if (triggerEvent is not null)
         {
-            RaiseTriggerAndResumeIdle(triggerEvent);
+            RaiseTriggerAndResumeIdle(triggerEvent, fromCapture);
             return true;
         }
 
@@ -768,19 +801,28 @@ public sealed class WakeWordListenerService : IDisposable
         RaiseTriggerAndResumeIdle(triggerEvent);
     }
 
-    void RaiseTriggerAndResumeIdle(WakeWordTriggerEvent triggerEvent)
+    void RaiseTriggerAndResumeIdle(WakeWordTriggerEvent triggerEvent, bool fromCapture = false)
     {
         StateChanged?.Invoke(WakeWordState.Triggered, null);
         WakeWordTriggered?.Invoke(triggerEvent);
 
         bool resumedIdle = false;
-        lock (sync)
+        if (!Enter(fromCapture))
+        {
+            return;
+        }
+
+        try
         {
             if (!disposed && enabledRequested && state == WakeWordState.Triggered)
             {
                 state = WakeWordState.ListeningIdle;
                 resumedIdle = true;
             }
+        }
+        finally
+        {
+            Monitor.Exit(sync);
         }
 
         if (resumedIdle)
@@ -912,6 +954,7 @@ public sealed class WakeWordListenerService : IDisposable
 
         capture.DataAvailable += OnDataAvailable;
         capture.RecordingStopped += OnRecordingStopped;
+        captureLeaving = false;
         capture.StartRecording();
     }
 
@@ -919,6 +962,7 @@ public sealed class WakeWordListenerService : IDisposable
     {
         if (capture is not null)
         {
+            captureLeaving = true;
             capture.DataAvailable -= OnDataAvailable;
             capture.RecordingStopped -= OnRecordingStopped;
             try { capture.StopRecording(); } catch { }
@@ -1003,7 +1047,12 @@ public sealed class WakeWordListenerService : IDisposable
         bool floatFormat;
         int sampleRate;
         int channels;
-        lock (sync)
+        if (!Enter(fromCapture: true))
+        {
+            return;
+        }
+
+        try
         {
             if (capture is null || !ReferenceEquals(sender, capture) || state != WakeWordState.ListeningIdle)
             {
@@ -1013,6 +1062,10 @@ public sealed class WakeWordListenerService : IDisposable
             floatFormat = isFloat32;
             sampleRate = sourceSampleRate;
             channels = sourceChannels;
+        }
+        finally
+        {
+            Monitor.Exit(sync);
         }
 
         float[]? resampled = null;
@@ -1025,7 +1078,7 @@ public sealed class WakeWordListenerService : IDisposable
 
             if (resampled.Length > 0)
             {
-                ProcessPcm16kFrame(resampled);
+                ProcessFrame(resampled, fromCapture: true);
             }
         }
         finally
@@ -1044,16 +1097,20 @@ public sealed class WakeWordListenerService : IDisposable
             return;
         }
 
-        bool isActiveCapture;
-        lock (sync)
+        // It can be the thread of the capture, which is about to be waited for.
+        Task.Run(() =>
         {
-            isActiveCapture = ReferenceEquals(sender, capture);
-        }
+            bool isActiveCapture;
+            lock (sync)
+            {
+                isActiveCapture = ReferenceEquals(sender, capture);
+            }
 
-        if (isActiveCapture)
-        {
-            NotifyDeviceError(MapCaptureErrorCode(e.Exception));
-        }
+            if (isActiveCapture)
+            {
+                NotifyDeviceError(MapCaptureErrorCode(e.Exception));
+            }
+        }).Observe("wakeword-stopped");
     }
 
     void HandleDeviceNotification(string errorCode, string? affectedDeviceId, bool isDefaultChange)
@@ -1081,6 +1138,7 @@ public sealed class WakeWordListenerService : IDisposable
     {
         if (capture is not null)
         {
+            captureLeaving = true;
             capture.DataAvailable -= OnDataAvailable;
             capture.RecordingStopped -= OnRecordingStopped;
             try
@@ -1191,7 +1249,7 @@ public sealed class WakeWordListenerService : IDisposable
             }
         }
 
-        powerPollTimer ??= new System.Threading.Timer(_ => RefreshPowerState(), null, PowerPollInterval, PowerPollInterval);
+        powerPollTimer ??= new System.Threading.Timer(_ => PollPowerState(), null, PowerPollInterval, PowerPollInterval);
     }
 
     void StopPowerMonitoringLocked()
@@ -1216,8 +1274,14 @@ public sealed class WakeWordListenerService : IDisposable
         }
     }
 
-    void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e) =>
-        RefreshPowerState();
+    void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e) => PollPowerState();
+
+    /// <summary>Nobody catches what a timer throws, and Scout would close.</summary>
+    void PollPowerState()
+    {
+        try { RefreshPowerState(); }
+        catch (Exception error) { FailureLog.RecordTolerated(error, "wakeword-power"); }
+    }
 
     WakeWordState SetStateLocked(WakeWordState nextState, string? errorCode)
     {
@@ -1396,22 +1460,26 @@ public sealed class WakeWordListenerService : IDisposable
         {
             if (newState != DeviceState.Active)
             {
-                owner.HandleDeviceNotification("mic_disconnected", deviceId, isDefaultChange: false);
+                Notify("mic_disconnected", deviceId, isDefaultChange: false);
             }
         }
 
         public void OnDeviceAdded(string pwstrDeviceId) { }
 
         public void OnDeviceRemoved(string deviceId) =>
-            owner.HandleDeviceNotification("mic_disconnected", deviceId, isDefaultChange: false);
+            Notify("mic_disconnected", deviceId, isDefaultChange: false);
 
         public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId)
         {
             if (flow == DataFlow.Capture && role is Role.Communications or Role.Console)
             {
-                owner.HandleDeviceNotification("mic_default_changed", defaultDeviceId, isDefaultChange: true);
+                Notify("mic_default_changed", defaultDeviceId, isDefaultChange: true);
             }
         }
+
+        /// <summary>Off the Windows thread that calls: unregistering inside its own callback can block it.</summary>
+        void Notify(string errorCode, string? deviceId, bool isDefaultChange) =>
+            Task.Run(() => owner.HandleDeviceNotification(errorCode, deviceId, isDefaultChange)).Observe("wakeword-device");
 
         public void OnPropertyValueChanged(string pwstrDeviceId, PropertyKey key) { }
     }
