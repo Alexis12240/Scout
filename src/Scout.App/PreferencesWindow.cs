@@ -24,7 +24,6 @@ internal sealed class PreferencesWindow : InternalPageWindow
     static readonly SolidColorBrush DarkGlassDivider=CreateFrozenBrush(Color.FromArgb(0x22,0xFF,0xFF,0xFF));
     static readonly SolidColorBrush LightGlassDivider=CreateFrozenBrush(Color.FromArgb(0x1E,0x0F,0x17,0x2A));
     // White over the glass, by percentage. Nothing here is darker than what it lies on.
-    static readonly SolidColorBrush CardFill=CreateFrozenBrush(Color.FromArgb(18,0xFF,0xFF,0xFF));
     static readonly TimeSpan SavedStays=TimeSpan.FromSeconds(2);
     static SolidColorBrush CreateFrozenBrush(Color color){var b=new SolidColorBrush(color);b.Freeze();return b;}
     static void EnableLiquidThumb(Control control)
@@ -834,7 +833,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
                 var list=new StackPanel();cards.Add(list);
                 var box=new Border{Child=list,CornerRadius=new CornerRadius(13),Padding=new Thickness(16,4,16,4)};
                 if(SystemParameters.HighContrast||ThemePalette.HighContrast){box.BorderThickness=new Thickness(1);box.SetResourceReference(Border.BorderBrushProperty,"BorderBrush");}
-                else box.Background=CardFill;
+                else box.SetResourceReference(Border.BackgroundProperty,"GlassControlFill");
                 rows.Children.Add(box);
             }
             if(row is Border line)line.BorderThickness=new Thickness(0,first?0:1,0,0);

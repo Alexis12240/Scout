@@ -252,19 +252,10 @@ public partial class PreviewView : UserControl, IDisposable
     static void DressCard(Border card, string? fill = null, double corner = 13)
     {
         bool contrast = ThemePalette.HighContrast;
-        if (fill is null && !contrast) card.Background = CardFill;
-        else card.SetResourceReference(Border.BackgroundProperty, fill ?? "RaisedBrush");
+        card.SetResourceReference(Border.BackgroundProperty, fill ?? (contrast ? "RaisedBrush" : "GlassControlFill"));
         card.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
         card.BorderThickness = new Thickness(contrast ? 1 : 0);
         card.CornerRadius = new CornerRadius(corner);
-    }
-
-    static readonly SolidColorBrush CardFill = MakeCardFill();
-    static SolidColorBrush MakeCardFill()
-    {
-        var brush = new SolidColorBrush(Color.FromArgb(18, 255, 255, 255)); // 7 %
-        brush.Freeze();
-        return brush;
     }
 
     void ResetTextCardFrame(bool documentSheet, bool codeSheet)
