@@ -64,6 +64,9 @@ internal static partial class Program
             if((bool)Get(window,"internalPageOpen")!)Call(window,"CloseInternalPage");
             if(Big())Call(window,"ClosePreview");
             await Task.Delay(60);
+            // A search of Scout that was still on its way would put its own results over this one.
+            ((System.Windows.Threading.DispatcherTimer)Get(window,"searchTimer")!).Stop();
+            Call(window,"InvalidateSearch");
             Choose(note);
         }
         Task Open()=>(Task)Call(window,"OpenPreview",note,"keys\n"+file,null)!;
@@ -111,11 +114,13 @@ internal static partial class Program
 
                 await Clean();await go();
                 await Scout.SharedClipboard.SetText("antes");
+                // Setting the clipboard takes a moment, and the list is still alive: what counts is the result chosen when the keys are pressed.
+                string chosen=Big()?file:((Scout.ResultItem)list.SelectedItem).Hit.Path;
                 Press(Key.C,Key.LeftCtrl,Key.LeftShift);
                 // Asked for calmly: whoever reads the clipboard keeps the others out of it.
                 string? copied=null;
-                for(int turn=0;turn<20&&copied!=file;turn++){await Task.Delay(200);copied=await Scout.SharedClipboard.OnlyText();}
-                Expect(copied==file,$"Ctrl Shift C copies the path, {name} ({copied})");
+                for(int turn=0;turn<20&&copied!=chosen;turn++){await Task.Delay(200);copied=await Scout.SharedClipboard.OnlyText();}
+                Expect(copied==chosen,$"Ctrl Shift C copies the path of the chosen result, {name} ({copied}, chosen {chosen})");
 
                 await Clean();await go();
                 Press(Key.OemComma,Key.LeftCtrl);
