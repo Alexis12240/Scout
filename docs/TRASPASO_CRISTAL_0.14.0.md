@@ -230,6 +230,16 @@ Decisión de Alexis: la barra sale de una cápsula y vuelve a ella, aunque el te
 - **La portada** (`CoverPath.cs`) baja con la gota y luego cruza hasta su lugar; nunca se ve dos veces.
 - **Prueba**: `Scout.Startup.Checks -- --entrance` abre y cierra la ventana real de las cuatro formas y deja dibujos.
 
+## Recorridos que se rompían, atajos y tamaños (27 de diciembre): en `feature/cristal-flujos-y-escalas`, sin unir y sin verse en la laptop
+
+- **Páginas web enteras:** el ancho que pide cada sitio se aprende una vez y lo comparten el panel y las ventanitas (`PageNeeds.cs`; en disco solo los sitios del catálogo). La página se enseña ya medida. Bajo 60 % no encoge más: ahí se desplaza de lado.
+- **Preguntas de las páginas:** las hace un diálogo de Scout (`PageDialogs.cs`). Las páginas de música se dejan sin preguntar. Si se elige quedarse, «Abriendo» se quita.
+- **Ampliar y volver** siguen en la misma dirección. La página se carga de nuevo, así que la canción se corta.
+- **Pantalla chica:** las ventanas caben siempre, y el tamaño elegido vuelve cuando hay sitio (`SizeWish.cs`).
+- **Atajos** (`MainWindow.Keys.cs`): los de un resultado responden con el teclado en cualquier parte de Scout. Sobre una página web responden los generales. Dentro de la vista previa de Office que pone otro programa solo responde Esc.
+- **Medidas comunes:** las páginas de Scout abren con 620 de alto y 640 de ancho útil. WhatsApp y Spotify abren a 640 × 620; un tamaño puesto a mano se respeta.
+- Pruebas: `Scout.Startup.Checks --fragile-flows` y `--shortcuts`. Las dos fallaban con el código de antes.
+
 ## Dónde está todo
 
 | Rama | Qué es |
