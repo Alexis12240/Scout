@@ -122,7 +122,8 @@ public partial class MainWindow
     void ShowNotice(string message,NoticeKind kind,Action? action)
     {
         if(exiting)return;
-        bool entering=ToastHost.Visibility!=Visibility.Visible;
+        bool entering=ToastHost.Visibility!=Visibility.Visible||noticeLeaving;
+        StayNotice();
         Toast.Text=message;
         DressNotice(ToastSurface,ToastRim,ToastIcon,ToastButton,kind,action is not null);
         noticeAction=action;
@@ -130,7 +131,7 @@ public partial class MainWindow
         UpdateLauncherLayout();
         PlaceNotice();
         countdownNotice?.Follow();newsNotice?.Follow();ownNotice?.Follow();
-        if(entering)Motion.Reveal(ToastHost);
+        if(entering)Motion.Float(ToastHost);
         toastTimer.Stop();
         toastTimer.Interval=action is null?NoticeTime:NoticeTimeWithButton;
         ContinueNotice();
@@ -151,20 +152,45 @@ public partial class MainWindow
         button.SetResourceReference(StyleProperty,kind==NoticeKind.Failed?"SecondaryButton":"QuietButton");
         bool contrast=LiquidBrushes.IsHighContrast;
         surface.Background=LiquidBrushes.CreateMenuGlass();
-        surface.BorderBrush=SystemColors.WindowTextBrush;surface.BorderThickness=new Thickness(contrast?1:0);
+        surface.BorderBrush=SystemColors.WindowTextBrush;surface.BorderThickness=new Thickness(contrast?2:0);
         rim.Show(contrast?0:1);
     }
 
     void ContinueNotice()
     {
-        if(ToastHost.Visibility==Visibility.Visible&&!ToastHost.IsMouseOver&&!ToastHost.IsKeyboardFocusWithin)toastTimer.Start();
+        if(ToastHost.Visibility==Visibility.Visible&&!noticeLeaving&&!ToastHost.IsMouseOver&&!ToastHost.IsKeyboardFocusWithin)toastTimer.Start();
     }
 
     void HideNotice()
     {
         toastTimer.Stop();
         noticeAction=null;
-        if(ToastHost.Visibility!=Visibility.Visible)return;
+        if(ToastHost.Visibility!=Visibility.Visible||noticeLeaving)return;
+        if(!IsVisible||Motion.Level==MotionLevel.None){DropNotice();return;}
+        noticeLeaving=true;
+        ToastHost.IsHitTestVisible=false;
+        int mine=++noticeTurn;
+        var fade=Motion.FadeFloating(0);
+        if(Motion.Enabled)fade.Duration=TimeSpan.FromSeconds(Motion.FloatLeaveSeconds);
+        fade.Completed+=(_,_)=>{if(mine==noticeTurn)DropNotice();};
+        ToastHost.BeginAnimation(OpacityProperty,fade);
+    }
+
+    bool noticeLeaving;
+    int noticeTurn;
+
+    /// <summary>Another notice takes the place of the one that was leaving.</summary>
+    void StayNotice()
+    {
+        noticeTurn++;
+        noticeLeaving=false;
+        ToastHost.IsHitTestVisible=true;
+        ToastHost.BeginAnimation(OpacityProperty,null);
+    }
+
+    void DropNotice()
+    {
+        StayNotice();
         bool focused=ToastHost.IsKeyboardFocusWithin;
         ToastHost.Visibility=Visibility.Collapsed;
         if(focused)QueryBox.Focus();

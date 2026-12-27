@@ -18,7 +18,8 @@ internal static partial class Program
         var engine=new VoiceIntentEngine();
         async Task Say(string phrase)
         {
-            Call(window,"HideNotice");box.Text=phrase;box.CaretIndex=phrase.Length;
+            Call(window,"HideNotice");for(int wait=0;wait<50&&host.Visibility==Visibility.Visible;wait++)await Task.Delay(20); // It fades out.
+            box.Text=phrase;box.CaretIndex=phrase.Length;
             await window.RunVoiceOrder(await engine.ResolveAsync(phrase)).WaitAsync(TimeSpan.FromSeconds(20));
         }
         bool Said(string text)=>host.Visibility==Visibility.Visible&&notice.Text==text;
