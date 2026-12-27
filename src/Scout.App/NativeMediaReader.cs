@@ -155,13 +155,13 @@ internal sealed class NativeMediaReader
             }
             if(streams.Contains("video"))
             {
-                byte[]? previous=null;double step=continueTimeline?5:Math.Max(5,limit/120);
+                byte[]? previous=null;ulong? previousDHash=null;double step=continueTimeline?5:Math.Max(5,limit/120);
                 int maxBatchFrames = (int)Math.Min(120 - frames, Math.Floor(Math.Max(0, limit - firstSeconds - 1e-6) / step) + 1);
                 bool batchProduced = false;
                 if(maxBatchFrames >= 2)
                 {
                     string pattern = Path.Combine(mediaTemp, "frame-%04d.png");
-                    string vf = string.Create(CultureInfo.InvariantCulture, $"fps=1/{step:0.###}:start_time=0,scale=640:640:force_original_aspect_ratio=decrease");
+                    string vf = string.Create(CultureInfo.InvariantCulture, $"fps=1/{step:0.###}:start_time=0:round=down,scale=640:640:force_original_aspect_ratio=decrease");
                     await Run(ffmpeg.Path,prefix.Concat(new[]{"-nostdin","-threads","2","-ss",Number(firstSeconds),"-t",Number(limit - firstSeconds),"-i",doc.Path,"-map","0:v:0","-vf",vf,"-frames:v",maxBatchFrames.ToString(CultureInfo.InvariantCulture),"-an","-y",pattern}).ToArray(),mediaTemp,ct);
                     for(int i=0;i<maxBatchFrames&&frames<120;i++)
                     {
@@ -172,7 +172,10 @@ internal sealed class NativeMediaReader
                         var bytes=await Bounded(frame,ct);File.Delete(frame);
                         if(start >= limit)continue;
                         var hash=SHA256.HashData(bytes);
-                        if(previous is not null&&hash.SequenceEqual(previous))continue;previous=hash;
+                        if(previous is not null&&hash.SequenceEqual(previous))continue;
+                        bool hasDHash=TryComputePngDHash(bytes,out ulong dhash);
+                        if(hasDHash&&previousDHash is ulong prevHash&&VideoFrameFingerprint.IsNearDuplicate(prevHash,dhash))continue;
+                        previous=hash;if(hasDHash)previousDHash=dhash;
                         frames++;yield return new(bytes,NativeMediaKind.Image,"video_frame",Start:start,End:start);
                     }
                 }
@@ -183,7 +186,10 @@ internal sealed class NativeMediaReader
                         string frame=Path.Combine(mediaTemp,"frame.png");
                         await Run(ffmpeg.Path,prefix.Concat(new[]{"-nostdin","-threads","2","-ss",Number(start),"-i",doc.Path,"-map","0:v:0","-frames:v","1","-an","-vf","scale=640:640:force_original_aspect_ratio=decrease","-fs","4000000","-y",frame}).ToArray(),mediaTemp,ct);
                         var bytes=await Bounded(frame,ct);File.Delete(frame);var hash=SHA256.HashData(bytes);
-                        if(previous is not null&&hash.SequenceEqual(previous))continue;previous=hash;
+                        if(previous is not null&&hash.SequenceEqual(previous))continue;
+                        bool hasDHash=TryComputePngDHash(bytes,out ulong dhash);
+                        if(hasDHash&&previousDHash is ulong prevHash&&VideoFrameFingerprint.IsNearDuplicate(prevHash,dhash))continue;
+                        previous=hash;if(hasDHash)previousDHash=dhash;
                         frames++;yield return new(bytes,NativeMediaKind.Image,"video_frame",Start:start,End:start);
                     }
                 }
@@ -199,6 +205,43 @@ internal sealed class NativeMediaReader
             if(temporary is not null)try{Directory.Delete(temporary,true);}catch(IOException){}catch(UnauthorizedAccessException){}
         }
     }
+    static bool TryComputePngDHash(byte[] pngBytes, out ulong hash)
+    {
+        hash = 0;
+#if WINDOWS
+        try
+        {
+            using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+            using (var writer = new Windows.Storage.Streams.DataWriter(stream.GetOutputStreamAt(0)))
+            {
+                writer.WriteBytes(pngBytes);
+                writer.StoreAsync().AsTask().GetAwaiter().GetResult();
+                writer.DetachStream();
+            }
+            stream.Seek(0);
+            var decoder = Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream).AsTask().GetAwaiter().GetResult();
+            int width = (int)decoder.PixelWidth;
+            int height = (int)decoder.PixelHeight;
+            if (width <= 0 || height <= 0) return false;
+            var pixelData = decoder.GetPixelDataAsync(
+                Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8,
+                Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied,
+                new Windows.Graphics.Imaging.BitmapTransform(),
+                Windows.Graphics.Imaging.ExifOrientationMode.IgnoreExifOrientation,
+                Windows.Graphics.Imaging.ColorManagementMode.DoNotColorManage).AsTask().GetAwaiter().GetResult();
+            byte[] pixels = pixelData.DetachPixelData();
+            hash = VideoFrameFingerprint.ComputeDHashFromPixels(pixels, width, height, width * 4, 4, bgra: true);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+#else
+        return false;
+#endif
+    }
+
     internal async Task VerifyPdfTools(CancellationToken token)
     {
         var tools=pdfTools??throw new IOException("Falta el lector PDF alternativo.");

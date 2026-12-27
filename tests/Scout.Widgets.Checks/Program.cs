@@ -1,3 +1,4 @@
+using Scout;
 using Scout.Core;
 
 int checks = 0;
@@ -254,6 +255,330 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
         && hwSource.Contains("CurrentLevels => _currentLevels;", StringComparison.Ordinal)
         && hwSource.Contains("TrySetVolumeAndMuteAsync", StringComparison.Ordinal),
         "HardwareSliderService.cs exposes lock-free cached CurrentLevels and atomic TrySetVolumeAndMuteAsync");
+}
+
+// 12. The widgets drawn by Scout
+{
+    var now = new DateTime(2026, 12, 26, 11, 5, 0);
+    var spanish = System.Globalization.CultureInfo.GetCultureInfo("es-MX");
+    PdfViewPosition Left(int page, int pages, int hoursAgo, long stamp = 7) => new(stamp, page, 0.2, 1, false, pages, now.AddHours(-hoursAgo));
+    long? Stamp(string path) => path == "gone.pdf" ? null : 7;
+    ReadingItem? Pick(params (string Path, PdfViewPosition Position)[] all) =>
+        OwnWidgets.KeepReading(all.Select(p => KeyValuePair.Create(p.Path, p.Position)), Stamp);
+
+    Check(Pick(("a.pdf", Left(2, 12, 5)), ("b.pdf", Left(4, 9, 1))) is { Path: "b.pdf", Page: 5, Pages: 9 }, "Keep reading offers the last document, with its page counted from one");
+    Check(Pick(("done.pdf", Left(11, 12, 1)), ("a.pdf", Left(2, 12, 5)))?.Path == "a.pdf", "A finished document gives way to the previous one");
+    Check(Pick(("opened.pdf", Left(0, 12, 1))) is null, "A document left on its first page was not being read");
+    Check(Pick(("second.pdf", Left(1, 3, 1)))?.Page == 2, "The second page of three still counts");
+    Check(Pick(("gone.pdf", Left(2, 12, 1)), ("changed.pdf", Left(2, 12, 2, stamp: 3))) is null, "Moved, deleted or changed files are not offered");
+    Check(Pick(("old.pdf", new PdfViewPosition(7, 2, 0, 1, false))) is null, "Positions saved by an older Scout have no pages nor date and are skipped");
+    var saved = System.Text.Json.JsonSerializer.Deserialize<PdfViewPosition>("""{"Stamp":7,"Page":2,"Fraction":0.5,"Zoom":1,"Sidebar":true}""");
+    Check(saved is { Page: 2, Sidebar: true, Pages: 0, ReadAt: null }, "Older settings still load");
+
+    Check(OwnWidgets.When(now.AddHours(-1), now, spanish).StartsWith("hoy, "), "Earlier today");
+    Check(OwnWidgets.When(now.AddHours(-12), now, spanish).StartsWith("ayer, "), "Last night is yesterday, even if less than a day ago");
+    Check(OwnWidgets.When(now.AddDays(-3), now, spanish) == "miércoles", "This week, the day");
+
+    var download = new ScoutTask(ScoutTaskKind.Download, "d", "", 0.1);
+    var meaning = new ScoutTask(ScoutTaskKind.Meaning, "m", "", 0.5);
+    Check(OwnWidgets.Foremost([]) is null, "Nothing running, no widget");
+    Check(OwnWidgets.Foremost([meaning, download]) is { Kind: ScoutTaskKind.Download, Others: 1 }, "One task is shown and the others are counted");
+    Check(OwnWidgets.Foremost([download with { Failed = true }, meaning])?.Kind == ScoutTaskKind.Meaning, "What runs goes before what failed");
+
+    Check(OwnWidgets.Free(121L << 30, false) == "121 GB libres", "Free space");
+    var laptop = new MachineState("C", 1, 2, 0.41, TimeSpan.FromMinutes(130));
+    Check(OwnWidgets.Battery(laptop, false) == "2 h 10 min", "Battery shows the time left when Windows knows it");
+    Check(OwnWidgets.Battery(laptop with { Left = null }, false) == "41 %", "Otherwise the percentage");
+    Check(OwnWidgets.Battery(laptop with { Charging = true }, false) == "41 %, cargando", "And says that it is charging");
+}
+
+// 13. The timer: what counts as one, and a countdown that keeps the hour it ends
+{
+    void Reads(string text, int seconds, string? name = null) =>
+        Check(TimerText.Parse(text) is { } read && read.Time == TimeSpan.FromSeconds(seconds) && read.Name == name, $"«{text}» is a timer");
+    Reads("25 min", 1500); Reads("25min", 1500); Reads("25 minutos", 1500); Reads("5 m", 300); Reads("90 s", 90); Reads("90 segundos", 90);
+    Reads("1 h 30", 5400); Reads("1h30", 5400); Reads("2 horas", 7200); Reads("1 hora y 15 minutos", 4500); Reads("1 hora y media", 5400);
+    Reads("25 min estudio", 1500, "estudio"); Reads("10 min de pan", 600, "pan"); Reads("1 h 30 repaso", 5400, "repaso"); Reads("1 h 20 min 30 s", 4830); Reads("1 h 40 segundos", 3640); Reads("20 minutes for tea", 1200, "tea");
+    foreach (var text in new[] { "", "25", "25 de diciembre", "informe 25 min", "2026", "0 min", "30 h", "10 mm", "3 mosqueteros", "1 hoja", "7 samuráis", "media hora", "min" })
+        Check(TimerText.Parse(text) is null, $"«{text}» is still a search");
+
+    var now = new DateTime(2026, 12, 26, 16, 5, 0, DateTimeKind.Utc);
+    var timer = new ScoutTimer(() => now);
+    Check(!timer.Active && !timer.Due, "A timer starts at rest");
+    timer.Start(TimeSpan.FromMinutes(25), "estudio");
+    now = now.AddSeconds(396);
+    Check(TimerWords.Clock(timer.Left) == "18:24" && TimerWords.Detail(timer, false) == "Quedan de 25 minutos · Estudio", "The countdown reads as in the manual");
+    timer.Pause(); now = now.AddHours(1);
+    Check(timer.Paused && !timer.Due && TimerWords.Clock(timer.Left) == "18:24", "Paused, it does not move");
+    timer.Resume(); now = now.AddMinutes(18).AddSeconds(23);
+    Check(!timer.Due && TimerWords.Clock(timer.Left) == "0:01", "It goes on from where it was");
+    now = now.AddSeconds(1);
+    Check(timer.Due && TimerWords.Over(timer, false) == "25 minutos · estudio", "It ends at its hour");
+    now = now.AddMinutes(12);
+    Check(timer.Due && TimerWords.Over(timer, false) == "25 minutos, hace 12 min · estudio", "After a sleep it says how long ago it ended");
+    timer.Pause();
+    Check(timer.Due, "What is over cannot be paused");
+    timer.Restart();
+    Check(!timer.Due && timer.Left == TimeSpan.FromMinutes(25), "It starts again with the same time");
+    timer.Clear();
+    Check(!timer.Active && !timer.Due, "Touching the notice removes it");
+    // Closing Scout: the countdown is written down and taken up again.
+    string file = Path.Combine(Path.GetTempPath(), "scout-timer-" + Guid.NewGuid().ToString("N") + ".json");
+    int changes = 0;
+    timer.Changed += () => { changes++; TimerFile.Write(file, timer.Keep()); };
+    ScoutTimer Reopened(out bool taken) { var other = new ScoutTimer(() => now); taken = other.Restore(TimerFile.Read(file)); return other; }
+    timer.Start(TimeSpan.FromMinutes(25), "estudio"); now = now.AddMinutes(10);
+    Check(Reopened(out bool went) is { Left.TotalMinutes: 15, Name: "estudio", Paused: false } && went, "The countdown goes on after closing Scout");
+    timer.Pause(); now = now.AddHours(3);
+    Check(Reopened(out went) is { Left.TotalMinutes: 15, Paused: true } && went, "Paused, it is still paused");
+    timer.Resume(); now = now.AddMinutes(27);
+    Check(TimerWords.Over(Reopened(out went), false) == "25 minutos, hace 12 min · estudio" && went, "If it ended meanwhile, it says how long ago");
+    now = now.AddDays(2);
+    Check(!Reopened(out went).Active && !went, "One from the day before yesterday is forgotten");
+    timer.Clear();
+    Check(!File.Exists(file) && !Reopened(out went).Active && changes == 4, "Removed, nothing is left on disk");
+    File.WriteAllText(file, "{roto");
+    Check(!Reopened(out went).Active && !went, "A damaged file is as if there were none");
+    File.WriteAllText(file, "{\"Ends\":\"2020-01-01T00:00:00Z\",\"Total\":\"-00:05:00\"}");
+    Check(!Reopened(out went).Active, "Nor is a time that cannot be");
+    File.Delete(file);
+    Check(TimerWords.Length(TimeSpan.FromMinutes(90), false) == "1 hora y 30 minutos" && TimerWords.Length(TimeSpan.FromSeconds(90), false) == "90 segundos" && TimerWords.Length(TimeSpan.FromMinutes(1), true) == "1 minute", "Lengths are written out");
+    Check(TimerWords.Clock(TimeSpan.FromMinutes(65)) == "1:05:00", "Hours show when there are any");
+    var spanish = System.Globalization.CultureInfo.GetCultureInfo("es-MX");
+    Check(TimerWords.OfferDetail("estudio", new DateTime(2026, 12, 26, 11, 30, 0), spanish).StartsWith("estudio · termina a las 11:30") && TimerWords.OfferDetail(null, new DateTime(2026, 12, 26, 13, 5, 0), spanish).StartsWith("Termina a la "), "The offer says when it ends");
+}
+
+// 14. The size of each web page
+{
+    string folder = Path.Combine(Path.GetTempPath(), "scout-widgets-" + Guid.NewGuid().ToString("N")), file = Path.Combine(folder, "sizes.json");
+    try
+    {
+        var sizes = new WebWidgetState(file);
+        Check(sizes.SizeOf("spotify-web") == new WebWidgetState.Size(400, 520), "A page opens at 400 by 520 the first time");
+        sizes.Keep("spotify-web", 512.4, 700); sizes.Keep("whatsapp-web", 10, double.NaN);
+        var again = new WebWidgetState(file);
+        Check(again.SizeOf("SPOTIFY-WEB") == new WebWidgetState.Size(512, 700), "Each page remembers its size");
+        Check(again.SizeOf("whatsapp-web") == new WebWidgetState.Size(320, 520), "A size that makes no sense is corrected");
+        Check(again.SizeOf("google-calendar") == new WebWidgetState.Size(400, 520), "The size of one page does not reach the others");
+        Check(!sizes.Opened("google-calendar") && sizes.Opened("spotify-web"), "It knows which pages have been opened");
+        sizes.MarkOpened("google-calendar"); sizes.MarkOpened("spotify-web");
+        Check(sizes.Opened("google-calendar") && sizes.SizeOf("spotify-web").Width == 512, "Opening a page again does not lose its size");
+        File.WriteAllText(file, "{ broken");
+        Check(new WebWidgetState(file).SizeOf("spotify-web") == new WebWidgetState.Size(400, 520), "A damaged file goes back to the first size");
+    }
+    finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+}
+
+// 15. News of the web pages
+{
+    Check(WebNews.CountFrom("(3) WhatsApp") == 3 && WebNews.CountFrom(" (12+) Correo") == 12 && WebNews.CountFrom("WhatsApp") == 0 && WebNews.CountFrom("Informe (3)") == 0 && WebNews.CountFrom("(2026) Agenda") == 0 && WebNews.CountFrom(null) == 0, "The count is read from the start of the title");
+    var now = new DateTime(2026, 12, 26, 16, 0, 0, DateTimeKind.Utc);
+    var news = new WebNews(() => now);
+    Check(!news.Title("WhatsApp") && !news.Any, "A page without a count has no news");
+    Check(news.Title("(2) WhatsApp") && news.Any && news.Unread == 2, "A higher count is announced");
+    Check(!news.Title("(2) WhatsApp"), "The same count is not announced twice");
+    news.Title("WhatsApp"); now = now.AddSeconds(1);
+    Check(!news.Title("(2) WhatsApp") && news.Unread == 2, "A title that blinks is not news again");
+    Check(news.Title("(3) WhatsApp"), "One more is");
+    news.Seen();
+    Check(!news.Any && news.Unread == 3, "What was in front of the user is not news");
+    Check(news.Title("(4) WhatsApp") && news.Any, "What comes after is");
+    news.Title("(1) WhatsApp"); now = now.AddSeconds(6);
+    Check(news.Settle() && news.Unread == 1 && !news.Any, "Read on the phone, it goes away by itself");
+    Check(news.Title("(2) WhatsApp"), "And the next one is announced");
+    var quiet = new WebNews(() => now);
+    Check(quiet.Notice("Calendario") && quiet.Unread == 1 && quiet.Notice("Calendario") && quiet.Unread == 2, "Without a count in the title, each notice of the page adds one");
+    var both = new WebNews(() => now);
+    both.Title("(5) WhatsApp");
+    Check(!both.Notice("(5) WhatsApp") && both.Unread == 5, "A notice already counted in the title is not counted twice");
+
+    Check(WebNap.Every(TimeSpan.FromMinutes(10)) == TimeSpan.FromMinutes(2) && WebNap.Every(TimeSpan.FromHours(2)) == TimeSpan.FromMinutes(5), "It looks every two minutes, and every five after an hour unused");
+    var all = WebWidgetCatalog.Presets;
+    Check(WebNap.Watched(all, _ => true).Select(p => p.Id).SequenceEqual(["whatsapp-web", "google-calendar"]), "Two pages at most are watched, and never music");
+    Check(WebNap.Watched(all, id => id == "outlook-calendar").Single().Id == "outlook-calendar" && WebNap.Watched(all, _ => false).Count == 0, "A page never opened is not watched");
+    Check(WebNap.Words(all[0], 1, false) == "1 mensaje sin leer" && WebNap.Words(all[0], 3, false) == "3 mensajes sin leer" && WebNap.Words(all[3], 2, false) == "2 avisos nuevos", "The words agree with the number");
+}
+
+// Last things copied
+{
+    var texts = new CopiedTexts();
+    int changes = 0;
+    texts.Changed += () => changes++;
+    foreach (string text in new[] { "a", "b", "c", "d", "e", "f" }) texts.Heard(text, 0);
+    Check(texts.Items.SequenceEqual(["f", "e", "d", "c", "b"]), "The last five are kept, newest first");
+    texts.Heard("d", 9);
+    Check(texts.Items.SequenceEqual(["d", "f", "e", "c", "b"]), "Copying the same again moves it up instead of repeating it");
+    changes = 0;
+    texts.Heard("d", 10);
+    texts.Heard("  \n", 11);
+    texts.Heard(new string('x', CopiedTexts.Longest + 1), 12);
+    Check(changes == 0 && texts.Items.Count == 5, "The same text, blanks and very long texts change nothing");
+    texts.PutBack(20, 23);
+    texts.Heard("c", 21);
+    texts.Heard("c", 23);
+    Check(changes == 0 && texts.Items[0] == "d", "What Scout puts back does not move the list");
+    texts.Heard("c", 24);
+    Check(texts.Items[0] == "c", "The next copy counts again");
+    texts.PutBack(uint.MaxValue, 1);
+    texts.Heard("z", 0);
+    Check(texts.Items[0] == "c", "The number of the clipboard may start over");
+    texts.Clear();
+    Check(texts.Items.Count == 0, "Emptying forgets everything");
+
+    Check(CopiedTexts.Kind(@"C:\Documentos\a.pdf") == CopiedKind.Path && CopiedTexts.Kind("\"D:\\Mis cosas\"") == CopiedKind.Path && CopiedTexts.Kind(@"\\equipo\carpeta") == CopiedKind.Path, "Paths are told apart");
+    Check(CopiedTexts.Kind("https://example.com/a?b=1") == CopiedKind.Link, "Links are told apart");
+    Check(CopiedTexts.Kind("192.168.4.1") == CopiedKind.Text && CopiedTexts.Kind("mira https://example.com") == CopiedKind.Text && CopiedTexts.Kind("C:\\a\nC:\\b") == CopiedKind.Text, "Everything else is text");
+    Check(CopiedTexts.Preview("  uno\r\n\r\n\tdos ") == "uno dos" && CopiedTexts.Preview(new string('x', 900)).Length == CopiedTexts.Shown + 1, "The row shows a single short line");
+    Check(!new ScoutSettings().EnabledOwnWidgets.Contains(ScoutSettings.CopiedWidget), "It starts off");
+}
+
+// The next appointment
+{
+    var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Mexico_City");
+    IReadOnlyList<Appointment> Read(string events) => Agenda.Read("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + events.ReplaceLineEndings("\r\n") + "\r\nEND:VCALENDAR\r\n", At("2026-12-01T00:00Z"), At("2027-01-31T00:00Z"), zone);
+    static DateTimeOffset At(string text) => DateTimeOffset.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+    static string Hours(IEnumerable<Appointment> found) => string.Join(" ", found.Select(a => a.Start.UtcDateTime.ToString("MMdd'T'HHmm")));
+
+    var one = Read("""
+        BEGIN:VEVENT
+        UID:a
+        DTSTART;TZID=America/Mexico_City:20261226T113000
+        SUMMARY:Asesoría\, residencia
+        LOCATION:Sala 4\, edificio con un nombre tan largo que el calendario lo pa
+         rte en dos
+        BEGIN:VALARM
+        TRIGGER:-PT10M
+        SUMMARY:No es la cita
+        END:VALARM
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:b
+        DTSTART;VALUE=DATE:20261226
+        SUMMARY:Todo el día
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:c
+        STATUS:CANCELLED
+        DTSTART:20261226T100000Z
+        END:VEVENT
+        """);
+    Check(one.Count == 1 && one[0].Title == "Asesoría, residencia" && one[0].Place == "Sala 4, edificio con un nombre tan largo que el calendario lo parte en dos" && one[0].Start == At("2026-12-26T17:30Z"), "Titles, long lines and time zones are read; whole days and cancelled ones stay out");
+
+    var series = Read("""
+        BEGIN:VEVENT
+        UID:s
+        DTSTART;TZID="Central Standard Time (Mexico)":20251202T090000
+        RRULE:FREQ=WEEKLY;BYDAY=WE;UNTIL=20261231T000000Z
+        EXDATE;TZID=America/Mexico_City:20261209T090000
+        SUMMARY:Clase
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:s
+        RECURRENCE-ID;TZID=America/Mexico_City:20261216T090000
+        DTSTART;TZID=America/Mexico_City:20261217T120000
+        SUMMARY:Clase movida
+        END:VEVENT
+        """);
+    Check(Hours(series) == "1202T1500 1217T1800 1223T1500 1230T1500", "A series skips the day removed and follows the one moved");
+    Check(Hours(Read("BEGIN:VEVENT\nUID:x\nDTSTART:20200131T100000Z\nRRULE:FREQ=MONTHLY;BYDAY=-1FR\nEND:VEVENT")) == "1225T1000 0129T1000", "The last Friday of the month");
+    Check(Hours(Read("BEGIN:VEVENT\nUID:x\nDTSTART:20261224T100000Z\nRRULE:FREQ=DAILY;COUNT=3\nEND:VEVENT")) == "1224T1000 1225T1000 1226T1000", "A number of times");
+    Check(Hours(Read("BEGIN:VEVENT\nUID:x\nDTSTART:20261224T100000Z\nRRULE:FREQ=HOURLY\nEND:VEVENT")) == "1224T1000", "What is not understood is not made up");
+    Check(Hours(Read("BEGIN:VEVENT\nUID:x\nDTSTART:roto\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261224T100000Z")) == "", "Broken events are left out");
+    string? Call(string line) => Read("BEGIN:VEVENT\nUID:x\nDTSTART:20261224T100000Z\n" + line + "\nEND:VEVENT").Single().Call;
+    Check(Call("X-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij") == "https://meet.google.com/abc-defg-hij" && Call("DESCRIPTION:Entra aquí:\\nhttps://us02web.zoom.us/j/123?pwd=a1\\nGracias") == "https://us02web.zoom.us/j/123?pwd=a1", "Video calls are found");
+    Check(Call("LOCATION:https://meet.google.com.example.com/abc-defg") is null && Call("DESCRIPTION:https://example.com/zoom.us/j/1") is null && Call("LOCATION:http://zoom.us/j/1") is null, "Only the services Scout knows open as a call");
+    Check(Agenda.IsCalendar("\uFEFFBEGIN:VCALENDAR") && !Agenda.IsCalendar("<!DOCTYPE html>"), "A page is not a calendar");
+
+    var noon = new DateTimeOffset(new DateTime(2026, 12, 26, 12, 0, 0, DateTimeKind.Local));
+    Appointment In(int minutes, string id = "a", string place = "Sala 4", string? call = null) => new(id, "Asesoría", noon.AddMinutes(minutes), place, call);
+    Check(AgendaReminder.Next([In(300, "b"), In(25), In(-30, "c")], noon)?.Id == "a" && AgendaReminder.Next([In(-3)], noon) is not null && AgendaReminder.Next([In(60 * 37)], noon) is null, "Next is today's or tomorrow's, and one just started stays a while");
+    var reminder = new AgendaReminder();
+    Check(reminder.Due([In(11)], noon) is null && reminder.Due([In(11)], noon.AddMinutes(1)) is not null && reminder.Due([In(11)], noon.AddMinutes(2)) is null, "It is said once, ten minutes before");
+    reminder.Postpone(In(11), noon.AddMinutes(2));
+    Check(reminder.Postponed(In(11)) && reminder.Due([In(11)], noon.AddMinutes(6)) is null && reminder.Due([In(11)], noon.AddMinutes(7)) is not null, "Postponing says it again five minutes later");
+    Check(!reminder.CanPostpone(In(11), noon.AddMinutes(7)), "It is not postponed past its start");
+    var early = new AgendaReminder();
+    early.Postpone(In(25), noon);
+    Check(early.NoticeAt(In(25)) == noon.AddMinutes(20), "Postponed early, it moves the notice that was coming");
+    Check(new AgendaReminder().Due([In(-20)], noon) is null, "After a long sleep, an old one is not announced");
+
+    var spanish = System.Globalization.CultureInfo.GetCultureInfo("es-MX");
+    Check(AgendaWords.Detail(In(25), noon, spanish).EndsWith(", en 25 minutos · Sala 4") && AgendaWords.Detail(In(60 * 20), noon, spanish).StartsWith("mañana, "), "Hour, how long and place");
+    Check(AgendaWords.Left(In(1), noon, false) == "en 1 minuto" && AgendaWords.Left(In(0), noon, false) == "ahora" && AgendaWords.Left(In(-2), noon, false) == "empezó hace 2 minutos" && AgendaWords.Left(In(150), noon, false) == "en 2 h 30 min", "How long is left in words");
+    Check(AgendaWords.Action(In(5), false) == "Ver mapa" && AgendaWords.Action(In(5, call: "https://meet.google.com/a-b"), false) == "Entrar" && AgendaWords.Action(In(5, place: ""), false) == "", "Map only with a place, and the call goes first");
+    Check(AgendaWords.Address(In(5, place: "Sala 4 & más"))!.EndsWith("query=Sala%204%20%26%20m%C3%A1s"), "The place cannot change the address of the map");
+}
+
+// What the computer and the tasks have to say, and the session of a page turned off
+{
+    var battery = new LowAlert(OwnWidgets.BatteryWarns, OwnWidgets.BatteryClears);
+    Check(new[] { .40, .16, .15, .10, .20, .14, .25, .15 }.Select(battery.Update).SequenceEqual([false, false, true, false, false, false, false, true]), "It warns at 15 % and again only after going over 25 %");
+
+    var now = new DateTime(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc);
+    var watch = new TaskWatch(() => now);
+    watch.Look(["a", "b"]);
+    now = now.AddSeconds(20);
+    Check(watch.Look(["a"]).Count == 0, "A short task is not news");
+    now = now.AddSeconds(20);
+    Check(watch.Look([]).Single() == "a" && watch.Look([]).Count == 0, "One of more than 30 seconds is, once");
+    Check(OwnWidgets.About(TimeSpan.FromMinutes(40), false) == "unos 40 minutos" && OwnWidgets.About(TimeSpan.FromMinutes(130), false) == "unos 2 h 10 min", "About how long the battery lasts");
+
+    Check(WebSession.Leaving("whatsapp-web", ["spotify-web"]).SequenceEqual(["whatsapp.com"]), "Each page takes its own site with it");
+    Check(WebSession.Leaving("youtube-music", ["google-calendar", "youtube-music"]).SequenceEqual(["youtube.com"]) && WebSession.Shared("youtube-music", ["google-calendar"])?.Id == "google-calendar" && WebSession.Shared("whatsapp-web", ["google-calendar"]) is null, "An account that another page uses stays open");
+    Check(WebSession.Owns(["google.com"], ".google.com") && WebSession.Owns(["google.com"], "accounts.google.com.mx") && !WebSession.Owns(["google.com"], "notgoogle.com") && !WebSession.Owns(["google.com"], "google.example.com") && !WebSession.Owns(["live.com"], "alive.com"), "Only its own cookies are erased");
+    Check(WebSession.SignedIn("spotify-web", [("sp_t", ".spotify.com"), ("sp_dc", ".spotify.com")]) && !WebSession.SignedIn("spotify-web", [("sp_t", ".spotify.com")]) && !WebSession.SignedIn("spotify-web", [("sp_dc", ".example.com")]), "A session is told by its mark, on its own site");
+    Check(!WebSession.Tells("whatsapp-web") && !WebSession.Tells("outlook-calendar") && !WebSession.SignedIn("whatsapp-web", [("sid", ".whatsapp.com")]), "Where there is no mark to trust, nothing is claimed");
+    Check(WebSession.IsRefusal("https://accounts.google.com/v3/signin/rejected?continue=x") && WebSession.IsRefusal("https://accounts.google.com/signin/oauth/error?authError=disallowed_useragent") && !WebSession.IsRefusal("https://accounts.google.com/v3/signin/identifier") && !WebSession.IsRefusal("https://example.com/v3/signin/rejected") && !WebSession.IsRefusal(null), "Only Google's own refusal counts as one");
+    Check(WebSession.Together("google-calendar", ["youtube-music", "google-calendar", "spotify-web"]).Select(page => page.Id).SequenceEqual(["youtube-music"]) && WebSession.Together("spotify-web", ["youtube-music", "apple-music-web"]).Count == 0, "Signing out names who else uses the account");
+    Check(WebSession.Keeper(WebWidgetCatalog.FindById("youtube-music")!) == "Google" && WebSession.Keeper(WebWidgetCatalog.FindById("spotify-web")!) == "Spotify", "The one that refuses is named");
+
+    var accountsFolder = Directory.CreateTempSubdirectory("scout-accounts");
+    try
+    {
+        string accountsFile = Path.Combine(accountsFolder.FullName, "accounts.json"); int told = 0;
+        WebAccounts Kept() => new(accountsFile, page => page is "whatsapp-web" or "spotify-web");
+        var accounts = Kept(); accounts.Changed += () => told++;
+        Check(accounts.Of("whatsapp-web") == WebAccount.Opened && accounts.Of("spotify-web") == WebAccount.None && accounts.Of("apple-music-web") == WebAccount.None, "Opening a page is not having a session");
+        accounts.Saw("spotify-web", false); accounts.Saw("spotify-web", true); accounts.Saw("spotify-web", true);
+        Check(told == 1 && accounts.Of("spotify-web") == WebAccount.In && Kept().Of("spotify-web") == WebAccount.In, "A session is kept, and told once");
+        accounts.Refuse("google-calendar"); accounts.Saw("google-calendar", false);
+        Check(Kept().Of("google-calendar") == WebAccount.Refused, "A refusal stays until it is tried again");
+        accounts.Retry("google-calendar"); accounts.Retry("spotify-web");
+        Check(accounts.Of("google-calendar") == WebAccount.None && accounts.Of("spotify-web") == WebAccount.In, "Trying again only forgets the refusal");
+        accounts.Saw("spotify-web", false);
+        Check(accounts.Of("spotify-web") == WebAccount.None, "A session that ended is not claimed");
+        accounts.Offered = true;
+        Check(Kept().Offered, "The invitation is made once");
+        File.WriteAllText(accountsFile, "{"); Check(!Kept().Offered && Kept().Of("spotify-web") == WebAccount.None, "A damaged file starts over");
+    }
+    finally { accountsFolder.Delete(true); }
+
+    var permissionsFolder = Directory.CreateTempSubdirectory("scout-permissions");
+    try
+    {
+        const string site = "https://example.com"; string permissionsFile = Path.Combine(permissionsFolder.FullName, "permissions.json"); int told = 0;
+        PagePermissions Kept() => new(permissionsFile);
+        var permissions = Kept(); permissions.Changed += () => told++;
+        Check(PagePermissions.SiteOf("https://Example.com:443/a?b") == site && PagePermissions.SiteOf("http://example.com") is null && PagePermissions.SiteOf("https://[*.]example.com") is null && PagePermissions.SiteOf(null) is null, "A permission belongs to a secure site, not to one address of it");
+        permissions.Answered(site, PageAsk.Copied, false);
+        Check(told == 1 && Kept().Of(site, PageAsk.Copied) == false && Kept().Of(site, PageAsk.Notices) is null && Kept().Waiting.Count == 0, "An answer is kept, only for what was asked");
+        permissions.Change(site, PageAsk.Copied, true);
+        var first = Kept().Waiting.Single();
+        Check(first.Allowed == true && Kept().Of(site, PageAsk.Copied) == true, "A change waits for the browser, even if Scout is closed");
+        permissions.Learn(site, PageAsk.Copied, false);
+        Check(permissions.Of(site, PageAsk.Copied) == true, "What the browser had does not undo a change that is waiting");
+        permissions.Change(site, PageAsk.Copied, null); permissions.Applied(first);
+        Check(permissions.Waiting.Single().Allowed is null && permissions.Shown([]).Count == 0, "The last change wins over one that was on its way");
+        permissions.Applied(permissions.Waiting.Single());
+        Check(Kept().Waiting.Count == 0 && Kept().Of(site, PageAsk.Copied) is null, "Once the browser forgets, nothing is left");
+        permissions.Learn(site, PageAsk.Notices, true); permissions.Learn("https://open.spotify.com", PageAsk.Notices, true);
+        Check(permissions.Shown([]).Single() == new PageAnswer(site, PageAsk.Notices, true, false), "Answers from before are listed, and the switches of the widgets are not taken for answers");
+        permissions.Answered("https://open.spotify.com", PageAsk.Notices, false); permissions.Answered("https://open.spotify.com", PageAsk.Copied, false);
+        Check(permissions.Shown([]).Count == 3 && permissions.Shown(["spotify-web"]).Count == 2, "The notices of a web shortcut that is on are decided by its own switch");
+        File.WriteAllText(permissionsFile, "[null,{\"Site\":\"http://a.com\",\"Allowed\":true}]"); Check(Kept().Shown([]).Count == 0, "A damaged list never allows anything");
+    }
+    finally { permissionsFolder.Delete(true); }
+    Check(WebWidgetCatalog.Presets.All(page => WebSession.Leaving(page.Id, []).Count > 0 && WebSession.Owns(WebSession.Leaving(page.Id, []), new Uri(page.Url).Host)), "Every page of the catalog has its site");
 }
 
 Console.WriteLine($"OK {checks} checks passed.");

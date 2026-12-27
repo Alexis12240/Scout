@@ -41,7 +41,11 @@ internal static class SharedWebEnvironment
         try
         {
             Directory.CreateDirectory(normalizedProfileDirectory);
-            return await CoreWebView2Environment.CreateAsync(null, normalizedProfileDirectory).ConfigureAwait(false);
+            // Cap Chromium renderer processes to keep RAM bounded while enabling
+            // smooth HTML5/YouTube/music widget playback inside the embedded browser.
+            var options = new CoreWebView2EnvironmentOptions(
+                additionalBrowserArguments: "--renderer-process-limit=2 --autoplay-policy=no-user-gesture-required");
+            return await CoreWebView2Environment.CreateAsync(null, normalizedProfileDirectory, options).ConfigureAwait(false);
         }
         catch
         {

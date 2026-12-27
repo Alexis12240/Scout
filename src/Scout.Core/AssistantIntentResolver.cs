@@ -204,7 +204,7 @@ public static partial class AssistantIntentResolver
         }
 
         var filter = parsedFilter ?? SearchQuery.Parse(trimmed);
-        if (filter.HasFilters)
+        if (filter.HasFilters || filter.HasSoftHints)
         {
             return null;
         }
@@ -271,6 +271,38 @@ public static partial class AssistantIntentResolver
         return null;
     }
 
+    static readonly string[] TypoTolerantCommandKeywords =
+    [
+        "bluetooth", "volumen", "brillo", "silencio", "silencia", "silenciar",
+        "reinicia", "reiniciar", "bloquea", "bloquear", "suspende", "suspender",
+        "hiberna", "hibernar", "configuracion", "ajustes", "pantalla", "ventana",
+        "maximiza", "maximizar", "minimiza", "minimizar", "restaura", "restaurar",
+        "escritorio", "descargas", "documentos", "explorador", "bateria", "almacenamiento",
+        "notificaciones", "hotspot", "brightness", "volume", "settings", "restart",
+        "shutdown", "hibernate", "suspend", "maximize", "minimize", "restore", "desktop"
+    ];
+
+    static readonly HashSet<string> ExactCommandKeywords = new(TypoTolerantCommandKeywords, StringComparer.Ordinal);
+
+    static string NormalizeCommandToken(string token)
+    {
+        if (token.Length < Ranking.MinTypoTermLength || ExactCommandKeywords.Contains(token))
+        {
+            return token;
+        }
+
+        for (int i = 0; i < TypoTolerantCommandKeywords.Length; i++)
+        {
+            string candidate = TypoTolerantCommandKeywords[i];
+            if (Math.Abs(candidate.Length - token.Length) <= 1 && Ranking.IsWithinOneTypo(candidate, token))
+            {
+                return candidate;
+            }
+        }
+
+        return token;
+    }
+
     static List<string> ExtractNormalizedTokens(string normalized)
     {
         var raw = new List<string>();
@@ -279,7 +311,8 @@ public static partial class AssistantIntentResolver
             raw.Add(normalized.Substring(match.Index, match.Length));
         }
 
-        // Collapse "wi fi" (from "Wi-Fi" or "wi fi") into a single canonical "wifi" token.
+        // Collapse "wi fi" (from "Wi-Fi" or "wi fi") into a single canonical "wifi" token
+        // and repair 1-edit typos on command keywords (>= 5 chars).
         var merged = new List<string>(raw.Count);
         for (int i = 0; i < raw.Count; i++)
         {
@@ -290,7 +323,7 @@ public static partial class AssistantIntentResolver
             }
             else
             {
-                merged.Add(raw[i]);
+                merged.Add(NormalizeCommandToken(raw[i]));
             }
         }
         return merged;
@@ -484,21 +517,21 @@ public static partial class AssistantIntentResolver
         // Mute
         if (joined is "silencia" or "silenciar" or "silenciame" or "silencia sonido" or "silencia audio" or "silencia volumen"
             or "silenciar sonido" or "silenciar audio" or "silenciar volumen" or "pon silencio" or "poner silencio"
-            or "activa silencio" or "activar silencio"
+            or "ponlo silencio" or "ponle silencio" or "activa silencio" or "activar silencio"
             or "mute" or "mute audio" or "mute sound" or "mute volume")
         {
             return new AssistantIntent(AssistantIntentKind.Command, "mute", DesiredToggleState.On);
         }
 
         // Volume up
-        if (joined is "sube volumen" or "subir volumen" or "subeme volumen" or "aumenta volumen" or "aumentar volumen"
+        if (joined is "sube volumen" or "subir volumen" or "subeme volumen" or "subele volumen" or "subele sonido" or "aumenta volumen" or "aumentar volumen"
             or "mas volumen" or "volume up" or "turn up volume" or "turn volume up" or "increase volume" or "raise volume")
         {
             return new AssistantIntent(AssistantIntentKind.Command, "volume-up");
         }
 
         // Volume down
-        if (joined is "baja volumen" or "bajar volumen" or "bajame volumen" or "disminuye volumen" or "disminuir volumen"
+        if (joined is "baja volumen" or "bajar volumen" or "bajame volumen" or "bajale volumen" or "bajale sonido" or "disminuye volumen" or "disminuir volumen"
             or "menos volumen" or "volume down" or "turn down volume" or "turn volume down" or "decrease volume" or "lower volume")
         {
             return new AssistantIntent(AssistantIntentKind.Command, "volume-down");

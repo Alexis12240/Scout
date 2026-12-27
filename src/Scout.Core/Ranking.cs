@@ -236,6 +236,147 @@ public static partial class Ranking
         return false;
     }
 
+    public const int MinTypoTermLength = 5;
+
+    /// <summary>Allocation-free Damerau-Levenshtein distance &lt;= 1 (1 substitution, insertion, deletion,
+    /// or adjacent transposition) on normalized word tokens of length &gt;= 5.</summary>
+    public static bool IsWithinOneTypo(ReadOnlySpan<char> word, ReadOnlySpan<char> query)
+    {
+        if (query.Length < MinTypoTermLength || word.Length < MinTypoTermLength - 1)
+        {
+            return false;
+        }
+
+        int diff = word.Length - query.Length;
+        if (diff is < -1 or > 1)
+        {
+            return false;
+        }
+
+        int i = 0;
+        int j = 0;
+        while (i < word.Length && j < query.Length && word[i] == query[j])
+        {
+            i++;
+            j++;
+        }
+
+        if (i == word.Length && j == query.Length)
+        {
+            return true;
+        }
+
+        if (diff == 0)
+        {
+            // Adjacent transposition: ab vs ba
+            if (i + 1 < word.Length && word[i] == query[j + 1] && word[i + 1] == query[j])
+            {
+                return word.Slice(i + 2).SequenceEqual(query.Slice(j + 2));
+            }
+            // Single substitution
+            return word.Slice(i + 1).SequenceEqual(query.Slice(j + 1));
+        }
+
+        if (diff == 1)
+        {
+            // One extra character in word (deletion in query)
+            return word.Slice(i + 1).SequenceEqual(query.Slice(j));
+        }
+
+        // diff == -1: one extra character in query (insertion in query)
+        return word.Slice(i).SequenceEqual(query.Slice(j + 1));
+    }
+
+    /// <summary>Returns true if every query token matches a word in <paramref name="normalizedText"/>
+    /// by prefix or by Damerau-Levenshtein distance &lt;= 1 (for tokens &gt;= 5 chars).</summary>
+    public static bool MatchesAllTokensWithTypoTolerance(ReadOnlySpan<char> normalizedText, IReadOnlyList<string> normalizedQueryTokens)
+    {
+        if (normalizedQueryTokens.Count == 0)
+        {
+            return false;
+        }
+
+        for (int t = 0; t < normalizedQueryTokens.Count; t++)
+        {
+            var token = normalizedQueryTokens[t].AsSpan();
+            if (token.Length == 0) continue;
+
+            bool matched = false;
+            int i = 0;
+            while (i < normalizedText.Length)
+            {
+                while (i < normalizedText.Length && !char.IsLetterOrDigit(normalizedText[i])) i++;
+                if (i >= normalizedText.Length) break;
+                int start = i;
+                while (i < normalizedText.Length && char.IsLetterOrDigit(normalizedText[i])) i++;
+                var word = normalizedText.Slice(start, i - start);
+                if (word.StartsWith(token, StringComparison.Ordinal) || IsWithinOneTypo(word, token))
+                {
+                    matched = true;
+                    break;
+                }
+            }
+
+            if (!matched)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Raycast/Spotlight-style allocation-free acronym &amp; camelCase-initials matcher for filenames
+    /// (e.g. "cms" -&gt; "computeMotorSpeed.cs", "pa" -&gt; "Presupuesto_Anual.xlsx").</summary>
+    public static bool MatchesInitialism(ReadOnlySpan<char> rawFileName, ReadOnlySpan<char> normalizedQuery)
+    {
+        if (normalizedQuery.Length is < 2 or > 8)
+        {
+            return false;
+        }
+        for (int q = 0; q < normalizedQuery.Length; q++)
+        {
+            if (!char.IsLetter(normalizedQuery[q]))
+            {
+                return false;
+            }
+        }
+
+        int dot = rawFileName.LastIndexOf('.');
+        var stem = dot > 0 ? rawFileName.Slice(0, dot) : rawFileName;
+        if (stem.Length < normalizedQuery.Length)
+        {
+            return false;
+        }
+
+        Span<char> initials = stackalloc char[16];
+        int count = 0;
+        bool prevSep = true;
+        for (int i = 0; i < stem.Length && count < initials.Length; i++)
+        {
+            char c = stem[i];
+            if (!char.IsLetterOrDigit(c))
+            {
+                prevSep = true;
+                continue;
+            }
+
+            bool isCamelStart = !prevSep && i > 0 && char.IsUpper(c) && char.IsLower(stem[i - 1]);
+            if ((prevSep || isCamelStart) && char.IsLetter(c))
+            {
+                initials[count++] = char.ToLowerInvariant(c);
+            }
+            prevSep = false;
+        }
+
+        if (count < normalizedQuery.Length)
+        {
+            return false;
+        }
+
+        return initials.Slice(0, count).StartsWith(normalizedQuery, StringComparison.Ordinal);
+    }
+
     static readonly string[] AuxiliaryNames = ["activate ", "deactivate ", "uninstall", "desinstalar", "activation", "documentation", "release notes"];
 
     internal static int AuxiliaryPenalty(string normalizedTitle)

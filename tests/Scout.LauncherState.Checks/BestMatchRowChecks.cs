@@ -68,6 +68,26 @@ static class BestMatchRowChecks
         check(Create().Apply([app],SearchModes.All,"  ").Count==1,"best match: an empty query adds nothing");
         check(Create().Apply([weakApp],SearchModes.All,"zzqx").Count==1,"best match: no row is added when nothing is strong enough");
 
+        var twin=new Row(new("Visual Studio Code","D:/Portable/Code.exe","","",HitKinds.App),ResultGroups.Applications);
+        check(Create().Apply([app,twin,doc],SearchModes.All,"visual studio code").All(r=>r.Group!=ResultGroups.BestMatch),"best match: two rows just as strong leave the group out");
+
+        var timer=new CommandSpec(TimerText.Command,"Temporizador de 25 minutos",CommandCategories.Utilities,"TimerMaterialIcon","");
+        var offer=new Row(new(timer.Title,"cmd:"+timer.Id,timer.Category,"",HitKinds.Command),ResultGroups.BestMatch,timer);
+        var timed=Create().Apply([offer,app,doc],SearchModes.All,"visual studio code");
+        check(timed.Count==3&&timed.Count(r=>r.Group==ResultGroups.BestMatch)==1&&ReferenceEquals(timed[0],offer),"best match: the offer of a timer keeps the tall row to itself");
+
+        var settled=Create();
+        settled.Apply([doc],SearchModes.All,"visual studio code");
+        check(settled.Apply([doc,app],SearchModes.All,"visual studio code",moved:true).Count==2,"best match: once the selection moved, a late winner is not put on top");
+        var weakDoc=new Row(new("visual studio code.txt","C:/Docs/visual studio code.txt","Docs","",HitKinds.File),ResultGroups.Documents);
+        var held=Create();
+        var shownBest=held.Apply([weakDoc],SearchModes.All,"visual studio code")[^1];
+        var kept=held.Apply([weakDoc,app],SearchModes.All,"visual studio code",moved:true)[^1];
+        check(shownBest.Group==ResultGroups.BestMatch&&ReferenceEquals(shownBest,kept),"best match: the row on screen keeps its place once the selection moved");
+        check(held.Apply([weakDoc,app],SearchModes.All,"visual studio code")[^1].Hit==app.Hit,"best match: with the selection untouched the stronger row takes the place");
+        held.Apply([weakDoc],SearchModes.All,"visual studio code");
+        check(held.Apply([app],SearchModes.All,"visual studio code",moved:true)[^1].Hit==app.Hit,"best match: a row that is gone does not hold the place");
+
         var stable=Create();
         var first=stable.Apply([app,doc],SearchModes.All,"visual studio code")[^1];
         var second=stable.Apply([app,doc,weakApp],SearchModes.All,"visual studio code")[^1];

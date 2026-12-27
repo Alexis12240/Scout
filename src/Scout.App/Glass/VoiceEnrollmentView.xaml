@@ -25,8 +25,7 @@
                         Padding="9,4"
                         Margin="10,0,0,0"
                         Background="{DynamicResource GlassControlFill}"
-                        BorderBrush="{DynamicResource GlassControlRim}"
-                        BorderThickness="1">
+                        BorderThickness="0">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Ellipse x:Name="MicStatusDot"
                                  Width="7"
@@ -43,7 +42,7 @@
                         </Viewbox>
                         <TextBlock x:Name="MicStatusText"
                                    Text="Predeterminado del sistema"
-                                   FontSize="11.5"
+                                   FontSize="12"
                                    FontWeight="Medium"
                                    Foreground="{DynamicResource Ink}"
                                    MaxWidth="175"
@@ -60,12 +59,23 @@
                                Foreground="{DynamicResource Ink}"/>
                     <TextBlock x:Name="SubtitleText"
                                Text="Graba 3 tonos breves para que Scout reconozca tu voz. Nunca se guarda audio."
-                               FontSize="12"
+                               FontSize="12.5"
                                Foreground="{DynamicResource Muted}"
-                               Margin="0,2,0,0"
+                               Margin="0,4,0,0"
                                TextWrapping="Wrap"/>
                 </StackPanel>
             </DockPanel>
+
+            <!-- What to do now -->
+            <TextBlock x:Name="StatusText"
+                       Text="Paso 1/3 · Pulsa Grabar y di «Hey Scout» (Voz normal)."
+                       FontSize="17"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource Ink}"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"
+                       MinHeight="46"
+                       Margin="4,8,4,8"/>
 
             <!-- Frameless Hero Stage: Mascot + 9-Bar Reactive Waveform + Live Transcript Strip -->
             <StackPanel Margin="0,4,0,12">
@@ -167,164 +177,52 @@
                 </Border>
             </StackPanel>
 
-            <!-- Subtle Section Hairline -->
-            <Border Height="1" Background="{DynamicResource BorderBrush}" Opacity="0.32" Margin="0,0,0,8"/>
-
-            <!-- 3-Step Multi-Tone Guided Prompt Rows (flat, minimal, no nested boxes) -->
-            <StackPanel>
-                <Border x:Name="StepCard1"
-                        CornerRadius="10"
-                        Padding="10,7"
-                        Background="Transparent"
-                        BorderThickness="0">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <Border x:Name="StepBadge1" Grid.Column="0" Width="22" Height="22" CornerRadius="11" Background="Transparent" BorderBrush="{DynamicResource Accent}" BorderThickness="1.25" VerticalAlignment="Center">
-                            <TextBlock x:Name="StepBadge1Text" Text="1" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Accent}"/>
-                        </Border>
-                        <TextBlock x:Name="Step1ToneText" Grid.Column="1" Text="Voz normal" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="Step1PromptText" Grid.Column="2" Text="«Hey Scout»" FontSize="12.5" Foreground="{DynamicResource Ink}" Margin="12,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                    </Grid>
-                </Border>
-
-                <Border Height="1" Background="{DynamicResource BorderBrush}" Opacity="0.22" Margin="42,2,10,2"/>
-
-                <Border x:Name="StepCard2"
-                        CornerRadius="10"
-                        Padding="10,7"
-                        Background="Transparent"
-                        BorderThickness="0">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <Border x:Name="StepBadge2" Grid.Column="0" Width="22" Height="22" CornerRadius="11" Background="Transparent" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1.25" VerticalAlignment="Center">
-                            <TextBlock x:Name="StepBadge2Text" Text="2" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
-                        </Border>
-                        <TextBlock x:Name="Step2ToneText" Grid.Column="1" Text="Voz suave / baja" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="Step2PromptText" Grid.Column="2" Text="«Oye Scout»" FontSize="12.5" Foreground="{DynamicResource Muted}" Margin="12,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                    </Grid>
-                </Border>
-
-                <Border Height="1" Background="{DynamicResource BorderBrush}" Opacity="0.22" Margin="42,2,10,2"/>
-
-                <Border x:Name="StepCard3"
-                        CornerRadius="10"
-                        Padding="10,7"
-                        Background="Transparent"
-                        BorderThickness="0">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <Border x:Name="StepBadge3" Grid.Column="0" Width="22" Height="22" CornerRadius="11" Background="Transparent" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1.25" VerticalAlignment="Center">
-                            <TextBlock x:Name="StepBadge3Text" Text="3" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
-                        </Border>
-                        <TextBlock x:Name="Step3ToneText" Grid.Column="1" Text="Tono natural" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="Step3PromptText" Grid.Column="2" Text="«Hey Scout, abre mis archivos»" FontSize="12.5" Foreground="{DynamicResource Muted}" Margin="12,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                    </Grid>
-                </Border>
+            <!-- One circle per sample: it fills when the sample is good. -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,20">
+                <StackPanel x:Name="StepCard1" Width="170" Margin="4,0">
+                    <Border x:Name="StepBadge1" Width="30" Height="30" CornerRadius="15" BorderThickness="2" HorizontalAlignment="Center">
+                        <TextBlock x:Name="StepBadge1Text" Text="1" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock x:Name="Step1ToneText" Text="Voz normal" FontSize="13" FontWeight="Medium" Margin="0,8,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="Step1PromptText" Text="«Hey Scout»" FontSize="12.5" Margin="0,2,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
+                </StackPanel>
+                <StackPanel x:Name="StepCard2" Width="170" Margin="4,0">
+                    <Border x:Name="StepBadge2" Width="30" Height="30" CornerRadius="15" BorderThickness="2" HorizontalAlignment="Center">
+                        <TextBlock x:Name="StepBadge2Text" Text="2" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock x:Name="Step2ToneText" Text="Voz suave / baja" FontSize="13" FontWeight="Medium" Margin="0,8,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="Step2PromptText" Text="«Oye Scout»" FontSize="12.5" Margin="0,2,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
+                </StackPanel>
+                <StackPanel x:Name="StepCard3" Width="170" Margin="4,0">
+                    <Border x:Name="StepBadge3" Width="30" Height="30" CornerRadius="15" BorderThickness="2" HorizontalAlignment="Center">
+                        <TextBlock x:Name="StepBadge3Text" Text="3" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock x:Name="Step3ToneText" Text="Tono natural" FontSize="13" FontWeight="Medium" Margin="0,8,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="Step3PromptText" Text="«Hey Scout, abre mis archivos»" FontSize="12.5" Margin="0,2,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
+                </StackPanel>
             </StackPanel>
 
-            <!-- Live Voiceprint Memory Confidence Bar (frameless) -->
-            <Border x:Name="MemoryCard"
-                    Padding="2,10,2,2"
-                    Margin="0,6,0,0"
-                    Background="Transparent"
-                    BorderThickness="0">
-                <StackPanel>
-                    <DockPanel LastChildFill="True">
-                        <TextBlock x:Name="MemoryPercentText"
-                                   DockPanel.Dock="Right"
-                                   Text="0 %"
-                                   FontSize="12"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource Accent}"
-                                   VerticalAlignment="Center"/>
-                        <TextBlock x:Name="MemoryLabelText"
-                                   Text="Memoria de huella vocal"
-                                   FontSize="12"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource Ink}"
-                                   VerticalAlignment="Center"/>
-                    </DockPanel>
-                    <Grid Height="6" Margin="0,6,0,0">
-                        <Border CornerRadius="3"
-                                Background="{DynamicResource ControlTrackBrush}"
-                                Opacity="0.45"/>
-                        <Border x:Name="MemoryProgressFill"
-                                CornerRadius="3"
-                                Background="{DynamicResource Accent}"
-                                HorizontalAlignment="Stretch"
-                                RenderTransformOrigin="0,0.5">
-                            <Border.RenderTransform>
-                                <ScaleTransform x:Name="MemoryProgressScale" ScaleX="0" ScaleY="1"/>
-                            </Border.RenderTransform>
-                        </Border>
-                    </Grid>
+            <!-- The microphone in the middle; leaving on the left and saving, at the end, on the right -->
+            <Grid>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <Button x:Name="CancelButton" Style="{DynamicResource LargeQuietButton}" Content="Cancelar" Margin="0" Click="OnCancelClick"/>
+                    <Button x:Name="RetryButton" Style="{DynamicResource LargeButton}" Content="Reintentar" Margin="8,0,0,0" IsEnabled="False" Click="OnRetryClick"/>
                 </StackPanel>
-            </Border>
-
-            <!-- Status / Guidance Prompt -->
-            <TextBlock x:Name="StatusText"
-                       Text="Paso 1/3 · Pulsa Grabar y di «Hey Scout» (Voz normal)."
-                       FontSize="12.5"
-                       Foreground="{DynamicResource Ink}"
-                       HorizontalAlignment="Center"
-                       TextAlignment="Center"
-                       TextWrapping="Wrap"
-                       MinHeight="20"
-                       Margin="4,10,4,12"/>
-
-            <!-- Action Buttons: Cancel / Retry / Record / Save -->
-            <DockPanel LastChildFill="False">
-                <Button x:Name="CancelButton"
-                        DockPanel.Dock="Left"
-                        Style="{DynamicResource SecondaryButton}"
-                        Content="Cancelar"
-                        Padding="14,8"
-                        Click="OnCancelClick"/>
-                <Button x:Name="RetryButton"
-                        DockPanel.Dock="Left"
-                        Style="{DynamicResource SecondaryButton}"
-                        Content="Reintentar"
-                        Padding="14,8"
-                        Margin="6,2,2,2"
-                        IsEnabled="False"
-                        Click="OnRetryClick"/>
-                <Button x:Name="SaveButton"
-                        DockPanel.Dock="Right"
-                        Style="{DynamicResource PrimaryButton}"
-                        Content="Guardar perfil"
-                        Padding="16,8"
-                        Margin="6,2,0,2"
-                        IsEnabled="False"
-                        Click="OnSaveClick"/>
-                <Button x:Name="RecordButton"
-                        DockPanel.Dock="Right"
-                        Style="{DynamicResource PrimaryButton}"
-                        Padding="15,8"
-                        Click="OnRecordClick">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Viewbox Width="15" Height="15" Margin="0,0,7,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                <StackPanel HorizontalAlignment="Center">
+                    <Button x:Name="RecordButton" Style="{DynamicResource LargePrimaryButton}" Width="56" Height="56" Padding="0" Margin="0" HorizontalAlignment="Center" Click="OnRecordClick">
+                        <Button.Resources><CornerRadius x:Key="ButtonCorner">28</CornerRadius></Button.Resources>
+                        <Viewbox Width="26" Height="26" IsHitTestVisible="False">
                             <Canvas Width="24" Height="24">
                                 <Path x:Name="RecordIconPath"
                                       Data="{DynamicResource MicMaterialIcon}"
-                                      Fill="{DynamicResource AccentInk}"/>
+                                      Fill="{Binding Foreground, ElementName=RecordButton}"/>
                             </Canvas>
                         </Viewbox>
-                        <TextBlock x:Name="RecordButtonLabel" Text="Grabar" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Button>
-            </DockPanel>
+                    </Button>
+                    <TextBlock x:Name="RecordButtonLabel" Text="Grabar" FontSize="12.5" Foreground="{DynamicResource Muted}" Margin="0,8,0,0" HorizontalAlignment="Center"/>
+                </StackPanel>
+                <Button x:Name="SaveButton" Style="{DynamicResource LargePrimaryButton}" Content="Guardar perfil" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0" IsEnabled="False" Click="OnSaveClick"/>
+            </Grid>
         </StackPanel>
     </Grid>
 </UserControl>

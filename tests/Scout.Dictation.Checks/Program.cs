@@ -514,4 +514,29 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     Check(!streamGate.TryAdvance(sid2, DictationState.Listening, out _), "stream_rejects_partial_after_cancel");
 }
 
+// ============================================================================
+// 8. Dynamic Index Hotword Prompt (Zero Hardcoding)
+// ============================================================================
+{
+    Check(DictationHotwordPrompt.Build(null, null) is null, "hotword_prompt_null_on_empty");
+    Check(DictationHotwordPrompt.Build(["", "   ", "12345", "a", @"C:\Windows\System32"], null) is null,
+        "hotword_prompt_filters_noise_and_paths");
+
+    string? prompt = DictationHotwordPrompt.Build(
+        ["TeXSync", "texsync", "ESP32 Studio", "Arduino IDE", "9999"],
+        ["Residencia", "Arduino IDE", "firmware_pid"],
+        maxChars: 80);
+    Check(prompt is not null, "hotword_prompt_built_from_dynamic_terms");
+    Check(prompt!.Contains("TeXSync", StringComparison.Ordinal)
+        && prompt.Contains("ESP32 Studio", StringComparison.Ordinal)
+        && prompt.Contains("Residencia", StringComparison.Ordinal),
+        "hotword_prompt_preserves_casing_and_folders");
+    Check(prompt.Split(", ").Length == prompt.Split(", ").Distinct(StringComparer.OrdinalIgnoreCase).Count(),
+        "hotword_prompt_deduplicates_case_insensitively");
+    Check(prompt.Length <= 80, $"hotword_prompt_respects_max_chars (len={prompt.Length})");
+
+    var opts = new DictationOptions(Language: "es", InitialPrompt: prompt);
+    Check(opts.InitialPrompt == prompt, "dictation_options_carries_initial_prompt");
+}
+
 Console.WriteLine($"Scout.Dictation.Checks: {passed}/{passed} passed.");

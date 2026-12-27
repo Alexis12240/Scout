@@ -202,46 +202,6 @@ internal sealed class HardwareSliderService : IDisposable
         }, cancellationToken);
     }
 
-    internal Task<bool> TryToggleMuteAsync(CancellationToken cancellationToken = default)
-    {
-        if (IsDisposed)
-            return Task.FromResult(false);
-
-        return Task.Run(() =>
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            lock (_gate)
-            {
-                if (_disposed)
-                    return false;
-
-                EnsureAudioEndpointLocked();
-                if (_endpointVolume is null)
-                    return false;
-
-                try
-                {
-                    _endpointVolume.Mute = !_endpointVolume.Mute;
-                    var next = _currentLevels with
-                    {
-                        VolumePercent = WidgetMath.ScalarToPercent(_endpointVolume.MasterVolumeLevelScalar),
-                        IsMuted = _endpointVolume.Mute,
-                        VolumeAvailable = true
-                    };
-                    PublishLevelsLocked(next, out var handler);
-                    if (handler is not null)
-                        NotifyOffLock(handler, next);
-                    return true;
-                }
-                catch (Exception ex) when (IsRecoverableHardwareError(ex))
-                {
-                    ReleaseAudioEndpointLocked();
-                    return false;
-                }
-            }
-        }, cancellationToken);
-    }
-
     internal Task<bool> TrySetBrightnessPercentAsync(int percent, CancellationToken cancellationToken = default)
     {
         if (IsDisposed)

@@ -33,6 +33,51 @@ public sealed partial class SemanticStore
     }
     (string Identity,long Revision) MaintenanceGeneration()
     {using var db=Open();return MetadataChangeLog.Generation(db,"semantic_maintenance_generation");}
+    (string Catalog,string Identity,long Revision,string SemanticIdentity,long SemanticRevision)? LoadPersistedReconcileCheckpoint()
+    {
+        try
+        {
+            using var db=Open();using var c=db.CreateCommand();
+            c.CommandText="SELECT catalog_path,catalog_identity,catalog_revision,semantic_identity,semantic_revision FROM semantic_reconcile_checkpoint WHERE singleton=1";
+            using var r=c.ExecuteReader();
+            if(r.Read())return (r.GetString(0),r.GetString(1),r.GetInt64(2),r.GetString(3),r.GetInt64(4));
+        }
+        catch(SqliteException){}
+        return null;
+    }
+    void SavePersistedReconcileCheckpoint((string Catalog,string Identity,long Revision,string SemanticIdentity,long SemanticRevision) key)
+    {
+        if(readOnly)return;
+        try
+        {
+            using var db=Open();using var c=db.CreateCommand();
+            c.CommandText="""
+                CREATE TABLE IF NOT EXISTS semantic_reconcile_checkpoint(
+                    singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+                    catalog_path TEXT NOT NULL,
+                    catalog_identity TEXT NOT NULL,
+                    catalog_revision INTEGER NOT NULL,
+                    semantic_identity TEXT NOT NULL,
+                    semantic_revision INTEGER NOT NULL
+                );
+                INSERT INTO semantic_reconcile_checkpoint(singleton,catalog_path,catalog_identity,catalog_revision,semantic_identity,semantic_revision)
+                VALUES(1,$cat,$cid,$crev,$sid,$srev)
+                ON CONFLICT(singleton) DO UPDATE SET
+                    catalog_path=excluded.catalog_path,
+                    catalog_identity=excluded.catalog_identity,
+                    catalog_revision=excluded.catalog_revision,
+                    semantic_identity=excluded.semantic_identity,
+                    semantic_revision=excluded.semantic_revision;
+                """;
+            c.Parameters.AddWithValue("$cat",key.Catalog);
+            c.Parameters.AddWithValue("$cid",key.Identity);
+            c.Parameters.AddWithValue("$crev",key.Revision);
+            c.Parameters.AddWithValue("$sid",key.SemanticIdentity);
+            c.Parameters.AddWithValue("$srev",key.SemanticRevision);
+            c.ExecuteNonQuery();
+        }
+        catch(SqliteException){}
+    }
     public async Task<SemanticReconciliationReport> ReconcileAsync(IndexStore index,DurableWorkGraph? graph=null,CancellationToken token=default,IProgress<SemanticReconciliationPage>? progress=null)
     {
         ArgumentNullException.ThrowIfNull(index);await reconcileGate.WaitAsync(token).ConfigureAwait(false);
@@ -40,6 +85,7 @@ public sealed partial class SemanticStore
         {
             var watch=System.Diagnostics.Stopwatch.StartNew();var generation=index.MetadataGeneration();var semantic=MaintenanceGeneration();
             var key=(index.DatabasePath,generation.Identity,generation.Revision,semantic.Identity,semantic.Revision);
+            lastReconcileCheck??=LoadPersistedReconcileCheckpoint();
             if(generation.Revision>=0&&lastReconcileCheck==key)return LastReconciliation=new(0,0,0,0,0,0,true,watch.Elapsed.TotalMilliseconds);
             List<string[]>? deltas=null;
             if(lastReconcileCheck is {} previous&&previous.Catalog==index.DatabasePath&&previous.Identity==generation.Identity&&previous.SemanticIdentity==semantic.Identity)
@@ -126,7 +172,7 @@ public sealed partial class SemanticStore
                     if(deltas is not null&&(phase==0||batch.Count<128)){deltaPage++;after="";afterSignature="";}
                 }
             }
-            if(generation.Revision>=0&&deferred==0)lastReconcileCheck=key;else lastReconcileCheck=null;
+            if(generation.Revision>=0&&deferred==0){lastReconcileCheck=key;SavePersistedReconcileCheckpoint(key);}else lastReconcileCheck=null;
             return LastReconciliation=new(examined,removed,pending,retained,pages,maxPage,false,watch.Elapsed.TotalMilliseconds){Incremental=deltas is not null,DeferredPages=deferred};
         }
         catch(SqliteException)when(token.IsCancellationRequested){throw new OperationCanceledException(token);}

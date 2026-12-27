@@ -18,6 +18,7 @@ public partial class App : Application
         if(SuppressAutomaticStartup)return;
         var workerExit = SettingsFocusWorker.TryRun(e.Args)??NtfsSetup.TryRun(e.Args)??NativeWorkerProtocol.TryRun(e.Args)??Scout.Core.PdfPageTextWorker.TryRun(e.Args)??MediaVisualWorker.TryRun(e.Args)??MediaOcrWorker.TryRun(e.Args)??DictationWorker.TryRun(e.Args);
         if (workerExit.HasValue) { Shutdown(workerExit.Value); return; }
+        Glass.ButtonCapsule.Attach();
         var dataArgument=Array.IndexOf(e.Args,"--data-directory");
         if(dataArgument>=0)
         {
@@ -26,7 +27,7 @@ public partial class App : Application
                 if(dataArgument+1>=e.Args.Length)throw new ArgumentException(Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.AppDataDirectoryMissingArg,Scout.Core.ScoutLocalization.SystemLanguage()));
                 Scout.Core.ScoutSettings.ConfigureDataDirectory(e.Args[dataArgument+1]);
             }
-            catch(Exception ex){MessageBox.Show(ex.Message,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.AppDataDirectoryTitle,Scout.Core.ScoutLocalization.SystemLanguage()));Shutdown(2);return;}
+            catch(Exception ex){FailureWindow.Show(null,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.AppDataDirectoryTitle,Scout.Core.ScoutLocalization.SystemLanguage()),ex,Scout.Core.ScoutLocalization.SystemLanguage());Shutdown(2);return;}
         }
         // After the profile is chosen, so failure records land in that profile.
         InstallFailureHandlers();
@@ -84,14 +85,14 @@ public partial class App : Application
             RenderRecovery.ObserveAsync().Observe("render-recovery");
             exitWait=ThreadPool.RegisterWaitForSingleObject(exitRequest,(_,_)=>
             {
-                if(!Dispatcher.HasShutdownStarted)Dispatcher.BeginInvoke(new Action(async()=>{try{await window.ExitScoutAsync();}catch(Exception ex){MessageBox.Show(ex.Message,"Scout");}}));
+                if(!Dispatcher.HasShutdownStarted)Dispatcher.BeginInvoke(new Action(async()=>{try{await window.ExitScoutAsync();}catch(Exception ex){FailureWindow.Show(window,UiText.Get(Scout.Core.UiStrings.AppExitFailedTitle),ex,UiText.Language);}}));
             },null,Timeout.Infinite,false);
             activationWait=ThreadPool.RegisterWaitForSingleObject(activation,(_,_)=>
             {
                 if(!Dispatcher.HasShutdownStarted)Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input,new Action(()=>{window.ActivateExisting();_=StartupReceipt.RecordAsync("activated-existing");}));
             },null,Timeout.Infinite,false);
         }
-        catch (Exception ex) { _=StartupReceipt.RecordAsync("startup-failed",ex.GetType().Name);MessageBox.Show(ex.Message, Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.AppStartupFailedTitle,UiText.Configured?UiText.Language:Scout.Core.ScoutLocalization.SystemLanguage())); Shutdown(1); }
+        catch (Exception ex) { _=StartupReceipt.RecordAsync("startup-failed",ex.GetType().Name);var language=UiText.Configured?UiText.Language:Scout.Core.ScoutLocalization.SystemLanguage();FailureWindow.Show(null,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.AppStartupFailedTitle,language),ex,language); Shutdown(1); }
     }
     protected override void OnExit(ExitEventArgs e) { exitWait?.Unregister(null);exitRequest?.Dispose();activationWait?.Unregister(null);activation?.Dispose();instance?.Dispose(); base.OnExit(e); }
 }

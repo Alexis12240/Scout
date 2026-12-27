@@ -52,7 +52,7 @@ internal static partial class Program
                     Check(visible.Any(r=>r.Command?.Id=="device-manager"&&r.Title=="Device Manager"),"Production search publishes English command for query: "+search);
                 }
                 SaveLanguageRender((FrameworkElement)window.Content,root,"command-results-en");
-                Call(window,"ShowActions",true);
+                Call(window,"ShowActions");
                 var actions=(ActionPanel)Get(window,"actionPanel")!;
                 var actionEntries=((System.Collections.IEnumerable)Get(actions,"actions")!).Cast<PanelAction>().ToArray();
                 Check(actionEntries.Any(a=>a.Label=="Storage…")&&actionEntries.Any(a=>a.Label=="Progress and diagnostics…"),"Actual action menu uses English labels");
@@ -61,7 +61,7 @@ internal static partial class Program
                 Call(window,"ShowDiagnostics");
                 var status=LanguageWalk(((Border)Get(window,"InternalPageHost")!).Child).OfType<StatusView>().Single();
                 Check(status.Phase.Text=="No active tasks · saved indexes remain available","Actual diagnostics headline uses English");
-                Check(status.Actions.Children.OfType<Button>().Any(b=>(string)b.Content=="Copy diagnostics"),"Actual diagnostics controls use English");
+                Check(status.Actions.Children.OfType<Button>().Any(b=>(string)b.Content=="Copy report"),"Actual diagnostics controls use English");
                 Check(status.EngineState.Text.StartsWith("Engine:")&&status.Timing.Text.StartsWith("Semantic search:"),"Actual diagnostics summaries use English");
                 SaveLanguageRender(status,root,"diagnostics-en");Call(window,"CloseInternalPage",true);
                 var folders=new FoldersWindow(new[]{@"C:\Datos\Español"},[]);var folderContent=(FrameworkElement)folders.Content;folders.Content=null;
@@ -69,7 +69,7 @@ internal static partial class Program
                 Check(LanguageWalk(folderContent).OfType<ListBox>().Any(l=>l.Items.Contains(@"C:\Datos\Español")),"Folders screen keeps original paths");SaveLanguageRender(folderContent,root,"folders-en");
                 var favorites=new FavoritesWindow([],[],[],[],true);var favoriteContent=(FrameworkElement)favorites.Content;favorites.Content=null;
                 Check(LanguageWalk(favoriteContent).OfType<Button>().Any(b=>b.Content?.ToString()=="Save changes"),"Favorites screen uses English");SaveLanguageRender(favoriteContent,root,"favorites-en");
-                Call(window,"OpenPreferences","Semántica");
+                Call(window,"OpenPreferences",PreferenceSection.Semantic);
                 var semanticContent=((Border)Get(window,"InternalPageHost")!).Child;
                 Check(LanguageWalk(semanticContent).OfType<Expander>().Any(e=>Equals(e.Header,"Advanced engine configuration")&&!e.IsExpanded),"Semantic settings place custom paths under a collapsed advanced section");
                 SaveLanguageRender((FrameworkElement)semanticContent,root,"semantic-en");

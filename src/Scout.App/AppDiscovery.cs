@@ -22,6 +22,55 @@ public partial class MainWindow
     DateTime lastAppScan = DateTime.MinValue;
     string appDiscoveryError = "";
 
+    sealed record CachedAppEntry(string Title, string Path, string Detail, string Preview, string Kind);
+
+    static string AppCatalogCachePath() => Path.Combine(ScoutSettings.DataDirectory, "apps-cache-v1.json");
+
+    internal bool TryLoadCachedApps()
+    {
+        if (apps.Count > 0) return true;
+        try
+        {
+            string path = AppCatalogCachePath();
+            if (!File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                return false;
+            var entries = System.Text.Json.JsonSerializer.Deserialize<List<CachedAppEntry>>(File.ReadAllText(path));
+            if (entries is null || entries.Count == 0) return false;
+            var loaded = new List<Hit>(entries.Count);
+            foreach (var e in entries)
+            {
+                if (!string.IsNullOrWhiteSpace(e.Title) && !string.IsNullOrWhiteSpace(e.Path))
+                    loaded.Add(new Hit(e.Title, e.Path, e.Detail ?? "Apps", e.Preview ?? AppPreviews.StartMenu, e.Kind ?? HitKinds.App));
+            }
+            if (loaded.Count == 0) return false;
+            apps = loaded;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    static void SaveAppCatalogCache(IReadOnlyList<Hit> catalogue)
+    {
+        if (catalogue.Count == 0) return;
+        try
+        {
+            string dir = ScoutSettings.DataDirectory;
+            Directory.CreateDirectory(dir);
+            string path = AppCatalogCachePath();
+            string tmp = path + ".tmp";
+            var entries = catalogue.Select(h => new CachedAppEntry(h.Title, h.Path, h.Project, h.Preview, h.Kind)).ToList();
+            File.WriteAllText(tmp, System.Text.Json.JsonSerializer.Serialize(entries));
+            File.Move(tmp, path, overwrite: true);
+        }
+        catch
+        {
+            // Non-critical startup cache; live discovery remains authoritative.
+        }
+    }
+
     void WatchApps()
     {
         ResourceGovernor.Process.SetPerformanceMode(settings.SemanticMode);
@@ -129,6 +178,10 @@ public partial class MainWindow
             apps = found;
             lastAppScan = DateTime.UtcNow;
             appDiscoveryError = "";
+            if (changed || !File.Exists(AppCatalogCachePath()))
+            {
+                _ = Task.Run(() => SaveAppCatalogCache(found));
+            }
             var refresh = found
                 .Where(a => force || dirtyApps.Contains(a.Path) || !previousSignatures.TryGetValue(a.Path, out var signature) || signature != snapshot.Signatures[a.Path])
                 .ToList();
