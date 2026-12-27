@@ -925,6 +925,8 @@ K	Disk.NoFolders	es-MX	Sin carpetas
 K	Disk.NoFolders	en-US	No folders
 K	Disk.NoFoldersWhy	es-MX	Elige en qué carpetas busca Scout.
 K	Disk.NoFoldersWhy	en-US	Choose which folders Scout searches.
+K	Disk.NotReady	es-MX	La lectura del disco no está lista. Puedes buscar, pero Scout tarda más en ver los cambios.
+K	Disk.NotReady	en-US	Disk reading is not ready. You can search, but Scout takes longer to see changes.
 K	Disk.PrepareAction	es-MX	Preparar
 K	Disk.PrepareAction	en-US	Set up
 K	Disk.Preparing	es-MX	Preparando…
