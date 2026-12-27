@@ -9,7 +9,7 @@ internal static class SongFade
 {
     internal static readonly TimeSpan Length=TimeSpan.FromMilliseconds(450);
     static readonly TimeSpan Answer=TimeSpan.FromSeconds(4);
-    const string Group="scout-song-fade";
+    static int rounds;
 
     // What is silent on purpose, like the moving covers, is left alone. The prototypes also come in the list, and they cannot be asked.
     const string Script=
@@ -25,23 +25,50 @@ internal static class SongFade
             };
             step();
           })));
-          return heard.length;
+          return heard;
+        }
+        """;
+    // True as soon as one of them plays again.
+    const string Watch=
+        """
+        function(length){
+          return new Promise(done=>{
+            const end=again=>{clearTimeout(late);this.forEach(m=>m.removeEventListener('playing',played));done(again);};
+            const played=()=>end(true),late=setTimeout(()=>end(false),length);
+            this.forEach(m=>m.addEventListener('playing',played));
+            if(this.some(m=>!m.paused))end(true);
+          });
         }
         """;
 
-    /// <summary>How many players it stopped. Several pages keep theirs outside the document, so the browser is asked for all of them.</summary>
-    internal static async Task<int> Out(CoreWebView2 core)
+    /// <summary>Several pages keep their players outside the document, so the browser is asked for all of them. Ends when the page is
+    /// silent, and what it returns tells later whether it was played again before <paramref name="watch"/> went by.</summary>
+    internal static async Task<Task<bool>> Out(CoreWebView2 core,TimeSpan watch)
     {
+        string group="scout-song-fade-"+ ++rounds;
+        bool watching=false;
         try
         {
-            string players=Id(await Ask("Runtime.evaluate",new{expression="HTMLMediaElement.prototype",objectGroup=Group}),"result");
-            string all=Id(await Ask("Runtime.queryObjects",new{prototypeObjectId=players,objectGroup=Group}),"objects");
-            using var said=JsonDocument.Parse(await Ask("Runtime.callFunctionOn",new{objectId=all,functionDeclaration=Script,arguments=new[]{new{value=Length.TotalMilliseconds}},awaitPromise=true,returnByValue=true}));
-            return said.RootElement.GetProperty("result").TryGetProperty("value",out var count)&&count.TryGetInt32(out int stopped)?stopped:0;
+            string players=Id(await Ask("Runtime.evaluate",new{expression="HTMLMediaElement.prototype",objectGroup=group}),"result");
+            string all=Id(await Ask("Runtime.queryObjects",new{prototypeObjectId=players,objectGroup=group}),"objects");
+            string stopped=Id(await Ask("Runtime.callFunctionOn",new{objectId=all,functionDeclaration=Script,arguments=new[]{new{value=Length.TotalMilliseconds}},awaitPromise=true,objectGroup=group}),"result");
+            var again=Again(stopped);
+            watching=true;
+            return again;
         }
-        finally{Ask("Runtime.releaseObjectGroup",new{objectGroup=Group}).Observe("song-fade-release");}
+        finally{if(!watching)Release();}
 
-        Task<string> Ask(string method,object what)=>core.CallDevToolsProtocolMethodAsync(method,JsonSerializer.Serialize(what)).WaitAsync(Answer);
+        async Task<bool> Again(string stopped)
+        {
+            try
+            {
+                using var said=JsonDocument.Parse(await Ask("Runtime.callFunctionOn",new{objectId=stopped,functionDeclaration=Watch,arguments=new[]{new{value=watch.TotalMilliseconds}},awaitPromise=true,returnByValue=true},watch));
+                return said.RootElement.GetProperty("result").TryGetProperty("value",out var played)&&played.ValueKind==JsonValueKind.True;
+            }
+            finally{Release();}
+        }
+        void Release()=>Ask("Runtime.releaseObjectGroup",new{objectGroup=group}).Observe("song-fade-release");
+        async Task<string> Ask(string method,object what,TimeSpan more=default)=>await core.CallDevToolsProtocolMethodAsync(method,JsonSerializer.Serialize(what)).WaitAsync(Answer+more);
         static string Id(string answer,string name)
         {
             using var read=JsonDocument.Parse(answer);

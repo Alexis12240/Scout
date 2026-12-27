@@ -12,8 +12,11 @@ namespace Scout;
 public partial class MainWindow
 {
     /// <summary>The browser goes on saying for a couple of seconds that a page plays after it stopped.</summary>
-    static readonly TimeSpan MusicEcho=TimeSpan.FromSeconds(4),MusicLook=TimeSpan.FromMilliseconds(250);
+    static readonly TimeSpan MusicEcho=TimeSpan.FromSeconds(4);
     readonly HashSet<CoreWebView2> fading=[];
+    /// <summary>The last time each was silenced, so an old answer does not speak for a newer one.</summary>
+    readonly Dictionary<CoreWebView2,int> fades=[];
+    int fadeRound;
     /// <summary>The page of the last music that started: with everything in pause, it is the one to go on with.</summary>
     CoreWebView2? lastMusic;
     DateTime musicStarted=DateTime.MinValue;
@@ -43,21 +46,19 @@ public partial class MainWindow
     async Task FadeMusicPage(CoreWebView2 core)
     {
         if(!fading.Add(core))return;
+        int round=fades[core]=++fadeRound;
         try
         {
-            int stopped=await SongFade.Out(core);
-            for(var end=DateTime.UtcNow+MusicEcho;Plays(core);await Task.Delay(MusicLook))
-            {
-                if(exiting)return;
-                if(DateTime.UtcNow<end)continue;
-                // Played again so soon that the browser never said it had stopped.
-                fading.Remove(core);
-                if(stopped>0&&MusicPages().FirstOrDefault(page=>ReferenceEquals(page,core)) is not null)OnPageHeard(MusicPageId(core),core);
-                return;
-            }
+            Task<bool> again;
+            try{again=await SongFade.Out(core,MusicEcho);}
+            finally{fading.Remove(core);}
+            // Played again so soon that the browser never said it had stopped; or with another player, and then it still sounds at the end.
+            bool played=await again;
+            if(exiting||fades.GetValueOrDefault(core)!=round||!MusicPages().Contains(core))return;
+            if(played||(Plays(core)&&!ReferenceEquals(lastMusic,core)))OnPageHeard(MusicPageId(core),core);
         }
         catch(Exception error) when(Gone(error)||error is TimeoutException or JsonException or KeyNotFoundException){FailureLog.RecordTolerated(error,"song-fade");}
-        finally{fading.Remove(core);}
+        finally{if(fades.GetValueOrDefault(core)==round)fades.Remove(core);}
     }
 
     string MusicPageId(CoreWebView2 core)
