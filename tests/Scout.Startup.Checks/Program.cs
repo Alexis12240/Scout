@@ -121,6 +121,7 @@ internal static partial class Program
                 if(command.Contains("--daily-0135"))await RunDailyUsabilityChecks(window,store,library,root);
                 if(command.Contains("--web-pages")){await RunPinnedPageChecks(window);await RunWebPagesChecks(window);await RunLeftoverWindowChecks(window);}
                 if(command.Contains("--fragile-flows"))await RunFragileFlowChecks(window);
+                if(command.Contains("--shortcuts"))await RunShortcutChecks(window);
                 if(command.Contains("--quiet-notices"))await RunQuietNoticeChecks(window);
                 if(command.Contains("--entrance"))await RunEntranceChecks(window);
                 if(command.Contains("--first-run"))await RunFirstRunChecks(window);
