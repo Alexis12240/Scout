@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
-using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -37,7 +36,7 @@ public partial class VideoStage : UserControl
     IReadOnlyList<(double Seconds, string? Said)> moments = [];
     TimeSpan start;
     Point? pointer;
-    bool opened, playing, resume, suspended, ended, dragging, following, still, shown, fixedControls, full;
+    bool opened, playing, resume, suspended, ended, dragging, following, still, keyboardInside, shown, fixedControls, full;
     long askedAt;
 
     internal event Action? FullScreenRequested;
@@ -49,12 +48,15 @@ public partial class VideoStage : UserControl
     {
         InitializeComponent();
         clock.Tick += (_, _) => Follow();
-        rest.Tick += (_, _) => { rest.Stop(); if (CanRest) Show(false); };
+        // What keeps them there may end without the pointer moving, so it is asked again until they go.
+        rest.Tick += (_, _) => { if (CanRest) Show(false); else if (!playing) rest.Stop(); };
+        Controls.GotKeyboardFocus += (_, _) => keyboardInside = InputManager.Current.MostRecentInputDevice is KeyboardDevice;
         patience.Tick += (_, _) => { patience.Stop(); Wait(true); };
         SizeChanged += (_, _) => Arrange();
         MouseMove += Stage_Moved;
         MouseLeave += (_, _) => pointer = null;
         MouseLeftButtonUp += Stage_Clicked;
+        PreviewMouseDown += (_, _) => keyboardInside = false;
         GotKeyboardFocus += (_, _) => { if (opened) Show(true); };
         ShowSound();
         ShowPlay();
@@ -280,11 +282,9 @@ public partial class VideoStage : UserControl
         }
     }
 
-    // With a screen reader, or while the keyboard is inside, nothing goes away.
-    bool CanRest => playing && !dragging && !fixedControls && !Capsule.IsMouseOver
-        && !new[] { BackButton, PlayButton, ForwardButton, MuteButton, FullButton }.Any(b => b.IsMouseOver)
-        && !(Controls.IsKeyboardFocusWithin && InputManager.Current.MostRecentInputDevice is KeyboardDevice)
-        && !AutomationPeer.ListenerExists(AutomationEvents.AutomationFocusChanged);
+    // A pointer that stays still is not using them, even over a button: it is where it was left after pressing play.
+    // With a screen reader, or when the keyboard went inside, nothing goes away.
+    bool CanRest => playing && !dragging && !fixedControls && !(keyboardInside && Controls.IsKeyboardFocusWithin) && !ScreenReader.Running;
 
     /// <summary>The controls and the dark layer come and go together, without moving from their place.</summary>
     internal void Show(bool visible)

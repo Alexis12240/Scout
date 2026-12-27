@@ -127,13 +127,16 @@ public sealed class CrossDomainDispatcher : IDisposable,IAsyncDisposable
         if(closing)return;
         try
         {
-            var limits=budget();if(limits.MaxConcurrent<0)throw new InvalidOperationException("Presupuesto de despacho inválido.");
+            // The budget asks about the GPU, whose counters are costly: metadata has its own
+            // lane and does not need it, and it is the only work of a quiet day.
+            int? allowed=null;
+            int Allowed(){if(allowed is null){int granted=budget().MaxConcurrent;if(granted<0)throw new InvalidOperationException("Presupuesto de despacho inválido.");allowed=granted;}return allowed.Value;}
             foreach(var old in waiting.Where(p=>p.Token.IsCancellationRequested).ToArray()){waiting.Remove(old);cancelled++;old.Result.TrySetCanceled(old.Token);}
             while(true)
             {
                 long now=clock.GetUtcNow().ToUnixTimeMilliseconds();
                 var candidates=waiting.Where(p=>!activeSources.Contains(p.Work.Work.Source)&&(!Inference(p.Work.Route)||inference==0)
-                    &&(p.Work.Route==WorkDispatchRoute.Metadata?metadata==0:active-metadata<limits.MaxConcurrent))
+                    &&(p.Work.Route==WorkDispatchRoute.Metadata?metadata==0:active-metadata<Allowed()))
                     .OrderByDescending(p=>p.Work.Work.Priority+Math.Max(0,(now-p.Work.Work.QueuedAt)/5000.0)).ToArray();
                 if(candidates.Length==0)break;
                 var selected=candidates[0];

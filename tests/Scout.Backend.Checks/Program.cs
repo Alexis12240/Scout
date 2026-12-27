@@ -10,6 +10,7 @@ int checks=0;
 void Check(bool ok,string label){if(!ok)throw new Exception(label);checks++;Console.WriteLine("PASS "+label);}
 async Task Reject<T>(Func<Task> operation,string label) where T:Exception
 {try{await operation();}catch(T){Check(true,label);return;}throw new Exception(label);}
+TemporaryLeftoversChecks.Run(Check);
 string folder=Path.Combine(Path.GetTempPath(),"scout-backend-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
 try
 {

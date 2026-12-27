@@ -237,6 +237,19 @@ internal static partial class Program
         stage.Press(Key.K, ModifierKeys.None, null);
         await Task.Delay(2600);
         Check(!stage.IsPlaying && stage.ControlsShown, "Video: in pause the controls stay");
+        // The pointer is left on the button that was just pressed, and nothing else is touched.
+        Part<Button>("PlayButton").Focus();
+        Part<Button>("PlayButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Until(() => !stage.ControlsShown, "Video: after pressing play they also go away, with the focus still on the button");
+        bool reading = true;
+        ScreenReader.OverrideForTests = () => reading;
+        stage.Show(true);
+        await Task.Delay(2600);
+        Check(stage.IsPlaying && stage.ControlsShown, "Video: with a screen reader the controls stay");
+        reading = false;
+        await Until(() => !stage.ControlsShown, "Video: and when it is closed they go away without moving anything");
+        ScreenReader.OverrideForTests = null;
+        stage.Press(Key.K, ModifierKeys.None, null);
         window.Width = 460; window.Height = 320; await Settle();
         Check(Part<Button>("PlayButton").ActualWidth < 60 && Part<Button>("BackButton").IsVisible, "Video: in a narrow preview the buttons are smaller");
         Save(stage, "Video-angosto");

@@ -94,6 +94,22 @@ public partial class MainWindow
         Retime(runningTimer,visible?VisibleRunning:HiddenRunning);
         Retime(appTimer,visible?VisibleAppRefresh:HiddenAppRefresh);
     }
+    /// <summary>Pieces of files and update packages an abrupt end left in the temporary folder.
+    /// Once per session, off the interface and after the start has settled.</summary>
+    void SweepTemporaryLeftovers()
+    {
+        var token=ntfsAccessLifetime.Token;
+        Task.Run(async()=>
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromMinutes(2),token);
+                using var self=System.Diagnostics.Process.GetCurrentProcess();
+                TemporaryLeftovers.Sweep(System.IO.Path.GetTempPath(),self.StartTime.ToUniversalTime(),DateTime.UtcNow,token);
+            }
+            catch(OperationCanceledException){}
+        }).Observe("startup-temporary-sweep");
+    }
     // Changing Interval restarts a running timer; only touch it when it differs.
     static void Retime(DispatcherTimer timer,TimeSpan interval){if(timer.Interval!=interval)timer.Interval=interval;}
 }
