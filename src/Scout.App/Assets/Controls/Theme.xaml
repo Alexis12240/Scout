@@ -234,7 +234,7 @@
     <Border x:Name="Focus" Margin="-3" CornerRadius="20" BorderBrush="{DynamicResource ButtonFocusBrush}" BorderThickness="2" Visibility="Collapsed" IsHitTestVisible="False"/>
     <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" HorizontalOffset="-8" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
      <Grid Margin="8,6,8,12" MinWidth="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}">
-      <Border Background="{DynamicResource MenuBrush}" CornerRadius="16"><Border.Effect><DropShadowEffect Opacity="0.32" BlurRadius="10" ShadowDepth="3" Direction="270"/></Border.Effect></Border>
+      <Control Tag="16" Template="{DynamicResource MenuShadow}" Focusable="False" IsHitTestVisible="False"/>
       <Border x:Name="DropSurface" Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource MenuRim}" BorderThickness="1" CornerRadius="16" Padding="5">
        <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
       </Border>

@@ -20,7 +20,9 @@ public sealed class ContactShadow : FrameworkElement
         return brushes;
     }
 
-    public double Radius {get;set;}=19;
+    public static readonly DependencyProperty RadiusProperty=DependencyProperty.Register(nameof(Radius),typeof(double),typeof(ContactShadow),
+        new FrameworkPropertyMetadata(19.0,FrameworkPropertyMetadataOptions.AffectsRender));
+    public double Radius {get=>(double)GetValue(RadiusProperty);set=>SetValue(RadiusProperty,value);}
     /// <summary>Halfway between a flat background and one full of text, for what is not measured.</summary>
     internal const double PanelRest=0.68,BarRest=0.45;
     /// <summary>8 % against the edge, whatever is behind.</summary>
