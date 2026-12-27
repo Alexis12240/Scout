@@ -116,6 +116,13 @@ internal static class LlamaRuntimeContracts
         if (!CryptographicOperations.FixedTimeEquals(actual, Convert.FromHexString(artifact.Sha256)))
             throw new InvalidDataException("SHA256 no coincide: " + Path.GetFileName(artifact.Path));
     }
+
+    /// <summary>Checks every file as strictly as <see cref="VerifyArtifact"/>, several at once: the CUDA engine is more than
+    /// 1 GB in a few files, and it is read again each time the engine starts.</summary>
+    internal static Task VerifyArtifacts(IEnumerable<LlamaArtifact> artifacts, CancellationToken token) =>
+        Parallel.ForEachAsync(artifacts,
+            new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4), CancellationToken = token },
+            async (artifact, cancel) => await VerifyArtifact(artifact, cancel).ConfigureAwait(false));
 }
 
 internal sealed class OwnedLlamaProcess : IAsyncDisposable
