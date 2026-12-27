@@ -65,7 +65,8 @@ public partial class MainWindow
             await scan;appsReadyMs=startupClock.Elapsed.TotalMilliseconds;
         }
         if(exiting)return;
-        await RefreshResults();
+        await RefreshResults();if(exiting)return;
+        PrepareWhileHidden();
         await RefreshRunning();if(exiting)return;ApplyTimerCadence();runningTimer.Start();
         if(await EnsureIndexReady())
         {
@@ -86,7 +87,7 @@ public partial class MainWindow
             }
             ApplyTimerCadence();updateTimer.Start();RequestAutomaticSemantics();RunAutomaticSemantics().Observe("startup-semantics");
             PreWarmSemanticSearchAsync().Observe("startup-semantic-prewarm");
-            if((ntfsRuntime.Snapshot.State is NtfsRuntimeState.AuthorizationRequired or NtfsRuntimeState.ComponentMissing or NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted) && IsVisible&&!exiting&&QueryBox.Text.Length==0)ShowNtfsSettings();
+            if((ntfsRuntime.Snapshot.State is NtfsRuntimeState.AuthorizationRequired or NtfsRuntimeState.ComponentMissing or NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted) && IsVisible&&!preparingHidden&&!exiting&&QueryBox.Text.Length==0)ShowNtfsSettings();
         }
     }
     async Task MigrateStorageDomainsAtStartupAsync()
