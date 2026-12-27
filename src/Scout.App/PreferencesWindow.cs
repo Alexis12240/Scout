@@ -25,17 +25,8 @@ internal sealed class PreferencesWindow : InternalPageWindow
     static readonly SolidColorBrush LightGlassDivider=CreateFrozenBrush(Color.FromArgb(0x1E,0x0F,0x17,0x2A));
     // White over the glass, by percentage. Nothing here is darker than what it lies on.
     static readonly SolidColorBrush CardFill=CreateFrozenBrush(Color.FromArgb(18,0xFF,0xFF,0xFF));
-    static readonly SolidColorBrush FieldFill=CreateFrozenBrush(Color.FromArgb(20,0xFF,0xFF,0xFF));
-    static readonly SolidColorBrush FieldLine=CreateFrozenBrush(Color.FromArgb(51,0xFF,0xFF,0xFF));
     static readonly TimeSpan SavedStays=TimeSpan.FromSeconds(2);
-    static int globalLiquidThumbRegistered;
     static SolidColorBrush CreateFrozenBrush(Color color){var b=new SolidColorBrush(color);b.Freeze();return b;}
-    static void EnsureGlobalLiquidThumbHandlers()
-    {
-        if(SetLiquidThumbEnabledMethod is null||Interlocked.Exchange(ref globalLiquidThumbRegistered,1)!=0)return;
-        EventManager.RegisterClassHandler(typeof(CheckBox),FrameworkElement.LoadedEvent,new RoutedEventHandler((sender,_)=>{if(sender is CheckBox cb)EnableLiquidThumb(cb);}));
-        EventManager.RegisterClassHandler(typeof(Slider),FrameworkElement.LoadedEvent,new RoutedEventHandler((sender,_)=>{if(sender is Slider slider)EnableLiquidThumb(slider);}));
-    }
     static void EnableLiquidThumb(Control control)
     {
         if(SetLiquidThumbEnabledMethod is null||SystemParameters.HighContrast||ThemePalette.HighContrast)return;
@@ -164,7 +155,6 @@ internal sealed class PreferencesWindow : InternalPageWindow
     PreferenceSection section;bool pending,lastSaveSucceeded=true;
     internal PreferencesWindow(ScoutSettings settings,PreferenceSection initialSection=PreferenceSection.General,string[]? ocrLanguages=null,Func<FrameworkElement>? storageContentFactory=null,Func<FrameworkElement>? statusContentFactory=null)
     {
-        EnsureGlobalLiquidThumbHandlers();
         // Reading the disk or what Scout is doing costs something, so these two are built when someone goes to see them.
         lateSections[PreferenceSection.Status]=new("estado diagnostico diagnosticos progreso indice tarea tareas scout status diagnostics progress index task",statusContentFactory??(()=>Missing(UiStrings.StatusPage)));
         lateSections[PreferenceSection.Storage]=new("almacenamiento storage disco disk scout espacio space",storageContentFactory??(()=>Missing(UiStrings.TrayStorage)));
@@ -217,7 +207,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             var button=new Button{Content=UiText.Get(PreferenceSections.Label(name)),Padding=new Thickness(12,7,8,7),MinHeight=36,HorizontalContentAlignment=HorizontalAlignment.Left,BorderThickness=new Thickness(0),Margin=new Thickness(0,0,0,4)};button.SetResourceReference(StyleProperty,"QuietButton");
             button.Click+=(_,_)=>{filter.Clear();SelectSection(name);contentViewer?.ScrollToTop();};sections.Add(name,button);navigation.Children.Add(button);
         }
-        AutomationProperties.SetName(filter,UiText.Get(UiStrings.SearchSettings));accessibleNames[filter]=UiStrings.SearchSettings;filter.ToolTip=UiText.Get(UiStrings.SearchSettings);filter.Padding=new Thickness(34,7,10,7);if(!SystemParameters.HighContrast){filter.Background=FieldFill;filter.BorderBrush=FieldLine;}var searchLine=new Grid{Width=236*Glass.TextScale.Row,Margin=new Thickness(0,0,6,0)};Grid.SetColumn(searchLine,2);navigationLine.Children.Add(searchLine);searchLine.Children.Add(filter);
+        AutomationProperties.SetName(filter,UiText.Get(UiStrings.SearchSettings));accessibleNames[filter]=UiStrings.SearchSettings;filter.ToolTip=UiText.Get(UiStrings.SearchSettings);filter.Padding=new Thickness(34,7,10,7);var searchLine=new Grid{Width=236*Glass.TextScale.Row,Margin=new Thickness(0,0,6,0)};Grid.SetColumn(searchLine,2);navigationLine.Children.Add(searchLine);searchLine.Children.Add(filter);
         var searchIcon=UiIcons.CreateMaterialIcon("search",15,"Muted");searchIcon.HorizontalAlignment=HorizontalAlignment.Left;searchIcon.VerticalAlignment=VerticalAlignment.Center;searchIcon.Margin=new Thickness(12,0,0,0);searchLine.Children.Add(searchIcon);
         // Align with the native text origin: padding + border + TextBoxView's
         // two-DIP editing inset, rather than compensating with duplicate padding.
@@ -227,9 +217,8 @@ internal sealed class PreferencesWindow : InternalPageWindow
         var contentScroll=new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         contentViewer=contentScroll;
         // The room of the bar is always kept: cards never change width between sections.
-        const double bar=10,gap=2;
-        contentScroll.ScrollChanged+=(_,_)=>{double room=contentScroll.ComputedVerticalScrollBarVisibility==Visibility.Visible?gap:gap+bar;if(rows.Margin.Right!=room)rows.Margin=new Thickness(0,0,room,0);};
-        rows.Margin=new Thickness(0,0,gap+bar,0);rows.MaxWidth=640*Glass.TextScale.Row;
+        rows.SetBinding(MarginProperty,new System.Windows.Data.Binding(nameof(ScrollViewer.ComputedVerticalScrollBarVisibility)){Source=contentScroll,Converter=new BarRoomConverter()});
+        rows.MaxWidth=640*Glass.TextScale.Row;
         root.Children.Add(contentScroll);
         Choice(PreferenceSection.General,UiStrings.SettingsLanguage,UiStrings.SettingsLanguageHintBrief,"material:globe",new[]{ScoutLocalization.DisplayName("es-MX"),ScoutLocalization.DisplayName("en-US")},ScoutLocalization.DisplayName(UILanguage),value=>UILanguage=value==ScoutLocalization.DisplayName("en-US")?"en-US":"es-MX");
         Choice(PreferenceSection.Appearance,UiStrings.SettingsTheme,UiStrings.SettingsThemeHint,"material:palette",new[]{ThemeModes.System,ThemeModes.Light,ThemeModes.Dark},SelectedTheme,value=>SelectedTheme=value,ThemeModes.Label);
@@ -925,6 +914,12 @@ internal sealed class PreferencesWindow : InternalPageWindow
         string translated=UiText.Get(UiStrings.ChangesSavedWorkProgress);SetSaveStatus(true);saveStatus.Text=UiText.Get(UiStrings.SavedNextTasks);saveStatus.ToolTip=translated;
         saveError.Text=translated;saveError.Visibility=Visibility.Visible;
         AutomationProperties.SetHelpText(saveStatus,translated);AutomationProperties.SetHelpText(saveError,translated);
+    }
+    /// <summary>Leaves free on the right what the scroll bar would take while there is none.</summary>
+    sealed class BarRoomConverter:System.Windows.Data.IValueConverter
+    {
+        public object Convert(object value,Type targetType,object parameter,System.Globalization.CultureInfo culture)=>new Thickness(0,0,value is Visibility.Visible?0:SystemParameters.VerticalScrollBarWidth,0);
+        public object ConvertBack(object value,Type targetType,object parameter,System.Globalization.CultureInfo culture)=>throw new NotSupportedException();
     }
     sealed class AccentBrushConverter:System.Windows.Data.IValueConverter
     {

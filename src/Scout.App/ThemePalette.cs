@@ -99,8 +99,7 @@ internal static class ThemePalette
         void White(string key,int percent)=>Put(Glass,key,Color.FromArgb((byte)Math.Round(percent*2.55),255,255,255));
         // Far from the selection, so a row under the pointer is never taken for a second selected one.
         White("RowHoverBrush",4);
-        White("HoverBrush",10);White("SelectionBrush",16);White("ChipBrush",10);White("LineBrush",18);White("ControlTrackBrush",22);White("PlaceholderBrush",60);White("SelectedMutedBrush",92);White("FieldFocusBrush",35);
-        Put(Glass,"FieldBrush",Color.FromArgb(69,0,0,0));
+        White("HoverBrush",10);White("SelectionBrush",16);White("ChipBrush",10);White("LineBrush",18);White("ControlTrackBrush",22);White("PlaceholderBrush",60);White("SelectedMutedBrush",92);WhiteField(Glass);
         Put(Glass,"ChipLineBrush",Colors.Transparent);Put(Glass,"SelectionLineBrush",Colors.Transparent);
     }
     static void Fill(ResourceDictionary resources,bool isDark,string brandColor,bool animate)
@@ -155,8 +154,15 @@ internal static class ThemePalette
         FillMenu(resources,isDark);
         // Outside the glass these roles are the solid colors they always were.
         foreach(var (name,source) in new[]{("ChipBrush","RaisedBrush"),("FieldBrush","RaisedBrush"),("ChipLineBrush","BorderBrush"),("LineBrush","BorderBrush"),
-            ("SelectionLineBrush","FocusBrush"),("FieldFocusBrush","FocusBrush"),("PlaceholderBrush","Muted"),("SelectedMutedBrush","Muted")})
+            ("FieldLineBrush","BorderBrush"),("SelectionLineBrush","FocusBrush"),("FieldFocusBrush","FocusBrush"),("PlaceholderBrush","Muted"),("SelectedMutedBrush","Muted")})
             Put(resources,name,(Color)((SolidColorBrush)resources[source]).GetAnimationBaseValue(SolidColorBrush.ColorProperty));
+        if(isDark&&!HighContrast)WhiteField(resources);
+    }
+    /// <summary>What tells a field from a button is its line: it has one and almost no fill, and a button the opposite.</summary>
+    static void WhiteField(ResourceDictionary resources)
+    {
+        foreach(var (key,percent) in new[]{("FieldBrush",8),("FieldLineBrush",20),("FieldFocusBrush",60)})
+            Put(resources,key,Color.FromArgb((byte)Math.Round(percent*2.55),255,255,255));
     }
     /// <summary>The edge of a menu: some light above, almost nothing at the sides and more below.</summary>
     static readonly LinearGradientBrush menuRimDark=CreateMenuRim(Colors.White,.20,.08,.38),menuRimLight=CreateMenuRim(Color.FromRgb(0x1D,0x26,0x33),.16,.16,.28);

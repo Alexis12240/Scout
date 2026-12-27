@@ -43,13 +43,13 @@ internal static class FailureWindow
         AutomationProperties.SetHeadingLevel(heading,AutomationHeadingLevel.Level1);page.Children.Add(heading);
         page.Children.Add(new TextBlock{Text=reason,Foreground=muted,FontSize=14,LineHeight=20,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,0)});
 
-        var details=new TextBox{Text=technical,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,Foreground=muted,Background=Brushes.Transparent,BorderThickness=new Thickness(0),FontSize=12,MaxHeight=160,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Margin=new Thickness(0,8,0,0),Visibility=Visibility.Collapsed};
+        var details=new TextBox{Text=technical,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,Foreground=muted,Background=Brushes.Transparent,BorderThickness=new Thickness(0),FontSize=12,MaxHeight=160,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Padding=new Thickness(0),Margin=new Thickness(-2,8,0,0),Visibility=Visibility.Collapsed};
         AutomationProperties.SetName(details,Say(UiStrings.TechnicalDetails));page.Children.Add(details);
 
         var row=new DockPanel{Margin=new Thickness(0,28,0,0),LastChildFill=false};page.Children.Add(row);
         var close=Make(Say(UiStrings.SetupClose),"LargePrimaryButton","Primary","#FFA594FF","#FF14121F");close.IsDefault=close.IsCancel=true;close.Click+=(_,_)=>window.Close();
         DockPanel.SetDock(close,Dock.Right);row.Children.Add(close);
-        var more=Make(Say(UiStrings.TechnicalDetails),"LargeQuietButton","Quiet","#00FFFFFF","#FFF2F1F7");more.Margin=new Thickness(-12,0,0,0);DockPanel.SetDock(more,Dock.Left);row.Children.Add(more);
+        var more=Make(Say(UiStrings.TechnicalDetails),"LargeQuietButton","Quiet","#00FFFFFF","#FFF2F1F7");more.Margin=new Thickness(-(more.Padding.Left>0?more.Padding.Left:16),0,0,0);DockPanel.SetDock(more,Dock.Left);row.Children.Add(more);
         more.Click+=(_,_)=>{details.Visibility=Visibility.Visible;more.Visibility=Visibility.Hidden;details.Focus();};
         window.Loaded+=(_,_)=>close.Focus();return window;
     }

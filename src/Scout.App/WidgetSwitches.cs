@@ -83,7 +83,7 @@ internal sealed class WidgetSwitches : Grid
         StackPanel? account=null;
         if(line.Account is {} one)
         {
-            one.Act.HorizontalAlignment=HorizontalAlignment.Left;one.Act.Margin=new Thickness(0,8,0,0);
+            one.Act.HorizontalAlignment=HorizontalAlignment.Left;one.Act.Margin=new Thickness(0,8,0,0);one.Refresh();
             account=new StackPanel{Margin=new Thickness(0,0,8,4),Children={one.State,one.Act}};
             refresh+=one.Refresh;
         }

@@ -32,6 +32,8 @@ public sealed class ShortcutEditor : Button
 
         Name="HotkeyCapture";
         SetResourceReference(StyleProperty,"SecondaryButton");
+        // It waits for keys, so it looks like a field.
+        SetResourceReference(BackgroundProperty,"FieldBrush");SetResourceReference(BorderBrushProperty,"FieldLineBrush");
 
         HorizontalContentAlignment=HorizontalAlignment.Center;
 

@@ -110,12 +110,12 @@
        </Border.Background>
       </Border>
      </Border>
-     <Ellipse x:Name="Thumb" Width="20" Height="20" Fill="{DynamicResource Ink}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="6,0,0,0" Visibility="Collapsed" IsHitTestVisible="False"/>
+     <Rectangle x:Name="Thumb" Width="28" Height="22" RadiusX="11" RadiusY="11" Fill="White" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="6,0,0,0" Visibility="Collapsed" IsHitTestVisible="False"/>
      <Image x:Name="PART_Glass" HorizontalAlignment="Left" VerticalAlignment="Center" Width="28" Height="22" Margin="6,0,0,0" Stretch="Fill" RenderTransformOrigin="0.5,0.5" IsHitTestVisible="False"/>
     </Grid>
    </Grid>
    <ControlTemplate.Triggers>
-    <Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource Accent}"/><Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource AccentInk}"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="Thumb" Property="Margin" Value="0,0,6,0"/></Trigger>
+    <Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource Accent}"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="Thumb" Property="Margin" Value="0,0,6,0"/></Trigger>
     <Trigger Property="IsChecked" Value="{x:Null}"><Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentSoft}"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Center"/><Setter TargetName="Thumb" Property="Margin" Value="0"/></Trigger>
     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/></Trigger>
     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Thumb" Property="Opacity" Value="0.78"/></Trigger>
@@ -128,11 +128,37 @@
     </MultiDataTrigger>
     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value="{StaticResource DisabledOpacity}"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
     <DataTrigger Binding="{Binding Source, ElementName=PART_Glass}" Value="{x:Null}"><Setter TargetName="Thumb" Property="Visibility" Value="Visible"/></DataTrigger>
-    <DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True"><Setter TargetName="PART_Glass" Property="Visibility" Value="Collapsed"/><Setter TargetName="TrackSpecular" Property="Visibility" Value="Collapsed"/><Setter TargetName="Thumb" Property="Visibility" Value="Visible"/></DataTrigger>
+    <DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True"><Setter TargetName="PART_Glass" Property="Visibility" Value="Collapsed"/><Setter TargetName="TrackSpecular" Property="Visibility" Value="Collapsed"/><Setter TargetName="Thumb" Property="Visibility" Value="Visible"/><Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource Ink}"/></DataTrigger>
+    <MultiDataTrigger>
+     <MultiDataTrigger.Conditions>
+      <Condition Binding="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+      <Condition Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True"/>
+     </MultiDataTrigger.Conditions>
+     <Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource AccentInk}"/>
+    </MultiDataTrigger>
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
   <Style TargetType="CheckBox" BasedOn="{StaticResource SettingsToggle}"/>
+ <!-- To choose several things of a list. What is turned on or off is a switch. -->
+ <Style x:Key="PickBox" TargetType="CheckBox">
+  <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+   <Grid x:Name="Root" Background="Transparent"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Border x:Name="Ring" Width="28" Height="28" CornerRadius="10" BorderBrush="{DynamicResource ButtonFocusBrush}" BorderThickness="2" Margin="-4,0" Visibility="Collapsed" IsHitTestVisible="False"/>
+    <Border x:Name="Box" Width="20" Height="20" CornerRadius="6" Background="Transparent" BorderBrush="{DynamicResource Muted}" BorderThickness="1.5" VerticalAlignment="Center">
+     <Viewbox x:Name="Tick" Margin="1" Visibility="Hidden"><Canvas Width="24" Height="24"><Path Data="{DynamicResource CheckMaterialIcon}" Fill="{DynamicResource AccentInk}"/></Canvas></Viewbox>
+    </Border>
+    <ContentPresenter Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0" RecognizesAccessKey="True"/>
+   </Grid>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource HoverBrush}"/><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Ink}"/></Trigger>
+    <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource Accent}"/><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="Tick" Property="Visibility" Value="Visible"/></Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value="{StaticResource DisabledOpacity}"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
  <Style x:Key="ResultToggleSwitch" TargetType="ToggleButton">
   <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Width" Value="38"/><Setter Property="Height" Value="20"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Focusable" Value="False"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
@@ -181,14 +207,16 @@
  <Style TargetType="TextBox">
   <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="CaretBrush" Value="{DynamicResource Ink}"/><Setter Property="SelectionBrush" Value="{DynamicResource Accent}"/><Setter Property="SelectionTextBrush" Value="{DynamicResource Ink}"/><Setter Property="SelectionOpacity" Value="0.42"/><Setter Property="IsInactiveSelectionHighlightEnabled" Value="True"/>
   <Setter Property="ContextMenu" Value="{StaticResource FieldMenu}"/>
-  <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="10,8"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+  <Setter Property="Background" Value="{DynamicResource FieldBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource FieldLineBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="10,8"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
    <!-- TextBoxBase already forwards Padding to PART_ContentHost. Applying it
         on Chrome as well offsets text twice relative to its placeholder. -->
-   <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="16"><ScrollViewer x:Name="PART_ContentHost"/></Border>
+   <Grid><Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="16"><ScrollViewer x:Name="PART_ContentHost"/></Border>
+   <!-- Over the field and not its own border: half a pixel more would move the text. A field without a line gets none. -->
+   <Border x:Name="Line" BorderBrush="{DynamicResource FieldFocusBrush}" BorderThickness="1.5" CornerRadius="16" Visibility="Collapsed" IsHitTestVisible="False"/>
+   </Grid>
    <ControlTemplate.Triggers>
-    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource BorderBrush}"/></Trigger>
-    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/></Trigger>
+    <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsKeyboardFocused" Value="True"/><Condition Property="BorderThickness" Value="1"/></MultiTrigger.Conditions><Setter TargetName="Line" Property="Visibility" Value="Visible"/><Setter TargetName="Chrome" Property="BorderBrush" Value="Transparent"/></MultiTrigger>
     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Opacity" Value="{StaticResource DisabledOpacity}"/></Trigger>
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>

@@ -100,8 +100,9 @@ internal sealed class StorageOptimizeView : UserControl
         bool repeated = mode == StorageOptimizeMode.Duplicates;
         status.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
         foreach (var quiet in new[] { selectAll, rescanBtn, backBtn }) quiet.SetResourceReference(StyleProperty, "QuietButton");
-        backBtn.HorizontalAlignment = HorizontalAlignment.Left; backBtn.Margin = new Thickness(-8, 0, 0, 8); backBtn.Content = UiText.Get(UiStrings.CleanupBack);
+        backBtn.HorizontalAlignment = HorizontalAlignment.Left; backBtn.Margin = new Thickness(-PageCard.QuietPadding, 0, 0, 8); backBtn.Content = UiText.Get(UiStrings.CleanupBack);
         selectAll.Content = UiText.Get(UiStrings.ClutterSelectAll); rescanBtn.Content = UiText.Get(UiStrings.ClutterAgain);
+        selectAll.Margin = new Thickness(0, 2, 4, 2);
         var bin = new Button { Content = UiText.Get(UiStrings.CleanupBin) }; bin.SetResourceReference(StyleProperty, "QuietButton");
         bin.Click += (_, _) =>
         {
@@ -113,16 +114,18 @@ internal sealed class StorageOptimizeView : UserControl
         // The page that opens it already has its margins and its scroll bar.
         Content = new StackPanel
         {
+            Margin = new Thickness(PageCard.TextLine, 0, 0, 0),
             Children =
             {
                 backBtn,
                 new TextBlock { Text = UiText.Get(repeated ? UiStrings.RepeatedTitle : UiStrings.ClutterTitle), FontSize = 19, FontWeight = FontWeights.SemiBold },
                 new TextBlock { Text = UiText.Get(repeated ? UiStrings.RepeatedIntro : UiStrings.ClutterIntro), FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) }.UseTheme(TextBlock.ForegroundProperty, "Muted"),
-                status, list, choices, new WrapPanel { Margin = new Thickness(-8, 0, 0, 0), Children = { selectAll, rescanBtn, bin } }
+                status, list, choices, new WrapPanel { Margin = new Thickness(-PageCard.QuietPadding, 0, 0, 0), Children = { selectAll, rescanBtn, bin } }
             }
         };
 
         var check = new FrameworkElementFactory(typeof(CheckBox));
+        check.SetResourceReference(StyleProperty, "PickBox");
         check.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, new Binding(nameof(OptimizeRow.Selected)) { Mode = BindingMode.TwoWay });
         check.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 6, 0, 6));
         check.SetValue(HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch);

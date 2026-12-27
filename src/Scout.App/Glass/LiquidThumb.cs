@@ -81,6 +81,28 @@ public sealed class LiquidThumb : IDisposable
     public static bool GetIsEnabled(DependencyObject obj) => (bool)obj.GetValue(IsEnabledProperty);
     public static void SetIsEnabled(DependencyObject obj, bool value) => obj.SetValue(IsEnabledProperty, value);
 
+    static bool attached;
+
+    /// <summary>Every switch and slider drawn for it gets its knob, wherever it is. One that already says yes or no keeps its answer.</summary>
+    internal static void AttachToAll()
+    {
+        if (attached)
+            return;
+        attached = true;
+        // Loaded does not reach a class unless the element itself listens to it; every one that is seen gets a size.
+        var sized = new SizeChangedEventHandler((sender, _) =>
+        {
+            var control = (Control)sender;
+            if (LiquidBrushes.IsHighContrast || DependencyPropertyHelper.GetValueSource(control, IsEnabledProperty).BaseValueSource != BaseValueSource.Default)
+                return;
+            control.ApplyTemplate();
+            if (FindGlassImage(control) is not null)
+                SetIsEnabled(control, true);
+        });
+        EventManager.RegisterClassHandler(typeof(CheckBox), FrameworkElement.SizeChangedEvent, sized);
+        EventManager.RegisterClassHandler(typeof(Slider), FrameworkElement.SizeChangedEvent, sized);
+    }
+
     static void OnIsEnabledChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not Control control)

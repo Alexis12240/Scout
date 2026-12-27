@@ -30,7 +30,7 @@ internal sealed class StorageCleanupView:UserControl
     readonly List<Row> rows=[];readonly CancellationTokenSource lifetime=new();
     readonly ListBox list=new(){MaxHeight=360,Margin=new Thickness(-6,0,-6,0),BorderThickness=new Thickness(0),Background=Brushes.Transparent,HorizontalContentAlignment=HorizontalAlignment.Stretch};
     readonly TextBlock status=new(){FontSize=12.5,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,16,0,8)};
-    readonly Button send=new(){Margin=new Thickness(0,0,8,0)},back=new();
+    readonly Button send=new(){Margin=new Thickness(0,0,8,0)},back=new(),bin=new();
     bool working,loaded;
     internal event Action? Back;
     internal StorageCleanupView(StorageCleanupPolicy policy,Func<CancellationToken,StorageCleanupReview> read,Action? changed=null,Func<int,long,bool>? confirm=null,Func<StorageCleanupCandidate,StorageCleanupPolicy,bool>? recycle=null)
@@ -40,16 +40,16 @@ internal sealed class StorageCleanupView:UserControl
         // Scout's own confirmation, like every other one; it opens with Cancel focused, as the system box defaulted to No.
         this.confirm=confirm??((count,bytes)=>ConfirmDialog.Ask(Window.GetWindow(this),new Question(count==1?UiText.Get(UiStrings.AskRecycleOne):UiText.Get(UiStrings.AskRecycle,count),UiText.Get(UiStrings.AskRecycleAfter,StorageUsage.FormatBytes(bytes)),UiText.Get(UiStrings.AskRecycleAction),Destroys:true)));
         status.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
-        back.SetResourceReference(StyleProperty,"QuietButton");back.HorizontalAlignment=HorizontalAlignment.Left;back.Margin=new Thickness(-8,0,0,8);back.Content=UiText.Get(UiStrings.CleanupBack);
-        var bin=new Button{Content=UiText.Get(UiStrings.CleanupBin)};bin.SetResourceReference(StyleProperty,"QuietButton");
+        back.SetResourceReference(StyleProperty,"QuietButton");back.HorizontalAlignment=HorizontalAlignment.Left;back.Margin=new Thickness(-PageCard.QuietPadding,0,0,8);back.Content=UiText.Get(UiStrings.CleanupBack);
+        bin.Content=UiText.Get(UiStrings.CleanupBin);bin.SetResourceReference(StyleProperty,"QuietButton");
         bin.Click+=(_,_)=>{try{StorageRecycle.OpenBin();}catch(Exception){status.Text=UiText.Get(UiStrings.CleanupOpenFailed);}};
         // What is never offered matters to who asks for it, not to who only wants room.
         var rules=PageCard.Technical(out var protects);rules.Header=UiText.Get(UiStrings.CleanupProtects);protects.Text=UiText.Get(UiStrings.CleanupExplanation);
-        Content=new StackPanel{Children={back,
+        Content=new StackPanel{Margin=new Thickness(PageCard.TextLine,0,0,0),Children={back,
             new TextBlock{Text=UiText.Get(UiStrings.CleanupTitle),FontSize=19,FontWeight=FontWeights.SemiBold},
             new TextBlock{Text=UiText.Get(UiStrings.CleanupIntro),FontSize=13,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted"),
             status,list,new WrapPanel{Margin=new Thickness(0,16,0,0),Children={send,bin}},rules}};
-        var check=new FrameworkElementFactory(typeof(CheckBox));check.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,new Binding(nameof(Row.Selected)){Mode=BindingMode.TwoWay});check.SetValue(FrameworkElement.MarginProperty,new Thickness(0,6,0,6));
+        var check=new FrameworkElementFactory(typeof(CheckBox));check.SetResourceReference(StyleProperty,"PickBox");check.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,new Binding(nameof(Row.Selected)){Mode=BindingMode.TwoWay});check.SetValue(FrameworkElement.MarginProperty,new Thickness(0,6,0,6));
         check.SetValue(Control.HorizontalContentAlignmentProperty,HorizontalAlignment.Stretch);check.SetBinding(System.Windows.Automation.AutomationProperties.NameProperty,new Binding(nameof(Row.Title)));check.SetBinding(ToolTipProperty,new Binding(nameof(Row.Whole)));
         FrameworkElementFactory Text(string property,double size,string brush)
         {
@@ -71,7 +71,9 @@ internal sealed class StorageCleanupView:UserControl
             var review=await Task.Run(()=>read(lifetime.Token),lifetime.Token);if(lifetime.IsCancellationRequested)return;
             rows.Clear();rows.AddRange(review.Files.Select(file=>new Row(file,UpdateSelection)));list.Items.Refresh();
             status.Text=rows.Count==0?UiText.Get(UiStrings.CleanupNothing):rows.Count==1?UiText.Get(UiStrings.CleanupFoundOne,StorageUsage.FormatBytes(review.Files[0].Bytes)):UiText.Get(UiStrings.CleanupFound,rows.Count,StorageUsage.FormatBytes(review.Files.Sum(f=>f.Bytes)));
-            status.ToolTip=UiText.Get(UiStrings.CleanupReview,rows.Count,review.Skipped)+(review.Limited?" "+UiText.Get(UiStrings.CleanupLimited):"");send.Visibility=rows.Count==0?Visibility.Collapsed:Visibility.Visible;UpdateSelection();
+            status.ToolTip=UiText.Get(UiStrings.CleanupReview,rows.Count,review.Skipped)+(review.Limited?" "+UiText.Get(UiStrings.CleanupLimited):"");send.Visibility=rows.Count==0?Visibility.Collapsed:Visibility.Visible;
+            // Alone in its row, its words start where the others do.
+            bin.Margin=new Thickness(rows.Count==0?-PageCard.QuietPadding:4,2,4,2);UpdateSelection();
         }
         catch(OperationCanceledException){}
         catch(Exception){status.Text=UiText.Get(UiStrings.CleanupReadFailed);}

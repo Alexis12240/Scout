@@ -31,10 +31,15 @@ internal sealed class PageCard : Border
         AutomationProperties.SetLiveSetting(Headline, AutomationLiveSetting.Polite);
     }
 
+    /// <summary>Where the words inside a card start, and so do those outside it.</summary>
+    internal const double TextLine = 16;
+    /// <summary>What a button without fill keeps around its words: it moves back that much to start on the same line.</summary>
+    internal const double QuietPadding = 14;
+
     /// <summary>What only helps to look for a fault: folded, and ready to be selected and copied.</summary>
     internal static Expander Technical(out TextBox text)
     {
-        text = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 260, FontSize = 12, Margin = new Thickness(0, 12, 0, 0), Background = System.Windows.Media.Brushes.Transparent };
+        text = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 260, FontSize = 12, Margin = new Thickness(0, 12, 0, 0), Background = System.Windows.Media.Brushes.Transparent, BorderThickness = new Thickness(0) };
         AutomationProperties.SetName(text, UiText.Get(UiStrings.TechnicalDetails));
         return new Expander { Header = UiText.Get(UiStrings.TechnicalDetails), Content = text, IsExpanded = false, Margin = new Thickness(0, 12, 0, 8) }.UseTheme(Control.ForegroundProperty, "Ink");
     }

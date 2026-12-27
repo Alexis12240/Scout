@@ -75,7 +75,7 @@
        <Border Style="{StaticResource Card}" Margin="0,0,4,8"><StackPanel><TextBlock Text="{DynamicResource Ui.Surface.78}" Style="{StaticResource Label}"/><TextBlock x:Name="EngineState" Style="{StaticResource Value}"/></StackPanel></Border>
        <Border Grid.Column="1" Style="{StaticResource Card}" Margin="4,0,0,8"><StackPanel><TextBlock Text="{DynamicResource Ui.Surface.79}" Style="{StaticResource Label}"/><TextBlock x:Name="Timing" Style="{StaticResource Value}"/></StackPanel></Border>
       </Grid>
-      <TextBox x:Name="Technical" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="260" FontSize="12" Background="Transparent" AutomationProperties.Name="{DynamicResource Ui.Surface.81}"/>
+      <TextBox x:Name="Technical" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="260" FontSize="12" Background="Transparent" BorderThickness="0" AutomationProperties.Name="{DynamicResource Ui.Surface.81}"/>
      </StackPanel>
     </Expander>
    </StackPanel>

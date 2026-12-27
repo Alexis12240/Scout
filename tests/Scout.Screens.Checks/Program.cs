@@ -25,7 +25,7 @@ internal static class Program
         App.SuppressAutomaticStartup = true;
         var app = new App();
         app.InitializeComponent();
-        ButtonCapsule.Attach();
+        ButtonCapsule.Attach(); LiquidThumb.AttachToAll();
         UiText.Configure("es-MX");
         ThemePalette.Apply(app.Resources, "Oscuro", "ShellViolet", new(false, false));
         Updater();
@@ -167,12 +167,15 @@ internal static class Program
         Check(page.Tint == 60, "settings: letting go of the tint leaves it on the nearest of its three stops");
         page.SetSaveStatus(true); Draw(window, "settings-2-saved");
         if (text > 1) window.Height = 1500; // The whole section, to see that nothing in it is cut.
+        var edges = new List<double>();
         foreach (var section in PreferenceSections.All.Where(value => value is not (PreferenceSection.Appearance or PreferenceSection.Storage)))
         {
             Tree(content).OfType<Button>().Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == UiText.Get(PreferenceSections.Label(section)) && b.Content is StackPanel).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             if (section is PreferenceSection.Status) Check(Tree(content).OfType<StatusView>().Single().IsVisible, "settings: the state of Scout is one of its sections");
             Pump(200); Check(Ends().Length <= (section is PreferenceSection.Widgets ? 3 : 1), $"settings: {section} keeps its controls on one line (Widgets, in its three columns): " + string.Join(", ", Ends())); Draw(window, "settings-3-" + section);
+            var body = (FrameworkElement)Tree(content).OfType<ScrollViewer>().Single(one => one.Content is StackPanel { MaxWidth: < 2000 }).Content; edges.Add(Math.Round(body.TranslatePoint(new Point(body.ActualWidth, 0), content).X, 1));
         }
+        Check(edges.Distinct().Count() == 1, "settings: the cards of every section end on the same line: " + string.Join(", ", edges));
         var filter = Tree(content).OfType<TextBox>().Single(c => c.Name == "SettingsFilter"); filter.Text = "diagnostico"; Pump(200);
         Check(Tree(content).OfType<StatusView>().Any(view => view.IsVisible), "settings: looking for diagnostics finds the state of Scout");
         filter.Text = "scout"; Pump(200);
@@ -198,13 +201,20 @@ internal static class Program
         {
             var dialog = ConfirmDialog.Create(owner, questions[i]); Offscreen(dialog); Pump(100);
             var buttons = Tree(dialog).OfType<Button>().ToArray();
-            Check(dialog.ActualWidth == 420 && buttons.Length == 2 && buttons[0].IsCancel, "dialog: 420 wide, Cancel first and no second way to close: " + questions[i].Title);
+            Check(dialog.Surface.ActualWidth == 420 && dialog.Surface.CornerRadius.TopLeft == 23 && buttons.Length == 2 && buttons[0].IsCancel, "dialog: 420 wide, Cancel first and no second way to close: " + questions[i].Title);
             Check(System.Windows.Automation.AutomationProperties.GetName(buttons[1]) == questions[i].Action && !buttons[1].IsDefault, "dialog: the button says what it does: " + questions[i].Action);
             var enter = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(dialog)!, 0, System.Windows.Input.Key.Enter) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent };
             buttons[1].RaiseEvent(enter);
             Check(enter.Handled == questions[i].Destroys, "dialog: Enter only fails to press what deletes something: " + questions[i].Action);
-            Draw(dialog, "dialog-" + (i + 1)); dialog.Close();
+            dialog.SetMaterial(true, BlackGlass.DesignedTint); Pump(50); Draw(dialog, "dialog-" + (i + 1)); dialog.Close();
         }
+        // The same piece with Windows in light.
+        try
+        {
+            ThemePalette.Apply(Application.Current.Resources, "Claro", "ShellViolet", new(false, false));
+            var light = ConfirmDialog.Create(owner, questions[3]); Offscreen(light); light.SetMaterial(true, BlackGlass.DesignedTint); Pump(100); Draw(light, "dialog-light"); light.Close();
+        }
+        finally { ThemePalette.Apply(Application.Current.Resources, "Oscuro", "ShellViolet", new(false, false)); }
         var shades = ConfirmDialog.Shade.Over(owner);
         Check(shades.Count == 1, "dialog: what waits behind is darkened"); foreach (var shade in shades) shade.Remove();
         owner.Close();
@@ -382,6 +392,7 @@ internal static class Program
             var cleanup = new StorageCleanupView(policy, token => policy.Review(Directory.GetFiles(folder), token), confirm: (_, _) => false, recycle: (_, _) => false);
             window = Page(Scrolled(cleanup), 560, 560); Pump(900);
             var boxes = Tree(cleanup).OfType<CheckBox>().ToArray(); Check(boxes.Length == 3 && boxes.All(b => b.IsChecked == false), "cleanup: every file is listed and none is chosen beforehand");
+            Check(boxes.All(b => b.Template.FindName("Box", b) is Border { ActualWidth: 20 } box && box.TranslatePoint(new Point(), b).X == 0 && b.Template.FindName("PART_Glass", b) is null), "cleanup: what is chosen from a list has a box, not a switch");
             boxes[0].IsChecked = true; Pump(200); Draw(window, "storage-3-cleanup"); window.Close();
             // Two identical files, and one that nobody has touched for months.
             var same = new byte[90000]; Random.Shared.NextBytes(same); foreach (string name in new[] { "Recibo.pdf", "Recibo (1).pdf" }) File.WriteAllBytes(Path.Combine(folder, name), same);
@@ -469,7 +480,8 @@ internal static class Program
 
         var wizard = new MascotWizardView(); wizard.LoadSettings(new ScoutSettings(), "es-MX"); window = Page(Scrolled(wizard), 720, 520); Draw(window, "wizard-1");
         var back = (Button)wizard.FindName("BackButton"); Check(!back.IsVisible, "wizard: the first step has nothing to go back to");
-        for (int step = 2; step <= 4; step++) { Click((Button)wizard.FindName("NextButton")); Pump(300); Draw(window, "wizard-" + step); Check(back.IsVisible && ((Border)wizard.FindName("StepPill" + step)).Width == 22, "wizard: the long dot is step " + step); }
+        for (int step = 2; step <= 4; step++) { Click((Button)wizard.FindName("NextButton")); Pump(300); Draw(window, "wizard-" + step); Check(back.IsVisible && ((Border)wizard.FindName("StepPill" + step)).Width == 22, "wizard: the long dot is step " + step);
+            Check(Tree(wizard).OfType<CheckBox>().Where(one => one.IsVisible).All(one => ((Image)one.Template.FindName("PART_Glass", one)).Source is not null), "wizard: its switches have the same knob as the settings, in step " + step); }
         var next = (Button)wizard.FindName("NextButton");
         Check(next.TranslatePoint(new Point(0, next.ActualHeight), window).Y < window.ActualHeight, "wizard: the last step fits without scrolling");
         window.Close();
@@ -535,17 +547,18 @@ internal static class Program
 
     static void Tray()
     {
-        var owner = new Window(); var popup = new TrayPopup { Width = MainWindow.TrayWidth, SizeToContent = SizeToContent.Height, Style = (Style)Application.Current.FindResource("ScoutWindow") };
+        var owner = new Window(); var popup = new TrayPopup { Width = MainWindow.TrayWidth + 2 * MaterialWindow.Halo, SizeToContent = SizeToContent.Height, Style = (Style)Application.Current.FindResource("ScoutWindow") };
         var menu = new Menu { Background = Brushes.Transparent, ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(StackPanel))) };
         TextScale.SetFactor(popup.Surface, text);
-        popup.Surface.Padding = new Thickness(5); popup.Surface.Child = menu;
+        popup.Surface.Child = menu;
         void Row(UiString label, bool main = false) => menu.Items.Add(MainWindow.TrayRowItem(UiText.Get(label), main));
         Row(UiStrings.TrayOpen, true); Row(UiStrings.StatusPage); Row(UiStrings.TrayStorage); Row(UiStrings.TrayFavorites); Row(UiStrings.TrayAppearance); Row(UiStrings.TrayFolders);
         menu.Items.Add(MainWindow.TrayLine()); Row(UiStrings.TrayUpdate); menu.Items.Add(MainWindow.TrayLine());
         var count = MainWindow.TrayRowItem(UiText.Get(UiStrings.TrayCount, "0.14.0", 12480)); count.IsEnabled = false; menu.Items.Add(count);
         Row(UiStrings.AboutTitle); Row(UiStrings.TrayExit);
-        Offscreen(popup); Pump(200); Draw(popup, "tray");
+        Offscreen(popup); Pump(200); popup.SetMaterial(true, BlackGlass.DesignedTint); Pump(50); Draw(popup, "tray");
         Check(menu.Items.OfType<MenuItem>().All(row => row.ActualHeight == 36), "tray: every row is as tall as in the other menus");
+        Check(menu.Items.OfType<MenuItem>().All(row => ((Border)row.Template.FindName("MenuChrome", row)).CornerRadius.TopLeft == popup.Surface.CornerRadius.TopLeft - popup.Surface.Padding.Left), "tray: the corner of its lines shares the centre of the menu's");
         popup.Dismiss(); owner.Close();
     }
 
@@ -886,7 +899,12 @@ internal static class Program
         Check(page.Favorites.Count == 2 && page.Favorites.All(f => f.Title != "Residencia"), "favorites: the row's button takes it out");
         var tabs = Tree(content).OfType<TabControl>().Single(); tabs.SelectedIndex = 1; Pump(300); Draw(window, "favorites-2-frequent");
         tabs.SelectedIndex = 0; Pump(200); Buttons((ListBoxItem)list.Items[0]!)[0].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(200);
-        Draw(window, "favorites-3-edit"); window.Close();
+        Draw(window, "favorites-3-edit");
+        Check(Tree(window).OfType<TextBox>().Where(field => field.IsVisible).All(field => field.BorderThickness.Left == 1 && field.BorderBrush is SolidColorBrush { Color: { A: 51, R: 255 } } && field.Background is SolidColorBrush { Color.A: 20 }), "fields: their line tells them from a button");
+        var bare = new TextBox { BorderThickness = new Thickness(0) }; var plain = new TextBox();
+        var pair = Page(new StackPanel { Children = { bare, plain } }, 300, 120); Pump(100);
+        Check(((Border)plain.Template.FindName("Chrome", plain)).ActualWidth == plain.ActualWidth && ((Border)bare.Template.FindName("Line", bare)).Visibility != Visibility.Visible, "fields: one without a line, as the search of the bar, gets none"); pair.Close();
+        window.Close();
 
         var folders = new FoldersWindow([@"C:\Datos\Documentos", @"D:\Proyectos", @"C:\Datos\Universidad\Semestre de otoño\Laboratorio de óptica\Informes finales"], []);
         var second = (FrameworkElement)folders.Content; folders.Content = null;
@@ -923,7 +941,7 @@ internal static class Program
         timer.Start(); Dispatcher.PushFrame(frame);
     }
 
-    static void Draw(Window window, string name) => Draw((FrameworkElement)window.Content, name);
+    static void Draw(Window window, string name) => Draw((FrameworkElement)window.Content, name, window is MaterialWindow ? MaterialWindow.Halo : 0);
 
     /// <summary>Without the room it keeps for its shadow, which would push the drawing off its canvas.</summary>
     static void DrawPopup(FrameworkElement content, string name)
@@ -974,16 +992,17 @@ internal static class Program
         Check(Square.Count == 0 && buttonsSeen > 100, $"buttons: all the {buttonsSeen} buttons that were drawn are capsules");
     }
 
-    static void Draw(FrameworkElement content, string name)
+    /// <param name="halo">Room around a piece that floats: it is drawn too, over the desktop and not over a window.</param>
+    static void Draw(FrameworkElement content, string name, double halo = 0)
     {
         if (text > 1) { name += $"-{text * 100:0}"; content.UpdateLayout(); LookForCuts(content, name); }
         LookAtButtons(content, name);
-        var size = new Rect(0, 0, content.ActualWidth, content.ActualHeight);
+        var size = new Rect(0, 0, content.ActualWidth + 2 * halo, content.ActualHeight + 2 * halo);
         var behind = new DrawingVisual();
         using (var dc = behind.RenderOpen())
         {
             dc.DrawRectangle(new LinearGradientBrush(new GradientStopCollection { new(Color.FromRgb(38, 84, 124), 0), new(Color.FromRgb(214, 132, 74), 0.45), new(Color.FromRgb(120, 74, 122), 0.75), new(Color.FromRgb(36, 40, 78), 1) }, 65), null, size);
-            dc.DrawRectangle(BlackGlass.Window(BlackGlass.DesignedTint, size.Height), null, size);
+            if (halo == 0) dc.DrawRectangle(BlackGlass.Window(BlackGlass.DesignedTint, size.Height), null, size);
         }
         var bitmap = new RenderTargetBitmap((int)(size.Width * 2), (int)(size.Height * 2), 192, 192, PixelFormats.Pbgra32);
         bitmap.Render(behind); bitmap.Render(content);

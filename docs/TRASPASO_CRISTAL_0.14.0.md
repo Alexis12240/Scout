@@ -107,6 +107,16 @@ Nueve ramas apiladas; la primera sale de `feature/cristal-musica`. Se unen en es
 
 `Scout.Screens.Checks` abre estas pantallas en Windows con datos inventados y deja sus dibujos en `interface-renders`. Los fondos de esos dibujos son de mentira: no enseñan el cristal. El menú contextual y los desplegables no se tocaron, porque viven en `App.xaml` y `Theme.xaml`.
 
+## Repaso de forma de toda la interfaz (27 de diciembre): sin unir y sin verse en la laptop
+
+Rama `feature/cristal-forma`, encima de `feature/cristal-pedir-musica`. Alexis eligió cada punto con imágenes.
+
+- **Cuadros de confirmación y bandeja** (`MaterialWindow` en `TrayPopup.cs`): esquina de 23 y 19, la orilla de `GlassRim` y Cancelar con relleno. Se aparta del manual, que pide el acrílico de Windows: con esquina propia, Windows no difumina el fondo, así que el material es casi sólido y no sigue el ajuste de transparencia. La ventana mide 12 de más por lado, para la sombra.
+- **Interruptor:** `LiquidThumb.AttachToAll()` se enciende al arrancar. Usa `SizeChanged`: `Loaded` no llega a una clase si el control no lo escucha.
+- **Casilla `PickBox`** (Theme.xaml) para elegir varias cosas de una lista; lo que se enciende es interruptor.
+- **Campos:** `FieldBrush`, `FieldLineBrush` y `FieldFocusBrush` (blanco al 8, 20 y 60 %). El foco se dibuja encima para no mover el texto, y solo si el campo tiene línea.
+- **Tarjetas de la vista previa** sin línea; **Ajustes** termina en la misma línea en todas las secciones, tenga barra o no; los **botones sin relleno** empiezan donde el texto (`PageCard.TextLine`).
+
 ## La unión con el back-end: en una rama aparte, sin unir y sin verse en la laptop
 
 `feature/cristal-integracion` junta `feature/cristal-todo-junto` (0447bb6), `feature/cristal-texto-ventanas` (6dcf51e) y `feature/cristal-permisos` con `feature/scout-0.14.0-backend` (1904bd2). No se escribe en ninguna de esas ramas.

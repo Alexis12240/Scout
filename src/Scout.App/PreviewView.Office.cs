@@ -782,13 +782,10 @@ public partial class PreviewView
     {
         var card = new Border
         {
-            CornerRadius = new CornerRadius(10),
-            BorderThickness = new Thickness(1),
             Padding = new Thickness(20, 16, 20, 16),
             Margin = new Thickness(0, 0, 4, 14)
         };
-        card.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
-        card.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
+        DressCard(card);
 
         var body = new StackPanel();
         card.Child = body;
@@ -797,12 +794,12 @@ public partial class PreviewView
         var headerRow = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 10) };
         var badge = new Border
         {
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(8),
             Padding = new Thickness(8, 3, 8, 3),
             Margin = new Thickness(0, 0, 10, 0),
             VerticalAlignment = VerticalAlignment.Center
         };
-        badge.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+        badge.SetResourceReference(Border.BackgroundProperty, "ChipBrush");
         var badgeText = new TextBlock
         {
             Text = UiText.Get(UiStrings.PreviewSlideHeader, slide.Number),
@@ -855,12 +852,9 @@ public partial class PreviewView
         var notesBox = new Border
         {
             Margin = new Thickness(0, 10, 0, 0),
-            Padding = new Thickness(12, 8, 12, 8),
-            CornerRadius = new CornerRadius(6),
-            BorderThickness = new Thickness(1)
+            Padding = new Thickness(12, 8, 12, 8)
         };
-        notesBox.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
-        notesBox.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
+        DressCard(notesBox, "SurfaceBrush", 8);
         var notesStack = new StackPanel();
         var notesLabel = new TextBlock
         {
