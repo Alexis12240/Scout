@@ -29,6 +29,43 @@ internal static partial class Program
                 inside.Core!.SetVirtualHostNameToFolderMapping(page.Page.Id+".invalid",folder.FullName,CoreWebView2HostResourceAccessKind.Allow);
                 inside.Go($"https://{page.Page.Id}.invalid/index.html");
             }
+            await Step("opened and closed",async()=>{await Open(one);one.Leave();await Task.Delay(900);});
+            await Step("closed at once",async()=>{await Open(one);one.Leave(atOnce:true);});
+            await Step("closed while it grew",async()=>{Start(one);await Task.Delay(60);one.Leave();await Task.Delay(900);});
+            await Step("another took its place",async()=>{await Open(one);await Open(two);two.Leave(atOnce:true);});
+            await Step("Scout left",async()=>{await Open(one);window.Hide();await Task.Delay(300);window.Show();});
+            await Step("minimized, closed and back",async()=>
+            {
+                await Open(one);ShowWindow(one.Handle,6);await Task.Delay(400);
+                one.Leave(atOnce:true);await Task.Delay(300);ShowWindow(one.Handle,9);await Task.Delay(300);
+                ShowWindow(one.Handle,0);
+            });
+            await Step("its windows put away and brought back",async()=>
+            {
+                await Open(one);ShowOwnedPopups(one.Handle,false);await Task.Delay(200);
+                one.Leave(atOnce:true);ShowOwnedPopups(one.Handle,true);
+            });
+            await Step("minimized and back",async()=>
+            {
+                await Open(one);
+                GetWindowRect(one.PageHandle,out var place);
+                ShowWindow(one.Handle,6);await Task.Delay(400);
+                if(IsWindowVisible(one.PageHandle))failures.Add("minimized, its page stays");
+                ShowWindow(one.Handle,9);await Task.Delay(400);
+                GetWindowRect(one.PageHandle,out var again);
+                if(!IsWindowVisible(one.PageHandle)||!place.Equals(again))failures.Add($"back, its page is not in its place ({State(one.PageHandle)})");
+            });
+            await Step("closed minimized and opened again",async()=>
+            {
+                await Open(one);ShowWindow(one.Handle,6);await Task.Delay(300);one.Leave(atOnce:true);await Task.Delay(200);
+                await Open(one);
+                if(IsIconic(one.Handle))failures.Add("opened again, it stays minimized");
+            });
+            await Step("two at once",async()=>
+            {
+                await Open(one);await Open(two);
+                one.Leave(atOnce:true);await Task.Delay(200);two.Leave(atOnce:true);
+            });
             // On changing whether a hidden window comes out in pictures, Windows paints it again: empty, over the desktop.
             await Step("left alone while hidden",async()=>
             {
@@ -37,12 +74,12 @@ internal static partial class Program
                 uint seen=Affinity(one.PageHandle);
                 if(seen==0||seen!=Affinity(new System.Windows.Interop.WindowInteropHelper(window).Handle))failures.Add($"on screen, its page does not follow the glass ({seen})");
                 window.Hide();await Task.Delay(400);
-                if(Affinity(one.PageHandle)!=seen||Affinity(one.Handle)!=seen)failures.Add($"Scout left and its hidden windows changed ({Affinity(one.Handle)}, {Affinity(one.PageHandle)})");
+                if(Affinity(one.Handle)!=seen)failures.Add($"the window that left with Scout changed ({Affinity(one.Handle)})");
                 window.Show();await Task.Delay(500);
-                void Say(string when)=>Console.WriteLine($"  affinity {when}: main {Affinity(new System.Windows.Interop.WindowInteropHelper(window).Handle)} frame {Affinity(one.Handle)} page {Affinity(one.PageHandle)} {State(one.PageHandle)} live {!glass.IsSuspended}");
-                Say("shown main");await Open(one);Say("opened");Inside(one).Hide(sleep:false);Say("page hidden");one.Leave(atOnce:true);Say("left");await Task.Delay(300);Say("after");
-                foreach(int show in new[]{4,0}){SetWindowDisplayAffinity(one.PageHandle,17);Say("set");}
-                Say("closed");window.Hide();Say("Scout hides");await Task.Delay(400);Say("later");
+                await Open(one);one.Leave(atOnce:true);await Task.Delay(300);
+                // Windows itself forgets it for the page on hiding it: put back, a change of ours can be told.
+                SetWindowDisplayAffinity(one.PageHandle,seen);
+                window.Hide();await Task.Delay(400);
                 if(Affinity(one.PageHandle)!=seen||Affinity(one.Handle)!=seen)failures.Add($"closed before, its windows changed when Scout left ({Affinity(one.Handle)}, {Affinity(one.PageHandle)})");
                 window.Show();await Task.Delay(500);
                 await Open(one);

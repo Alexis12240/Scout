@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [ --leftover-windows ]
+        part: [ --web-pages ]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
