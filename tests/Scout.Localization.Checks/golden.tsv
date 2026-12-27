@@ -4007,8 +4007,16 @@ K	Voice.ErrorMicDenied	es-MX	Sin permiso para usar el micrófono. Revisa la priv
 K	Voice.ErrorMicDenied	en-US	No permission to use the microphone. Check Windows privacy settings.
 K	Voice.ErrorMicUnavailable	es-MX	No se encontró un micrófono activo disponible.
 K	Voice.ErrorMicUnavailable	en-US	No active microphone is available.
-K	Voice.ErrorRuntimeUnavailable	es-MX	El motor local de voz (Whisper) no está disponible.
-K	Voice.ErrorRuntimeUnavailable	en-US	The local speech engine (Whisper) is not available.
+K	Voice.ErrorRuntimeDamaged	es-MX	El motor de voz está incompleto o dañado. Vuelve a copiar la carpeta «runtime» junto a Scout.
+K	Voice.ErrorRuntimeDamaged	en-US	The speech engine is incomplete or damaged. Copy the "runtime" folder next to Scout again.
+K	Voice.ErrorRuntimeUnavailable	es-MX	Falta el motor de voz: la carpeta «runtime» tiene que estar junto a Scout.
+K	Voice.ErrorRuntimeUnavailable	en-US	The speech engine is missing: the "runtime" folder must be next to Scout.
+K	Voice.NoAudio	es-MX	No llega sonido de «{0}». Elige otro micrófono en Ajustes, Voz.
+K	Voice.NoAudio	en-US	No sound is coming from "{0}". Choose another microphone in Settings, Voice.
+K	Voice.NoSpeech	es-MX	No entendí ninguna palabra. Prueba más cerca del micrófono.
+K	Voice.NoSpeech	en-US	No words were understood. Try closer to the microphone.
+K	Voice.Preparing	es-MX	Te escucho. El motor de voz se está preparando: el texto tarda unos segundos.
+K	Voice.Preparing	en-US	Listening. The speech engine is getting ready: the text takes a few seconds.
 K	Voice.Sample.Failed	es-MX	No salió bien. Grábala otra vez.
 K	Voice.Sample.Failed	en-US	That did not work. Record it again.
 K	Voice.Sample.Limit	es-MX	Ya no hacen falta más. Guarda tu voz o empieza de nuevo.
