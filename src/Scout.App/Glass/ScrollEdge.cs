@@ -71,8 +71,9 @@ public static class ScrollEdge
     {
         if (SmoothScroll.Find<ScrollContentPresenter>(viewer) is not { } content || !ReferenceEquals(content.TemplatedParent, viewer)) return;
         double size = SizeOf(viewer);
-        // A strip that only moves sideways, such as the sheet tabs, dissolves at its sides.
-        bool sideways = viewer.VerticalScrollBarVisibility == ScrollBarVisibility.Disabled;
+        // A strip that only moves sideways, such as the sheet tabs or a field of one line, dissolves at its sides.
+        bool sideways = viewer.VerticalScrollBarVisibility == ScrollBarVisibility.Disabled
+            || viewer.TemplatedParent is TextBox { AcceptsReturn: false, TextWrapping: TextWrapping.NoWrap };
         double length = sideways ? content.ActualWidth : content.ActualHeight;
         double viewport = sideways ? viewer.ViewportWidth : viewer.ViewportHeight;
         double offset = sideways ? viewer.HorizontalOffset : viewer.VerticalOffset;

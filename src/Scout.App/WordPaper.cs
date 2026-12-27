@@ -158,8 +158,11 @@ internal static class WordPaper
             // Two cells share the line between them; only one of them draws it.
             var closed = new bool[source.Columns.Count];
             var covered = new int[source.Columns.Count];
+            var placed = new List<(TableCell Drawn, WordTableCell Cell, int Row, double Width)>();
+            int line = -1;
             foreach (var cells in source.Rows)
             {
+                line++;
                 var row = new TableRow();
                 int column = 0;
                 bool side = false;
@@ -179,13 +182,53 @@ internal static class WordPaper
                     side = cell.Edges.Right is not null;
                     for (int c = column; c < column + drawn.ColumnSpan; c++) { closed[c] = cell.Edges.Bottom is not null; covered[c] = cell.Rows; }
                     row.Cells.Add(drawn);
+                    placed.Add((drawn, cell, line, width));
                     column += drawn.ColumnSpan;
                 }
                 for (int c = 0; c < covered.Length; c++) if (covered[c] > 0) covered[c]--;
                 group.Rows.Add(row);
             }
             table.RowGroups.Add(group);
+            Settle(source, placed);
             return table;
+        }
+
+        /// <summary>
+        /// Gives each row the height that the document asks for and puts the text of a cell in the middle or at the bottom.
+        /// A flowing document knows neither, so the room that is left is given to the margins of the cell.
+        /// </summary>
+        static void Settle(WordTable source, List<(TableCell Drawn, WordTableCell Cell, int Row, double Width)> placed)
+        {
+            if (placed.Count > 600 || !source.Heights.Any(h => h > 0) && !placed.Any(p => p.Cell.Anchor is "center" or "bottom")) return;
+            var tall = placed.Select(p => Tall(p.Cell.Blocks, Math.Max(10, p.Width)) + p.Cell.Top + p.Cell.Bottom + 2 + p.Drawn.BorderThickness.Top + p.Drawn.BorderThickness.Bottom).ToList();
+            var rows = source.Rows.Select((_, r) => Math.Max(source.Heights.ElementAtOrDefault(r), placed.Select((p, i) => p.Row == r && p.Cell.Rows == 1 ? tall[i] : 0).DefaultIfEmpty(0).Max())).ToList();
+            for (int i = 0; i < placed.Count; i++)
+            {
+                var (drawn, cell, row, _) = placed[i];
+                double free = rows.Skip(row).Take(cell.Rows).Sum() - tall[i];
+                // One that cannot be measured leaves its row as it is.
+                if (double.IsNaN(free) || free < 0.5) continue;
+                double above = cell.Anchor switch { "center" => free / 2, "bottom" => free, _ => 0 };
+                drawn.Padding = drawn.Padding with { Top = drawn.Padding.Top + above, Bottom = drawn.Padding.Bottom + free - above };
+            }
+        }
+
+        static double Tall(IReadOnlyList<WordItem> blocks, double room) => blocks.Sum(block => block is WordParagraph p ? p.Before + p.After + Tall(p, room) : double.NaN);
+
+        static double Tall(WordParagraph source, double room)
+        {
+            var figures = source.Parts.OfType<WordFigure>().ToList();
+            if (figures.Any(f => f.Side.Length > 0)) return double.NaN;
+            double figure = figures.Select(f => f.Height).DefaultIfEmpty(0).Max();
+            if (figure > 0 && source.Text.Trim().Length == 0) return figure;
+            var letters = source.Parts.OfType<WordRun>().FirstOrDefault();
+            var face = SlideArt.Face(letters?.Font);
+            var text = new FormattedText(source.Text.Length == 0 ? " " : source.Text, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                new Typeface(face, FontStyles.Normal, letters?.Bold == true ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal), Math.Max(1, source.Size), Brushes.Black, 1)
+                { MaxTextWidth = Math.Max(10, room - source.Left - source.Right - (source.Mark is null || source.First < 0 ? 0 : source.Hanging)) };
+            double line = source.LineExact != 0 ? Math.Abs(source.LineExact) : source.Size * face.LineSpacing * source.LinePercent;
+            int lines = Math.Max(1, (int)Math.Round(text.Height / (source.Size * face.LineSpacing)));
+            return figure + lines * (source.LineExact < 0 ? Math.Max(line, source.Size * face.LineSpacing) : line);
         }
 
         static (Thickness, Brush?) Edged(WordEdge? left, WordEdge? top, WordEdge? right, WordEdge? bottom) =>

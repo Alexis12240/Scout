@@ -122,6 +122,7 @@ internal sealed class OfficeLook
         return fill is null ? null : read(fill, color);
     }
 
+    public XElement? StyleEffects(int index) => index < 1 ? null : styles?.Child("effectStyleLst")?.Elements().ElementAtOrDefault(index - 1)?.Child("effectLst");
     public XElement? StyleLine(int index) => index < 1 ? null : styles?.Child("lnStyleLst")?.Elements().ElementAtOrDefault(index - 1);
 
     /// <param name="style">What the shape gives where the theme leaves the colour open.</param>

@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2046 (`es-MX` / `en-US`)  
-- `Scout.App`: 1628 claves
+**Total de claves sincronizadas:** 2081 (`es-MX` / `en-US`)  
+- `Scout.App`: 1663 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1715,6 +1715,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Preview.OpenDefaultAppHint` | `Scout.App` | `OpenWithDefaultApp` | Abrir en aplicación predeterminada | Open in default app |
 | `Preview.JumpToMatch` | `Scout.App` | `PreviewJumpToMatch` | Ir a coincidencia | Jump to match |
 | `Preview.MatchCount` | `Scout.App` | `PreviewMatchCount` | {0} coincidencias | {0} matches |
+| `Preview.OneMatch` | `Scout.App` | `PreviewOneMatch` | 1 coincidencia | 1 match |
+| `Preview.FoundAt` | `Scout.App` | `PreviewFoundAt` | Aparece en {0} | Found at {0} |
+| `Preview.FoundByName` | `Scout.App` | `PreviewFoundByName` | Coincide por el nombre | Matches by name |
 | `Preview.CodeLine` | `Scout.App` | `PreviewCodeLine` | Línea {0} | Line {0} |
 | `Preview.MatchedMoments` | `Scout.App` | `PreviewMatchedMoments` | Momentos coincidentes: | Matched moments: |
 | `Preview.EmptyDocument` | `Scout.App` | `PreviewEmptyDocument` | El documento no contiene texto legible. | The document contains no readable text. |
@@ -1988,7 +1991,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Models.InUseNow` | `Scout.App` | `ModelsInUseNow` | En uso | In use |
 | `About.Licenses` | `Scout.App` | `AboutLicenses` | Licencias | Licenses |
 | `About.LicenseTexts` | `Scout.App` | `AboutLicenseTexts` | Ver los textos completos | See the full texts |
-| `About.Credits` | `Scout.App` | `AboutCredits` | Scout: licencia Apache 2.0.<br>Iconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).<br>Letra: Inter (SIL OFL 1.1).<br>Piezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).<br>Los modelos que descargas conservan su propia licencia. | Scout: Apache License 2.0.<br>Icons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).<br>Typeface: Inter (SIL OFL 1.1).<br>Parts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).<br>The models you download keep their own license. |
+| `About.Credits` | `Scout.App` | `AboutCredits` | Scout: licencia Apache 2.0.<br>Iconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).<br>Letra: Google Sans e Inter (SIL OFL 1.1).<br>Piezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).<br>Los modelos que descargas conservan su propia licencia. | Scout: Apache License 2.0.<br>Icons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).<br>Typefaces: Google Sans and Inter (SIL OFL 1.1).<br>Parts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).<br>The models you download keep their own license. |
 | `Browser.EscapeHint` | `Scout.App` | `BrowserEscapeHint` | Esc vuelve a los resultados | Esc goes back to the results |
 | `Browser.Secure` | `Scout.App` | `BrowserSecure` | Conexión segura | Secure connection |
 | `Ask.ForgetLearning` | `Scout.App` | `AskForgetLearning` | ¿Olvidar lo que Scout aprendió de tus búsquedas? | Forget what Scout learned from your searches? |
@@ -2101,4 +2104,36 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Edit.SelectAll` | `Scout.App` | `EditSelectAll` | Seleccionar todo | Select all |
 | `Empty.NothingWith` | `Scout.App` | `EmptyNothingWith` | Nada con “{0}”. | Nothing with “{0}”. |
 | `Empty.Meant` | `Scout.App` | `EmptyMeant` | ¿Buscas “{0}”? | Did you mean “{0}”? |
+| `NowPlaying.Nothing` | `Scout.App` | `NowPlayingNothing` | No hay música sonando. | No music is playing. |
+| `Results.One` | `Scout.App` | `ResultsOne` | 1 resultado. | 1 result. |
+| `Results.Many` | `Scout.App` | `ResultsMany` | {0} resultados. | {0} results. |
+| `Settings.GlassPreview` | `Scout.App` | `SettingsGlassPreview` | Así se ve | How it looks |
+| `Settings.GlassPreviewHint` | `Scout.App` | `SettingsGlassPreviewHint` | La barra sobre un fondo de ejemplo. Cambia al mover lo de abajo. | The bar over a sample background. It changes as you move what is below. |
+| `Account.None` | `Scout.App` | `AccountNone` | Sin sesión | Not signed in |
+| `Account.In` | `Scout.App` | `AccountIn` | Con sesión | Signed in |
+| `Account.Opened` | `Scout.App` | `AccountOpened` | Ya la abriste | Already opened |
+| `Account.Refused` | `Scout.App` | `AccountRefused` | No te dejó entrar | It did not let you in |
+| `Account.SignIn` | `Scout.App` | `AccountSignIn` | Iniciar sesión | Sign in |
+| `Account.SignOut` | `Scout.App` | `AccountSignOut` | Cerrar sesión | Sign out |
+| `Account.Open` | `Scout.App` | `AccountOpen` | Abrir | Open |
+| `Account.Retry` | `Scout.App` | `AccountRetry` | Reintentar | Retry |
+| `Account.Private` | `Scout.App` | `AccountPrivate` | Scout no ve tu contraseña | Scout does not see your password |
+| `Account.Blocked` | `Scout.App` | `AccountBlocked` | ¿No te deja entrar? | Not letting you in? |
+| `Account.Outside` | `Scout.App` | `AccountOutside` | Abrir en tu navegador | Open in your browser |
+| `Account.RefusedTitle` | `Scout.App` | `AccountRefusedTitle` | {0} no te dejó entrar aquí | {0} did not let you in here |
+| `Account.RefusedDetail` | `Scout.App` | `AccountRefusedDetail` | Algunos servicios no aceptan navegadores dentro de otra app. Puedes usarlo en tu navegador de siempre. | Some services do not accept browsers inside another app. You can use it in your usual browser. |
+| `Account.RefusedCalendar` | `Scout.App` | `AccountRefusedCalendar` | Para ver tu siguiente cita aquí, pega el enlace de tu calendario en Ajustes. | To see your next appointment here, paste the link of your calendar in Settings. |
+| `Account.AskOut` | `Scout.App` | `AccountAskOut` | ¿Cerrar la sesión de {0}? | Sign out of {0}? |
+| `Account.AskOutAfter` | `Scout.App` | `AccountAskOutAfter` | Para volver a usarla en Scout tendrás que entrar de nuevo. | To use it in Scout again you will have to sign in. |
+| `Account.AskOutToo` | `Scout.App` | `AccountAskOutToo` | También se cierra la de {0}, porque usan la misma cuenta. | {0} is signed out too, because they use the same account. |
+| `Account.AskOutBrowser` | `Scout.App` | `AccountAskOutBrowser` | También se cierra en el navegador de Scout. | It is signed out in the browser of Scout too. |
+| `Account.OutFailed` | `Scout.App` | `AccountOutFailed` | No se pudo cerrar la sesión de {0}. Inténtalo otra vez. | {0} could not be signed out. Try again. |
+| `Services.Title` | `Scout.App` | `ServicesTitle` | Tus servicios | Your services |
+| `Services.Chosen` | `Scout.App` | `ServicesChosen` | Entra a lo que elegiste | Sign in to what you chose |
+| `Services.Any` | `Scout.App` | `ServicesAny` | ¿Quieres entrar a tus servicios? | Do you want to sign in to your services? |
+| `Services.Why` | `Scout.App` | `ServicesWhy` | Lo haces una vez y quedan listos en tus widgets. Scout nunca ve tu contraseña. | You do it once and they are ready in your widgets. Scout never sees your password. |
+| `Services.Later` | `Scout.App` | `ServicesLater` | Ahora no | Not now |
+| `Services.Done` | `Scout.App` | `ServicesDone` | Listo | Done |
+| `Services.Where` | `Scout.App` | `ServicesWhere` | Siempre está en Ajustes, Widgets | It is always in Settings, Widgets |
+| `Services.Rest` | `Scout.App` | `ServicesRest` | Los demás te esperan en Ajustes, Widgets | The rest wait for you in Settings, Widgets |
 <!-- END_TRANSLATION_INDEX -->

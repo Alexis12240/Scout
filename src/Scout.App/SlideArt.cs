@@ -30,6 +30,7 @@ internal sealed class OfficePictures(string path, CancellationToken token)
         try
         {
             if (OfficePackage.ReadPart(path, part) is not { } bytes) return null;
+            if (OfficeMetafile.Is(part)) return OfficeMetafile.Read(bytes, part);
             using var size = new MemoryStream(bytes);
             var frame = BitmapDecoder.Create(size, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
             int width = frame.PixelWidth, height = frame.PixelHeight;
@@ -104,6 +105,7 @@ internal static class SlideArt
                 var path = new Path { Data = outline, Fill = filled ? fill : null };
                 if (stroked && shape.Line is { } line) Stroke(path, line, pictures);
                 if (shape.FlipX || shape.FlipY) path.RenderTransform = new ScaleTransform(shape.FlipX ? -1 : 1, shape.FlipY ? -1 : 1, shape.Width / 2, shape.Height / 2);
+                if (shape.Shadow is { } shadow) path.Effect = Fall(shadow);
                 place.Children.Add(path);
             }
         }
@@ -118,6 +120,18 @@ internal static class SlideArt
             place.Children.Add(box);
         }
         return place;
+    }
+
+    static System.Windows.Media.Effects.Effect Fall(SlideShadow shadow)
+    {
+        var effect = new System.Windows.Media.Effects.DropShadowEffect
+        {
+            Color = System.Windows.Media.Color.FromRgb(shadow.Color.R, shadow.Color.G, shadow.Color.B), Opacity = shadow.Color.A / 255.0, BlurRadius = shadow.Blur, ShadowDepth = shadow.Distance,
+            // Windows counts the angle the other way round.
+            Direction = ((-shadow.Angle % 360) + 360) % 360
+        };
+        effect.Freeze();
+        return effect;
     }
 
     static void Stroke(Shape path, SlideStroke line, OfficePictures pictures)

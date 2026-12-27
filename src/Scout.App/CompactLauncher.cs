@@ -12,7 +12,15 @@ public partial class MainWindow
     const double StageVerticalMargin=20; // Stage Margin="10" top + bottom
     const double CompactBarHeight=74;
     const double CompactHeight=StageVerticalMargin+CompactBarHeight; // 94 DIP
-    const double FooterHeight=38;
+    static double FooterHeight=>38*TextScale.Row;
+    /// <summary>The player is a capsule of fixed height with two lines; its title is cut by the edge and has a hint with all of it.</summary>
+    const double PlayerTextLimit=1.2;
+    void FollowTextSize()
+    {
+        foreach(var piece in new FrameworkElement[]{HeaderDragRegion,LauncherPanel,Footer,ActionHost,ToastHost})TextScale.Follow(piece);
+        if(NowPlayingStrip is not null)TextScale.Follow(NowPlayingStrip,PlayerTextLimit);
+        TextScale.Changed+=()=>{if(exiting)return;lastLayoutSignature=null;UpdateLauncherLayout();};
+    }
     const double SettingsColumnWidth=38;
     const double UnsetWindowCoordinate=-99999;
 
@@ -41,6 +49,23 @@ public partial class MainWindow
         }
         ApplyLauncherLayout(allowMotion:false);
     }
+    ActionPanel? leavingCompactMenu;
+    /// <summary>The menu of the bar alone goes back into the bar, like the results; until then the window keeps its size.
+    /// False when it has to disappear at once.</summary>
+    bool FoldCompactMenu(ActionPanel panel)
+    {
+        if(!actionPanelWasCompact||!IsActive||!IsVisible||panel.Chose||Motion.Level==MotionLevel.None||!ResultsIsland.IsVisible)return false;
+        leavingCompactMenu=panel;panel.IsHitTestVisible=false;
+        BeginResultsIslandCollapse(FinishCompactMenu);
+        return true;
+    }
+    /// <summary>Ends at once what is left of the menu that goes back into the bar.</summary>
+    void FinishCompactMenu()
+    {
+        if(leavingCompactMenu is not {} panel)return;
+        leavingCompactMenu=null;
+        RemoveActionPanel(panel);
+    }
     void UpdateLauncherLayout()
     {
         if(!IsLoaded)return;
@@ -60,7 +85,7 @@ public partial class MainWindow
             if(collapse)
             {
                 expandedHeight=Math.Max(ExpandedMinHeight,Height);compact=true;
-                if(allowMotion&&IsLoaded&&LiquidSpring.MotionEnabled&&!compactMenu&&ResultsIsland is {Visibility:Visibility.Visible})
+                if(allowMotion&&IsLoaded&&Motion.Level!=MotionLevel.None&&!compactMenu&&ResultsIsland is {Visibility:Visibility.Visible})
                 {
                     collapsingResults=true;
                 }

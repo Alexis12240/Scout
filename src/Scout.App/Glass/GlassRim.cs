@@ -21,6 +21,43 @@ public sealed class GlassRim : FrameworkElement
     /// <summary>Light on the upper edge. Fainter on the bar, which is black there, but enough to tell it from a black desktop.</summary>
     public double Top { get; set; } = BarTop;
 
+    double light = 1.0;
+    bool flat;
+
+    /// <summary>How much of its light is lit; the dark line on the sides stays.</summary>
+    public double Light
+    {
+        get => light;
+        set
+        {
+            if (light == value)
+                return;
+            light = value;
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>One even and faint line, for the solid material that takes the place of the glass.</summary>
+    public bool Flat
+    {
+        get => flat;
+        set
+        {
+            if (flat == value)
+                return;
+            flat = value;
+            InvalidateVisual();
+        }
+    }
+
+    static readonly Pen FlatLine = MakeFlatLine();
+    static Pen MakeFlatLine()
+    {
+        var pen = new Pen(new SolidColorBrush(Color.FromArgb(46, 255, 255, 255)), 1.0); // 18 %
+        pen.Freeze();
+        return pen;
+    }
+
     public GlassRim()
     {
         IsHitTestVisible = false;
@@ -44,9 +81,15 @@ public sealed class GlassRim : FrameworkElement
     {
         if (LiquidBrushes.IsHighContrast || ActualWidth < 8 || ActualHeight < 8)
             return;
+        if (flat)
+        {
+            double r = Math.Max(0.0, Math.Min(Radius, Math.Min(ActualWidth, ActualHeight) * 0.5) - 0.5);
+            dc.DrawRoundedRectangle(null, FlatLine, new Rect(0.5, 0.5, ActualWidth - 1.0, ActualHeight - 1.0), r, r);
+            return;
+        }
         Line(dc, 0.35, 0.45, Colors.Black, y => 0.8 * Math.Clamp(1.0 + 1.6 * Math.Min(y, 0.0), 0.0, 1.0) * (1.0 - y * y));
-        Line(dc, 1.3, 0.5, Colors.White, y => 0.16 * (1.0 - Math.Abs(y)));
-        Line(dc, 0.7, 0.45, Colors.White, y => y > 0.0 ? 0.62 * Math.Pow(y, 1.4) : Top * y * y);
+        Line(dc, 1.3, 0.5, Colors.White, y => light * 0.16 * (1.0 - Math.Abs(y)));
+        Line(dc, 0.7, 0.45, Colors.White, y => light * (y > 0.0 ? 0.62 * Math.Pow(y, 1.4) : Top * y * y));
     }
 
     /// <param name="opacity">Opacity for the vertical part of the outward normal: -1 on top, 0 on the sides, 1 at the bottom.</param>

@@ -243,6 +243,8 @@ public partial class PreviewView : UserControl, IDisposable
         Video.Visibility = surface == PreviewSurface.Video ? Visibility.Visible : Visibility.Collapsed;
         FolderPanel.Visibility = surface == PreviewSurface.Folder ? Visibility.Visible : Visibility.Collapsed;
         AppPanel.Visibility = surface == PreviewSurface.Application ? Visibility.Visible : Visibility.Collapsed;
+        PaintFact();
+        PaintPlace();
     }
 
     void ResetTextCardFrame(bool documentSheet, bool codeSheet)
@@ -298,6 +300,9 @@ public partial class PreviewView : UserControl, IDisposable
         Heading.Text = hit.Title;
         Heading.ToolTip = openPath = hit.Path;
         Note.Text = "";
+        kindOfFile = sizeOfFile = whenOfFile = "";
+        shownHit = hit;
+        shownQuery = query;
         ShowFact("");
         loading.Start();
         var ext = Path.GetExtension(hit.Path).ToLowerInvariant();
@@ -316,6 +321,7 @@ public partial class PreviewView : UserControl, IDisposable
             if (!File.Exists(hit.Path)) throw new IOException(UiText.Get(UiStrings.FileUnavailable));
             if (!await Task.Run(() => store.CanAccessPath(hit.Path), cancellation.Token))
                 throw new IOException(UiText.Get(UiStrings.FileNoLongerAvailableWithin));
+            await ReadFileFactAsync(hit.Path);
 
             if (LocalHtmlDocument.Supports(hit.Path))
             {
@@ -415,13 +421,14 @@ public partial class PreviewView : UserControl, IDisposable
     void WindowStateChanged(object? sender, EventArgs e)
     {
         bool maximized = stateSource?.WindowState == WindowState.Maximized;
-        ShowMaximize(maximized);
+        ShowMaximize(maximized && !beside);
         if (!maximized) LeaveFullScreen();
     }
 
 
     public void Dispose()
     {
+        if (cancellation.IsCancellationRequested) return;
         ThemePalette.Changed -= OnThemeChanged;
         DetachPdfInput();
         CloseFind();

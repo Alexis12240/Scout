@@ -24,9 +24,6 @@ public static class Motion
     /// <summary>What stands for a movement when nothing may move.</summary>
     static readonly Duration StillFadeTime = TimeSpan.FromMilliseconds(120);
 
-    /// <summary>Scout opens many times a day, so its entrance is shorter than any spring.</summary>
-    static readonly Duration ArriveTime = TimeSpan.FromMilliseconds(130);
-
     public static MotionLevel Level =>
         SystemParameters.HighContrast ? MotionLevel.None
         : SystemParameters.ClientAreaAnimation && Application.Current?.TryFindResource("UseAnimations") is not false ? MotionLevel.Full
@@ -39,31 +36,16 @@ public static class Motion
     internal static DoubleAnimation To(double value, Spring spring, double? from = null) =>
         new() { From = from, To = value, Duration = TimeSpan.FromSeconds(spring.Settle), EasingFunction = new SpringEase(spring) };
 
-    internal static DoubleAnimation Fade(double value, double? from = null) =>
-        new() { From = from, To = value, Duration = Enabled ? FadeTime : StillFadeTime };
-
-    /// <summary>The window as it opens. The text and the tint are complete from the first frame.</summary>
-    internal static void Arrive(FrameworkElement stage)
-    {
-        if (!Enabled)
-        {
-            stage.RenderTransform = Transform.Identity;
-            return;
-        }
-        var scale = new ScaleTransform(1, 1);
-        stage.RenderTransformOrigin = new Point(0.5, 0);
-        stage.RenderTransform = scale;
-        var grow = new DoubleAnimation(0.985, 1, ArriveTime) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop };
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
-    }
+    /// <param name="menu">Menus are small and used in a row: they take the short time also when nothing moves.</param>
+    internal static DoubleAnimation Fade(double value, double? from = null, bool menu = false) =>
+        new() { From = from, To = value, Duration = Enabled || menu ? FadeTime : StillFadeTime };
 
     /// <summary>A page or a menu that takes the place of another.</summary>
-    internal static void Reveal(UIElement element)
+    internal static void Reveal(UIElement element, bool menu = false)
     {
         if (Level == MotionLevel.None)
             return;
-        var fade = Fade(1, 0);
+        var fade = Fade(1, 0, menu);
         fade.FillBehavior = FillBehavior.Stop;
         element.BeginAnimation(UIElement.OpacityProperty, fade);
         if (!Enabled || element is not FrameworkElement frame)

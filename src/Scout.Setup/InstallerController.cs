@@ -54,7 +54,8 @@ internal sealed class InstallerController:IDisposable
         pose = new(window, Get<Canvas>("MascotRig"), Get<ScaleTransform>("PoseScale"), Get<RotateTransform>("PoseTilt"), Get<TranslateTransform>("PoseBob"), Get<ScaleTransform>("PoseEyeHeight"), Get<TranslateTransform>("PoseEyes"), Get<ShapePath>("EyeShapes"), Get<ShapePath>("HappyEyeShapes"));
         SystemParameters.StaticPropertyChanged += ContrastChanged;
         english = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
-        Get<TextBox>("InstallPathText").Text = options.Destination;
+        ShowPath(options.Destination);
+        ScrollFade.Attach(window);
 
         scaleTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1300) };
         scaleTimer.Tick += (_, _) => _ = PollWindowsTextScaleAsync();
@@ -200,6 +201,8 @@ internal sealed class InstallerController:IDisposable
     void Text(string name,UiString text,params object[] args)=>Get<TextBlock>(name).Text=Tr(text,args);
     void Content(string name,UiString text,params object[] args)=>Get<Button>(name).Content=Tr(text,args);
     void Click(string name,Action action)=>Get<Button>(name).Click+=(_,_)=>action();
+    // A long path ends in dots; whole, it is in its tooltip.
+    void ShowPath(string path){var text=Get<TextBlock>("InstallPathText");text.Text=path;text.ToolTip=path;}
     void Wire()
     {
         Click("WelcomeContinue",()=>{pose.Launch();Show(ViewState.Config,true);});
@@ -260,8 +263,7 @@ internal sealed class InstallerController:IDisposable
                 }
             };
         }
-        Get<TextBox>("InstallPathText").TextChanged+=(_,_)=>{if(!running)pose.Typing();};
-        Click("ChangePathButton",()=>{var dialog=new Microsoft.Win32.OpenFolderDialog{Title=Tr(UiStrings.SetupChooseFolderTitle),InitialDirectory=Get<TextBox>("InstallPathText").Text,Multiselect=false};if(dialog.ShowDialog(window)==true)Get<TextBox>("InstallPathText").Text=dialog.FolderName;});
+        Click("ChangePathButton",()=>{var dialog=new Microsoft.Win32.OpenFolderDialog{Title=Tr(UiStrings.SetupChooseFolderTitle),InitialDirectory=Get<TextBlock>("InstallPathText").Text,Multiselect=false};if(dialog.ShowDialog(window)==true){ShowPath(dialog.FolderName);if(!running)pose.Typing();}});
         foreach (string controlName in new[] { "WelcomeContinue", "ConfigInstall", "FinishRestart", "LanguageButton", "ColorViolet", "ColorCyan", "ColorCoral", "ColorAmber", "CreateShortcut", "StartWithWindows", "ChangePathButton" })
         {
             var control = Get<FrameworkElement>(controlName);
@@ -312,7 +314,7 @@ internal sealed class InstallerController:IDisposable
             // AcquireApplicationOwnership opens a Mutex with thread affinity; keep its
             // acquisition and disposal on the UI thread (awaits resume on UI context).
             using var ownership = WindowsIntegration.AcquireApplicationOwnership();
-            destination = WindowsIntegration.ValidateDestination(Get<TextBox>("InstallPathText").Text);
+            destination = WindowsIntegration.ValidateDestination(Get<TextBlock>("InstallPathText").Text);
             Show(ViewState.Progress, true);
             Get<Button>("ProgressCancel").IsEnabled = true;
             pose.InstallBegin();

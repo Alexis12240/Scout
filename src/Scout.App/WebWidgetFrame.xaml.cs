@@ -7,12 +7,12 @@ using System.Windows.Media.Imaging;
 using Scout.Core;
 namespace Scout;
 
-internal enum WebPageState{Opening,Ready,Offline,Failed}
+internal enum WebPageState{Opening,Ready,Offline,Failed,Refused}
 
 /// <summary>The glass around a web page: its icon, its name and three buttons; and what it says while there is no page to show.</summary>
 public partial class WebWidgetFrame : UserControl
 {
-    internal event Action? PinRequested,ExpandRequested,CloseRequested,RetryRequested;
+    internal event Action? PinRequested,ExpandRequested,CloseRequested,RetryRequested,RefusalRequested,OutsideRequested;
 
     static readonly Brush PinnedFill=Frozen(Color.FromArgb(0x70,255,255,255));
     static SolidColorBrush Frozen(Color color){var brush=new SolidColorBrush(color);brush.Freeze();return brush;}
@@ -28,16 +28,23 @@ public partial class WebWidgetFrame : UserControl
         Expand.Click+=(_,_)=>ExpandRequested?.Invoke();
         CloseButton.Click+=(_,_)=>CloseRequested?.Invoke();
         Retry.Click+=(_,_)=>RetryRequested?.Invoke();
+        UiText.Bind(SignInNote,TextBlock.TextProperty,UiStrings.AccountPrivate);
+        UiText.Bind(Blocked,ContentControl.ContentProperty,UiStrings.AccountBlocked);
+        UiText.Bind(Outside,ContentControl.ContentProperty,UiStrings.AccountOutside);
+        Blocked.Click+=(_,_)=>RefusalRequested?.Invoke();
+        Outside.Click+=(_,_)=>OutsideRequested?.Invoke();
         ShowPinned(false);
         ShowState(WebPageState.Opening);
     }
+
+    WebWidgetDescriptor? shown;
 
     internal FrameworkElement Handle=>Header;
     internal FrameworkElement Slot=>PageSlot;
 
     internal void ShowPage(WebWidgetDescriptor page,BitmapSource? icon)
     {
-        Title.Text=page.Title;
+        shown=page;Title.Text=page.Title;
         Drawing.Data=(Geometry)Resources[page.IconKey switch{"message-circle"=>"ChatGlyph","calendar"=>"CalendarGlyph",_=>"MusicGlyph"}];
         Own.Source=icon;
         Drawing.Visibility=icon is null?Visibility.Visible:Visibility.Collapsed;
@@ -50,14 +57,20 @@ public partial class WebWidgetFrame : UserControl
         if(pinned)Pin.Background=PinnedFill;else Pin.ClearValue(BackgroundProperty);
     }
 
+    /// <summary>While the user is signing in: who sees the password, and a way out if the page does not let them in.</summary>
+    internal void ShowSignIn(bool on)=>SignInRow.Visibility=on?Visibility.Visible:Visibility.Collapsed;
+
     internal void ShowState(WebPageState state)
     {
+        Outside.Visibility=state==WebPageState.Refused?Visibility.Visible:Visibility.Collapsed;
         Message.Visibility=state==WebPageState.Ready?Visibility.Collapsed:Visibility.Visible;
         Warning.Visibility=Retry.Visibility=state==WebPageState.Opening?Visibility.Collapsed:Visibility.Visible;
         MessageDetail.Visibility=state==WebPageState.Opening?Visibility.Collapsed:Visibility.Visible;
         (MessageTitle.Text,MessageDetail.Text)=state switch
         {
             WebPageState.Offline=>English?("No connection","It tries again when it comes back"):("No hay conexión","Se vuelve a intentar al regresar"),
+            WebPageState.Refused when shown is {} page=>(UiText.Get(UiStrings.AccountRefusedTitle,WebSession.Keeper(page)),
+                UiText.Get(UiStrings.AccountRefusedDetail)+(page.Id=="google-calendar"?" "+UiText.Get(UiStrings.AccountRefusedCalendar):"")),
             WebPageState.Failed=>English?("The page did not open","Try again in a moment"):("La página no abrió","Vuelve a intentarlo en un momento"),
             _=>(English?"Opening…":"Abriendo…","")
         };

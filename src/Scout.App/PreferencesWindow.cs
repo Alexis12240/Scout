@@ -101,6 +101,11 @@ internal sealed class PreferencesWindow : InternalPageWindow
     internal List<string> EnabledWebWidgets,EnabledOwnWidgets,QuietWidgets,QuotingWidgets;
     /// <summary>Asked before a page is turned off, with the pages that are on.</summary>
     internal Func<string,IReadOnlyList<string>,bool>? MayTurnOffPage { get; set; }
+    /// <summary>How the account of a web page is, its icon, and what its button does.</summary>
+    internal Func<string,WebAccount>? AccountOf { get; set; }
+    internal Func<WebWidgetDescriptor,System.Windows.Media.Imaging.BitmapSource?>? PageIcon { get; set; }
+    internal Action<string>? PressAccount { get; set; }
+    internal Action RefreshAccounts { get; private set; }=()=>{};
     internal bool FrostFromDesktop;
     internal int Tint,LiquidGlassIntensity,GlassRelief;
     Action? refreshGlassIntensityLabel;
@@ -113,7 +118,8 @@ internal sealed class PreferencesWindow : InternalPageWindow
     readonly TextBlock saveError=new(){TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(2,0,2,10),Visibility=Visibility.Collapsed};
     // Resolved engine files: one compact line each (file name; full path in tooltip and copy menu).
     readonly StackPanel nativePathStatus=new(){Width=235};
-    readonly TextBlock backdropFeedback=new(){TextWrapping=TextWrapping.Wrap,FontSize=11,Margin=new Thickness(0,4,0,0),Visibility=Visibility.Collapsed};
+    readonly GlassPreview glassPreview=new();
+    readonly TextBlock backdropFeedback=new(){TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(0,4,0,0),Visibility=Visibility.Collapsed};
     bool backdropRequested,backdropEffective;
     string backdropReason="";
     readonly TextBox filter=new(){Name="SettingsFilter",ToolTip=UiText.Get(UiStrings.SearchSettings)};
@@ -227,6 +233,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         var updates=new Button{Content=UiText.Get(UiStrings.UpdatesCheck),MinWidth=150};updates.Click+=(_,_)=>{Flush();OpenUpdates?.Invoke();};Row(PreferenceSection.Updates,UiStrings.UpdatesCheck,UiStrings.UpdatesCheckHint,"material:changelog",updates);
         var mascotWizard=new Button{Content=UiText.Get(UiStrings.SettingsMascotWizardOpen),MinWidth=150};mascotWizard.Click+=(_,_)=>{Flush();OpenMascotWizard?.Invoke();};Row(PreferenceSection.General,UiStrings.SettingsMascotWizard,UiStrings.SettingsMascotWizardHint,"material:wizard",mascotWizard,"asistente configuracion mascota onboarding wizard setup");
         var whatsNew=new Button{Content=UiText.Get(UiStrings.SettingsWhatsNewOpen),MinWidth=150};whatsNew.Click+=(_,_)=>{Flush();OpenWhatsNew?.Invoke();};Row(PreferenceSection.Updates,UiStrings.SettingsWhatsNew,UiStrings.SettingsWhatsNewHint,"material:changelog",whatsNew,"novedades version cambios release notes whats new");
+        Row(PreferenceSection.Appearance,UiStrings.SettingsGlassPreview,UiStrings.SettingsGlassPreviewHint,"material:sparkles",glassPreview,"muestra vista previa preview sample");
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsTransparency,UiStrings.SettingsTransparencyHintBrief,"material:layers",Backdrop,value=>{Backdrop=value;ShowGlassRows();ApplyFilter();},backdropFeedback);
         var tint=new Slider{Name="BackdropTint",Minimum=TintStops[0].Value,Maximum=TintStops[^1].Value,Value=Math.Clamp(Tint,TintStops[0].Value,TintStops[^1].Value),TickFrequency=1,IsSnapToTickEnabled=true,VerticalAlignment=VerticalAlignment.Center};tint.SetResourceReference(StyleProperty,"ModernSlider");tint.Margin=OnTheTitleLine;EnableLiquidThumb(tint);
         glassRows[0]=Row(PreferenceSection.Appearance,UiStrings.SettingsTint,UiStrings.SettingsTintHintBrief,"material:brightness",TintPanel(tint),"cristal opacidad fondo oscurecimiento");AutomationProperties.SetName(tint,UiText.Get(UiStrings.SettingsTintAccessible));accessibleNames[tint]=UiStrings.SettingsTintAccessible;
@@ -252,7 +259,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         accessibleNames[edge]=UiStrings.GlassRelief;
                 var edgeValue=new TextBlock{Text=$"{GlassRelief} %"};
         var edgePanel=WithValue(edge,edgeValue);
-        glassRows[2]=Row(PreferenceSection.Appearance,UiStrings.GlassRelief,UiStrings.GlassReliefHint,"material:layers",edgePanel,"relieve bordes glass depth");ShowGlassRows();
+        glassRows[2]=Row(PreferenceSection.Appearance,UiStrings.GlassRelief,UiStrings.GlassReliefHint,"material:layers",edgePanel,"relieve bordes glass depth");ShowGlassRows();ShowGlassPreview();
         edge.ValueChanged+=(_,_)=>{GlassRelief=(int)Math.Round(edge.Value);edgeValue.Text=$"{GlassRelief} %";MarkChanged(true);};
         Choice(PreferenceSection.Appearance,UiStrings.SettingsFont,UiStrings.SettingsFontHint,"Aa",new[]{"Google Sans","Inter","Segoe UI","Arial"},Typeface,value=>Typeface=value);
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsMotion,UiStrings.SettingsMotionHint,"material:play",Animations,value=>Animations=value);
@@ -319,13 +326,16 @@ internal sealed class PreferencesWindow : InternalPageWindow
             "microfono microphone dispositivo entrada audio input device voz voice",
             value=>microphoneNames.TryGetValue(value,out var name)?name:null);
 
-        var wsearchNote=new TextBlock{TextWrapping=TextWrapping.Wrap,FontSize=11,Margin=new Thickness(0,4,0,0)};
+        var wsearchNote=new TextBlock{TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(0,4,0,0)};
         var wsearchButton=new Button{MinWidth=150};
         WindowsSearchStatus wsearchStatus=new WindowsSearchAdvisor().Inspect();
         void RefreshWindowsSearchUi()
         {
             wsearchStatus=new WindowsSearchAdvisor().Inspect();
-            wsearchNote.Text=wsearchStatus.Detail;
+            // The advisor explains itself in English; these are the sentences the wizard uses for the same states.
+            wsearchNote.Text=UiText.Get(!wsearchStatus.ServiceInstalled?UiStrings.WizardSearchAbsent
+                :wsearchStatus.CanOfferOptInDisable?UiStrings.WizardSearchActive
+                :wsearchStatus.StartMode==WindowsSearchStartMode.Disabled?UiStrings.WizardSearchOff:UiStrings.WizardSearchManual);
             if(!wsearchStatus.ServiceInstalled)
             {
                 wsearchButton.Content=UiText.Get(UiStrings.SettingsWindowsSearchUnavailable);
@@ -535,9 +545,11 @@ internal sealed class PreferencesWindow : InternalPageWindow
             Own(UiStrings.SettingsWidgetCopied,ScoutSettings.CopiedWidget,false)
         ])),"temporizador bateria disco portapapeles copiado cita timer battery drive clipboard",copiedNote);
         AddCalendarRow();
-        Row(PreferenceSection.Widgets,UiStrings.SettingsWebWidgets,UiStrings.SettingsWebWidgetsHint,"material:widgets",Lively(new WidgetSwitches([UiStrings.SettingsWidgetOn,UiStrings.SettingsWidgetTells,UiStrings.SettingsWidgetQuotes],
+        var pages=Lively(new WidgetSwitches([UiStrings.SettingsWidgetOn,UiStrings.SettingsWidgetTells,UiStrings.SettingsWidgetQuotes],
             [..WebWidgetCatalog.Presets.Select(page=>new WidgetLine(null,page.Title,On(EnabledWebWidgets,page.Id,()=>MayTurnOffPage?.Invoke(page.Id,EnabledWebWidgets)??true),
-                page.IconKey=="music"?null:Tells(page.Id),page.IconKey=="music"?null:On(QuotingWidgets,page.Id)))])),"whatsapp spotify apple music calendar widgets web avisos notices");
+                page.IconKey=="music"?null:Tells(page.Id),page.IconKey=="music"?null:On(QuotingWidgets,page.Id)){Account=new(page.Title,()=>AccountOf?.Invoke(page.Id)??WebAccount.None,()=>PressAccount?.Invoke(page.Id),signOut:true),Badge=()=>PageBadge.Make(page,PageIcon?.Invoke(page))})]));
+        RefreshAccounts=pages.Refresh;
+        Row(PreferenceSection.Widgets,UiStrings.SettingsWebWidgets,UiStrings.SettingsWebWidgetsHint,"material:widgets",pages,"iniciar cerrar sesion cuenta sign in account whatsapp spotify apple music calendar widgets web avisos notices");
     }
     static WidgetSwitches Lively(WidgetSwitches switches){foreach(var check in switches.Children.OfType<CheckBox>())EnableLiquidThumb(check);return switches;}
     void AddCalendarRow()
@@ -624,7 +636,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     static readonly (UiString Name,UiString[] Titles)[] Groups=
     [
         (UiStrings.GroupScout,[UiStrings.SettingsLanguage,UiStrings.SettingsMonitor,UiStrings.SettingsStartup]),
-        (UiStrings.GroupGlass,[UiStrings.SettingsTransparency,UiStrings.SettingsTint,UiStrings.SettingsGlassIntensity,UiStrings.GlassRelief]),
+        (UiStrings.GroupGlass,[UiStrings.SettingsGlassPreview,UiStrings.SettingsTransparency,UiStrings.SettingsTint,UiStrings.SettingsGlassIntensity,UiStrings.GlassRelief]),
         (UiStrings.GroupColorMotion,[UiStrings.SettingsTheme,UiStrings.SettingsColor,UiStrings.SettingsMotion,UiStrings.SettingsScroll]),
         (UiStrings.GroupTextIcons,[UiStrings.SettingsFont,UiStrings.SettingsIcons,UiStrings.SettingsCompact]),
         (UiStrings.GroupLearning,[UiStrings.SettingsFavorites,UiStrings.SettingsLearning,UiStrings.SettingsLocalSearch]),
@@ -837,8 +849,10 @@ internal sealed class PreferencesWindow : InternalPageWindow
         double from=saveStatus.Opacity,to=on?1:0;saveStatus.Opacity=to;
         saveStatus.BeginAnimation(OpacityProperty,on||!Animations||SystemParameters.HighContrast?null:new System.Windows.Media.Animation.DoubleAnimation(from,to,TimeSpan.FromMilliseconds(200)){FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop});
     }
+    void ShowGlassPreview()=>glassPreview.Show(Tint,LiquidGlassIntensity,GlassRelief,Backdrop,FrostFromDesktop);
     void MarkChanged(bool debounce=false)
     {
+        ShowGlassPreview();
         if(restoringEngine)return;
         pending=true;saveError.Visibility=Visibility.Collapsed;saveStatus.Text=UiText.Get(debounce?UiStrings.PendingApplication:UiStrings.Applying);retrySave.Visibility=Visibility.Collapsed;ShowStatus(true);saveTimer.Stop();if(debounce)saveTimer.Start();else Flush();
     }

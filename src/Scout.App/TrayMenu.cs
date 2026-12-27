@@ -37,7 +37,7 @@ public partial class MainWindow
         }
         void OpenDialog(Action action){ShowScout();action();}
         Add(UiStrings.TrayOpen,ShowScout,main:true);
-        Add(UiStrings.TrayDiagnostics,()=>OpenDialog(ShowDiagnostics));
+        Add(UiStrings.StatusPage,()=>OpenDialog(ShowDiagnostics));
         Add(UiStrings.TrayStorage,()=>OpenDialog(()=>OpenPreferences(PreferenceSection.Storage)));
         Add(UiStrings.TrayFavorites,()=>OpenDialog(async()=>await ManageFavorites()));
         Add(UiStrings.TrayAppearance,()=>OpenDialog(()=>OpenPreferences(PreferenceSection.Appearance)));

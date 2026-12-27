@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Media;
@@ -16,6 +17,15 @@ public partial class MainWindow
     readonly ScoutTimer countdown=new(()=>DateTime.UtcNow);
     DispatcherTimer? countdownClock;
     NoticeWindow? countdownNotice;
+
+    static string TimerMark=>Path.Combine(ScoutSettings.DataDirectory,"timer.json");
+
+    /// <summary>Takes up the countdown of the last time. If it ended with Scout closed, it says so now and how long ago.</summary>
+    void ResumeCountdown()
+    {
+        if(countdown.Restore(TimerFile.Read(TimerMark)))WatchCountdown();
+        countdown.Changed+=()=>TimerFile.Write(TimerMark,countdown.Keep());
+    }
 
     /// <summary>The tall first row that offers to start what was typed, or null when it does not read as a time.</summary>
     ResultItem? CreateCountdownItem(string text)

@@ -12,9 +12,16 @@
   <Geometry x:Key="CopyGlyph">M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z</Geometry>
   <Geometry x:Key="CheckGlyph">M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z</Geometry>
   <Geometry x:Key="CloseGlyph">M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z</Geometry>
+  <Geometry x:Key="TaskGlyph">M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z</Geometry>
+  <Geometry x:Key="TimerGlyph">M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42C16.07 4.74 14.12 4 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9 9-4.03 9-9c0-2.12-.74-4.07-1.97-5.61z</Geometry>
+  <Geometry x:Key="BookmarkGlyph">M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2z</Geometry>
+  <Geometry x:Key="ClipboardGlyph">M19 3h-4.18C14.4 1.84 13.3 1 12 1c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm7 16H5V5h2v3h10V5h2v14z</Geometry>
+  <Geometry x:Key="ComputerGlyph">M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z</Geometry>
   <SolidColorBrush x:Key="CardFill" Color="#12FFFFFF"/>
   <SolidColorBrush x:Key="TrackFill" Color="#4DFFFFFF"/>
   <Style x:Key="SectionTitle" TargetType="TextBlock"><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Margin" Value="8,0,8,8"/></Style>
+  <Style x:Key="SectionHead" TargetType="DockPanel"><Setter Property="Margin" Value="8,0,8,8"/></Style>
+  <Style x:Key="SectionIcon" TargetType="Path"><Setter Property="Width" Value="15"/><Setter Property="Height" Value="15"/><Setter Property="Stretch" Value="Uniform"/><Setter Property="Fill" Value="{DynamicResource Muted}"/><Setter Property="Margin" Value="0,0,8,0"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
   <Style x:Key="Section" TargetType="StackPanel"><Setter Property="Margin" Value="0,0,0,18"/></Style>
   <Style x:Key="Card" TargetType="Border"><Setter Property="CornerRadius" Value="18"/><Setter Property="Background" Value="{StaticResource CardFill}"/><Setter Property="Padding" Value="14,12"/></Style>
   <Style x:Key="CardTitle" TargetType="TextBlock"><Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
@@ -48,7 +55,7 @@
    <StackPanel x:Name="NewsRows"/>
   </StackPanel>
   <StackPanel x:Name="AgendaSection" Style="{StaticResource Section}">
-   <TextBlock x:Name="AgendaLabel" Style="{StaticResource SectionTitle}"/>
+   <DockPanel Style="{StaticResource SectionHead}"><Path Style="{StaticResource SectionIcon}" Data="{StaticResource CalendarGlyph}"/><TextBlock x:Name="AgendaLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/></DockPanel>
    <Border Style="{StaticResource Card}">
     <Grid>
      <StackPanel x:Name="AgendaCard">
@@ -68,7 +75,7 @@
    </Border>
   </StackPanel>
   <StackPanel x:Name="TaskSection" Style="{StaticResource Section}">
-   <TextBlock x:Name="TaskLabel" Style="{StaticResource SectionTitle}"/>
+   <DockPanel Style="{StaticResource SectionHead}"><Path Style="{StaticResource SectionIcon}" Data="{StaticResource TaskGlyph}"/><TextBlock x:Name="TaskLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/></DockPanel>
    <Border Style="{StaticResource Card}">
     <Grid>
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -87,7 +94,7 @@
    </Border>
   </StackPanel>
   <StackPanel x:Name="TimerSection" Style="{StaticResource Section}">
-   <TextBlock x:Name="TimerLabel" Style="{StaticResource SectionTitle}"/>
+   <DockPanel Style="{StaticResource SectionHead}"><Path Style="{StaticResource SectionIcon}" Data="{StaticResource TimerGlyph}"/><TextBlock x:Name="TimerLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/></DockPanel>
    <Border Style="{StaticResource Card}">
     <Grid>
      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -102,7 +109,7 @@
    </Border>
   </StackPanel>
   <StackPanel x:Name="ReadingSection" Style="{StaticResource Section}">
-   <TextBlock x:Name="ReadingLabel" Style="{StaticResource SectionTitle}"/>
+   <DockPanel Style="{StaticResource SectionHead}"><Path Style="{StaticResource SectionIcon}" Data="{StaticResource BookmarkGlyph}"/><TextBlock x:Name="ReadingLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/></DockPanel>
    <Button x:Name="ReadingCard" Style="{StaticResource CardButton}" Click="Reading_Click">
     <Grid>
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -119,12 +126,13 @@
   <StackPanel x:Name="CopiedSection" Style="{StaticResource Section}">
    <DockPanel Margin="0,-6,0,2">
     <Button x:Name="CopiedClear" DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Margin="0" Padding="12,0" MinHeight="32" FontSize="13" Click="CopiedClear_Click"/>
-    <TextBlock x:Name="CopiedLabel" Style="{StaticResource SectionTitle}" Margin="8,0" VerticalAlignment="Center"/>
+    <Path Style="{StaticResource SectionIcon}" Margin="8,0,8,0" Data="{StaticResource ClipboardGlyph}"/>
+    <TextBlock x:Name="CopiedLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/>
    </DockPanel>
    <StackPanel x:Name="CopiedRows"/>
   </StackPanel>
   <StackPanel x:Name="MachineSection" Style="{StaticResource Section}">
-   <TextBlock x:Name="MachineLabel" Style="{StaticResource SectionTitle}"/>
+   <DockPanel Style="{StaticResource SectionHead}"><Path Style="{StaticResource SectionIcon}" Data="{StaticResource ComputerGlyph}"/><TextBlock x:Name="MachineLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/></DockPanel>
    <Border Style="{StaticResource Card}">
     <StackPanel>
      <Grid x:Name="DriveRow" Height="26"><Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" MinWidth="104"/></Grid.ColumnDefinitions>

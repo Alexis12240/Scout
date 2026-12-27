@@ -336,6 +336,8 @@ internal sealed class SheetBoard : Panel, IScrollInfo
             // The colour covers the lines of the grid, as in Excel.
             if (cell.Look.Fill is { } fill) pen.DrawRectangle(SlideArt.Solid(fill), null, new Rect(Math.Round(place.X) - 1, Math.Round(place.Y) - 1, Math.Round(place.Right) - Math.Round(place.X) + 1, Math.Round(place.Bottom) - Math.Round(place.Y) + 1));
             if (cell.Bar > 0) pen.DrawRectangle(SlideArt.Solid(cell.BarColor), null, new Rect(place.X + 1, place.Y + 1, Math.Max(1, (place.Width - 3) * cell.Bar), Math.Max(1, place.Height - 3)));
+            if (cell.Spark is { } spark) SheetMarks.Spark(pen, place, spark);
+            if (cell.Icon is { } icon) SheetMarks.Icon(pen, place, icon);
         }
         for (int r = r1; r <= r2; r++)
             for (int c = c1; c <= c2; c++)
@@ -350,7 +352,7 @@ internal sealed class SheetBoard : Panel, IScrollInfo
                 if (look.Right is { } d && !(inside && c < area.Right)) pen.DrawLine(Of(d), new(right, t), new(right, b));
                 if (look.Bottom is { } w && !(inside && r < area.Bottom)) pen.DrawLine(Of(w), new(l, b), new(right, b));
             }
-        foreach (var (r, c, place, cell) in shown) if (cell.Text.Length > 0) Write(pen, r, c, place, cell);
+        foreach (var (r, c, place, cell) in shown) if (cell.Text.Length > 0 && cell.Icon is not { Alone: true }) Write(pen, r, c, place, cell);
 
         if (Chosen is { } chosen)
         {
@@ -366,7 +368,7 @@ internal sealed class SheetBoard : Panel, IScrollInfo
         var look = cell.Look;
         bool number = cell.Raw is not null, strong = current == (row, column);
         string across = look.Across.Length > 0 ? look.Across : number ? "right" : "left";
-        double indent = look.Indent * 9, room = Math.Max(1, place.Width - 2 * Pad - indent);
+        double indent = look.Indent * 9 + (cell.Icon is not null && across == "left" ? 17 : 0), room = Math.Max(1, place.Width - 2 * Pad - indent);
         if (!drawnTexts.TryGetValue((row, column), out var known)) drawnTexts[(row, column)] = known = Prepare(cell, strong, room);
         var (text, spans) = known;
         bool wraps = look.Wrap || across == "justify";

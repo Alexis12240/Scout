@@ -22,7 +22,7 @@ internal sealed class WebWidgetPage : IDisposable
     readonly string profile;
     readonly PageIcons icons;
     readonly HwndSource host;
-    readonly DispatcherTimer idle=new(DispatcherPriority.Background),nap=new(DispatcherPriority.Background),settle=new(DispatcherPriority.Background){Interval=WebNews.Doubt+TimeSpan.FromMilliseconds(200)};
+    readonly DispatcherTimer idle=new(DispatcherPriority.Background),nap=new(DispatcherPriority.Background),settle=new(DispatcherPriority.Background){Interval=WebNews.Doubt+TimeSpan.FromMilliseconds(200)},entry=new(DispatcherPriority.Background){Interval=TimeSpan.FromSeconds(3)};
     DateTime used=DateTime.UtcNow;
     bool announces,looking;
     CoreWebView2Controller? controller;
@@ -32,6 +32,8 @@ internal sealed class WebWidgetPage : IDisposable
     internal event Action<WebPageState>? StateChanged;
     /// <summary>The count changed; true when it is to be announced.</summary>
     internal event Action<bool>? NewsChanged;
+    /// <summary>Whether its session was there when it was looked at; only for the pages where that can be told.</summary>
+    internal event Action<bool>? AccountSeen;
     internal event Action? IconChanged,EscapePressed,Unloaded;
 
     internal WebPageState State{get;private set;}=WebPageState.Opening;
@@ -80,6 +82,8 @@ internal sealed class WebWidgetPage : IDisposable
         }
         idle.Tick+=(_,_)=>UnloadWhenQuiet();
         nap.Tick+=(_,_)=>Look().Observe("web-widget-nap");
+        // Signing in may happen in another window, without this page moving on.
+        entry.Tick+=(_,_)=>SeeAccount().Observe("web-widget-account");
         settle.Tick+=(_,_)=>{settle.Stop();if(News.Settle())NewsChanged?.Invoke(false);};
     }
 
@@ -120,12 +124,15 @@ internal sealed class WebWidgetPage : IDisposable
         core.NavigationStarting+=(_,e)=>{if(!Queries.IsWeb(e.Uri)&&e.Uri!="about:blank")e.Cancel=true;};
         core.NavigationCompleted+=(_,e)=>
         {
+            if(WebSession.IsRefusal(core.Source)){Set(WebPageState.Refused);return;}
+            if(e.IsSuccess)SeeAccount().Observe("web-widget-account");
             // Leaving one page for another also ends the first one; that is not a failure.
             if(e.IsSuccess||e.WebErrorStatus==CoreWebView2WebErrorStatus.OperationCanceled||e.HttpStatusCode>0)Set(WebPageState.Ready);
             else Set(e.WebErrorStatus is CoreWebView2WebErrorStatus.Disconnected or CoreWebView2WebErrorStatus.HostNameNotResolved
                 or CoreWebView2WebErrorStatus.CannotConnect or CoreWebView2WebErrorStatus.ServerUnreachable or CoreWebView2WebErrorStatus.Timeout
                 or CoreWebView2WebErrorStatus.ConnectionAborted or CoreWebView2WebErrorStatus.ConnectionReset?WebPageState.Offline:WebPageState.Failed);
         };
+        core.SourceChanged+=(_,_)=>{if(WebSession.IsRefusal(core.Source))Set(WebPageState.Refused);};
         core.NewWindowRequested+=(_,e)=>
         {
             // A sign-in opens a small window with a size and has to answer to this page, so it stays inside the browser.
@@ -195,6 +202,23 @@ internal sealed class WebWidgetPage : IDisposable
         }
         catch(Exception error) when(error is COMException or InvalidOperationException or ObjectDisposedException or ArgumentException){FailureLog.RecordTolerated(error,"web-widget-erase");return false;}
     }
+
+    async Task SeeAccount()
+    {
+        if(disposed||!WebSession.Tells(page.Id)||controller?.CoreWebView2 is not {} core)return;
+        try
+        {
+            var cookies=await core.CookieManager.GetCookiesAsync(page.Url);
+            if(disposed||!ReferenceEquals(controller?.CoreWebView2,core))return;
+            bool session=WebSession.SignedIn(page.Id,cookies.Select(cookie=>(cookie.Name,cookie.Domain)));
+            if(session||!awake)entry.Stop();else entry.Start();
+            AccountSeen?.Invoke(session);
+        }
+        catch(Exception error) when(error is COMException or InvalidOperationException or ObjectDisposedException){}
+    }
+
+    /// <summary>The user says that it did not let them in.</summary>
+    internal void Refuse(){if(!disposed)Set(WebPageState.Refused);}
 
     void Heard(bool more)
     {
@@ -266,7 +290,7 @@ internal sealed class WebWidgetPage : IDisposable
     {
         if(disposed)return;
         idle.Stop();nap.Stop();
-        awake=true;used=DateTime.UtcNow;
+        awake=true;SeeAccount().Observe("web-widget-account");used=DateTime.UtcNow;
         News.Seen();Quote=null;NewsChanged?.Invoke(false);
         Tolerate(()=>{if(controller is not null)controller.IsVisible=true;});
     }
@@ -284,7 +308,7 @@ internal sealed class WebWidgetPage : IDisposable
         }
         if(!sleep)return;
         if(awake)used=DateTime.UtcNow;
-        awake=false;
+        awake=false;entry.Stop();
         Rest();
         Tolerate(()=>{if(controller is not null)controller.IsVisible=false;});
         Sleep().Observe("web-widget-sleep");
@@ -365,7 +389,7 @@ internal sealed class WebWidgetPage : IDisposable
     {
         if(disposed)return;
         disposed=true;
-        idle.Stop();nap.Stop();settle.Stop();
+        idle.Stop();nap.Stop();settle.Stop();entry.Stop();
         Close();
         host.Dispose();
     }

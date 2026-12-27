@@ -53,7 +53,7 @@ public partial class MainWindow
             var icon=await iconSource.Find(page);
             // It may have been turned off while the answer was on its way.
             if(icon is null||exiting||!settings.EnabledWebWidgets.Contains(page.Id,StringComparer.OrdinalIgnoreCase)||!pageIcons.Keep(page,icon,asked:true))return;
-            RefreshShortcuts();
+            RefreshShortcuts();RefreshServices();
         }
     }
 
@@ -72,6 +72,7 @@ public partial class MainWindow
         var window=new WebWidgetWindow(page,WebWidgetProfile,pageIcons,webWidgetSizes,WebWidgetPlace);
         webWidgets[page.Id]=window;
         window.NewsChanged+=announce=>OnWebNews(window,announce);
+        WatchAccount(window);
         window.Slept+=()=>ForgetOnScreen(window);
         window.Finished+=()=>
         {

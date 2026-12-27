@@ -94,6 +94,7 @@ public partial class MainWindow
         dialog.ForgetCalendar=async()=>{await calendar.Forget();RefreshAgenda();};
         dialog.RefreshCalendar();
         dialog.MayTurnOffPage=MayTurnOffPage;
+        ConnectAccounts(dialog);
     }
 
     string CalendarTrouble(CalendarProblem problem)=>problem switch

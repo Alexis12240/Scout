@@ -37,7 +37,7 @@ public partial class VideoStage : UserControl
     IReadOnlyList<(double Seconds, string? Said)> moments = [];
     TimeSpan start;
     Point? pointer;
-    bool opened, playing, resume, suspended, ended, dragging, following, shown, fixedControls, full;
+    bool opened, playing, resume, suspended, ended, dragging, following, still, shown, fixedControls, full;
     long askedAt;
 
     internal event Action? FullScreenRequested;
@@ -72,8 +72,9 @@ public partial class VideoStage : UserControl
     internal bool IsPlaying => playing;
     internal bool ControlsShown => shown;
 
-    /// <summary>Opens a file at a moment, muted and playing.</summary>
-    internal void Open(Uri file, TimeSpan at, IReadOnlyList<(double Seconds, string? Said)> found)
+    /// <summary>Opens a file at a moment, muted.</summary>
+    /// <param name="play">False leaves it still at that moment, for when nobody asked to see it move.</param>
+    internal void Open(Uri file, TimeSpan at, IReadOnlyList<(double Seconds, string? Said)> found, bool play = true)
     {
         Close();
         start = at;
@@ -82,11 +83,13 @@ public partial class VideoStage : UserControl
         patience.Start();
         Film.IsMuted = true;
         ShowSound();
-        playing = resume = true;
+        playing = resume = play;
+        still = !play;
+        ShowPlay();
         try
         {
             Film.Source = file;
-            if (suspended) Film.Pause();
+            if (suspended || !play) Film.Pause();
             else Film.Play();
         }
         catch (InvalidWmpVersionException error)
@@ -96,6 +99,22 @@ public partial class VideoStage : UserControl
             Fail(error.Message);
         }
     }
+
+    /// <summary>Plays what was opened still and nobody has touched yet.</summary>
+    internal void Start()
+    {
+        if (!still || !HasSource) return;
+        still = false;
+        if (opened) SetPlaying(true);
+        else
+        {
+            playing = resume = true;
+            if (!suspended) Film.Play();
+        }
+    }
+
+    /// <summary>Stops where it is, without going away.</summary>
+    internal void Rest() { if (opened && playing) SetPlaying(false); }
 
     /// <summary>What the search found inside, in seconds, with what was said.</summary>
     internal void SetMoments(IReadOnlyList<(double Seconds, string? Said)> found)
@@ -216,6 +235,7 @@ public partial class VideoStage : UserControl
         playing = resume = value;
         if (value)
         {
+            still = false;
             ended = false;
             Film.Play();
             clock.Start();

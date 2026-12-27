@@ -63,10 +63,11 @@ internal sealed class UpdateDownload
     {
         if (retired || Step is not (UpdateStep.Offered or UpdateStep.Failed)) return;
         if (!NetworkInterface.GetIsNetworkAvailable()) { Fail(UiStrings.UpdaterNoConnection); return; }
-        string folder = work = Path.Combine(Path.GetTempPath(), "Scout-Update-" + Guid.NewGuid().ToString("N"));
+        // A second try goes on from what the first one left.
+        string folder = work ??= Path.Combine(Path.GetTempPath(), "Scout-Update-" + Guid.NewGuid().ToString("N"));
         using var stop = cancellation = new CancellationTokenSource();
         samples.Clear();
-        Done = 0; Remaining = null; Problem = null; stalled = false; lastReport = TimeSpan.Zero;
+        Done = Kept(folder); Remaining = null; Problem = null; stalled = false; lastReport = TimeSpan.Zero;
         clock.Restart(); watch.Start();
         Go(UpdateStep.Downloading);
         UiString? problem = null;
@@ -84,8 +85,16 @@ internal sealed class UpdateDownload
         finally { cancellation = null; watch.Stop(); }
         if (retired) { Discard(folder); return; }
         if (prepared is not null) { Go(UpdateStep.Ready); return; }
-        Discard(folder);
+        Done = Kept(folder);
+        if (Done == 0) { Discard(folder); work = null; }
         Fail(problem ?? UiStrings.UpdaterFailedDetail);
+    }
+
+    /// <summary>What a cut download left on the disk for the next try.</summary>
+    static long Kept(string folder)
+    {
+        var part = new FileInfo(Path.Combine(folder, ScoutUpdateDownloader.PartialName));
+        return part.Exists ? part.Length : 0;
     }
 
     /// <summary>Opens the installer of the downloaded version, which waits for Scout to close and checks every file again.</summary>

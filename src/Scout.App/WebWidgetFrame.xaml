@@ -15,7 +15,7 @@
   </Style>
  </UserControl.Resources>
  <Grid Margin="10">
-  <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <!-- Something has to be there for the window to be dragged by it. -->
   <Grid x:Name="Header" Background="Transparent">
    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -32,10 +32,15 @@
     <Path x:Name="Warning" Data="{StaticResource WarningGlyph}" Width="32" Height="28" Stretch="Uniform" Fill="#FFB020" Margin="0,0,0,14"/>
     <TextBlock x:Name="MessageTitle" FontSize="15" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap"/>
     <TextBlock x:Name="MessageDetail" FontSize="13" Margin="0,4,0,0" Foreground="{DynamicResource Muted}" TextAlignment="Center" TextWrapping="Wrap"/>
+    <Button x:Name="Outside" Style="{StaticResource PrimaryButton}" Margin="0,16,0,0" HorizontalAlignment="Center" Visibility="Collapsed"/>
     <Button x:Name="Retry" Style="{StaticResource SecondaryButton}" Margin="0,14,0,0" HorizontalAlignment="Center"/>
    </StackPanel>
   </Border>
   <!-- Where the browser goes. It has a window of its own above this one, with the small corner Windows gives it. -->
   <Border x:Name="PageSlot" Grid.Row="1" Margin="5"/>
+  <DockPanel x:Name="SignInRow" Grid.Row="2" Margin="10,6,0,0" Visibility="Collapsed">
+   <Button x:Name="Blocked" DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Margin="8,0,0,0"/>
+   <TextBlock x:Name="SignInNote" FontSize="12.5" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+  </DockPanel>
  </Grid>
 </UserControl>

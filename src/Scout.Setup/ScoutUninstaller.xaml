@@ -102,10 +102,10 @@
         </StackPanel>
       </ScrollViewer>
 
-      <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+      <WrapPanel Grid.Row="1" HorizontalAlignment="Right" Margin="0,12,0,0">
         <Button x:Name="SecondaryAction" Height="40" Style="{StaticResource Secondary}" IsCancel="True" />
         <Button x:Name="PrimaryAction" Height="40" Margin="12,0,0,0" Style="{StaticResource Secondary}" />
-      </StackPanel>
+      </WrapPanel>
     </Grid>
     <Button x:Name="UninstallerClose" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,16,0" Style="{StaticResource ChromeCloseButton}" />
   </Grid>
