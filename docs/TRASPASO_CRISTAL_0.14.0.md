@@ -179,6 +179,17 @@ Alexis lo probó y no escribía nada. Quiere que el texto salga en la barra mien
 - **WhatsApp sigue conectado** con Scout oculto, con la memoria al mínimo que permite el navegador, en vez de despertar cada 2 o 5 minutos. Con ahorro de batería o sin red vuelve a dormir. Google Calendar y Outlook siguen despertando cada tanto. Falta medir su memoria.
 - Pruebas: `Widgets` (tiempos y cuenta) y `Scout.Startup.Checks --web-pages` (captura, avisos y sueño, con páginas inventadas).
 
+## Avisos sin abrir el panel (27 de diciembre): en `feature/cristal-avisos-sin-panel` (PR 88), sin unir y sin verse en la laptop
+
+Alexis no quiere que el panel grande se abra solo para enseñar un mensaje corto. Eligió la cápsula bajo la barra.
+
+- **Con el panel cerrado**, todo aviso de `ShowNotice` cuelga bajo la barra, o bajo la isla de música si está abierta (`PlaceNotice`). La ventana crece solo lo que mide el aviso y vuelve a su sitio. Con el panel abierto, el aviso va dentro, como antes.
+- **Sin resultados**, el panel mide lo que ocupa su frase (`FitPanel`, `MainWindow.Empty.cs`).
+- **Al abrir**, si la lectura del disco no estaba lista, Scout enseñaba solo la página Estado, también encima de la bienvenida. Ahora sale un aviso con «Ver» (`NotifyOffer`).
+- **Un solo movimiento** para los avisos y la cápsula de los widgets: `Spring.Floating`, fundido de 100 ms con menos movimiento y línea de 2 en contraste alto.
+- **Prueba:** `Scout.Startup.Checks --quiet-notices`; deja sus dibujos en el artefacto `notices`.
+- **Falta:** con Scout oculto, estos avisos no los ve nadie.
+
 ## Dónde está todo
 
 | Rama | Qué es |
