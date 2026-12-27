@@ -155,6 +155,8 @@ internal sealed partial class WebWidgetWindow : Window
         Pose(growth);
         if(!visible&&!moved)Follow();
         Show();
+        // Closed while it was minimized, showing it is not enough to bring it back.
+        if(IsIconic(Handle))ShowWindow(Handle,Restored);
         // Only now does the window have the scale of its screen.
         if(!visible&&!moved)Follow();
         Activate();
@@ -348,6 +350,9 @@ internal sealed partial class WebWidgetWindow : Window
     const int ExtendedStyle=-20;
     const nint ToolWindow=0x80;
     const uint NoSize=1,NoZOrder=4,NoActivate=0x10;
+    const int Restored=9;
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll")]static extern bool IsIconic(IntPtr window);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll")]static extern bool ShowWindow(IntPtr window,int command);
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int width,int height,uint flags);
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll",EntryPoint="GetWindowLongPtrW")]static extern nint GetWindowLongPtr(IntPtr window,int index);
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll",EntryPoint="SetWindowLongPtrW")]static extern nint SetWindowLongPtr(IntPtr window,int index,nint value);
