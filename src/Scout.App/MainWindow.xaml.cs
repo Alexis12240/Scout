@@ -563,7 +563,7 @@ public partial class MainWindow : Window
         }
         if(CreateQuickCalculationItem(plan.Calculation) is {} calculationItem)hits.Add(calculationItem);
         if(CreateCountdownItem(QueryBox.Text) is {} countdownItem)hits.Add(countdownItem);
-        else if(CreateSongItem(QueryBox.Text) is {} songItem)hits.Add(songItem);
+        else hits.AddRange(CreateSongItems(QueryBox.Text));
         if(plan.Favorites)
         {
             var matches=LauncherSelection.Favorites(settings.Favorites,query);

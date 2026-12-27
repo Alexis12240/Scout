@@ -321,6 +321,21 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(MusicOrder.Usual("youtube-music", ["spotify-web", "youtube-music"])?.Id == "youtube-music", "With no page named, the last one used");
     Check(MusicOrder.Usual("youtube-music", ["whatsapp-web", "spotify-web"])?.Id == "spotify-web", "One that was turned off gives way to one that is on");
     Check(MusicOrder.Usual("youtube-music", [])?.Id == "youtube-music" && MusicOrder.Usual(null, ["whatsapp-web"]) is null && MusicOrder.Usual("whatsapp-web", []) is null, "And with none, nowhere is made up");
+    Check(MusicOrder.Others(WebWidgetCatalog.FindById("spotify-web")!, ["youtube-music", "whatsapp-web", "spotify-web"]).Select(p => p.Id).SequenceEqual(["youtube-music"]), "The other pages offered are of music, and are on");
+
+    const string old = "https://open.spotify.com/search/a", fresh = "https://open.spotify.com/search/b";
+    int Looks(SongWait wait, int silent, string? at)
+    {
+        for (int i = 0; i < silent; i++) if (wait.Plays(false, at)) return -1;
+        for (int i = 1; i <= 100; i++) if (wait.Plays(true, at)) return i;
+        return 0;
+    }
+    Check(Looks(new SongWait(null), 4, fresh) == SongWait.Sure, "A song that starts is noticed");
+    Check(Looks(new SongWait(old), 0, old) == 0, "The song before is not taken for the new one");
+    Check(Looks(new SongWait(old), 0, fresh) == SongWait.SureOverAnother, "Nor its last echo, once the page moved on");
+    Check(Looks(new SongWait(old), 1, old) == SongWait.Sure, "Looking again for the same song also counts");
+    var click = new SongWait(null);
+    Check(!click.Plays(false, fresh) && !click.Plays(true, fresh) && !click.Plays(false, fresh) && Looks(click, 0, fresh) == SongWait.Sure, "A short sound is not a song");
     string last = Path.Combine(Path.GetTempPath(), "scout-music-" + Guid.NewGuid().ToString("N") + ".txt");
     new LastMusicPage(last).Use(WebWidgetCatalog.FindById("apple-music-web")!);
     new LastMusicPage(last).Use(WebWidgetCatalog.FindById("whatsapp-web")!);
