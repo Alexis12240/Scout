@@ -260,7 +260,12 @@ public static partial class DocumentNameRanking
     public static bool Exact(string title, string query)
     {
         var normalizedQuery = Ranking.Normalize(query.Trim());
+        var stem = Ranking.Normalize(Path.GetFileNameWithoutExtension(title));
         return Ranking.Normalize(title) == normalizedQuery
-            || Ranking.Normalize(Path.GetFileNameWithoutExtension(title)) == normalizedQuery;
+            || stem == normalizedQuery
+            || Spaced(stem) == Spaced(normalizedQuery);
     }
+
+    // Nobody types the underscores: "cv 2026" is the name of cv_2026.docx.
+    static string Spaced(string name) => string.Join(' ', name.Split(['_', '-', ' '], StringSplitOptions.RemoveEmptyEntries));
 }

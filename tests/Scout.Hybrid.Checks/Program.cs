@@ -1040,6 +1040,11 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
     var byName = HybridSearch.Fuse("contrato renta", [lease], [lease], [M(pets, .6f, 5), M(lease, .4f, 1)]);
     Check(byName[0].Hit.Path == lease.Path && byName[0].EvidenceTier == 3, "Meaning order: a file's exact name still comes first");
 
+    var resume = F("cv_2026.docx", "ingeniero en mecatrónica");
+    var log = F("CORE01_REANUDACION_2026-10-24.md", "bitácora de 2026");
+    var spaced = HybridSearch.Fuse("cv 2026", [log, resume], [resume], [M(log, .5f, 3)]);
+    Check(spaced[0].Hit.Path == resume.Path && spaced[0].EvidenceTier == 3, "Meaning order: a name typed with spaces is the name with underscores");
+
     var teacher = F("zamudio.txt", "asesorías los jueves en el cubículo 12");
     var history = F("tarea historia.docx", "tarea de historia");
     var named = HybridSearch.Fuse("tarea del profesor zamudio", [history, teacher], [teacher, history], [M(history, .5f, 2.4), M(teacher, .46f, 1.9)]);
