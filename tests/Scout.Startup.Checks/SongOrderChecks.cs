@@ -154,10 +154,11 @@ internal static partial class Program
         }
         async Task<CoreWebView2> Open(string id,string host)
         {
-            await ((Task)Call(window,"OpenWebWindow",WebWidgetCatalog.FindById(id)!,null)!).WaitAsync(limit);
-            var small=windows[id];
-            Check(await Until(()=>Task.FromResult(small.Core is not null)),"one music: the window of "+id+" opens");
-            var core=small.Core!;
+            await ((Task)Call(window,"OpenWebWindow",WebWidgetCatalog.FindById(id)!,$"https://{host}/index.html")!).WaitAsync(limit);
+            var page=(WebWidgetPage)Get(windows[id],"page")!;
+            // First it finds no address, and only then is the invented page put there.
+            Check(await Until(()=>Task.FromResult(page.Core is not null&&page.State is WebPageState.Offline or WebPageState.Failed)),"one music: the window of "+id+" opens");
+            var core=page.Core!;
             core.SetVirtualHostNameToFolderMapping(host,folder.FullName,CoreWebView2HostResourceAccessKind.Allow);
             core.Navigate($"https://{host}/index.html");
             Check(await Until(async()=>await core.ExecuteScriptAsync("window.song?.duration>0")=="true"),"one music: the song of "+id+" is ready");
