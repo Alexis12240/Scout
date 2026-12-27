@@ -170,11 +170,13 @@ public static partial class HybridSearch
                     double effectiveNameWeight = nameWeight;
                     if (natural && evidenceTerms.Length >= 3 && !DocumentNameRanking.Exact(hit.Title, query))
                     {
-                        ComputeWeightedTermCoverage(ExtractWordSet(hit.Title), evidenceTerms, out int titleMatches);
-                        if (titleMatches <= 1)
+                        var titleWords = ExtractWordSet(hit.Title);
+                        ComputeWeightedTermCoverage(titleWords, evidenceTerms, out int titleMatches);
+                        if (titleMatches <= 1 && !MatchesAllCapsAcronym(titleWords, query))
                         {
-                            // A filename matching only 1 stray term of a 3+ word conceptual query
+                            // A filename matching only 1 generic stray term of a 3+ word conceptual query
                             // should not double-vote over lexical and bury a strong semantic match.
+                            // Distinct all-caps acronyms (e.g. "CFE", "SAT") keep full name weight.
                             effectiveNameWeight = candidate.LexicalRank.HasValue ? 0.12 : 0.25;
                         }
                     }
@@ -360,7 +362,7 @@ public static partial class HybridSearch
             // artifacts (lockfiles, *.g.cs, obj/, bin/, node_modules/) do not receive exact-stem
             // Tier 3 override unless the user explicitly asked for an extension.
             bool queryMentionsExt = DocumentNameRanking.QueryMentionsExtension(query);
-            bool queryTargetsCode = DocumentNameRanking.QueryTargetsCode(query);
+            var codeIntent = DocumentNameRanking.ClassifyCodeIntent(query);
             bool obscureUnrequested = !queryMentionsExt && DocumentNameRanking.IsObscureExtension(candidate.Hit.Title);
             bool generatedNoise = !queryMentionsExt && DocumentNameRanking.IsGeneratedNoise(candidate.Hit.Title, candidate.Hit.Path);
             if (obscureUnrequested)
@@ -386,13 +388,12 @@ public static partial class HybridSearch
                     }
                     if (evidenceTerms.Length >= 3 && hasCalibratedSemantic && candidate.SemanticRank is int semRank)
                     {
-                        // When the top semantic hit leads by >= 0.15 cosine on a 3+ word conceptual query,
-                        // attenuate the trailing semantic RRF vote so rank adjacency (1/61 vs 1/62)
-                        // does not let a much weaker semantic + single-word distractor bury a 0.88 match.
+                        // Smoothly attenuate trailing semantic RRF votes as cosine gap grows past 0.08
+                        // on 3+ word conceptual queries, avoiding both a hard cliff and rank-adjacency flattening.
                         double cosineGap = maxAboveFloor - rawSem;
-                        if (cosineGap >= 0.15)
+                        if (cosineGap > 0.08)
                         {
-                            double attenuation = Math.Clamp((cosineGap - 0.10) / 0.20, 0.0, 0.65);
+                            double attenuation = Math.Clamp((cosineGap - 0.08) / 0.22, 0.0, 0.65);
                             candidate.Score = Math.Max(0.0, candidate.Score - (attenuation / (RankConstant + semRank)));
                         }
                     }
@@ -404,11 +405,17 @@ public static partial class HybridSearch
                 }
                 if (!queryMentionsExt && DocumentNameRanking.IsCodeFile(candidate.Hit.Title))
                 {
-                    // The user's own file that has every word asked for is an answer, whatever its extension.
-                    bool answers = evidenceTerms.Length >= 2 && ContainsAllTerms(candidate.GetEvidenceWords(), evidenceTerms);
-                    candidate.Score = queryTargetsCode
-                        ? candidate.Score + 0.006
-                        : answers ? candidate.Score : Math.Max(0.0, candidate.Score - 0.009);
+                    if (codeIntent == CodeQueryIntent.Explicit)
+                    {
+                        candidate.Score += 0.006;
+                    }
+                    else if (codeIntent == CodeQueryIntent.None)
+                    {
+                        // The user's own file that has every word asked for is an answer, whatever its extension.
+                        bool answers = evidenceTerms.Length >= 2 && ContainsAllTerms(candidate.GetEvidenceWords(), evidenceTerms);
+                        if (!answers)
+                            candidate.Score = Math.Max(0.0, candidate.Score - 0.009);
+                    }
                 }
             }
 
@@ -862,6 +869,23 @@ public static partial class HybridSearch
             }
         }
         return totalWeight > 0.0 ? matchedWeight / totalWeight : 0.0;
+    }
+
+    static bool MatchesAllCapsAcronym(HashSet<string> titleWords, string query)
+    {
+        if (titleWords.Count == 0 || string.IsNullOrWhiteSpace(query)) return false;
+        foreach (string raw in query.Split([' ', '\t', ',', ';', ':', '(', ')', '[', ']', '"', '\''], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (raw.Length < 2 || raw.Length > 8) continue;
+            bool allUpper = true;
+            for (int i = 0; i < raw.Length; i++)
+            {
+                if (!char.IsUpper(raw[i])) { allUpper = false; break; }
+            }
+            if (allUpper && titleWords.Contains(Ranking.Normalize(raw)))
+                return true;
+        }
+        return false;
     }
 
     static bool ContainsAllTerms(HashSet<string> words, string[] terms)

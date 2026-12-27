@@ -940,7 +940,9 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
     Check(nineDocAllSemFused.Count == 9 && nineDocAllSemFused[0].Hit.Path == trueSemanticDoc.Path,
         "DigUp calibration: 0.88 semantic doc stays #1 even when all 8 single-word distractors also appear in semantic list at 0.68");
 
-    // 7. School/everyday words and common brand names must NOT trigger code mode over a real PDF
+    // 7. School/everyday words (even multiple ambiguous words) and arbitrary camelCase brands
+    //    must stay neutral (Ambiguous -> neither boost nor demote), so a stronger PDF (0.65)
+    //    always beats a weaker .cs (0.63) without any hardcoded brand list.
     string[] nonCodeSchoolAndBrandQueries =
     [
         "apuntes de la clase de motores",
@@ -948,7 +950,23 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
         "método de elementos finitos",
         "propagación de error en mediciones",
         "recibo de mi iPhone",
-        "presentación PowerPoint de motores"
+        "presentación PowerPoint de motores",
+        "error del método de Euler",
+        "función del kernel gaussiano",
+        "apuntes de clase método de Gauss",
+        "error en la función de costo",
+        "clase sobre el método científico",
+        "plano AutoCAD del motor",
+        "ensamble SolidWorks de motor",
+        "instrumento LabVIEW de motor",
+        "documento LaTeX del motor",
+        "pedido MercadoLibre",
+        "estado BanCoppel",
+        "factura McDonalds",
+        "interface de usuario del motor",
+        "tarea API de historia",
+        "diagrama de bloques Simulink",
+        "resumen de física YouTube"
     ];
     var motorCs = H(@"C:\repo\src\Motor.cs", "motor");
     var motorPdf = H(@"C:\docs\motor_estudio.pdf", "motor");
@@ -962,6 +980,18 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
         Check(qFused[0].Hit.Path == motorPdf.Path,
             $"DigUp calibration: non-code query prefers PDF over .cs: {q}");
     }
+
+    // 8. All-caps acronym / proper noun in filename ("cfe.pdf" on "recibo de luz CFE marzo")
+    //    keeps full name weight instead of being downgraded as a generic stray word.
+    var cfePdf = H(@"C:\docs\cfe.pdf", "comprobante de servicio electrico");
+    var gasPdf = H(@"C:\docs\recibo gas.pdf", "recibo de servicio domestico");
+    var cfeFused = HybridSearch.Fuse(
+        "recibo de luz CFE marzo",
+        lexical: [gasPdf, cfePdf],
+        names: [cfePdf, gasPdf],
+        semantic: [new(cfePdf, 0.65f), new(gasPdf, 0.65f)]);
+    Check(cfeFused[0].Hit.Path == cfePdf.Path,
+        "DigUp calibration: all-caps acronym filename (cfe.pdf) keeps full name weight over generic word match (recibo gas.pdf)");
 }
 
 Console.WriteLine($"{checks}/{checks} checks passed");
