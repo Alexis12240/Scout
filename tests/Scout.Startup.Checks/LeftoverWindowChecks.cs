@@ -66,6 +66,22 @@ internal static partial class Program
                 await Open(one);await Open(two);
                 one.Leave(atOnce:true);await Task.Delay(200);two.Leave(atOnce:true);
             });
+            // On changing whether a hidden window comes out in pictures, Windows paints it again: empty, over the desktop.
+            await Step("left alone while hidden",async()=>
+            {
+                Console.WriteLine($"  glass: {(glass.IsSuspended?"suspended, "+glass.SuspendReason+" "+glass.LastError:"live")}");
+                await Open(one);
+                uint seen=Affinity(one.PageHandle);
+                if(seen==0||seen!=Affinity(new System.Windows.Interop.WindowInteropHelper(window).Handle))failures.Add($"on screen, its page does not follow the glass ({seen})");
+                window.Hide();await Task.Delay(400);
+                if(Affinity(one.PageHandle)!=seen||Affinity(one.Handle)!=seen)failures.Add($"Scout left and its hidden windows changed ({Affinity(one.Handle)}, {Affinity(one.PageHandle)})");
+                window.Show();await Task.Delay(500);
+                await Open(one);
+                glass.ToggleSnipping();
+                if(Affinity(one.PageHandle)!=0)failures.Add("its page is missing from a screenshot");
+                glass.ToggleSnipping();
+                if(Affinity(one.PageHandle)!=seen)failures.Add("after a screenshot its page does not follow the glass");
+            });
             var dice=new Random(7);
             await Step("opened and closed many times",async()=>
             {
@@ -109,6 +125,7 @@ internal static partial class Program
             Tell(name);
             one.Leave(atOnce:true);two.Leave(atOnce:true);await Task.Delay(100);
         }
+        static uint Affinity(IntPtr handle){if(!GetWindowDisplayAffinity(handle,out uint value))throw new System.ComponentModel.Win32Exception();return value;}
         void Tell(string name)=>Console.WriteLine($"  {name}: "+string.Join(" | ",new[]{one,two}.Select(page=>$"{page.Page.Id} frame {State(page.Handle)} page {State(page.PageHandle)}")));
         static string State(IntPtr handle)
         {

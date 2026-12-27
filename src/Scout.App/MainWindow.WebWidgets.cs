@@ -86,6 +86,7 @@ public partial class MainWindow
         window.UseWelcome(()=>(mediaWidgetService,TryTogglePlayPauseWebTabAsync));
         WelcomeCalendar(window);
         window.Slept+=()=>ForgetOnScreen(window);
+        window.PageShown+=FollowPages;
         window.Finished+=()=>
         {
             if(webWidgets.TryGetValue(page.Id,out var kept)&&ReferenceEquals(kept,window))webWidgets.Remove(page.Id);
