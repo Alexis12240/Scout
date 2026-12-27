@@ -188,6 +188,8 @@ public partial class MainWindow
                     Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
                     if(hiddenAtClear)
                     {
+                        // Up to 64 MB of the last PDFs looked at, kept to turn their pages quickly.
+                        PdfiumNative.ClearDocumentCache();
                         // Compact LOH and trim OS working set only while Scout is hidden so
                         // visible animations or WebView2 playback never hitch.
                         System.Runtime.GCSettings.LargeObjectHeapCompactionMode=System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;

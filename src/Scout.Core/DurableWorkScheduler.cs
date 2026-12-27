@@ -350,6 +350,8 @@ public sealed partial class DurableWorkGraph
         return Enum.IsDefined(route) ? (route, rows.GetInt32(1)) : null;
     }
 
+    /// <summary>A lane already at its longest burst stays as it is: the change pump alone
+    /// releases a turn every five seconds, all day, and an equal row is still a disk write.</summary>
     internal void RecordDispatchRoute(WorkDispatchRoute route)
     {
         using var db = Open();
@@ -357,12 +359,14 @@ public sealed partial class DurableWorkGraph
             INSERT INTO work_dispatch_lane(id,route,burst) VALUES(1,$route,1)
             ON CONFLICT(id) DO UPDATE SET
               burst=CASE WHEN route=excluded.route THEN MIN(2,burst+1) ELSE 1 END,
-              route=excluded.route;
+              route=excluded.route
+            WHERE route<>excluded.route OR burst<>2;
             """ + (route is WorkDispatchRoute.Text or WorkDispatchRoute.Media ? """
             INSERT INTO work_inference_lane(id,route,burst) VALUES(1,$route,1)
             ON CONFLICT(id) DO UPDATE SET
               burst=CASE WHEN route=excluded.route THEN MIN(2,burst+1) ELSE 1 END,
-              route=excluded.route;
+              route=excluded.route
+            WHERE route<>excluded.route OR burst<>2;
             """ : ""), ("$route", (int)route));
     }
 
