@@ -15,13 +15,17 @@ using Scout.Core;
 using Scout.Glass;
 internal static partial class Program
 {
-    [DllImport("user32.dll",EntryPoint="SystemParametersInfoW")] static extern bool AllowAnimations(int action,int parameter,int value,int flags);
+    [DllImport("user32.dll",EntryPoint="SystemParametersInfoW")] static extern bool SystemParametersInfo(uint action,uint number,nint value,uint notify);
+
+    /// <summary>A server without a screen comes with the animations of Windows off. WPF asks only once, so this goes before the window.</summary>
+    static void AllowAnimations(string[] command)
+    {
+        if(command.Contains("--entrance")&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")SystemParametersInfo(0x1043,0,1,0);
+    }
 
     /// <summary>In the real window: how Scout comes and goes in every way, and the cover that travels to the island and back.</summary>
     static async Task RunEntranceChecks(MainWindow window)
     {
-        // A server without a screen comes with the animations of Windows off.
-        if(!SystemParameters.ClientAreaAnimation&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")AllowAnimations(0x1043,0,1,2);
         // Every fault is told at once: the pictures of what comes after one also help to understand it.
         var faults=new List<string>();
         void Check(bool right,string what){if(right)Program.Check(true,what);else{faults.Add(what);Console.WriteLine("FAIL "+what);}}
