@@ -96,6 +96,7 @@ internal static class LiquidPress
     {
         readonly AdornerLayer layer;
         readonly double corner;
+        readonly FrameworkElement? chrome;
         readonly RadialGradientBrush light;
         bool fading;
 
@@ -104,7 +105,8 @@ internal static class LiquidPress
             this.layer = layer;
             IsHitTestVisible = false;
             Opacity = 0;
-            corner = button.Template?.FindName("Chrome", button) is Border chrome ? chrome.CornerRadius.TopLeft : 10.0;
+            chrome = button.Template?.FindName("Chrome", button) as Border;
+            corner = chrome is Border shape ? shape.CornerRadius.TopLeft : 10.0;
             bool dark = Window.GetWindow(button) is MainWindow ? ThemePalette.GlassIsDark : ThemePalette.IsDark;
             byte strength = dark ? (byte)64 : (byte)120;
             light = new RadialGradientBrush(Color.FromArgb(strength, 255, 255, 255), Color.FromArgb(0, 255, 255, 255))
@@ -140,6 +142,12 @@ internal static class LiquidPress
         }
 
         protected override void OnRender(DrawingContext dc)
-            => dc.DrawRoundedRectangle(light, null, new Rect(AdornedElement.RenderSize), corner, corner);
+        {
+            // Some buttons answer over a larger area than the one they draw.
+            var drawn = chrome is not null && AdornedElement.IsAncestorOf(chrome)
+                ? chrome.TransformToAncestor(AdornedElement).TransformBounds(new Rect(chrome.RenderSize))
+                : new Rect(AdornedElement.RenderSize);
+            dc.DrawRoundedRectangle(light, null, drawn, corner, corner);
+        }
     }
 }

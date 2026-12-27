@@ -148,8 +148,6 @@
                                 <Button x:Name="WSearchActionButton"
                                         Style="{DynamicResource SecondaryButton}"
                                         HorizontalAlignment="Left"
-                                        Padding="12,6"
-                                        FontSize="12.5"
                                         Content="Desactivar Windows Search (requiere UAC)"
                                         Click="OnWSearchActionClick"/>
                             </StackPanel>
@@ -186,8 +184,6 @@
                                         DockPanel.Dock="Right"
                                         VerticalAlignment="Center"
                                         Style="{DynamicResource SecondaryButton}"
-                                        Padding="12,6"
-                                        FontSize="12.5"
                                         Content="Entrenar (3 muestras)"
                                         Click="OnEnrollVoiceClick"/>
                                 <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
@@ -252,24 +248,21 @@
             <DockPanel LastChildFill="False">
                 <Button x:Name="SkipButton"
                         DockPanel.Dock="Left"
-                        Style="{DynamicResource SecondaryButton}"
+                        Style="{DynamicResource LargeQuietButton}"
                         Content="Omitir"
-                        Padding="14,8"
                         Click="OnSkipClick"/>
 
                 <Button x:Name="NextButton"
                         DockPanel.Dock="Right"
-                        Style="{DynamicResource PrimaryButton}"
+                        Style="{DynamicResource LargePrimaryButton}"
                         Content="Siguiente"
-                        Padding="18,8"
                         Margin="6,2,0,2"
                         Click="OnNextClick"/>
 
                 <Button x:Name="BackButton"
                         DockPanel.Dock="Right"
-                        Style="{DynamicResource SecondaryButton}"
+                        Style="{DynamicResource LargeButton}"
                         Content="Anterior"
-                        Padding="14,8"
                         Margin="0,2,2,2"
                         IsEnabled="False"
                         Click="OnBackClick"/>

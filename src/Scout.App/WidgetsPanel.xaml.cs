@@ -51,7 +51,7 @@ public partial class WidgetsPanel : Popup
         // The bar is black at the top with either theme, and so is this.
         Resources.MergedDictionaries.Add(ThemePalette.Glass);
         PlacementTarget=owner;CustomPopupPlacementCallback=Place;
-        legibility=new(Tint,Shadow,relief:0.0);
+        legibility=new(Tint,Shadow);
         LensMask.SizeChanged+=(_,_)=>ClipLens();
         Contents.SizeChanged+=(_,_)=>{if(!ticking)Pose(growth);};
         clock.Tick+=(_,_)=>ShowPosition();

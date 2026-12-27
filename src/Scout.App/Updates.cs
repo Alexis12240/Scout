@@ -91,7 +91,7 @@ public partial class MainWindow
         var state=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,18)};
         var check=new Button{Content=UiText.Get(UiStrings.UpdatesCheck),HorizontalAlignment=HorizontalAlignment.Left,MinWidth=160};
         var open=new Button{Content=UiText.Get(UiStrings.UpdatesOpenRelease),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,12,0,0),Visibility=Visibility.Collapsed};
-        var install=new Button{Content=UiText.Get(UiStrings.UpdatesInstall),HorizontalAlignment=HorizontalAlignment.Left,MinWidth=160,Margin=new Thickness(0,12,0,0),Visibility=Visibility.Collapsed};
+        var install=new Button{Content=UiText.Get(UiStrings.UpdatesInstall),HorizontalAlignment=HorizontalAlignment.Left,MinWidth=160,Margin=new Thickness(0,12,0,0),Visibility=Visibility.Collapsed};install.SetResourceReference(FrameworkElement.StyleProperty,"PrimaryButton");
         var detail=new TextBlock{Text=UiText.Get(UiStrings.UpdatesPolicy),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,22,0,0)};detail.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
         panel.Children.Add(state);panel.Children.Add(check);panel.Children.Add(install);panel.Children.Add(open);panel.Children.Add(detail);
         ScoutUpdateRelease? current=null;ScoutUpdateSource? currentSource=null;

@@ -104,7 +104,7 @@ public sealed class LiquidFusionCanvas : FrameworkElement
     }
 
     /// <summary>Shows the islands in the given poses.</summary>
-    public void Render(LiquidBackdropCapture? backdrop, in IslandPose bar, in IslandPose player, in IslandPose panel, double barBlur, double panelBlur, double rimOpacity)
+    public void Render(LiquidBackdropCapture? backdrop, in IslandPose bar, in IslandPose player, in IslandPose panel, double barBlur, double panelBlur, double rimOpacity, double shadowStrength)
     {
         if (effect is null)
             return;
@@ -120,7 +120,7 @@ public sealed class LiquidFusionCanvas : FrameworkElement
             backdrop is { Prism: true } ? backdrop.Dispersion : 0.0,
             barBlur,
             panelBlur,
-            rimOpacity);
+            rimOpacity, shadowStrength);
     }
 
     /// <summary>Follows the desktop behind the islands between animation frames.</summary>

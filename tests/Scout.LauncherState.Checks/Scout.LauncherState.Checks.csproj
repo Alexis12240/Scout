@@ -11,5 +11,6 @@
     <Compile Include="../../src/Scout.App/LauncherSurface.cs" Link="LauncherSurface.cs" />
     <Compile Include="../../src/Scout.App/SearchTiming.cs" Link="SearchTiming.cs" />
     <Compile Include="../../src/Scout.App/LauncherQueryPlan.cs" Link="LauncherQueryPlan.cs" />
+    <Compile Include="../../src/Scout.App/Glass/TrackLine.cs" Link="TrackLine.cs" />
   </ItemGroup>
 </Project>

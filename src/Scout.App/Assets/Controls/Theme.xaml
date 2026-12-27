@@ -1,43 +1,98 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sys="clr-namespace:System;assembly=mscorlib">
- <sys:Double x:Key="DisabledOpacity">0.42</sys:Double>
- <sys:Double x:Key="DisabledPrimaryOpacity">0.85</sys:Double>
+ <sys:Double x:Key="DisabledOpacity">0.45</sys:Double>
  <sys:Double x:Key="DisabledMenuOpacity">0.65</sys:Double>
+ <!-- Buttons. One plain template and one for the main action; the families only change these values.
+      What is under the pointer or pressed gets more light on top, so the color set by a screen is never lost. -->
+ <Style x:Key="ButtonFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Margin="-4" RadiusX="20" RadiusY="20" Stroke="{DynamicResource ButtonFocusBrush}" StrokeThickness="2"/></ControlTemplate></Setter.Value></Setter></Style>
+ <Style x:Key="LargeButtonFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Margin="-4" RadiusX="24" RadiusY="24" Stroke="{DynamicResource ButtonFocusBrush}" StrokeThickness="2"/></ControlTemplate></Setter.Value></Setter></Style>
+ <Style x:Key="LabelButtonFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Margin="-4,-1" RadiusX="12" RadiusY="12" Stroke="{DynamicResource ButtonFocusBrush}" StrokeThickness="2"/></ControlTemplate></Setter.Value></Setter></Style>
  <Style TargetType="Button">
+  <Style.Resources>
+   <CornerRadius x:Key="ButtonCorner">16</CornerRadius><Thickness x:Key="ButtonInset">0</Thickness>
+   <sys:Double x:Key="ButtonHoverLight">0.07</sys:Double><sys:Double x:Key="ButtonPressLight">0.14</sys:Double>
+  </Style.Resources>
   <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-  <Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/>
-  <Setter Property="Margin" Value="2"/><Setter Property="Padding" Value="12,8"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+  <Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="Medium"/><Setter Property="MinHeight" Value="32"/>
+  <Setter Property="Background" Value="{DynamicResource ButtonFill}"/><Setter Property="BorderBrush" Value="{DynamicResource ButtonLine}"/><Setter Property="BorderThickness" Value="1"/>
+  <Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+  <Setter Property="Margin" Value="4,2"/><Setter Property="Padding" Value="14,5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource ButtonFocus}"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-   <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="16" Padding="{TemplateBinding Padding}">
-    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
-   </Border>
+   <Grid Background="Transparent">
+    <Border x:Name="Chrome" Margin="{DynamicResource ButtonInset}" CornerRadius="{DynamicResource ButtonCorner}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"/>
+    <Border x:Name="Light" Margin="{DynamicResource ButtonInset}" CornerRadius="{DynamicResource ButtonCorner}" Background="{DynamicResource ButtonLight}" Opacity="0" IsHitTestVisible="False"/>
+    <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True"/>
+   </Grid>
    <ControlTemplate.Triggers>
-    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
-    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/></Trigger>
-    <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SelectionBrush}"/></Trigger>
-    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Opacity" Value="{StaticResource DisabledOpacity}"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Light" Property="Opacity" Value="{DynamicResource ButtonHoverLight}"/></Trigger>
+    <Trigger Property="IsPressed" Value="True"><Setter TargetName="Light" Property="Opacity" Value="{DynamicResource ButtonPressLight}"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ButtonDisabled}"/><Setter Property="Opacity" Value="{StaticResource DisabledOpacity}"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
+ <!-- Everything else with a name. -->
+ <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"/>
+ <!-- Cancel, go back, skip: no fill until the pointer arrives. -->
+ <Style x:Key="QuietButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+  <Style.Resources><sys:Double x:Key="ButtonHoverLight">0.10</sys:Double><sys:Double x:Key="ButtonPressLight">0.16</sys:Double><SolidColorBrush x:Key="ButtonDisabled" Color="Transparent"/></Style.Resources>
+  <Setter Property="Background" Value="Transparent"/>
+  <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger></Style.Triggers>
+ </Style>
+ <!-- A fact that can also be pressed. Drawn 26 high, but it still answers over 32. -->
+ <Style x:Key="LabelButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+  <Style.Resources><CornerRadius x:Key="ButtonCorner">8</CornerRadius><Thickness x:Key="ButtonInset">0,3</Thickness></Style.Resources>
+  <Setter Property="Background" Value="{DynamicResource ButtonLabelFill}"/><Setter Property="FontSize" Value="12"/><Setter Property="Padding" Value="10,4"/><Setter Property="Margin" Value="4,0"/><Setter Property="FocusVisualStyle" Value="{StaticResource LabelButtonFocus}"/>
+ </Style>
+ <!-- The step that really deletes. It never answers to Enter. -->
+ <Style x:Key="DestroyButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+  <Style.Resources><sys:Double x:Key="ButtonHoverLight">0.05</sys:Double><sys:Double x:Key="ButtonPressLight">0.10</sys:Double><SolidColorBrush x:Key="ButtonLight" Color="White"/></Style.Resources>
+  <Setter Property="Background" Value="{DynamicResource DangerFill}"/><Setter Property="Foreground" Value="{DynamicResource DangerInk}"/><Setter Property="FontWeight" Value="SemiBold"/>
+  <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Trigger></Style.Triggers>
+ </Style>
+ <!-- The main action, one per view: tinted glass. From back to front: halo while pressed, accent, light of what is behind, press and edge. -->
  <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-  <Setter Property="FontSize" Value="14"/>
-  <Setter Property="Background" Value="{DynamicResource Accent}"/><Setter Property="Foreground" Value="{DynamicResource AccentInk}"/><Setter Property="Padding" Value="18,10"/>
+  <Style.Resources><SolidColorBrush x:Key="ChipBrush" Color="#3DFFFFFF"/><SolidColorBrush x:Key="ChipLineBrush" Color="Transparent"/></Style.Resources>
+  <Setter Property="Background" Value="{DynamicResource ButtonAccent}"/><Setter Property="Foreground" Value="{DynamicResource ButtonAccentInk}"/><Setter Property="FontWeight" Value="SemiBold"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-   <Border x:Name="Chrome" Background="{TemplateBinding Background}" CornerRadius="16" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/></Border>
+   <Grid>
+    <Border x:Name="Halo" CornerRadius="{DynamicResource ButtonCorner}" Background="{TemplateBinding Background}" Opacity="0" IsHitTestVisible="False"><Border.Effect><DropShadowEffect Color="{DynamicResource ButtonHaloColor}" ShadowDepth="0" BlurRadius="18" Opacity="0.6" RenderingBias="Performance"/></Border.Effect></Border>
+    <Border x:Name="Chrome" CornerRadius="{DynamicResource ButtonCorner}" Background="{TemplateBinding Background}"/>
+    <Border x:Name="Behind" CornerRadius="{DynamicResource ButtonCorner}" IsHitTestVisible="False"/>
+    <Border x:Name="Light" CornerRadius="{DynamicResource ButtonCorner}" Background="White" Opacity="0" IsHitTestVisible="False"/>
+    <Border x:Name="Rim" CornerRadius="{DynamicResource ButtonCorner}" BorderBrush="{DynamicResource ButtonRim}" BorderThickness="1" IsHitTestVisible="False"/>
+    <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True"/>
+   </Grid>
    <ControlTemplate.Triggers>
-    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource AccentHover}"/></Trigger>
-    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Ink}"/></Trigger>
-    <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource AccentPressed}"/></Trigger>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Light" Property="Opacity" Value="0.08"/></Trigger>
+    <Trigger Property="IsPressed" Value="True">
+     <Setter TargetName="Light" Property="Opacity" Value="0.16"/>
+     <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Halo" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.08"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+     <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Halo" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.26"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
+    </Trigger>
     <Trigger Property="IsEnabled" Value="False">
-     <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource RaisedBrush}"/>
-     <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-     <Setter TargetName="Chrome" Property="Opacity" Value="{StaticResource DisabledPrimaryOpacity}"/>
-     <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
-     <Setter Property="Cursor" Value="Arrow"/>
+     <Setter TargetName="Halo" Property="Visibility" Value="Collapsed"/><Setter TargetName="Behind" Property="Visibility" Value="Collapsed"/><Setter TargetName="Rim" Property="Visibility" Value="Collapsed"/>
+     <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ButtonDisabled}"/><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource ButtonLine}"/><Setter TargetName="Chrome" Property="BorderThickness" Value="1"/>
+     <Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Opacity" Value="{StaticResource DisabledOpacity}"/><Setter Property="Cursor" Value="Arrow"/>
     </Trigger>
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
- <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="FontSize" Value="14"/><Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/></Style>
+ <!-- 40 high: dialogs, the updater and the first-run assistant. -->
+ <Style x:Key="LargeButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+  <Style.Resources><CornerRadius x:Key="ButtonCorner">20</CornerRadius></Style.Resources>
+  <Setter Property="MinHeight" Value="40"/><Setter Property="FontSize" Value="15"/><Setter Property="Padding" Value="20,7"/><Setter Property="FocusVisualStyle" Value="{StaticResource LargeButtonFocus}"/>
+ </Style>
+ <Style x:Key="LargePrimaryButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+  <Style.Resources><CornerRadius x:Key="ButtonCorner">20</CornerRadius></Style.Resources>
+  <Setter Property="MinHeight" Value="40"/><Setter Property="FontSize" Value="15"/><Setter Property="Padding" Value="20,7"/><Setter Property="FocusVisualStyle" Value="{StaticResource LargeButtonFocus}"/>
+ </Style>
+ <Style x:Key="LargeQuietButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+  <Style.Resources><CornerRadius x:Key="ButtonCorner">20</CornerRadius></Style.Resources>
+  <Setter Property="MinHeight" Value="40"/><Setter Property="FontSize" Value="15"/><Setter Property="Padding" Value="20,7"/><Setter Property="FocusVisualStyle" Value="{StaticResource LargeButtonFocus}"/>
+ </Style>
+ <Style x:Key="LargeDestroyButton" TargetType="Button" BasedOn="{StaticResource DestroyButton}">
+  <Style.Resources><CornerRadius x:Key="ButtonCorner">20</CornerRadius></Style.Resources>
+  <Setter Property="MinHeight" Value="40"/><Setter Property="FontSize" Value="15"/><Setter Property="Padding" Value="20,7"/><Setter Property="FocusVisualStyle" Value="{StaticResource LargeButtonFocus}"/>
+ </Style>
  <Style x:Key="SettingsToggle" TargetType="CheckBox">
   <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontSize" Value="13"/><Setter Property="Margin" Value="0,4,0,4"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">

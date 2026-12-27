@@ -135,9 +135,43 @@ internal static class ThemePalette
                 Put(resources,"FocusBrush",accent);
             }
         }
+        FillButtons(resources,isDark,brandColor);
         // Outside the glass these roles are the solid colors they always were.
         foreach(var (name,source) in new[]{("ChipBrush","RaisedBrush"),("FieldBrush","RaisedBrush"),("ChipLineBrush","BorderBrush"),("LineBrush","BorderBrush"),
             ("SelectionLineBrush","FocusBrush"),("FieldFocusBrush","FocusBrush"),("PlaceholderBrush","Muted"),("SelectedMutedBrush","Muted")})
             Put(resources,name,(Color)((SolidColorBrush)resources[source]).GetAnimationBaseValue(SolidColorBrush.ColorProperty));
+    }
+    static readonly LinearGradientBrush buttonRim=CreateButtonRim();
+    static LinearGradientBrush CreateButtonRim()
+    {
+        // Light on the edge of the main button: strong above, almost nothing at the sides, some below.
+        GradientStop White(byte alpha,double offset)=>new(Color.FromArgb(alpha,255,255,255),offset);
+        var brush=new LinearGradientBrush([White(133,0),White(26,.35),White(26,.70),White(77,1)],new Point(0,0),new Point(0,1));
+        brush.Freeze();
+        return brush;
+    }
+    static void FillButtons(ResourceDictionary resources,bool isDark,string brandColor)
+    {
+        if(HighContrast)
+        {
+            foreach(var key in new[]{"ButtonFill","ButtonLabelFill","ButtonDisabled"})Put(resources,key,SystemColors.WindowColor);
+            foreach(var key in new[]{"ButtonLine","ButtonLight","ButtonFocusBrush","DangerIcon","DangerInk"})Put(resources,key,SystemColors.WindowTextColor);
+            Put(resources,"DangerFill",SystemColors.WindowColor);
+            Put(resources,"ButtonAccent",SystemColors.HighlightColor);Put(resources,"ButtonAccentInk",SystemColors.HighlightTextColor);
+            resources["ButtonHaloColor"]=SystemColors.HighlightColor;resources["ButtonRim"]=SystemColors.HighlightTextBrush;
+            return;
+        }
+        // White over dark glass takes the color of what is behind; over a light window it is the ink, more diluted.
+        var veil=isDark?Colors.White:Color.FromRgb(0x1D,0x26,0x33);
+        void Veil(string key,double percent)=>Put(resources,key,Color.FromArgb((byte)Math.Round(percent*(isDark?2.55:1.65)),veil.R,veil.G,veil.B));
+        Veil("ButtonFill",13);Veil("ButtonLabelFill",10);Veil("ButtonDisabled",7);Veil("ButtonFocusBrush",92);
+        Put(resources,"ButtonLine",Colors.Transparent);Put(resources,"ButtonLight",veil);
+        // Red never goes in the text: it goes in the icon, or in the fill of the step that deletes.
+        Put(resources,"DangerIcon",isDark?Color.FromRgb(0xFF,0x8C,0x84):Color.FromRgb(0xC0,0x34,0x2B));
+        Put(resources,"DangerFill",Color.FromRgb(0xC0,0x34,0x2B));Put(resources,"DangerInk",Colors.White);
+        var (fill,ink)=isDark?AccentTheme.OnGlass(((SolidColorBrush)BrandArt.Paint(brandColor)).Color)
+            :(((SolidColorBrush)resources["Accent"]).Color,((SolidColorBrush)resources["AccentInk"]).Color);
+        Put(resources,"ButtonAccent",fill);Put(resources,"ButtonAccentInk",ink);
+        resources["ButtonHaloColor"]=fill;resources["ButtonRim"]=buttonRim;
     }
 }

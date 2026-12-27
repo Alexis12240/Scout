@@ -17,6 +17,8 @@
             </Grid>
             <!-- Layer 2: Tint -->
             <Border x:Name="GlassTint" CornerRadius="32" BorderThickness="0"/>
+            <!-- The cover throws a little of its color on the end it touches -->
+            <Border x:Name="ArtLight" CornerRadius="32" IsHitTestVisible="False"/>
             <!-- Layer 3: Edge light -->
             <local:GlassRim x:Name="Rim" xmlns:local="clr-namespace:Scout.Glass" Radius="32" Top="0.3"/>
         </Grid>
@@ -80,16 +82,21 @@
                         Content="{DynamicResource SkipBackIcon}"
                         ToolTip="Anterior"
                         AutomationProperties.Name="Pista anterior"
-                        Click="OnPrevClick"/>
+                        Click="OnPrevClick">
+                    <Button.Resources><CornerRadius x:Key="ButtonCorner">20</CornerRadius></Button.Resources>
+                </Button>
                 <Button x:Name="PlayPauseButton"
                         Style="{DynamicResource IconButton}"
+                        Background="#21FFFFFF"
                         Width="40"
                         Height="40"
                         Padding="0"
                         Content="{DynamicResource PlayIcon}"
                         ToolTip="Reproducir o pausar"
                         AutomationProperties.Name="Reproducir o pausar"
-                        Click="OnPlayPauseClick"/>
+                        Click="OnPlayPauseClick">
+                    <Button.Resources><CornerRadius x:Key="ButtonCorner">20</CornerRadius></Button.Resources>
+                </Button>
                 <Button x:Name="NextButton"
                         Style="{DynamicResource IconButton}"
                         Width="40"
@@ -98,8 +105,16 @@
                         Content="{DynamicResource SkipForwardIcon}"
                         ToolTip="Siguiente"
                         AutomationProperties.Name="Pista siguiente"
-                        Click="OnNextClick"/>
+                        Click="OnNextClick">
+                    <Button.Resources><CornerRadius x:Key="ButtonCorner">20</CornerRadius></Button.Resources>
+                </Button>
             </StackPanel>
+        </Grid>
+
+        <!-- How far the song is. Three high is too thin to aim at, so it only shows. -->
+        <Grid x:Name="Track" Height="3" Margin="67,0,32,5.5" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="Collapsed">
+            <Border CornerRadius="1.5" Background="#38FFFFFF"/>
+            <Border x:Name="Elapsed" CornerRadius="1.5" HorizontalAlignment="Left" Width="0" Background="#EBFFFFFF"/>
         </Grid>
     </Grid>
 </UserControl>

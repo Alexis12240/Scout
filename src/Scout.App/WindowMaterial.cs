@@ -116,8 +116,10 @@ internal static class WindowMaterial
         entry.Status=status;
         return enabled;
     }
-    internal static Brush Tint(bool enabled,int tint)
+    /// <param name="height">Height of the window, because its dark top is as tall as a title and not a share of it.</param>
+    internal static Brush Tint(bool enabled,int tint,double height)
     {
+        if(enabled&&ThemePalette.IsDark)return Glass.BlackGlass.Window(Math.Clamp(tint,30,85),height);
         var surface=ThemePalette.SurfaceColor;
         // This is the user's tint opacity, not total material opacity. DWM owns
         // the blurred backdrop below it; never silently replace the slider value.

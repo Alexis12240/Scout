@@ -741,6 +741,8 @@ public partial class VoiceEnrollmentView : UserControl
 
         RetryButton.IsEnabled = !isRecording && session.SampleCount > 0;
         SaveButton.IsEnabled = !isRecording && session.IsReady;
+        // The accent travels with the step: the microphone while there are samples left to record, then Save.
+        RecordButton.SetResourceReference(StyleProperty, SaveButton.IsEnabled ? "LargeButton" : "LargePrimaryButton");
     }
 
     void UpdateStepCards()

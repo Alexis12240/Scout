@@ -23,7 +23,7 @@ internal sealed partial class ResultItem : System.ComponentModel.INotifyProperty
     public string Kind=>ExecutableFile?UiText.Get(UiStrings.SearchExecutableKind):(Command?.Id.StartsWith("win:")==true ? UiText.Get(UiStrings.KindSettings) : UiText.Display(Hit.Kind,HitKinds.Label));
     internal void RefreshLanguage()
     {
-        foreach(var property in new[]{nameof(Title),nameof(Subtitle),nameof(Kind),nameof(ToggleChecked),nameof(StateBadgeText),nameof(HasStateBadge),nameof(VectorIcon)})
+        foreach(var property in new[]{nameof(Title),nameof(Subtitle),nameof(BestDetail),nameof(BestAction),nameof(Kind),nameof(ToggleChecked),nameof(StateBadgeText),nameof(HasStateBadge),nameof(VectorIcon)})
             PropertyChanged?.Invoke(this,new(property));
         if(Command is not null&&QuickToggles.ShowsState(Command.Id))LoadState(Command.Id);
     }
@@ -32,6 +32,35 @@ internal sealed partial class ResultItem : System.ComponentModel.INotifyProperty
     public bool FilledIcon=>UiIcons.IsMaterialSymbol(ActiveKey);
     public Geometry VectorIcon=>FilledIcon?UiIcons.Resolve(ActiveKey):UiIcons.Resolve(Hit,Command);
     public string Group { get; }
+    /// <summary>The best match has its own, taller row.</summary>
+    public bool IsBest=>Group==ResultGroups.BestMatch;
+    public string BestAction=>UiText.Get(MainWindow.PrimaryLabel(this));
+    /// <summary>A switch already is the action, so it goes without a button.</summary>
+    public Visibility BestActionVisibility=>IsToggle?Visibility.Collapsed:Visibility.Visible;
+    string? changedOn;
+    bool changedRequested;
+    /// <summary>Where it is and, for a file, when it last changed. The date is read off the window's thread.</summary>
+    public string BestDetail
+    {
+        get
+        {
+            if(!changedRequested&&Hit.Kind==HitKinds.File&&feedback is null){changedRequested=true;LoadChanged();}
+            return changedOn is null?Subtitle:Subtitle.Length==0?changedOn:Subtitle+" · "+changedOn;
+        }
+    }
+    async void LoadChanged()
+    {
+        string path=Hit.Path;
+        var changed=await System.Threading.Tasks.Task.Run(()=>
+        {
+            // A missing file reports 1601 instead of failing.
+            try{var time=System.IO.File.GetLastWriteTime(path);return time.Year>1980?time:(DateTime?)null;}
+            catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException){return null;}
+        });
+        if(changed is not {} date)return;
+        changedOn=date.ToString("d MMM yyyy",System.Globalization.CultureInfo.GetCultureInfo(UiText.Language));
+        PropertyChanged?.Invoke(this,new(nameof(BestDetail)));
+    }
     readonly string subtitle;
     string? feedback;
     bool? toggleChecked;
@@ -62,7 +91,7 @@ internal sealed partial class ResultItem : System.ComponentModel.INotifyProperty
             else if(QuickToggles.IsStateBadge(Command.Id))
                 SetStateBadge(value);
         }
-        PropertyChanged?.Invoke(this,new(nameof(Subtitle)));
+        PropertyChanged?.Invoke(this,new(nameof(Subtitle)));PropertyChanged?.Invoke(this,new(nameof(BestDetail)));
     }
     internal void SetToggleState(bool? value)
     {

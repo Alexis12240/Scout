@@ -1,66 +1,8 @@
 <Window x:Class="Scout.UpdaterWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="clr-namespace:Scout"
+        xmlns:local="clr-namespace:Scout" xmlns:glass="clr-namespace:Scout.Glass" glass:ScrollEdge.Size="24"
         Title="Scout" Width="680" Height="480" WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="NoResize"
         AllowsTransparency="False" Background="{DynamicResource SurfaceBrush}" ShowInTaskbar="True" UseLayoutRounding="True" SnapsToDevicePixels="True"
         Foreground="{DynamicResource Ink}" FontFamily="{DynamicResource UiFont}">
-  <Window.Resources>
-    <Style x:Key="Action" TargetType="Button">
-      <Setter Property="Background" Value="{DynamicResource Accent}" /><Setter Property="Foreground" Value="{DynamicResource AccentInk}" />
-      <Setter Property="FontWeight" Value="SemiBold" /><Setter Property="FontSize" Value="14" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Cursor" Value="Hand" />
-      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="Surface" CornerRadius="10" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" ClipToBounds="True">
-          <Grid>
-            <Border VerticalAlignment="Top" Height="1" Margin="10,0" IsHitTestVisible="False" Background="#48FFFFFF" />
-            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="14,0" />
-          </Grid>
-        </Border>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource AccentHover}" /></Trigger>
-          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource AccentPressed}" /></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value="0.42" /><Setter Property="Cursor" Value="Arrow" /></Trigger>
-        </ControlTemplate.Triggers>
-      </ControlTemplate></Setter.Value></Setter>
-    </Style>
-    <Style x:Key="Quiet" TargetType="Button">
-      <Setter Property="Background" Value="{DynamicResource RaisedBrush}" /><Setter Property="Foreground" Value="{DynamicResource Ink}" />
-      <Setter Property="FontWeight" Value="SemiBold" /><Setter Property="FontSize" Value="14" />
-      <Setter Property="BorderThickness" Value="1" /><Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-      <Setter Property="Cursor" Value="Hand" /><Setter Property="FocusVisualStyle" Value="{x:Null}" />
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="Surface" CornerRadius="10" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
-          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="14,0" />
-        </Border>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource HoverBrush}" /></Trigger>
-          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource SelectionBrush}" /></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value="0.42" /><Setter Property="Cursor" Value="Arrow" /></Trigger>
-        </ControlTemplate.Triggers>
-      </ControlTemplate></Setter.Value></Setter>
-    </Style>
-    <Style x:Key="ChromeCloseButton" TargetType="Button">
-      <Setter Property="Width" Value="36" /><Setter Property="Height" Value="36" />
-      <Setter Property="Foreground" Value="{DynamicResource Muted}" />
-      <Setter Property="Cursor" Value="Hand" /><Setter Property="FocusVisualStyle" Value="{x:Null}" />
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="Surface" CornerRadius="8" Background="Transparent">
-          <Path x:Name="Glyph" Data="M5 5 L19 19 M19 5 L5 19" Width="15" Height="15" Stretch="Uniform"
-                Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </Border>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True">
-            <Setter TargetName="Surface" Property="Background" Value="#C42B1C" />
-            <Setter TargetName="Glyph" Property="Stroke" Value="White" />
-          </Trigger>
-          <Trigger Property="IsPressed" Value="True">
-            <Setter TargetName="Surface" Property="Background" Value="#A22316" />
-            <Setter TargetName="Glyph" Property="Stroke" Value="White" />
-          </Trigger>
-        </ControlTemplate.Triggers>
-      </ControlTemplate></Setter.Value></Setter>
-    </Style>
-  </Window.Resources>
   <!-- Design: Scout 0.14.0 Liquid Glass Updater + full categorized release notes, explicit user confirmation preserved. -->
   <Border x:Name="UpdaterFrame" CornerRadius="23" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
     <Grid x:Name="UpdaterSurface" ClipToBounds="True">
@@ -73,8 +15,7 @@
         <Path Data="M-25,145 L360,490 L610,500 L-25,340 Z" Fill="{DynamicResource AccentSoft}" Opacity="0.30" />
       </Canvas>
 
-      <!-- Liquid Glass specular polish & normal-mapped edge relief overlays -->
-      <Border x:Name="LiquidPolishLayer" Grid.RowSpan="2" CornerRadius="16" IsHitTestVisible="False" Opacity="0.85" />
+      <!-- Normal-mapped edge relief overlay -->
       <Border x:Name="LiquidReliefLayer" Grid.RowSpan="2" CornerRadius="16" IsHitTestVisible="False" />
       <Border x:Name="TopSpecularRim" Grid.Row="0" Height="1" VerticalAlignment="Top" Margin="18,0,18,0" IsHitTestVisible="False">
         <Border.Background>
@@ -92,7 +33,7 @@
         <TextBlock Text="SCOUT" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" Margin="10,0,0,0" />
         <TextBlock x:Name="UpdaterLabel" FontSize="13" Margin="12,0,0,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" />
       </StackPanel>
-      <Button x:Name="CloseButton" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0" Style="{StaticResource ChromeCloseButton}" />
+      <Button x:Name="CloseButton" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0" Style="{DynamicResource IconButton}" Content="{DynamicResource CloseIcon}" />
       <Border x:Name="HeaderDivider" Height="1" Background="{DynamicResource BorderBrush}" Opacity="0.65" VerticalAlignment="Bottom" />
 
       <!-- Main body -->
@@ -161,10 +102,10 @@
           </Grid>
 
           <!-- Explicit confirmation buttons (never silent auto-update) -->
-          <Grid Grid.Row="3" Height="42">
+          <Grid Grid.Row="3" Height="44">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-            <Button x:Name="LaterButton" MinWidth="115" Style="{StaticResource Quiet}" />
-            <Button x:Name="ApplyButton" Grid.Column="2" IsEnabled="False" Style="{StaticResource Action}" />
+            <Button x:Name="LaterButton" MinWidth="115" Style="{DynamicResource LargeQuietButton}" />
+            <Button x:Name="ApplyButton" Grid.Column="2" IsEnabled="False" Style="{DynamicResource LargePrimaryButton}" />
           </Grid>
         </Grid>
       </Grid>

@@ -288,37 +288,33 @@
             <DockPanel LastChildFill="False">
                 <Button x:Name="CancelButton"
                         DockPanel.Dock="Left"
-                        Style="{DynamicResource SecondaryButton}"
+                        Style="{DynamicResource LargeQuietButton}"
                         Content="Cancelar"
-                        Padding="14,8"
                         Click="OnCancelClick"/>
                 <Button x:Name="RetryButton"
                         DockPanel.Dock="Left"
-                        Style="{DynamicResource SecondaryButton}"
+                        Style="{DynamicResource LargeButton}"
                         Content="Reintentar"
-                        Padding="14,8"
                         Margin="6,2,2,2"
                         IsEnabled="False"
                         Click="OnRetryClick"/>
                 <Button x:Name="SaveButton"
                         DockPanel.Dock="Right"
-                        Style="{DynamicResource PrimaryButton}"
+                        Style="{DynamicResource LargePrimaryButton}"
                         Content="Guardar perfil"
-                        Padding="16,8"
                         Margin="6,2,0,2"
                         IsEnabled="False"
                         Click="OnSaveClick"/>
                 <Button x:Name="RecordButton"
                         DockPanel.Dock="Right"
-                        Style="{DynamicResource PrimaryButton}"
-                        Padding="15,8"
+                        Style="{DynamicResource LargePrimaryButton}"
                         Click="OnRecordClick">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Viewbox Width="15" Height="15" Margin="0,0,7,0" VerticalAlignment="Center" IsHitTestVisible="False">
                             <Canvas Width="24" Height="24">
                                 <Path x:Name="RecordIconPath"
                                       Data="{DynamicResource MicMaterialIcon}"
-                                      Fill="{DynamicResource AccentInk}"/>
+                                      Fill="{Binding Foreground, ElementName=RecordButton}"/>
                             </Canvas>
                         </Viewbox>
                         <TextBlock x:Name="RecordButtonLabel" Text="Grabar" VerticalAlignment="Center"/>

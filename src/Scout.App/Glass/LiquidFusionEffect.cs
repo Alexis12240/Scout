@@ -38,18 +38,12 @@ float4 shape : register(c5);        // k player, k panel, lens strength, dispers
 float4 neckA : register(c6);        // centre y, half gap, waist half width, lip half width
 float4 neckB : register(c7);
 float4 tips : register(c8);         // centre x A, retraction A, centre x B, retraction B
-float4 optics : register(c9);       // blur sigma of the bar, blur sigma of the rest, shadow alpha, optical height limit
+float4 optics : register(c9);       // blur still to add in the bar, in the rest, shadow alpha, optical height limit
 
-// Offsets in sigmas.
-static const float2 disc[32] = {
-    float2(0.135, 0.113), float2(-0.307, 0.013), float2(0.284, -0.282), float2(-0.022, 0.477),
-    float2(-0.350, -0.419), float2(0.604, 0.081), float2(-0.548, 0.382), float2(0.159, -0.707),
-    float2(0.387, 0.676), float2(-0.792, -0.253), float2(0.802, -0.371), float2(-0.361, 0.862),
-    float2(-0.334, -0.927), float2(0.918, 0.482), float2(-1.051, 0.277), float2(0.616, -0.958),
-    float2(0.202, 1.174), float2(-0.984, -0.761), float2(1.294, -0.108), float2(-0.919, 0.994),
-    float2(0.006, -1.412), float2(0.990, 1.090), float2(-1.529, -0.141), float2(1.277, -0.970),
-    float2(-0.299, 1.648), float2(-0.934, -1.484), float2(1.774, 0.486), float2(-1.722, 0.884),
-    float2(0.711, -1.921), float2(0.824, 2.023), float2(-2.136, -1.012), float2(2.526, -0.780) };
+// Offsets in sigmas. The scene is already blurred, so few samples are enough and they leave no grain.
+static const float2 ring[8] = {
+    float2(1.433, 0.443), float2(0.700, 1.327), float2(-0.443, 1.433), float2(-1.327, 0.700),
+    float2(-1.433, -0.443), float2(-0.700, -1.327), float2(0.443, -1.433), float2(1.327, -0.700) };
 
 float box(float2 p, float4 b, float r) {
     float2 q = abs(p - b.xy) - b.zw + r;
@@ -103,9 +97,9 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     float4 base = tex2D(scene, at);
     float3 rgb = float3(tex2D(scene, at + split).r, base.g, tex2D(scene, at - split).b);
     float2 spread = pixel * lerp(optics.x, optics.y, outBar);
-    for (int i = 0; i < 32; i++)
-        rgb += tex2D(scene, at + disc[i] * spread).rgb;
-    rgb /= 33.0;
+    for (int i = 0; i < 8; i++)
+        rgb += tex2D(scene, at + ring[i] * spread).rgb;
+    rgb /= 9.0;
 
     float3 v = saturate((p.y - float3(bar.y, player.y, panel.y)) / (2.0 * float3(bar.w, player.w, panel.w)) + 0.5);
     float4 tint = lerp(tex2D(ramp, float2(0.1666667, v.x)), tex2D(ramp, float2(0.5, v.y)), outBar);
@@ -230,7 +224,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
 
     /// <summary>Describes the whole group of islands. Poses are in stage DIPs; <paramref name="offset"/> takes them to the host.</summary>
     public void Configure(Size host, double pixelsPerDip, Vector offset, in IslandPose bar, in IslandPose player, in IslandPose panel,
-        double power, double dispersion, double barBlur, double panelBlur, double rimOpacity)
+        double power, double dispersion, double barBlur, double panelBlur, double rimOpacity, double shadowStrength)
     {
         double frost = LiquidGlassEffect.FrostBlur(power) / pixelsPerDip;
         SetValue(Constants[0], new Point4D(Math.Max(1.0, host.Width), Math.Max(1.0, host.Height), pixelsPerDip, panel.Visible ? 1.0 : 0.0));
@@ -243,7 +237,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
         SetValue(Constants[7], ToNeck(panel, offset));
         SetValue(Constants[8], new Point4D(player.Box.X + player.Box.Width * 0.5 + offset.X, player.Neck.Retract,
             panel.Box.X + panel.Box.Width * 0.5 + offset.X, panel.Neck.Retract));
-        SetValue(Constants[9], new Point4D(barBlur + frost, panelBlur + frost, 0.156, LiquidGlassEffect.OpticalHeightLimit));
+        SetValue(Constants[9], new Point4D(BackdropCopy.Rest(barBlur + frost, BackdropCopy.Blur), BackdropCopy.Rest(panelBlur + frost, BackdropCopy.Blur), ContactShadow.EdgeAlpha * shadowStrength, LiquidGlassEffect.OpticalHeightLimit));
     }
 
     /// <summary>

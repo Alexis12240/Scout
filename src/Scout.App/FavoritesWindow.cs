@@ -27,7 +27,7 @@ internal sealed class FavoritesWindow : InternalPageWindow
         var panel=new DockPanel{Margin=new Thickness(10)};host.Children.Add(panel);
         var note=new TextBlock{Text=UiText.Get(UiStrings.PinnedItemsKeepYour),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)}.UseTheme(TextBlock.ForegroundProperty,"Ink");DockPanel.SetDock(note,Dock.Top);panel.Children.Add(note);
         var saveRow=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,10,0,0)};DockPanel.SetDock(saveRow,Dock.Bottom);panel.Children.Add(saveRow);
-        var save=new Button{Content=UiText.Get(UiStrings.SaveChanges)};save.Click+=(_,_)=>Complete(true);saveRow.Children.Add(save);
+        var save=new Button{Content=UiText.Get(UiStrings.AboutDone)};save.SetResourceReference(StyleProperty,"PrimaryButton");save.Click+=(_,_)=>Complete(true);saveRow.Children.Add(save);
         var notice=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,0)}.UseTheme(TextBlock.ForegroundProperty,"WarningBrush");DockPanel.SetDock(notice,Dock.Bottom);panel.Children.Add(notice);
         var tabs=new TabControl();panel.Children.Add(tabs);
         var pinnedPage=new DockPanel{Margin=new Thickness(0,12,0,0)};tabs.Items.Add(new TabItem{Header=UiText.Get(UiStrings.GroupPinned),Content=pinnedPage});
@@ -77,7 +77,7 @@ internal sealed class FavoritesWindow : InternalPageWindow
             var choice=new ListBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0),DisplayMemberPath="Label"}.UseTheme(Control.ForegroundProperty,"Ink");chooser.Children.Add(choice);
             var options=values.ToList();
             void Filter(){var query=search.Text.Trim();var matches=options.Select(value=>new Choice<T>(value,label(value),score?.Invoke(value,query)??Ranking.Score(label(value),query))).Where(item=>item.Score!=int.MinValue).OrderByDescending(item=>item.Score).ToList();choice.ItemsSource=matches;choice.SelectedIndex=matches.Count==0?-1:0;}
-            var cancel=new Button{Content=UiText.Get(UiStrings.WindowBack)};chooserButtons.Children.Add(cancel);void Back(){back=null;host.Children.Remove(chooser);panel.Visibility=Visibility.Visible;}back=Back;cancel.Click+=(_,_)=>Back();
+            var cancel=new Button{Content=UiText.Get(UiStrings.WindowBack)};cancel.SetResourceReference(StyleProperty,"QuietButton");chooserButtons.Children.Add(cancel);void Back(){back=null;host.Children.Remove(chooser);panel.Visibility=Visibility.Visible;}back=Back;cancel.Click+=(_,_)=>Back();
             var select=new Button{Content=UiText.Get(UiStrings.Choose)};chooserButtons.Children.Add(select);choice.SelectionChanged+=(_,_)=>select.IsEnabled=choice.SelectedItem is Choice<T>;
             void Select(){if(choice.SelectedItem is Choice<T> value){Back();selected(value.Value);}}
             select.Click+=(_,_)=>Select();choice.MouseDoubleClick+=(_,_)=>Select();search.TextChanged+=(_,_)=>Filter();search.KeyDown+=(_,e)=>{if(e.Key==System.Windows.Input.Key.Enter){e.Handled=true;Select();}};Filter();search.Focus();

@@ -12,21 +12,23 @@ internal class MaterialWindow : Window
 {
     internal Border Surface { get; }=new Border{BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8)};
     bool requested;
-    bool configured,refreshQueued;
+    bool configured,refreshQueued,materialEnabled;
     int tint=70;
     internal MaterialWindow()
     {
         WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;ShowInTaskbar=false;
         Background=Brushes.Transparent;Content=Surface;
         Surface.SetResourceReference(Border.BorderBrushProperty,"BorderBrush");
+        Surface.SizeChanged+=(_,e)=>{if(configured&&e.HeightChanged)PaintSurface();};
     }
     internal void SetMaterial(bool useGlass,int glassTint)
     {
         requested=useGlass;tint=glassTint;configured=true;
-        bool enabled=WindowMaterial.Apply(this,requested,tint,out _);
+        materialEnabled=WindowMaterial.Apply(this,requested,tint,out _);
         Background=Brushes.Transparent;
-        Surface.Background=WindowMaterial.Tint(enabled,tint);
+        PaintSurface();
     }
+    void PaintSurface()=>Surface.Background=WindowMaterial.Tint(materialEnabled,tint,Surface.ActualHeight);
     void RefreshMaterial()
     {
         if(!configured||refreshQueued)return;

@@ -8,7 +8,7 @@ namespace Scout;
 public partial class MainWindow
 {
     // Lines of text behind must not be readable through the bar; with text in it the desktop calms down further.
-    const double EmptyBarBlur=3.0,TypedBarBlur=5.0,BarBlurSeconds=0.18;
+    const double EmptyBarBlur=BackdropCopy.Blur,TypedBarBlur=LiquidBackdropCapture.PanelBlur,BarBlurSeconds=0.18;
     double barBlur=EmptyBarBlur,barBlurTarget=EmptyBarBlur;
     IslandFrameClock barBlurClock;
     bool barBlurTicking,caretLightQueued;

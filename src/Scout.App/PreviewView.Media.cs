@@ -117,11 +117,9 @@ public partial class PreviewView
             var pill = new Button
             {
                 Content = caption,
-                Padding = new Thickness(8, 3, 8, 3),
-                Margin = new Thickness(0, 0, 6, 4),
-                FontSize = 11,
                 Tag = seconds
             };
+            pill.SetResourceReference(StyleProperty, "LabelButton");
             pill.Click += MediaMoment_Click;
             MediaMoments.Children.Add(pill);
             mediaMomentButtons.Add((seconds, pill));
@@ -163,7 +161,7 @@ public partial class PreviewView
             var pill = mediaMomentButtons[i].Pill;
             if (i == nearestIndex)
             {
-                pill.SetResourceReference(Control.BackgroundProperty, "AccentSoft");
+                pill.SetResourceReference(Control.BackgroundProperty, "SelectionBrush");
                 pill.FontWeight = FontWeights.SemiBold;
             }
             else
