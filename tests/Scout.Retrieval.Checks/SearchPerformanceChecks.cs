@@ -24,6 +24,35 @@ internal static class SearchPerformanceChecks
         CheckQuantizedSq8MmapSearchAndRescoreParity(directory, check);
         CheckNameIndexCacheParitySpeedAndInvalidation(directory, check);
         CheckSnippetsReadTogether(check);
+        CheckSnapshotWithForeignVectors(directory, check);
+    }
+
+    // The snapshot reserves memory for every chunk of the profile; a vector of another dimension is still left out.
+    static void CheckSnapshotWithForeignVectors(string directory, Action<bool, string> check)
+    {
+        string path = Path.Combine(directory, "perf-foreign-vectors.sqlite");
+        static float[] Vector(int axis) { var vector = new float[256]; vector[axis] = 1; return vector; }
+        var writer = new SemanticStore(path);
+        for (int i = 0; i < 6; i++)
+            writer.Put(new IndexedDocument(Path.Combine(directory, $"doc{i}.md"), "doc" + i, directory, 1, 1), "p", ["uno", "dos"], [Vector(i), Vector(i + 10)], 256);
+        using (var db = new SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            db.Open();
+            using var command = db.CreateCommand();
+            command.CommandText = "UPDATE semantic_chunks SET vector=zeroblob(512) WHERE path LIKE '%doc0.md'";
+            check(command.ExecuteNonQuery() == 2, "Fixture leaves two vectors of another dimension");
+        }
+        foreach (long budget in new[] { 256L * 1024 * 1024, 20_000L, 0L })
+        {
+            var store = new SemanticStore(path, budget);
+            store.TryWarmSearchSnapshot("p", 256);
+            for (int i = 0; i < 6; i++)
+            {
+                var hits = store.Search(Vector(i), "p", 256, null, CancellationToken.None);
+                check(hits.All(hit => Path.GetFileName(hit.Hit.Path) != "doc0.md") && (i == 0 || Path.GetFileName(hits[0].Hit.Path) == $"doc{i}.md"),
+                    $"Vectors of another dimension never answer, budget {budget}, query {i}");
+            }
+        }
     }
 
     // The previews of a page of results are read in one walk of the index. They must be the ones SQLite gives row by row,

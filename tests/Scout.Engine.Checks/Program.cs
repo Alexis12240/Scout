@@ -126,8 +126,11 @@ internal static partial class Program
                 try{await abandoned.WaitAsync(TimeSpan.FromSeconds(2));}catch(OperationCanceledException){left=true;}
                 Check(left&&typing.RequestActive,"A cancelled query stops waiting at once while the model keeps starting");
             }
+            string expected=await typing.ExpectedProfile.WaitAsync(TimeSpan.FromSeconds(2));
+            Check(typing.ActiveProfile is null&&typing.StorePath is null&&expected=="native-device-independent","The expected profile is known while the model still loads, without passing for a verified one");
             var last=typing.InfoForQuery(default);releaseTyping.SetResult();var ready=await last.WaitAsync(TimeSpan.FromSeconds(5));
             Check(ready.Profile=="native-device-independent"&&typingBackends.Count(b=>b.Starts==1)==1&&typingBackends.Single(b=>b.Starts==1) is {Disposed:false},"Typing several letters while the model loads starts it only once and never discards it");
+            Check(typing.ExpectedStorePath(expected)==typing.StorePath,"The index read ahead is the one the verified session uses");
         }
         {
             var failing=new FakeAdapter("waiting"){Wait=true};var closing=new SemanticEngineSession(Options("LlamaCpp"),directory,failing);var waitingQuery=closing.InfoForQuery(default);

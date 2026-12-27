@@ -193,7 +193,7 @@ public sealed partial class IndexStore
                 bool exactTitle = Ranking.Normalize(hit.Title) == queryNormalized;
                 bool exactName = exactTitle || DocumentNameRanking.Exact(hit.Title, queryNormalized);
                 int score = DocumentNameRanking.Score(hit.Title, queryNormalized);
-                bool goesLast = hit.Kind == HitKinds.File && FileUse.GoesLast(hit.Title, hit.Path, text, askedFor);
+                bool goesLast = hit.Kind == HitKinds.File && FileUse.GoesLast(hit.Title, hit.Path, hit.Project, text, askedFor);
                 ranked.Add((hit, exactTitle && !goesLast, exactName && !goesLast, goesLast, score, index++));
             }
         }
