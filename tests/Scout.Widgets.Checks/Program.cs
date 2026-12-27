@@ -483,6 +483,16 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
 
 // 14b. How a page fits in its place, and where its links go
 {
+    // When a page that arrived can be used: [things to use, something says it loads, pieces, asked for].
+    static int Looks(params int[][] seen) { var calm = new PageCalm(); for (int at = 0; at < seen.Length; at++) if (calm.Look(seen[at])) return at + 1; return 0; }
+    static int[][] Same(int times, params int[] page) => Enumerable.Repeat(page, times).ToArray();
+    Check(Looks(Same(40, 0, 0, 12, 4)) == 0, "A page with nothing to use yet is not ready");
+    Check(Looks(Same(40, 2, 1, 60, 4)) == 0, "Nor one that says it is still loading");
+    Check(Looks(Same(9, 3, 0, 60, 4)) == 4, "A small page, like a sign-in, is ready as soon as it is still");
+    Check(Looks(Same(9, 20, 1, 900, 80)) == 4, "Something that turns in a page full of things does not hold it");
+    Check(Looks([.. Enumerable.Range(1, 6).Select(n => new[] { 5, 0, n * 100, n * 10 }), .. Same(9, 5, 0, 700, 70)]) == 10, "While it grows it is not ready");
+    Check(PageCalm.Read("[3,0,60,4]") is [3, 0, 60, 4] && PageCalm.Read("null") is null && PageCalm.Read("\"x\"") is null && PageCalm.Read("[1]") is null, "Whatever a page answers is read with care");
+    Check(PageCalm.Missing([-1, 0, 0, 0]) && !PageCalm.Missing([0, 0, 0, 0]), "The notice of the browser is not an empty page");
     var fit = new PageFit();
     fit.Visit("https://open.spotify.com/search/x");
     Check(Math.Abs(fit.Zoom(530) - 530 / 800.0) < 1e-9 && fit.Zoom(800) == 1 && fit.Zoom(1200) == 1, "A wide page shrinks to fit, and grows back with its place");
