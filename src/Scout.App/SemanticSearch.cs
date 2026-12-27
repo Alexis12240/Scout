@@ -742,7 +742,7 @@ public partial class MainWindow
                 var relocationGraph=await Task.Run(()=>store.WorkGraph,token);
                 ReportRelocation(await vectorStore.RelocateExactMovesAsync(store,profile,info.Dimension,relocationGraph,token));
             }
-            var admits=FileUse.Meant(query,queryPlan.HasFilters,eligibility.CanAdmit);
+            var admits=FileUse.Meant(query,queryPlan.HasFilters,eligibility.CanAdmit,path=>eligibility.TryGetDocument(path,out var known)?known.Root:null);
             Stage("relocation");
             bool needsFilter=queryPlan.HasFilters||queryScope==SemanticScopes.Documents;
             IReadOnlyCollection<IndexedDocument> liveDocs=needsFilter

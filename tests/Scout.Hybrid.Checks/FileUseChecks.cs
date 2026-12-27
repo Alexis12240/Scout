@@ -8,8 +8,13 @@ static class FileUseChecks
     {
         string[] mine=[@"C:\Users\ana\Documents\boda.docx",@"D:\Fotos\boda.HEIC",@"C:\code\app\Program.cs",@"C:\Users\ana\Downloads\boda.zip",@"E:\planos\pieza.sldprt",@"C:\notas\licencias de obra.pdf",@"C:\Windows 11 trucos\notas.txt"];
         string[] programs=[@"C:\Users\ana\AppData\Roaming\X\boda.txt",@"C:\Program Files\X\readme.txt",@"C:\juego\boda.pak",@"C:\juego\boda.dat",@"C:\juego\boda",@"C:\x\LICENSE.txt",@"C:\x\locales\es.txt",@"C:\Windows\boda.png",@"C:\x\settings.json",@"C:\x\boda.log"];
-        check(!mine.Any(FileUse.IsProgramFile),"documents, photos, projects and plans are the person's: "+string.Join(", ",mine.Where(FileUse.IsProgramFile)));
-        check(programs.All(FileUse.IsProgramFile),"data, caches, licenses and languages are the programs': "+string.Join(", ",programs.Where(p=>!FileUse.IsProgramFile(p))));
+        check(!mine.Any(p=>FileUse.IsProgramFile(p)),"documents, photos, projects and plans are the person's: "+string.Join(", ",mine.Where(p=>FileUse.IsProgramFile(p))));
+        check(programs.All(p=>FileUse.IsProgramFile(p)),"data, caches, licenses and languages are the programs': "+string.Join(", ",programs.Where(p=>!FileUse.IsProgramFile(p))));
+
+        const string temp=@"C:\Users\ana\AppData\Local\Temp\Obra";
+        check(FileUse.IsProgramFile(temp+@"\boda.txt")&&!FileUse.IsProgramFile(temp+@"\boda.txt",temp)&&!FileUse.IsProgramFile(temp+@"\boda.txt","Obra")&&FileUse.IsProgramFile(temp+@"\boda.log",temp)&&FileUse.IsProgramFile(temp+@"\cache\boda.txt",temp)
+            &&FileUse.IsProgramFile(@"C:\Users\ana\AppData\Roaming\X\boda.txt","ana")&&FileUse.IsProgramFile(@"C:\Windows\boda.png",@"C:\"),"a folder chosen by the person is theirs wherever it is, and what programs leave below it is not");
+        check(!FileUse.IsProgramFile(@"C:\Users\ana\AppData\Local\Packages\Chat\LocalState\shared\transfers\2026-12\boda.pdf","ana")&&FileUse.IsProgramFile(@"C:\Users\ana\AppData\Local\Packages\Chat\LocalState\boda.pdf","ana"),"a document received in a chat is the person's, though it lives in AppData");
 
         Hit H(string path,string text="")=>new(path[(path.LastIndexOf('/')+1)..],path,"C:/x",text,HitKinds.File);
         var data=Enumerable.Range(0,30).Select(i=>H($"C:/x/app{i}/boda_{i}.pak","boda")).ToArray();

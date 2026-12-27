@@ -39,8 +39,13 @@ public static class FileUse
         "\\cache\\", "\\caches\\", "\\code cache\\", "\\gpucache\\", "\\locale\\", "\\locales\\", "\\lang\\", "\\i18n\\"
     ];
 
-    /// <summary>True for a file that belongs to a program and not to a person.</summary>
-    public static bool IsProgramFile(string path)
+    // Inside AppData, where messages and mail leave what the person received or opened.
+    static readonly string[] Received = ["\\transfers\\", "\\attachments\\", "\\downloads\\", "\\content.outlook\\"];
+
+    /// <summary>True for a file that belongs to a program and not to a person. Only the folders below <paramref name="root"/>
+    /// tell: whoever chose that folder to search in it already said that it is theirs. A hit knows its root only by name,
+    /// so the name alone is enough.</summary>
+    public static bool IsProgramFile(string path, string? root = null)
     {
         if (string.IsNullOrWhiteSpace(path)) return false;
         string title = path[(path.LastIndexOfAny(['\\', '/']) + 1)..];
@@ -51,9 +56,30 @@ public static class FileUse
                 return true;
         if (DocumentNameRanking.IsGeneratedNoise(title, path)) return true;
         string folders = path.Replace('/', '\\');
+        int below = Below(folders, root);
+        ReadOnlySpan<char> tell = folders.AsSpan(below);
         foreach (string folder in ProgramFolders)
-            if (folders.Contains(folder, StringComparison.OrdinalIgnoreCase)) return true;
+            if (tell.Contains(folder, StringComparison.OrdinalIgnoreCase) && !(folder == "\\appdata\\" && WasReceived(tell))) return true;
+        if (below > 0) return false;
         return folders.Length > 11 && folders[1] == ':' && folders.AsSpan(2).StartsWith("\\windows\\", StringComparison.OrdinalIgnoreCase);
+    }
+
+    static bool WasReceived(ReadOnlySpan<char> folders)
+    {
+        foreach (string folder in Received)
+            if (folders.Contains(folder, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    /// <summary>Where the part of the path below the root begins, at its separator. A whole drive leaves everything to look at.</summary>
+    static int Below(string path, string? root)
+    {
+        if (string.IsNullOrEmpty(root)) return 0;
+        string chosen = root.Replace('/', '\\').TrimEnd('\\');
+        if (chosen.Length == 0 || chosen.EndsWith(':')) return 0;
+        if (chosen.Contains('\\')) return path.StartsWith(chosen + "\\", StringComparison.OrdinalIgnoreCase) ? chosen.Length : 0;
+        int at = path.IndexOf("\\" + chosen + "\\", StringComparison.OrdinalIgnoreCase);
+        return at < 0 ? 0 : at + 1 + chosen.Length;
     }
 
     /// <summary>Whether <paramref name="query"/> asks for this kind of file, so that it competes like any other.</summary>
@@ -61,8 +87,8 @@ public static class FileUse
 
     /// <summary>A program's file that <paramref name="query"/> did not ask for: it goes after everything else. Typing its
     /// whole name counts as asking; one loose word does not ("agua" for agua.json).</summary>
-    public static bool GoesLast(string title, string path, string query, bool askedFor)
-        => !askedFor && IsProgramFile(path) && (!Named(title, query) || DocumentNameRanking.IsGeneratedNoise(title, path));
+    public static bool GoesLast(string title, string path, string? root, string query, bool askedFor)
+        => !askedFor && IsProgramFile(path, root) && (!Named(title, query) || DocumentNameRanking.IsGeneratedNoise(title, path));
 
     static bool Named(string title, string query)
     {
@@ -73,6 +99,6 @@ public static class FileUse
 
     /// <summary>Keeps the places of a search by meaning for what a person keeps: a program's file is still found by its
     /// name and its words. It also saves opening each of those files to check permissions.</summary>
-    public static Func<string, bool> Meant(string query, bool filtered, Func<string, bool> canAdmit)
-        => filtered || AskedFor(query) ? canAdmit : path => !IsProgramFile(path) && canAdmit(path);
+    public static Func<string, bool> Meant(string query, bool filtered, Func<string, bool> canAdmit, Func<string, string?>? rootOf = null)
+        => filtered || AskedFor(query) ? canAdmit : path => !IsProgramFile(path, rootOf?.Invoke(path)) && canAdmit(path);
 }
