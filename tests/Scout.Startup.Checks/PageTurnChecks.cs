@@ -1,0 +1,132 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Microsoft.Web.WebView2.Core;
+using Scout.Core;
+
+internal static partial class Program
+{
+    /// <summary>The welcome and the page turn one into the other, and the page opens and closes with its glass, frame by frame
+    /// in the real window. It leaves a strip of each, with the browser as a green box.</summary>
+    static async Task RunPageTurnChecks(Scout.MainWindow window)
+    {
+        Application.Current.Resources["UseAnimations"]=true;
+        Check(Scout.ScoutMotion.Enabled,"turn: Windows lets things move in this session");
+        var limit=TimeSpan.FromSeconds(30);
+        async Task Until(Func<bool> ready,string what){for(var end=DateTime.UtcNow+limit;!ready();await Task.Delay(30))if(DateTime.UtcNow>end)throw new TimeoutException(what);}
+        const string host="scout-turn.invalid";
+        var folder=Directory.CreateTempSubdirectory("scout-turn-");
+        File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<title>Prueba</title><body style='background:#123'><input><button>Uno</button><button>Dos</button>");
+        var page=new WebWidgetDescriptor("spotify-web","Prueba",$"https://{host}/index.html","music",WebWidgetCatalog.DefaultUnloadAfterIdleSeconds,true);
+        Call(window,"ShowScout");
+        await Until(()=>window.IsVisible,"Scout on screen");
+        var small=(Scout.WebWidgetWindow)Call(window,"WebWindowFor",page)!;
+        try
+        {
+            Call(small,"Prepare");
+            var inside=(Scout.WebWidgetPage)Get(small,"page")!;
+            inside.Wake();await inside.Start().WaitAsync(limit);
+            inside.Core!.SetVirtualHostNameToFolderMapping(host,folder.FullName,CoreWebView2HostResourceAccessKind.Allow);
+            inside.Go(page.Url);
+            await Until(()=>inside.State==Scout.WebPageState.Ready,"the page is ready");
+            Set(small,"welcoming",false);
+            var frame=(Scout.WebWidgetFrame)Get(small,"frame")!;var pane=(FrameworkElement)Get(small,"pane")!;
+            var welcome=(FrameworkElement)Get(frame,"WelcomeHost")!;var back=(FrameworkElement)Get(frame,"PageBack")!;
+
+            bool framed=true;
+            Rect Glass()=>(Rect)Call(small,"OnScreen",Get(small,"GlassNow")!)!;
+            Rect Browser(){if(!IsWindowVisible(inside.Handle))return Rect.Empty;GetWindowRect(inside.Handle,out var at);return new(at.Left,at.Top,at.Right-at.Left,at.Bottom-at.Top);}
+            async Task<List<(Rect Glass,Rect Page,double Content)>> Film(string name,Action act,Func<bool> done)
+            {
+                var seen=new List<(Rect,Rect,double)>();var pictures=new List<BitmapSource>();
+                void Look()
+                {
+                    if(!small.IsVisible)return;
+                    double Of(FrameworkElement one)=>one.IsVisible?one.Opacity:0;
+                    var browser=Browser();
+                    var edge=(FrameworkElement)Get(small,"glass")!;
+                    if(pane.Opacity>0&&pane.IsArrangeValid&&edge.IsArrangeValid)framed&=Math.Abs(pane.ActualWidth-edge.ActualWidth)<=1&&Math.Abs(pane.TranslatePoint(new Point(),edge).X)<=1;
+                    seen.Add((Glass(),browser,pane.Opacity*Math.Max(Of(welcome),Of(back))));
+                    if(pictures.Count<14&&(seen.Count<2||seen[^1]!=seen[^2]))pictures.Add(Picture(browser));
+                }
+                BitmapSource Picture(Rect browser)
+                {
+                    var whole=new RenderTargetBitmap((int)small.ActualWidth,(int)small.ActualHeight,96,96,PixelFormats.Pbgra32);whole.Render(small);
+                    var drawing=new DrawingVisual();
+                    using(var to=drawing.RenderOpen())
+                    {
+                        to.DrawRectangle(Brushes.SlateGray,null,new Rect(0,0,620,640));
+                        to.DrawImage(whole,new Rect(0,0,whole.PixelWidth,whole.PixelHeight));
+                        if(!browser.IsEmpty){var corner=small.PointFromScreen(browser.TopLeft);to.DrawRectangle(Brushes.SeaGreen,null,new Rect(corner,small.PointFromScreen(browser.BottomRight)));}
+                    }
+                    var picture=new RenderTargetBitmap(310,320,48,48,PixelFormats.Pbgra32);picture.Render(drawing);return picture;
+                }
+                void OnFrame(object? sender,EventArgs e)=>Look();
+                CompositionTarget.Rendering+=OnFrame;
+                act();Look();
+                try{await Until(done,name);await Task.Delay(100);}finally{CompositionTarget.Rendering-=OnFrame;}
+                Look();
+                var strip=new DrawingVisual();
+                using(var to=strip.RenderOpen())for(int i=0;i<pictures.Count;i++)to.DrawImage(pictures[i],new Rect(i%7*312,i/7*322,310,320));
+                var sheet=new RenderTargetBitmap(7*312,2*322,96,96,PixelFormats.Pbgra32);sheet.Render(strip);
+                var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(sheet));
+                using(var file=File.Create(Path.Combine(AppContext.BaseDirectory,"turn-"+name+".png")))png.Save(file);
+                Console.WriteLine($"  {name}: "+string.Join(" ",seen.Select(one=>$"{one.Item1.Width:0}x{one.Item1.Height:0}{(one.Item2.IsEmpty?"":$"[{one.Item2.Width:0}x{one.Item2.Height:0}]")}/{one.Item3:0.0}")));
+                return seen;
+            }
+            bool Still()=>(bool)Get(small,"AtRest")!;
+            static bool Within(Rect page,Rect glass)=>page.IsEmpty||page.Left>=glass.Left-1&&page.Top>=glass.Top-1&&page.Right<=glass.Right+1&&page.Bottom<=glass.Bottom+1;
+
+            var opening=await Film("open",()=>small.Open(null,Brushes.Black,0),Still);
+            var page1=Glass();
+            Check(opening.Count(one=>!one.Page.IsEmpty)>=2&&opening.Any(one=>!one.Page.IsEmpty&&one.Glass.Height<page1.Height*0.95),"turn: a page that is ready opens with its glass, not after it");
+            Check(framed,"turn: nothing of the frame is seen outside the glass");
+            Check(opening.All(one=>Within(one.Page,one.Glass)),"turn: the page never comes out of the glass");
+            var whole=Browser();
+
+            var home=await Film("page-to-welcome",()=>small.ShowWelcome(),Still);
+            var cover=Glass();
+            Check(Math.Abs(home[0].Glass.Width-page1.Width)<=2&&Math.Abs(home[0].Glass.Height-page1.Height)<=2,"turn: going back starts at the size of the page");
+            Check(home.Any(one=>one.Glass.Height<page1.Height-4&&one.Glass.Height>cover.Height+4),"turn: and passes through the sizes in between");
+            Check(home.All(one=>one.Page.IsEmpty)&&home.All(one=>one.Content>0.2),"turn: there is always something in the glass going back");
+            Check(Math.Abs(small.Width-24-400)<1&&welcome.Opacity==1&&back.Visibility==Visibility.Collapsed,"turn: the window ends with the size of the welcome");
+
+            var go=await Film("welcome-to-page",()=>Call(small,"Enter",(object?)null),Still);
+            Check(Math.Abs(go[0].Glass.Width-cover.Width)<=2&&Math.Abs(go[0].Glass.Height-cover.Height)<=2,"turn: going in starts at the size of the welcome");
+            Check(go.All(one=>one.Content>0.2||!one.Page.IsEmpty)&&go.All(one=>Within(one.Page,one.Glass)),"turn: there is always something in the glass going in");
+            Check(Glass()==page1&&Browser()==whole,"turn: the page is back in its place, with its size");
+
+            // Turned round half way.
+            small.ShowWelcome();await Task.Delay(60);var half=Glass();
+            var again=await Film("half-way",()=>Call(small,"Enter",(object?)null),Still);
+            Check(Math.Abs(again[0].Glass.Width-half.Width)<=40&&Glass()==page1,"turn: changed its mind half way, it goes on from there");
+
+            var closing=await Film("close",()=>small.Leave(),()=>!small.IsVisible);
+            Check(closing.Where(one=>!one.Page.IsEmpty).Select(one=>one.Page.Height).Distinct().Count()>=2&&closing.All(one=>Within(one.Page,one.Glass)),"turn: the page closes with its glass");
+            Check(!IsWindowVisible(inside.Handle),"turn: and nothing of it is left");
+
+            // The widgets turn into the page.
+            var settings=(ScoutSettings)Get(window,"settings")!;var enabled=settings.EnabledWebWidgets;settings.EnabledWebWidgets=["spotify-web"];
+            try
+            {
+                await ((Task)Call(window,"ToggleWidgets")!).WaitAsync(limit);
+                var panel=(Scout.WidgetsPanel)Get(window,"widgetsPanel")!;
+                await Until(()=>Get(panel,"growth") is 1.0,"the widgets are open");
+                var plate=(FrameworkElement)Get(panel,"Glass")!;
+                var widgets=new Rect(plate.PointToScreen(new Point()),plate.PointToScreen(new Point(plate.ActualWidth,plate.ActualHeight)));
+                bool gap=false,both=false;
+                void Watch(object? sender,EventArgs e){gap|=!panel.IsOpen&&!small.IsVisible;both|=panel.IsOpen&&small.IsVisible;}
+                CompositionTarget.Rendering+=Watch;
+                List<(Rect Glass,Rect Page,double Content)> turned;
+                try{turned=await Film("widgets-to-page",()=>_=Call(window,"OpenWebWindow",page),Still);}finally{CompositionTarget.Rendering-=Watch;}
+                Check(Math.Abs(turned[0].Glass.X-widgets.X)<=2&&Math.Abs(turned[0].Glass.Y-widgets.Y)<=2&&Math.Abs(turned[0].Glass.Width-widgets.Width)<=2&&Math.Abs(turned[0].Glass.Height-widgets.Height)<=2,$"turn: the page starts from the glass of the widgets ({turned[0].Glass} from {widgets})");
+                Check(both&&!gap,"turn: one is on screen before the other goes");
+                Check(!panel.IsOpen&&Get(window,"widgetsPanel") is null&&Get(small,"guest") is null&&frame.Badge.Opacity==1&&Browser()==whole,"turn: the widgets are gone and the page is in its place");
+            }
+            finally{settings.EnabledWebWidgets=enabled;((Scout.WidgetsPanel?)Get(window,"widgetsPanel"))?.Leave(atOnce:true);}
+        }
+        finally{small.Finish();window.Hide();try{folder.Delete(true);}catch(IOException){}}
+    }
+}

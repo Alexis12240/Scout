@@ -735,9 +735,11 @@ internal sealed class PreferencesWindow : InternalPageWindow
     }
     void SelectSection(PreferenceSection value,bool notify=true)
     {
+        // Another page takes the place of the one before; the same one again only stays.
+        bool turns=notify&&section!=value&&IsVisible;
         BuildLate(value);
         section=value;Title="Scout · "+UiText.Get(PreferenceSections.Label(value));MarkSection();
-        ApplyFilter();if(notify)SectionChanged?.Invoke(value);
+        ApplyFilter();if(turns)Glass.Motion.Reveal(rows);if(notify)SectionChanged?.Invoke(value);
     }
     internal void ApplyGlassStyle(Brush? borderBrush)
     {

@@ -32,7 +32,7 @@ public partial class NoticeWindow : Window
     internal NoticeWindow(Notice notice,Func<double,Point> place)
     {
         this.notice=notice;this.place=place;
-        InitializeComponent();
+        InitializeComponent();PerPixelAlpha.Prepare(this);
         Resources.MergedDictionaries.Add(ThemePalette.Glass);
         Body.Children.Insert(0,glass);
         glass.Unsettled+=StartTicking;
@@ -176,6 +176,7 @@ public partial class NoticeWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
+        if(HwndSource.FromHwnd(Handle) is {} source){PerPixelAlpha.Attach(this,source);PerPixelAlpha.Still(source);}
         // A click works without taking the keyboard from what the user is writing, and it stays out of Alt+Tab.
         SetWindowLongPtr(Handle,ExtendedStyle,GetWindowLongPtr(Handle,ExtendedStyle)|NeverActive|ToolWindow);
     }

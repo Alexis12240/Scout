@@ -28,6 +28,7 @@ internal sealed partial class WebWidgetWindow
         get
         {
             if(PresentationSource.FromVisual(this) is null)return Rect.Empty;
+            if(turning)return OnScreen(turnTo);
             double room=Room*VisualTreeHelper.GetDpi(this).DpiScaleX;
             var bounds=new Rect(PointToScreen(new Point(Room,Room)),PointToScreen(new Point(Width-Room,Height-Room)));
             return gliding?new(new Point(glideTo.X+room,glideTo.Y+room),bounds.Size):bounds;
@@ -37,6 +38,7 @@ internal sealed partial class WebWidgetWindow
     /// <param name="corner">Of the glass, in pixels.</param>
     internal void StepAside(Point corner)
     {
+        EndTurn();
         double room=Room*VisualTreeHelper.GetDpi(this).DpiScaleX;
         home??=gliding?glideTo:PointToScreen(new Point());
         ToFront();
@@ -60,6 +62,7 @@ internal sealed partial class WebWidgetWindow
         Held=false;
         ToFront();
         if(home is not {} place)return;
+        EndTurn();
         home=null;
         Glide(InSight(place));
     }

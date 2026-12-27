@@ -40,13 +40,17 @@ public partial class MainWindow
             if(!IsVisible)ShowScout();
             return address is null?OpenWebWidgetAsync(page):Navigate(address,windowTitle:page.Title,tabId:page.Id);
         }
-        widgetsPanel?.Leave(atOnce:true);
         // One at a time beside the bar; a pinned one stays where it is.
         if(webWidget is {Pinned:false} other&&other.Page.Id!=page.Id)other.Leave(atOnce:true);
         var window=WebWindowFor(page);
         webWidget=window;
+        // The widgets turn into the page, in the same glass: they go once it is on screen in their place.
+        var widgets=widgetsPanel;
+        var from=window.TakesOver?widgets?.HandOver(page.Id):null;
+        if(from is null)widgets?.Leave(atOnce:true);
         var (live,material,edge)=SmallGlass(window);
-        window.Open(live,material,edge,address??there);
+        window.Open(live,material,edge,address??there,from);
+        if(from is not null)window.OnceDrawn(()=>widgets!.Leave(atOnce:true));
         RefreshSmallGlass();
         newsNotice?.Leave();
         return Task.CompletedTask;

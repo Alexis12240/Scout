@@ -47,6 +47,7 @@ internal sealed partial class WebWidgetPage : IDisposable
 
     internal WebPageState State{get;private set;}=WebPageState.Opening;
     internal IntPtr Handle=>host.Handle;
+    internal bool Shown=>shown;
     /// <summary>Off, what a notice says is dropped on arrival.</summary>
     internal bool Quotes{get;set{field=value;if(!value)Quote=null;}}
     internal string? Quote{get;private set;}
@@ -327,6 +328,13 @@ internal sealed partial class WebWidgetPage : IDisposable
         SetWindowPos(host.Handle,IntPtr.Zero,x,y,Math.Max(1,width),Math.Max(1,height),NoZOrder|NoActivate);
         Fit();
         Tolerate(()=>controller?.NotifyParentWindowPositionChanged());
+    }
+
+    /// <summary>Only what is seen of it, while the glass around it grows or shrinks: the page keeps the size of its place, so it
+    /// does not arrange itself again in every frame.</summary>
+    internal void Crop(int x,int y,int width,int height)
+    {
+        if(!disposed)SetWindowPos(host.Handle,IntPtr.Zero,x,y,Math.Max(1,width),Math.Max(1,height),NoZOrder|NoActivate);
     }
 
     void Fit()

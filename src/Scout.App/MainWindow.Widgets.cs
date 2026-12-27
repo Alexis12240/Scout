@@ -40,7 +40,7 @@ public partial class MainWindow
             AskPageIcons().Observe("web-widget-icons");
             widgets.ShowShortcuts(pages,pageIcons.Find);
             ShowNews(widgets);
-            widgets.WebOpened+=page=>{panel.Leave();OpenWebWindow(page).Observe("web-widget");};
+            widgets.WebOpened+=page=>{OpenWebWindow(page).Observe("web-widget");};
             widgets.AddRequested+=()=>{panel.Leave();OpenPreferences(PreferenceSection.Widgets);};
             widgets.ReadingOpened+=item=>{panel.Leave();OpenReading(item).Observe("widgets-reading");};
             widgets.TaskAction+=task=>{RunTaskAction(task);panel.Refresh();};

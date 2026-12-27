@@ -149,6 +149,8 @@ internal static class LiquidPress
         public PressGlow(Button button, AdornerLayer layer) : base(button)
         {
             this.layer = layer;
+            // The light goes with the button when what it opens takes its place.
+            button.IsVisibleChanged += OnSeen;
             if (button.GetValue(ScaleProperty) is ScaleTransform own && ReferenceEquals(button.RenderTransform, own)) swell = own;
             IsHitTestVisible = false;
             Opacity = 0;
@@ -184,8 +186,14 @@ internal static class LiquidPress
 
         public void Remove()
         {
+            AdornedElement.IsVisibleChanged -= OnSeen;
             layer.Remove(this);
             if (ReferenceEquals(AdornedElement.GetValue(GlowProperty), this)) AdornedElement.ClearValue(GlowProperty);
+        }
+
+        void OnSeen(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (!AdornedElement.IsVisible) Remove();
         }
 
         /// <summary>Where the button is without its growth. The layer would only read that growth now and then, and the light

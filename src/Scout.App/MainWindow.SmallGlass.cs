@@ -17,7 +17,7 @@ public partial class MainWindow : IPageHolder
     (LiquidBackdropCapture? Live,Brush Material,double Edge) SmallGlass(Window window)
     {
         bool contrast=SystemParameters.HighContrast;
-        object? first=(object?)widgetsPanel??(object?)webWidget??(object?)countdownNotice??(object?)newsNotice??ownNotice;
+        object? first=(object?)(widgetsPanel is {HandedOver:false} widgets?widgets:null)??(object?)webWidget??(object?)countdownNotice??(object?)newsNotice??ownNotice;
         var live=contrast||!glassLive||!ReferenceEquals(first,window)?null:IsVisible?liquidBackdrop:AwayGlass(window);
         var material=!contrast&&live is null?LiquidBrushes.CreateFrost(true)
             :window is NoticeWindow?LiquidBrushes.CreateBarGlass(LiquidBrushes.ActiveBackdropTint):LiquidBrushes.CreateWidgetsGlass(LiquidBrushes.ActiveBackdropTint);
