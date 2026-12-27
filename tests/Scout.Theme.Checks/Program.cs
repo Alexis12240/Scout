@@ -98,8 +98,8 @@ internal static class Program
   RenderButtons();
   RenderResults();
   RenderEdges();
-  RenderWidgets();
   PageLook.Run();
+  RenderWidgets();
   PageIconChecks.Run();
   RenderNotice();
   RenderWebFrames();
@@ -212,7 +212,7 @@ internal static class Program
     foreach(var choice in choices)choice.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
     first.CopiedTurnOn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
     if(!asked.SequenceEqual([TimeSpan.FromMinutes(5),TimeSpan.FromMinutes(10),TimeSpan.FromMinutes(25),TimeSpan.FromHours(1)])||choices.Any(b=>b.ActualHeight<32||b.ActualWidth<70)||on!=1)throw new Exception("El temporizador no se puede empezar desde los widgets, o lo copiado no se puede encender.");
-    if(first.ActualHeight>700||first.ReadingCard.IsVisible||!first.ReadingEmpty.IsVisible)throw new Exception($"Los widgets sin datos miden {first.ActualHeight} o no dicen para qué son.");
+    if(first.ActualHeight>700||first.ReadingCard.Visibility==Visibility.Visible||first.ReadingEmpty.Visibility!=Visibility.Visible)throw new Exception($"Los widgets sin datos miden {first.ActualHeight} o no dicen para qué son.");
    }
    if(empty.ActualHeight>165||full.ActualHeight<560||full.ActualHeight>670)throw new Exception($"La ventana de widgets mide {full.ActualHeight} llena y {empty.ActualHeight} vacía.");
    foreach(var widgets in new[]{full,empty})
