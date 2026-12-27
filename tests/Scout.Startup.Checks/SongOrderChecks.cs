@@ -43,6 +43,7 @@ internal static partial class Program
             var row=await Offer("reproduce Noche de verano en Spotify");
             Check(row is {IsBest:true,Title:"Noche de verano",Subtitle:"Buscar en Spotify"}&&row.BestAction==UiText.Get(UiStrings.ActionSearch),"song: the tall row names the song and where it is looked for");
             Check(ReferenceEquals(((ListBox)Get(window,"Results")!).SelectedItem,row),"song: it is the one that Enter runs");
+            Check(!await window.TryWrittenOrder()&&windows.Count==0,"song: written, Enter leaves it to its row");
 
             await ((Task)Call(window,"ExecuteItem",row)!).WaitAsync(limit);
             const string first="https://open.spotify.com/search/Noche%20de%20verano";
