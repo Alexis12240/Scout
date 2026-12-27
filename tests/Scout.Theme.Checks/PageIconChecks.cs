@@ -35,6 +35,8 @@ static class PageIconChecks
         Same(Ask(new(){[Home]=Html("<link rel=icon href=/small.png sizes=16x16><link rel=apple-touch-icon href=/phone.png>"),[Home+"small.png"]=Picture(16),[Home+"phone.png"]=Picture(180)},out _),180,"el icono para teléfonos");
         // Named in the list the page keeps for being installed.
         Same(Ask(new(){[Home]=Html("<link rel=manifest href=/app.json>"),[Home+"app.json"]=Text("""{"icons":[{"src":"app/192.png","sizes":"192x192"},{"src":"/mono.png","sizes":"512x512","purpose":"monochrome"}]}"""),[Home+"app/192.png"]=Picture(192),[Home+"mono.png"]=Picture(512)},out _),192,"el icono de la lista de la página");
+        // The page says one thing and that list another: the page wins, as with the new icon of Apple Music.
+        Same(Ask(new(){[Home]=Html("<link rel=manifest href=/app.json><link rel=icon href=/small.png sizes=32x32><link rel=apple-touch-icon href=/phone.png sizes=180x180>"),[Home+"small.png"]=Picture(32),[Home+"phone.png"]=Picture(180),[Home+"app.json"]=Text("""{"icons":[{"src":"/old.png","sizes":"192x192"}]}"""),[Home+"old.png"]=Picture(192)},out _),180,"el icono que dice la página antes que el de la lista");
         // Signed out it leads to another page, whose icon is not this one's; the site's own is still there.
         var signIn=()=>{var answer=new HttpResponseMessage(HttpStatusCode.Found);answer.Headers.Location=new("https://accounts.youtube.com/in");return answer;};
         Same(Ask(new(){[Home]=signIn,["https://accounts.youtube.com/in"]=Html("<link rel=icon href=/in.png sizes=96x96>"),["https://accounts.youtube.com/in.png"]=Picture(96),[Home+"favicon.ico"]=Picture(32)},out _),32,"el icono del sitio y no el de entrar");

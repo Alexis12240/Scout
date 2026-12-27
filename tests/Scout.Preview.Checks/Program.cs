@@ -305,10 +305,10 @@ internal static partial class Program
             var surface = (Grid)view.FindName("PictureSurface");
             var scroller = (ScrollViewer)view.FindName("PictureScroller");
             Check(surface.ActualWidth <= scroller.ActualWidth + 1 && Math.Abs(surface.ActualWidth / surface.ActualHeight - 2000d / 900) < 0.02, "Picture: it is whole when it opens");
-            Click(view, "ActualSizeButton"); await Settle();
+            Choose(view, "PictureSizeHost", 1); await Settle();
             Check(Math.Abs(surface.ActualWidth * VisualTreeHelper.GetDpi(view).DpiScaleX - 2000) < 2 && scroller.ScrollableWidth > 0, "Picture: in its real size each point is a point");
             Save((FrameworkElement)view.Parent, "Imagen-real");
-            Click(view, "FitButton"); await Settle();
+            Choose(view, "PictureSizeHost", 0); await Settle();
             Check(scroller.ScrollableWidth == 0, "Picture: and it fits again");
         });
         await Open("plano.dwg", "Sin-vista", view =>
@@ -376,13 +376,13 @@ internal static partial class Program
             Check(await Ask("document.querySelectorAll('mark').length===0&&document.getElementById('fin').innerHTML==='Última MEDICIÓN del día.'") == "true", "HTML: the page itself is not changed");
             Save((FrameworkElement)view.Parent, "HTML-herramientas");
 
-            Click(view, "HtmlCodeButton");
+            Choose(view, "HtmlPartHost", 1);
             var text = (RichTextBox)view.FindName("Text");
             await Until(() => text.IsVisible && find.IsVisible && find.Term == "medición", "HTML: its code is read like any other code, with the same search");
             await Settle();
             Check(Strong(text.Document) >= 1 && !html.IsVisible, "HTML: with its matches in amber too, " + Count(find));
             Save((FrameworkElement)view.Parent, "HTML-codigo");
-            Click(view, "HtmlPageButton");
+            Choose(view, "HtmlPartHost", 0);
             await Until(() => html.IsVisible && Count(find) == "3 de 3", "HTML: the page comes back at the match that was being read");
             await Write(find, "tarde"); await Until(() => Count(find) == "1 de 1", "HTML: another word is looked for in the page");
             await Write(find, "zzz"); await Until(() => Count(find) == "0", "HTML: a word that is not there says 0");
@@ -514,6 +514,12 @@ internal static partial class Program
     static void Press(UIElement target, Key key) => target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(target)!, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
     static Button[] Arrows(FindBar find) => Visuals(find).OfType<Button>().ToArray();
     static void Click(FindBar find, int arrow) => Arrows(find)[arrow].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    /// <summary>As a person does it: pressed in the middle of the option and let go.</summary>
+    static void Choose(PreviewView view, string host, int option)
+    {
+        var row = (Scout.Glass.LiquidSegments)((Border)view.FindName(host)).Child;
+        row.Press((option + 0.5) * row.PartWidth); row.Release();
+    }
     static void Click(PreviewView view, string button) => ((Button)view.FindName(button)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     static void Call(PreviewView view, string method, params object?[] with) => typeof(PreviewView).GetMethod(method, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(view, with);
     static string Count(FindBar find) => Visuals(find).OfType<TextBlock>().First(t => t.MinWidth > 0).Text;

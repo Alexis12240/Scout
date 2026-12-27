@@ -24,10 +24,10 @@ internal static partial class Program
             var retainedText=new TextBlock{Text="Ventana abierta durante el cambio",Style=style,Margin=new Thickness(12)};var popupContent=new StackPanel();popupContent.Children.Add(heldIcon);popupContent.Children.Add(retainedText);popup.Surface.Child=popupContent;
             Call(window,"OpenPreferences","Apariencia");
             var page=((Border)Get(window,"InternalPageHost")!).Child;
-            var selector=ThemeLogical(page).OfType<ComboBox>().Single(c=>c.Items.Contains("Claro"));
+            var selector=ThemeLogical(page).OfType<ComboBox>().First();var modes=ThemeLogical(page).OfType<Scout.Glass.LiquidSegments>().Single(row=>System.Windows.Automation.AutomationProperties.GetName(row)==Scout.UiText.Get(Scout.Core.UiStrings.SettingsTheme));
             foreach(string mode in new[]{"Claro","Oscuro","Claro"})
             {
-                selector.SelectedItem=mode;
+                modes.SelectedKey=mode;
                 await window.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.Render);
                 Check(settings.ThemeMode==mode&&ReferenceEquals(page,((Border)Get(window,"InternalPageHost")!).Child),"actual theme selector changes existing preferences without rebuilding page: "+mode);
                 Check(((SolidColorBrush)heldIcon.Background).Color==Scout.ThemePalette.Brush("IconSurfaceBrush").Color,"existing icon background follows current theme: "+mode);
@@ -38,7 +38,7 @@ internal static partial class Program
                 Check(mainTint==popupTint&&mainTint.A==76&&dark==(mode=="Oscuro"?1:0)&&material==3,"main and already-open popup use matching 30% material and DWM theme: "+mode);
                 selector.ApplyTemplate();var dropdown=(System.Windows.Controls.Primitives.Popup)selector.Template.FindName("PART_Popup",selector);
                 var dropdownSurface=(Border)selector.Template.FindName("DropSurface",selector);
-                Check(((SolidColorBrush)dropdownSurface.Background).Color==((SolidColorBrush)Scout.ThemePalette.OnGlass("MenuBrush")!).Color,"theme selector popup lives on the launcher and stays dark: "+mode);
+                Check(((SolidColorBrush)dropdownSurface.Background).Color==((SolidColorBrush)Scout.ThemePalette.OnGlass("MenuBrush")!).Color,"a drop-down of the preferences lives on the launcher and stays dark: "+mode);
                 var surface=(FrameworkElement)Get(window,"Surface")!;surface.Measure(new Size(800,620));surface.Arrange(new Rect(0,0,800,620));surface.UpdateLayout();
                 var bitmap=new RenderTargetBitmap(800,620,96,96,PixelFormats.Pbgra32);bitmap.Render(surface);
                 var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using(var file=File.Create(Path.Combine(root,"theme-live-"+mode+".png")))encoder.Save(file);
