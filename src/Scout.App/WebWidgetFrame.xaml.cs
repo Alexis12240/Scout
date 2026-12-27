@@ -77,8 +77,16 @@ public partial class WebWidgetFrame : UserControl
     /// <summary>How tall the whole frame is with the welcome in it.</summary>
     internal double HeightWithWelcome(double width)
     {
+        // What changed inside is only told outwards at the next layout; until then the measure of before would be given again.
+        Forget(this);
         Measure(new Size(width,double.PositiveInfinity));
         return Math.Ceiling(DesiredSize.Height);
+
+        static void Forget(Visual from)
+        {
+            (from as UIElement)?.InvalidateMeasure();
+            for(int n=VisualTreeHelper.GetChildrenCount(from)-1;n>=0;n--)if(VisualTreeHelper.GetChild(from,n) is Visual child)Forget(child);
+        }
     }
 
     internal void ShowHistory(bool back,bool forward){(this.back,this.forward)=(back,forward);ShowArrows();}
