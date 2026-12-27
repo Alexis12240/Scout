@@ -44,6 +44,14 @@ internal static partial class Program
         public void Dispose()=>Cancel();
     }
 
+    static void SaveWave(string path,float[] samples)
+    {
+        using var file=new BinaryWriter(File.Create(path));
+        file.Write("RIFF"u8);file.Write(36+samples.Length*2);file.Write("WAVEfmt "u8);file.Write(16);file.Write((short)1);file.Write((short)1);
+        file.Write(16000);file.Write(32000);file.Write((short)2);file.Write((short)16);file.Write("data"u8);file.Write(samples.Length*2);
+        foreach(float sample in samples)file.Write((short)(Math.Clamp(sample,-1f,1f)*32767));
+    }
+
     static float[] ReadWave(string path)
     {
         var bytes=File.ReadAllBytes(path);
@@ -79,6 +87,24 @@ internal static partial class Program
         dictation.AudioLevelChanged+=level=>loudest=Math.Max(loudest,level);
         dictation.EventRaised+=e=>{live|=e is {State:DictationState.Listening,Text.Length:>0};Console.WriteLine($"{clock.Elapsed.TotalSeconds,6:0.0}s {e.State} {e.ErrorCode} {e.Text}");};
         double seconds=ReadWave(wave).Length/16000d;
+        // The sound by itself, before any words: as Windows gives it and as Scout prepares it.
+        var plain=new List<byte>();
+        using(var raw=new NAudio.CoreAudioApi.WasapiCapture())
+        {
+            Console.WriteLine($"Format: {raw.WaveFormat}");
+            raw.DataAvailable+=(_,e)=>{lock(plain)plain.AddRange(e.Buffer.AsSpan(0,e.BytesRecorded).ToArray());};
+            raw.StartRecording();
+            using(var player=new System.Media.SoundPlayer(wave)){player.Play();await Task.Delay(TimeSpan.FromSeconds(seconds+1));}
+            raw.StopRecording();
+            lock(plain)SaveWave(Path.Combine(home,"windows.wav"),PcmAudioResampler.ResampleFloat32BytesTo16kMono(plain.ToArray(),raw.WaveFormat.SampleRate,raw.WaveFormat.Channels));
+        }
+        using(var alone=new AudioCaptureService(enhancer))
+        {
+            alone.Start(null,60);
+            using(var player=new System.Media.SoundPlayer(wave)){player.Play();await Task.Delay(TimeSpan.FromSeconds(seconds+1));}
+            var heard=alone.StopAndDrain();Console.WriteLine($"Scout heard {heard.Length/16000d:0.00}s");
+            SaveWave(Path.Combine(home,"scout.wav"),heard);
+        }
         for(int round=1;round<=2;round++)
         {
             live=false;loudest=0;

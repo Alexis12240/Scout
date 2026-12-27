@@ -166,3 +166,13 @@ jobs:
         shell: pwsh
         timeout-minutes: 5
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --microphone (Resolve-Path out/voz/Scout.exe) "$env:RUNNER_TEMP/voz" "$env:RUNNER_TEMP/voz/voz.wav"
+      - name: Upload what the microphone heard
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: microphone-sound
+          path: |
+            ${{ runner.temp }}/voz/windows.wav
+            ${{ runner.temp }}/voz/scout.wav
+          if-no-files-found: ignore
+          retention-days: 7
