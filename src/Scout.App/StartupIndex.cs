@@ -90,22 +90,6 @@ public partial class MainWindow
             if((ntfsRuntime.Snapshot.State is NtfsRuntimeState.AuthorizationRequired or NtfsRuntimeState.ComponentMissing or NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted) && IsVisible&&!exiting&&QueryBox.Text.Length==0)ShowNtfsSettings();
         }
     }
-    /// <summary>Pieces of files and update packages an abrupt end left in the temporary folder.
-    /// Once per session, off the interface and after the start has settled.</summary>
-    void SweepTemporaryLeftovers()
-    {
-        var token=ntfsAccessLifetime.Token;
-        Task.Run(async()=>
-        {
-            try
-            {
-                await Task.Delay(TimeSpan.FromMinutes(2),token);
-                using var self=System.Diagnostics.Process.GetCurrentProcess();
-                TemporaryLeftovers.Sweep(Path.GetTempPath(),self.StartTime.ToUniversalTime(),DateTime.UtcNow,token);
-            }
-            catch(OperationCanceledException){}
-        }).Observe("startup-temporary-sweep");
-    }
     async Task MigrateStorageDomainsAtStartupAsync()
     {
         string data=ScoutSettings.DataDirectory;
