@@ -56,8 +56,11 @@ public partial class MainWindow
 
     string PreviewSignature(ResultItem item) => item.Hit.Path + "\n" + QueryBox.Text + "\n" + item.Hit.Preview;
 
+    /// <summary>Opens and closes the preview of what is selected in the list.</summary>
+    Task ShowPreview() => SeeInScout(null);
+
     /// <param name="chosen">What was pressed. The photos under the results are never the one that is selected in the list.</param>
-    async Task ShowPreview(ResultItem? chosen = null)
+    async Task SeeInScout(ResultItem? chosen)
     {
         if (previewOpen && (chosen is null || string.Equals(previewPath, chosen.Hit.Path, StringComparison.OrdinalIgnoreCase))) { ClosePreview(); return; }
         if ((chosen ?? Results.SelectedItem as ResultItem) is not { } item || item.Hit.Kind is not (HitKinds.File or HitKinds.App or HitKinds.Folder))
