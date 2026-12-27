@@ -72,6 +72,7 @@ public partial class MainWindow
         // existing preferences editor. This also flushes/closes that editor.
         ShowInternalPage(UiText.Get(UiStrings.AboutTitle),page);
     }
+    const double PageHeight=620;
     double? previousPageHeight,previousPageWidth;
     internal void ShowInternalPage(string title,UIElement content,Action? closed=null)
     {
@@ -80,12 +81,10 @@ public partial class MainWindow
         if(panelLegibility is not null)panelLegibility.Cards=true;
         searchTimer.Stop();InvalidateSearch();queryCancellation?.Cancel();
         UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;
-        if(activePreferences!=null||content is ScrollViewer {Content:Glass.MascotWizardView or Glass.WhatsNewView or Glass.VoiceEnrollmentView})
-        {
-            previousPageHeight=Height;
-            Height=Math.Clamp(Math.Max(Height,content is ScrollViewer {Content:Glass.VoiceEnrollmentView}?510:620),MinHeight,Math.Max(MinHeight,CurrentWorkArea().Height-24));
-            ClampWindow();
-        }
+        // Every page has the same room: Scout does not change size from one to another.
+        previousPageHeight=Height;
+        Height=Math.Clamp(Math.Max(Height,PageHeight),MinHeight,Math.Max(MinHeight,CurrentWorkArea().Height-24));
+        ClampWindow();
         // With large text a page needs more room than the results.
         if(Glass.TextScale.IsLarge)
         {

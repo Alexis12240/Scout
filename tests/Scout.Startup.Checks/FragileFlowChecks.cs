@@ -124,6 +124,22 @@ internal static partial class Program
             }
             finally{tall.Finish();}
 
+            // The pages of Scout have the same size, also when the results were left small.
+            var kept=(ScoutSettings)Get(window,"settings")!;bool small=kept.CompactLauncher;
+            kept.CompactLauncher=false;Call(window,"UpdateLauncherLayout");
+            double left=window.Height;
+            var pages=new List<double>();
+            window.Height=500;
+            foreach(string page in new[]{"ShowScoutInformation","Preferences"})
+            {
+                Call(window,page);
+                pages.Add(window.Height);
+                Call(window,"CloseInternalPage",true);
+                Expect(Math.Abs(window.Height-500)<1,$"after a page, Scout goes back to its size ({window.Height:0})");
+            }
+            Expect(pages.Distinct().Count()==1,$"every page of Scout opens with the same height ({string.Join(" and ",pages)})");
+            window.Height=left;kept.CompactLauncher=small;Call(window,"UpdateLauncherLayout");
+
             // The window of Scout, passing through a small screen.
             var settings=(ScoutSettings)Get(window,"settings")!;
             bool compact=settings.CompactLauncher;
