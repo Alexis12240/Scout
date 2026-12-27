@@ -13,13 +13,13 @@ internal sealed class PageFit
     internal const double Slack=14;
     const double Widest=2400;
 
-    /// <summary>The width the page asks for, whatever it is given: its own, or that of the part that is scrolled sideways when it
-    /// takes the whole window. A row of covers also scrolls, but it is not as tall as the window.</summary>
+    /// <summary>The width the page asks for, whatever it is given: how far it goes sideways, or the least width it has written down
+    /// for a part that fills it. A row of covers also goes far, but it is made to be scrolled and says no width of its own.</summary>
     internal const string Script=
-        "(()=>{const w=innerWidth,h=innerHeight,d=document;let n=Math.max(d.documentElement?d.documentElement.scrollWidth:0,d.body?d.body.scrollWidth:0);"+
-        "const look=(e,deep)=>{for(const c of e.children){if(c.clientWidth<w*0.9||c.clientHeight<h*0.9)continue;"+
-        "if(c.scrollWidth>c.clientWidth&&/auto|scroll/.test(getComputedStyle(c).overflowX))n=Math.max(n,c.scrollWidth);if(deep<12)look(c,deep+1);}};"+
-        "if(d.body)look(d.body,0);return [n,w];})()";
+        "(()=>{const w=innerWidth,d=document;let n=Math.max(d.documentElement?d.documentElement.scrollWidth:0,d.body?d.body.scrollWidth:0),left=600;"+
+        "const next=d.body?[d.body]:[];while(next.length&&left-->0){const e=next.shift();for(const c of e.children){const r=c.getBoundingClientRect();"+
+        "if(r.width&&r.width<w*0.9)continue;const least=parseFloat(getComputedStyle(c).minWidth);"+
+        "if(least>w&&r.left<w*0.1&&e.scrollWidth<=r.width+40)n=Math.max(n,Math.round(r.width));next.push(c);}}return [n,w];})()";
 
     /// <summary>Measured with nobody signed in; whatever else a page asks for is learned from it.</summary>
     readonly Dictionary<string,double> needs=new(StringComparer.OrdinalIgnoreCase){["web.whatsapp.com"]=580,["open.spotify.com"]=800};
