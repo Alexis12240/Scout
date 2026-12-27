@@ -8,7 +8,7 @@ namespace Scout.Glass;
 /// <param name="Position">Where the song was at <paramref name="MeasuredAt"/>.</param>
 /// <param name="Duration">Zero for live radio.</param>
 /// <param name="MeasuredAt">Milliseconds of a clock that never goes back.</param>
-/// <param name="Rate">1 while it plays, 0 in pause.</param>
+/// <param name="Rate">1 while it plays, more in a podcast in a hurry, 0 in pause.</param>
 internal readonly record struct TrackLine(TimeSpan Position, TimeSpan Duration, long MeasuredAt, double Rate)
 {
     /// <summary>Live radio, or an application that does not say how long the song is, has no line.</summary>
@@ -26,11 +26,16 @@ internal readonly record struct TrackLine(TimeSpan Position, TimeSpan Duration, 
     /// <summary>
     /// The line after a new report. A change of title art or a pause repeats the last position the application gave,
     /// which may be old by now: when it is the same one, the line goes on from where it is instead of jumping back.
+    /// A new report counts from when the application measured it, which may be a while before it got here.
     /// </summary>
-    internal static TrackLine Follow(TrackLine line, NowPlayingSnapshot before, NowPlayingSnapshot next, long now)
+    /// <param name="clock">The time of day at <paramref name="now"/>.</param>
+    internal static TrackLine Follow(TrackLine line, NowPlayingSnapshot before, NowPlayingSnapshot next, long now, DateTimeOffset clock)
     {
-        bool repeated = line.Visible && before.Position == next.Position && before.Duration == next.Duration
+        bool repeated = line.Visible && before.Position == next.Position && before.MeasuredAt == next.MeasuredAt && before.Duration == next.Duration
             && before.Title == next.Title && before.Artist == next.Artist && before.SourceAppId == next.SourceAppId;
-        return new(repeated ? line.Where(now) : next.Position, next.Duration, now, next.IsPlaying ? 1 : 0);
+        // Some applications send no date, or one that has not come yet: then it is where they say, and it moves when they say.
+        bool dated = next.MeasuredAt.Year >= 2000 && next.MeasuredAt <= clock;
+        double rate = next.IsPlaying && dated ? next.Rate : 0;
+        return new(repeated ? line.Where(now) : next.Position + (dated ? clock - next.MeasuredAt : TimeSpan.Zero) * rate, next.Duration, now, rate);
     }
 }

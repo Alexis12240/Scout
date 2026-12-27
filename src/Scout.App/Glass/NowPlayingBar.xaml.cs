@@ -253,7 +253,7 @@ public partial class NowPlayingBar : UserControl
         string progress=snapshot.Duration>TimeSpan.Zero?$"  {WidgetMath.FormatMediaTime(snapshot.Position)} / {WidgetMath.FormatMediaTime(snapshot.Duration)}":"";
         TrackText.ToolTip=ArtFrame.ToolTip=snapshot.IsAvailable?snapshot.SourceDisplayName+progress:null;
 
-        line = TrackLine.Follow(line, track, snapshot, Environment.TickCount64);
+        line = TrackLine.Follow(line, track, snapshot, Environment.TickCount64, DateTimeOffset.UtcNow);
         FollowSeek(track, snapshot);
         track = snapshot;
         ShowLine();
