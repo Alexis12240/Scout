@@ -123,8 +123,11 @@ internal static partial class Program
                 void Watch(object? sender,EventArgs e){gap|=!panel.IsOpen&&!small.IsVisible;both|=panel.IsOpen&&small.IsVisible;}
                 CompositionTarget.Rendering+=Watch;
                 List<(Rect Glass,Rect Page,double Content)> turned;
-                try{turned=await Film("widgets-to-page",()=>_=Call(window,"OpenWebWindow",page),Still);}finally{CompositionTarget.Rendering-=Watch;}
+                BitmapSource? icon=null;
+                try{turned=await Film("widgets-to-page",()=>{Call(window,"OpenWebWindow",page);icon=((System.Windows.Controls.Image?)Get(small,"traveller"))?.Source as BitmapSource;},Still);}finally{CompositionTarget.Rendering-=Watch;}
                 Check(Math.Abs(turned[0].Glass.X-widgets.X)<=2&&Math.Abs(turned[0].Glass.Y-widgets.Y)<=2&&Math.Abs(turned[0].Glass.Width-widgets.Width)<=2&&Math.Abs(turned[0].Glass.Height-widgets.Height)<=2,$"turn: the page starts from the glass of the widgets ({turned[0].Glass} from {widgets})");
+                int Alpha(double x){var one=new byte[4];icon!.CopyPixels(new Int32Rect((int)(icon.PixelWidth*x),icon.PixelHeight/2,1,1),one,4,0);return one[3];}
+                Check(icon is not null&&Alpha(0.08)>0&&Alpha(0.08)==Alpha(0.92),"turn: the icon that was pressed travels whole");
                 Check(both&&!gap,"turn: one is on screen before the other goes");
                 Check(!panel.IsOpen&&Get(window,"widgetsPanel") is null&&Get(small,"guest") is null&&frame.Badge.Opacity==1&&Browser()==whole,"turn: the widgets are gone and the page is in its place");
             }
