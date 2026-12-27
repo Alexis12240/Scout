@@ -223,6 +223,17 @@ Alexis no quiere que el panel grande se abra solo para enseñar un mensaje corto
 - **Prueba:** `Scout.Startup.Checks --quiet-notices`; deja sus dibujos en el artefacto `notices`.
 - **Falta:** con Scout oculto, estos avisos no los ve nadie.
 
+## Al abrir y cerrar, y el botón de música (27 de diciembre): en `feature/cristal-capsula`, sin unir y sin verse en la laptop
+
+Decisión de Alexis: la barra sale de una cápsula y vuelve a ella, aunque el texto ya no esté en el primer cuadro como pide el manual, y la portada viaja del botón a la isla.
+
+- **Ajustes, «Al abrir y cerrar Scout»** (`ScoutSettings.Entrance`, `EntranceModes`): Cápsula (de fábrica), Se recoge, Se apaga y De golpe. Con «Movimiento» apagado, todas menos De golpe solo se apagan en 90 ms; en alto contraste no hay movimiento.
+- **La cápsula** (`CapsuleMotion.cs`, funciones puras; `MainWindow.Leaving.cs`) usa el reloj y el sombreador de las islas, sin cambiarlos: la barra es una caja más angosta. Abre con `Spring.Liquid` y se va en 230 ms; con el reproductor o los resultados a la vista, 300 ms: primero los absorbe como gotas. Al abrir, salen como gotas cuando hay lugar. Con una página, la vista previa o las acciones abiertas, «Cápsula» pasa a «Se recoge»; con una página web, se va de golpe.
+- **Nadie espera**: al irse, el teclado vuelve al programa anterior en el primer cuadro y Scout queda encima hasta que desaparece. Escribir al abrir termina la entrada. El atajo a media salida lo trae de vuelta desde donde iba.
+- **El botón** (`PlayingBars.cs`, `MainWindow.PlayingBars.cs`): cinco barras con el color de la portada, puntos en pausa, y la portada de 22 mientras suena. Siguen el volumen real (`HardwareSliderService.PlaybackPeak`, que se lee fuera de la ventana); sin lectura, llevan un ritmo propio. El manual pedía siete barras con el acento.
+- **La portada** (`CoverPath.cs`) baja con la gota y luego cruza hasta su lugar; nunca se ve dos veces.
+- **Prueba**: `Scout.Startup.Checks -- --entrance` abre y cierra la ventana real de las cuatro formas y deja dibujos.
+
 ## Dónde está todo
 
 | Rama | Qué es |
