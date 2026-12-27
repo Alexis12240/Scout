@@ -77,6 +77,7 @@ public partial class MainWindow
     {
         CloseInternalPage(false);actionPanel?.Close();FinishCompactMenu();
         internalPageOpen=true;internalPageClosed=closed;
+        if(panelLegibility is not null)panelLegibility.Cards=true;
         searchTimer.Stop();InvalidateSearch();queryCancellation?.Cancel();
         UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;
         if(activePreferences!=null||content is ScrollViewer {Content:Glass.MascotWizardView or Glass.WhatsNewView or Glass.VoiceEnrollmentView or ServicesCard})
@@ -111,7 +112,7 @@ public partial class MainWindow
     {
         if(!internalPageOpen)return;
         foreach(var scroll in pageScrollers)scroll.Dispose();pageScrollers.Clear();
-        internalPageOpen=false;internalPageBack=null;PageHeader.Visibility=Visibility.Collapsed;SearchHeader.Visibility=Visibility.Visible;QueryBox.IsEnabled=true;PageTitle.Text="";PreviewHost.Visibility=pagePreviewVisibility;PreviewColumn.Width=pagePreviewWidth;BrowserPanel.Visibility=pageBrowserVisibility;InternalPageHost.Visibility=Visibility.Collapsed;InternalPageHost.Child=null;
+        internalPageOpen=false;if(panelLegibility is not null)panelLegibility.Cards=false;internalPageBack=null;PageHeader.Visibility=Visibility.Collapsed;SearchHeader.Visibility=Visibility.Visible;QueryBox.IsEnabled=true;PageTitle.Text="";PreviewHost.Visibility=pagePreviewVisibility;PreviewColumn.Width=pagePreviewWidth;BrowserPanel.Visibility=pageBrowserVisibility;InternalPageHost.Visibility=Visibility.Collapsed;InternalPageHost.Child=null;
         if(previousPageHeight is double previous){previousPageHeight=null;Height=previous;ClampWindow();}
         if(previousPageWidth is double wide){previousPageWidth=null;Width=wide;ClampWindow();}
         var closed=internalPageClosed;internalPageClosed=null;closed?.Invoke();

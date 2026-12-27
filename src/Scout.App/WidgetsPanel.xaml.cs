@@ -40,7 +40,7 @@ public partial class WidgetsPanel : Popup
         // The bar is black at the top with either theme, and so is this.
         Resources.MergedDictionaries.Add(ThemePalette.Glass);
         PlacementTarget=owner;CustomPopupPlacementCallback=Place;
-        legibility=new(Tint,Shadow);
+        legibility=new(Tint,Shadow,rim:Rim);
         LensMask.SizeChanged+=(_,_)=>ClipLens();
         Contents.SizeChanged+=(_,_)=>{if(!ticking)Pose(growth);};
         clock.Tick+=(_,_)=>Refresh();
@@ -207,5 +207,6 @@ public partial class WidgetsPanel : Popup
 
     internal void Observe(Border lens,BackdropSample sample){if(ReferenceEquals(lens,Lens))legibility.Observe(sample);}
     internal bool Settled=>legibility.Settled;
+    internal void HoldTint(bool held)=>legibility.Held=held;
     internal void AdvanceLegibility(double elapsed,bool animate)=>legibility.Advance(elapsed,animate);
 }

@@ -828,6 +828,94 @@ internal static class Program
         first.BackdropTint = 60; first.GlassRelief = 72; Pump(100);
         Draw(window, "common-11-glass-sample");
         window.Close();
+        EdgeOverBlack();
+        TintHeld();
+    }
+
+    // Passing over a white window on the way must not touch the tint; what is behind counts when the glass is let go.
+    static void TintHeld()
+    {
+        var text = Color.FromRgb(0xB4, 0xB7, 0xC2);
+        var tint = new Border { Background = new LinearGradientBrush(Color.FromArgb(240, 0, 0, 0), Color.FromArgb(158, 0, 0, 0), 90) };
+        var legibility = new LiquidLegibility(tint, null) { Held = true }; legibility.SetBaseline(tint.Background, true, text);
+        System.Threading.Thread.Sleep(350);
+        void Over(double level) => legibility.Observe(new(level, level, 0, level));
+        byte Foot() => ((LinearGradientBrush)tint.Background).GradientStops[^1].Color.A;
+
+        Over(20);
+        Check(Foot() == 158 && legibility.Settled, "tint held: the first look at the desktop is applied at once");
+        foreach (double level in new[] { 255.0, 0, 255, 0, 255 }) { Over(level); legibility.Advance(1, false); }
+        Check(Foot() == 158 && legibility.Settled, "tint held: nothing that goes by behind it changes it");
+        legibility.Held = false;
+        Check(!legibility.Settled, "tint held: let go, it has to answer to where it stopped");
+        // The glass is already dark enough for a grey desktop, so the tint only starts to rise when it is nearly white.
+        legibility.Advance(0.11, true); byte half = Foot(); legibility.Advance(1, false);
+        Check(half > 158 && half < Foot() && Foot() > 175, $"tint held: it gets there little by little (158, {half}, {Foot()})");
+        legibility.Held = true; legibility.Held = false;
+        Check(legibility.Settled, "tint held: with nothing new behind it, letting go changes nothing");
+
+        // Ten seconds from black to white: no jump, and the text always at 4.5 to 1.
+        Over(0); legibility.Advance(1, false);
+        double limit = GlassContrast.BackgroundLimit(text, true), before = Foot(), jump = 0, brightest = 0;
+        for (int i = 0; i <= 200; i++)
+        {
+            double level = 255.0 * i / 200;
+            Over(level);
+            // The tint takes a few hundredths of a second to arrive: two levels are that wait.
+            for (int frame = 0; frame < 3; frame++) legibility.Advance(1.0 / 60, true);
+            jump = Math.Max(jump, Math.Abs(Foot() - before)); before = Foot();
+            brightest = Math.Max(brightest, level * (1 - Foot() / 255.0));
+        }
+        Check(jump <= 6, $"tint: from black to white in ten seconds without a jump ({jump})");
+        Check(brightest <= limit + 2, $"tint: and the text can be read all the way ({brightest:0} of {limit:0})");
+        var still = tint.Background;
+        for (int i = 0; i < 20; i++) { Over(i % 2 == 0 ? 251 : 255); legibility.Advance(1.0 / 60, true); }
+        Check(ReferenceEquals(still, tint.Background), "tint: a blinking caret does not move it");
+
+        // A white window behind the lowest sixth of a tall piece closes that sixth, and the rest stays as open as it was.
+        Over(0); legibility.Advance(1, false);
+        byte At(double y) => GlassRamp.Sample(tint.Background, y).A;
+        byte middle = At(0.6);
+        legibility.Observe(new(0, 255, 0, 40) { Strips = [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (255, 255)] }); legibility.Advance(1, false);
+        Check(Foot() > 175 && At(0.6) == middle, $"tint: a tall piece closes only the strip with white behind it ({Foot()}, {At(0.6)})");
+    }
+
+    // Over an almost black desktop the edge is all there is of an island, so it gets 30 % more light, and only there.
+    static void EdgeOverBlack()
+    {
+        var rim = new GlassRim { Radius = 24, Top = GlassRim.BarTop }; var tint = new Border { Background = new LinearGradientBrush(Color.FromArgb(240, 0, 0, 0), Color.FromArgb(60, 0, 0, 0), 90) };
+        var layers = new GlassLayers(new Border(), tint, rim); layers.Watch(true);
+        int redrawn = 0; layers.Changed += () => redrawn++;
+        var legibility = new LiquidLegibility(tint, null, rim: rim); legibility.SetBaseline(tint.Background, true, Colors.Gray);
+        // A change of theme blends the glass by itself first, and for 300 ms what is behind does not count.
+        System.Threading.Thread.Sleep(350);
+        double Over(double level, bool still = true) { legibility.Observe(new(level, level, 0, level)); if (still) legibility.Advance(1, false); return rim.Boost; }
+        double Light() => GlassFrame.Still(new(IslandPose.Rest(new Rect(0, 0, 300, 48), 24), layers.Material), new(0.9, 1), 1)[GlassFrame.Rims].Z;
+
+        Check(Over(128) == 1 && Light() == 1 && Over(24) == 1, "edge: over any other desktop its light is the one it had");
+        Check(Over(8) == GlassRim.OverBlack && Light() == GlassRim.OverBlack && redrawn > 0, "edge: over black the live glass gets 30 % more light and is drawn again");
+        Check(Over(24) == GlassRim.OverBlack && Over(30) == 1, "edge: a desktop near the limit does not make it blink");
+        Over(8, still: false); legibility.Advance(0.1, true);
+        Check(rim.Boost is > 1.02 and < 1.28 && !legibility.Settled, "edge: the light rises little by little");
+        Over(8); layers.Presence = GlassPresence.Unfocused;
+        Check(Math.Abs(Light() - GlassPresence.Unfocused.Light * GlassRim.OverBlack) < 1e-9, "edge: without the focus it still dims");
+        legibility.SetBaseline(null, true, Colors.Gray);
+        Check(rim.Boost == 1, "edge: the solid material keeps its own line");
+        layers.Watch(false);
+
+        // The strokes, for the small windows: lighter on top, on the sides and at the bottom.
+        int[] Lit(double boost)
+        {
+            var edge = new GlassRim { Radius = 24, Top = GlassRim.PanelTop, Boost = boost, Width = 300, Height = 48 };
+            var black = new Border { Background = Brushes.Black, Child = edge, Width = 300, Height = 48 };
+            black.Measure(new Size(300, 48)); black.Arrange(new Rect(0, 0, 300, 48)); black.UpdateLayout();
+            var drawn = new RenderTargetBitmap(300, 48, 96, 96, PixelFormats.Pbgra32); drawn.Render(black);
+            var pixels = new byte[300 * 48 * 4]; drawn.CopyPixels(pixels, 1200, 0);
+            int Peak(IEnumerable<int> at) => at.Max(i => pixels[i * 4 + 1]);
+            return [Peak(Enumerable.Range(0, 5).Select(y => y * 300 + 150)), Peak(Enumerable.Range(0, 5).Select(x => 24 * 300 + x)), Peak(Enumerable.Range(43, 5).Select(y => y * 300 + 150))];
+        }
+        int[] before = Lit(1), after = Lit(GlassRim.OverBlack);
+        Check(before.Zip(after).All(pair => pair.Second > pair.First * 1.15), $"edge: the drawn line is lighter all around ({string.Join(", ", before)} to {string.Join(", ", after)})");
     }
 
     static void LargeText()
