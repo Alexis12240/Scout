@@ -17,7 +17,6 @@ public partial class MascotWizardView : UserControl
     const int TotalSteps = 4;
 
     readonly WindowsSearchAdvisor windowsSearchAdvisor = new();
-    readonly List<(string Id, CheckBox Toggle)> webWidgetCheckboxes = [];
 
     ScoutSettings settings = new();
     string language = "es-MX";
@@ -38,6 +37,9 @@ public partial class MascotWizardView : UserControl
 
     /// <summary>Raised when the user requests to launch the 3-sample "Hey Scout" voice enrollment view.</summary>
     public event Action? RequestVoiceEnrollment;
+
+    /// <summary>Raised when another step is shown, counted from zero.</summary>
+    internal event Action<int>? StepChanged;
 
     /// <summary>Raised whenever a setting is modified inside the wizard so the host can persist and apply it.</summary>
     public event Action? SettingsChanged;
@@ -202,23 +204,6 @@ public partial class MascotWizardView : UserControl
             SpeechLanguageCombo.Items.Add(new ComboBoxItem { Tag = "auto", Content = T(UiStrings.WizardLanguageAuto) });
             SpeechLanguageCombo.Items.Add(new ComboBoxItem { Tag = "es", Content = T(UiStrings.WizardLanguageSpanish) });
             SpeechLanguageCombo.Items.Add(new ComboBoxItem { Tag = "en", Content = T(UiStrings.WizardLanguageEnglish) });
-
-            WebWidgetsPanel.Children.Clear();
-            webWidgetCheckboxes.Clear();
-            foreach (WebWidgetDescriptor preset in WebWidgetCatalog.Presets)
-            {
-                var cb = new CheckBox
-                {
-                    Content = preset.Title,
-                    Tag = preset.Id,
-                    Margin = new Thickness(0, 3, 32, 5)
-                };
-                cb.SetResourceReference(StyleProperty, "SettingsToggle");
-                cb.Checked += OnWebWidgetToggled;
-                cb.Unchecked += OnWebWidgetToggled;
-                WebWidgetsPanel.Children.Add(cb);
-                webWidgetCheckboxes.Add((preset.Id, cb));
-            }
         }
         finally
         {
@@ -261,10 +246,6 @@ public partial class MascotWizardView : UserControl
             SelectComboByTag(SpeechLanguageCombo, speechLang, defaultIndex: 0);
             SpeechEnhancerToggle.IsChecked = settings.SpeechEnhancerEnabled;
             WakeWordToggle.IsChecked = settings.WakeWordEnabled;
-
-            var enabledSet = new HashSet<string>(settings.EnabledWebWidgets ?? [], StringComparer.OrdinalIgnoreCase);
-            foreach (var (id, toggle) in webWidgetCheckboxes)
-                toggle.IsChecked = enabledSet.Contains(id);
         }
         finally
         {
@@ -310,11 +291,6 @@ public partial class MascotWizardView : UserControl
         WakeWordToggle.Content = T(UiStrings.WizardWake);
         WakeProfileTitleText.Text = T(UiStrings.WizardWakeProfile);
         EnrollVoiceButton.Content = T(UiStrings.WizardWakeRecord);
-
-        MediaInfoTitleText.Text = T(UiStrings.WizardMedia);
-        MediaInfoBodyText.Text = T(UiStrings.WizardMediaNote);
-        WebWidgetsLabel.Text = T(UiStrings.WizardWebWidgets);
-        WebWidgetsHintText.Text = T(UiStrings.WizardWebWidgetsNote);
     }
 
     void UpdateStepVisuals(bool triggerMascot)
@@ -331,7 +307,7 @@ public partial class MascotWizardView : UserControl
             0 => (T(UiStrings.WizardTitleWelcome), T(UiStrings.WizardNoteWelcome)),
             1 => (T(UiStrings.WizardTitleOpen), T(UiStrings.WizardNoteOpen)),
             2 => (T(UiStrings.WizardTitleVoice), T(UiStrings.WizardNoteVoice)),
-            _ => (T(UiStrings.WizardTitleReady), T(UiStrings.WizardNoteReady))
+            _ => (T(UiStrings.ServicesTitle), T(UiStrings.ServicesWhy))
         };
 
         BackButton.IsEnabled = currentStep > 0;
@@ -451,32 +427,29 @@ public partial class MascotWizardView : UserControl
         RequestVoiceEnrollment?.Invoke();
     }
 
-    void OnWebWidgetToggled(object sender, RoutedEventArgs e)
-    {
-        if (isBinding)
-            return;
+    /// <summary>What the last step shows: the web pages, with their sign-in.</summary>
+    internal void ShowServices(UIElement services) => Step4Panel.Content = services;
 
-        settings.EnabledWebWidgets = webWidgetCheckboxes
-            .Where(item => item.Toggle.IsChecked == true)
-            .Select(item => item.Id)
-            .ToList();
-        SettingsChanged?.Invoke();
+    /// <summary>Shows a step, counted from zero.</summary>
+    internal void GoTo(int step)
+    {
+        currentStep = Math.Clamp(step, 0, TotalSteps - 1);
+        UpdateStepVisuals(triggerMascot: IsLoaded);
+        StepChanged?.Invoke(currentStep);
     }
 
     void OnBackClick(object sender, RoutedEventArgs e)
     {
         if (currentStep <= 0)
             return;
-        currentStep--;
-        UpdateStepVisuals(triggerMascot: true);
+        GoTo(currentStep - 1);
     }
 
     void OnNextClick(object sender, RoutedEventArgs e)
     {
         if (currentStep < TotalSteps - 1)
         {
-            currentStep++;
-            UpdateStepVisuals(triggerMascot: true);
+            GoTo(currentStep + 1);
             return;
         }
 
