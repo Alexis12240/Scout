@@ -206,7 +206,7 @@ internal static class Program
             var enter = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(dialog)!, 0, System.Windows.Input.Key.Enter) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent };
             buttons[1].RaiseEvent(enter);
             Check(enter.Handled == questions[i].Destroys, "dialog: Enter only fails to press what deletes something: " + questions[i].Action);
-            dialog.SetMaterial(true, BlackGlass.DesignedTint); Draw(dialog, "dialog-" + (i + 1)); dialog.Close();
+            dialog.SetMaterial(true, BlackGlass.DesignedTint); Pump(50); Draw(dialog, "dialog-" + (i + 1)); dialog.Close();
         }
         // The same piece with Windows in light.
         try
@@ -556,7 +556,7 @@ internal static class Program
         menu.Items.Add(MainWindow.TrayLine()); Row(UiStrings.TrayUpdate); menu.Items.Add(MainWindow.TrayLine());
         var count = MainWindow.TrayRowItem(UiText.Get(UiStrings.TrayCount, "0.14.0", 12480)); count.IsEnabled = false; menu.Items.Add(count);
         Row(UiStrings.AboutTitle); Row(UiStrings.TrayExit);
-        Offscreen(popup); Pump(200); popup.SetMaterial(true, BlackGlass.DesignedTint); Draw(popup, "tray");
+        Offscreen(popup); Pump(200); popup.SetMaterial(true, BlackGlass.DesignedTint); Pump(50); Draw(popup, "tray");
         Check(menu.Items.OfType<MenuItem>().All(row => row.ActualHeight == 36), "tray: every row is as tall as in the other menus");
         Check(menu.Items.OfType<MenuItem>().All(row => ((Border)row.Template.FindName("MenuChrome", row)).CornerRadius.TopLeft == popup.Surface.CornerRadius.TopLeft - popup.Surface.Padding.Left), "tray: the corner of its lines shares the centre of the menu's");
         popup.Dismiss(); owner.Close();
