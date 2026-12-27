@@ -45,7 +45,8 @@ public partial class MainWindow
         };
         // The document can come, grow or go while the notice is there.
         PreviewHost.SizeChanged+=(_,_)=>PlaceNotice();
-        PreviewHost.IsVisibleChanged+=(_,_)=>PlaceNotice();
+        // The document leaves a moment after the search that no longer has it: without results, the panel shrinks then.
+        PreviewHost.IsVisibleChanged+=(_,_)=>{PlaceNotice();if(foundNothing)Dispatcher.BeginInvoke(()=>{if(!exiting)FitPanel(allowMotion:true);},DispatcherPriority.Loaded);};
         BrowserPanel.IsVisibleChanged+=(_,_)=>PlaceNotice();
         NowPlayingStrip.IsVisibleChanged+=(_,_)=>PlaceNotice();
         ResultsIsland.SizeChanged+=(_,_)=>PlaceNotice();

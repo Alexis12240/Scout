@@ -73,9 +73,9 @@ internal static partial class Program
         Check(!panel.IsVisible&&host.IsVisible&&Whole(),$"notices: when the panel closes, it hangs from the bar again · {Now()}");
         Call(window,"HideNotice");await Settle();
 
-        await Search("zzqqxxwwkkjj");Picture("nothing");
+        await Search("zzqqxxwwkkjj");await Settle(900);Picture("nothing"); // The document at the side takes a moment to leave.
         var empty=(FrameworkElement)Get(window,"EmptyState")!;
-        Check(empty.IsVisible&&panel.ActualHeight<full*0.6&&Place(empty).Bottom<=Place(panel).Bottom,$"nothing found: the panel is as tall as what it says ({full:0} to {panel.ActualHeight:0}) · {Now()}");
+        Check(empty.IsVisible&&panel.ActualHeight<full*0.6&&Place(empty).Bottom<=Place(panel).Bottom,$"nothing found: the panel is as tall as what it says ({full:0} to {panel.ActualHeight:0}, sentence {empty.IsVisible}, document {((FrameworkElement)Get(window,"PreviewHost")!).IsVisible}, nothing {Get(window,"foundNothing")}, height {Get(window,"panelTarget")}) · {Now()}");
         Call(window,"Notify","Aviso");await Settle();
         Check(Place(host).Top>=Place(panel).Bottom+8&&Whole(),$"nothing found: a notice does not cover what it says · {Now()}");
         Call(window,"HideNotice");
