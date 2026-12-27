@@ -9456,6 +9456,13 @@
       "en-US": "Content matches"
     },
     {
+      "key": "Group.ProgramFiles",
+      "field": "GroupProgramFiles",
+      "scope": "Scout.App",
+      "es-MX": "Archivos de programas",
+      "en-US": "Program files"
+    },
+    {
       "key": "Group.Libraries",
       "field": "GroupLibraries",
       "scope": "Scout.App",

@@ -1356,6 +1356,7 @@ public static partial class UiStrings
     public static readonly UiString GroupFileNames=S("Group.FileNames","Archivos · nombre","Files · name");
     public static readonly UiString GroupFilePaths=S("Group.FilePaths","Archivos · ruta","Files · path");
     public static readonly UiString GroupContentMatches=S("Group.ContentMatches","Coincidencias de contenido","Content matches");
+    public static readonly UiString GroupProgramFiles=S("Group.ProgramFiles","Archivos de programas","Program files");
     public static readonly UiString GroupLibraries=S("Group.Libraries","Contenido · bibliotecas","Content · libraries");
     public static readonly UiString PdfEvidenceExact=S("PdfEvidence.Exact","Fragmento del resultado localizado en el documento","Result passage located in the document");
     public static readonly UiString PdfEvidencePrefix=S("PdfEvidence.Prefix","Inicio del fragmento localizado en el documento","Start of the passage located in the document");

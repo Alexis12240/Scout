@@ -48,6 +48,7 @@ public static partial class HybridSearch
     const double MeaningWordWeight = 2.0;
     /// <summary>A file called just "cfe" or "hinojosa", when hardly any other result has that word.</summary>
     const double RareNameWeight = 1.5;
+    const double OneWordNameWeight = 2.5;
     const int RareTermDocuments = 2;
     const int MinSemanticWordLength = 2;
     const int MinSingleTermSemanticLength = 4;
@@ -147,6 +148,9 @@ public static partial class HybridSearch
         ArgumentOutOfRangeException.ThrowIfNegative(limit);if(limit==0)return [];
         ExtractQueryTerms(query, out int termCount, out string[] evidenceTerms);
         bool natural = naturalLanguage ?? (Queries.IsQuestion(query) || termCount >= 2);
+        // One plain word can be a name or an idea: its meaning counts too, and a file named after it still leads.
+        bool oneWord = !natural && naturalLanguage is null && termCount == 1;
+        bool askedFor = FileUse.AskedFor(query);
         double nameWeight = natural ? NaturalLanguageNameWeight : LiteralNameWeight;
         var candidates = new Dictionary<string, Candidate>(
             Math.Max(16, lexical.Count + names.Count + (semantic?.Count ?? 0)),
@@ -251,7 +255,7 @@ public static partial class HybridSearch
 
         // With a scale for this query's meaning, order by how much each file stands out plus the words it has, and not
         // by adding up positions: position 1 and position 2 are worth almost the same, however far apart they are.
-        bool meaningLed = natural && SettleStandouts(candidates.Values);
+        bool meaningLed = (natural || oneWord) && SettleStandouts(candidates.Values);
 
         // Precompute in-pool term document frequency (IDF proxy) for natural multi-term queries so
         // rare/distinctive proper nouns ("cfe", "telmex", "hinojosa") keep full name weight regardless
@@ -290,7 +294,8 @@ public static partial class HybridSearch
                     : CountMatchedTerms(candidate.GetEvidenceWords(), evidenceTerms, out _) / (double)evidenceTerms.Length;
                 candidate.MeaningLed = true;
                 candidate.Score = MeaningUnit * (Math.Max(candidate.Standout ?? 0.0, 0.0) + MeaningWordWeight * Math.Pow(covered, 1.5)
-                    + (NamedAfterRareTerm(candidate.Hit.Title, evidenceTerms, termDocFreq) ? RareNameWeight : 0.0));
+                    + (NamedAfterRareTerm(candidate.Hit.Title, evidenceTerms, termDocFreq) ? RareNameWeight : 0.0)
+                    + (oneWord && candidate.NameRank.HasValue && CountMatchedTerms(ExtractWordSet(Path.GetFileNameWithoutExtension(candidate.Hit.Title)), evidenceTerms, out _) > 0 ? OneWordNameWeight : 0.0));
             }
             else if (hasCalibratedSemantic && candidate.RawSemanticScore is float raw && float.IsFinite(raw) && raw > 0f)
             {
@@ -476,7 +481,8 @@ public static partial class HybridSearch
                 }
             }
 
-            bool exact = !obscureUnrequested && !generatedNoise && candidate.NameRank.HasValue && DocumentNameRanking.ExactAsTyped(candidate.Hit.Title, query);
+            candidate.GoesLast = candidate.Hit.Kind == HitKinds.File && FileUse.GoesLast(candidate.Hit.Title, candidate.Hit.Path, query, askedFor);
+            bool exact = !candidate.GoesLast && !obscureUnrequested && !generatedNoise && candidate.NameRank.HasValue && DocumentNameRanking.ExactAsTyped(candidate.Hit.Title, query);
             candidate.EvidenceTier = exact
                 ? 3
                 : natural && candidate.Hit.PhraseMatch
@@ -560,7 +566,7 @@ public static partial class HybridSearch
                 bool headActive = sourceHeads is not null && sourceHeads.Contains(candidate);
                 candidate.EnqueuedFamilyCount = 0;
                 candidate.EnqueuedHeadActive = headActive;
-                queue.Enqueue(candidate, new CandidatePriority(candidate.EvidenceTier == 3, ComputeDiverseScore(candidate, 0, headActive), candidate.Hit.Path));
+                queue.Enqueue(candidate, new CandidatePriority(candidate.EvidenceTier == 3, candidate.GoesLast, ComputeDiverseScore(candidate, 0, headActive), candidate.Hit.Path));
             }
 
             bool hasMedia = false;
@@ -574,7 +580,7 @@ public static partial class HybridSearch
                 {
                     next.EnqueuedFamilyCount = famCount;
                     next.EnqueuedHeadActive = headActive;
-                    queue.Enqueue(next, new CandidatePriority(next.EvidenceTier == 3, ComputeDiverseScore(next, famCount, headActive), next.Hit.Path));
+                    queue.Enqueue(next, new CandidatePriority(next.EvidenceTier == 3, next.GoesLast, ComputeDiverseScore(next, famCount, headActive), next.Hit.Path));
                     continue;
                 }
 
@@ -743,7 +749,7 @@ public static partial class HybridSearch
         public int SemanticRank = int.MaxValue;
     }
 
-    readonly record struct CandidatePriority(bool IsExactTier3, double DiverseScore, string Path);
+    readonly record struct CandidatePriority(bool IsExactTier3, bool GoesLast, double DiverseScore, string Path);
 
     sealed class CandidatePriorityComparer : IComparer<CandidatePriority>
     {
@@ -751,6 +757,8 @@ public static partial class HybridSearch
         public int Compare(CandidatePriority x, CandidatePriority y)
         {
             int cmp = y.IsExactTier3.CompareTo(x.IsExactTier3);
+            if (cmp != 0) return cmp;
+            cmp = x.GoesLast.CompareTo(y.GoesLast);
             if (cmp != 0) return cmp;
             cmp = y.DiverseScore.CompareTo(x.DiverseScore);
             if (cmp != 0) return cmp;
@@ -997,6 +1005,7 @@ public static partial class HybridSearch
         public bool MeaningLed;
         public int EvidenceTier;
         public bool IsPrunableNoise;
+        public bool GoesLast;
         public bool Selected;
         public int EnqueuedFamilyCount;
         public bool EnqueuedHeadActive;

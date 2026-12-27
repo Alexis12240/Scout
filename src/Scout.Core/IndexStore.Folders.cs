@@ -182,8 +182,9 @@ public sealed partial class IndexStore
             return [];
         }
         string queryNormalized = normalizedQuery ?? Ranking.Normalize(text.Trim());
-        var ranked = new List<(Hit Hit, bool ExactTitle, bool ExactName, int Score, int Index)>(files.Count + folders.Count);
+        var ranked = new List<(Hit Hit, bool ExactTitle, bool ExactName, bool GoesLast, int Score, int Index)>(files.Count + folders.Count);
         int index = 0;
+        bool askedFor = FileUse.AskedFor(text);
         void AddCandidates(List<Hit> candidates)
         {
             for (int i = 0; i < candidates.Count; i++)
@@ -192,7 +193,8 @@ public sealed partial class IndexStore
                 bool exactTitle = Ranking.Normalize(hit.Title) == queryNormalized;
                 bool exactName = exactTitle || DocumentNameRanking.Exact(hit.Title, queryNormalized);
                 int score = DocumentNameRanking.Score(hit.Title, queryNormalized);
-                ranked.Add((hit, exactTitle, exactName, score, index++));
+                bool goesLast = hit.Kind == HitKinds.File && FileUse.GoesLast(hit.Title, hit.Path, text, askedFor);
+                ranked.Add((hit, exactTitle && !goesLast, exactName && !goesLast, goesLast, score, index++));
             }
         }
         AddCandidates(files);
@@ -205,6 +207,11 @@ public sealed partial class IndexStore
                 return compare;
             }
             compare = b.ExactName.CompareTo(a.ExactName);
+            if (compare != 0)
+            {
+                return compare;
+            }
+            compare = a.GoesLast.CompareTo(b.GoesLast);
             if (compare != 0)
             {
                 return compare;
