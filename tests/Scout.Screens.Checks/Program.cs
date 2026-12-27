@@ -973,6 +973,18 @@ internal static class Program
     static int buttonsSeen;
 
     /// <summary>Every button of every screen that is drawn here: a capsule, a label with its corner of 8, a row or a card.</summary>
+    static void LookAtText(FrameworkElement content, string screen)
+    {
+        if (text != 1) return;
+        foreach (var line in Tree(content).OfType<TextBlock>().Where(line => line.IsVisible && line.Text.Length > 0))
+        {
+            textsSeen++;
+            if (line.FontSize < 12) Small.Add($"{screen}: {line.FontSize:0.#} {line.Text}");
+        }
+    }
+    static readonly HashSet<string> Small = [];
+    static int textsSeen;
+
     static void LookAtButtons(FrameworkElement content, string screen)
     {
         foreach (var button in Tree(content).OfType<Button>().Where(button => button.IsVisible && button.ActualHeight > 0))
@@ -1006,6 +1018,8 @@ internal static class Program
         Check(first[13].ActualHeight > 40, "buttons: they grow with the text");
         window.Close();
         foreach (var tall in Tall) Console.WriteLine("HEIGHT " + tall);
+        foreach (var small in Small) Console.WriteLine("SMALL TEXT " + small);
+        Check(Small.Count == 0 && textsSeen > 300, $"text: none of the {textsSeen} lines that were drawn is under 12");
         foreach (var square in Square) Console.WriteLine("NOT A CAPSULE " + square);
         Check(Square.Count == 0 && buttonsSeen > 100, $"buttons: all the {buttonsSeen} buttons that were drawn are capsules");
     }
@@ -1014,7 +1028,7 @@ internal static class Program
     static void Draw(FrameworkElement content, string name, double halo = 0)
     {
         if (text > 1) { name += $"-{text * 100:0}"; content.UpdateLayout(); LookForCuts(content, name); }
-        LookAtButtons(content, name);
+        LookAtButtons(content, name); LookAtText(content, name);
         var size = new Rect(0, 0, content.ActualWidth + 2 * halo, content.ActualHeight + 2 * halo);
         var behind = new DrawingVisual();
         using (var dc = behind.RenderOpen())
