@@ -65,7 +65,7 @@ internal sealed partial class WebWidgetWindow : Window
     {
         Page=page;this.icons=icons;this.sizes=sizes;this.place=place;
         Title="Scout · "+page.Title;
-        WindowStyle=WindowStyle.None;AllowsTransparency=true;Background=Brushes.Transparent;ResizeMode=ResizeMode.NoResize;
+        WindowStyle=WindowStyle.None;PerPixelAlpha.Prepare(this);Background=Brushes.Transparent;ResizeMode=ResizeMode.NoResize;
         ShowInTaskbar=false;Topmost=true;WindowStartupLocation=WindowStartupLocation.Manual;
         Resources.MergedDictionaries.Add(ThemePalette.Glass);
         this.UseTheme(ForegroundProperty,"Ink");
@@ -103,6 +103,7 @@ internal sealed partial class WebWidgetWindow : Window
         StateChanged+=(_,_)=>Dispatcher.BeginInvoke(ShowState);
         DpiChanged+=(_,_)=>Dispatcher.BeginInvoke(FitPage);
         PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){e.Handled=true;Leave();}};
+        SourceInitialized+=(_,_)=>{if(HwndSource.FromHwnd(Handle) is {} source){PerPixelAlpha.Attach(this,source);PerPixelAlpha.Still(source);}};
         SourceInitialized+=(_,_)=>SetWindowLongPtr(Handle,ExtendedStyle,GetWindowLongPtr(Handle,ExtendedStyle)|ToolWindow);
 
         var asked=profile;

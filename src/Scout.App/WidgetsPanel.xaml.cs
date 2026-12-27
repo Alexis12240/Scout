@@ -38,7 +38,7 @@ public partial class WidgetsPanel : Popup
     internal WidgetsPanel(MainWindow owner,Func<ScoutTask?> task,ScoutTimer timer,Func<bool> timed)
     {
         this.owner=owner;this.task=task;this.timer=timer;this.timed=timed;
-        InitializeComponent();
+        InitializeComponent();PerPixelAlpha.Prepare(this,Body);
         // The bar is black at the top with either theme, and so is this.
         Resources.MergedDictionaries.Add(ThemePalette.Glass);
         PlacementTarget=owner;CustomPopupPlacementCallback=Place;
