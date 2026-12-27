@@ -15,7 +15,7 @@ public partial class WidgetsPanel : Popup
     internal const double Gap=LiquidIslandMotion.Gap,PanelWidth=400;
     const double RestRadius=30,SeedRadius=16,SeedSize=44,SeedTop=15;
     // The panel overshoots about 3 % and is still after some 400 ms. It leaves faster, without a bounce.
-    const double Stiffness=320,Damping=26.7,CloseSeconds=0.16,ContentFrom=0.6;
+    const double ContentFrom=0.6;
 
     readonly MainWindow owner;
     readonly LiquidLegibility legibility;
@@ -64,6 +64,7 @@ public partial class WidgetsPanel : Popup
         IsOpen=true;
         clock.Start();
         if(growth<1)StartTicking();
+        else if(Motion.Level==MotionLevel.Reduced)Body.BeginAnimation(UIElement.OpacityProperty,Motion.FadeFloating(1,0));
     }
 
     /// <summary>The same material as the bar over its whole height; the tint goes up where the desktop is too bright for the text.</summary>
@@ -71,7 +72,7 @@ public partial class WidgetsPanel : Popup
     {
         Tint.Background=tint;
         Tint.BorderBrush=LiquidBrushes.CreateGlassBorder();
-        Tint.BorderThickness=new Thickness(LiquidBrushes.IsHighContrast?1:0);
+        Tint.BorderThickness=new Thickness(LiquidBrushes.IsHighContrast?2:0);
         Rim.Flat=frosted;Rim.Show(edge);
         var muted=ThemePalette.OnGlass("Muted") is SolidColorBrush brush?(Color)brush.GetAnimationBaseValue(SolidColorBrush.ColorProperty):Colors.Gray;
         legibility.SetBaseline(frosted||LiquidBrushes.IsHighContrast?null:tint,true,muted);
@@ -87,8 +88,17 @@ public partial class WidgetsPanel : Popup
     internal void Leave(bool atOnce=false)
     {
         if(!IsOpen)return;
-        if(atOnce||!ScoutMotion.Enabled){Finish();return;}
+        if(atOnce||Motion.Level==MotionLevel.None){Finish();return;}
         if(closing>=0)return;
+        if(!Motion.Enabled)
+        {
+            closing=0;StopTicking();
+            Contents.IsHitTestVisible=false;
+            var fade=Motion.FadeFloating(0);
+            fade.Completed+=(_,_)=>{if(closing>=0)Finish();};
+            Body.BeginAnimation(UIElement.OpacityProperty,fade);
+            return;
+        }
         closing=0;closingFrom=Math.Clamp(growth,0,1);
         StartTicking();
     }
@@ -120,7 +130,7 @@ public partial class WidgetsPanel : Popup
         if(dt<=0)return;
         if(closing>=0)
         {
-            closing+=dt/CloseSeconds;
+            closing+=dt/Motion.FloatLeaveSeconds;
             if(closing>=1){Finish();return;}
             growth=closingFrom*(1-closing*closing);
         }
@@ -130,7 +140,7 @@ public partial class WidgetsPanel : Popup
             for(double left=dt;left>0;left-=0.004)
             {
                 double step=Math.Min(left,0.004);
-                speed+=(Stiffness*(1-growth)-Damping*speed)*step;
+                speed+=(Spring.Floating.Stiffness*(1-growth)-Spring.Floating.Damping*speed)*step;
                 growth+=speed*step;
             }
             if(Math.Abs(1-growth)<0.0008&&Math.Abs(speed)<0.02){growth=1;StopTicking();}
