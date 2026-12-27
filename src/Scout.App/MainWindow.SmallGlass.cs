@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Scout.Glass;
 namespace Scout;
 
@@ -84,6 +85,16 @@ public partial class MainWindow : IPageHolder
     /// <summary>Keeps every window with a web page out of the desktop the glass reads, or in it while the user takes a
     /// screenshot. Read as part of the desktop, each frame of the page would blur and draw all the glass again.</summary>
     internal void FollowPages()
+    {
+        if(IsVisible){FollowPagesNow();return;}
+        // The windows that leave with Scout are still on their way out, and they must not change while they go.
+        if(followQueued)return;
+        followQueued=true;
+        Dispatcher.BeginInvoke(()=>{followQueued=false;FollowPagesNow();},DispatcherPriority.Background);
+    }
+
+    bool followQueued;
+    void FollowPagesNow()
     {
         if(exiting||liquidBackdrop is not {} main)return;
         var reading=IsVisible?main:awayGlass??main;

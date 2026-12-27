@@ -11,6 +11,10 @@ namespace Scout;
 /// across the built-in browser and local HTML previews, recovering cleanly on failure.</summary>
 internal static class SharedWebEnvironment
 {
+    /// <summary>The one of Scout, not the one of Windows, for the pages and for what the browser itself says. It is the same until
+    /// Scout closes: two browsers with a different one cannot share a session.</summary>
+    static readonly Lazy<string> Language = new(() => ScoutLocalization.CurrentLanguage);
+
     static readonly object Gate = new();
     static readonly Dictionary<string, Task<CoreWebView2Environment>> Cache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -46,7 +50,8 @@ internal static class SharedWebEnvironment
                 additionalBrowserArguments: "--renderer-process-limit=2 --autoplay-policy=no-user-gesture-required")
             {
                 // A thin line over the page only while it moves, like the lists of Scout. It is the browser's own; the page is not touched.
-                ScrollBarStyle=CoreWebView2ScrollbarStyle.FluentOverlay
+                ScrollBarStyle=CoreWebView2ScrollbarStyle.FluentOverlay,
+                Language=Language.Value
             };
             return await CoreWebView2Environment.CreateAsync(null, normalizedProfileDirectory, options).ConfigureAwait(false);
         }

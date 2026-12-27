@@ -46,6 +46,11 @@ public static partial class HybridSearch
     /// <summary>What finding every word asked for is worth, in the same deviations. The formula (meaning + words^1.5)
     /// and this weight come from DigUp (MIT, Copyright 2026 Abdur Rahim).</summary>
     const double MeaningWordWeight = 2.0;
+    const double BeginningOnly = 0.4, LongBeginning = 0.8;
+    const int LongTerm = 5;
+    /// <summary>How many documents may appear for their meaning alone, and how much they must stand out.</summary>
+    const int NearestByMeaning = 12;
+    const double MinimumStandout = 0.5;
     /// <summary>A file called just "cfe" or "hinojosa", when hardly any other result has that word.</summary>
     const double RareNameWeight = 1.5;
     const double OneWordNameWeight = 2.5;
@@ -104,8 +109,7 @@ public static partial class HybridSearch
         var effective = parsed.Text.Trim();
         if (effective.Length == 0
             || (isCalculatorExpression ?? QuickCalculator.Evaluate(effective).IsExpression)
-            || (hasSystemIntent ?? (WindowsSystemCommands.SuggestedIntent(effective) is not null))
-            || (hasScoutIntent ?? (ScoutActions.Intent(effective) is not null)))
+            || (hasSystemIntent ?? (WindowsSystemCommands.SuggestedIntent(effective) is not null)))
         {
             return false;
         }
@@ -129,9 +133,10 @@ public static partial class HybridSearch
             }
             else if (!string.Equals(singleTerm, term, StringComparison.Ordinal))
             {
-                return true;
+                return !(hasScoutIntent ?? (ScoutActions.Intent(effective) is not null));
             }
         }
+        // One word on its own ("mascota", "color", "fondo") can open a page of Scout and be in the person's files too.
         return singleTerm is not null && singleTerm.Length >= MinSingleTermSemanticLength;
     }
 
@@ -190,6 +195,7 @@ public static partial class HybridSearch
                     candidate.LexicalRank = rank;
                     candidate.Score += 1.0 / (RankConstant + rank);
                     candidate.LexicalPreview = hit.Preview;
+                    candidate.LexicalMedia = hit.Media;
                     long preservedStamp = hit.StampUtcTicks > 0 ? hit.StampUtcTicks : candidate.Hit.StampUtcTicks;
                     candidate.Hit = preservedStamp != hit.StampUtcTicks ? hit with { StampUtcTicks = preservedStamp } : hit;
                 }
@@ -238,6 +244,7 @@ public static partial class HybridSearch
                 }
                 candidate.Score += 1.0 / (RankConstant + rank);
                 candidate.SemanticPreview = hit.Preview;
+                candidate.SemanticMedia = hit.Media;
 
                 if (float.IsFinite(item.Score) && item.Score > 0f)
                 {
@@ -291,7 +298,7 @@ public static partial class HybridSearch
             {
                 double covered = evidenceTerms.Length == 0
                     ? 0.0
-                    : CountMatchedTerms(candidate.GetEvidenceWords(), evidenceTerms, out _) / (double)evidenceTerms.Length;
+                    : MatchedStrength(candidate.GetEvidenceWords(), evidenceTerms) / evidenceTerms.Length;
                 candidate.MeaningLed = true;
                 candidate.Score = MeaningUnit * (Math.Max(candidate.Standout ?? 0.0, 0.0) + MeaningWordWeight * Math.Pow(covered, 1.5)
                     + (NamedAfterRareTerm(candidate.Hit.Title, evidenceTerms, termDocFreq) ? RareNameWeight : 0.0)
@@ -481,6 +488,13 @@ public static partial class HybridSearch
                 }
             }
 
+            // Source code has a bit of every word: for one plain word it answers only when it is named after it.
+            if (oneWord && meaningLed && codeIntent == CodeQueryIntent.None && !queryMentionsExt && !candidate.NameRank.HasValue
+                && DocumentNameRanking.IsCodeFile(candidate.Hit.Title))
+            {
+                candidate.Score = Math.Max(0.0, candidate.Score - 0.009);
+            }
+
             candidate.GoesLast = candidate.Hit.Kind == HitKinds.File && FileUse.GoesLast(candidate.Hit.Title, candidate.Hit.Path, candidate.Hit.Project, query, askedFor);
             bool exact = !candidate.GoesLast && !obscureUnrequested && !generatedNoise && candidate.NameRank.HasValue && DocumentNameRanking.ExactAsTyped(candidate.Hit.Title, query);
             candidate.EvidenceTier = exact
@@ -514,9 +528,14 @@ public static partial class HybridSearch
         bool pruneNoise = prunableNoiseCount > 0 && hasStrongerEvidence && nonNoiseCount >= Math.Min(limit, MinResultsBeforeSemanticPruning);
         var remaining = new List<Candidate>(pruneNoise ? nonNoiseCount : candidates.Count);
         List<Candidate>? mediaCandidates = null;
+        // Source code is near everything, so it does not use up these places.
+        int lastNear = !meaningLed ? 0 : candidates.Values
+            .Where(c => c.SemanticRank.HasValue && !c.GoesLast && (askedFor || !DocumentNameRanking.IsCodeFile(c.Hit.Title)))
+            .Select(c => c.SemanticRank!.Value).Order().Take(NearestByMeaning).LastOrDefault();
         foreach (var candidate in candidates.Values)
         {
             if (pruneNoise && candidate.IsPrunableNoise) continue;
+            if (meaningLed && IsFarFromMeaning(candidate, lastNear)) continue;
             remaining.Add(candidate);
             if (candidate.Hit.Media is not null)
             {
@@ -533,7 +552,9 @@ public static partial class HybridSearch
             // Choose presentation evidence independently of document rank. A lexical
             // match for one term must not hide a semantic passage containing both.
             // No format/path penalty: a user's own source code remains eligible.
-            if (hasSemantic && (!hasLexical || CountMatches(c.GetSemanticWords(), evidenceTerms) > CountMatches(c.GetLexicalWords(), evidenceTerms)))
+            // A page of a PDF found by its words is the place to show, unless what was understood has its own page.
+            bool onlyLexicalHasPage = hasLexical && c.LexicalMedia?.Page is not null && c.SemanticMedia is null;
+            if (hasSemantic && !onlyLexicalHasPage && (!hasLexical || CountMatches(c.GetSemanticWords(), evidenceTerms) > CountMatches(c.GetLexicalWords(), evidenceTerms)))
             {
                 return (c.SemanticPreview, "semantic");
             }
@@ -612,13 +633,22 @@ public static partial class HybridSearch
             }
         }
 
+        // The page or the moment belongs to the passage that is shown. The one that was understood is on another page, so it
+        // is not lent to the text: without a page of its own, the document is opened looking for the words.
+        static MediaEvidence? Place(Candidate c, string source) => source switch
+        {
+            "lexical" when c.LexicalMedia is not null => c.LexicalMedia,
+            "lexical" when c.SemanticMedia?.Page is not null || c.SemanticMedia?.StartSeconds is not null => null,
+            _ => c.Hit.Media
+        };
+
         var results = new HybridSearchHit[ordered.Count];
         for (int i = 0; i < ordered.Count; i++)
         {
             var c = ordered[i];
             var preview = Preview(c);
             results[i] = new HybridSearchHit(
-                c.Hit with { Preview = preview.Text },
+                c.Hit with { Preview = preview.Text, Media = Place(c, preview.Source) },
                 c.Score,
                 c.LexicalRank,
                 c.NameRank,
@@ -661,6 +691,17 @@ public static partial class HybridSearch
         for (int i = 1; i < ranked.Length; i++) ranked[i].Standout ??= ranked[i - 1].Standout;
         return true;
     }
+
+    /// <summary>The search by meaning always returns something: it orders every document, near or not. A document without
+    /// one of the words is shown only when it is among the nearest. Pictures, audio and video have no words to match, so
+    /// they are left out of this.</summary>
+    static bool IsFarFromMeaning(Candidate c, int lastNear)
+        => !c.LexicalRank.HasValue
+           && !c.NameRank.HasValue
+           && c.SemanticRank is int rank
+           && (c.SemanticMedia is null || c.SemanticMedia.Page is not null)
+           && c.EvidenceTier == 0
+           && (rank > lastNear || c.Standout < MinimumStandout);
 
     static bool IsPrunableSemanticNoise(Candidate c)
         => !c.LexicalRank.HasValue
@@ -964,6 +1005,20 @@ public static partial class HybridSearch
         return totalWeight > 0.0 ? matchedWeight / totalWeight : 0.0;
     }
 
+    /// <summary>How many of the words asked for are there. A longer word that only begins the same ("molestia" for "mole")
+    /// counts for less than the word itself or one of its endings.</summary>
+    static double MatchedStrength(HashSet<string> words, string[] terms)
+    {
+        double total = 0;
+        foreach (var term in terms)
+        {
+            if (!MatchesWordOrStem(words, term, allowPrefix: true)) continue;
+            total += MatchesWordOrStem(words, term, allowPrefix: false) || words.Any(word => WordEvidence.IsInflection(word, term)) ? 1.0
+                : term.Length >= LongTerm ? LongBeginning : BeginningOnly;
+        }
+        return total;
+    }
+
     static int CountMatchedTerms(HashSet<string> words, string[] terms, out string? singleMatchedTerm)
     {
         int count = 0;
@@ -1011,6 +1066,7 @@ public static partial class HybridSearch
         public bool EnqueuedHeadActive;
         public int? LexicalRank, NameRank, SemanticRank;
         public string LexicalPreview = "", SemanticPreview = "";
+        public MediaEvidence? LexicalMedia, SemanticMedia;
         HashSet<string>? lexicalWords;
         HashSet<string>? semanticWords;
         HashSet<string>? evidenceWords;

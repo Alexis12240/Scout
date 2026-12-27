@@ -58,6 +58,7 @@ Check(HybridSearch.Merge("control",[],[a],[]).Single().Preview==a.Preview,"Merge
 Check(HybridSearch.ShouldUseSemantic("cómo funciona el control")&&HybridSearch.ShouldUseSemantic("control")&&HybridSearch.ShouldUseSemantic("ia cpu"),"semantic gate allows meaningful phrases and long single words");
 Check(!HybridSearch.ShouldUseSemantic("de la y")&&!HybridSearch.ShouldUseSemantic("io")&&!HybridSearch.ShouldUseSemantic(""),"semantic gate rejects stopword-only and very short queries");
 Check(!HybridSearch.ShouldUseSemantic(".pdf")&&!HybridSearch.ShouldUseSemantic("https://example.com")&&!HybridSearch.ShouldUseSemantic("example.com")&&!HybridSearch.ShouldUseSemantic(@"C:\notes\report.txt"),"semantic gate excludes extension, URL and path searches");
+Check(HybridSearch.ShouldUseSemantic("mascota")&&HybridSearch.ShouldUseSemantic("fondo")&&!HybridSearch.ShouldUseSemantic("cambiar color de la mascota"),"one everyday word is searched by meaning even if it also opens a page of Scout");
 Check(!HybridSearch.ShouldUseSemantic("acerca de scout"),"semantic gate leaves internal Scout intent to command flow");
 Check(!HybridSearch.ShouldUseSemantic("200*(1+10%)")&&!HybridSearch.ShouldUseSemantic("2+2")&&!HybridSearch.ShouldUseSemantic("=sqrt(144)"),"semantic gate excludes calculator expressions");
 Check(!HybridSearch.ShouldUseSemantic("device man")&&!HybridSearch.ShouldUseSemantic("administrador de dis"),"semantic gate excludes tool queries");
@@ -237,6 +238,7 @@ finally
 }
 ProjectRankingChecks.Run(Check);
 FileUseChecks.Run(Check);
+await EvidenceChecks.Run(Check);
 Check(Queries.ToFts("hola mundo") == "\"hola\"* AND \"mundo\"*", "Queries.ToFts preserves prefix FTS tokens");
 Check(Queries.ToContentFts("uno dos cuatro") == "\"uno\" AND \"dos\" AND \"cuatro\"*", "Queries.ToContentFts preserves >=4 prefix expansion rule");
 Check(Queries.ToHybridFts("alfa beta") == "(({name path} : (\"alfa\"*)) OR (body : (\"alfa\"*))) AND (({name path} : (\"beta\"*)) OR (body : (\"beta\"*)))", "Queries.ToHybridFts matches expected hybrid expression");

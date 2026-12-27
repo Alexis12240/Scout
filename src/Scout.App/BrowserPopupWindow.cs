@@ -71,7 +71,7 @@ internal sealed class BrowserPopupWindow : Window
             var core = webView.CoreWebView2;
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.IsWebMessageEnabled = false;
-            core.Settings.AreDefaultScriptDialogsEnabled = true;
+            PageDialogs.Watch(core, () => closed ? null : this);
             core.Settings.IsGeneralAutofillEnabled = true;
             core.Settings.IsPasswordAutosaveEnabled = true;
             core.Settings.AreDefaultContextMenusEnabled = true;

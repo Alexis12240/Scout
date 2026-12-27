@@ -106,7 +106,7 @@ public partial class PreviewView
         showFolderRows = () =>
         {
             var rows = look is null ? [] : look.Matching.Select(m => new PlaceEntry(m.Path, false, "", "", m, found))
-                .Concat(look.Recent.Select(e => new PlaceEntry(e.Path, e.Folder, e.Folder || beside ? "" : StorageUsage.FormatBytes(e.Bytes), WhenText(e.Changed, today), null, recent))).ToList();
+                .Concat(look.Recent.Where(e => !look.Matching.Any(m => string.Equals(m.Path, e.Path, StringComparison.OrdinalIgnoreCase))).Select(e => new PlaceEntry(e.Path, e.Folder, e.Folder || beside ? "" : StorageUsage.FormatBytes(e.Bytes), WhenText(e.Changed, today), null, recent))).ToList();
             var view = new System.Windows.Data.ListCollectionView(rows);
             // With only what is recent, its title is already over the list.
             if (look is { Matching.Count: > 0 }) view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription(nameof(PlaceEntry.Group)));

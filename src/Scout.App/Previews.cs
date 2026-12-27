@@ -128,6 +128,7 @@ public partial class MainWindow
             foldersBehind.Push((hit, open));
             OpenPreview(entry, "inside\n" + entry.Path + "\n" + QueryBox.Text, entry.Kind == HitKinds.Folder ? () => OpenAndLeave(entry.Path, () => { Launcher.Open(entry.Path); return true; }, null).Observe("preview-open") : null).Observe("preview-inside");
         };
+        view.PageKeyDown += (_, e) => Window_KeyDown(this, e);
         view.MaximizeRequested += () =>
         {
             if (view.Beside) ShowPreview().Observe("preview-grow");
@@ -214,6 +215,8 @@ public partial class MainWindow
     void ShowResultDetails(ResultItem item)
     {
         previewCardCancellation?.Cancel();
+        // The document leaves, and the keyboard would go nowhere with it.
+        if (PreviewHost.IsKeyboardFocusWithin) QueryBox.Focus();
         preview?.Dispose();
         preview = null;
         previewPath = item.Hit.Path;

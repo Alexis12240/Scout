@@ -31,11 +31,11 @@ public partial class MainWindow
         return true;
     }
 
-    /// <summary>The pages that may be behind the music, the one heard now first.</summary>
+    /// <summary>The pages that may be behind the music, the one heard now first, and then the last one that was.</summary>
     IReadOnlyList<CoreWebView2> Players()
     {
         var pages=webTabs.Values.Select(tab=>tab.CoreWebView2).Concat(webWidgets.Values.Select(window=>window.Player)).OfType<CoreWebView2>().ToArray();
-        return [..pages.OrderByDescending(Plays)];
+        return [..pages.OrderByDescending(Plays).ThenByDescending(page=>ReferenceEquals(page,lastMusic))];
     }
 
     /// <summary>A page asleep does not hear the media keys of Windows.</summary>

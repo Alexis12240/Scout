@@ -94,7 +94,7 @@
    </StackPanel>
    <DockPanel x:Name="FolderPanel" Visibility="Collapsed">
     <DockPanel x:Name="FolderTools" DockPanel.Dock="Top" Margin="0,0,0,14">
-     <Button DockPanel.Dock="Right" Style="{DynamicResource PrimaryButton}" Margin="16,0,0,0" Content="{DynamicResource Ui.Extra.38}" Click="PlaceOpen_Click"/>
+     <Button DockPanel.Dock="Right" Style="{DynamicResource PrimaryButton}" Margin="16,0,0,0" Content="{DynamicResource Ui.Preview.OpenInWindows}" Click="PlaceOpen_Click"/>
      <TextBlock x:Name="FolderPath" FontSize="12.5" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
     </DockPanel>
     <TextBlock x:Name="FolderRecentLabel" DockPanel.Dock="Top" Text="{DynamicResource Ui.Preview.Recent}" FontSize="12" Foreground="{DynamicResource Muted}" Margin="20,0,0,6"/>

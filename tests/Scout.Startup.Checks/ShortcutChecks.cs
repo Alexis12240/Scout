@@ -1,0 +1,147 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using Scout.Core;
+
+internal static partial class Program
+{
+    [DllImport("user32.dll")]static extern bool GetKeyboardState(byte[] keys);
+    [DllImport("user32.dll")]static extern bool SetKeyboardState(byte[] keys);
+
+    /// <summary>Every shortcut that Scout writes somewhere, pressed with the keyboard in each place where the user can have it.</summary>
+    static async Task RunShortcutChecks(Scout.MainWindow window)
+    {
+        var folder=Directory.CreateTempSubdirectory("scout-keys-");
+        string file=Path.Combine(folder.FullName,"nota.txt");
+        File.WriteAllText(file,"una nota");
+        var failures=new List<string>();
+        void Expect(bool good,string what){Console.WriteLine((good?"  ok: ":"  FAILS: ")+what);if(!good)failures.Add(what);}
+        async Task<bool> When(Func<bool> ready){for(var end=DateTime.UtcNow.AddSeconds(5);DateTime.UtcNow<end;await Task.Delay(20))if(ready())return true;return ready();}
+
+        // As the keyboard does it: WPF reads which keys are held from the state of the thread.
+        bool Press(Key key,params Key[] held)
+        {
+            var before=new byte[256];GetKeyboardState(before);
+            var now=(byte[])before.Clone();
+            foreach(var one in held)
+            {
+                now[KeyInterop.VirtualKeyFromKey(one)]=0x80;
+                now[one==Key.LeftCtrl?0x11:0x10]=0x80;
+            }
+            SetKeyboardState(now);
+            try
+            {
+                if(held.Length>0&&Keyboard.Modifiers==ModifierKeys.None)throw new InvalidOperationException("the keys that are held are not seen");
+                var at=Keyboard.FocusedElement as UIElement??window;
+                var pressed=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(at)??PresentationSource.FromVisual(window)!,Environment.TickCount,key){RoutedEvent=Keyboard.PreviewKeyDownEvent};
+                at.RaiseEvent(pressed);
+                return pressed.Handled;
+            }
+            finally{SetKeyboardState(before);}
+        }
+        var settings=(ScoutSettings)Get(window,"settings")!;
+        var query=(TextBox)Get(window,"QueryBox")!;
+        var list=(ListBox)Get(window,"Results")!;
+        var actions=(Button)Get(window,"ActionsButton")!;
+        bool Big()=>(bool)Get(window,"previewOpen")!;
+        // The page with the details is the only big one without a document.
+        bool Details()=>Big()&&Get(window,"preview") is null;
+        var note=new Hit("nota.txt",file,"","",HitKinds.File);
+        void Choose(Hit hit)
+        {
+            var items=new List<Scout.ResultItem>{new(hit,ResultGroups.Documents)};
+            list.ItemsSource=items;list.SelectedItem=items[0];
+        }
+        async Task Clean()
+        {
+            (Get(window,"actionPanel") as Scout.ActionPanel)?.Close();
+            if((bool)Get(window,"internalPageOpen")!)Call(window,"CloseInternalPage");
+            if(Big())Call(window,"ClosePreview");
+            await Task.Delay(60);
+            Choose(note);
+        }
+        Task Open()=>(Task)Call(window,"OpenPreview",note,"keys\n"+file,null)!;
+
+        bool compact=settings.CompactLauncher;
+        settings.CompactLauncher=false;
+        Call(window,"ShowScout");
+        await When(()=>window.IsVisible&&window.IsActive);
+        Call(window,"UpdateLauncherLayout");
+        await Task.Delay(400);
+        try
+        {
+            var places=new (string Name,Func<Task> Go)[]
+            {
+                ("in the bar",()=>{query.Focus();return Task.CompletedTask;}),
+                ("on a result",async()=>{list.UpdateLayout();await Task.Delay(30);(list.ItemContainerGenerator.ContainerFromIndex(0) as ListBoxItem)?.Focus();}),
+                ("on a button of the footer",()=>{actions.Focus();return Task.CompletedTask;}),
+                ("in the big preview",async()=>await Open()),
+            };
+            foreach(var (name,go) in places)
+            {
+                await Clean();await go();
+                Press(Key.I,Key.LeftCtrl);
+                Expect(await When(Details),$"Ctrl I opens the information, with the keyboard {name}");
+                if(Details()){Press(Key.I,Key.LeftCtrl);Expect(await When(()=>!Details()),$"and Ctrl I again leaves it, {name}");}
+
+                await Clean();await go();
+                Press(Key.K,Key.LeftCtrl);
+                bool opened=await When(()=>Get(window,"actionPanel") is Scout.ActionPanel {IsOpen:true});
+                Expect(opened,$"Ctrl K opens the actions, {name}");
+                if(opened)
+                {
+                    await Task.Delay(120);
+                    Press(Key.I,Key.LeftCtrl);
+                    Expect(await When(Details),$"and Ctrl I works in them, {name}");
+                }
+
+                await Clean();await go();
+                await Scout.SharedClipboard.SetText("antes");
+                Press(Key.C,Key.LeftCtrl,Key.LeftShift);
+                // Asked for calmly: whoever reads the clipboard keeps the others out of it.
+                string? copied=null;
+                for(int turn=0;turn<20&&copied!=file;turn++){await Task.Delay(200);copied=await Scout.SharedClipboard.OnlyText();}
+                Expect(copied==file,$"Ctrl Shift C copies the path, {name} ({copied})");
+
+                await Clean();await go();
+                Press(Key.OemComma,Key.LeftCtrl);
+                Expect(await When(()=>(bool)Get(window,"internalPageOpen")!),$"Ctrl , opens Settings, {name}");
+
+                await Clean();await go();
+                Press(Key.F4,Key.LeftShift);
+                Expect(await When(()=>Get(window,"widgetsPanel") is not null),$"Shift F4 opens the widgets, {name}");
+                Press(Key.F4,Key.LeftShift);
+                await When(()=>Get(window,"widgetsPanel") is null);
+            }
+
+            await Clean();await Open();
+            Press(Key.Space,Key.LeftCtrl);
+            Expect(await When(()=>!Big()),"Ctrl Space, which opens the preview, also leaves it");
+
+            // What a result does not have is said, instead of nothing happening.
+            await Clean();Choose(new Hit("12","12","","",HitKinds.Calculator));query.Focus();
+            Expect(Press(Key.I,Key.LeftCtrl)&&!Big(),"Ctrl I on a sum answers that it has no information");
+            await Clean();list.SelectedItem=null;query.Focus();
+            Expect(Press(Key.I,Key.LeftCtrl)&&!Big(),"and with nothing chosen it asks for a result");
+
+            await Clean();await Open();
+            Expect(((Button)Get(window,"OpenButton")!).Visibility!=Visibility.Visible,"the footer does not promise Enter over the big preview, where it opens nothing");
+            Expect(new[]{"Mayús+F8","Shift+F8"}.Any(Scout.UiText.Get(UiStrings.SettingsLiquidRefractionCaptureNote).Contains),"Settings names the keys that pause for the Snipping Tool");
+        }
+        finally
+        {
+            await Clean();
+            settings.CompactLauncher=compact;
+            window.Hide();
+            try{folder.Delete(true);}catch(IOException){}
+        }
+        if(failures.Count>0)throw new InvalidOperationException("Shortcuts that do not answer:\n  "+string.Join("\n  ",failures));
+        Check(true,"every announced shortcut answers wherever the keyboard is");
+    }
+}

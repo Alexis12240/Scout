@@ -115,7 +115,7 @@
   </StackPanel>
   <StackPanel x:Name="ReadingSection" Style="{StaticResource Section}">
    <DockPanel Style="{StaticResource SectionHead}"><Path Style="{StaticResource SectionIcon}" Data="{StaticResource BookmarkGlyph}"/><TextBlock x:Name="ReadingLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/></DockPanel>
-   <Border x:Name="ReadingEmpty" Style="{StaticResource Card}"><TextBlock x:Name="ReadingHint" FontSize="14" TextWrapping="Wrap"/></Border>
+   <Border x:Name="ReadingEmpty" Style="{StaticResource Card}"><TextBlock x:Name="ReadingHint" FontSize="14.5" TextWrapping="Wrap"/></Border>
    <Button x:Name="ReadingCard" Style="{StaticResource CardButton}" Click="Reading_Click">
     <Grid>
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -138,7 +138,7 @@
    <Border x:Name="CopiedEmpty" Style="{StaticResource Card}">
     <DockPanel>
      <Button x:Name="CopiedTurnOn" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0" VerticalAlignment="Center" Click="CopiedTurnOn_Click"/>
-     <TextBlock x:Name="CopiedHint" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"/>
+     <TextBlock x:Name="CopiedHint" FontSize="14.5" TextWrapping="Wrap" VerticalAlignment="Center"/>
     </DockPanel>
    </Border>
    <StackPanel x:Name="CopiedRows"/>

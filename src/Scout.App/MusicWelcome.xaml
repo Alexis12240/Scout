@@ -31,7 +31,7 @@
   </Border>
   <TextBlock x:Name="Cuts" FontSize="12.5" Margin="18,7,12,0" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Visibility="Collapsed"/>
   <StackPanel x:Name="Now" Margin="0,16,0,0" Visibility="Collapsed">
-   <TextBlock x:Name="NowLabel" FontSize="13" Margin="10,0,8,8" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+   <TextBlock x:Name="NowLabel" FontSize="12.5" Margin="10,0,8,8" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
    <Border CornerRadius="18" Background="#12FFFFFF" Padding="12">
     <DockPanel>
      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -46,7 +46,7 @@
      </Border>
      <StackPanel Grid.Column="1" Margin="12,0,6,0" VerticalAlignment="Center">
       <TextBlock x:Name="Song" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-      <TextBlock x:Name="Artist" FontSize="13" Margin="0,3,0,0" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+      <TextBlock x:Name="Artist" FontSize="12.5" Margin="0,3,0,0" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
       <Grid x:Name="Rail" Height="3" Margin="0,9,0,0">
        <Border CornerRadius="1.5" Background="#38FFFFFF"/>
        <Border x:Name="Elapsed" CornerRadius="1.5" Background="#EBFFFFFF" HorizontalAlignment="Left" Width="0"/>

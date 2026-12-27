@@ -74,7 +74,7 @@ internal static partial class Program
             var list = (ListBox)view.FindName("FolderItems");
             var rows = list.Items.OfType<PreviewView.PlaceEntry>().ToList();
             var matching = rows.Where(r => r.Group.StartsWith("Coincide")).ToList();
-            Check(matching.Select(r => r.Name).SequenceEqual(["Lista de pagos.txt", "Recibo de luz.txt"]) && rows.Count == 6, "Folder: first what it has for what was searched, and only of this folder, " + string.Join("|", rows.Select(r => r.Group + ":" + r.Name)));
+            Check(matching.Select(r => r.Name).SequenceEqual(["Lista de pagos.txt", "Recibo de luz.txt"]) && rows.Count == 4, "Folder: first what it has for what was searched, and only of this folder, " + string.Join("|", rows.Select(r => r.Group + ":" + r.Name)));
             Check(matching[0].Says.Contains("recibo de luz de diciembre") && !matching[0].Says.Contains('['), "Folder: with what it says, " + matching[0].Says);
             Check(Visuals(list).OfType<TextBlock>().Any(t => t.IsVisible && t.Text == "Coincide con «recibo de luz»") && Visuals(list).OfType<TextBlock>().Any(t => t.IsVisible && t.Text == "Lo más reciente"), "Folder: each part has its title");
             Hit? shown = null;

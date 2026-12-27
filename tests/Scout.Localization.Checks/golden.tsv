@@ -1315,8 +1315,12 @@ K	Health.FilesReady	es-MX	{0} archivos buscables por nombre y contenido.
 K	Health.FilesReady	en-US	{0} files searchable by name and content.
 K	Health.Meaning	es-MX	Búsqueda por significado
 K	Health.Meaning	en-US	Search by meaning
+K	Health.MeaningAllReady	es-MX	Todo procesado, también los nombres de los archivos.
+K	Health.MeaningAllReady	en-US	Everything processed, file names included.
 K	Health.MeaningFailed	es-MX	La última tarea terminó con un error; Scout la reintentará sola.
 K	Health.MeaningFailed	en-US	The last task ended with an error; Scout will retry it on its own.
+K	Health.MeaningNames	es-MX	El texto ya está completo. Faltan {0} nombres de archivos; Scout los aprende cuando no lo usas.
+K	Health.MeaningNames	en-US	The text is complete. {0} file names are left; Scout learns them while you are not using it.
 K	Health.MeaningOff	es-MX	Desactivada en Preferencias.
 K	Health.MeaningOff	en-US	Turned off in Preferences.
 K	Health.MeaningPending	es-MX	{0} elementos por procesar.
@@ -1731,6 +1735,8 @@ K	NowPlaying.Title	es-MX	Reproduciendo ahora
 K	NowPlaying.Title	en-US	Now Playing
 K	NowPlaying.Toggle	es-MX	Mostrar u ocultar Reproduciendo ahora (F4)
 K	NowPlaying.Toggle	en-US	Show or hide Now Playing (F4)
+K	Page.Accept	es-MX	Aceptar
+K	Page.Accept	en-US	OK
 K	Page.Add	es-MX	Añadir
 K	Page.Add	en-US	Add
 K	Page.ExclusionHint	es-MX	Scout no busca en estas carpetas, aunque estén dentro de otra que sí.
@@ -1741,12 +1747,22 @@ K	Page.FolderKeeps	es-MX	Quitar de la lista. Tus archivos no se borran
 K	Page.FolderKeeps	en-US	Remove from the list. Your files are not deleted
 K	Page.FolderRemoved	es-MX	Scout deja de buscar en {0}. Tus archivos no se borran.
 K	Page.FolderRemoved	en-US	Scout stops searching in {0}. Your files are not deleted.
+K	Page.Leave	es-MX	¿Salir de {0}?
+K	Page.Leave	en-US	Leave {0}?
+K	Page.LeaveAction	es-MX	Salir
+K	Page.LeaveAction	en-US	Leave
+K	Page.LeaveAfter	es-MX	Puede que no se guarde lo que estabas haciendo ahí.
+K	Page.LeaveAfter	en-US	What you were doing there may not be saved.
 K	Page.MoveHelp	es-MX	Arrastra para mover, o usa Alt y las flechas
 K	Page.MoveHelp	en-US	Drag to move, or use Alt and the arrow keys
 K	Page.NoExclusions	es-MX	No hay carpetas excluidas.
 K	Page.NoExclusions	en-US	There are no excluded folders.
 K	Page.NoFolders	es-MX	Todavía no hay carpetas. Añade una y Scout busca en sus documentos.
 K	Page.NoFolders	en-US	No folders yet. Add one and Scout searches its documents.
+K	Page.Says	es-MX	{0} dice
+K	Page.Says	en-US	{0} says
+K	Page.Stay	es-MX	Quedarme
+K	Page.Stay	en-US	Stay
 K	Page.Undo	es-MX	Deshacer
 K	Page.Undo	en-US	Undo
 K	Pdf.BackToResult	es-MX	Volver al resultado
@@ -2041,6 +2057,8 @@ K	Preview.OneSlide	es-MX	1 diapositiva
 K	Preview.OneSlide	en-US	1 slide
 K	Preview.OpenDefaultAppHint	es-MX	Abrir en aplicación predeterminada
 K	Preview.OpenDefaultAppHint	en-US	Open in default app
+K	Preview.OpenInWindows	es-MX	Abrir en Windows
+K	Preview.OpenInWindows	en-US	Open in Windows
 K	Preview.PageOffline	es-MX	Este enlace va a internet y la vista previa funciona sin conexión.
 K	Preview.PageOffline	en-US	This link goes online, and the preview works offline.
 K	Preview.PageStarts	es-MX	Página {0}
@@ -2817,8 +2835,8 @@ K	Settings.LiquidGlassSection	es-MX	Cristal líquido
 K	Settings.LiquidGlassSection	en-US	Liquid Glass
 K	Settings.LiquidRefraction	es-MX	Cristal líquido
 K	Settings.LiquidRefraction	en-US	Liquid glass
-K	Settings.LiquidRefractionCaptureNote	es-MX	F8 · Pausar para Recortes (30 s)     Ctrl+F8 · Guardar PNG
-K	Settings.LiquidRefractionCaptureNote	en-US	F8 · Pause for Snipping Tool (30 s)     Ctrl+F8 · Save PNG
+K	Settings.LiquidRefractionCaptureNote	es-MX	F8 · Copiar una captura     Ctrl+F8 · Guardar PNG     Mayús+F8 · Pausar para Recortes (30 s)
+K	Settings.LiquidRefractionCaptureNote	en-US	F8 · Copy a screenshot     Ctrl+F8 · Save PNG     Shift+F8 · Pause for Snipping Tool (30 s)
 K	Settings.LiquidRefractionHint	es-MX	Refracta el fondo detrás de Scout. Mientras esté activo, excluye a Scout de capturas de pantalla.
 K	Settings.LiquidRefractionHint	en-US	Refracts the backdrop behind Scout. While active, excludes Scout from screen capture.
 K	Settings.LocalSearch	es-MX	Preferencias de búsqueda locales
@@ -3333,6 +3351,10 @@ K	Shortcut.Health	es-MX	Renovaciones del capturador: {0} · pulsaciones atendida
 K	Shortcut.Health	en-US	Capture renewals: {0} · handled taps: {1} · pending: {2} · last UI delivery: {3} ms.
 K	Shortcut.LegacyHelper	es-MX	Auxiliar anterior conectado; la próxima actualización incorpora comprobación de salud.
 K	Shortcut.LegacyHelper	en-US	Previous helper connected; the next update adds health monitoring.
+K	Shortcut.NeedsResult	es-MX	Elige primero un resultado.
+K	Shortcut.NeedsResult	en-US	Choose a result first.
+K	Shortcut.NotForResult	es-MX	{0} no sirve con este resultado.
+K	Shortcut.NotForResult	en-US	{0} does not work with this result.
 K	Shortcut.Preview	es-MX	Ctrl Espacio
 K	Shortcut.Preview	en-US	Ctrl+Space
 K	Snapshot.Failed	es-MX	No se pudo guardar la imagen. Revisa que haya espacio en el disco.

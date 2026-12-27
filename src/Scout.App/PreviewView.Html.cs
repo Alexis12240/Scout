@@ -3,6 +3,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Input;
 using Scout.Core;
 
 namespace Scout;
@@ -26,7 +27,7 @@ public partial class PreviewView
         page.CloseRequested += () => CloseRequested?.Invoke();
         page.HistoryChanged += ShowHtmlTools;
         page.PageShown += HtmlPageShown;
-        page.PageKeyDown += (sender, e) => { Find_Key(sender, e); Back_Key(sender, e); };
+        page.PageKeyDown += (sender, e) => { Find_Key(sender, e); Back_Key(sender, e); if (!e.Handled && e.Key != Key.Escape) PageKeyDown?.Invoke(sender, e); };
         HtmlHost.Children.Add(page);
         ShowSurface(PreviewSurface.Html);
         ShowHtmlTools();
@@ -35,6 +36,16 @@ public partial class PreviewView
         await page.LoadAsync(hit.Path);
         if (suspended) page.Pause();
     }
+
+    /// <summary>Takes the page away while something of Scout is drawn over it, and brings it back.</summary>
+    internal void CoverPage(bool covered)
+    {
+        if (covered) html?.Pause();
+        else if (!suspended) html?.Resume();
+    }
+
+    /// <summary>A key pressed inside the page that the preview does not use: the page is a window of its own.</summary>
+    internal event KeyEventHandler? PageKeyDown;
 
     void HtmlPageShown()
     {

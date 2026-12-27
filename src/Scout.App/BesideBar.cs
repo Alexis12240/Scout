@@ -28,15 +28,17 @@ internal static class BesideBar
             (new(bar.Right-size.Width,below),true),
             (new(bar.Left,below),false)
         ];
-        var fit=places.Select(place=>(At:Inside(place.Corner),place.FromRight,Fits:place.Corner.X>=area.Left&&place.Corner.X+size.Width<=area.Right)).ToArray();
+        var fit=places.Select(place=>(At:Inside(place.Corner,size,area),place.FromRight,Fits:place.Corner.X>=area.Left&&place.Corner.X+size.Width<=area.Right)).ToArray();
         foreach(var (at,fromRight,fits) in fit)
             if(fits&&!taken.Any(other=>Covers(new Rect(at,size),other)))return (at,fromRight);
         // Nothing is free: where it would go with nothing pinned.
         var usual=fit.Take(2).FirstOrDefault(place=>place.Fits,fit[2]);
         return (usual.At,usual.FromRight);
-
-        Point Inside(Point corner)=>new(Math.Clamp(corner.X,area.Left,Math.Max(area.Left,area.Right-size.Width)),Math.Clamp(corner.Y,area.Top,Math.Max(area.Top,area.Bottom-size.Height)));
     }
+
+    /// <summary>The nearest place where all of it is in sight.</summary>
+    internal static Point Inside(Point corner,Size size,Rect area)
+        =>new(Math.Clamp(corner.X,area.Left,Math.Max(area.Left,area.Right-size.Width)),Math.Clamp(corner.Y,area.Top,Math.Max(area.Top,area.Bottom-size.Height)));
 
     /// <summary>Windows that only touch do not cover each other.</summary>
     internal static bool Covers(Rect one,Rect other)=>Math.Min(one.Right,other.Right)-Math.Max(one.Left,other.Left)>1&&Math.Min(one.Bottom,other.Bottom)-Math.Max(one.Top,other.Top)>1;

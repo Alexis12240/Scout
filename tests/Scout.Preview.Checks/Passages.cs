@@ -58,10 +58,14 @@ internal static partial class Program
             $"<p:sld {slideNames}><p:cSld><p:spTree><p:sp><p:txBody>{string.Concat((n == 2 ? [Decoy, Filler(6)] : n == 14 ? Procedure : new[] { Filler(6), Filler(6), Filler(6) }).Select(l => $"<a:p><a:r><a:t>{l}</a:t></a:r></a:p>"))}</p:txBody></p:sp></p:spTree></p:cSld></p:sld>")).ToArray());
         string Sheet(int at) => "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>" + string.Concat(Enumerable.Range(1, 200).Select(r =>
             $"<row r=\"{r}\">{string.Concat(Enumerable.Range(0, 4).Select(c => $"<c r=\"{(char)('A' + c)}{r}\" t=\"inlineStr\"><is><t>{(r == 5 && c == 0 ? Decoy : r == at ? Procedure[c] : Filler(3))}</t></is></c>"))}</row>")) + "</sheetData></worksheet>";
-        Zip(File_("registro.xlsx"),
+        (string, string)[] book = [
             ("xl/workbook.xml", "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Enero\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"Febrero\" sheetId=\"2\" r:id=\"rId2\"/></sheets></workbook>"),
             ("xl/_rels/workbook.xml.rels", OfficeLinks(("rId1", "worksheet", "worksheets/sheet1.xml"), ("rId2", "worksheet", "worksheets/sheet2.xml"))),
-            ("xl/worksheets/sheet1.xml", Sheet(-1)), ("xl/worksheets/sheet2.xml", Sheet(150)));
+            ("xl/worksheets/sheet1.xml", Sheet(-1)), ("xl/worksheets/sheet2.xml", Sheet(150))];
+        Zip(File_("registro.xlsx"), book);
+        const string own = "xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"";
+        book[1].Item2 = OfficeLinks(("rId1", "worksheet", "worksheets/sheet1.xml"), ("rId2", "worksheet", "worksheets/sheet2.xml"), ("s", "styles", "styles.xml"));
+        Zip(File_("dibujado.xlsx"), [.. book, ("xl/styles.xml", $"<styleSheet {own}><fonts><font><sz val=\"11\"/><name val=\"Segoe UI\"/></font></fonts><fills><fill/></fills><borders><border/></borders><cellXfs><xf/></cellXfs></styleSheet>")]);
         File.WriteAllText(File_("pagina.html"), "<!doctype html><meta charset=utf-8><title>Guia</title>" + string.Concat(Lines(260, 200).Select(l => $"<p>{l}</p>")));
         var writer = new PdfDocumentBuilder();
         var font = writer.AddStandard14Font(Standard14Font.Helvetica);
@@ -107,8 +111,15 @@ internal static partial class Program
 
         foreach (string file in new[] { "notas.txt", "guia.md", "rutina.py", "seguido.txt", "informe.docx", "tesis.docx", "sencillo.docx" }) await Both(file, Reads);
         await Both("curso.pptx", (view, _) => Task.FromResult((string)((Button)view.FindName("SlideLabel")).Content == "Diapositiva 14 de 18"));
-        await Both("registro.xlsx", (view, _) => Task.FromResult(Visuals((Grid)view.FindName("SheetGridHost")).OfType<SheetBoard>().FirstOrDefault()?.Lit.Current is (149, _)
+        await Both("dibujado.xlsx", (view, _) => Task.FromResult(Visuals((Grid)view.FindName("SheetGridHost")).OfType<SheetBoard>().FirstOrDefault()?.Lit.Current is (149, _)
             && ((StackPanel)view.FindName("SheetTabsPanel")).Children.OfType<Button>().Last().FontWeight == FontWeights.SemiBold));
+        // Without its styles only the words are known, and they are shown in a plain list.
+        await Both("registro.xlsx", (view, _) =>
+        {
+            var host = (Grid)view.FindName("SheetGridHost");
+            return Task.FromResult(Visuals(host).OfType<TextBlock>().Any(t => t.IsVisible && new TextRange(t.ContentStart, t.ContentEnd).Text.Contains("sensor de presion")
+                && t.TransformToAncestor(host).Transform(new Point()) is { Y: >= 0 } at && at.Y + t.ActualHeight <= host.ActualHeight));
+        });
         await Both("pagina.html", async (view, _) => ((HtmlPreview)((Grid)view.FindName("HtmlHost")).Children[0]).Browser.CoreWebView2 is { } core
             && await core.ExecuteScriptAsync("[...document.querySelectorAll('p')].some(p=>{const r=p.getBoundingClientRect();return p.textContent.includes('sensor de presion')&&r.top>=0&&r.bottom<=innerHeight})") == "true");
         await Both("columnas.pdf", (view, _) => Task.FromResult(PdfPassage(view, 14, .60, .72)));
@@ -131,7 +142,7 @@ internal static partial class Program
         });
 
         // Word, Excel and the editors of PDF keep their file open for writing.
-        foreach (string file in new[] { "notas.txt", "informe.docx", "sencillo.docx", "curso.pptx", "registro.xlsx", "columnas.pdf" })
+        foreach (string file in new[] { "notas.txt", "informe.docx", "sencillo.docx", "curso.pptx", "registro.xlsx", "dibujado.xlsx", "columnas.pdf" })
             await Try(file + ", abierto en otro programa", async () =>
             {
                 using var editor = new FileStream(File_(file), FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
@@ -157,6 +168,8 @@ internal static partial class Program
         File.WriteAllText(text, "El topacio quedó en la caja.");
         var photos = Enumerable.Range(1, 4).Select(i => Path.Combine(library, $"Foto topacio {i}.png")).ToArray();
         foreach (string photo in photos) WritePicture(photo);
+        string inner = Directory.CreateDirectory(Path.Combine(library, "Guardado")).FullName, note = Path.Combine(inner, "Nota.txt");
+        File.WriteAllText(note, "Aquí se guarda el topacio.");
         new ScoutSettings { Roots = [library], UILanguage = "es-MX", SemanticEnabled = false, StartWithWindows = false, UseWindowsKey = false, UseBackdrop = false, UseAnimations = false, CompactLauncher = false }.Save();
         var window = new MainWindow { ManualInitialization = true, ShowInTaskbar = false, Left = -25000, Top = -25000, Width = 730 };
         object? Get(string name) => typeof(MainWindow).GetField(name, any)!.GetValue(window);
@@ -165,7 +178,9 @@ internal static partial class Program
             ((System.Windows.Forms.NotifyIcon)Get("tray")!).Visible = false;
             window.Show();
             await ((Task)typeof(MainWindow).GetMethod("InitializeIndex", any)!.Invoke(window, null)!).WaitAsync(TimeSpan.FromSeconds(20));
-            await ((IndexStore)Get("store")!).UpdatePathsAsync([text, .. photos], [library]);
+            var store = (IndexStore)Get("store")!;
+            await store.IndexMetadataAsync([library], null, default);
+            while (await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256, default) > 0) { }
             async Task Search()
             {
                 window.QueryBox.Text = "topacio";
@@ -192,19 +207,20 @@ internal static partial class Program
             }
 
             // From a folder to one of its files, and back one step each time.
-            var folder = new ResultItem(new Hit("album", library, root, "", HitKinds.Folder), ResultGroups.Documents);
+            var folder = new ResultItem(new Hit("Guardado", inner, library, "", HitKinds.Folder), ResultGroups.Documents);
             Check(MainWindow.PrimaryLabel(folder) == UiStrings.MenuPreview, "Photos: the button of a folder says what Enter does");
             await ((Task)typeof(MainWindow).GetMethod("ExecuteItem", any)!.Invoke(window, [folder])!).WaitAsync(TimeSpan.FromSeconds(20));
-            PreviewView Big() => window.PreviewHost.Children.OfType<PreviewView>().Last();
-            await Until(() => ((ListBox)Big().FindName("FolderItems")).Items.Count > 0, "Photos: Enter on a folder shows it in Scout");
-            var items = (ListBox)Big().FindName("FolderItems");
+            PreviewView? Big() => window.PreviewHost.Children.OfType<PreviewView>().LastOrDefault();
+            ListBox? Inside() => (ListBox?)Big()?.FindName("FolderItems");
+            await Until(() => Inside()?.Items.Count > 0, "Photos: Enter on a folder shows it in Scout");
+            var items = Inside()!;
             Save(window, "Carpeta-en-la-ventana");
-            items.SelectedItem = items.Items.OfType<PreviewView.PlaceEntry>().First(r => r.Path == photos[0]);
+            items.SelectedItem = items.Items.OfType<PreviewView.PlaceEntry>().First(r => r.Path == note);
             items.UpdateLayout();
             Send(items, System.Windows.Input.Key.Enter);
-            await Until(() => (string?)Get("previewPath") == photos[0] && Big().FindName("Picture") is Image { IsVisible: true, Source: not null }, "Photos: and a photo that is in it too");
+            await Until(() => (string?)Get("previewPath") == note && Big()?.FindName("Text") is RichTextBox box && InSight(box, "topacio"), "Photos: and what is in it too");
             typeof(MainWindow).GetMethod("BackFromPreview", any)!.Invoke(window, null);
-            await Until(() => (string?)Get("previewPath") == library && ((ListBox)Big().FindName("FolderItems")).Items.Count > 0, "Photos: Esc goes back to the folder");
+            await Until(() => (string?)Get("previewPath") == inner && Inside()?.Items.Count > 0, "Photos: Esc goes back to the folder");
             typeof(MainWindow).GetMethod("BackFromPreview", any)!.Invoke(window, null);
             await Settle();
             Check(!(bool)Get("previewOpen")! && window.LauncherPanel.IsVisible, "Photos: and then to the results");

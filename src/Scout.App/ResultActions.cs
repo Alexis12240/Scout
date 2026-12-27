@@ -24,7 +24,9 @@ public partial class MainWindow
         var subject=new ResultActionSubject(result.Hit.Kind,favorite,result.Group==ResultGroups.Frequent,canElevate);
         // When Enter already opens Scout's preview, a second "Preview" row would repeat it.
         bool openIsPreview=OpensInPreview(result.Hit);
-        return ResultActionPlan.For(subject).Where(entry=>!(openIsPreview&&entry.Action==ResultAction.Preview)).Select(entry=>Bind(entry,result,favorite)).ToList();
+        // In the big preview, neither of the two would do anything but close it.
+        bool shown=previewOpen;
+        return ResultActionPlan.For(subject).Where(entry=>!(entry.Action==ResultAction.Preview&&(openIsPreview||shown)||entry.Action==ResultAction.Open&&openIsPreview&&shown)).Select(entry=>Bind(entry,result,favorite)).ToList();
     }
 
     PanelAction Bind(ResultActionEntry entry,ResultItem result,bool favorite)
@@ -87,14 +89,6 @@ public partial class MainWindow
     void SearchInside(string folder)
     {
         QueryBox.Text="in:\""+folder+"\" ";QueryBox.CaretIndex=QueryBox.Text.Length;QueryBox.Focus();
-    }
-
-    /// <summary>Launcher shortcut for the selected result, matched against the same plan the panel shows.</summary>
-    bool TryRunResultShortcut(KeyEventArgs e)
-    {
-        if(Keyboard.Modifiers==ModifierKeys.None||compact||Results.SelectedItem is not ResultItem selected)return false;
-        if(ResultActions(selected).FirstOrDefault(action=>action.Matches(e)) is not { } action)return false;
-        e.Handled=true;action.Run();return true;
     }
 
     static string ShortcutText(string gesture)=>gesture switch

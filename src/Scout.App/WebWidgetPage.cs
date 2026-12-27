@@ -40,6 +40,8 @@ internal sealed partial class WebWidgetPage : IDisposable
     /// <summary>The window it is seen in, to ask on top of it.</summary>
     internal System.Windows.Window? Holder { get; init; }
     internal event Action? IconChanged,EscapePressed,Unloaded;
+    /// <summary>It began to be heard.</summary>
+    internal event Action? Sounding;
     /// <summary>Whether there is something to go back to, and forward to.</summary>
     internal event Action<bool,bool>? HistoryChanged;
 
@@ -86,7 +88,11 @@ internal sealed partial class WebWidgetPage : IDisposable
         {
             int round=2;
             _=DwmSetWindowAttribute(host.Handle,33,ref round,sizeof(int));
+            // The edge is the glass; the line of Windows would be all that is left to see of an empty window.
+            int none=-2;
+            _=DwmSetWindowAttribute(host.Handle,34,ref none,sizeof(int));
         }
+        host.AddHook(StayAway);
         idle.Tick+=(_,_)=>Settle();
         nap.Tick+=(_,_)=>Look().Observe("web-widget-nap");
         // Signing in may happen in another window, without this page moving on.
@@ -133,7 +139,7 @@ internal sealed partial class WebWidgetPage : IDisposable
         var core=made.CoreWebView2;
         core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
         core.NavigationStarting+=(_,e)=>{if(!MainWindow.IsAllowedBrowserNavigation(e.Uri))e.Cancel=true;};
-        core.IsDocumentPlayingAudioChanged+=(_,_)=>{if(Playing)played=true;else heard=DateTime.UtcNow;};
+        core.IsDocumentPlayingAudioChanged+=(_,_)=>{if(Playing){played=true;Sounding?.Invoke();}else heard=DateTime.UtcNow;};
         core.NavigationCompleted+=(_,e)=>
         {
             if(WebSession.IsRefusal(core.Source)){Set(WebPageState.Refused);return;}
@@ -152,13 +158,17 @@ internal sealed partial class WebWidgetPage : IDisposable
                 or CoreWebView2WebErrorStatus.ConnectionAborted or CoreWebView2WebErrorStatus.ConnectionReset?WebPageState.Offline:WebPageState.Failed);
         };
         core.DOMContentLoaded+=(_,_)=>Arrive(core);
+        // Back to a page that has to load again, it would be seen empty.
+        core.NavigationStarting+=(_,_)=>{if(stepping){stepping=false;if(State==WebPageState.Ready)Set(WebPageState.Opening);}};
         core.SourceChanged+=(_,e)=>
         {
+            if(!e.IsNewDocument)stepping=false;
             if(WebSession.IsRefusal(core.Source))Set(WebPageState.Refused);
             // Another place of the page that is already there: nothing else will arrive.
             else if(!e.IsNewDocument&&!arrived)Arrive(core);
         };
         PagePermission.Watch(core,()=>disposed||!awake?null:Holder);
+        PageDialogs.Watch(core,()=>disposed||!awake?null:Holder,Stay);
         var fits=new PageFitter(core,()=>made.Bounds.Width/made.RasterizationScale,()=>made.ZoomFactor,zoom=>made.ZoomFactor=zoom,()=>!disposed&&(shown||State==WebPageState.Opening));
         fitter=fits;
         made.ZoomFactorChanged+=(_,_)=>fits.Zoomed();
@@ -295,12 +305,14 @@ internal sealed partial class WebWidgetPage : IDisposable
         wanted=address;
         // Still starting, it goes there by itself as soon as it can.
         if(starting is {IsCompleted:false})return;
-        Retry();
+        if(State==WebPageState.Ready&&controller?.CoreWebView2 is {} core&&PageStep.SameSite(core.Source,address)){Set(WebPageState.Opening);Step(core,address).Observe("web-widget-step");}
+        else Retry();
     }
 
     internal void Retry()
     {
         if(disposed)return;
+        steps++;
         if(controller?.CoreWebView2 is not {} core){starting=null;Start().Observe("web-widget");return;}
         Set(WebPageState.Opening);
         try{core.Navigate(wanted??page.Url);}
@@ -329,12 +341,65 @@ internal sealed partial class WebWidgetPage : IDisposable
         fitter?.Placed();
     }
 
-    internal void Show()
+    /// <summary>Only Scout puts it on screen: Windows also brings back the windows of another one, when it was minimized and is restored,
+    /// and it would be there empty, over everything and taking the clicks.</summary>
+    IntPtr StayAway(IntPtr window,int message,IntPtr how,IntPtr data,ref bool handled)
+    {
+        if(shown)return IntPtr.Zero;
+        if(message==ShowMessage&&how!=IntPtr.Zero)handled=true;
+        else if(message==PlaceMessage)
+        {
+            uint flags=(uint)Marshal.ReadInt32(data,PlaceFlags);
+            if((flags&ShowIt)!=0)Marshal.WriteInt32(data,PlaceFlags,(int)(flags&~ShowIt));
+        }
+        return IntPtr.Zero;
+    }
+
+    /// <summary>On screen as soon as it is whole: seen before, it would be cut and shrink in sight.</summary>
+    /// <param name="seen">Told when it comes on screen, if it was not there yet.</param>
+    internal void Show(Action seen)
     {
         if(disposed||shown)return;
+        wantedShown=true;onSeen=seen;
+        if(fitter is {Measured:false} fits)Measure(fits).Observe("web-widget-fit");
+        else Reveal();
+    }
+
+    static readonly TimeSpan FitPatience=TimeSpan.FromMilliseconds(600);
+    bool wantedShown,measuring,wantedFocus;
+    Action? onSeen;
+
+    async Task Measure(PageFitter fits)
+    {
+        if(measuring)return;
+        measuring=true;
+        try{if(await fits.Measure().WaitAsync(FitPatience))await Task.Delay(PageCalm.Every);}
+        // Shown cut it is still better than not shown.
+        catch(TimeoutException){}
+        finally{measuring=false;}
+        if(!disposed&&wantedShown&&!shown)Reveal();
+    }
+
+    void Reveal()
+    {
         shown=true;
         ShowWindow(host.Handle,ShowQuietly);
+        if(wantedFocus)Focus();
+        onSeen?.Invoke();
     }
+
+    /// <summary>The page is not left after all: what is on screen is still the one from before.</summary>
+    void Stay()
+    {
+        if(disposed)return;
+        wanted=null;
+        // Nothing that was on its way counts any more.
+        steps++;looks++;stepping=false;
+        if(State==WebPageState.Opening)Set(WebPageState.Ready);
+    }
+
+    /// <summary>Out of sight, but as large as it will be, so it arranges itself for that place.</summary>
+    internal void PlaceAway(int width,int height){if(!shown)Place(-32000,-32000,width,height);}
 
     /// <summary>Visible to the browser again, it goes on by itself; it can load before its window is on screen.</summary>
     internal void Wake()
@@ -358,17 +423,18 @@ internal sealed partial class WebWidgetPage : IDisposable
     internal bool Back()
     {
         bool there=false;
-        Tolerate(()=>{if(controller?.CoreWebView2 is not {CanGoBack:true} core)return;core.GoBack();there=true;});
+        Tolerate(()=>{if(controller?.CoreWebView2 is not {CanGoBack:true} core)return;stepping=true;core.GoBack();there=true;});
         return there;
     }
-    internal void Forward()=>Tolerate(()=>{if(controller?.CoreWebView2 is {CanGoForward:true} core)core.GoForward();});
+    internal void Forward()=>Tolerate(()=>{if(controller?.CoreWebView2 is {CanGoForward:true} core){stepping=true;core.GoForward();}});
 
-    internal void Focus()=>Tolerate(()=>{if(shown)controller?.MoveFocus(CoreWebView2MoveFocusReason.Programmatic);});
+    internal void Focus(){wantedFocus=!shown&&measuring;Tolerate(()=>{if(shown)controller?.MoveFocus(CoreWebView2MoveFocusReason.Programmatic);});}
 
     /// <summary>Out of sight. With <paramref name="sleep"/> it stops working and closes later.</summary>
     internal void Hide(bool sleep)
     {
         if(disposed)return;
+        wantedShown=wantedFocus=false;
         if(shown)
         {
             shown=false;
@@ -486,7 +552,10 @@ internal sealed partial class WebWidgetPage : IDisposable
     static void Tolerate(Action ask){try{ask();}catch(Exception error) when(error is COMException or InvalidOperationException or ObjectDisposedException){}}
 
     const int Popup=unchecked((int)0x80000000),ClipChildren=0x02000000,ToolWindow=0x80,AlwaysOnTop=8,ShowQuietly=4,Hidden=0;
-    const uint NoZOrder=4,NoActivate=0x10;
+    const uint NoZOrder=4,NoActivate=0x10,ShowIt=0x40;
+    const int ShowMessage=0x18,PlaceMessage=0x46;
+    /// <summary>Where the flags are in what Windows says about a new place: after two handles and four numbers.</summary>
+    static readonly int PlaceFlags=IntPtr.Size*2+sizeof(int)*4;
     [StructLayout(LayoutKind.Sequential)]struct Area{public int Left,Top,Right,Bottom;}
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int width,int height,uint flags);
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll")]static extern bool GetClientRect(IntPtr window,out Area area);

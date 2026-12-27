@@ -14,20 +14,27 @@ internal sealed class WebWidgetState(string file)
     Dictionary<string,Size>? sizes;
 
     /// <summary>What the glass takes from the page at both sides.</summary>
-    const double Sides=30;
+    internal const double Sides=30;
+    /// <summary>And above and below, with its buttons.</summary>
+    internal const double Above=72;
     /// <summary>Narrower, the page would be cut.</summary>
     internal static double LeastWidthOf(string page)=>Math.Max(LeastWidth,PageFit.Narrowest(WebWidgetCatalog.FindById(page)?.Url??"")+Sides);
 
     /// <summary>These two ask for a wide window, and at 400 they had to shrink until they could hardly be read.</summary>
     static Size First(string page)=>page.ToLowerInvariant() switch
     {
-        "whatsapp-web"=>new(520,560),
-        "spotify-web"=>new(560,560),
+        "whatsapp-web" or "spotify-web"=>new(640,620),
         _=>new(DefaultWidth,DefaultHeight)
     };
 
-    // The common size was also written down on opening a page, without anybody having chosen it.
-    internal Size SizeOf(string page)=>Sizes.TryGetValue(page,out var size)&&size!=new Size(DefaultWidth,DefaultHeight)?Fit(page,size):First(page);
+    // The first size is written down on opening a page, without anybody having chosen it, and it has been others before.
+    static bool Untouched(string page,Size size)=>size==new Size(DefaultWidth,DefaultHeight)||size==page.ToLowerInvariant() switch
+    {
+        "whatsapp-web"=>new Size(520,560),
+        "spotify-web"=>new Size(560,560),
+        _=>null
+    };
+    internal Size SizeOf(string page)=>Sizes.TryGetValue(page,out var size)&&!Untouched(page,size)?Fit(page,size):First(page);
 
     internal void Keep(string page,double width,double height)
     {

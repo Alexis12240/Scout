@@ -113,7 +113,7 @@ public sealed partial class PdfPageTextStore
             return;
         }
 
-        var terms = Ranking.Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var terms = WordEvidence.Terms(query);
         using var detail = db.CreateCommand();
         detail.CommandText = """
             SELECT o.evidence, o.text
@@ -137,6 +137,7 @@ public sealed partial class PdfPageTextStore
             var evidence = JsonSerializer.Deserialize<MediaEvidence[]>(dr.GetString(0)) ?? [];
             string body = dr.GetString(1);
             MediaEvidence? exact = null;
+            int best = 0;
             foreach (var item in evidence)
             {
                 if (item.LengthUtf16 <= 0 || item.StartUtf16 < 0 || item.StartUtf16 > body.Length - item.LengthUtf16)
@@ -144,20 +145,11 @@ public sealed partial class PdfPageTextStore
                     continue;
                 }
 
-                string normalized = Ranking.Normalize(body.Substring(item.StartUtf16, item.LengthUtf16));
-                bool matches = false;
-                for (int i = 0; i < terms.Length; i++)
-                {
-                    if (normalized.StartsWith(terms[i], StringComparison.Ordinal))
-                    {
-                        matches = true;
-                        break;
-                    }
-                }
-                if (matches)
+                int score = WordEvidence.Score(body.Substring(item.StartUtf16, item.LengthUtf16), terms);
+                if (score > best)
                 {
                     exact = item;
-                    break;
+                    best = score;
                 }
             }
 

@@ -76,7 +76,7 @@ public partial class MusicWelcome : UserControl
             var button=new Button{Style=(Style)Resources["PlaceButton"],Content=Resources[place.Kind+"Place"],Tag=place.Address};
             AutomationProperties.SetName(button,name);
             button.Click+=(_,_)=>Chosen?.Invoke(place.Address);
-            var under=new TextBlock{Text=name,FontSize=13,TextAlignment=TextAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis};
+            var under=new TextBlock{Text=name,FontSize=12.5,TextAlignment=TextAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis};
             Places.Children.Add(new StackPanel{Children={button,under}});
         }
     }

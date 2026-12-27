@@ -6,7 +6,7 @@ name: Pruebas completas
 # ya está en el traspaso y sus arreglos están en la unión.
 on:
   push:
-    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final, feature/cristal-sin-congelarse, feature/cristal-sin-congelarse-2, feature/cristal-version-2, feature/cristal-capsula ]
+    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final, feature/cristal-sin-congelarse, feature/cristal-sin-congelarse-2, feature/cristal-version-2, feature/cristal-capsula, feature/cristal-significado-mas, feature/cristal-un-servicio-a-la-vez ]
   workflow_dispatch:
 
 permissions:
@@ -95,6 +95,16 @@ jobs:
         if: always()
         timeout-minutes: 8
         run: dotnet run --project tests/Scout.Startup.Checks -c Release
+      # Lo que se rompía en la laptop: páginas cortadas, preguntas del navegador, sitios perdidos y ventanas que no caben.
+      - name: Flows that break and sizes
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --fragile-flows
+      # Los atajos que Scout anuncia, con el teclado en la barra, en la lista, al lado y en la vista previa.
+      - name: Announced shortcuts
+        if: always()
+        timeout-minutes: 4
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --shortcuts
       # Páginas inventadas: no sale a internet.
       - name: Web pages, sign-in and music
         if: always()
