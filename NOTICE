@@ -48,6 +48,10 @@ docs/licenses/ (and src/Scout.Setup/Fonts/LICENSE.txt).
      Copyright (c) 2020-2026 Paweł Kuna (MIT License).
      See docs/licenses/Tabler-LICENSE.txt.
 
+   - Result ordering by meaning (src/Scout.Core/HybridSearch.cs), adapted from
+     DigUp (https://github.com/ARahim3/DigUp), Sources/DigUpKit/Searcher.swift
+     Copyright (c) 2026 Abdur Rahim (MIT License).
+
 3. External Runtime Binaries and AI Models (Downloaded Separately; Not
    Included in Source Control)
    Scout downloads or invokes standalone third-party tools and model
