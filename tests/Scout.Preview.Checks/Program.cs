@@ -53,6 +53,8 @@ internal static class Program
                 Neighbors();
                 await Documents(root);
                 await Tools(root);
+                await Page(root);
+                await Offline(root);
                 await Player(root);
                 Console.WriteLine($"{checks} preview checks passed.");
             }
@@ -340,6 +342,102 @@ internal static class Program
             Check(Fact(view) == "2 hojas" && !Seen(view, "SlideThumbs"), "Excel: the sheets are counted in the header, " + Fact(view));
             return Task.CompletedTask;
         });
+    }
+
+    /// <summary>A real page in the real browser of Windows.</summary>
+    static async Task Page(string root)
+    {
+        string library = Path.Combine(root, "library"), page = Path.Combine(library, "receta.html"), other = Path.Combine(library, "otra.html");
+        const string style = "<!doctype html><meta charset=utf-8><style>body{font:17px 'Segoe UI';margin:36px;color:#223}h1{color:#1450a0}.lejos{height:1400px}</style>";
+        File.WriteAllText(page, style + "<h1>Bitácora del agua</h1><p>La primera <b>medi</b>ción se hizo temprano.</p><p>La <a id=ir href=otra.html>segunda medicion</a> fue por la tarde.</p><p style='display:none'>medición oculta</p><div class=lejos></div><p id=fin>Última MEDICIÓN del día.</p><div class=lejos></div>");
+        File.WriteAllText(other, style + "<h1>Otra página</h1><p>Aquí hay una medición.</p>");
+        var store = new IndexStore(Path.Combine(root, "scout.db"));
+        store.ConfigureAccess([library]);
+        await store.UpdatePathsAsync([page, other], [library]);
+        await With(store, page, "medición", "HTML", async (view, find) =>
+        {
+            var html = (HtmlPreview)((Grid)view.FindName("HtmlHost")).Children[0];
+            async Task<string> Ask(string script) => await html.Browser.CoreWebView2.ExecuteScriptAsync(script);
+            const string place = "(()=>{const r=[...CSS.highlights.get('scout-current')][0].getBoundingClientRect();return Math.abs(r.top+r.height/2-innerHeight/2)<30})()";
+            await Until(() => Count(find) == "1 de 3", "HTML: the page opens with its matches in amber, and what is hidden does not count");
+            Check(((FrameworkElement)view.FindName("HtmlTools")).IsVisible && !((UIElement)view.FindName("Note")).IsVisible && !((UIElement)view.FindName("HtmlBackButton")).IsVisible, "HTML: its tools are in the same row as the others");
+            using (var file = File.Create(Path.Combine(renders, "preview-HTML-pagina.png")))
+                await html.Browser.CoreWebView2.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, file);
+            var corner = new byte[4];
+            new FormatConvertedBitmap(BitmapFrame.Create(new Uri(Path.Combine(renders, "preview-HTML-pagina.png"))), PixelFormats.Bgra32, null, 0).CopyPixels(new Int32Rect(4, 4, 1, 1), corner, 4, 0);
+            Check(corner[0] == 255 && corner[2] == 255, "HTML: a page without a background of its own is read on white");
+            Press(view, Key.F3); await Until(() => Count(find) == "2 de 3", "HTML: F3 goes to the next match");
+            Press(view, Key.F3); await Until(() => Count(find) == "3 de 3", "HTML: and to one far down");
+            Check(await Ask(place) == "true", "HTML: which is left in the middle");
+            Check(await Ask("document.querySelectorAll('mark').length===0&&document.getElementById('fin').innerHTML==='Última MEDICIÓN del día.'") == "true", "HTML: the page itself is not changed");
+            Save((FrameworkElement)view.Parent, "HTML-herramientas");
+
+            Click(view, "HtmlCodeButton");
+            var text = (RichTextBox)view.FindName("Text");
+            await Until(() => text.IsVisible && find.IsVisible && find.Term == "medición", "HTML: its code is read like any other code, with the same search");
+            await Settle();
+            Check(Strong(text.Document) >= 1 && !html.IsVisible, "HTML: with its matches in amber too, " + Count(find));
+            Save((FrameworkElement)view.Parent, "HTML-codigo");
+            Click(view, "HtmlPageButton");
+            await Until(() => html.IsVisible && Count(find) == "3 de 3", "HTML: the page comes back at the match that was being read");
+            await Write(find, "tarde"); await Until(() => Count(find) == "1 de 1", "HTML: another word is looked for in the page");
+            await Write(find, "zzz"); await Until(() => Count(find) == "0", "HTML: a word that is not there says 0");
+
+            await Write(find, "medición"); await Until(() => Count(find) == "1 de 3", "HTML: the first search comes back");
+            await Ask("document.getElementById('ir').click()");
+            await Until(() => Count(find) == "1", "HTML: a link is searched too, without leaving where it goes, " + Count(find));
+            Check(((UIElement)view.FindName("HtmlBackButton")).IsVisible, "HTML: and there is a way back");
+            Click(view, "HtmlBackButton");
+            await Until(() => Count(find) == "3", "HTML: which returns to the page");
+        });
+    }
+
+    /// <summary>A saved page asks for everything a page can ask for, and nothing goes out.</summary>
+    static async Task Offline(string root)
+    {
+        string library = Path.Combine(root, "library"), page = Path.Combine(library, "conectada.html");
+        int calls = 0;
+        var net = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        net.Start();
+        _ = Task.Run(async () =>
+        {
+            try { while (true) { using var call = await net.AcceptTcpClientAsync(); Interlocked.Increment(ref calls); } }
+            catch (Exception error) when (error is System.Net.Sockets.SocketException or ObjectDisposedException) { }
+        });
+        string outside = "127.0.0.1:" + ((System.Net.IPEndPoint)net.LocalEndpoint).Port;
+        File.WriteAllText(Path.Combine(library, "obrero.js"), $"new WebSocket('ws://{outside}/obrero')");
+        File.WriteAllText(page, $"<!doctype html><meta charset=utf-8><link rel=preconnect href='http://{outside}'><link rel=stylesheet href='http://{outside}/a.css'><h1>Página con enlaces</h1><p>Una medición.</p><a id=fuera href='http://{outside}/enlace'>afuera</a>" +
+            $"<img src='http://{outside}/foto.png'><iframe src='http://{outside}/marco'></iframe><script>fetch('http://{outside}/datos',{{mode:'no-cors'}}).catch(()=>0);new WebSocket('ws://{outside}/canal');new Worker('obrero.js')</script>");
+
+        // The same page in a browser that is not closed, so that silence below means something.
+        using (var open = new Microsoft.Web.WebView2.Wpf.WebView2())
+        {
+            var window = new Window { Content = open, Width = 400, Height = 300, ShowActivated = false, ShowInTaskbar = false };
+            window.Show();
+            await open.EnsureCoreWebView2Async(await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(null, Path.Combine(root, "abierto")));
+            open.CoreWebView2.SetVirtualHostNameToFolderMapping("abierto.invalid", library, Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.DenyCors);
+            open.CoreWebView2.Navigate("https://abierto.invalid/conectada.html");
+            await Until(() => Volatile.Read(ref calls) >= 3, "Offline: this page does go out in an open browser");
+            Console.WriteLine($"  {Volatile.Read(ref calls)} calls");
+            window.Close();
+        }
+        await Task.Delay(1000);
+        Volatile.Write(ref calls, 0);
+
+        var store = new IndexStore(Path.Combine(root, "scout.db"));
+        store.ConfigureAccess([library]);
+        await store.UpdatePathsAsync([page], [library]);
+        await With(store, page, "medición", "HTML-sin-conexion", async (view, find) =>
+        {
+            var html = (HtmlPreview)((Grid)view.FindName("HtmlHost")).Children[0];
+            await Until(() => Count(find) == "1 de 1", "Offline: the page is seen and searched");
+            await html.Browser.CoreWebView2.ExecuteScriptAsync("document.getElementById('fuera').click()");
+            await Until(() => Visuals(html).OfType<TextBlock>().Any(t => t.IsVisible && t.Text.Contains("sin conexión")), "Offline: a link to the web says why it does not open");
+            await Task.Delay(2000);
+            Check(Count(find) == "1 de 1" && html.Browser.CoreWebView2.Source.EndsWith("conectada.html"), "Offline: and the page stays");
+            Check(Volatile.Read(ref calls) == 0, "Offline: nothing goes out in the preview, " + Volatile.Read(ref calls));
+        });
+        net.Stop();
     }
 
     static void WritePicture(string path)

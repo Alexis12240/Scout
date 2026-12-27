@@ -5228,6 +5228,13 @@
       "en-US": "This link requires another application."
     },
     {
+      "key": "Preview.PageOffline",
+      "field": "PreviewPageOffline",
+      "scope": "Scout.App",
+      "es-MX": "Este enlace va a internet y la vista previa funciona sin conexión.",
+      "en-US": "This link goes online, and the preview works offline."
+    },
+    {
       "key": "PreviewExtra.11",
       "field": "PreviewDoesNotSave",
       "scope": "Scout.App",

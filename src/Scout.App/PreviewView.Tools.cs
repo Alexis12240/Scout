@@ -102,14 +102,7 @@ public partial class PreviewView
             LoadingShape.Visibility = Visibility.Visible;
         };
         Unloaded += (_, _) => loading.Stop();
-        PreviewKeyDown += (_, e) =>
-        {
-            // Esc goes back one step each time: first to the small view, then to the list.
-            if (e.Handled || e.Key != Key.Escape || Keyboard.Modifiers != ModifierKeys.None || stateSource is not { WindowState: WindowState.Maximized }) return;
-            e.Handled = true;
-            if (Video.FullScreen) LeaveFullScreen();
-            if (stateSource is { WindowState: WindowState.Maximized }) MaximizeRequested?.Invoke();
-        };
+        PreviewKeyDown += Back_Key;
         OfficePanel.SizeChanged += (_, _) => PlaceSlideThumbs();
         PictureScroller.SizeChanged += (_, _) => ShowPictureSize();
         PictureScroller.PreviewMouseLeftButtonDown += (_, e) =>
@@ -128,6 +121,15 @@ public partial class PreviewView
         };
         PictureScroller.PreviewMouseLeftButtonUp += (_, _) => PictureScroller.ReleaseMouseCapture();
         PictureScroller.LostMouseCapture += (_, _) => dragFrom = null;
+    }
+
+    /// <summary>Esc goes back one step each time: first to the small view, then to the list.</summary>
+    void Back_Key(object sender, KeyEventArgs e)
+    {
+        if (e.Handled || e.Key != Key.Escape || Keyboard.Modifiers != ModifierKeys.None || stateSource is not { WindowState: WindowState.Maximized }) return;
+        e.Handled = true;
+        if (Video.FullScreen) LeaveFullScreen();
+        if (stateSource is { WindowState: WindowState.Maximized }) MaximizeRequested?.Invoke();
     }
 
     // ---- The header
@@ -209,7 +211,13 @@ public partial class PreviewView
         PictureSurface.Height = height * shown;
         PictureScroller.HorizontalScrollBarVisibility = PictureScroller.VerticalScrollBarVisibility = actualSize ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
         PictureScroller.Cursor = actualSize && fit < 1 ? Cursors.SizeAll : null;
-        foreach (var (button, chosen) in new[] { (FitButton, !actualSize), (ActualSizeButton, actualSize) })
+        ShowChosen(ActualSizeButton, FitButton, actualSize);
+    }
+
+    /// <summary>Two ways of seeing the same file: the one in use is lit.</summary>
+    static void ShowChosen(Button first, Button second, bool useFirst)
+    {
+        foreach (var (button, chosen) in new[] { (first, useFirst), (second, !useFirst) })
         {
             if (chosen) button.SetResourceReference(BackgroundProperty, "SelectionBrush");
             else button.ClearValue(BackgroundProperty);

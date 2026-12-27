@@ -752,6 +752,7 @@ public static partial class UiStrings
     public static readonly UiString Reload=S("PreviewExtra.8","Recargar","Reload");
     public static readonly UiString LoadingHTMLDocument=S("PreviewExtra.9","Cargando documento HTML…","Loading HTML document…");
     public static readonly UiString LinkRequiresAnotherApplication=S("PreviewExtra.10","Este enlace requiere otra aplicación.","This link requires another application.");
+    public static readonly UiString PreviewPageOffline=S("Preview.PageOffline","Este enlace va a internet y la vista previa funciona sin conexión.","This link goes online, and the preview works offline.");
     public static readonly UiString PreviewDoesNotSave=S("PreviewExtra.11","La vista previa no guarda descargas.","The preview does not save downloads.");
     public static readonly UiString CouldNotLoadPage=S("PreviewExtra.12","No se pudo cargar la página: ","Could not load page: ");
     public static readonly UiString ViewerStoppedReturnResults=S("PreviewExtra.13","El visor se interrumpió. Vuelve a los resultados y abre el documento de nuevo.","The viewer stopped. Return to results and open the document again.");

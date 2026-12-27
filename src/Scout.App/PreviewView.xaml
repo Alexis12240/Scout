@@ -10,6 +10,13 @@
   <!-- One row of tools for every kind of document: what changes the view at the left, the search always at the right. -->
   <DockPanel x:Name="ToolsRow" Grid.Row="1" Visibility="Collapsed" Margin="0,0,0,10" MinHeight="34">
    <ContentControl x:Name="FindHost" DockPanel.Dock="Right" Focusable="False" VerticalAlignment="Center" Margin="20,0,0,0"/>
+   <StackPanel x:Name="HtmlTools" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0" Visibility="Collapsed">
+    <Button x:Name="HtmlPageButton" Style="{DynamicResource LabelButton}" Margin="0" Content="{DynamicResource Ui.PreviewExtra.7}" Click="HtmlPage_Click"/>
+    <Button x:Name="HtmlCodeButton" Style="{DynamicResource LabelButton}" Margin="8,0,12,0" Content="{DynamicResource Ui.Preview.PillCode}" Click="HtmlCode_Click"/>
+    <Button x:Name="HtmlBackButton" Style="{DynamicResource IconButton}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" Margin="0" Content="{DynamicResource ChevronLeftMaterialIcon}" Click="HtmlBack_Click" ToolTip="{DynamicResource Ui.PreviewExtra.4}" AutomationProperties.Name="{DynamicResource Ui.PreviewExtra.4}"/>
+    <Button x:Name="HtmlForwardButton" Style="{DynamicResource IconButton}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" Margin="0" Content="{DynamicResource ChevronRightMaterialIcon}" Click="HtmlForward_Click" ToolTip="{DynamicResource Ui.PreviewExtra.5}" AutomationProperties.Name="{DynamicResource Ui.PreviewExtra.5}"/>
+    <Button x:Name="HtmlReloadButton" Style="{DynamicResource IconButton}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" Margin="0" Content="{DynamicResource ReplayMaterialIcon}" Click="HtmlReload_Click" ToolTip="{DynamicResource Ui.Browser.Reload}" AutomationProperties.Name="{DynamicResource Ui.Browser.Reload}"/>
+   </StackPanel>
    <Grid VerticalAlignment="Center">
     <DockPanel x:Name="TextTools" Visibility="Collapsed">
      <Button x:Name="WrapButton" Style="{DynamicResource IconButton}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" Margin="0,0,12,0" Content="{DynamicResource WrapTextMaterialIcon}" Click="Wrap_Click" ToolTip="{DynamicResource Ui.Preview.WrapLines}" AutomationProperties.Name="{DynamicResource Ui.Preview.WrapLines}"/>

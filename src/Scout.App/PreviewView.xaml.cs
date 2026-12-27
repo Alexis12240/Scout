@@ -220,6 +220,8 @@ public partial class PreviewView : UserControl, IDisposable
         Text.Visibility = surface == PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
         ShowTools();
         TextTools.Visibility = TextLineLabel.Visibility = surface == PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
+        // The code of a page is read as any other code, with the way back to the page beside it.
+        HtmlTools.Visibility = html is not null && surface is PreviewSurface.Html or PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
         PictureTools.Visibility = surface == PreviewSurface.Picture ? Visibility.Visible : Visibility.Collapsed;
         Nothing.Visibility = surface == PreviewSurface.Nothing ? Visibility.Visible : Visibility.Collapsed;
         PdfTools.Visibility = surface == PreviewSurface.Pdf ? Visibility.Visible : Visibility.Collapsed;
@@ -302,14 +304,7 @@ public partial class PreviewView : UserControl, IDisposable
 
             if (LocalHtmlDocument.Supports(hit.Path))
             {
-                html = new HtmlPreview();
-                html.CloseRequested += () => CloseRequested?.Invoke();
-                HtmlHost.Children.Add(html);
-                ShowSurface(PreviewSurface.Html);
-                Note.Text = UiText.Get(UiStrings.HTMLDocumentBrowsingInside);
-                _ = ShowFileSize(hit.Path);
-                await html.LoadAsync(hit.Path);
-                if (suspended) html.Pause();
+                await LoadHtml(hit, query);
                 return;
             }
             if (ext == ".pdf") { await LoadPdf(hit, query); return; }
