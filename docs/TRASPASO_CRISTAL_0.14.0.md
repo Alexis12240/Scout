@@ -185,6 +185,17 @@ Alexis lo probó y no escribía nada. Quiere que el texto salga en la barra mien
 - **Pruebas:** `dictation.yml` usa whisper.cpp b5454 y el modelo base de verdad, con una grabación pública. Primero directa y después por un micrófono de Windows, con un cable de sonido virtual. Otra prueba compara el sonido que llega con la grabación y falla si algo lo deforma.
 - **Sin probar:** la gráfica, el modelo grande y un micrófono y una voz reales.
 
+## Avisos sin abrir el panel (27 de diciembre): en `feature/cristal-avisos-sin-panel` (PR 88), sin unir y sin verse en la laptop
+
+Alexis no quiere que el panel grande se abra solo para enseñar un mensaje corto. Eligió la cápsula bajo la barra.
+
+- **Con el panel cerrado**, todo aviso de `ShowNotice` cuelga bajo la barra, o bajo la isla de música si está abierta (`PlaceNotice`). La ventana crece solo lo que mide el aviso y vuelve a su sitio. Con el panel abierto, el aviso va dentro, como antes.
+- **Sin resultados**, el panel mide lo que ocupa su frase (`FitPanel`, `MainWindow.Empty.cs`).
+- **Al abrir**, si la lectura del disco no estaba lista, Scout enseñaba solo la página Estado, también encima de la bienvenida. Ahora sale un aviso con «Ver» (`NotifyOffer`).
+- **Un solo movimiento** para los avisos y la cápsula de los widgets: `Spring.Floating`, fundido de 100 ms con menos movimiento y línea de 2 en contraste alto.
+- **Prueba:** `Scout.Startup.Checks --quiet-notices`; deja sus dibujos en el artefacto `notices`.
+- **Falta:** con Scout oculto, estos avisos no los ve nadie.
+
 ## Dónde está todo
 
 | Rama | Qué es |

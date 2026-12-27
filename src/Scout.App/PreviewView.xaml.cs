@@ -23,6 +23,8 @@ public partial class PreviewView : UserControl, IDisposable
     bool suspended;
     HtmlPreview? html;
     internal bool IsHtml => html is not null;
+    /// <summary>What is seen is a window of its own, which covers anything that Scout draws over it.</summary>
+    internal bool IsWindow => showingShellPreview || html is not null && !htmlCode;
 
     internal void PausePlayback()
     {

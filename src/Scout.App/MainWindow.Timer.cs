@@ -101,7 +101,7 @@ public partial class MainWindow
         System.Media.SystemSounds.Asterisk.Play();
     }
 
-    /// <summary>Under the right end of the bar; above it when the music or the results are already there.</summary>
+    /// <summary>Under the right end of the bar; above it when the music, the results or another notice are already there.</summary>
     /// <param name="row">How many notices are already there.</param>
     Point NoticePlace(double scale,int row=0)
     {
@@ -115,7 +115,7 @@ public partial class MainWindow
         var bar=BarBounds;
         var top=PointToScreen(bar.TopRight);var bottom=PointToScreen(bar.BottomRight);
         double gap=LiquidIslandMotion.Gap*scale;
-        bool taken=IsVisible&&(ResultsIsland.IsVisible||NowPlayingStrip?.IsVisible==true);
+        bool taken=IsVisible&&(ResultsIsland.IsVisible||NowPlayingStrip?.IsVisible==true||ToastHost.IsVisible);
         double y=!IsVisible?top.Y:taken?top.Y-gap-height:bottom.Y+gap;
         y+=row*(height+gap)*(taken?-1:1);
         var area=System.Windows.Forms.Screen.FromPoint(new((int)top.X-1,(int)top.Y+1)).WorkingArea;

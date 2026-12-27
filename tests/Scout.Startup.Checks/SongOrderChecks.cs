@@ -41,7 +41,7 @@ internal static partial class Program
             Check(!window.TrySongOrder("reproduce la música")&&!window.TrySongOrder("sube el volumen al 60"),"song: the other orders go on as before");
 
             var row=await Offer("reproduce Noche de verano en Spotify");
-            Check(row is {IsBest:true,Title:"Noche de verano",Subtitle:"Buscar en Spotify"}&&row.BestAction==UiText.Get(UiStrings.ActionSearch),"song: the tall row names the song and where it is looked for");
+            Check(row is {IsBest:true,Title:"Noche de verano",Subtitle:"Buscar en Spotify"}&&row.BestAction==UiText.Get(UiStrings.ActionSearch),$"song: the tall row names the song and where it is looked for (best {row?.IsBest}, '{row?.Title}', '{row?.Subtitle}', '{row?.BestAction}', page {Get(window,"internalPageOpen")})");
             Check(ReferenceEquals(((ListBox)Get(window,"Results")!).SelectedItem,row),"song: it is the one that Enter runs");
             await Task.Delay(400);
             DrawRow((ListBox)Get(window,"Results")!);

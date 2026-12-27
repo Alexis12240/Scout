@@ -1973,6 +1973,7 @@ public static partial class UiStrings
     public static readonly UiString DiskMissing=S("Disk.Missing","Falta prepararla","Needs to be set up");
     public static readonly UiString DiskMissingWhy=S("Disk.MissingWhy","Windows te pedirá permiso una vez. Mientras tanto puedes buscar, pero Scout tarda más en ver los cambios.","Windows will ask for permission once. Meanwhile you can search, but Scout takes longer to see changes.");
     public static readonly UiString DiskDeclined=S("Disk.Declined","La última vez no se dio el permiso.","Permission was not given last time.");
+    public static readonly UiString DiskNotReady=S("Disk.NotReady","La lectura del disco no está lista. Puedes buscar, pero Scout tarda más en ver los cambios.","Disk reading is not ready. You can search, but Scout takes longer to see changes.");
     public static readonly UiString DiskRepair=S("Disk.Repair","Necesita una reparación","Needs a repair");
     public static readonly UiString DiskChecking=S("Disk.Checking","Comprobando…","Checking…");
     public static readonly UiString DiskCheckingWhy=S("Disk.CheckingWhy","Puedes buscar mientras tanto.","You can search meanwhile.");
