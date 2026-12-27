@@ -80,6 +80,7 @@ internal sealed partial class WebWidgetWindow
     /// <summary>With the page already there it opens as it was left; to sign in, or with somewhere to go, the page is wanted at once.</summary>
     void ChooseWelcome(string? address)
     {
+        growsFrom=new(Seed,Seed);
         // A calendar is asked what comes next each time; its page may already be there only to watch for notices.
         bool wanted=HasWelcome&&address is null&&!signingIn&&(welcoming||events is not null||page?.Started!=true);
         SetWelcoming(wanted);

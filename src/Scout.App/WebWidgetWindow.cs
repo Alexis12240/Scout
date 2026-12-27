@@ -136,7 +136,6 @@ internal sealed partial class WebWidgetWindow : Window
         if(gone)return;
         bool visible=IsVisible;
         closing=-1;
-        if(!visible)growsFrom=new(Seed,Seed);
         if(!visible){growth=ScoutMotion.Enabled?0:1;speed=0;}
         Prepare();
         if(!visible)ChooseWelcome(address);
@@ -183,7 +182,7 @@ internal sealed partial class WebWidgetWindow : Window
         signingIn=false;
         page?.Hide(sleep:true);
         if(atOnce||!ScoutMotion.Enabled){Away();return;}
-        closing=0;closingFrom=Math.Clamp(growth,0,1);growsFrom=new(Seed,Seed);
+        closing=0;closingFrom=Math.Clamp(growth,0,1);
         StartTicking();
     }
 
@@ -257,6 +256,8 @@ internal sealed partial class WebWidgetWindow : Window
     /// <summary>From a drop beside the bar to the whole window. The overshoot stays inside the room of the shadow.</summary>
     void Pose(double t)
     {
+        // It always leaves as the drop beside the bar.
+        if(closing>=0)growsFrom=new(Seed,Seed);
         double width=Math.Max(Seed,Width-Room*2),height=Math.Max(Seed,Height-Room*2),round=Math.Clamp(t,0,1);
         glass.Width=Math.Min(width+Room/2,growsFrom.Width+(width-growsFrom.Width)*t);
         glass.Height=Math.Min(height+Room/2,growsFrom.Height+(height-growsFrom.Height)*t);
