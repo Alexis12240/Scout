@@ -107,7 +107,7 @@ internal static partial class Program
 
     static string ToastText(Scout.MainWindow window) => ((System.Windows.Controls.TextBlock)Get(window, "Toast")!).Text;
 
-    // An address reserved for documentation: nobody answers there.
+    // Addresses reserved for documentation: nobody answers there. Windows remembers that one is lost, so each step asks for its own.
     static async Task CheckLostNetworkFolder(IndexStore store)
     {
         const string lost = @"\\192.0.2.1\carpeta\informe.txt";
@@ -116,14 +116,15 @@ internal static partial class Program
         Console.WriteLine($"INFO asking for a file of a lost network folder took {watch.Elapsed.TotalMilliseconds:F0} ms");
         Check(!there, "the network folder does not exist");
         using var view = new Scout.PreviewView();
-        double silence = await LongestSilence(() => (Task)Call(view, "Load", new Hit("informe", lost, "", "", HitKinds.File), store, "")!);
-        Console.WriteLine($"INFO longest silence while previewing it {silence:F0} ms");
+        watch.Restart();
+        double silence = await LongestSilence(() => (Task)Call(view, "Load", new Hit("informe", @"\\192.0.2.2\carpeta\informe.txt", "", "", HitKinds.File), store, "")!);
+        Console.WriteLine($"INFO longest silence while previewing another {silence:F0} ms, of {watch.Elapsed.TotalMilliseconds:F0} ms");
         Check(silence < AnswersMs, "the window answers while a lost network folder is previewed");
         bool failed = false;
         silence = await LongestSilence(async () =>
         {
             var ended = new TaskCompletionSource();
-            Scout.OffWindow.OpenAside(() => Scout.Launcher.Reveal(lost), "window-freeze", () => { failed = true; ended.SetResult(); });
+            Scout.OffWindow.OpenAside(() => Scout.Launcher.Reveal(@"\\192.0.2.3\carpeta\informe.txt"), "window-freeze", () => { failed = true; ended.SetResult(); });
             await ended.Task.WaitAsync(TimeSpan.FromSeconds(120));
         });
         Check(failed && silence < AnswersMs, "the window answers while its location is asked for, and it says that it is gone");
@@ -146,9 +147,9 @@ internal static partial class Program
     {
         using var listener = new Scout.WakeWordListenerService(new SilentEngine(), () => false, useHardwareCapture: false);
         object gate = Get(listener, "sync")!;
-        var client = Activator.CreateInstance(typeof(Scout.WakeWordListenerService).GetNestedType("DeviceNotificationClient", BindingFlags.NonPublic)!,
+        var client = (NAudio.CoreAudioApi.Interfaces.IMMNotificationClient)Activator.CreateInstance(typeof(Scout.WakeWordListenerService).GetNestedType("DeviceNotificationClient", BindingFlags.NonPublic)!,
             BindingFlags.Instance | BindingFlags.NonPublic, null, [listener], null)!;
-        Check(await WhileHeld(gate, () => Call(client, "OnDeviceRemoved", "microfono")), "a microphone that is unplugged does not block Windows");
+        Check(await WhileHeld(gate, () => client.OnDeviceRemoved("microfono")), "a microphone that is unplugged does not block Windows");
         // Stopping holds the lock and waits for the thread of the capture, which has a last frame to deliver.
         Set(listener, "captureLeaving", true);
         Check(await WhileHeld(gate, () => Call(listener, "OnDataAvailable", listener, new NAudio.Wave.WaveInEventArgs(new byte[640], 640))),
