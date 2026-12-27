@@ -321,6 +321,13 @@ internal sealed partial class WebWidgetPage : IDisposable
         Tolerate(()=>controller?.NotifyParentWindowPositionChanged());
     }
 
+    /// <summary>Only what is seen of it, while the glass around it grows or shrinks: the page keeps the size of its place, so it
+    /// does not arrange itself again in every frame.</summary>
+    internal void Crop(int x,int y,int width,int height)
+    {
+        if(!disposed)SetWindowPos(host.Handle,IntPtr.Zero,x,y,Math.Max(1,width),Math.Max(1,height),NoZOrder|NoActivate);
+    }
+
     void Fit()
     {
         if(controller is null||!GetClientRect(host.Handle,out var area))return;

@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -23,6 +24,8 @@ internal sealed partial class WebWidgetWindow : Window
     readonly Grid body=new(){Margin=new Thickness(Room),UseLayoutRounding=true,SnapsToDevicePixels=true};
     readonly GlassPlate glass=new(Radius,slim:false){VerticalAlignment=VerticalAlignment.Top};
     readonly WebWidgetFrame frame=new();
+    /// <summary>The light of a pressed button is drawn in it, so it fades with the frame.</summary>
+    readonly AdornerDecorator pane=new();
     readonly FocusFade focus=new();
     readonly WebWidgetState sizes;
     readonly PageIcons icons;
@@ -69,7 +72,7 @@ internal sealed partial class WebWidgetWindow : Window
         ShowInTaskbar=false;Topmost=true;WindowStartupLocation=WindowStartupLocation.Manual;
         Resources.MergedDictionaries.Add(ThemePalette.Glass);
         this.UseTheme(ForegroundProperty,"Ink");
-        body.Children.Add(glass);body.Children.Add(frame);
+        pane.Child=frame;body.Children.Add(glass);body.Children.Add(pane);
         AddGrip(HorizontalAlignment.Right,VerticalAlignment.Stretch,Cursors.SizeWE,1,0);
         AddGrip(HorizontalAlignment.Stretch,VerticalAlignment.Bottom,Cursors.SizeNS,0,1);
         AddGrip(HorizontalAlignment.Right,VerticalAlignment.Bottom,Cursors.SizeNWSE,1,1);
@@ -92,7 +95,7 @@ internal sealed partial class WebWidgetWindow : Window
         frame.Handle.MouseLeftButtonDown+=(_,e)=>
         {
             if(e.ButtonState!=MouseButtonState.Pressed||closing>=0)return;
-            moved=true;Taken();
+            EndTurn();moved=true;Taken();
             glass.Held=true;
             try{DragMove();}finally{glass.Held=false;}
         };
@@ -146,7 +149,7 @@ internal sealed partial class WebWidgetWindow : Window
         bool visible=IsVisible;
         closing=-1;fading=false;turn++;
         body.BeginAnimation(OpacityProperty,!visible&&Motion.Level==MotionLevel.Reduced?Motion.FadeFloating(1,0):null);
-        if(!visible){growth=ScoutMotion.Enabled?0:1;speed=0;focus.Watch(true);ShowFocus();}
+        if(!visible){growth=ScoutMotion.Enabled?0:1;speed=0;pageBefore=Rect.Empty;focus.Watch(true);ShowFocus();}
         Prepare();
         if(!visible)ChooseWelcome(address);
         else if(welcoming&&address is not null){ShowGlass(live,material,edge);Activate();Enter(address);return;}
@@ -160,6 +163,7 @@ internal sealed partial class WebWidgetWindow : Window
         if(IsIconic(Handle))ShowWindow(Handle,Restored);
         // Only now does the window have the scale of its screen.
         if(!visible&&!moved)Follow();
+        if(!visible)PlacePage();
         Activate();
         if(welcoming){FocusWelcome();if(growth!=1)StartTicking();else Landed();return;}
         page!.Wake();
@@ -192,8 +196,9 @@ internal sealed partial class WebWidgetWindow : Window
         if(gone||page is null)return;
         frame.ShowState(page.State);
         frame.ShowSignIn(signingIn&&page.State==WebPageState.Ready);
-        if(!welcoming&&page.State==WebPageState.Ready&&growth==1&&closing<0&&IsVisible&&WindowState!=WindowState.Minimized){FitPage();page.Show();}
-        else page.Hide(sleep:false);
+        // On its way out it is seen until the glass closes.
+        if(closing>=0)return;
+        if(PageBelongs)PosePage();else page.Hide(sleep:false);
     }
 
     /// <summary>Closes it; the page sleeps behind and is there again at once for a while.</summary>
@@ -202,11 +207,12 @@ internal sealed partial class WebWidgetWindow : Window
         if(gone||!IsVisible)return;
         if(!atOnce&&closing>=0)return;
         signingIn=false;
-        page?.Hide(sleep:true);
         if(atOnce||Motion.Level==MotionLevel.None){Away();return;}
         if(!Motion.Enabled)
         {
             closing=0;fading=true;
+            // The browser cannot fade with the rest.
+            page?.Hide(sleep:false);
             int mine=++turn;
             var fade=Motion.FadeFloating(0);
             // Opened again in the meantime, it stays.
@@ -214,13 +220,15 @@ internal sealed partial class WebWidgetWindow : Window
             body.BeginAnimation(OpacityProperty,fade);
             return;
         }
+        EndTurn();
         closing=0;closingFrom=Math.Clamp(growth,0,1);
         StartTicking();
     }
 
     void Away()
     {
-        StopTicking();
+        StopTicking();EndTurn();
+        page?.Hide(sleep:true);
         closing=-1;growth=0;fading=false;turn++;
         body.BeginAnimation(OpacityProperty,null);
         glass.Detach();
@@ -276,35 +284,38 @@ internal sealed partial class WebWidgetWindow : Window
         }
         else if(growth!=1)
         {
+            var spring=turning?Spring.Shape:Spring.Floating;
+            if(turning)turned+=dt;
             // Small steps keep the spring exact when a frame is late.
             for(double left=dt;left>0;left-=0.004)
             {
                 double step=Math.Min(left,0.004);
-                speed+=(Spring.Floating.Stiffness*(1-growth)-Spring.Floating.Damping*speed)*step;
+                speed+=(spring.Stiffness*(1-growth)-spring.Damping*speed)*step;
                 growth+=speed*step;
             }
-            if(Math.Abs(1-growth)<0.0008&&Math.Abs(speed)<0.02){growth=1;speed=0;Pose(1);glass.Moved();Landed();return;}
+            if(Math.Abs(1-growth)<0.0008&&Math.Abs(speed)<0.02&&(!turning||turned>=PageArrives)){growth=1;speed=0;if(turning)EndTurn();else{Pose(1);glass.Moved();}Landed();return;}
         }
         else if(glass.Settled&&focus.Settled){StopTicking();return;}
         Pose(growth);
+        PosePage();
         glass.Moved();
     }
 
     void ShowFocus(){glass.Presence=GlassPresence.Focused(focus.Value);frame.ContentStrength=focus.Content;}
 
     /// <summary>From a drop beside the bar to the whole window. The overshoot stays inside the room of the shadow.</summary>
-    void Pose(double t)
+    /// <param name="whole">Of the glass, when the window does not have its size yet.</param>
+    void Pose(double t,Size? whole=null)
     {
-        // It always leaves as the drop beside the bar.
-        if(closing>=0)growsFrom=new(Seed,Seed);
-        double width=Math.Max(Seed,Width-Room*2),height=Math.Max(Seed,Height-Room*2),round=Math.Clamp(t,0,1);
-        glass.Width=Math.Min(width+Room/2,growsFrom.Width+(width-growsFrom.Width)*t);
-        glass.Height=Math.Min(height+Room/2,growsFrom.Height+(height-growsFrom.Height)*t);
+        if(turning){PoseTurn(t);return;}
+        double width=Math.Max(Seed,whole?.Width??Width-Room*2),height=Math.Max(Seed,whole?.Height??Height-Room*2),round=Math.Clamp(t,0,1);
+        glass.Width=Math.Min(width+Room/2,Seed+(width-Seed)*t);
+        glass.Height=Math.Min(height+Room/2,Seed+(height-Seed)*t);
         glass.HorizontalAlignment=fromRight?HorizontalAlignment.Right:HorizontalAlignment.Left;
         glass.Margin=new Thickness(fromRight?-Room/2:0,0,fromRight?0:-Room/2,-Room/2);
-        glass.Radius=growsFrom.Width>Seed?Radius:Seed/2+(Radius-Seed/2)*round;
-        frame.Opacity=Math.Clamp((t-ContentFrom)/(1-ContentFrom),0,1);
-        frame.IsHitTestVisible=frame.Opacity>0.5&&closing<0;
+        glass.Radius=Seed/2+(Radius-Seed/2)*round;
+        pane.Opacity=Math.Clamp((t-ContentFrom)/(1-ContentFrom),0,1);
+        frame.IsHitTestVisible=pane.Opacity>0.5&&closing<0;
     }
 
     // --- Place and size
@@ -318,13 +329,7 @@ internal sealed partial class WebWidgetWindow : Window
         Pose(growth);
     }
 
-    void FitPage()
-    {
-        if(gone||page is null||!IsVisible||WindowState==WindowState.Minimized||PresentationSource.FromVisual(frame.Slot) is null)return;
-        var from=frame.Slot.PointToScreen(new Point());
-        var to=frame.Slot.PointToScreen(new Point(frame.Slot.ActualWidth,frame.Slot.ActualHeight));
-        page.Place((int)Math.Round(from.X),(int)Math.Round(from.Y),(int)Math.Round(to.X-from.X),(int)Math.Round(to.Y-from.Y));
-    }
+    void FitPage(){if(AtRest)PlacePage();}
 
     readonly List<Thumb> grips=[];
 
