@@ -24,15 +24,17 @@ public partial class MainWindow
     WebWidgetWindow? webWidget;
     bool webWidgetsWatched;
 
-    Task OpenWebWindow(WebWidgetDescriptor page)
+    /// <param name="address">Another place of the same page, instead of the one it starts in.</param>
+    Task OpenWebWindow(WebWidgetDescriptor page,string? address=null)
     {
         if(exiting||!WebWidgetCatalog.IsAllowedWidgetUrl(page.Url))return Task.CompletedTask;
+        lastMusicPage.Use(page);
         // On screen or playing in the large panel, it goes on there: opening it again would cut the music.
         if(InLargePanel(page)||!CloseLargeTab(page.Id))
         {
             widgetsPanel?.Leave(atOnce:true);
             if(!IsVisible)ShowScout();
-            return OpenWebWidgetAsync(page);
+            return address is null?OpenWebWidgetAsync(page):Navigate(address,windowTitle:page.Title,tabId:page.Id);
         }
         widgetsPanel?.Leave(atOnce:true);
         // One at a time beside the bar; a pinned one stays where it is.
@@ -40,7 +42,7 @@ public partial class MainWindow
         var window=WebWindowFor(page);
         webWidget=window;
         var (live,material,edge)=SmallGlass(window);
-        window.Open(live,material,edge);
+        window.Open(live,material,edge,address);
         RefreshSmallGlass();
         newsNotice?.Leave();
         return Task.CompletedTask;
