@@ -915,7 +915,7 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
     Check(mediaFused[0].Hit.Path == mediaHit.Path,
         "DigUp calibration: native multimodal image/page receives parity boost on descriptive query");
 
-    // 5. Claude's 9-doc regression: 3-word query, 1 semantic-only doc (0.88) vs 8 files matching
+    // 5. 9-doc regression: 3-word query, 1 semantic-only doc (0.88) vs 8 files matching
     //    only 1 stray word in BOTH filename and text -> semantic doc must rank 1st, not 9th.
     var eightDistractors = Enumerable.Range(1, 8)
         .Select(i => H($@"C:\docs\bateria_nota_{i}.txt", $"nota breve sobre bateria numero {i}"))
