@@ -25,7 +25,7 @@ internal static class Program
         App.SuppressAutomaticStartup = true;
         var app = new App();
         app.InitializeComponent();
-        ButtonCapsule.Attach();
+        ButtonCapsule.Attach(); LiquidThumb.AttachToAll();
         UiText.Configure("es-MX");
         ThemePalette.Apply(app.Resources, "Oscuro", "ShellViolet", new(false, false));
         Updater();
@@ -476,7 +476,8 @@ internal static class Program
 
         var wizard = new MascotWizardView(); wizard.LoadSettings(new ScoutSettings(), "es-MX"); window = Page(Scrolled(wizard), 720, 520); Draw(window, "wizard-1");
         var back = (Button)wizard.FindName("BackButton"); Check(!back.IsVisible, "wizard: the first step has nothing to go back to");
-        for (int step = 2; step <= 4; step++) { Click((Button)wizard.FindName("NextButton")); Pump(300); Draw(window, "wizard-" + step); Check(back.IsVisible && ((Border)wizard.FindName("StepPill" + step)).Width == 22, "wizard: the long dot is step " + step); }
+        for (int step = 2; step <= 4; step++) { Click((Button)wizard.FindName("NextButton")); Pump(300); Draw(window, "wizard-" + step); Check(back.IsVisible && ((Border)wizard.FindName("StepPill" + step)).Width == 22, "wizard: the long dot is step " + step);
+            Check(Tree(wizard).OfType<CheckBox>().Where(one => one.IsVisible).All(one => ((Image)one.Template.FindName("PART_Glass", one)).Source is not null), "wizard: its switches have the same knob as the settings, in step " + step); }
         var next = (Button)wizard.FindName("NextButton");
         Check(next.TranslatePoint(new Point(0, next.ActualHeight), window).Y < window.ActualHeight, "wizard: the last step fits without scrolling");
         window.Close();

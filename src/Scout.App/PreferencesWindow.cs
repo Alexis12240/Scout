@@ -28,14 +28,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     static readonly SolidColorBrush FieldFill=CreateFrozenBrush(Color.FromArgb(20,0xFF,0xFF,0xFF));
     static readonly SolidColorBrush FieldLine=CreateFrozenBrush(Color.FromArgb(51,0xFF,0xFF,0xFF));
     static readonly TimeSpan SavedStays=TimeSpan.FromSeconds(2);
-    static int globalLiquidThumbRegistered;
     static SolidColorBrush CreateFrozenBrush(Color color){var b=new SolidColorBrush(color);b.Freeze();return b;}
-    static void EnsureGlobalLiquidThumbHandlers()
-    {
-        if(SetLiquidThumbEnabledMethod is null||Interlocked.Exchange(ref globalLiquidThumbRegistered,1)!=0)return;
-        EventManager.RegisterClassHandler(typeof(CheckBox),FrameworkElement.LoadedEvent,new RoutedEventHandler((sender,_)=>{if(sender is CheckBox cb)EnableLiquidThumb(cb);}));
-        EventManager.RegisterClassHandler(typeof(Slider),FrameworkElement.LoadedEvent,new RoutedEventHandler((sender,_)=>{if(sender is Slider slider)EnableLiquidThumb(slider);}));
-    }
     static void EnableLiquidThumb(Control control)
     {
         if(SetLiquidThumbEnabledMethod is null||SystemParameters.HighContrast||ThemePalette.HighContrast)return;
@@ -164,7 +157,6 @@ internal sealed class PreferencesWindow : InternalPageWindow
     PreferenceSection section;bool pending,lastSaveSucceeded=true;
     internal PreferencesWindow(ScoutSettings settings,PreferenceSection initialSection=PreferenceSection.General,string[]? ocrLanguages=null,Func<FrameworkElement>? storageContentFactory=null,Func<FrameworkElement>? statusContentFactory=null)
     {
-        EnsureGlobalLiquidThumbHandlers();
         // Reading the disk or what Scout is doing costs something, so these two are built when someone goes to see them.
         lateSections[PreferenceSection.Status]=new("estado diagnostico diagnosticos progreso indice tarea tareas scout status diagnostics progress index task",statusContentFactory??(()=>Missing(UiStrings.StatusPage)));
         lateSections[PreferenceSection.Storage]=new("almacenamiento storage disco disk scout espacio space",storageContentFactory??(()=>Missing(UiStrings.TrayStorage)));
