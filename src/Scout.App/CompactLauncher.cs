@@ -102,7 +102,7 @@ public partial class MainWindow
             }
             else
             {
-                compact=false;MinHeight=ExpandedMinHeight;Height=Math.Max(ExpandedMinHeight,expandedHeight);
+                compact=false;MinHeight=ExpandedMinHeight;Height=wishedHeight.Fit(Math.Max(ExpandedMinHeight,expandedHeight),CurrentWorkArea().Height);
                 expandingResults=allowMotion&&IsLoaded;
                 ClampWindow();
             }

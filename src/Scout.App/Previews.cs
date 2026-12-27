@@ -198,6 +198,8 @@ public partial class MainWindow
     void ShowResultDetails(ResultItem item)
     {
         previewCardCancellation?.Cancel();
+        // The document leaves, and the keyboard would go nowhere with it.
+        if (PreviewHost.IsKeyboardFocusWithin) QueryBox.Focus();
         preview?.Dispose();
         preview = null;
         previewPath = item.Hit.Path;

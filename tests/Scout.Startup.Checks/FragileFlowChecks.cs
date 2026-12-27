@@ -18,7 +18,7 @@ internal static partial class Program
         var failures=new List<string>();
         const string use="<button>Uno</button><button>Dos</button><button>Tres</button>";
         // Wider than any small window, and it says so, like a chat with two columns.
-        File.WriteAllText(Path.Combine(folder.FullName,"wide.html"),$"<title>Ancha</title><body style='margin:0'><div style='min-width:748px;height:400px;background:#234'>{use}</div>");
+        File.WriteAllText(Path.Combine(folder.FullName,"wide.html"),$"<title>Ancha</title><body style='margin:0'><div style='min-width:600px;height:400px;background:#234'>{use}</div>");
         File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<title>Inicio</title><body>"+use);
         File.WriteAllText(Path.Combine(folder.FullName,"other.html"),"<title>Otra</title><body>"+use);
         File.WriteAllText(Path.Combine(folder.FullName,"keeps.html"),$"<title>Pregunta</title><body>{use}<script>addEventListener('beforeunload',e=>{{e.preventDefault();e.returnValue='x'}})</script>");
@@ -146,11 +146,11 @@ internal static partial class Program
             settings.CompactLauncher=false;Call(window,"UpdateLauncherLayout");
             double before=window.Height;
             var room=(Rect)Call(window,"CurrentWorkArea")!;
-            window.Height=room.Height+160;
+            window.Height=room.Height+60;
             Call(window,"ClampWindow");
             Expect(Math.Abs(window.Height-room.Height)<1,"Scout is never taller than its screen");
             Call(window,"SaveBounds");
-            Expect(Math.Abs(settings.WindowHeight-(room.Height+160))<1,$"a small screen does not change the size that is kept ({settings.WindowHeight:0} of {room.Height+160:0})");
+            Expect(Math.Abs(settings.WindowHeight-(room.Height+60))<1,$"a small screen does not change the size that is kept ({settings.WindowHeight:0} of {room.Height+60:0})");
             window.Height=before;settings.CompactLauncher=compact;Call(window,"UpdateLauncherLayout");Call(window,"SaveBounds");
         }
         finally

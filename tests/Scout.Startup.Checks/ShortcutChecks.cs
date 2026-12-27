@@ -104,7 +104,10 @@ internal static partial class Program
                 await Clean();await go();
                 await Scout.SharedClipboard.SetText("antes");
                 Press(Key.C,Key.LeftCtrl,Key.LeftShift);
-                Expect(await When(()=>{try{return Clipboard.GetText()==file;}catch(COMException){return false;}}),$"Ctrl Shift C copies the path, {name}");
+                // Asked for calmly: whoever reads the clipboard keeps the others out of it.
+                string? copied=null;
+                for(int turn=0;turn<20&&copied!=file;turn++){await Task.Delay(200);copied=await Scout.SharedClipboard.OnlyText();}
+                Expect(copied==file,$"Ctrl Shift C copies the path, {name} ({copied})");
 
                 await Clean();await go();
                 Press(Key.OemComma,Key.LeftCtrl);

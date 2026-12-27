@@ -54,7 +54,8 @@ public partial class MainWindow
     }
     void RestoreWindow()
     {
-        Width=Math.Clamp(settings.WindowWidth,MinWidth,1600);Height=Math.Clamp(settings.WindowHeight,MinHeight,1100);
+        // Windows itself cuts a window that is larger than the screen, and what was wished has to be known before that.
+        var area=CurrentWorkArea();Width=wishedWidth.Fit(Math.Clamp(settings.WindowWidth,MinWidth,1600),area.Width);Height=wishedHeight.Fit(Math.Clamp(settings.WindowHeight,MinHeight,1100),area.Height);
         if(settings.WindowLeft>-99999&&settings.WindowTop>-99999){Left=settings.WindowLeft;Top=settings.WindowTop;}ClampWindow();
     }
     void SaveBounds()
