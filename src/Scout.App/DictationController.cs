@@ -31,7 +31,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     readonly DictationRevisionGate gate = new();
     readonly ISpeechEnhancer? speechEnhancer;
     readonly StreamingTapSpeechEnhancer streamingTap;
-    readonly AudioCaptureService capture;
+    readonly IMicrophoneCapture capture;
     readonly SemaphoreSlim workerGate = new(1, 1);
     readonly object sessionSync = new();
 
@@ -74,6 +74,16 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         string? workerExecutable = null,
         Func<ProcessStartInfo, Process?>? processStarter = null,
         ISpeechEnhancer? speechEnhancer = null)
+        : this(tap => new AudioCaptureService(tap), assetResolver, workerExecutable, processStarter, speechEnhancer)
+    {
+    }
+
+    internal DictationController(
+        Func<ISpeechEnhancer, IMicrophoneCapture> microphone,
+        Func<DictationOptions, DictationWorkerInit?>? assetResolver = null,
+        string? workerExecutable = null,
+        Func<ProcessStartInfo, Process?>? processStarter = null,
+        ISpeechEnhancer? speechEnhancer = null)
     {
         this.assetResolver = assetResolver ?? ResolveDefaultSpeechAssets;
         this.workerExecutable = workerExecutable
@@ -82,7 +92,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         this.processStarter = processStarter ?? Process.Start;
         this.speechEnhancer = speechEnhancer;
         this.streamingTap = new StreamingTapSpeechEnhancer(speechEnhancer);
-        this.capture = new AudioCaptureService(streamingTap);
+        this.capture = microphone(streamingTap);
 
         capture.AudioLevelChanged += OnCaptureAudioLevelChanged;
         capture.DeviceInterrupted += OnCaptureDeviceInterrupted;

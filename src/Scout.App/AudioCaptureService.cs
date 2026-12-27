@@ -11,9 +11,19 @@ namespace Scout;
 
 public sealed record CaptureDeviceInfo(string Id, string FriendlyName, bool IsDefault);
 
+/// <summary>What dictation needs from a microphone, so it can also be tried with recorded audio.</summary>
+internal interface IMicrophoneCapture : IDisposable
+{
+    event Action<string>? DeviceInterrupted;
+    event Action<float>? AudioLevelChanged;
+    void Start(string? deviceId, int maxUtteranceSeconds);
+    float[] StopAndDrain();
+    void Cancel();
+}
+
 /// <summary>Off-UI-thread WASAPI microphone capture with device change monitoring,
 /// live resampling to 16 kHz mono float32, bounded ring buffer, and zero-on-stop.</summary>
-internal sealed class AudioCaptureService : IDisposable
+internal sealed class AudioCaptureService : IMicrophoneCapture
 {
     static readonly Guid IeeeFloatSubFormat = new("00000003-0000-0010-8000-00aa00389b71");
     static readonly Guid PcmSubFormat = new("00000001-0000-0010-8000-00aa00389b71");
@@ -38,8 +48,8 @@ internal sealed class AudioCaptureService : IDisposable
     int sourceChannels;
     bool disposed;
 
-    internal event Action<string>? DeviceInterrupted;
-    internal event Action<float>? AudioLevelChanged;
+    public event Action<string>? DeviceInterrupted;
+    public event Action<float>? AudioLevelChanged;
 
     static AudioCaptureService()
     {
@@ -117,7 +127,7 @@ internal sealed class AudioCaptureService : IDisposable
         return result;
     }
 
-    internal void Start(string? deviceId, int maxUtteranceSeconds = 60)
+    public void Start(string? deviceId, int maxUtteranceSeconds = 60)
     {
         lock (sync)
         {
@@ -159,7 +169,7 @@ internal sealed class AudioCaptureService : IDisposable
         }
     }
 
-    internal float[] StopAndDrain()
+    public float[] StopAndDrain()
     {
         lock (sync)
         {
@@ -169,7 +179,7 @@ internal sealed class AudioCaptureService : IDisposable
         }
     }
 
-    internal void Cancel()
+    public void Cancel()
     {
         lock (sync)
         {
