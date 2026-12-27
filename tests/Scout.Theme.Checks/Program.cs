@@ -98,6 +98,7 @@ internal static class Program
   RenderButtons();
   RenderResults();
   RenderEdges();
+  PlaceBesideBar();
   RenderWidgets();
   PageIconChecks.Run();
   RenderNotice();
@@ -198,16 +199,34 @@ internal static class Program
     return widgets;
    }
    var full=Fill(true);var empty=Fill(false);
+   // The first day: everything on and nothing to say yet. Each one tells what it is for, and the timer can be started.
+   var first=Fill(false);first.ShowTimer(new Scout.ScoutTimer(()=>now));first.ShowReading(null,now,hint:true);first.AskForCalendar("Falta conectar tu calendario.");
+   first.ShowCopied([],"Apagado: Scout no mira lo que copias.",off:true);first.ShowMachine(new("C",121L<<30,476L<<30,.41,TimeSpan.FromMinutes(130)));
    var row=new StackPanel{Orientation=Orientation.Horizontal};row.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
-   foreach(var widgets in new[]{full,empty})row.Children.Add(new Border{CornerRadius=new CornerRadius(30),Margin=new Thickness(16),VerticalAlignment=VerticalAlignment.Top,Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=widgets});
+   foreach(var widgets in new[]{full,empty,first})row.Children.Add(new Border{CornerRadius=new CornerRadius(30),Margin=new Thickness(16),VerticalAlignment=VerticalAlignment.Top,Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=widgets});
    var sheet=new Border{Background=new SolidColorBrush(Color.FromRgb(70,80,96)),Child=row};
-   host.Content=sheet;Layout(sheet,930,740);
+   host.Content=sheet;Layout(sheet,1395,740);
+   {
+    var asked=new List<TimeSpan>();first.TimerStartRequested+=asked.Add;int on=0;first.CopiedTurnedOn+=()=>on++;
+    var choices=Find<Button>(first).Where(b=>Shown(b)&&System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Temporizador de")).ToArray();
+    foreach(var choice in choices)choice.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+    first.CopiedTurnOn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+    if(!asked.SequenceEqual([TimeSpan.FromMinutes(5),TimeSpan.FromMinutes(10),TimeSpan.FromMinutes(25),TimeSpan.FromHours(1)])||choices.Any(b=>b.ActualHeight<32||b.ActualWidth<70)||on!=1)throw new Exception("El temporizador no se puede empezar desde los widgets, o lo copiado no se puede encender.");
+    if(first.ActualHeight>700||first.ReadingCard.Visibility==Visibility.Visible||first.ReadingEmpty.Visibility!=Visibility.Visible)throw new Exception($"Los widgets sin datos miden {first.ActualHeight} o no dicen para qué son.");
+   }
    if(empty.ActualHeight>165||full.ActualHeight<560||full.ActualHeight>670)throw new Exception($"La ventana de widgets mide {full.ActualHeight} llena y {empty.ActualHeight} vacía.");
    foreach(var widgets in new[]{full,empty})
    {
     var buttons=Find<Button>(widgets).Where(b=>Shown(b)).ToArray();
     if(buttons.Length!=(ReferenceEquals(widgets,full)?10:5))throw new Exception("Los widgets enseñan "+buttons.Length+" botones.");
     if(buttons.Any(b=>b.ActualHeight<32||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))))throw new Exception("Un botón de los widgets es chico o no tiene nombre.");
+   }
+   {
+    // A connected calendar with nothing coming says so and does not ask to be connected again.
+    var free=new Scout.WidgetsContent();free.ShowFreeAgenda("Nada para hoy ni mañana.");
+    bool told=free.AgendaSection.Visibility==Visibility.Visible&&free.AgendaAsk.Visibility==Visibility.Visible&&free.AgendaConnect.Visibility!=Visibility.Visible;
+    free.AskForCalendar("Falta conectar tu calendario.");
+    if(!told||free.AgendaConnect.Visibility!=Visibility.Visible)throw new Exception("La agenda sin citas se confunde con la que falta conectar.");
    }
    foreach(var page in Scout.Core.WebWidgetCatalog.Presets.Take(4))if(!Find<TextBlock>(empty).Any(t=>t.Text==page.Title&&t.ActualHeight>0))throw new Exception("Falta el nombre de "+page.Title);
    if(Find<Image>(empty).Count(i=>i.ActualWidth==22)!=1||Find<Image>(full).Any())throw new Exception("Cada acceso lleva el icono de su página, o su dibujo si no lo tiene.");
@@ -216,15 +235,43 @@ internal static class Program
     int removed=0;full.TimerRemoveRequested+=()=>removed++;
     full.TimerRemove.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
     var gone=new Scout.WidgetsContent();var left=new Scout.ScoutTimer(()=>now);left.Start(TimeSpan.FromMinutes(5),null);gone.ShowTimer(left);bool shown=gone.TimerSection.Visibility==Visibility.Visible;left.Clear();gone.ShowTimer(left);
-    if(removed!=1||!shown||gone.TimerSection.Visibility!=Visibility.Collapsed)throw new Exception("La equis no quita el temporizador.");
+    if(removed!=1||!shown||gone.TimerRunning.Visibility!=Visibility.Collapsed||gone.TimerIdle.Visibility!=Visibility.Visible)throw new Exception("La equis no quita el temporizador.");
    }
    if(Find<Slider>(full).Any())throw new Exception("Volumen y brillo ya no van en los widgets.");
    full.ShowTask(new(Scout.ScoutTaskKind.Files,"Índice de archivos","Buscando cambios",null),false);
    if(Find<TextBlock>(full).Any(t=>t.Text.EndsWith('%')&&t.Text.Length<6))throw new Exception("Sin dato real no debe haber porcentaje.");
-   full.ShowTask(new(Scout.ScoutTaskKind.Meaning,"Análisis semántico","144 de 214 documentos",144/214d,Others:2),false);Layout(sheet,930,740);
-   var bitmap=new RenderTargetBitmap(1860,1480,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   full.ShowTask(new(Scout.ScoutTaskKind.Meaning,"Análisis semántico","144 de 214 documentos",144/214d,Others:2),false);Layout(sheet,1395,740);
+   var bitmap=new RenderTargetBitmap(2790,1480,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"widgets.png"));encoder.Save(stream);
    Console.WriteLine("PASS Widgets: llena y vacía, sin volumen ni reproductor, y sin porcentaje cuando no hay dato.");
+  }
+  // What opens beside the bar does not land on a page the user pinned there.
+  void PlaceBesideBar()
+  {
+   var page=new Size(400,520);const double gap=12;
+   Rect wide=new(0,0,1920,1032),laptop=new(0,0,1536,816),small=new(0,0,1280,672);
+   foreach(var area in new[]{wide,laptop,small})
+   {
+    var bar=new Rect((area.Width-710)/2,40,710,74);
+    bool sides=bar.Right+gap+page.Width<=area.Right;
+    var first=Scout.BesideBar.Place(bar,page,area,gap,[]);var one=new Rect(first.Corner,page);
+    if(sides?one.X!=bar.Right+gap||one.Y!=bar.Y||first.FromRight:one.Right!=bar.Right||one.Y<bar.Bottom||!first.FromRight)throw new Exception($"La primera ventanita no va en su lugar en {area.Width}: {one}.");
+    var second=Scout.BesideBar.Place(bar,page,area,gap,[one]);var two=new Rect(second.Corner,page);
+    // Two of 400 do not fit under a bar of 710; there the second goes where it always did.
+    if(sides){if(Rect.Intersect(one,two) is{Width:>1,Height:>1}||two.Right!=bar.Left-gap||!second.FromRight)throw new Exception($"Una ventanita se abre encima de la anclada en {area.Width}: {two}.");}
+    else if(two!=one)throw new Exception($"Sin lugar libre no va donde siempre: {two}.");
+    if(!area.Contains(one)||!area.Contains(two))throw new Exception("Una ventanita se sale de la pantalla.");
+   }
+   var narrow=new Rect(285,40,710,74);
+   var held=new Rect(Scout.BesideBar.Place(narrow,new(340,400),small,gap,[]).Corner,new Size(340,400));
+   var free=Scout.BesideBar.Place(narrow,new(340,400),small,gap,[held]);
+   if(free.Corner!=new Point(285,held.Y)||free.FromRight)throw new Exception("Debajo de la barra caben dos chicas, una a cada lado.");
+   {
+    // Pinned over the results it goes to the free side; with both taken, or without room, there is none.
+    var bar=new Rect(413,40,710,74);Rect right=new(1135,40,400,520),left=new(1,40,400,520);
+    if(Scout.BesideBar.Side(bar,page,laptop,gap,[])!=right.TopLeft||Scout.BesideBar.Side(bar,page,laptop,gap,[right])!=left.TopLeft||Scout.BesideBar.Side(bar,page,laptop,gap,[right,left]) is not null||Scout.BesideBar.Side(narrow,page,small,gap,[]) is not null)throw new Exception("La ventanita anclada no se hace a un lado como debe.");
+   }
+   Console.WriteLine("PASS Junto a la barra: lo que se abre no tapa una ventanita anclada mientras haya otro lugar.");
   }
   // The fifth icon with one page and with two, what the capsule says, and the news inside the widgets.
   void RenderNews()

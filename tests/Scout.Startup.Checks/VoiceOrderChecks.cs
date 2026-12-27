@@ -57,6 +57,13 @@ internal static partial class Program
 
         await RunSongChecks(window,box,Said);
 
+        // The timer, by the same way the dictation takes when it ends.
+        var countdown=(ScoutTimer)Get(window,"countdown")!;countdown.Clear();
+        Call(window,"HideNotice");box.Text="pon un temporizador de cinco minutos";
+        await ((Task)Call(window,"ResolveVoiceIntentAsync",box.Text)!).WaitAsync(TimeSpan.FromSeconds(20));
+        Check(countdown.Active&&countdown.Total==TimeSpan.FromMinutes(5)&&Said("Temporizador de 5 minutos, en marcha")&&box.Text.Length==0,"voice: a timer that is asked for starts, and it is said");
+        countdown.Clear();
+
         // Written or said, an order is answered the same way.
         async Task<bool> Write(string phrase){Call(window,"HideNotice");box.Text=phrase;return await window.TryWrittenOrder().WaitAsync(TimeSpan.FromSeconds(20));}
         await Say("pausa la música");string said=notice.Text;

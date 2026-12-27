@@ -196,6 +196,7 @@ public static partial class ScoutActions
         new("scout-appearance",UiStrings.CommandScoutAppearanceTitle,CommandCategories.Scout,"\uE790",UiStrings.CommandScoutAppearanceDetail,"apariencia transparencia cristal scout tema movimiento animaciones"),
         new("scout-identity",UiStrings.CommandScoutIdentityTitle,CommandCategories.Scout,"\uE790",UiStrings.CommandScoutIdentityDetail,"identidad mascota color colores acento icono scout"),
         new("scout-semantic-settings",UiStrings.CommandScoutSemanticSettingsTitle,CommandCategories.Scout,"\uE713",UiStrings.CommandScoutSemanticSettingsDetail,"configuracion semantica ajustes busqueda significado scout"),
+        new("scout-widgets",UiStrings.MenuWidgets,CommandCategories.Scout,"\uE916",UiStrings.CommandScoutWidgetsDetail,"widgets temporizador timer cuenta regresiva"),
         new("scout-favorites",UiStrings.CommandScoutFavoritesTitle,CommandCategories.Scout,"\uE734",UiStrings.CommandScoutFavoritesDetail,"favoritos frecuentes fijados scout"),
         new("scout-ntfs",UiStrings.CommandScoutNtfsTitle,CommandCategories.Scout,"\uE72E",UiStrings.CommandScoutNtfsDetail,"ntfs usn mft nucleo estado preparacion instalar indexacion rapida auxiliar permisos acceso volumen"),
         new("scout-storage",UiStrings.CommandScoutStorageTitle,CommandCategories.Scout,"\uE7F1",UiStrings.CommandScoutStorageDetail,"almacenamiento espacio disco scout"),

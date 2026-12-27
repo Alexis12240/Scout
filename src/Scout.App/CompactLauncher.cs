@@ -121,6 +121,7 @@ public partial class MainWindow
             SettingsColumn.Width=internalPageOpen?new GridLength(0):new GridLength(SettingsColumnWidth);
             if(DictateButton is not null)DictateButton.Visibility=internalPageOpen?Visibility.Collapsed:Visibility.Visible;
             if(NowPlayingToggleButton is not null)NowPlayingToggleButton.Visibility=internalPageOpen?Visibility.Collapsed:Visibility.Visible;
+            if(WidgetsButton is not null)WidgetsButton.Visibility=internalPageOpen?Visibility.Collapsed:Visibility.Visible;
             UpdateNowPlayingStripVisibility();
             if((expandingResults||compactMenu)&&showResultsIsland)BeginResultsIslandReveal();
             else if(collapsingResults)BeginResultsIslandCollapse(FinishCompactCollapse);
