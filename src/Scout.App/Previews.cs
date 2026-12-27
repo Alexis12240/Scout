@@ -111,6 +111,7 @@ public partial class MainWindow
         previewSignature = signature;
         view.CloseRequested += () => { if (previewOpen) ClosePreview(); else { Activate(); QueryBox.Focus(); } };
         if (open is not null) view.OpenRequested += open;
+        view.PageKeyDown += (_, e) => Window_KeyDown(this, e);
         view.MaximizeRequested += () =>
         {
             if (view.Beside) ShowPreview().Observe("preview-grow");
@@ -197,6 +198,8 @@ public partial class MainWindow
     void ShowResultDetails(ResultItem item)
     {
         previewCardCancellation?.Cancel();
+        // The document leaves, and the keyboard would go nowhere with it.
+        if (PreviewHost.IsKeyboardFocusWithin) QueryBox.Focus();
         preview?.Dispose();
         preview = null;
         previewPath = item.Hit.Path;

@@ -1021,6 +1021,8 @@ public static partial class UiStrings
     public static readonly UiString PhaseUpdatingContent=S("Phase.UpdatingContent","Actualizando contenido","Updating content");
     public static readonly UiString PhaseUpdatingBatchContent=S("Phase.UpdatingBatchContent","Actualizando contenido del lote","Updating batch content");
     public static readonly UiString SettingsTintAccessible=S("Settings.TintAccessible","Oscurecimiento del cristal","Glass tint level");
+    public static readonly UiString ShortcutNeedsResult=S("Shortcut.NeedsResult","Elige primero un resultado.","Choose a result first.");
+    public static readonly UiString ShortcutNotForResult=S("Shortcut.NotForResult","{0} no sirve con este resultado.","{0} does not work with this result.");
     public static readonly UiString SettingsShortcutInvalid=S("Settings.ShortcutInvalid","Usa modificadores + letra, número, Espacio o F1–F11.","Use modifiers plus a letter, number, Space or F1–F11.");
     public static readonly UiString SettingsEnginePathsPending=S("Settings.EnginePathsPending","Consulta el estado para verificar el motor. La búsqueda de nombres y texto no lo necesita.","Check the status to verify the engine. Name and text search do not need it.");
     public static readonly UiString AppPreviewStartMenu=S("AppPreview.StartMenu","Acceso del menú Inicio","Start menu shortcut");
@@ -1879,7 +1881,7 @@ public static partial class UiStrings
     public static readonly UiString NowPlayingNothingPlaying=S("NowPlaying.NothingPlaying","Nada en reproducción","Nothing playing");
     public static readonly UiString WidgetsShortcutHint=S("Widgets.ShortcutHint","Mayús F4 · Widgets","Shift F4 · Widgets");
     public static readonly UiString NowPlayingShortcutHint=S("NowPlaying.ShortcutHint","F4 · Reproduciendo ahora","F4 · Now Playing");
-    public static readonly UiString SettingsLiquidRefractionCaptureNote=S("Settings.LiquidRefractionCaptureNote","F8 · Pausar para Recortes (30 s)     Ctrl+F8 · Guardar PNG","F8 · Pause for Snipping Tool (30 s)     Ctrl+F8 · Save PNG");
+    public static readonly UiString SettingsLiquidRefractionCaptureNote=S("Settings.LiquidRefractionCaptureNote","F8 · Copiar una captura     Ctrl+F8 · Guardar PNG     Mayús+F8 · Pausar para Recortes (30 s)","F8 · Copy a screenshot     Ctrl+F8 · Save PNG     Shift+F8 · Pause for Snipping Tool (30 s)");
     public static readonly UiString SettingsLiquidGlassSection=S("Settings.LiquidGlassSection","Cristal líquido","Liquid Glass");
     public static readonly UiString GlassRelief=S("Settings.GlassRelief","Relieve del cristal","Glass relief");
     public static readonly UiString GlassReliefHint=S("Settings.GlassReliefHint","Luz y profundidad en los bordes.","Light and depth at the edges.");
@@ -2170,4 +2172,10 @@ public static partial class UiStrings
     public static readonly UiString VoiceClipboardCleared=S("Voice.ClipboardCleared","Portapapeles vacío","Clipboard cleared");
     public static readonly UiString VoiceNoDelete=S("Voice.NoDelete","Scout no borra archivos por voz","Scout does not delete files by voice");
     public static readonly UiString VoiceNoSend=S("Voice.NoSend","Scout no manda mensajes por voz","Scout does not send messages by voice");
+    public static readonly UiString PageLeave=S("Page.Leave","¿Salir de {0}?","Leave {0}?");
+    public static readonly UiString PageLeaveAfter=S("Page.LeaveAfter","Puede que no se guarde lo que estabas haciendo ahí.","What you were doing there may not be saved.");
+    public static readonly UiString PageLeaveAction=S("Page.LeaveAction","Salir","Leave");
+    public static readonly UiString PageStay=S("Page.Stay","Quedarme","Stay");
+    public static readonly UiString PageSays=S("Page.Says","{0} dice","{0} says");
+    public static readonly UiString PageAccept=S("Page.Accept","Aceptar","OK");
 }

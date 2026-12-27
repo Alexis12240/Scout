@@ -64,7 +64,7 @@ internal sealed partial class WebWidgetWindow
         if(home is not {} place)return;
         EndTurn();
         home=null;
-        Glide(place);
+        Glide(InSight(place));
     }
 
     void ToFront(){if(!Behind)return;Behind=false;Topmost=true;}
@@ -92,7 +92,16 @@ internal sealed partial class WebWidgetWindow
         ToFront();Held=false;
         if(home is not {} place)return;
         home=null;
-        MoveTo(place);
+        MoveTo(InSight(place));
+    }
+
+    /// <summary>Its screen may have gone while it was aside.</summary>
+    Point InSight(Point corner)
+    {
+        double scale=VisualTreeHelper.GetDpi(this).DpiScaleX,room=Room*scale;
+        var glass=new Rect(corner.X+room,corner.Y+room,(Width-Room*2)*scale,(Height-Room*2)*scale);
+        var inside=BesideBar.Inside(glass.TopLeft,glass.Size,ScreenAt(glass));
+        return new(inside.X-room,inside.Y-room);
     }
 
     void Glide(Point to)

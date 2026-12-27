@@ -62,7 +62,7 @@ public partial class CalendarWelcome : UserControl
         if(first)bar.SetResourceReference(Border.BackgroundProperty,"Accent");else bar.Background=Later;
         DockPanel.SetDock(bar,Dock.Left);
         var title=new TextBlock{Text=AgendaWords.Title(one,English),FontSize=15,FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis};
-        var when=new TextBlock{Text=CalendarPlaces.When(one,now,culture),FontSize=13,Margin=new Thickness(0,3,0,0),TextTrimming=TextTrimming.CharacterEllipsis};
+        var when=new TextBlock{Text=CalendarPlaces.When(one,now,culture),FontSize=12.5,Margin=new Thickness(0,3,0,0),TextTrimming=TextTrimming.CharacterEllipsis};
         when.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
         return new DockPanel{Margin=new Thickness(0,first?0:14,0,0),Children={bar,new StackPanel{Children={title,when}}}};
     }

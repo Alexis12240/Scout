@@ -56,6 +56,9 @@ internal sealed partial class WebWidgetWindow : Window
     /// <summary>Gone for good.</summary>
     internal event Action? Finished;
     internal event Action? ExpandRequested;
+    internal event Action? Sounding;
+    /// <summary>The window of its page has just come on screen.</summary>
+    internal event Action? PageShown;
     internal event Action<bool>? AccountSeen;
     /// <summary>The page did not let the user in, or is being tried again.</summary>
     internal event Action<bool>? Refused;
@@ -121,6 +124,7 @@ internal sealed partial class WebWidgetWindow : Window
             made.EscapePressed+=()=>Leave();
             made.HistoryChanged+=frame.ShowHistory;
             made.Unloaded+=Finish;
+            made.Sounding+=()=>Sounding?.Invoke();
             made.NewsChanged+=announce=>NewsChanged?.Invoke(announce);
         };
         NetworkChange.NetworkAvailabilityChanged+=OnNetwork;
@@ -129,7 +133,15 @@ internal sealed partial class WebWidgetWindow : Window
     void Prepare(){if(page is null&&!gone)new WindowInteropHelper(this).EnsureHandle();}
 
     /// <summary>The page loads and sleeps with the window never shown.</summary>
-    internal void StartAsleep(){Prepare();page?.StartAsleep().Observe("web-widget-asleep");}
+    internal void StartAsleep()
+    {
+        Prepare();
+        if(page is null)return;
+        double scale=VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var size=sizes.SizeOf(Page.Id);
+        page.PlaceAway((int)((size.Width-WebWidgetState.Sides)*scale),(int)((size.Height-WebWidgetState.Above)*scale));
+        page.StartAsleep().Observe("web-widget-asleep");
+    }
 
     /// <summary>Closes the session of these sites and goes. False when the browser could not do it.</summary>
     internal async Task<bool> Erase(IReadOnlyList<string> sites)
@@ -171,7 +183,7 @@ internal sealed partial class WebWidgetWindow : Window
         // Only now does the window have the scale of its screen.
         // Seen, the welcome may have found a song to show and grown.
         if(from is not null)TakeOver(from,welcoming?cover:size);
-        else if(!visible&&!moved)Follow();
+        else if(!visible){if(moved)KeepOnScreen();else Follow();}
         if(!visible)PlacePage();
         Activate();
         if(welcoming){FocusWelcome();if(growth!=1)StartTicking();else Landed();return;}
@@ -333,9 +345,41 @@ internal sealed partial class WebWidgetWindow : Window
     {
         double scale=VisualTreeHelper.GetDpi(this).DpiScaleX;
         var (corner,right)=place(new Size((Width-Room*2)*scale,(Height-Room*2)*scale),scale);
+        // The place is always on the screen of the bar; the size may be too much for it.
+        if(FitScreen(ScreenAt(new Rect(corner,new Size(2,2))),scale))(corner,right)=place(new Size((Width-Room*2)*scale,(Height-Room*2)*scale),scale);
         fromRight=right;
         SetWindowPos(Handle,IntPtr.Zero,(int)Math.Round(corner.X-Room*scale),(int)Math.Round(corner.Y-Room*scale),0,0,NoSize|NoZOrder|NoActivate);
         Pose(growth);
+    }
+
+    static Rect ScreenAt(Rect at)
+    {
+        var area=System.Windows.Forms.Screen.FromRectangle(new((int)at.X,(int)at.Y,Math.Max(1,(int)at.Width),Math.Max(1,(int)at.Height))).WorkingArea;
+        return new(area.Left,area.Top,area.Width,area.Height);
+    }
+
+    /// <summary>Never larger than its screen. The size the user chose is kept for when there is room. True when it did not fit.</summary>
+    bool FitScreen(Rect area,double scale)
+    {
+        double width=Math.Min(Width,Math.Floor(area.Width/scale)+Room*2),height=Math.Min(Height,Math.Floor(area.Height/scale)+Room*2);
+        if(width==Width&&height==Height)return false;
+        Width=width;Height=height;
+        return true;
+    }
+
+    /// <summary>The screens changed, or it opens where the user had left it: whole, and in one that exists.</summary>
+    internal void KeepOnScreen()
+    {
+        if(gone||!IsVisible||closing>=0||WindowState==WindowState.Minimized||PresentationSource.FromVisual(this) is null)return;
+        EndTurn();
+        if(!moved&&!Pinned){if(!welcoming)FitPageSize();Follow();return;}
+        double scale=VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var at=GlassBounds;var area=ScreenAt(at);
+        FitScreen(area,scale);
+        var size=new Size((Width-Room*2)*scale,(Height-Room*2)*scale);
+        var corner=BesideBar.Inside(at.TopLeft,size,area);
+        if(corner!=at.TopLeft){StopGliding();MoveTo(new(corner.X-Room*scale,corner.Y-Room*scale));}
+        if(!ticking)Pose(growth);
     }
 
     // While it opens or closes only what is seen of it changes; out of sight it always has its place, so it loads at its size.

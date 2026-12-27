@@ -14,6 +14,9 @@ internal static class PlayingPages
     internal static bool MayBePage(string appId)
         =>appId.Contains("webview",StringComparison.OrdinalIgnoreCase)||appId.Contains("edge",StringComparison.OrdinalIgnoreCase)||appId.Contains("scout",StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>An application made for music. What the user watches in a browser or in a video player is none of its business.</summary>
+    internal static bool IsMusicApp(string appId)=>!MayBePage(appId)&&WidgetMath.FriendlyMediaAppName(appId) is "Spotify" or "Apple Music" or "iTunes" or "YouTube Music";
+
     /// <param name="last">The page that was playing this before, for when none can say.</param>
     internal static string? Find(NowPlayingSnapshot track,IReadOnlyList<Heard> pages,string? last)
     {

@@ -66,10 +66,12 @@ internal sealed partial class WebWidgetWindow
         page.Place((int)Math.Round(at.X),(int)Math.Round(at.Y),(int)Math.Round(at.Width),(int)Math.Round(at.Height));
     }
 
+    void Seen()=>PageShown?.Invoke();
+
     void PosePage()
     {
         if(!PageBelongs||fading)return;
-        if(AtRest){PlacePage();page!.Show();return;}
+        if(AtRest){PlacePage();page!.Show(Seen);return;}
         if(double.IsNaN(glass.Width)||turning&&turned<PageArrives)return;
         var now=PageIn(OnScreen(GlassNow));var whole=PageIn(OnScreen(GlassAtRest));
         var seen=now;
@@ -81,7 +83,7 @@ internal sealed partial class WebWidgetWindow
         }
         if(seen.IsEmpty||seen.Width<LeastSeen||seen.Height<LeastSeen){page!.Hide(sleep:false);return;}
         page!.Crop((int)Math.Round(seen.X),(int)Math.Round(seen.Y),(int)Math.Round(Math.Min(seen.Width,whole.Width)),(int)Math.Round(Math.Min(seen.Height,whole.Height)));
-        page.Show();
+        page.Show(Seen);
     }
 
     // --- From one size to another
@@ -99,6 +101,15 @@ internal sealed partial class WebWidgetWindow
         var whole=new Size(size.Width*scale,size.Height*scale);
         // Another size needs another place, unless the user chose it.
         var (corner,right)=moved?(OnScreen(GlassAtRest).TopLeft,fromRight):place(whole,scale);
+        // Never larger than its screen, and all of it in sight.
+        var area=ScreenAt(new Rect(corner,new Size(2,2)));
+        var fits=new Size(Math.Min(size.Width,Math.Floor(area.Width/scale)),Math.Min(size.Height,Math.Floor(area.Height/scale)));
+        if(fits!=size)
+        {
+            size=fits;whole=new(size.Width*scale,size.Height*scale);
+            if(!moved)(corner,right)=place(whole,scale);
+        }
+        if(moved)corner=BesideBar.Inside(corner,whole,area);
         var after=new Rect(corner,whole);var both=Rect.Union(before,after);
         turnRadius=glass.Radius;turnStrength=pane.Opacity;
         fromRight=right;turning=true;growth=0;speed=0;pageBefore=Rect.Empty;
