@@ -1,0 +1,48 @@
+name: Medir el motor de significado
+on:
+  push:
+    branches: [ feature/cristal-apertura-medida ]
+    paths: [ .github/workflows/motor.yml, 'tools/evaluation/motor/**' ]
+permissions:
+  contents: read
+jobs:
+  medir:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: feature/scout-0.14.0-clean, path: base }
+      - uses: actions/checkout@v4
+        with: { ref: feature/cristal-busqueda-agil, path: nueva }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-pc-windows-msvc }
+      - name: Modelo y motor de la versión publicada
+        shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release download v0.12.1-alpha.20261111 -R ${{ github.repository }} -p '*_Windows_x64.zip' -O modelo.zip
+          7z x modelo.zip -omodelo '*/payload/runtime/embeddinggemma-2-Q8_0.gguf' '*/payload/runtime/llama-b11671*' -r | Select-Object -Last 5
+          Move-Item (Get-ChildItem modelo -Recurse -Directory -Filter runtime | Select-Object -First 1).FullName motor-local
+          Get-ChildItem motor-local
+      - name: Compilar
+        shell: pwsh
+        run: |
+          foreach ($v in 'base','nueva') {
+            dotnet publish $v/src/Scout.App/Scout.App.csproj -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o out/$v
+            if ($LASTEXITCODE) { exit 1 }
+            dotnet build tools/evaluation/motor -c Release "-p:Codigo=$PWD/$v" -o med/$v
+            if ($LASTEXITCODE) { exit 1 }
+            Copy-Item med/$v/motor.* out/$v
+            Remove-Item tools/evaluation/motor/obj -Recurse -Force
+          }
+      - name: Medir
+        shell: pwsh
+        run: |
+          foreach ($ronda in 1,2) { foreach ($v in 'base','nueva') {
+            "== $v, ronda $ronda"
+            dotnet out/$v/motor.dll "$PWD/motor-local/llama-b11671-vulkan/llama-server.exe" "$PWD/motor-local/embeddinggemma-2-Q8_0.gguf" 5
+            if ($LASTEXITCODE) { exit 1 }
+          } }
