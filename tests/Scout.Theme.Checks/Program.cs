@@ -103,7 +103,7 @@ internal static class Program
   PageIconChecks.Run();
   RenderNotice();
   RenderWebFrames();
-  RenderMusicWelcome();RenderCalendarWelcome();
+  GrowWelcomes();RenderMusicWelcome();RenderCalendarWelcome();
   RenderNews();
   RenderCopied();
   HearCopies();
@@ -474,6 +474,36 @@ internal static class Program
    var bitmap=new RenderTargetBitmap(2544,840,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"calendar-welcome.png"));encoder.Save(stream);
    Console.WriteLine("PASS Portada de calendario: lo que sigue, la semana libre y el enlace por conectar, con sus botones.");
+  }
+  // What arrives with the welcome already measured or on screen, as the song does on opening, has to have its room.
+  void GrowWelcomes()
+  {
+   var now=new DateTimeOffset(DateTime.Today.AddHours(11));
+   var song=new Scout.Core.NowPlayingSnapshot(true,"Spotify","Spotify","Noche de verano","Los Faroles","",Scout.Core.MediaPlaybackState.Paused,true,true,true,TimeSpan.FromSeconds(80),TimeSpan.FromSeconds(210));
+   Scout.Appointment[] events=[new("a","Junta",now.AddMinutes(25)),new("b","Comida",now.AddHours(3)),new("c","Dentista",now.AddDays(1))];
+   foreach(bool seen in new[]{false,true})
+   {
+    var music=new Scout.MusicWelcome();var spotify=Scout.Core.WebWidgetCatalog.FindById("spotify-web")!;music.ShowPage(spotify);
+    Grow("música",seen,spotify,music,()=>music.ShowTrack(song),()=>music.ShowTrack(Scout.Core.NowPlayingSnapshot.Empty));
+    var dates=new Scout.CalendarWelcome();
+    void Reading()=>dates.Show(new Scout.CalendarGlance([],"Leyendo tu calendario…"),now);
+    Reading();
+    Grow("calendario",seen,Scout.Core.WebWidgetCatalog.FindById("google-calendar")!,dates,()=>dates.Show(new Scout.CalendarGlance(events),now),Reading);
+   }
+   Console.WriteLine("PASS Portadas: lo que llega después de abrir tiene su lugar, y al irse se acortan.");
+
+   void Grow(string name,bool seen,Scout.Core.WebWidgetDescriptor page,FrameworkElement welcome,Action more,Action less)
+   {
+    var frame=new Scout.WebWidgetFrame{Welcome=welcome};frame.ShowPage(page,null);frame.ShowState(Scout.WebPageState.Opening);frame.ShowWelcome(true);
+    var place=new Border{Width=400,VerticalAlignment=VerticalAlignment.Top,Child=frame};place.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+    host.Content=place;double before=place.Height=frame.HeightWithWelcome(400);
+    if(seen)Layout(place,400,420);
+    more();double grown=place.Height=frame.HeightWithWelcome(400);
+    Layout(place,400,420);
+    var last=Find<Button>(welcome).Last(b=>Shown(b));double bottom=last.TranslatePoint(new Point(0,last.ActualHeight),place).Y;
+    less();double after=frame.HeightWithWelcome(400);
+    if(grown<before+60||bottom>grown||after!=before)throw new Exception($"La portada de {name} se queda cortada{(seen?" con la ventana a la vista":"")}: mide {before}, luego {grown} con el último botón hasta {bottom:0}, y al final {after}.");
+   }
   }
   // What Scout shows before a page of music: with a song, with one that a change would cut, and with nothing.
   void RenderMusicWelcome()
