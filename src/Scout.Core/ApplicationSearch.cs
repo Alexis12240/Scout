@@ -44,6 +44,7 @@ public static partial class ApplicationSearch
         ("bloc de notas", ["notepad"])
     ]);
 
+    const int MaxPrepared = 8192;
     static readonly ConcurrentDictionary<string, PreparedApp> prepared = new(StringComparer.Ordinal);
 
     static KnownApp[] BuildKnown((string Name, string[] Aliases)[] entries)
@@ -114,7 +115,12 @@ public static partial class ApplicationSearch
 
     internal static int ScorePrepared(string title, string launchQuery, int uses = 0)
     {
-        var app = prepared.GetOrAdd(title, Prepare);
+        // Titles change (windows, renamed programs) and Scout stays open for weeks.
+        if (!prepared.TryGetValue(title, out var app))
+        {
+            if (prepared.Count >= MaxPrepared) prepared.Clear();
+            app = prepared.GetOrAdd(title, Prepare);
+        }
         var score = Ranking.Score(title, launchQuery, uses, app.JoinedAliases);
         if (launchQuery.Length > 0 && HasExactAlias(app.Aliases, launchQuery))
         {

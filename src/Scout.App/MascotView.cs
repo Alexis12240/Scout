@@ -60,7 +60,8 @@ public sealed class MascotView : FrameworkElement
         IsHitTestVisible=true;MouseEnter+=(_,_)=>Greet();
         // Block 3 · B: each glance sets the delay to the next one in its 28 s cycle.
         idleTimer.Tick+=(_,_)=>{if(CanAnimate){idleTimer.Interval=TimeSpan.FromMilliseconds(reaction.IdleGesture(Environment.TickCount64));StartReaction();}};
-        Loaded+=(_,_)=>{AttachHost();SystemParameters.StaticPropertyChanged+=MotionChanged;ScheduleBlink();};
+        // Loaded can come twice without an Unloaded: a second subscription would keep this view alive for good.
+        Loaded+=(_,_)=>{AttachHost();SystemParameters.StaticPropertyChanged-=MotionChanged;SystemParameters.StaticPropertyChanged+=MotionChanged;ScheduleBlink();};
         Unloaded+=(_,_)=>{DetachHost();SystemParameters.StaticPropertyChanged-=MotionChanged;StopMotion();};
         blinkTimer.Tick+=(_,_)=>{blinkTimer.Stop();if(CanAnimate&&!IsAnalyzing){var blink=new DoubleAnimationUsingKeyFrames();blink.KeyFrames.Add(new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.Zero)));blink.KeyFrames.Add(new LinearDoubleKeyFrame(.10,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(85))));blink.KeyFrames.Add(new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(175))));BeginAnimation(BlinkProperty,blink);}ScheduleBlink();};
         IsVisibleChanged+=(_,_)=>{if(IsVisible){ScheduleBlink();if(pose.Phase!=MascotPhase.Idle||IsAnalyzing){lastAnalyzeTick=Environment.TickCount64;StartReaction();}}else{StopMotion();}};
