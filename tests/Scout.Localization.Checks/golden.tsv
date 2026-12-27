@@ -1987,6 +1987,8 @@ K	Preview.Fit	es-MX	Ajustar
 K	Preview.Fit	en-US	Fit
 K	Preview.FolderEmpty	es-MX	Esta carpeta está vacía
 K	Preview.FolderEmpty	en-US	This folder is empty
+K	Preview.FolderMatches	es-MX	Coincide con «{0}»
+K	Preview.FolderMatches	en-US	Matches “{0}”
 K	Preview.FolderOutside	es-MX	Scout no busca en esta carpeta, por eso no enseña lo que tiene.
 K	Preview.FolderOutside	en-US	Scout does not search this folder, so its contents are not shown.
 K	Preview.FoundAt	es-MX	Aparece en {0}

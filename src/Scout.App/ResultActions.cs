@@ -72,8 +72,8 @@ public partial class MainWindow
         return UiStrings.ActionOpen;
     }
 
-    /// <summary>Enter opens previewable files in Scout's own preview, not in another app.</summary>
-    static bool OpensInPreview(Hit hit) => hit.Kind == HitKinds.File && IsPreviewableFile(hit.Path);
+    /// <summary>Enter shows folders and previewable files in Scout, not in another app.</summary>
+    static bool OpensInPreview(Hit hit) => hit.Kind == HitKinds.Folder || hit.Kind == HitKinds.File && IsPreviewableFile(hit.Path);
 
     /// <summary>An app is revealed at the program its shortcut starts, not at the Start menu shortcut.</summary>
     static string RevealTarget(ResultItem result)

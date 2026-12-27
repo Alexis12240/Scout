@@ -190,6 +190,24 @@ internal static partial class Program
                 typeof(MainWindow).GetMethod("ClosePreview", any)!.Invoke(window, null);
                 await Settle();
             }
+
+            // From a folder to one of its files, and back one step each time.
+            var folder = new ResultItem(new Hit("album", library, root, "", HitKinds.Folder), ResultGroups.Documents);
+            Check(MainWindow.PrimaryLabel(folder) == UiStrings.MenuPreview, "Photos: the button of a folder says what Enter does");
+            await ((Task)typeof(MainWindow).GetMethod("ExecuteItem", any)!.Invoke(window, [folder])!).WaitAsync(TimeSpan.FromSeconds(20));
+            PreviewView Big() => window.PreviewHost.Children.OfType<PreviewView>().Last();
+            await Until(() => ((ListBox)Big().FindName("FolderItems")).Items.Count > 0, "Photos: Enter on a folder shows it in Scout");
+            var items = (ListBox)Big().FindName("FolderItems");
+            Save(window, "Carpeta-en-la-ventana");
+            items.SelectedItem = items.Items.OfType<PreviewView.PlaceEntry>().First(r => r.Path == photos[0]);
+            items.UpdateLayout();
+            Send(items, System.Windows.Input.Key.Enter);
+            await Until(() => (string?)Get("previewPath") == photos[0] && Big().FindName("Picture") is Image { IsVisible: true, Source: not null }, "Photos: and a photo that is in it too");
+            typeof(MainWindow).GetMethod("BackFromPreview", any)!.Invoke(window, null);
+            await Until(() => (string?)Get("previewPath") == library && ((ListBox)Big().FindName("FolderItems")).Items.Count > 0, "Photos: Esc goes back to the folder");
+            typeof(MainWindow).GetMethod("BackFromPreview", any)!.Invoke(window, null);
+            await Settle();
+            Check(!(bool)Get("previewOpen")! && window.LauncherPanel.IsVisible, "Photos: and then to the results");
         }
         finally { typeof(MainWindow).GetField("exiting", any)!.SetValue(window, true); window.Close(); }
     }

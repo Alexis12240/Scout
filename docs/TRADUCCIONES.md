@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2162 (`es-MX` / `en-US`)  
-- `Scout.App`: 1743 claves
+**Total de claves sincronizadas:** 2163 (`es-MX` / `en-US`)  
+- `Scout.App`: 1744 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1790,6 +1790,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Preview.OnePage` | `Scout.App` | `PreviewOnePage` | 1 página | 1 page |
 | `Preview.Pages` | `Scout.App` | `PreviewPages` | {0} páginas | {0} pages |
 | `Preview.PageStarts` | `Scout.App` | `PreviewPageStarts` | Página {0} | Page {0} |
+| `Preview.FolderMatches` | `Scout.App` | `PreviewFolderMatches` | Coincide con «{0}» | Matches “{0}” |
 | `Preview.Recent` | `Scout.App` | `PreviewRecent` | Lo más reciente | Most recent |
 | `Preview.FolderEmpty` | `Scout.App` | `PreviewFolderEmpty` | Esta carpeta está vacía | This folder is empty |
 | `Preview.FolderOutside` | `Scout.App` | `PreviewFolderOutside` | Scout no busca en esta carpeta, por eso no enseña lo que tiene. | Scout does not search this folder, so its contents are not shown. |

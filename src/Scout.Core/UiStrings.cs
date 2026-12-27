@@ -1741,6 +1741,7 @@ public static partial class UiStrings
     public static readonly UiString PreviewOnePage=S("Preview.OnePage","1 página","1 page");
     public static readonly UiString PreviewPages=S("Preview.Pages","{0} páginas","{0} pages");
     public static readonly UiString PreviewPageStarts=S("Preview.PageStarts","Página {0}","Page {0}");
+    public static readonly UiString PreviewFolderMatches=S("Preview.FolderMatches","Coincide con «{0}»","Matches “{0}”");
     public static readonly UiString PreviewRecent=S("Preview.Recent","Lo más reciente","Most recent");
     public static readonly UiString PreviewFolderEmpty=S("Preview.FolderEmpty","Esta carpeta está vacía","This folder is empty");
     public static readonly UiString PreviewFolderOutside=S("Preview.FolderOutside","Scout no busca en esta carpeta, por eso no enseña lo que tiene.","Scout does not search this folder, so its contents are not shown.");
