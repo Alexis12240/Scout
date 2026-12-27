@@ -79,12 +79,6 @@ public partial class MainWindow : Window
     SystemMediaWidgetService? mediaWidgetService;
     HardwareSliderService? hardwareSliderService;
     bool nowPlayingUserHidden,nowPlayingUserForced;
-    DispatcherTimer? nowPlayingWaveTimer;
-    System.Windows.Media.ScaleTransform[]? nowPlayingWaveScales;
-    readonly double[] nowPlayingWaveCurrent=[0.42,0.78,0.58,0.96,0.66,0.84,0.42];
-    static readonly double[] NowPlayingWaveIdle=[0.42,0.78,0.58,0.96,0.66,0.84,0.42];
-    static readonly double[] NowPlayingWaveEnvelope=[0.62,0.88,0.76,1.0,0.82,0.92,0.62];
-    double nowPlayingWavePhase;
     volatile bool windowVisible,statusDirtyWhileHidden;
     int backgroundStatusQueued;
     SmoothScroll? scroller;
@@ -183,7 +177,7 @@ public partial class MainWindow : Window
         };
         Activated+=(_,_)=>
         {
-            UpdateNowPlayingWaveAnimation();
+            UpdatePlayingBars();
             QueueBackdropRefresh();
             if(pendingSelectAllRevision!=0&&pendingSelectAllRevision==shortcutActivationRevision&&ScoutOwnsForeground)
             {
@@ -193,7 +187,7 @@ public partial class MainWindow : Window
         };
         Deactivated+=(_,_)=>
         {
-            StopNowPlayingWaveAnimation(snapToIdle:false);
+            StopPlayingBars(rest:false);
             QueueBackdropRefresh();
         };
         IsEnabledChanged+=(_,_)=>QueueBackdropRefresh();
@@ -206,12 +200,12 @@ public partial class MainWindow : Window
                 QueueBackdropRefresh();
                 if(statusDirtyWhileHidden)UpdateStatusNow();
                 if(webVisible)ResumeBrowserAndCancelTeardown();
-                UpdateNowPlayingWaveAnimation();
+                UpdatePlayingBars();
             }
             else
             {
                 CancelDictationSynchronously();
-                StopNowPlayingWaveAnimation(snapToIdle:true);
+                StopPlayingBars(rest:true);
                 pendingSelectAllRevision=0;actionPanel?.Close();widgetsPanel?.Leave(atOnce:true);if(previewOpen)ClosePreview();thumbnailCache=null;thumbnailPath=null;
                 SuspendBrowserAndScheduleTeardown();
             }
@@ -2310,6 +2304,7 @@ public partial class MainWindow : Window
         hardwareSliderService.LevelsChanged+=HardwareUpdated;
         UpdateQuickLevel();
         mediaWidgetService.SnapshotChanged+=OnMediaWidgetSnapshotChanged;
+        InitializePlayingBars();
         NowPlayingStrip.IsExpanded=false;
         NowPlayingStrip.AttachServices(mediaWidgetService);NowPlayingStrip.AskPage=TryTogglePlayPauseWebTabAsync;
         NowPlayingStrip.OpenSource+=OpenPlayingSource;
@@ -2377,114 +2372,9 @@ public partial class MainWindow : Window
     }
     void UpdateNowPlayingToggleVisual()
     {
-        if(NowPlayingToggleButton is null)return;
-        bool open=NowPlayingStrip?.IsExpanded==true;
-        bool playing=mediaWidgetService?.CurrentSnapshot?.IsPlaying==true;
         NowPlayingToggleButton.Background=System.Windows.Media.Brushes.Transparent;
         NowPlayingToggleButton.BorderBrush=System.Windows.Media.Brushes.Transparent;
-        if(NowPlayingWave is not null)
-        {
-            string barBrush=(open||playing)&&!LiquidBrushes.IsHighContrast?"Accent":"Ink";
-            foreach(var child in NowPlayingWave.Children)
-            {
-                if(child is Border bar)bar.SetResourceReference(Border.BackgroundProperty,barBrush);
-            }
-        }
-        UpdateNowPlayingWaveAnimation();
-    }
-    void EnsureNowPlayingWaveScales()
-    {
-        if(nowPlayingWaveScales is not null||NowPlayingWave is null)return;
-        var list=new List<System.Windows.Media.ScaleTransform>(7);
-        foreach(var child in NowPlayingWave.Children)
-        {
-            if(child is not Border bar)continue;
-            if(bar.RenderTransform is not System.Windows.Media.ScaleTransform scale)
-            {
-                scale=new System.Windows.Media.ScaleTransform(1.0,1.0);
-                bar.RenderTransformOrigin=new Point(0.5,0.5);
-                bar.RenderTransform=scale;
-            }
-            list.Add(scale);
-        }
-        nowPlayingWaveScales=list.ToArray();
-    }
-    void UpdateNowPlayingWaveAnimation()
-    {
-        if(exiting||NowPlayingWave is null)return;
-        EnsureNowPlayingWaveScales();
-        if(nowPlayingWaveScales is null||nowPlayingWaveScales.Length==0)return;
-        bool playing=mediaWidgetService?.CurrentSnapshot?.IsPlaying==true;
-        bool canAnimate=IsVisible&&IsActive&&!exiting&&LiquidSpring.MotionEnabled;
-        if(!canAnimate)
-        {
-            StopNowPlayingWaveAnimation(snapToIdle:true);
-            return;
-        }
-        if(playing)
-        {
-            if(nowPlayingWaveTimer is null)
-            {
-                nowPlayingWaveTimer=new DispatcherTimer(DispatcherPriority.Render){Interval=TimeSpan.FromMilliseconds(35)};
-                nowPlayingWaveTimer.Tick+=OnNowPlayingWaveTick;
-            }
-            if(!nowPlayingWaveTimer.IsEnabled)nowPlayingWaveTimer.Start();
-        }
-        else if(nowPlayingWaveTimer is {IsEnabled:false})
-        {
-            SnapNowPlayingWaveToIdle();
-        }
-    }
-    void OnNowPlayingWaveTick(object? sender,EventArgs e)
-    {
-        if(exiting||!IsVisible||!IsActive||!LiquidSpring.MotionEnabled||nowPlayingWaveScales is null)
-        {
-            StopNowPlayingWaveAnimation(snapToIdle:true);
-            return;
-        }
-        bool playing=mediaWidgetService?.CurrentSnapshot?.IsPlaying==true;
-        int count=Math.Min(nowPlayingWaveScales.Length,NowPlayingWaveIdle.Length);
-        if(playing)
-        {
-            nowPlayingWavePhase+=0.035;
-            double t=nowPlayingWavePhase;
-            for(int i=0;i<count;i++)
-            {
-                double wave=0.5+0.34*Math.Sin(t*(5.2+i*0.73)+i*1.15)+0.16*Math.Sin(t*(8.9-i*0.45)+i*2.1);
-                double target=Math.Clamp(0.24+0.76*wave*NowPlayingWaveEnvelope[i],0.22,1.0);
-                nowPlayingWaveCurrent[i]+=(target-nowPlayingWaveCurrent[i])*0.45;
-                nowPlayingWaveScales[i].ScaleY=nowPlayingWaveCurrent[i];
-            }
-        }
-        else
-        {
-            bool settled=true;
-            for(int i=0;i<count;i++)
-            {
-                double target=NowPlayingWaveIdle[i];
-                double next=nowPlayingWaveCurrent[i]+(target-nowPlayingWaveCurrent[i])*0.28;
-                if(Math.Abs(next-target)>0.01)settled=false;
-                else next=target;
-                nowPlayingWaveCurrent[i]=next;
-                nowPlayingWaveScales[i].ScaleY=next;
-            }
-            if(settled)nowPlayingWaveTimer?.Stop();
-        }
-    }
-    void StopNowPlayingWaveAnimation(bool snapToIdle)
-    {
-        nowPlayingWaveTimer?.Stop();
-        if(snapToIdle)SnapNowPlayingWaveToIdle();
-    }
-    void SnapNowPlayingWaveToIdle()
-    {
-        if(nowPlayingWaveScales is null)return;
-        int count=Math.Min(nowPlayingWaveScales.Length,NowPlayingWaveIdle.Length);
-        for(int i=0;i<count;i++)
-        {
-            nowPlayingWaveCurrent[i]=NowPlayingWaveIdle[i];
-            nowPlayingWaveScales[i].ScaleY=NowPlayingWaveIdle[i];
-        }
+        UpdatePlayingBars();
     }
     readonly DispatcherTimer mediaIdle=new(){Interval=TimeSpan.FromSeconds(4)};
     string mediaKey="";
@@ -2522,12 +2412,7 @@ public partial class MainWindow : Window
         mediaIdle.Tick-=OnMediaIdle;
         NowPlayingStrip.OpenSource-=OpenPlayingSource;
         NowPlayingStrip.SeekRefused-=SeekRefused;
-        StopNowPlayingWaveAnimation(snapToIdle:false);
-        if(nowPlayingWaveTimer is not null)
-        {
-            nowPlayingWaveTimer.Tick-=OnNowPlayingWaveTick;
-            nowPlayingWaveTimer=null;
-        }
+        DisposePlayingBars();
         if(dictation is not null)
         {
             dictation.EventRaised-=OnDictationEvent;

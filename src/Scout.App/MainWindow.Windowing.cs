@@ -134,10 +134,13 @@ public partial class MainWindow
         if(!LiquidSpring.MotionEnabled)
         {
             playerMoving=false;
+            EndCoverTravel();
+            UpdatePlayingBars();
             FitCompactHeight();
             liquidBackdrop?.UpdateCrops();
             return;
         }
+        BeginCoverTravel();
         playerMoving=true;
         playerProgress=NowPlayingStrip.ExpandProgress;
         if(playerProgress is <=0.001 or >=1.0)playerClosing=NowPlayingStrip.IsExpanded?0.0:1.0;
@@ -251,6 +254,8 @@ public partial class MainWindow
             {
                 playerMoving=false;
                 strip.ShowProgress(t,IslandPose.None,0.0);
+                EndCoverTravel();
+                UpdatePlayingBars();
                 FitCompactHeight();
             }
             else playerProgress=Math.Max(t,0.0001);
@@ -286,6 +291,7 @@ public partial class MainWindow
             player=playerMoving?LiquidIslandMotion.Player(Math.Max(0.0001,playerProgress),rest,playerClosing):IslandPose.Rest(rest,LiquidIslandMotion.PlayerCornerRadius);
             if(playerMoving)
             {
+                ShowCoverTravel(rest);
                 NowPlayingStrip.ShowProgress(Math.Clamp(playerProgress,0.0001,0.9999),player,rest.Top);
                 // The player pushes the results down on its way out and lets them rise again on its way in.
                 push=Math.Clamp(player.Box.Bottom-rest.Bottom,-(NowPlayingBar.BarHeight+NowPlayingBar.IslandGap),NowPlayingBar.IslandGap);

@@ -187,6 +187,7 @@ public partial class MainWindow
         {
             playerMoving=false;
             NowPlayingStrip.ShowProgress(NowPlayingStrip.IsExpanded?1.0:0.0,IslandPose.None,0.0);
+            EndCoverTravel();
         }
         if(panelMoving)
         {
