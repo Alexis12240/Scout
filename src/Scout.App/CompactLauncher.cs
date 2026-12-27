@@ -87,7 +87,7 @@ public partial class MainWindow
         {
             if(collapse)
             {
-                expandedHeight=Math.Max(ExpandedMinHeight,Height);compact=true;
+                expandedHeight=Math.Max(ExpandedMinHeight,wishedHeight.Of(Height));compact=true;
                 if(allowMotion&&IsLoaded&&Motion.Level!=MotionLevel.None&&!compactMenu&&ResultsIsland is {Visibility:Visibility.Visible})
                 {
                     collapsingResults=true;

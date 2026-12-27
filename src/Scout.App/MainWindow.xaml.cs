@@ -1241,11 +1241,12 @@ public partial class MainWindow : Window
         var dpi=System.Windows.Media.VisualTreeHelper.GetDpi(this);
         return new Rect(area.Left/dpi.DpiScaleX,area.Top/dpi.DpiScaleY,area.Width/dpi.DpiScaleX,area.Height/dpi.DpiScaleY);
     }
+    readonly SizeWish wishedWidth=new(),wishedHeight=new();
     void ClampWindow()
     {
         if(WindowState!=WindowState.Normal)return;
         var area=CurrentWorkArea();
-        Width=Math.Min(Width,area.Width);Height=Math.Min(Height,area.Height);
+        Width=wishedWidth.Fit(Width,area.Width);Height=wishedHeight.Fit(Height,area.Height);
         Left=Math.Clamp(Left,area.Left,Math.Max(area.Left,area.Right-Width));Top=Math.Clamp(Top,area.Top,Math.Max(area.Top,area.Bottom-Height));
     }
     void SuspendBrowserAndScheduleTeardown(bool immediateSuspend = false)
