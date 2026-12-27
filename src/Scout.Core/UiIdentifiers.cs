@@ -178,6 +178,15 @@ public static class MonitorModes
     public static UiString? Label(string mode)=>mode switch{Primary=>UiStrings.SettingsMainMonitor,Previous=>UiStrings.SettingsPreviousMonitor,_=>null};
 }
 
+/// <summary><see cref="ScoutSettings.Entrance"/> values.</summary>
+public static class EntranceModes
+{
+    public const string Capsule="Capsule",Gather="Gather",Fade="Fade",None="None";
+    public static readonly string[] All=[Capsule,Gather,Fade,None];
+    public static string Normalize(string? mode)=>mode is not null&&Array.IndexOf(All,mode)>=0?mode:Capsule;
+    public static UiString? Label(string mode)=>mode switch{Capsule=>UiStrings.EntranceCapsule,Gather=>UiStrings.EntranceGather,Fade=>UiStrings.EntranceFade,None=>UiStrings.EntranceNone,_=>null};
+}
+
 /// <summary><see cref="ScoutSettings.UpdateCheckMode"/> values.</summary>
 public static class UpdateModes
 {

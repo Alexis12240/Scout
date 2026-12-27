@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2156 (`es-MX` / `en-US`)  
-- `Scout.App`: 1737 claves
+**Total de claves sincronizadas:** 2162 (`es-MX` / `en-US`)  
+- `Scout.App`: 1743 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -311,6 +311,12 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Updates.ReadyNotice` | `Scout.App` | `UpdatesReadyNotice` | Scout {0} ya se descargó. Abre el aviso para instalarla cuando quieras. | Scout {0} is downloaded. Open this notice to install it whenever you like. |
 | `Settings.Motion` | `Scout.App` | `SettingsMotion` | Movimiento | Motion |
 | `Settings.MotionHint` | `Scout.App` | `SettingsMotionHint` | Animaciones y transiciones de la interfaz. | Interface animations and transitions. |
+| `Settings.Entrance` | `Scout.App` | `SettingsEntrance` | Al abrir y cerrar Scout | When Scout opens and closes |
+| `Settings.EntranceHint` | `Scout.App` | `SettingsEntranceHint` | Cómo aparece y se va la barra. | How the bar comes and goes. |
+| `Entrance.Capsule` | `Scout.App` | `EntranceCapsule` | Cápsula | Capsule |
+| `Entrance.Gather` | `Scout.App` | `EntranceGather` | Se recoge | Gathers |
+| `Entrance.Fade` | `Scout.App` | `EntranceFade` | Se apaga | Fades |
+| `Entrance.None` | `Scout.App` | `EntranceNone` | De golpe | At once |
 | `Settings.MonitorHint` | `Scout.App` | `SettingsMonitorHint` | Dónde aparece Scout al abrirlo. | Where Scout appears when opened. |
 | `Settings.WindowsKey` | `Scout.App` | `SettingsWindowsKey` | Tecla Windows | Windows key |
 | `Settings.WindowsKeyHint` | `Scout.App` | `SettingsWindowsKeyHint` | Usar Windows sola para mostrar Scout. | Press the Windows key alone to show Scout. |
