@@ -12942,6 +12942,13 @@
       "en-US": "Nothing playing"
     },
     {
+      "key": "Widgets.ShortcutHint",
+      "field": "WidgetsShortcutHint",
+      "scope": "Scout.App",
+      "es-MX": "Mayús F4 · Widgets",
+      "en-US": "Shift F4 · Widgets"
+    },
+    {
       "key": "NowPlaying.ShortcutHint",
       "field": "NowPlayingShortcutHint",
       "scope": "Scout.App",

@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2144 (`es-MX` / `en-US`)  
-- `Scout.App`: 1725 claves
+**Total de claves sincronizadas:** 2145 (`es-MX` / `en-US`)  
+- `Scout.App`: 1726 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1903,6 +1903,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `NowPlaying.Previous` | `Scout.App` | `NowPlayingPrevious` | Pista anterior | Previous track |
 | `NowPlaying.Next` | `Scout.App` | `NowPlayingNext` | Pista siguiente | Next track |
 | `NowPlaying.NothingPlaying` | `Scout.App` | `NowPlayingNothingPlaying` | Nada en reproducción | Nothing playing |
+| `Widgets.ShortcutHint` | `Scout.App` | `WidgetsShortcutHint` | Mayús F4 · Widgets | Shift F4 · Widgets |
 | `NowPlaying.ShortcutHint` | `Scout.App` | `NowPlayingShortcutHint` | F4 · Reproduciendo ahora | F4 · Now Playing |
 | `Settings.LiquidRefractionCaptureNote` | `Scout.App` | `SettingsLiquidRefractionCaptureNote` | F8 · Pausar para Recortes (30 s)     Ctrl+F8 · Guardar PNG | F8 · Pause for Snipping Tool (30 s)     Ctrl+F8 · Save PNG |
 | `Settings.LiquidGlassSection` | `Scout.App` | `SettingsLiquidGlassSection` | Cristal líquido | Liquid Glass |

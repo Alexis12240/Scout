@@ -21,6 +21,8 @@ public partial class MainWindow
     /// <summary>The glass of the bar, from the corner of the window.</summary>
     internal Rect BarBounds=>BarIsland.TransformToAncestor(this).TransformBounds(new Rect(BarIsland.RenderSize));
 
+    void Widgets_Click(object sender,RoutedEventArgs e)=>ToggleWidgets().Observe("widgets-open");
+
     /// <summary>Opens the widgets beside the bar, or closes them (Shift+F4).</summary>
     async Task ToggleWidgets()
     {

@@ -1854,6 +1854,7 @@ public static partial class UiStrings
     public static readonly UiString NowPlayingPrevious=S("NowPlaying.Previous","Pista anterior","Previous track");
     public static readonly UiString NowPlayingNext=S("NowPlaying.Next","Pista siguiente","Next track");
     public static readonly UiString NowPlayingNothingPlaying=S("NowPlaying.NothingPlaying","Nada en reproducción","Nothing playing");
+    public static readonly UiString WidgetsShortcutHint=S("Widgets.ShortcutHint","Mayús F4 · Widgets","Shift F4 · Widgets");
     public static readonly UiString NowPlayingShortcutHint=S("NowPlaying.ShortcutHint","F4 · Reproduciendo ahora","F4 · Now Playing");
     public static readonly UiString SettingsLiquidRefractionCaptureNote=S("Settings.LiquidRefractionCaptureNote","F8 · Pausar para Recortes (30 s)     Ctrl+F8 · Guardar PNG","F8 · Pause for Snipping Tool (30 s)     Ctrl+F8 · Save PNG");
     public static readonly UiString SettingsLiquidGlassSection=S("Settings.LiquidGlassSection","Cristal líquido","Liquid Glass");
