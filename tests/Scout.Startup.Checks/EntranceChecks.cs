@@ -84,9 +84,10 @@ internal static partial class Program
         Check(window.IsVisible,"entrance: called back while it was leaving, it stays");Whole("after being called back");
 
         // Drawn at fixed moments, so the pictures do not depend on how fast this computer is.
-        Set(window,"barMoving",true);
-        foreach(double open in new[]{0.0,0.3,0.6,0.85,1.0}){Set(window,"barOpen",open);Call(window,"ShowBar");Picture($"capsule-{open*100:000}");}
-        Call(window,"FinishBar");
+        Set(window,"barMoving",true);object fused=Get(window,"islandsFused")!;Set(window,"islandsFused",false);
+        var text=(FrameworkElement)Get(window,"SearchHeader")!;
+        foreach(double open in new[]{0.0,0.3,0.6,0.85,1.0}){Set(window,"barOpen",open);Call(window,"ShowBar");Picture($"capsule-{open*100:000}");Check(text.TranslatePoint(new Point(),mascot).X>=mascot.ActualWidth-1,"entrance: the mascot does not walk over the text");}
+        Call(window,"FinishBar");Set(window,"islandsFused",fused);
 
         // A song with a cover.
         var paint=new DrawingVisual();using(var drawing=paint.RenderOpen()){drawing.DrawRectangle(new LinearGradientBrush(Colors.OrangeRed,Colors.MediumVioletRed,60),null,new Rect(0,0,96,96));drawing.DrawEllipse(Brushes.Gold,null,new Point(60,36),18,18);}
@@ -114,13 +115,16 @@ internal static partial class Program
             CompositionTarget.Rendering+=Follow;
             await Film(()=>strip.SetExpanded(true),Still,"the island comes out");
             CompositionTarget.Rendering-=Follow;window.UpdateLayout();
-            Check(way.Count>3&&way[^1].Y>way[0].Y+40&&way[^1].Size>way[0].Size+0.3&&way.All(w=>w.Art==0),$"music: the cover travels down and grows, and is never twice · {way.Count} frames");
+            Check(way.Count>3&&way[^1].Y>way[0].Y+40&&way[^1].Size>way[0].Size+0.3&&way.All(w=>w.Art==0),$"music: the cover travels down and grows, and is never twice · {way.Count} frames · "+string.Join(" ",way.Where((_,i)=>i%5==0).Select(w=>$"{w.Y:0}/{w.Size:0.00}/{w.Art:0}")));
             Check(!cover.IsVisible&&art.Opacity==1&&Math.Abs(button.ActualWidth-PlayingBars.Narrow)<1,"music: it arrives, and the button gives back its room");
+            Point Middle(FrameworkElement piece)=>piece.TranslatePoint(new Point(piece.ActualWidth/2,piece.ActualHeight/2),stage);
+            var place=Middle(art);var home=button.TranslatePoint(new Point(),stage);
             foreach(double at in new[]{0.25,0.45,0.65,0.85})
             {
                 Set(window,"islandsTicking",true);Set(window,"playerMoving",true);Set(window,"playerProgress",at);Set(window,"playerClosing",0.0);
                 Set(window,"coverTravels",true);strip.CoverIsAway=true;cover.Visibility=Visibility.Visible;
                 Call(window,"DrawIslands");Picture($"music-{at*100:00}");
+                var now=Middle(cover);Check(now.Y>=home.Y&&now.Y<=place.Y+1&&now.X>=place.X-1&&now.X<=home.X+button.ActualWidth&&(at<0.8||(now-place).Length<2),$"music: at {at:0.00} the cover is between its button and the island ({now:0} to {place:0})");
                 Set(window,"islandsTicking",false);
             }
             Set(window,"playerMoving",false);Call(window,"EndCoverTravel");strip.ShowProgress(1,IslandPose.None,0);
