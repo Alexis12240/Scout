@@ -44,6 +44,7 @@ internal static class Program
         BrowserRow();
         Notices();
         NoticeOverDocument();
+        NoticeWithoutScout();
         Menus();
         DropDown();
         Levels();
@@ -989,7 +990,6 @@ internal static class Program
 
     static void Pressed()
     {
-        foreach (var one in Leaning) Console.WriteLine("LEANS " + one);
         foreach (var one in Cut) Console.WriteLine("CUT " + one);
         Check(Cut.Count == 0, $"press: no button is cut while it is pressed; {Leaning.Count} would be if they grew from their centre");
 
@@ -1003,14 +1003,31 @@ internal static class Program
         Check(centre == new Point(0.5, 0.5) && free == LiquidPress.Swell(middle), "press: with room around, it grows from its centre");
         LiquidPress.Press(edge, new Point(80, 16)); LiquidPress.Press(middle, new Point(2, 16)); Pump(700);
         Draw(window, "common-14-pressed");
-        var picture = new RenderTargetBitmap((int)(layer.ActualWidth * 2), (int)(layer.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
-        picture.Render(layer);
-        var at = middle.TransformToAncestor(layer).Transform(new Point(0, 16));
+        var page = (FrameworkElement)window.Content;
+        var picture = new RenderTargetBitmap((int)(page.ActualWidth * 2), (int)(page.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
+        picture.Render(page);
+        var at = middle.TransformToAncestor(page).Transform(new Point(0, 16));
         int Alpha(double x) { var one = new byte[4]; picture.CopyPixels(new Int32Rect((int)(x * 2), (int)(at.Y * 2), 1, 1), one, 4, 0); return one[3]; }
         // The transform of the button already counts its growth: this is its edge as it is drawn.
         int rim = Alpha(at.X + 1.5), inside = Alpha(at.X + 6);
         Check(((ScaleTransform)middle.RenderTransform).ScaleX > 1.03 && rim > 60 && Math.Abs(rim - inside) < 12, $"press: the light reaches the edge of the button that grew ({rim}, {inside})");
         window.Close();
+    }
+
+    static void NoticeWithoutScout()
+    {
+        var window = new NoticeWindow(new Notice("CheckGlyph", "Análisis semántico listo", "1,204 documentos", "Ver"), _ => new Point(-4000, -4000));
+        window.Open(null, LiquidBrushes.CreateFrost(true), 1); Pump(1200);
+        // What every window gets when it opens.
+        DialogTheme.Paint(window, true, BlackGlass.DesignedTint); Pump(100);
+        int width = (int)window.ActualWidth, height = (int)window.ActualHeight; var pixel = new byte[4];
+        var picture = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32); picture.Render(window);
+        int Alpha(int x, int y) { picture.CopyPixels(new Int32Rect(x, y, 1, 1), pixel, 4, 0); return pixel[3]; }
+        Draw(window, "common-17-notice-window");
+        Check(new[] { Alpha(1, 1), Alpha(width - 2, 1), Alpha(1, height - 2), Alpha(width - 2, height - 2) }.All(a => a == 0) && Alpha(width / 2, 20) > 200, "notices: with Scout hidden only the capsule is seen, with nothing around it");
+        window.Leave(atOnce: true);
+        var plain = new Window { Width = 200, Height = 100 }; DialogTheme.Paint(plain, false, BlackGlass.DesignedTint);
+        Check(plain.Background is not null && plain.Background != Brushes.Transparent, "windows: the others keep their material");
     }
 
     static void NoticeOverDocument()
