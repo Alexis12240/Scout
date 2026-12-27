@@ -247,6 +247,26 @@ public partial class PreviewView : UserControl, IDisposable
         PaintPlace();
     }
 
+    /// <summary>A card is a fill, without a line around it. With high contrast the fill cannot be told apart, so the line comes back.</summary>
+    /// <param name="fill">Color of its background; without one, white over whatever is behind.</param>
+    static void DressCard(Border card, string? fill = null, double corner = 13)
+    {
+        bool contrast = ThemePalette.HighContrast;
+        if (fill is null && !contrast) card.Background = CardFill;
+        else card.SetResourceReference(Border.BackgroundProperty, fill ?? "RaisedBrush");
+        card.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
+        card.BorderThickness = new Thickness(contrast ? 1 : 0);
+        card.CornerRadius = new CornerRadius(corner);
+    }
+
+    static readonly SolidColorBrush CardFill = MakeCardFill();
+    static SolidColorBrush MakeCardFill()
+    {
+        var brush = new SolidColorBrush(Color.FromArgb(18, 255, 255, 255)); // 7 %
+        brush.Freeze();
+        return brush;
+    }
+
     void ResetTextCardFrame(bool documentSheet, bool codeSheet)
     {
         UsePaper(TextCardFrame, documentSheet);
@@ -265,10 +285,7 @@ public partial class PreviewView : UserControl, IDisposable
         }
         else if (codeSheet)
         {
-            TextCardFrame.SetResourceReference(Border.BackgroundProperty, "PreviewCanvasBrush");
-            TextCardFrame.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
-            TextCardFrame.BorderThickness = new Thickness(1);
-            TextCardFrame.CornerRadius = new CornerRadius(8);
+            DressCard(TextCardFrame, "PreviewCanvasBrush");
             TextCardFrame.Padding = new Thickness(8, 6, 8, 6);
         }
         else
