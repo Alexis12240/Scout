@@ -906,6 +906,7 @@ public static partial class UiStrings
     public static readonly UiString NamesAvailable=S("Progress.28","Nombres disponibles","Names available");
     public static readonly UiString ContinuingPendingWorkFiles=S("Progress.29","Continuando pendiente · {0:N0} archivos ya guardados · {1:N0} fragmentos recuperables","Continuing pending work · {0:N0} files already saved · {1:N0} recoverable fragments");
     public static readonly UiString ProcessingFragment=S("Progress.30","Procesando · {0} · fragmento {1}/{2}","Processing · {0} · fragment {1}/{2}");
+    public static readonly UiString ReadingFileNames=S("Progress.Names","Aprendiendo los nombres de los archivos · {0:N0} de {1:N0}","Learning file names · {0:N0} of {1:N0}");
     public static readonly UiString ProgressSavedFirstFragments=S("Progress.31","Avance guardado · {0} · primeros {1} fragmentos; completará después de otros archivos (aún no disponible por significado)","Progress saved · {0} · first {1} fragments; will finish after other files (not yet available by meaning)");
     public static readonly UiString PassCompletedFilesSaved=S("Progress.32","Pasada terminada · {0:N0} archivos guardados · multimedia pendiente; consulta su estado de procesamiento","Pass completed · {0:N0} files saved · media pending; check its processing status");
     public static readonly UiString BatchSavedFileTasks=S("Progress.33","Lote guardado · {0} tareas de archivo revisadas · continuará automáticamente","Batch saved · {0} file tasks checked · will continue automatically");
