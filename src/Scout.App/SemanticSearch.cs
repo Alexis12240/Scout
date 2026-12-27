@@ -265,6 +265,30 @@ public partial class MainWindow
         catch(OperationCanceledException){}
         catch(Exception ex){if(!exiting)_=FailureLog.Record(ex,"semantic-prewarm");}
     }
+    Task semanticVectorsAhead=Task.CompletedTask;
+    /// <summary>A query needs the engine and the index in memory. They used to load one after the other, and every keystroke
+    /// began the index again: both now load at once and outlive the query that asked. Same budget, same idle release.</summary>
+    void ReadVectorsAhead(SemanticEngineSession session,Task engineStart)
+    {
+        if(semanticVectorsAhead.IsCompleted)semanticVectorsAhead=backendActivities.RunAsync(()=>ReadVectorsAheadAsync(session,engineStart));
+    }
+    async Task ReadVectorsAheadAsync(SemanticEngineSession session,Task engineStart)
+    {
+        try
+        {
+            // An engine that fails to start never says its profile.
+            await Task.WhenAny(session.ExpectedProfile,engineStart);
+            string? profile=session.ExpectedProfile.IsCompletedSuccessfully?session.ExpectedProfile.Result:session.ActiveProfile;
+            if(profile is null||exiting||session.Options.Key!=ConfiguredEngineOptions.Key)return;
+            string path=session.ExpectedStorePath(profile);
+            if(!File.Exists(path))return;
+            var vectors=await StoreForAsync(path,session.Options.Key);
+            if(await Task.Run(()=>vectors.TryWarmSearchSnapshot(profile,SemanticModelContract.Dimension,ntfsAccessLifetime.Token)))
+                semanticLastUse=DateTime.UtcNow; // Idle release counts from here, also if the query was abandoned.
+        }
+        catch(OperationCanceledException){}
+        catch(Exception error){if(!exiting)_=FailureLog.Record(error,"semantic-vectors-ahead");}
+    }
     SemanticStore? DiagnosticVectors=>semanticStoreKey==CurrentEngineOptions.Key?semanticStore:null;
     async Task<SemanticStore> SessionVectorsAsync(SemanticEngineSession session)
     {
@@ -667,7 +691,8 @@ public partial class MainWindow
             int stagesDone=0;
             void Stage(string name){semanticQueryStages[name]=stageWatch.Elapsed.TotalMilliseconds;stageWatch.Restart();stagesDone++;if(BarGlow.Progress is not null)BarGlow.Progress=stagesDone/9.0;}
             var querySession=await ReadyWorker(token);
-            var info=await querySession.InfoForQuery(token);Stage("engine_ready");
+            var engineStart=querySession.InfoForQuery(token);ReadVectorsAhead(querySession,engineStart);
+            var info=await engineStart;Stage("engine_ready");
             var profile=info.Profile;var vectorStore=await SessionVectorsAsync(querySession);
             int ipcMarker=profile.IndexOf("|ipc-b11671-",StringComparison.Ordinal);
             string? legacyProfile=ipcMarker>=0?profile[..ipcMarker]:null;
