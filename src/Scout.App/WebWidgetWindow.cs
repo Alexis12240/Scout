@@ -390,8 +390,9 @@ internal sealed partial class WebWidgetWindow : Window
         if(!ticking)Pose(growth);
     }
 
-    // While it opens or closes only what is seen of it changes; out of sight it always has its place, so it loads at its size.
-    void FitPage(){if(AtRest||!turning&&page?.Shown!=true)PlacePage();}
+    // One that is still loading always has its place, so it loads at its size. Once ready, it is only cropped while the glass moves:
+    // it comes on screen when the browser is done, at any moment, and whole it would be seen outside the glass.
+    void FitPage(){if(AtRest||!turning&&!PageBelongs)PlacePage();}
 
     readonly List<Thumb> grips=[];
 
