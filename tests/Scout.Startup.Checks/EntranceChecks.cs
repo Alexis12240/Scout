@@ -124,7 +124,7 @@ internal static partial class Program
                 Set(window,"islandsTicking",true);Set(window,"playerMoving",true);Set(window,"playerProgress",at);Set(window,"playerClosing",0.0);
                 Set(window,"coverTravels",true);strip.CoverIsAway=true;cover.Visibility=Visibility.Visible;
                 Call(window,"DrawIslands");Picture($"music-{at*100:00}");
-                var now=Middle(cover);Check(now.Y>=home.Y&&now.Y<=place.Y+1&&now.X>=place.X-1&&now.X<=home.X+button.ActualWidth&&(at<0.8||(now-place).Length<2),$"music: at {at:0.00} the cover is between its button and the island ({now:0} to {place:0})");
+                var now=Middle(cover);var spot=Middle(art);Check(now.Y>=home.Y&&now.Y<=Math.Max(place.Y,spot.Y)+1&&now.X>=place.X-1&&now.X<=home.X+button.ActualWidth&&(at<0.8||(now-spot).Length<1),$"music: at {at:0.00} the cover is between its button and the island ({now:0} to {spot:0}, at rest {place:0})");
                 Set(window,"islandsTicking",false);
             }
             Set(window,"playerMoving",false);Call(window,"EndCoverTravel");strip.ShowProgress(1,IslandPose.None,0);
