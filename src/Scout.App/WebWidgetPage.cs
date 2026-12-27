@@ -156,8 +156,11 @@ internal sealed partial class WebWidgetPage : IDisposable
                 or CoreWebView2WebErrorStatus.ConnectionAborted or CoreWebView2WebErrorStatus.ConnectionReset?WebPageState.Offline:WebPageState.Failed);
         };
         core.DOMContentLoaded+=(_,_)=>Arrive(core);
+        // Back to a page that has to load again, it would be seen empty.
+        core.NavigationStarting+=(_,_)=>{if(stepping){stepping=false;if(State==WebPageState.Ready)Set(WebPageState.Opening);}};
         core.SourceChanged+=(_,e)=>
         {
+            if(!e.IsNewDocument)stepping=false;
             if(WebSession.IsRefusal(core.Source))Set(WebPageState.Refused);
             // Another place of the page that is already there: nothing else will arrive.
             else if(!e.IsNewDocument&&!arrived)Arrive(core);
@@ -300,12 +303,14 @@ internal sealed partial class WebWidgetPage : IDisposable
         wanted=address;
         // Still starting, it goes there by itself as soon as it can.
         if(starting is {IsCompleted:false})return;
-        Retry();
+        if(State==WebPageState.Ready&&controller?.CoreWebView2 is {} core&&PageStep.SameSite(core.Source,address)){Set(WebPageState.Opening);Step(core,address).Observe("web-widget-step");}
+        else Retry();
     }
 
     internal void Retry()
     {
         if(disposed)return;
+        steps++;
         if(controller?.CoreWebView2 is not {} core){starting=null;Start().Observe("web-widget");return;}
         Set(WebPageState.Opening);
         try{core.Navigate(wanted??page.Url);}
@@ -349,16 +354,18 @@ internal sealed partial class WebWidgetPage : IDisposable
     }
 
     /// <summary>On screen as soon as it is whole: seen before, it would be cut and shrink in sight.</summary>
-    internal void Show()
+    /// <param name="seen">Told when it comes on screen, if it was not there yet.</param>
+    internal void Show(Action seen)
     {
         if(disposed||shown)return;
-        wantedShown=true;
+        wantedShown=true;onSeen=seen;
         if(fitter is {Measured:false} fits)Measure(fits).Observe("web-widget-fit");
         else Reveal();
     }
 
     static readonly TimeSpan FitPatience=TimeSpan.FromMilliseconds(600);
     bool wantedShown,measuring,wantedFocus;
+    Action? onSeen;
 
     async Task Measure(PageFitter fits)
     {
@@ -376,6 +383,7 @@ internal sealed partial class WebWidgetPage : IDisposable
         shown=true;
         ShowWindow(host.Handle,ShowQuietly);
         if(wantedFocus)Focus();
+        onSeen?.Invoke();
     }
 
     /// <summary>The page is not left after all: what is on screen is still the one from before.</summary>
@@ -383,6 +391,8 @@ internal sealed partial class WebWidgetPage : IDisposable
     {
         if(disposed)return;
         wanted=null;
+        // Nothing that was on its way counts any more.
+        steps++;looks++;stepping=false;
         if(State==WebPageState.Opening)Set(WebPageState.Ready);
     }
 
@@ -411,10 +421,10 @@ internal sealed partial class WebWidgetPage : IDisposable
     internal bool Back()
     {
         bool there=false;
-        Tolerate(()=>{if(controller?.CoreWebView2 is not {CanGoBack:true} core)return;core.GoBack();there=true;});
+        Tolerate(()=>{if(controller?.CoreWebView2 is not {CanGoBack:true} core)return;stepping=true;core.GoBack();there=true;});
         return there;
     }
-    internal void Forward()=>Tolerate(()=>{if(controller?.CoreWebView2 is {CanGoForward:true} core)core.GoForward();});
+    internal void Forward()=>Tolerate(()=>{if(controller?.CoreWebView2 is {CanGoForward:true} core){stepping=true;core.GoForward();}});
 
     internal void Focus(){wantedFocus=!shown&&measuring;Tolerate(()=>{if(shown)controller?.MoveFocus(CoreWebView2MoveFocusReason.Programmatic);});}
 

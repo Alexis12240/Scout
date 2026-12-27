@@ -53,6 +53,8 @@ internal sealed partial class WebWidgetWindow : Window
     /// <summary>Gone for good.</summary>
     internal event Action? Finished;
     internal event Action? ExpandRequested;
+    /// <summary>The window of its page has just come on screen.</summary>
+    internal event Action? PageShown;
     internal event Action<bool>? AccountSeen;
     /// <summary>The page did not let the user in, or is being tried again.</summary>
     internal event Action<bool>? Refused;
@@ -199,7 +201,7 @@ internal sealed partial class WebWidgetWindow : Window
         if(gone||page is null)return;
         frame.ShowState(page.State);
         frame.ShowSignIn(signingIn&&page.State==WebPageState.Ready);
-        if(!welcoming&&page.State==WebPageState.Ready&&growth==1&&closing<0&&IsVisible&&WindowState!=WindowState.Minimized){FitPage();page.Show();}
+        if(!welcoming&&page.State==WebPageState.Ready&&growth==1&&closing<0&&IsVisible&&WindowState!=WindowState.Minimized){FitPage();page.Show(()=>PageShown?.Invoke());}
         else page.Hide(sleep:false);
     }
 

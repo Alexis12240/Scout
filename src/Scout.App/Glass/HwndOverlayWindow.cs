@@ -33,6 +33,9 @@ public sealed class HwndOverlayWindow : Window, IDisposable
     const uint SwpNoActivate = 0x0010;
     const uint SwpNoOwnerZOrder = 0x0200;
 
+    static readonly Brush Empty = MakeEmpty();
+    static SolidColorBrush MakeEmpty() { var brush = new SolidColorBrush(Color.FromRgb(32, 32, 34)); brush.Freeze(); return brush; }
+
     readonly Window owner;
     FrameworkElement? targetSlot;
     IntPtr hwnd;
@@ -55,7 +58,8 @@ public sealed class HwndOverlayWindow : Window, IDisposable
         ShowInTaskbar = false;
         ShowActivated = false;
         ResizeMode = ResizeMode.NoResize;
-        Background = Brushes.Transparent;
+        // It cannot be seen through: without a colour of its own it is white until its content draws.
+        Background = Empty;
         WindowStartupLocation = WindowStartupLocation.Manual;
         UseLayoutRounding = true;
         SnapsToDevicePixels = true;
@@ -156,6 +160,8 @@ public sealed class HwndOverlayWindow : Window, IDisposable
                 Height = dipBounds.Height;
                 Show();
                 hasLastBounds = false;
+                // While it was hidden it did not follow the glass.
+                (owner as IPageHolder)?.FollowPages();
             }
 
             if (hwnd == IntPtr.Zero)
