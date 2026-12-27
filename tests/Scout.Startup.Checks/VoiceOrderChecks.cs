@@ -60,6 +60,10 @@ internal static partial class Program
         await Say("abre una aplicación imaginaria");Check(host.Visibility!=Visibility.Visible&&box.Text.Length>0,"voice: what is not installed stays as a search");
 
         await RunSongChecks(window,box,Said);
+        // The page that played is closed: Windows takes a moment to forget its song, and pausing means something else until then.
+        var player=(SystemMediaWidgetService)Get(window,"mediaWidgetService")!;
+        for(int wait=0;wait<100&&player.CurrentSnapshot?.IsPlaying==true;wait++)await Task.Delay(100);
+        Check(player.CurrentSnapshot?.IsPlaying!=true,$"song: with its page closed, nothing is left playing ({player.CurrentSnapshot?.Title}, {player.CurrentSnapshot?.SourceAppId})");
 
         // The timer, by the same way the dictation takes when it ends.
         var countdown=(ScoutTimer)Get(window,"countdown")!;countdown.Clear();
@@ -71,7 +75,8 @@ internal static partial class Program
         // Written or said, an order is answered the same way.
         async Task<bool> Write(string phrase){await Quiet();box.Text=phrase;return await window.TryWrittenOrder().WaitAsync(TimeSpan.FromSeconds(20));}
         await Say("pausa la música");string said=notice.Text;
-        Check(await Write("pausa la música")&&Said(said),"voice: written, it answers the same as said");
+        bool answered=await Write("pausa la música");
+        Check(answered&&Said(said),$"voice: written, it answers the same as said (answered {answered}, said '{said}', written '{notice.Text}' {host.Visibility}, row '{(((ListBox)Get(window,"Results")!).SelectedItem as ResultItem)?.Title}')");
         string written=Theme();
         Check(await Write(written==dark?"pon el modo claro":"pon el modo oscuro")&&Theme()!=written&&undo.IsVisible,"voice: written, the theme changes and can be undone");
         await Undo(()=>Theme()==written);
