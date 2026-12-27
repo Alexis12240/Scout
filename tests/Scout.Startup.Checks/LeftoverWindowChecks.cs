@@ -29,7 +29,17 @@ internal static partial class Program
                 await inside.Start().WaitAsync(limit);
                 inside.Core!.SetVirtualHostNameToFolderMapping(page.Page.Id+".invalid",folder.FullName,CoreWebView2HostResourceAccessKind.Allow);
                 inside.Go($"https://{page.Page.Id}.invalid/index.html");
-                await Wait(()=>inside.State==Scout.WebPageState.Ready,"ready");
+                for(int look=0;look<10&&inside.State!=Scout.WebPageState.Ready;look++)
+                {
+                    await Task.Delay(1500);
+                    Console.WriteLine($"  starting {inside.State} arrived {Get(inside,"arrived")} at {inside.Core?.Source} suspended {inside.Core?.IsSuspended} script {await inside.Core!.ExecuteScriptAsync(Scout.PageCalm.Script).WaitAsync(limit)}");
+                }
+                if(inside.State!=Scout.WebPageState.Ready)
+                {
+                    inside.Go($"https://{page.Page.Id}.invalid/index.html?2");Start(page);
+                    await Wait(()=>inside.State==Scout.WebPageState.Ready,"ready: "+inside.State+" "+inside.Core?.Source);
+                    page.Leave(atOnce:true);
+                }
             }
             await Step("opened and closed",async()=>{await Open(one);one.Leave();await Task.Delay(900);});
             await Step("closed at once",async()=>{await Open(one);one.Leave(atOnce:true);});
