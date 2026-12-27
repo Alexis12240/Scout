@@ -14,6 +14,7 @@ internal static partial class Program
     static async Task RunVoiceOrderChecks(MainWindow window)
     {
         if(!window.IsVisible)Call(window,"ShowScout");
+        await Started(window);
         var box=(TextBox)Get(window,"QueryBox")!;var notice=(TextBlock)Get(window,"Toast")!;var host=(FrameworkElement)Get(window,"ToastHost")!;var undo=(Button)Get(window,"ToastButton")!;
         var engine=new VoiceIntentEngine();
         async Task Say(string phrase)
