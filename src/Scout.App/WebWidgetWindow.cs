@@ -126,7 +126,8 @@ internal sealed class WebWidgetWindow : Window
 
     // --- Opening and closing
 
-    internal void Open(LiquidBackdropCapture? live,Brush material,double edge)
+    /// <param name="address">Where to take the page, or null to leave it where it was.</param>
+    internal void Open(LiquidBackdropCapture? live,Brush material,double edge,string? address=null)
     {
         if(gone)return;
         bool visible=IsVisible;
@@ -142,7 +143,8 @@ internal sealed class WebWidgetWindow : Window
         if(!visible&&!moved)Follow();
         Activate();
         page!.Wake();
-        if(page.State is WebPageState.Offline or WebPageState.Failed or WebPageState.Refused)page.Retry();else page.Start().Observe("web-widget");
+        if(address is not null)page.Go(address);
+        else if(page.State is WebPageState.Offline or WebPageState.Failed or WebPageState.Refused)page.Retry();else page.Start().Observe("web-widget");
         if(growth!=1)StartTicking();else Landed();
     }
 

@@ -6,7 +6,7 @@ name: Pruebas completas
 # ya está en el traspaso y sus arreglos están en la unión.
 on:
   push:
-    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones ]
+    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones, feature/cristal-pedir-musica ]
   workflow_dispatch:
 
 permissions:
@@ -104,6 +104,14 @@ jobs:
         if: always()
         timeout-minutes: 6
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --voice-orders
+      - name: Upload the row of a song
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: song-row
+          path: tests/Scout.Startup.Checks/bin/Release/**/song-row.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Storage pages
         if: always()
         timeout-minutes: 6

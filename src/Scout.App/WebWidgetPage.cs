@@ -28,6 +28,8 @@ internal sealed class WebWidgetPage : IDisposable
     CoreWebView2Controller? controller;
     Task? starting;
     bool shown,awake,disposed,played;
+    /// <summary>Where it was asked to go, until it gets there: a failure on the way tries this again, not the first page.</summary>
+    string? wanted;
 
     internal event Action<WebPageState>? StateChanged;
     /// <summary>The count changed; true when it is to be announced.</summary>
@@ -110,7 +112,7 @@ internal sealed class WebWidgetPage : IDisposable
             if(disposed||!ReferenceEquals(controller,made))return;
             Fit();
             made.IsVisible=awake;
-            made.CoreWebView2.Navigate(page.Url);
+            made.CoreWebView2.Navigate(wanted??page.Url);
         }
         catch(Exception error) when(error is COMException or InvalidOperationException or IOException or UnauthorizedAccessException or WebView2RuntimeNotFoundException)
         {
@@ -130,7 +132,7 @@ internal sealed class WebWidgetPage : IDisposable
         core.NavigationCompleted+=(_,e)=>
         {
             if(WebSession.IsRefusal(core.Source)){Set(WebPageState.Refused);return;}
-            if(e.IsSuccess)SeeAccount().Observe("web-widget-account");
+            if(e.IsSuccess){wanted=null;SeeAccount().Observe("web-widget-account");}
             // Leaving one page for another also ends the first one; that is not a failure.
             if(e.IsSuccess||e.WebErrorStatus==CoreWebView2WebErrorStatus.OperationCanceled||e.HttpStatusCode>0)Set(WebPageState.Ready);
             else Set(e.WebErrorStatus is CoreWebView2WebErrorStatus.Disconnected or CoreWebView2WebErrorStatus.HostNameNotResolved
@@ -256,12 +258,22 @@ internal sealed class WebWidgetPage : IDisposable
         catch(Exception error) when(error is COMException or ObjectDisposedException or InvalidOperationException or IOException or ArgumentException){}
     }
 
+    /// <summary>Takes it to another place of the same page.</summary>
+    internal void Go(string address)
+    {
+        if(disposed)return;
+        wanted=address;
+        // Still starting, it goes there by itself as soon as it can.
+        if(starting is {IsCompleted:false})return;
+        Retry();
+    }
+
     internal void Retry()
     {
         if(disposed)return;
         if(controller?.CoreWebView2 is not {} core){starting=null;Start().Observe("web-widget");return;}
         Set(WebPageState.Opening);
-        try{core.Navigate(page.Url);}
+        try{core.Navigate(wanted??page.Url);}
         catch(Exception error) when(error is COMException or InvalidOperationException){Close();Set(WebPageState.Failed);}
     }
 

@@ -292,6 +292,42 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(OwnWidgets.Battery(laptop with { Charging = true }, false) == "41 %, cargando", "And says that it is charging");
 }
 
+// A song asked for by its name, typed or said
+{
+    void Asks(string text, string song, string? page) =>
+        Check(MusicOrder.Parse(text) is { } read && read.Song == song && read.Page?.Id == page, $"«{text}» asks for «{song}» ({MusicOrder.Parse(text)})");
+    Asks("oye Scout, reproduce Noche de verano en Spotify", "Noche de verano", "spotify-web");
+    Asks("Reproduce Noche de verano en Spotify.", "Noche de verano", "spotify-web");
+    Asks("reproduce noche de verano, en espotifai", "noche de verano", "spotify-web");
+    Asks("pon Noche de verano en Apple Music", "Noche de verano", "apple-music-web");
+    Asks("pon música de Los Faroles en YouTube Music por favor", "Los Faroles", "youtube-music");
+    Asks("busca Corazón en you tube music", "Corazón", "youtube-music");
+    Asks("abre Spotify y pon Noche de verano", "Noche de verano", "spotify-web");
+    Asks("play Summer in the City on Spotify", "Summer in the City", "spotify-web");
+    Asks("reproduce Bailando en la lluvia", "Bailando en la lluvia", null);
+    Asks("reproduce la canción Noche de verano", "Noche de verano", null);
+    Asks("pon una canción de Los Faroles", "Los Faroles", null);
+    Asks("play music by The Lanterns", "The Lanterns", null);
+    foreach (var text in new[] { "", "reproduce", "reproduce música", "reproduce la música", "reproduce la siguiente canción", "pon música", "pon la música en Spotify", "play", "play store", "pon Spotify", "abre Spotify",
+        "pon el modo oscuro", "busca Noche de verano", "reproduce el video de la boda", "reproduce boda.mp4", "reproduce tacos en YouTube", "sube el volumen al 60", "presupuesto en Spotify" })
+        Check(MusicOrder.Parse(text) is null, $"«{text}» does not ask for a song ({MusicOrder.Parse(text)})");
+
+    Check(MusicOrder.Address("spotify-web", "Ámame / 50 % & más?") == "https://open.spotify.com/search/%C3%81mame%20%2F%2050%20%25%20%26%20m%C3%A1s%3F", "What was said cannot change the address");
+    Check(MusicOrder.Address("apple-music-web", "a b", "MX") == "https://music.apple.com/mx/search?term=a%20b" && MusicOrder.Address("apple-music-web", "a", "419") == "https://music.apple.com/us/search?term=a", "Apple Music opens the shop of the country");
+    Check(MusicOrder.Address("youtube-music", "a b") == "https://music.youtube.com/search?q=a%20b" && MusicOrder.Address("whatsapp-web", "a") is null, "Only the pages of music are searched");
+    foreach (var page in WebWidgetCatalog.Presets.Where(MusicOrder.IsMusic))
+        Check(WebWidgetCatalog.IsAllowedWidgetUrl(page.Url) && new Uri(MusicOrder.Address(page.Id, "a")!).Host == new Uri(page.Url).Host, $"{page.Title} is searched on its own site");
+
+    Check(MusicOrder.Usual("youtube-music", ["spotify-web", "youtube-music"])?.Id == "youtube-music", "With no page named, the last one used");
+    Check(MusicOrder.Usual("youtube-music", ["whatsapp-web", "spotify-web"])?.Id == "spotify-web", "One that was turned off gives way to one that is on");
+    Check(MusicOrder.Usual("youtube-music", [])?.Id == "youtube-music" && MusicOrder.Usual(null, ["whatsapp-web"]) is null && MusicOrder.Usual("whatsapp-web", []) is null, "And with none, nowhere is made up");
+    string last = Path.Combine(Path.GetTempPath(), "scout-music-" + Guid.NewGuid().ToString("N") + ".txt");
+    new LastMusicPage(last).Use(WebWidgetCatalog.FindById("apple-music-web")!);
+    new LastMusicPage(last).Use(WebWidgetCatalog.FindById("whatsapp-web")!);
+    Check(new LastMusicPage(last).Id == "apple-music-web" && File.ReadAllText(last) == "apple-music-web", "The last page of music is remembered, and nothing else");
+    File.Delete(last);
+}
+
 // 13. The timer: what counts as one, and a countdown that keeps the hour it ends
 {
     void Reads(string text, int seconds, string? name = null) =>
