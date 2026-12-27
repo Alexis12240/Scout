@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 using Scout.Glass;
 namespace Scout;
@@ -71,8 +73,34 @@ public partial class MainWindow
             // Letting go of it also put its window back in the picture, and the bar's reading must not see it.
             if(had&&companion!=IntPtr.Zero)liquidBackdrop?.Follow(companion);
         }
+        FollowPages();
         if(liquidBackdrop is not {} backdrop||backdrop.Companion==companion)return;
         backdrop.Companion=companion;
         if(companion!=IntPtr.Zero)backdrop.RequestImmediateCapture();
+    }
+
+    /// <summary>Keeps every window with a web page out of the desktop the glass reads, or in it while the user takes a
+    /// screenshot. Read as part of the desktop, each frame of the page would blur and draw all the glass again.</summary>
+    internal void FollowPages()
+    {
+        if(exiting||liquidBackdrop is not {} main)return;
+        var reading=IsVisible?main:awayGlass??main;
+        var pages=new List<IntPtr>();
+        foreach(Window window in OwnedWindows)
+        {
+            if(window is not (HwndOverlayWindow or BrowserPopupWindow))continue;
+            var handle=new WindowInteropHelper(window).Handle;
+            if(handle==IntPtr.Zero)continue;
+            main.Follow(handle);
+            if(window is HwndOverlayWindow)pages.Add(handle);
+        }
+        foreach(var window in webWidgets.Values)
+        {
+            window.FollowCapture(reading);
+            if(window.IsVisible&&window.PageHandle is var page&&page!=IntPtr.Zero)pages.Add(page);
+        }
+        // Glass that may lie over a page needs all that is behind it.
+        bool over=widgetsPanel is not null||countdownNotice is not null||newsNotice is not null||ownNotice is not null;
+        reading.CoverWith(over?[]:[..pages]);
     }
 }

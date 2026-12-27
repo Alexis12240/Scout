@@ -243,6 +243,7 @@ public sealed class HwndOverlayWindow : Window, IDisposable
         if (hwnd != IntPtr.Zero)
         {
             ApplyNativeStyles(hwnd);
+            (owner as MainWindow)?.FollowPages();
         }
     }
 
