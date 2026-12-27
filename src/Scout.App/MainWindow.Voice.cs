@@ -10,6 +10,22 @@ namespace Scout;
 /// </summary>
 public partial class MainWindow
 {
+    readonly VoiceIntentEngine writtenOrders=new(); // Only the exact rules: what is written is usually a search.
+
+    /// <summary>The same order, written: Enter does what saying it would do. False when it is a search, when another row
+    /// was chosen or when something is called exactly that; an application is opened from its row, as always.</summary>
+    internal async Task<bool> TryWrittenOrder()
+    {
+        string text=QueryBox.Text.Trim();
+        if(mode!=SearchModes.All||!text.Contains(' ')||Results.SelectedIndex>0)return false;
+        if(Results.SelectedItem is ResultItem row&&string.Equals(row.Title,text,StringComparison.CurrentCultureIgnoreCase))return false;
+        var order=await writtenOrders.ResolveAsync(text);
+        if(order.Level!=VoiceIntentLevel.Rule||order.Action==VoiceActionKind.OpenApp||VoiceOrders.Outcome(order) is not (VoiceOutcome.Run or VoiceOutcome.Ask))return false;
+        if(!string.Equals(QueryBox.Text.Trim(),text,StringComparison.Ordinal))return false;
+        await RunVoiceOrder(order);
+        return true;
+    }
+
     internal async Task RunVoiceOrder(VoiceIntentResult order)
     {
         if(exiting)return;
