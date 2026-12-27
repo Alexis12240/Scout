@@ -23,8 +23,6 @@ public sealed class ContactShadow : FrameworkElement
     public static readonly DependencyProperty RadiusProperty=DependencyProperty.Register(nameof(Radius),typeof(double),typeof(ContactShadow),
         new FrameworkPropertyMetadata(19.0,FrameworkPropertyMetadataOptions.AffectsRender));
     public double Radius {get=>(double)GetValue(RadiusProperty);set=>SetValue(RadiusProperty,value);}
-    /// <summary>Halfway between a flat background and one full of text, for what is not measured.</summary>
-    internal const double PanelRest=0.68,BarRest=0.45;
     /// <summary>8 % against the edge, whatever is behind.</summary>
     internal const double SolidRest=0.5;
     /// <summary>The piece that casts it while it is not as large as the element; empty, all of it.</summary>
@@ -34,6 +32,7 @@ public sealed class ContactShadow : FrameworkElement
         set{if(area==value)return;area=value;InvalidateVisual();}
     }
     Rect area=Rect.Empty;
+    // A thick piece halfway between a flat background and one full of text, for the menus and dialogs, which are not measured.
     int level=11;
     double presence=1.0;
     /// <summary>Text behind the glass asks for more and a flat background for less; see <see cref="LiquidLegibility"/>.</summary>

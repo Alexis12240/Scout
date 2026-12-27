@@ -49,7 +49,7 @@ internal static class Program
         BrowserRow();
         Notices();
         NoticeOverDocument();
-        NoticeWithoutScout(); WithoutFocus();
+        NoticeWithoutScout(); WithoutFocus(); Thickness();
         Menus();
         DropDown();
         Levels();
@@ -1252,6 +1252,33 @@ internal static class Program
         var rim = plate.Children.OfType<GlassRim>().Single(); var shadow = plate.Children.OfType<ContactShadow>().Single();
         Check(rim.Light == GlassPresence.Unfocused.Light && shadow.Presence == GlassPresence.Unfocused.Shadow, "focus: the edge and the shadow go down with the glass");
         Check(frame.Handle.Opacity == 0.5 && frame.Opacity == 1, "focus: the header goes to half, and the page keeps its strength");
+        window.Close();
+    }
+
+    // A bar is thin and a panel is thick; what grows between them thickens without a jump.
+    static void Thickness()
+    {
+        Check(GlassThickness.Of(64) == 0 && GlassThickness.Of(74) < 0.01 && GlassThickness.Of(182) == 0.5 && GlassThickness.Of(300) == 1 && GlassThickness.Of(900) == 1, "thickness: 0 a bar, 1 a panel, and nothing more above it");
+        Check(Enumerable.Range(60, 260).All(h => GlassThickness.Of(h + 1) >= GlassThickness.Of(h)), "thickness: a taller piece is never thinner");
+        double Dark(double thickness, double busy) => GlassMaterial.ShadowAtEdge * GlassThickness.Shadow(thickness, busy);
+        Check(Dark(0, 0) is > 0.035 and < 0.05 && Dark(0, 1) is > 0.085 and < 0.105 && Dark(1, 0) is > 0.075 and < 0.095 && Dark(1, 1) is > 0.115 and < 0.135, "thickness: the shadow has the four strengths of the design");
+
+        var tint = new Border { Background = new LinearGradientBrush(Color.FromArgb(240, 0, 0, 0), Color.FromArgb(158, 0, 0, 0), 90) }; var shadow = new ContactShadow { Radius = 23 };
+        var piece = new Grid { Width = 340, Height = 64, VerticalAlignment = VerticalAlignment.Top, Children = { shadow, tint } };
+        var window = Page(piece, 420, 440);
+        var legibility = new LiquidLegibility(tint, shadow); legibility.SetBaseline(tint.Background, true, Colors.Gray); int asked = 0; legibility.Unsettled += () => asked++;
+        System.Threading.Thread.Sleep(350);
+        legibility.Observe(new(20, 20, 0, 20)); double thin = shadow.Strength;
+        Check(legibility.Settled && Math.Abs(thin - GlassThickness.Shadow(0, 0)) < 0.04, $"thickness: a piece of one line casts little shadow ({thin})");
+        piece.Height = 400; Pump(50);
+        Check(asked > 0 && !legibility.Settled && shadow.Strength == thin, "thickness: it asks for frames when it grows, and does not jump");
+        legibility.Advance(0.05, true); double half = shadow.Strength; legibility.Advance(0.2, true); double full = shadow.Strength;
+        Check(half > thin && half < full && legibility.Settled && Math.Abs(full - GlassThickness.Shadow(1, 0)) < 0.04, $"thickness: it gets there in about 200 ms ({thin}, {half}, {full})");
+        legibility.Joined = true; Check(shadow.Strength == thin, "thickness: joined to the bar it is as thin as the bar");
+        legibility.Joined = false; Check(!legibility.Settled && shadow.Strength == thin, "thickness: and it thickens from there when it lets go");
+        legibility.Advance(1, false); Check(shadow.Strength == full, "thickness: without animations it is there at once");
+        legibility.SetBaseline(null, true, Colors.Gray); piece.Height = 64; Pump(50);
+        Check(shadow.Strength == ContactShadow.SolidRest && legibility.Settled, "thickness: the solid material has one shadow for all");
         window.Close();
     }
 
