@@ -238,6 +238,7 @@ finally
 }
 ProjectRankingChecks.Run(Check);
 FileUseChecks.Run(Check);
+await EvidenceChecks.Run(Check);
 Check(Queries.ToFts("hola mundo") == "\"hola\"* AND \"mundo\"*", "Queries.ToFts preserves prefix FTS tokens");
 Check(Queries.ToContentFts("uno dos cuatro") == "\"uno\" AND \"dos\" AND \"cuatro\"*", "Queries.ToContentFts preserves >=4 prefix expansion rule");
 Check(Queries.ToHybridFts("alfa beta") == "(({name path} : (\"alfa\"*)) OR (body : (\"alfa\"*))) AND (({name path} : (\"beta\"*)) OR (body : (\"beta\"*)))", "Queries.ToHybridFts matches expected hybrid expression");

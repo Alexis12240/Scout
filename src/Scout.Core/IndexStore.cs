@@ -621,6 +621,32 @@ public sealed partial class IndexStore
         // penalty and no arbitrary restriction on code or library documents.
         var phraseQuery = ContentCandidateFusion.PhraseQuery(text);
         var phrase = phraseQuery is null ? null : "body : " + phraseQuery;
+        // A log or a data file full of words must not use up the places of the person's own documents, not even the ones
+        // that a wider search would find: those files wait here until every search is done.
+        var programs = new List<(string Fts, bool Exact, (string Name, string Path, string Root, long Id, long Stamp) Row)>();
+        void Publish(string fts, bool exact, List<(string Name, string Path, string Root, long Id, long Stamp)> selected)
+        {
+            if (selected.Count == 0)
+            {
+                return;
+            }
+            // Generating snippets before sorting forces SQLite to decode
+            // bodies for losing rows. Only admitted candidates need text.
+            var previews = FtsSnippets.Read(db, "search", 2, fts, selected.Select(row => row.Id).ToArray(), token);
+            foreach (var row in selected)
+            {
+                token.ThrowIfCancellationRequested();
+                var preview = previews.GetValueOrDefault(row.Id, "");
+                string? excerpt = null;
+                var place = CanHaveContentMediaEvidence(row.Path) ? ReadContentMediaEvidence(db, row.Id, text, token, exact, out excerpt) : null;
+                hits.Add(new(row.Name, row.Path, System.IO.Path.GetFileName(row.Root), string.IsNullOrEmpty(excerpt) ? preview : excerpt, HitKinds.File)
+                {
+                    PhraseMatch = exact,
+                    Media = place,
+                    StampUtcTicks = row.Stamp
+                });
+            }
+        }
         void Read(string fts, bool exact)
         {
             using var command = db.CreateCommand();
@@ -645,7 +671,6 @@ public sealed partial class IndexStore
             var families = hits.Select(h => DocumentNameRanking.Family(h.Title)).ToHashSet(StringComparer.Ordinal);
             var selected = new List<(string Name, string Path, string Root, long Id, long Stamp)>();
             var repeated = new List<(string Name, string Path, string Root, long Id, long Stamp)>();
-            var programs = new List<(string Name, string Path, string Root, long Id, long Stamp)>();
             bool askedFor = FileUse.AskedFor(trimmed);
             while (selected.Count < budget && reader.Read())
             {
@@ -658,12 +683,11 @@ public sealed partial class IndexStore
                 }
 
                 var row = (Name: reader.GetString(0), Path: path, Root: candidateRoot, Id: reader.GetInt64(3), Stamp: reader.GetInt64(4));
-                // A log or a data file full of words must not use up the places of the person's own documents.
                 if (FileUse.GoesLast(row.Name, row.Path, row.Root, trimmed, askedFor))
                 {
-                    if (programs.Count < budget)
+                    if (programs.Count < limit)
                     {
-                        programs.Add(row);
+                        programs.Add((fts, exact, row));
                     }
                 }
                 else if (families.Add(DocumentNameRanking.Family(row.Name)))
@@ -676,24 +700,7 @@ public sealed partial class IndexStore
                 }
             }
             selected.AddRange(repeated.Take(budget - selected.Count));
-            selected.AddRange(programs.Take(budget - selected.Count));
-            if (selected.Count > 0)
-            {
-                // Generating snippets before sorting forces SQLite to decode
-                // bodies for losing rows. Only admitted candidates need text.
-                var previews = FtsSnippets.Read(db, "search", 2, fts, selected.Select(row => row.Id).ToArray(), token);
-                foreach (var row in selected)
-                {
-                    token.ThrowIfCancellationRequested();
-                    var preview = previews.GetValueOrDefault(row.Id, "");
-                    hits.Add(new(row.Name, row.Path, System.IO.Path.GetFileName(row.Root), preview, HitKinds.File)
-                    {
-                        PhraseMatch = exact,
-                        Media = CanHaveContentMediaEvidence(row.Path) ? ReadContentMediaEvidence(db, row.Id, text, token) : null,
-                        StampUtcTicks = row.Stamp
-                    });
-                }
-            }
+            Publish(fts, exact, selected);
         }
         // Each source gets its own admission budget. When PDF/transcript sidecars exist on disk,
         // scan media.sqlite in parallel with catalog.sqlite phrase retrieval using an independent
@@ -775,18 +782,26 @@ public sealed partial class IndexStore
             token.ThrowIfCancellationRequested();
             phraseReady?.Invoke(initial);
         }
+        if (hits.Count < limit && Queries.ToWholeWordFts(text) is { } whole)
+        {
+            Read("body : (" + whole + ")", false);
+        }
         if (hits.Count < limit)
         {
             Read("body : (" + query + ")", false);
         }
         // Relaxed BM25 coverage fallback for long natural queries (>= 3 terms) when strict AND returned 0 hits.
-        if (hits.Count == 0 && pages.Count == 0 && limit > 0)
+        if (hits.Count == 0 && programs.Count == 0 && pages.Count == 0 && limit > 0)
         {
             string? relaxed = ContentCandidateFusion.BuildRelaxedFtsOrQuery(query);
             if (relaxed is not null)
             {
                 Read("body : (" + relaxed + ")", false);
             }
+        }
+        foreach (var group in programs.Take(Math.Max(0, limit - hits.Count)).GroupBy(p => (p.Fts, p.Exact)).ToArray())
+        {
+            Publish(group.Key.Fts, group.Key.Exact, group.Select(p => p.Row).ToList());
         }
         return ContentCandidateFusion.Merge(hits, pages, limit);
     }

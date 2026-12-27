@@ -201,6 +201,18 @@ public static partial class Queries
         return words;
     }
 
+    internal static bool IsDocumentStopword(string normalized) => DocumentStopwords.Contains(normalized);
+
+    /// <summary>The same words as <see cref="ToDocumentFts"/>, but complete: a document with "mole" goes before one that
+    /// only has "molestia". Null when that query already asks for complete words.</summary>
+    public static string? ToWholeWordFts(string input)
+    {
+        var words = ExtractTokens(input);
+        var useful = words.Where(w => !IsDocumentStopword(Ranking.Normalize(w))).ToList();
+        var effective = useful.Count == 0 ? words : useful;
+        return effective.Any(w => w.Length >= 4) ? string.Join(" AND ", effective.Select(w => "\"" + w + "\"")) : null;
+    }
+
     static string FormatPrefixToken(string word) => "\"" + word + "\"*";
 
     static string FormatContentToken(string word) => "\"" + word + "\"" + (word.Length >= 4 ? "*" : "");
