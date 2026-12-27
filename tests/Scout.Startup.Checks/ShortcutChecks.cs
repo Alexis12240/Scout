@@ -95,6 +95,7 @@ internal static partial class Program
                 bool taken=Press(Key.I,Key.LeftCtrl);string then=Now();
                 bool told=await When(Details);
                 Expect(told,$"Ctrl I opens the information, with the keyboard {name}{(told?"":$" (taken {taken}; before {at}; after {then})")}");
+                if(!told)foreach(var entry in Scout.FailureLog.Recent(8))Console.WriteLine($"  FAILS: log {entry.CapturedUtc:HH:mm:ss.fff} {entry.Origin} {entry.Type} {entry.Stack?.ReplaceLineEndings(" | ")}");
                 if(Details()){Press(Key.I,Key.LeftCtrl);Expect(await When(()=>!Details()),$"and Ctrl I again leaves it, {name}");}
 
                 await Clean();await go();

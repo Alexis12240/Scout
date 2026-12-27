@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        round: [ 1, 2, 3, 4 ]
+        round: [ 1, 2, 3, 4, 5, 6, 7, 8 ]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -33,5 +33,7 @@ jobs:
         shell: pwsh
         run: |
           $bad = 0
-          1..10 | ForEach-Object { "== $_"; dotnet run --no-build --project tests/Scout.Startup.Checks -c Release -- --shortcuts 2>&1 | Select-String 'FAILS|Exception:|every announced'; if ($LASTEXITCODE -ne 0) { $bad++ } }
-          if ($bad) { throw "$bad de 10" }
+          # A busy machine, as when Scout has just started: half of the rounds.
+          if (${{ matrix.round }} % 2) { 1..([Environment]::ProcessorCount) | ForEach-Object { Start-Job { while ($true) { } } | Out-Null } }
+          1..20 | ForEach-Object { "== $_"; dotnet run --no-build --project tests/Scout.Startup.Checks -c Release -- --shortcuts 2>&1 | Select-String 'FAILS|Exception:|every announced'; if ($LASTEXITCODE -ne 0) { $bad++ } }
+          if ($bad) { throw "$bad de 20" }
