@@ -89,7 +89,8 @@ internal sealed partial class WebWidgetWindow : Window
         {
             if(e.ButtonState!=MouseButtonState.Pressed||closing>=0)return;
             moved=true;Taken();
-            DragMove();
+            glass.Held=true;
+            try{DragMove();}finally{glass.Held=false;}
         };
         frame.Slot.SizeChanged+=(_,_)=>FitPage();
         LocationChanged+=(_,_)=>{FitPage();glass.Moved();};

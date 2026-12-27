@@ -101,6 +101,7 @@ public partial class MainWindow
     {
         if(windowDragging==dragging)return;
         windowDragging=dragging;
+        HoldTints();
         if(dragging)BarGlow.Cancel();
         else if(queryBusy&&!exiting)BarGlow.SetSearching(true);
     }
@@ -207,6 +208,7 @@ public partial class MainWindow
             islandsTicking=true;
             islandsFused=Fusion.Prepare();
             islandClock.Reset();
+            HoldTints();
             CompositionTarget.Rendering+=OnIslandTick;
             IslandsGrid.LayoutUpdated+=OnIslandLayout;
         }
@@ -217,6 +219,7 @@ public partial class MainWindow
     {
         if(!islandsTicking)return;
         islandsTicking=false;
+        HoldTints();
         CompositionTarget.Rendering-=OnIslandTick;
         IslandsGrid.LayoutUpdated-=OnIslandLayout;
         ownGlass=1.0;
