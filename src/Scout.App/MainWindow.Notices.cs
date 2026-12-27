@@ -11,7 +11,8 @@ using Scout.Glass;
 namespace Scout;
 
 /// <summary>
-/// The short notice at the bottom of the panel. It leaves by itself, waits while the pointer or
+/// The short notice at the bottom of the panel, or hanging under the bar when the panel is closed or has nothing to list:
+/// a sentence never opens the panel. It leaves by itself, waits while the pointer or
 /// the keyboard is on it, and offers to undo what was done or to try again what failed.
 /// </summary>
 public partial class MainWindow
@@ -44,6 +45,8 @@ public partial class MainWindow
         PreviewHost.SizeChanged+=(_,_)=>PlaceNotice();
         PreviewHost.IsVisibleChanged+=(_,_)=>PlaceNotice();
         BrowserPanel.IsVisibleChanged+=(_,_)=>PlaceNotice();
+        NowPlayingStrip.IsVisibleChanged+=(_,_)=>PlaceNotice();
+        ResultsIsland.SizeChanged+=(_,_)=>PlaceNotice();
     }
 
     internal enum NoticeSpot{Panel,List,Footer}
@@ -51,14 +54,65 @@ public partial class MainWindow
     void PlaceNotice()
     {
         if(ToastHost.Visibility!=Visibility.Visible)return;
+        bool hangs=NoticeHangs;
+        Panel home=hangs?Stage:(Panel)ResultsSurface.Child;
+        if(!ReferenceEquals(ToastHost.Parent,home))
+        {
+            ((Panel)ToastHost.Parent).Children.Remove(ToastHost);
+            home.Children.Add(ToastHost);
+        }
+        if(hangs){HangNotice(ToastHost,NoticeTop);return;}
         bool document=PreviewHost.IsVisible;
         PutNotice(ToastHost,document&&Grid.GetColumn(PreviewHost)==1?NoticeSpot.List:BrowserPanel.IsVisible||document&&preview?.IsWindow==true?NoticeSpot.Footer:NoticeSpot.Panel);
+    }
+
+    /// <summary>With the panel closed, or cut down to the sentence that says there is nothing, the notice is a capsule of its own.</summary>
+    bool NoticeHangs=>compact?!(actionPanelOpen&&actionPanelWasCompact):panelShort;
+
+    /// <summary>Under the last island there is, measured from the top of the bar.</summary>
+    double NoticeTop
+    {
+        get
+        {
+            double top=CompactBarHeight+LiquidIslandMotion.Gap;
+            if(NowPlayingStrip is {Visibility:Visibility.Visible})top+=NowPlayingBar.BarHeight+NowPlayingBar.IslandGap;
+            return !compact&&panelShort?top+ResultsIsland.ActualHeight+LiquidIslandMotion.Gap:top;
+        }
+    }
+
+    /// <summary>All it needs, also while the window has no room for it yet.</summary>
+    double NoticeHeight()
+    {
+        ToastHost.Measure(new Size(Math.Max(0,ActualWidth-StageVerticalMargin),double.PositiveInfinity));
+        return Math.Max(0,ToastHost.DesiredSize.Height-ToastHost.Margin.Top-ToastHost.Margin.Bottom);
+    }
+
+    internal static void HangNotice(FrameworkElement notice,double top)
+    {
+        Grid.SetColumnSpan(notice,1);Grid.SetRowSpan(notice,1);
+        notice.VerticalAlignment=VerticalAlignment.Top;
+        notice.Margin=new Thickness(16,top,16,0);
+        notice.MaxWidth=560;
+    }
+
+    double noticeLift;
+    /// <summary>At the bottom of the screen the bar rises to make room for the notice, and goes back when it leaves.</summary>
+    void LiftForNotice()
+    {
+        if(ToastHost.Visibility==Visibility.Visible)
+        {
+            double before=Top;
+            ClampWindow();
+            noticeLift+=before-Top;
+        }
+        else if(noticeLift!=0){Top+=noticeLift;noticeLift=0;ClampWindow();}
     }
 
     /// <summary>Over the list when a document is at its side, so it never touches it. A page of the web and the preview of another
     /// program are windows of their own and cover whatever Scout draws: there the notice takes the place of the footer.</summary>
     internal static void PutNotice(FrameworkElement notice,NoticeSpot place)
     {
+        notice.VerticalAlignment=VerticalAlignment.Bottom;
         Grid.SetColumnSpan(notice,place==NoticeSpot.List?1:2);
         Grid.SetRowSpan(notice,place==NoticeSpot.Footer?2:1);
         notice.Margin=place==NoticeSpot.Footer?new Thickness(16,0,16,-1):new Thickness(16,12,16,12);
@@ -75,6 +129,7 @@ public partial class MainWindow
         ToastHost.Visibility=Visibility.Visible;
         UpdateLauncherLayout();
         PlaceNotice();
+        countdownNotice?.Follow();newsNotice?.Follow();ownNotice?.Follow();
         if(entering)Motion.Reveal(ToastHost);
         toastTimer.Stop();
         toastTimer.Interval=action is null?NoticeTime:NoticeTimeWithButton;
