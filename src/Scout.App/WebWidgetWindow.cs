@@ -53,6 +53,7 @@ internal sealed partial class WebWidgetWindow : Window
     /// <summary>Gone for good.</summary>
     internal event Action? Finished;
     internal event Action? ExpandRequested;
+    internal event Action? Sounding;
     internal event Action<bool>? AccountSeen;
     /// <summary>The page did not let the user in, or is being tried again.</summary>
     internal event Action<bool>? Refused;
@@ -115,6 +116,7 @@ internal sealed partial class WebWidgetWindow : Window
             made.EscapePressed+=()=>Leave();
             made.HistoryChanged+=frame.ShowHistory;
             made.Unloaded+=Finish;
+            made.Sounding+=()=>Sounding?.Invoke();
             made.NewsChanged+=announce=>NewsChanged?.Invoke(announce);
         };
         NetworkChange.NetworkAvailabilityChanged+=OnNetwork;

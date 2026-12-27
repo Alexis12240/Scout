@@ -379,6 +379,7 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     NowPlayingSnapshot Song(string app, string title, bool playing = true) => NowPlayingSnapshot.Empty with { IsAvailable = true, SourceAppId = app, Title = title, PlaybackState = playing ? MediaPlaybackState.Playing : MediaPlaybackState.Paused };
     PlayingPages.Heard music = new("youtube-music", "Clair de Lune", true), chat = new("whatsapp-web", "WhatsApp", false), quiet = new("spotify-web", "Spotify", false);
     Check(!PlayingPages.MayBePage("Spotify.exe") && !PlayingPages.MayBePage("AppleInc.AppleMusicWin_nzyj5cx40ttqa!App") && PlayingPages.MayBePage("MSEdge") && PlayingPages.MayBePage("msedgewebview2.exe"), "Only a browser may be a page of Scout");
+    Check(PlayingPages.IsMusicApp("Spotify.exe") && PlayingPages.IsMusicApp("AppleInc.AppleMusicWin_nzyj5cx40ttqa!App") && !PlayingPages.IsMusicApp("MSEdge") && !PlayingPages.IsMusicApp("Chrome") && !PlayingPages.IsMusicApp("vlc.exe"), "Only an application made for music is paused by another music");
     Check(PlayingPages.Find(Song("MSEdge", "Clair de Lune"), [chat, music], null) == "youtube-music", "The page that says the same song is the one");
     Check(PlayingPages.Find(Song("MSEdge", "Another song"), [chat, music], null) is null, "The user's own Edge is not taken for a page of Scout");
     Check(PlayingPages.Find(Song("msedgewebview2.exe", "Another song"), [chat, music], null) == "youtube-music", "The browser inside Scout is the only page playing");

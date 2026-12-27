@@ -40,6 +40,8 @@ internal sealed partial class WebWidgetPage : IDisposable
     /// <summary>The window it is seen in, to ask on top of it.</summary>
     internal System.Windows.Window? Holder { get; init; }
     internal event Action? IconChanged,EscapePressed,Unloaded;
+    /// <summary>It began to be heard.</summary>
+    internal event Action? Sounding;
     /// <summary>Whether there is something to go back to, and forward to.</summary>
     internal event Action<bool,bool>? HistoryChanged;
 
@@ -133,7 +135,7 @@ internal sealed partial class WebWidgetPage : IDisposable
         var core=made.CoreWebView2;
         core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
         core.NavigationStarting+=(_,e)=>{if(!MainWindow.IsAllowedBrowserNavigation(e.Uri))e.Cancel=true;};
-        core.IsDocumentPlayingAudioChanged+=(_,_)=>{if(Playing)played=true;else heard=DateTime.UtcNow;};
+        core.IsDocumentPlayingAudioChanged+=(_,_)=>{if(Playing){played=true;Sounding?.Invoke();}else heard=DateTime.UtcNow;};
         core.NavigationCompleted+=(_,e)=>
         {
             if(WebSession.IsRefusal(core.Source)){Set(WebPageState.Refused);return;}

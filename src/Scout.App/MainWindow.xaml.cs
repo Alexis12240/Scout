@@ -1393,7 +1393,7 @@ public partial class MainWindow : Window
         core.IsDocumentPlayingAudioChanged+=(_,_)=>
         {
             // The next song has started: the silence between the two must not put the page to sleep later.
-            if(core.IsDocumentPlayingAudio)webIdleTeardownTimer.Stop();
+            if(core.IsDocumentPlayingAudio){webIdleTeardownTimer.Stop();OnPageHeard(tabId,core);}
             if(!exiting&&(!webVisible||!IsVisible||!ReferenceEquals(browser,createdBrowser))&&!core.IsDocumentPlayingAudio)
             {
                 SuspendBrowserAndScheduleTeardown(immediateSuspend:false);
@@ -2325,7 +2325,7 @@ public partial class MainWindow : Window
     void OnMediaWidgetSnapshotChanged(NowPlayingSnapshot snapshot)
     {
         if(exiting||Dispatcher.HasShutdownStarted)return;
-        Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(UpdateNowPlayingStripVisibility));
+        Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>{OnMusicApp(snapshot);UpdateNowPlayingStripVisibility();}));
     }
     void NowPlayingToggle_Click(object sender,RoutedEventArgs e)=>ToggleNowPlaying();
     Task? mediaStarting;
