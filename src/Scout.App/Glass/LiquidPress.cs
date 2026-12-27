@@ -34,14 +34,55 @@ internal static class LiquidPress
     static void OnDown(object sender, MouseButtonEventArgs e)
     {
         if (sender is not Button button || !button.IsEnabled || !ScoutMotion.Enabled || button.ActualHeight < 8) return;
+        Press(button, e.GetPosition(button));
+    }
+
+    internal static void Press(Button button, Point at)
+    {
         if (Scale(button) is { } scale)
         {
-            double size = Math.Max(button.ActualWidth, button.ActualHeight);
-            // At most three units per side, so a wide button does not run over its neighbours.
-            double grown = 1.0 + Math.Min(button.ActualHeight <= 48 ? 0.05 : 0.02, 6.0 / Math.Max(1.0, size));
+            // Pressed again before it had settled, it goes on from the same side.
+            var (grown, origin) = Growth(button);
+            if (scale.ScaleX == 1.0) button.RenderTransformOrigin = origin;
             Animate(scale, grown, Spring.Response);
         }
-        if (LitByIsland?.Invoke(button) != true || Filled(button)) Glow(button)?.Light(e.GetPosition(button));
+        if (LitByIsland?.Invoke(button) != true || Filled(button)) Glow(button)?.Light(at);
+    }
+
+    /// <summary>How much a button swells: at most three units per side, so a wide one does not run over its neighbours.</summary>
+    internal static double Swell(Button button) =>
+        1.0 + Math.Min(button.ActualHeight <= 48 ? 0.05 : 0.02, 6.0 / Math.Max(1.0, Math.Max(button.ActualWidth, button.ActualHeight)));
+
+    /// <summary>The size it swells to and the point it swells from. Next to the edge of a list or a page it leans towards
+    /// the free side: from its centre, that edge would cut it.</summary>
+    internal static (double Scale, Point Origin) Growth(Button button)
+    {
+        double width = Math.Max(1.0, button.ActualWidth), height = Math.Max(1.0, button.ActualHeight), more = Swell(button) - 1.0;
+        var free = Room(button);
+        double left = Math.Max(0.0, -free.Left), right = Math.Max(0.0, free.Right - width);
+        double above = Math.Max(0.0, -free.Top), below = Math.Max(0.0, free.Bottom - height);
+        more = Math.Min(more, Math.Min((left + right) / width, (above + below) / height));
+        return (1.0 + more, new Point(Side(more * width, left, right), Side(more * height, above, below)));
+
+        // Share of the growth that goes to the first side: half, unless one of them has no room for it.
+        static double Side(double extra, double before, double after) =>
+            extra <= 0.0 ? 0.5 : Math.Clamp(extra * 0.5, Math.Max(0.0, extra - after), Math.Max(before, extra - after)) / extra;
+    }
+
+    /// <summary>What can be drawn around a button without anything cutting it, measured from the button.</summary>
+    internal static Rect Room(Button button)
+    {
+        var free = new Rect(-1e4, -1e4, 2e4, 2e4);
+        for (var parent = VisualTreeHelper.GetParent(button) as Visual; parent is not null; parent = VisualTreeHelper.GetParent(parent) as Visual)
+        {
+            // Outside the window there is nothing either.
+            var clip = VisualTreeHelper.GetClip(parent)?.Bounds
+                ?? (VisualTreeHelper.GetParent(parent) is null && parent is UIElement root ? new Rect(root.RenderSize) : Rect.Empty);
+            if (clip.IsEmpty || button.TransformToAncestor(parent).Inverse is not { } back) continue;
+            free.Intersect(back.TransformBounds(clip));
+            if (free.IsEmpty) return new Rect();
+        }
+        return free;
     }
 
     static void OnUp(object sender, MouseButtonEventArgs e) => Release(sender);
@@ -102,11 +143,13 @@ internal static class LiquidPress
         readonly double corner;
         readonly FrameworkElement? chrome;
         readonly RadialGradientBrush light;
+        readonly ScaleTransform? swell;
         bool fading;
 
         public PressGlow(Button button, AdornerLayer layer) : base(button)
         {
             this.layer = layer;
+            if (button.GetValue(ScaleProperty) is ScaleTransform own && ReferenceEquals(button.RenderTransform, own)) swell = own;
             IsHitTestVisible = false;
             Opacity = 0;
             chrome = button.Template?.FindName("Chrome", button) as Border;
@@ -145,8 +188,28 @@ internal static class LiquidPress
             if (ReferenceEquals(AdornedElement.GetValue(GlowProperty), this)) AdornedElement.ClearValue(GlowProperty);
         }
 
+        /// <summary>Where the button is without its growth. The layer would only read that growth now and then, and the light
+        /// would stay smaller than the button; it is drawn with it instead.</summary>
+        public override GeneralTransform GetDesiredTransform(GeneralTransform transform)
+        {
+            if (swell is null || VisualTreeHelper.GetParent(layer) is not Visual root || VisualTreeHelper.GetParent(AdornedElement) is not Visual parent)
+                return transform;
+            var offset = VisualTreeHelper.GetOffset(AdornedElement);
+            var place = new GeneralTransformGroup();
+            place.Children.Add(new TranslateTransform(offset.X, offset.Y));
+            if (!ReferenceEquals(parent, root)) place.Children.Add(parent.TransformToAncestor(root));
+            return place;
+        }
+
         protected override void OnRender(DrawingContext dc)
         {
+            if (swell is not null)
+            {
+                double x = AdornedElement.RenderTransformOrigin.X * AdornedElement.RenderSize.Width, y = AdornedElement.RenderTransformOrigin.Y * AdornedElement.RenderSize.Height;
+                dc.PushTransform(new TranslateTransform(x, y));
+                dc.PushTransform(swell);
+                dc.PushTransform(new TranslateTransform(-x, -y));
+            }
             // Some buttons answer over a larger area than the one they draw.
             var drawn = chrome is not null && AdornedElement.IsAncestorOf(chrome)
                 ? chrome.TransformToAncestor(AdornedElement).TransformBounds(new Rect(chrome.RenderSize))

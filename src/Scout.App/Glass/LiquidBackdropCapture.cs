@@ -103,6 +103,8 @@ public sealed class LiquidBackdropCapture : IDisposable
     Drawing.Rectangle requestedRegion;
     long sceneSeen;
     int scenePending;
+    bool sceneBusy;
+    DispatcherTimer? sceneRetry;
     bool streaming;
 
     // Reusable single-StretchBlt unified capture state (active when 2+ islands are visible).
@@ -437,6 +439,18 @@ public sealed class LiquidBackdropCapture : IDisposable
     /// <summary>Gives a small window of the launcher the same visibility as the launcher itself: out of the picture its own
     /// glass bends, or in sight while the user takes a screenshot (F8).</summary>
     internal void Follow(IntPtr small) => SetWindowDisplayAffinity(small, affinityApplied ? WdaExcludeFromCapture : WdaNone);
+
+    IntPtr[] pages = [];
+
+    /// <summary>Windows that follow this one and hold a web page, see <see cref="DesktopFrameStream.Pages"/>.</summary>
+    internal void CoverWith(IntPtr[] windows)
+    {
+        pages = windows;
+        if (stream is not null)
+        {
+            stream.Pages = windows;
+        }
+    }
 
     /// <summary>Registers a lens that nothing else is known about: it only bends, and its tint and edge go over it.</summary>
     public void AttachSurface(Border target) => AttachSurface(new GlassLayers(target));
@@ -1410,7 +1424,7 @@ public sealed class LiquidBackdropCapture : IDisposable
         if (isDragging && !dragSceneFilled)
         {
             requestedRegion = AlignToCopy(Drawing.Rectangle.Union(System.Windows.Forms.Screen.FromRectangle(bounds).Bounds, bounds));
-            stream ??= new DesktopFrameStream(OnStreamFrame);
+            stream ??= new DesktopFrameStream(OnStreamFrame) { Pages = pages };
             stream.Blur = SoftBlur;
             stream.Hot = true;
             stream.Request(requestedRegion);
@@ -1423,7 +1437,7 @@ public sealed class LiquidBackdropCapture : IDisposable
             return;
         }
         requestedRegion = wanted;
-        stream ??= new DesktopFrameStream(OnStreamFrame);
+        stream ??= new DesktopFrameStream(OnStreamFrame) { Pages = pages };
         stream.Blur = SoftBlur;
         stream.Hot = isDragging;
         stream.Request(wanted);
@@ -1452,8 +1466,13 @@ public sealed class LiquidBackdropCapture : IDisposable
             WakeCapture();
             return;
         }
+        sceneBusy = false;
         if (!WantsStream || !stream.TryRead(ref sceneSeen, WriteScene))
         {
+            if (sceneBusy)
+            {
+                RetryScene();
+            }
             return;
         }
         if (!streaming)
@@ -1464,7 +1483,25 @@ public sealed class LiquidBackdropCapture : IDisposable
         UpdateCrops();
     }
 
-    void WriteScene(int[] pixels, Drawing.Rectangle region, BackdropCopy soft, Drawing.Rectangle softArea)
+    // A still desktop sends no more frames, so the one that could not be written has to be asked for again.
+    void RetryScene()
+    {
+        if (sceneRetry is null)
+        {
+            sceneRetry = new DispatcherTimer(DispatcherPriority.Render, window.Dispatcher) { Interval = TimeSpan.FromMilliseconds(8) };
+            sceneRetry.Tick += (_, _) =>
+            {
+                sceneRetry.Stop();
+                TakeSceneFrame();
+            };
+        }
+        sceneRetry.Start();
+    }
+
+    /// <summary>Writes a frame into the scene. A bitmap cannot be written while the graphics thread still copies its previous
+    /// content; WPF waits there without limit, and with a busy graphics card the whole window froze. False instead: the
+    /// glass keeps the frame it has and takes the newest one as soon as the bitmap is free.</summary>
+    bool WriteScene(int[] pixels, Drawing.Rectangle region, BackdropCopy soft, Drawing.Rectangle softArea)
     {
         // The scene is the whole desktop and each read refreshes one part of it, so a crop never falls outside.
         var desktop = System.Windows.Forms.SystemInformation.VirtualScreen;
@@ -1477,8 +1514,38 @@ public sealed class LiquidBackdropCapture : IDisposable
         var part = Drawing.Rectangle.Intersect(region, desktop);
         if (part.IsEmpty)
         {
-            return;
+            return true;
         }
+        var now = new Duration(TimeSpan.Zero);
+        if (!scene.TryLock(now))
+        {
+            sceneBusy = true;
+            return false;
+        }
+        try
+        {
+            if (!softScene.TryLock(now))
+            {
+                sceneBusy = true;
+                return false;
+            }
+            try
+            {
+                WriteLocked(scene, softScene, desktop, part, pixels, region, soft, softArea);
+            }
+            finally { softScene.Unlock(); }
+        }
+        finally { scene.Unlock(); }
+        if (isDragging && region == requestedRegion)
+        {
+            dragSceneFilled = true;
+        }
+        return true;
+    }
+
+    static void WriteLocked(WriteableBitmap scene, WriteableBitmap softScene, Drawing.Rectangle desktop, Drawing.Rectangle part,
+        int[] pixels, Drawing.Rectangle region, BackdropCopy soft, Drawing.Rectangle softArea)
+    {
         scene.WritePixels(new Int32Rect(part.X - region.X, part.Y - region.Y, part.Width, part.Height), pixels, region.Width * 4,
             part.X - desktop.X, part.Y - desktop.Y);
         // Requested regions start on a whole pixel of the copy, see AlignToCopy.
@@ -1486,10 +1553,6 @@ public sealed class LiquidBackdropCapture : IDisposable
         if (softX >= 0 && softY >= 0 && softX + soft.Width <= softScene.PixelWidth && softY + soft.Height <= softScene.PixelHeight)
         {
             softScene.WritePixels(new Int32Rect(0, 0, soft.Width, soft.Height), soft.Pixels, soft.Width * 4, softX, softY);
-        }
-        if (isDragging && region == requestedRegion)
-        {
-            dragSceneFilled = true;
         }
     }
 
@@ -1589,6 +1652,7 @@ public sealed class LiquidBackdropCapture : IDisposable
     {
         streaming = false;
         requestedRegion = Drawing.Rectangle.Empty;
+        sceneRetry?.Stop();
         // Frames read before the stop may still show the desktop of another moment; never present them later.
         sceneSeen = stream?.Sequence ?? 0;
         stream?.Stop();

@@ -1826,6 +1826,27 @@
       "en-US": "Not bundled here"
     },
     {
+      "key": "Settings.KeyBridgeMove",
+      "field": "SettingsKeyBridgeMove",
+      "scope": "Scout.App",
+      "es-MX": "Usar aquí",
+      "en-US": "Use here"
+    },
+    {
+      "key": "Settings.KeyBridgeElsewhere",
+      "field": "SettingsKeyBridgeElsewhere",
+      "scope": "Scout.App",
+      "es-MX": "Ahora trabaja para otra copia de Scout. Pásalo a esta para usarlo aquí.",
+      "en-US": "It currently works for another copy of Scout. Move it here to use it in this one."
+    },
+    {
+      "key": "Settings.KeyBridgeFailed",
+      "field": "SettingsKeyBridgeFailed",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo preparar la tecla Windows. Scout sigue como estaba.",
+      "en-US": "The Windows key could not be set up. Scout stays as it was."
+    },
+    {
       "key": "Settings.Shortcut",
       "field": "SettingsShortcut",
       "scope": "Scout.App",
@@ -8252,6 +8273,13 @@
       "en-US": "Pinned and frequent items."
     },
     {
+      "key": "Command.scout-widgets.Detail",
+      "field": "CommandScoutWidgetsDetail",
+      "scope": "Scout.Core",
+      "es-MX": "Temporizador, lo que lees, tu equipo y tus páginas.",
+      "en-US": "Timer, what you are reading, this computer and your pages."
+    },
+    {
       "key": "Command.scout-ntfs.Title",
       "field": "CommandScoutNtfsTitle",
       "scope": "Scout.Core",
@@ -12749,8 +12777,8 @@
       "key": "Settings.OwnWidgetsHint",
       "field": "SettingsOwnWidgetsHint",
       "scope": "Scout.App",
-      "es-MX": "Salen al pulsar Mayús F4, solo cuando tienen algo que decir.",
-      "en-US": "They show with Shift F4, only when they have something to say."
+      "es-MX": "Salen al pulsar Mayús F4 o al escribir «widgets» en la barra.",
+      "en-US": "They show with Shift F4, or by typing “widgets” in the bar."
     },
     {
       "key": "Settings.WidgetOn",
@@ -12968,6 +12996,13 @@
       "scope": "Scout.App",
       "es-MX": "Nada en reproducción",
       "en-US": "Nothing playing"
+    },
+    {
+      "key": "Widgets.ShortcutHint",
+      "field": "WidgetsShortcutHint",
+      "scope": "Scout.App",
+      "es-MX": "Mayús F4 · Widgets",
+      "en-US": "Shift F4 · Widgets"
     },
     {
       "key": "NowPlaying.ShortcutHint",
@@ -13773,6 +13808,13 @@
       "scope": "Scout.App",
       "es-MX": "La última vez no se dio el permiso.",
       "en-US": "Permission was not given last time."
+    },
+    {
+      "key": "Disk.NotReady",
+      "field": "DiskNotReady",
+      "scope": "Scout.App",
+      "es-MX": "La lectura del disco no está lista. Puedes buscar, pero Scout tarda más en ver los cambios.",
+      "en-US": "Disk reading is not ready. You can search, but Scout takes longer to see changes."
     },
     {
       "key": "Disk.Repair",

@@ -354,6 +354,18 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     File.Delete(last);
 }
 
+// 12b. The page of Scout behind the music
+{
+    NowPlayingSnapshot Song(string app, string title, bool playing = true) => NowPlayingSnapshot.Empty with { IsAvailable = true, SourceAppId = app, Title = title, PlaybackState = playing ? MediaPlaybackState.Playing : MediaPlaybackState.Paused };
+    PlayingPages.Heard music = new("youtube-music", "Clair de Lune", true), chat = new("whatsapp-web", "WhatsApp", false), quiet = new("spotify-web", "Spotify", false);
+    Check(!PlayingPages.MayBePage("Spotify.exe") && !PlayingPages.MayBePage("AppleInc.AppleMusicWin_nzyj5cx40ttqa!App") && PlayingPages.MayBePage("MSEdge") && PlayingPages.MayBePage("msedgewebview2.exe"), "Only a browser may be a page of Scout");
+    Check(PlayingPages.Find(Song("MSEdge", "Clair de Lune"), [chat, music], null) == "youtube-music", "The page that says the same song is the one");
+    Check(PlayingPages.Find(Song("MSEdge", "Another song"), [chat, music], null) is null, "The user's own Edge is not taken for a page of Scout");
+    Check(PlayingPages.Find(Song("msedgewebview2.exe", "Another song"), [chat, music], null) == "youtube-music", "The browser inside Scout is the only page playing");
+    Check(PlayingPages.Find(Song("msedgewebview2.exe", "Clair de Lune", false), [chat, quiet], "spotify-web") == "spotify-web", "In pause it is still the last one");
+    Check(PlayingPages.Find(Song("msedgewebview2.exe", "Clair de Lune", false), [chat], "spotify-web") is null, "A page that was closed is not opened again");
+}
+
 // 13. The timer: what counts as one, and a countdown that keeps the hour it ends
 {
     void Reads(string text, int seconds, string? name = null) =>
@@ -363,6 +375,25 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Reads("25 min estudio", 1500, "estudio"); Reads("10 min de pan", 600, "pan"); Reads("1 h 30 repaso", 5400, "repaso"); Reads("1 h 20 min 30 s", 4830); Reads("1 h 40 segundos", 3640); Reads("20 minutes for tea", 1200, "tea");
     foreach (var text in new[] { "", "25", "25 de diciembre", "informe 25 min", "2026", "0 min", "30 h", "10 mm", "3 mosqueteros", "1 hoja", "7 samuráis", "media hora", "min" })
         Check(TimerText.Parse(text) is null, $"«{text}» is still a search");
+    Reads("temporizador 25 min", 1500); Reads("Temporizador de 10 minutos", 600); Reads("temporizador 10", 600); Reads("pon un temporizador de 5 min pasta", 300, "pasta"); Reads("timer 90 s", 90); Reads("set a timer for 1 h 30", 5400);
+    foreach (var text in new[] { "temporizador", "Timer ", "pon un temporizador", "temporizador de" })
+        Check(TimerText.Asks(text) && TimerText.Parse(text) is null, $"«{text}» asks for a timer without a time");
+    foreach (var text in new[] { "temporizadores", "timers.xlsx", "informe temporizador", "temporizador cocina", "25 min" })
+        Check(!TimerText.Asks(text), $"«{text}» does not open the timer");
+    void Said(string text, int seconds, string? name = null) =>
+        Check(TimerText.Ordered(text) is { } read && read.Time == TimeSpan.FromSeconds(seconds) && read.Name == name, $"«{text}» said is a timer");
+    Said("Pon un temporizador de 10 minutos.", 600); Said("¿Ponme un temporizador de diez minutos?", 600); Said("Temporizador de media hora", 1800); Said("pon un temporizador de una hora y media", 5400);
+    Said("Avísame en veinticinco minutos.", 1500); Said("avísame dentro de una hora", 3600); Said("pon un temporizador de cinco minutos para la pasta", 300, "la pasta"); Said("Set a timer for twenty five minutes.", 1500); Said("remind me in half an hour", 1800);
+    foreach (var text in new[] { "25 min", "pon música", "avísame", "avísame cuando llegue", "abre el temporizador" })
+        Check(TimerText.Ordered(text) is null && !TimerText.Asks(text), $"«{text}» said is another order");
+
+    // A profile from before the widgets: the ones of Scout are on, and nothing the user had is lost.
+    string old = Path.Combine(Path.GetTempPath(), "scout-old-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(old);
+    File.WriteAllText(Path.Combine(old, "settings.json"), """{"IdentityVersion":1,"Theme":"Oscuro","EnabledWebWidgets":["whatsapp-web"]}""");
+    var before = ScoutSettings.Load(old); before.Save(old); var after = ScoutSettings.Load(old);
+    Check(after.EnabledOwnWidgets.SequenceEqual(["reading", "tasks", "machine", "timer", "agenda"]) && after.EnabledWebWidgets.SequenceEqual(["whatsapp-web"]), "An older profile gets the widgets of Scout");
+    Directory.Delete(old, true);
+    Check(TimerText.Parse("temporizador cocina") is null, "A file about timers is still a search");
 
     var now = new DateTime(2026, 12, 26, 16, 5, 0, DateTimeKind.Utc);
     var timer = new ScoutTimer(() => now);
@@ -453,6 +484,21 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     var both = new WebNews(() => now);
     both.Title("(5) WhatsApp");
     Check(!both.Notice("(5) WhatsApp") && both.Unread == 5, "A notice already counted in the title is not counted twice");
+
+    both.Seen(); now = now.AddMinutes(1);
+    Check(both.Notice("(5) WhatsApp") && both.Any && both.Unread == 5, "Another message in a conversation already counted is announced");
+    both.Seen();
+    Check(!both.Any, "And seeing it is enough");
+    both.Notice("(5) WhatsApp"); both.Title("(4) WhatsApp"); now = now.AddSeconds(6); both.Settle();
+    Check(!both.Any, "Read on the phone, it goes away too");
+
+    var music = WebNap.Quiet(TimeSpan.FromSeconds(2), true, 180);
+    Check(!music.Sleeps && !music.Leaves && music.Next > TimeSpan.FromMinutes(2), "The silence between two songs neither stops nor closes the page");
+    var paused = WebNap.Quiet(TimeSpan.FromMinutes(4), true, 180);
+    Check(paused.Sleeps && !paused.Leaves, "Music left paused sleeps, and is still there");
+    Check(WebNap.Quiet(TimeSpan.FromMinutes(15), true, 180).Leaves, "And closes in the end");
+    Check(WebNap.Quiet(TimeSpan.Zero, false, 180) is { Sleeps: true, Leaves: false } silent && silent.Next == TimeSpan.FromMinutes(3) && WebNap.Quiet(TimeSpan.FromMinutes(3), false, 180).Leaves, "Any other page sleeps at once and closes after three minutes");
+    Check(WebWidgetCatalog.Presets.Where(WebNap.Listens).Select(p => p.Id).SequenceEqual(["whatsapp-web"]), "Only the page of messages stays connected");
 
     Check(WebNap.Every(TimeSpan.FromMinutes(10)) == TimeSpan.FromMinutes(2) && WebNap.Every(TimeSpan.FromHours(2)) == TimeSpan.FromMinutes(5), "It looks every two minutes, and every five after an hour unused");
     var all = WebWidgetCatalog.Presets;

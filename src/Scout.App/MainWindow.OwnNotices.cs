@@ -139,7 +139,6 @@ public partial class MainWindow
 
     void OpenWindowsSettings(string page)
     {
-        try{Process.Start(new ProcessStartInfo(page){UseShellExecute=true})?.Dispose();}
-        catch(Exception error) when(error is Win32Exception or InvalidOperationException){NotifyFailure(EnglishLevels?"Windows Settings did not open":"No se abrió la Configuración de Windows",()=>OpenWindowsSettings(page));}
+        OffWindow.OpenAside(()=>Launcher.Open(page),"windows-settings",()=>NotifyFailure(EnglishLevels?"Windows Settings did not open":"No se abrió la Configuración de Windows",()=>OpenWindowsSettings(page)));
     }
 }

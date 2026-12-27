@@ -266,6 +266,9 @@ public static partial class UiStrings
     public static readonly UiString SettingsKeyBridgePrepare=S("Settings.KeyBridgePrepare","Preparar","Set up");
     public static readonly UiString SettingsKeyBridgeRemove=S("Settings.KeyBridgeRemove","Quitar","Remove");
     public static readonly UiString SettingsKeyBridgeUnavailable=S("Settings.KeyBridgeUnavailable","No incluido aquí","Not bundled here");
+    public static readonly UiString SettingsKeyBridgeMove=S("Settings.KeyBridgeMove","Usar aquí","Use here");
+    public static readonly UiString SettingsKeyBridgeElsewhere=S("Settings.KeyBridgeElsewhere","Ahora trabaja para otra copia de Scout. Pásalo a esta para usarlo aquí.","It currently works for another copy of Scout. Move it here to use it in this one.");
+    public static readonly UiString SettingsKeyBridgeFailed=S("Settings.KeyBridgeFailed","No se pudo preparar la tecla Windows. Scout sigue como estaba.","The Windows key could not be set up. Scout stays as it was.");
     public static readonly UiString SettingsShortcut=S("Settings.Shortcut","Atajo alternativo","Alternate shortcut");
     public static readonly UiString ShortcutPage=S("Settings.ShortcutPage","Atajos","Shortcuts");
     public static readonly UiString SearchPage=S("Settings.SearchPage","Búsqueda","Search");
@@ -1184,6 +1187,7 @@ public static partial class UiStrings
     public static readonly UiString CommandScoutSemanticSettingsDetail=S("Command.scout-semantic-settings.Detail","Dispositivo, alcance y procesamiento local.","Device, scope, and local processing.");
     public static readonly UiString CommandScoutFavoritesTitle=S("Command.scout-favorites.Title","Gestionar favoritos","Manage favorites");
     public static readonly UiString CommandScoutFavoritesDetail=S("Command.scout-favorites.Detail","Fijados y frecuentes.","Pinned and frequent items.");
+    public static readonly UiString CommandScoutWidgetsDetail=S("Command.scout-widgets.Detail","Temporizador, lo que lees, tu equipo y tus páginas.","Timer, what you are reading, this computer and your pages.");
     public static readonly UiString CommandScoutNtfsTitle=S("Command.scout-ntfs.Title","Lectura rápida del disco","Fast disk reading");
     public static readonly UiString CommandScoutNtfsDetail=S("Command.scout-ntfs.Detail","Mira cómo está y dale permiso si le falta.","See how it is and give it permission if it needs it.");
     public static readonly UiString CommandScoutStorageTitle=S("Command.scout-storage.Title","Almacenamiento de Scout","Scout storage");
@@ -1826,7 +1830,7 @@ public static partial class UiStrings
     public static readonly UiString SettingsWebWidgets=S("Settings.WebWidgets","Accesos web","Web shortcuts");
     public static readonly UiString SettingsWebWidgetsHint=S("Settings.WebWidgetsHint","Avisan dos páginas como máximo, cuando ya las abriste alguna vez. Sin «Texto», el aviso solo dice cuántos mensajes hay.","Two pages at most announce news, once you have opened them. Without “Text”, the notice only says how many messages there are.");
     public static readonly UiString SettingsOwnWidgets=S("Settings.OwnWidgets","Widgets de Scout","Scout widgets");
-    public static readonly UiString SettingsOwnWidgetsHint=S("Settings.OwnWidgetsHint","Salen al pulsar Mayús F4, solo cuando tienen algo que decir.","They show with Shift F4, only when they have something to say.");
+    public static readonly UiString SettingsOwnWidgetsHint=S("Settings.OwnWidgetsHint","Salen al pulsar Mayús F4 o al escribir «widgets» en la barra.","They show with Shift F4, or by typing “widgets” in the bar.");
     public static readonly UiString SettingsWidgetOn=S("Settings.WidgetOn","Encendido","On");
     public static readonly UiString SettingsWidgetTells=S("Settings.WidgetTells","Avisar","Notify");
     public static readonly UiString SettingsWidgetQuotes=S("Settings.WidgetQuotes","Texto","Text");
@@ -1858,6 +1862,7 @@ public static partial class UiStrings
     public static readonly UiString NowPlayingPrevious=S("NowPlaying.Previous","Pista anterior","Previous track");
     public static readonly UiString NowPlayingNext=S("NowPlaying.Next","Pista siguiente","Next track");
     public static readonly UiString NowPlayingNothingPlaying=S("NowPlaying.NothingPlaying","Nada en reproducción","Nothing playing");
+    public static readonly UiString WidgetsShortcutHint=S("Widgets.ShortcutHint","Mayús F4 · Widgets","Shift F4 · Widgets");
     public static readonly UiString NowPlayingShortcutHint=S("NowPlaying.ShortcutHint","F4 · Reproduciendo ahora","F4 · Now Playing");
     public static readonly UiString SettingsLiquidRefractionCaptureNote=S("Settings.LiquidRefractionCaptureNote","F8 · Pausar para Recortes (30 s)     Ctrl+F8 · Guardar PNG","F8 · Pause for Snipping Tool (30 s)     Ctrl+F8 · Save PNG");
     public static readonly UiString SettingsLiquidGlassSection=S("Settings.LiquidGlassSection","Cristal líquido","Liquid Glass");
@@ -1973,6 +1978,7 @@ public static partial class UiStrings
     public static readonly UiString DiskMissing=S("Disk.Missing","Falta prepararla","Needs to be set up");
     public static readonly UiString DiskMissingWhy=S("Disk.MissingWhy","Windows te pedirá permiso una vez. Mientras tanto puedes buscar, pero Scout tarda más en ver los cambios.","Windows will ask for permission once. Meanwhile you can search, but Scout takes longer to see changes.");
     public static readonly UiString DiskDeclined=S("Disk.Declined","La última vez no se dio el permiso.","Permission was not given last time.");
+    public static readonly UiString DiskNotReady=S("Disk.NotReady","La lectura del disco no está lista. Puedes buscar, pero Scout tarda más en ver los cambios.","Disk reading is not ready. You can search, but Scout takes longer to see changes.");
     public static readonly UiString DiskRepair=S("Disk.Repair","Necesita una reparación","Needs a repair");
     public static readonly UiString DiskChecking=S("Disk.Checking","Comprobando…","Checking…");
     public static readonly UiString DiskCheckingWhy=S("Disk.CheckingWhy","Puedes buscar mientras tanto.","You can search meanwhile.");

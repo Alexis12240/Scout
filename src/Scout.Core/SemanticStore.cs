@@ -8,7 +8,30 @@ using System.Text;
 using System.Text.Json;
 namespace Scout.Core;
 public record IndexedDocument(string Path,string Title,string Root,long Stamp,long Bytes,int Characters=0,int ContentVersion=0,int RevisionEpoch=0);
-public record SemanticHit(Hit Hit,float Score);
+public record SemanticHit(Hit Hit,float Score)
+{
+    /// <summary>How far this document stands out for this query, in standard deviations over every document scored.
+    /// Null when the search had too few documents to tell, or comes from another store.</summary>
+    public double? Standout { get; init; }
+    // It describes the search, not the hit: the same file with the same score is the same hit in a narrower search.
+    public virtual bool Equals(SemanticHit? other)=>other is not null&&EqualityContract==other.EqualityContract&&Hit==other.Hit&&Score.Equals(other.Score);
+    public override int GetHashCode()=>HashCode.Combine(Hit,Score);
+}
+/// <summary>The spread of one query's scores. A cosine alone says little: some queries sit near 0.3 and others near
+/// 0.6 with everything. Distance from the average is comparable between queries.</summary>
+internal struct MeaningScale
+{
+    const int MinimumDocuments=20;
+    const double MinimumDeviation=0.02;
+    int count;double sum,squares;
+    public void Add(float score){if(!float.IsFinite(score))return;count++;sum+=score;squares+=(double)score*score;}
+    public readonly void Apply(List<SemanticHit> hits)
+    {
+        if(count<MinimumDocuments)return;
+        double mean=sum/count,deviation=Math.Max(Math.Sqrt(Math.Max(0,squares/count-mean*mean)),MinimumDeviation);
+        for(int i=0;i<hits.Count;i++)hits[i]=hits[i] with{Standout=(hits[i].Score-mean)/deviation};
+    }
+}
 public sealed record SemanticSearchTiming(double SnapshotMs,double ScoringMs,double SortingMs,double AccessMs,double DetailsMs,int AccessChecks,int DocumentsScored,bool SnapshotReused,bool SnapshotRefreshed=false);
 public sealed record SemanticSnapshotTiming(double RevisionMs,double DocumentCountMs,double VectorCountMs,double MetadataMs,double VectorsMs);
 public static class SemanticMath
@@ -1019,6 +1042,7 @@ public sealed partial class SemanticStore : IDisposable
             var hits=new List<SemanticHit>(limit);
             var admitted=new List<(string Path,float Score,int Ordinal)>(Math.Min(limit,DetailsBatchSize));
             bool usedQuantized=false;
+            var scale=new MeaningScale();
             if (resident is not null)
             {
                 var docs=resident.Documents;
@@ -1196,6 +1220,7 @@ public sealed partial class SemanticStore : IDisposable
                                 if (float.IsFinite(score))
                                 {
                                     heap[heapCount++] = (d, score, mergedOrdinal[d]);
+                                    scale.Add(score);
                                 }
                             }
                         }
@@ -1279,7 +1304,7 @@ public sealed partial class SemanticStore : IDisposable
             else if (quantized is not null
                 && TrySearchQuantized(
                     db, transaction, quantized, quantizedDeltaPaths, profile, query, dimension, root, eligiblePaths, limit, canAdmit,
-                    order, hits, admitted, phase, token,
+                    order, hits, admitted, phase, token, ref scale,
                     out scoringMs, out sortingMs, out accessMs, out detailsMs, out accessChecks, out documentsScored))
             {
                 usedQuantized = true;
@@ -1397,6 +1422,7 @@ public sealed partial class SemanticStore : IDisposable
                 documentsScored = best.Count;
                 var ranked = new (string Path, float Score, int Ordinal)[best.Count];
                 best.Values.CopyTo(ranked, 0);
+                foreach (var scored in ranked) scale.Add(scored.Score);
                 Array.Sort(ranked, order);
                 sortingMs=phase.Elapsed.TotalMilliseconds;
                 int rankedIndex = 0;
@@ -1437,6 +1463,7 @@ public sealed partial class SemanticStore : IDisposable
             bool snapshotReused = usedQuantized
                 ? quantizedReused
                 : resident is not null && snapshotBuilds == buildsBefore && SearchSnapshotRefreshes == refreshesBefore;
+            scale.Apply(hits);
             LastSearchTiming=new(snapshotMs,scoringMs,sortingMs,accessMs,detailsMs,accessChecks,documentsScored,snapshotReused,SearchSnapshotRefreshes!=refreshesBefore);
             return hits;
         }
@@ -1623,6 +1650,7 @@ public sealed partial class SemanticStore : IDisposable
         List<(string Path, float Score, int Ordinal)> admitted,
         Stopwatch phase,
         CancellationToken token,
+        ref MeaningScale scale,
         out double scoringMs,
         out double sortingMs,
         out double accessMs,
@@ -1707,6 +1735,7 @@ public sealed partial class SemanticStore : IDisposable
                     if (mergedHas[d] != 0 && float.IsFinite(mergedScore[d]))
                     {
                         heap[heapCount++] = (d, mergedScore[d], mergedOrdinal[d]);
+                        scale.Add(mergedScore[d]);
                     }
                 }
             }
@@ -1719,6 +1748,7 @@ public sealed partial class SemanticStore : IDisposable
             if (hasDelta)
             {
                 deltaScored = ScoreDeltaDocumentsFloat32(db, transaction, profile, root, eligiblePaths, deltaPaths!, query, dimension, order, token);
+                foreach (var scored in deltaScored) scale.Add(scored.Score);
             }
 
             scoringMs = phase.Elapsed.TotalMilliseconds;

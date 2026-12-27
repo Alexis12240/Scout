@@ -24,7 +24,9 @@ internal sealed class HardwareSliderService : IDisposable
     volatile HardwareLevelsSnapshot _currentLevels = HardwareLevelsSnapshot.Unavailable;
     int _refreshInFlight;
     bool _started;
-    bool _disposed;
+    AudioVolumeNotificationData? _heard;
+    // Read without the lock: the window asks, and the lock can be held while Windows answers.
+    volatile bool _disposed;
 
     internal event Action<HardwareLevelsSnapshot>? LevelsChanged;
 
@@ -299,7 +301,6 @@ internal sealed class HardwareSliderService : IDisposable
             catch (Exception ex) when (IsRecoverableHardwareError(ex))
             {
             }
-            _endpointVolume = null;
         }
 
         if (_renderDevice is not null)
@@ -311,7 +312,14 @@ internal sealed class HardwareSliderService : IDisposable
             catch (Exception ex) when (IsRecoverableHardwareError(ex))
             {
             }
+            // A device that is gone refuses to be released. Its finalizer would try again and close Scout.
+            GC.SuppressFinalize(_renderDevice);
             _renderDevice = null;
+        }
+        if (_endpointVolume is not null)
+        {
+            GC.SuppressFinalize(_endpointVolume);
+            _endpointVolume = null;
         }
     }
 
@@ -360,25 +368,32 @@ internal sealed class HardwareSliderService : IDisposable
         return next;
     }
 
-    void OnAudioVolumeNotification(AudioVolumeNotificationData data)
+    /// <summary>Runs on a thread of Windows. It must not wait for the lock: whoever unregisters this callback holds it, and
+    /// Windows makes that wait for the callback to end.</summary>
+    internal void OnAudioVolumeNotification(AudioVolumeNotificationData data)
+    {
+        Interlocked.Exchange(ref _heard, data);
+        Task.Run(ApplyHeardVolume).Observe("volume-change");
+    }
+
+    void ApplyHeardVolume()
     {
         Action<HardwareLevelsSnapshot>? handler;
-        HardwareLevelsSnapshot next;
         lock (_gate)
         {
-            if (_disposed)
+            // Of several changes in a row, only the last one matters.
+            if (_disposed || Interlocked.Exchange(ref _heard, null) is not { } data)
                 return;
 
-            next = _currentLevels with
+            PublishLevelsLocked(_currentLevels with
             {
                 VolumePercent = WidgetMath.ScalarToPercent(data.MasterVolume),
                 IsMuted = data.Muted,
                 VolumeAvailable = true
-            };
-            PublishLevelsLocked(next, out handler);
+            }, out handler);
         }
 
-        handler?.Invoke(next);
+        handler?.Invoke(_currentLevels);
     }
 
     void OnDefaultRenderDeviceChanged()
@@ -497,14 +512,7 @@ internal sealed class HardwareSliderService : IDisposable
         }
     }
 
-    bool IsDisposed
-    {
-        get
-        {
-            lock (_gate)
-                return _disposed;
-        }
-    }
+    bool IsDisposed => _disposed;
 
     static bool IsRecoverableHardwareError(Exception ex) =>
         ex is COMException
@@ -518,12 +526,26 @@ internal sealed class HardwareSliderService : IDisposable
 
     public void Dispose()
     {
+        if (_disposed)
+            return;
+        _disposed = true;
+        // Windows can take long to let go of the sound device, and the window is who closes this.
+        Task.Run(ReleaseAudio).Observe("volume-release");
+
+        try
+        {
+            _lifetimeCts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        _lifetimeCts.Dispose();
+    }
+
+    void ReleaseAudio()
+    {
         lock (_gate)
         {
-            if (_disposed)
-                return;
-            _disposed = true;
-
             ReleaseAudioEndpointLocked();
             if (_enumerator is not null)
             {
@@ -544,15 +566,6 @@ internal sealed class HardwareSliderService : IDisposable
                 _enumerator = null;
             }
         }
-
-        try
-        {
-            _lifetimeCts.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-        }
-        _lifetimeCts.Dispose();
     }
 
     sealed class EndpointChangeListener : IMMNotificationClient

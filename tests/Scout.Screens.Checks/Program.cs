@@ -43,6 +43,8 @@ internal static class Program
         Tray();
         BrowserRow();
         Notices();
+        NoticeOverDocument();
+        NoticeWithoutScout();
         Menus();
         DropDown();
         Levels();
@@ -55,6 +57,7 @@ internal static class Program
         LargeText();
         LargeWindows();
         Buttons();
+        Pressed();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -828,6 +831,45 @@ internal static class Program
         first.BackdropTint = 60; first.GlassRelief = 72; Pump(100);
         Draw(window, "common-11-glass-sample");
         window.Close();
+        EdgeOverBlack();
+    }
+
+    // Over an almost black desktop the edge is all there is of an island, so it gets 30 % more light, and only there.
+    static void EdgeOverBlack()
+    {
+        var rim = new GlassRim { Radius = 24, Top = GlassRim.BarTop }; var tint = new Border { Background = new LinearGradientBrush(Color.FromArgb(240, 0, 0, 0), Color.FromArgb(60, 0, 0, 0), 90) };
+        var layers = new GlassLayers(new Border(), tint, rim); layers.Watch(true);
+        int redrawn = 0; layers.Changed += () => redrawn++;
+        var legibility = new LiquidLegibility(tint, null, rim: rim); legibility.SetBaseline(tint.Background, true, Colors.Gray);
+        // A change of theme blends the glass by itself first, and for 300 ms what is behind does not count.
+        System.Threading.Thread.Sleep(350);
+        double Over(double level, bool still = true) { legibility.Observe(new(level, level, 0, level)); if (still) legibility.Advance(1, false); return rim.Boost; }
+        double Light() => GlassFrame.Still(new(IslandPose.Rest(new Rect(0, 0, 300, 48), 24), layers.Material), new(0.9, 1), 1)[GlassFrame.Rims].Z;
+
+        Check(Over(128) == 1 && Light() == 1 && Over(24) == 1, "edge: over any other desktop its light is the one it had");
+        Check(Over(8) == GlassRim.OverBlack && Light() == GlassRim.OverBlack && redrawn > 0, "edge: over black the live glass gets 30 % more light and is drawn again");
+        Check(Over(24) == GlassRim.OverBlack && Over(30) == 1, "edge: a desktop near the limit does not make it blink");
+        Over(8, still: false); legibility.Advance(0.1, true);
+        Check(rim.Boost is > 1.02 and < 1.28 && !legibility.Settled, "edge: the light rises little by little");
+        Over(8); layers.Presence = GlassPresence.Unfocused;
+        Check(Math.Abs(Light() - GlassPresence.Unfocused.Light * GlassRim.OverBlack) < 1e-9, "edge: without the focus it still dims");
+        legibility.SetBaseline(null, true, Colors.Gray);
+        Check(rim.Boost == 1, "edge: the solid material keeps its own line");
+        layers.Watch(false);
+
+        // The strokes, for the small windows: lighter on top, on the sides and at the bottom.
+        int[] Lit(double boost)
+        {
+            var edge = new GlassRim { Radius = 24, Top = GlassRim.PanelTop, Boost = boost, Width = 300, Height = 48 };
+            var black = new Border { Background = Brushes.Black, Child = edge, Width = 300, Height = 48 };
+            black.Measure(new Size(300, 48)); black.Arrange(new Rect(0, 0, 300, 48)); black.UpdateLayout();
+            var drawn = new RenderTargetBitmap(300, 48, 96, 96, PixelFormats.Pbgra32); drawn.Render(black);
+            var pixels = new byte[300 * 48 * 4]; drawn.CopyPixels(pixels, 1200, 0);
+            int Peak(IEnumerable<int> at) => at.Max(i => pixels[i * 4 + 1]);
+            return [Peak(Enumerable.Range(0, 5).Select(y => y * 300 + 150)), Peak(Enumerable.Range(0, 5).Select(x => 24 * 300 + x)), Peak(Enumerable.Range(43, 5).Select(y => y * 300 + 150))];
+        }
+        int[] before = Lit(1), after = Lit(GlassRim.OverBlack);
+        Check(before.Zip(after).All(pair => pair.Second > pair.First * 1.15), $"edge: the drawn line is lighter all around ({string.Join(", ", before)} to {string.Join(", ", after)})");
     }
 
     static void LargeText()
@@ -962,11 +1004,94 @@ internal static class Program
             if (button.Template?.FindName("Chrome", button) is not Border chrome) continue;
             buttonsSeen++;
             double corner = chrome.CornerRadius.TopLeft, half = Math.Min(chrome.ActualWidth, chrome.ActualHeight) / 2;
+            if (text == 1) LookAtPress(button, screen);
             if (text == 1 && button.Content is string && chrome.ActualHeight is not (26 or 32 or 40)) Tall.Add($"{screen}: {button.Content} {chrome.ActualHeight:0.#}");
             bool row = button.HorizontalContentAlignment != HorizontalAlignment.Center || button.ActualHeight > ButtonCapsule.Tallest;
             if (corner == 8 || row || Math.Abs(corner - half) < 0.5) continue;
             Square.Add($"{screen}: {button.Name} {System.Windows.Automation.AutomationProperties.GetName(button)} {button.Content} {chrome.ActualWidth:0}x{chrome.ActualHeight:0} corner {corner:0.#}");
         }
+    }
+
+    static readonly List<string> Leaning = [], Cut = [];
+
+    /// <summary>A button that is whole must stay whole while it is pressed.</summary>
+    static void LookAtPress(Button button, string screen)
+    {
+        var free = LiquidPress.Room(button); free.Inflate(0.01, 0.01);
+        double width = button.ActualWidth, height = button.ActualHeight;
+        if (!free.Contains(new Rect(0, 0, width, height))) return;
+        Rect Grown(double scale, Point from) => new(-(scale - 1) * width * from.X, -(scale - 1) * height * from.Y, width * scale, height * scale);
+        string name = $"{screen}: {button.Name} {System.Windows.Automation.AutomationProperties.GetName(button)} {button.Content} {width:0}x{height:0}";
+        if (!free.Contains(Grown(LiquidPress.Swell(button), new Point(0.5, 0.5)))) Leaning.Add(name);
+        var (scale, origin) = LiquidPress.Growth(button);
+        if (!free.Contains(Grown(scale, origin))) Cut.Add(name);
+    }
+
+    static void Pressed()
+    {
+        foreach (var one in Cut) Console.WriteLine("CUT " + one);
+        Check(Cut.Count == 0, $"press: no button is cut while it is pressed; {Leaning.Count} would be if they grew from their centre");
+
+        var edge = new Button { Content = "Vista previa", Width = 160, BorderThickness = new Thickness(0), Margin = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        var middle = new Button { Content = "Vista previa", Width = 160, BorderThickness = new Thickness(0), Margin = new Thickness(40, 20, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+        var list = new StackPanel { Children = { edge, middle } };
+        var layer = new System.Windows.Documents.AdornerDecorator { Child = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden } };
+        var window = Page(layer, 320, 140);
+        var (scale, origin) = LiquidPress.Growth(edge); var (free, centre) = LiquidPress.Growth(middle);
+        Check(origin == new Point(0, 0) && scale == LiquidPress.Swell(edge), "press: against an edge it grows as much, towards the free side");
+        Check(centre == new Point(0.5, 0.5) && free == LiquidPress.Swell(middle), "press: with room around, it grows from its centre");
+        LiquidPress.Press(edge, new Point(80, 16)); LiquidPress.Press(middle, new Point(2, 16)); Pump(700);
+        Draw(window, "common-14-pressed");
+        var page = (FrameworkElement)window.Content;
+        var picture = new RenderTargetBitmap((int)(page.ActualWidth * 2), (int)(page.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
+        picture.Render(page);
+        var at = middle.TransformToAncestor(page).Transform(new Point(0, 16));
+        int Alpha(double x) { var one = new byte[4]; picture.CopyPixels(new Int32Rect((int)(x * 2), (int)(at.Y * 2), 1, 1), one, 4, 0); return one[3]; }
+        // The transform of the button already counts its growth: this is its edge as it is drawn.
+        int rim = Alpha(at.X + 1.5), inside = Alpha(at.X + 6);
+        Check(((ScaleTransform)middle.RenderTransform).ScaleX > 1.03 && rim > 60 && Math.Abs(rim - inside) < 12, $"press: the light reaches the edge of the button that grew ({rim}, {inside})");
+        window.Close();
+    }
+
+    static void NoticeWithoutScout()
+    {
+        var window = new NoticeWindow(new Notice("CheckGlyph", "Análisis semántico listo", "1,204 documentos", "Ver"), _ => new Point(-4000, -4000));
+        window.Open(null, LiquidBrushes.CreateFrost(true), 1); Pump(1200);
+        // What every window gets when it opens.
+        DialogTheme.Paint(window, true, BlackGlass.DesignedTint); Pump(100);
+        int width = (int)window.ActualWidth, height = (int)window.ActualHeight; var pixel = new byte[4];
+        var picture = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32); picture.Render(window);
+        int Alpha(int x, int y) { picture.CopyPixels(new Int32Rect(x, y, 1, 1), pixel, 4, 0); return pixel[3]; }
+        Draw(window, "common-17-notice-window");
+        Check(new[] { Alpha(1, 1), Alpha(width - 2, 1), Alpha(1, height - 2), Alpha(width - 2, height - 2) }.All(a => a == 0) && Alpha(width / 2, 20) > 200, "notices: with Scout hidden only the capsule is seen, with nothing around it");
+        window.Leave(atOnce: true);
+        var plain = new Window { Width = 200, Height = 100 }; DialogTheme.Paint(plain, false, BlackGlass.DesignedTint);
+        Check(plain.Background is not null && plain.Background != Brushes.Transparent, "windows: the others keep their material");
+    }
+
+    static void NoticeOverDocument()
+    {
+        var notice = Piece<Grid>("ToastHost"); var names = (Grid)notice.Tag; names.Children.Clear();
+        MainWindow.DressNotice((Border)names.FindName("ToastSurface"), (GlassRim)names.FindName("ToastRim"), (System.Windows.Shapes.Path)names.FindName("ToastIcon"), (Button)names.FindName("ToastButton"), MainWindow.NoticeKind.Done, false);
+        ((TextBlock)names.FindName("Toast")).Text = UiText.Get(UiStrings.ClipboardFileCopied);
+        // The same columns and rows as the panel.
+        var panel = new Grid { Margin = new Thickness(10, 9, 10, 7) };
+        panel.ColumnDefinitions.Add(new()); panel.ColumnDefinitions.Add(new() { Width = new GridLength(MainWindow.BesideShare, GridUnitType.Star) });
+        panel.RowDefinitions.Add(new()); panel.RowDefinitions.Add(new() { Height = new GridLength(38) });
+        var document = new Border { Background = Brushes.White, Margin = new Thickness(0, 0, 6, 0) }; Grid.SetColumn(document, 1);
+        panel.Children.Add(document); panel.Children.Add(notice);
+        var window = Page(panel, 730, 420);
+        Rect Place(FrameworkElement piece) => piece.TransformToAncestor(panel).TransformBounds(new Rect(piece.RenderSize));
+        MainWindow.PutNotice(notice, MainWindow.NoticeSpot.List); Pump(100);
+        Draw(window, "common-15-notice-beside");
+        Check(!Place(notice).IntersectsWith(Place(document)) && Place(notice).Left >= 0, "notices: with a document at the side, the notice stays over the list");
+        Grid.SetColumn(document, 0); Grid.SetColumnSpan(document, 2);
+        MainWindow.PutNotice(notice, MainWindow.NoticeSpot.Footer); Pump(100);
+        Draw(window, "common-16-notice-footer");
+        Check(Place(notice).Top >= Place(document).Bottom - 2 && Place(notice).Bottom <= panel.ActualHeight + 2, "notices: with a page over all the panel, the notice takes the place of the footer");
+        MainWindow.PutNotice(notice, MainWindow.NoticeSpot.Panel); Pump(100);
+        Check(Grid.GetColumnSpan(notice) == 2 && Grid.GetRowSpan(notice) == 1 && notice.MaxWidth == 560, "notices: and then it goes back to its place");
+        window.Close();
     }
 
     static void Buttons()

@@ -46,6 +46,7 @@ internal sealed class BrowserPopupWindow : Window
             }
         };
 
+        SourceInitialized += (_, _) => (owner as MainWindow)?.FollowPages();
         Closed += (_, _) =>
         {
             closed = true;

@@ -109,6 +109,7 @@ public partial class MainWindow
     void OnGlassStateChanged(object? sender,EventArgs e)
     {
         widgetsPanel?.FollowCapture();
+        FollowPages();
         // With battery saver or a remote desktop nothing behind Scout can be read, and the glass alone would not protect the text.
         if(liquidBackdrop is {} backdrop&&lastLiquidRefractionSnapshot is {} last&&last.Unread!=backdrop.CannotRead)ApplyLiquidRefractionState();
     }

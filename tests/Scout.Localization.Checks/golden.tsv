@@ -601,6 +601,8 @@ K	Command.scout-updates.Detail	es-MX	Comprobar nuevas versiones en el canal púb
 K	Command.scout-updates.Detail	en-US	Check new versions on the signed public channel.
 K	Command.scout-updates.Title	es-MX	Buscar actualizaciones de Scout
 K	Command.scout-updates.Title	en-US	Check for Scout updates
+K	Command.scout-widgets.Detail	es-MX	Temporizador, lo que lees, tu equipo y tus páginas.
+K	Command.scout-widgets.Detail	en-US	Timer, what you are reading, this computer and your pages.
 K	Command.screenshot.Detail	es-MX	Abre la herramienta de recorte de Windows.
 K	Command.screenshot.Detail	en-US	Open the Windows snipping tool.
 K	Command.screenshot.Title	es-MX	Recorte de pantalla
@@ -923,6 +925,8 @@ K	Disk.NoFolders	es-MX	Sin carpetas
 K	Disk.NoFolders	en-US	No folders
 K	Disk.NoFoldersWhy	es-MX	Elige en qué carpetas busca Scout.
 K	Disk.NoFoldersWhy	en-US	Choose which folders Scout searches.
+K	Disk.NotReady	es-MX	La lectura del disco no está lista. Puedes buscar, pero Scout tarda más en ver los cambios.
+K	Disk.NotReady	en-US	Disk reading is not ready. You can search, but Scout takes longer to see changes.
 K	Disk.PrepareAction	es-MX	Preparar
 K	Disk.PrepareAction	en-US	Set up
 K	Disk.Preparing	es-MX	Preparando…
@@ -2749,8 +2753,14 @@ K	Settings.IntegratedAuto	es-MX	Auto con integrada
 K	Settings.IntegratedAuto	en-US	Auto with integrated GPU
 K	Settings.KeyBridge	es-MX	Auxiliar de tecla Windows (UAC)
 K	Settings.KeyBridge	en-US	Windows key helper (UAC)
+K	Settings.KeyBridgeElsewhere	es-MX	Ahora trabaja para otra copia de Scout. Pásalo a esta para usarlo aquí.
+K	Settings.KeyBridgeElsewhere	en-US	It currently works for another copy of Scout. Move it here to use it in this one.
+K	Settings.KeyBridgeFailed	es-MX	No se pudo preparar la tecla Windows. Scout sigue como estaba.
+K	Settings.KeyBridgeFailed	en-US	The Windows key could not be set up. Scout stays as it was.
 K	Settings.KeyBridgeHint	es-MX	Opcional: captura la tecla Windows sola incluso sobre ventanas elevadas.
 K	Settings.KeyBridgeHint	en-US	Optional: captures the standalone Windows key even over elevated windows.
+K	Settings.KeyBridgeMove	es-MX	Usar aquí
+K	Settings.KeyBridgeMove	en-US	Use here
 K	Settings.KeyBridgePrepare	es-MX	Preparar
 K	Settings.KeyBridgePrepare	en-US	Set up
 K	Settings.KeyBridgeRemove	es-MX	Quitar
@@ -2865,8 +2875,8 @@ K	Settings.Options	es-MX	Opciones de Scout
 K	Settings.Options	en-US	Scout options
 K	Settings.OwnWidgets	es-MX	Widgets de Scout
 K	Settings.OwnWidgets	en-US	Scout widgets
-K	Settings.OwnWidgetsHint	es-MX	Salen al pulsar Mayús F4, solo cuando tienen algo que decir.
-K	Settings.OwnWidgetsHint	en-US	They show with Shift F4, only when they have something to say.
+K	Settings.OwnWidgetsHint	es-MX	Salen al pulsar Mayús F4 o al escribir «widgets» en la barra.
+K	Settings.OwnWidgetsHint	en-US	They show with Shift F4, or by typing “widgets” in the bar.
 K	Settings.Paths	es-MX	Rutas efectivas del motor
 K	Settings.Paths	en-US	Effective engine paths
 K	Settings.PathsHint	es-MX	Detectar archivos no confirma que el motor funcione. La verificación se realiza al usarlo.
@@ -4185,6 +4195,8 @@ K	Voice.Volume	es-MX	Volumen al {0} %
 K	Voice.Volume	en-US	Volume at {0}%
 K	WhatsNew.Title	es-MX	Novedades de Scout
 K	WhatsNew.Title	en-US	What's new in Scout
+K	Widgets.ShortcutHint	es-MX	Mayús F4 · Widgets
+K	Widgets.ShortcutHint	en-US	Shift F4 · Widgets
 K	Window.Back	es-MX	Volver
 K	Window.Back	en-US	Back
 K	Window.BackHint	es-MX	Volver · Escape
@@ -6637,6 +6649,13 @@ C	scout-updates	Category	en-US	Scout
 C	scout-updates	Detail	es-MX	Comprobar nuevas versiones en el canal público firmado.
 C	scout-updates	Detail	en-US	Check new versions on the signed public channel.
 C	scout-updates	Aliases	*	actualizar actualiza actualizaciones comprobar buscar version update updates check scout  Check for Scout updates
+C	scout-widgets	Title	es-MX	Widgets
+C	scout-widgets	Title	en-US	Widgets
+C	scout-widgets	Category	es-MX	Scout
+C	scout-widgets	Category	en-US	Scout
+C	scout-widgets	Detail	es-MX	Temporizador, lo que lees, tu equipo y tus páginas.
+C	scout-widgets	Detail	en-US	Timer, what you are reading, this computer and your pages.
+C	scout-widgets	Aliases	*	widgets temporizador timer cuenta regresiva  Widgets
 C	screenshot	Title	es-MX	Recorte de pantalla
 C	screenshot	Title	en-US	Snipping Tool
 C	screenshot	Category	es-MX	Herramientas

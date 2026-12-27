@@ -163,8 +163,8 @@ public partial class MainWindow : Window
             EnsureMode();
             UpdateRoots();ApplyLauncherLayout(allowMotion:false);
             if(pendingSelectAllRevision!=0&&pendingSelectAllRevision==shortcutActivationRevision)SelectQueryTextForActivation(pendingSelectAllRevision);
-            else QueryBox.Focus();
-            if(Environment.GetCommandLineArgs().Contains("--background")&&!startupVisibilityRequested){if(!startedHidden)ArmBackgroundBootGrace();Hide();}
+            else if(!preparingHidden)QueryBox.Focus();
+            if(!preparingHidden&&Environment.GetCommandLineArgs().Contains("--background")&&!startupVisibilityRequested){if(!startedHidden)ArmBackgroundBootGrace();Hide();}
             StartUiStallMonitor();
             _ = Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(()=>
             {
@@ -232,7 +232,7 @@ public partial class MainWindow : Window
     void ShowScout()
     {
         long showStarted=System.Diagnostics.Stopwatch.GetTimestamp();
-        CancelBackgroundBootGrace();
+        CancelBackgroundBootGrace();FinishHiddenPreparation();
         var target=Native.Capture();if(Native.ValidExternal(target))previous=target;
         long activation=++shortcutActivationRevision;
         startupVisibilityRequested=true;ShowActivated=true;
@@ -471,6 +471,7 @@ public partial class MainWindow : Window
         dialog.ApplyWindowsSearchPlan=ApplyWindowsSearchPlanAsync;
         ConnectAgenda(dialog);
         dialog.IsKeyBridgeInstalled=IsKeyBridgeInstalledForCurrentApp;
+        dialog.IsKeyBridgeElsewhere=IsKeyBridgeInstalledForAnotherCopy;
         dialog.CanPrepareKeyBridge=CanPrepareKeyBridgeFromCurrentApp;
         dialog.ToggleKeyBridge=ToggleKeyBridgeOptInAsync;
         dialog.ForgetQueryPreferences=AskToForgetLearning;
@@ -934,7 +935,12 @@ public partial class MainWindow : Window
             string? appTarget=item.Hit.Kind==HitKinds.App
                 ? (ShortcutMetadata.CachedTarget(item.Hit.Path) is {Length:>0} cachedTarget ? cachedTarget : await Task.Run(()=>ShortcutMetadata.Read(item.Hit.Path).Target))
                 : null;
-            if(item.Hit.Kind!=HitKinds.App || !RunningApps.TryMatch(runningApps,appTarget!,out var running) || !RunningApps.Activate(running))Launcher.Open(item.Hit.Path);Remember(item);await LearnQuerySelectionAsync(selectionQuery,item);HideAfterChoosing(item);
+            if(item.Hit.Kind!=HitKinds.App || !RunningApps.TryMatch(runningApps,appTarget!,out var running) || !RunningApps.Activate(running))
+            {
+                if(!await OpenAndLeave(item.Hit.Path,()=>{Launcher.Open(item.Hit.Path);return true;},item,()=>HideAfterChoosing(item)))return;
+                await LearnQuerySelectionAsync(selectionQuery,item);return;
+            }
+            Remember(item);await LearnQuerySelectionAsync(selectionQuery,item);HideAfterChoosing(item);
         }
         catch(Exception ex){NotifyFailure(PlainError.Text(ex,UiText.Language));}
     }
@@ -1039,7 +1045,7 @@ public partial class MainWindow : Window
             {var currentQuery=SearchQuery.Parse(QueryBox.Text.Trim()).Text;if(currentQuery.Length>0)Add(UiStrings.MenuForgetQuery,UiStrings.MenuPrivacy,"CloseIcon",async()=>await ForgetQueryPreferencesAsync(currentQuery),always:true);}
             Add(UiStrings.KindSettings,UiStrings.MenuGeneral,"SettingsIcon",Preferences,"Ctrl+,");
             Add(UiStrings.TrayFavorites,UiStrings.MenuGeneral,"PinIcon",async()=>await ManageFavorites());
-            Add(UiStrings.MenuWidgets,UiStrings.MenuGeneral,"MusicIcon",()=>ToggleWidgets().Observe("widgets-open"),"Shift+F4");
+            Add(UiStrings.MenuWidgets,UiStrings.MenuGeneral,"WidgetDrawerIcon",()=>ToggleWidgets().Observe("widgets-open"),"Shift+F4");
             Add(UiStrings.MenuDiagnostics,UiStrings.MenuGeneral,"ActivityIcon",ShowDiagnostics);
             Add(UiStrings.MenuStorage,UiStrings.MenuGeneral,"MemoryIcon",()=>OpenPreferences(PreferenceSection.Storage));
             Add(UiStrings.SettingsWhatsNew,UiStrings.MenuGeneral,"InfoIcon",()=>ShowWhatsNew());
@@ -1108,7 +1114,7 @@ public partial class MainWindow : Window
                 var source=System.Windows.Interop.Imaging.CreateBitmapSourceFromHBitmap(
                     hBitmap,IntPtr.Zero,Int32Rect.Empty,System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
                 source.Freeze();
-                Clipboard.SetImage(source);
+                await SharedClipboard.SetImage(source);
             }
             finally{DeleteGdiObject(hBitmap);}
             Notify(UiText.Language.StartsWith("en",StringComparison.OrdinalIgnoreCase)
@@ -1208,16 +1214,18 @@ public partial class MainWindow : Window
     {
         var selected=Results.SelectedItem as ResultItem;
         if(!DirectPathResolver.ShouldCopySelectedFile(QueryBox.IsKeyboardFocusWithin,QueryBox.SelectionLength,compact,selected?.Hit.Kind,selected?.Hit.Path))return false;
-        var path=selected!.Hit.Path;
-        bool exists=selected.Hit.Kind==HitKinds.Folder?Directory.Exists(path):File.Exists(path);
-        if(!exists){NotifyFailure(UiText.Get(selected.Hit.Kind==HitKinds.Folder?UiStrings.FolderNoLongerAvailableOutside:UiStrings.FileNoLongerAvailable));return true;}
+        CopySelectedFile(selected!.Hit.Path,selected.Hit.Kind==HitKinds.Folder).Observe("copy");
+        return true;
+    }
+    async Task CopySelectedFile(string path,bool folder)
+    {
         try
         {
-            Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection{path});
+            if(!await Task.Run(()=>folder?Directory.Exists(path):File.Exists(path))){NotifyFailure(UiText.Get(folder?UiStrings.FolderNoLongerAvailableOutside:UiStrings.FileNoLongerAvailable));return;}
+            await SharedClipboard.SetFile(path);
             NotifyDone(UiText.Get(UiStrings.ClipboardFileCopied));
         }
         catch(Exception ex){NotifyFailure(PlainError.Text(ex,UiText.Language));}
-        return true;
     }
     void ReturnToLauncher()
     {
@@ -1388,6 +1396,8 @@ public partial class MainWindow : Window
         };
         core.IsDocumentPlayingAudioChanged+=(_,_)=>
         {
+            // The next song has started: the silence between the two must not put the page to sleep later.
+            if(core.IsDocumentPlayingAudio)webIdleTeardownTimer.Stop();
             if(!exiting&&(!webVisible||!IsVisible||!ReferenceEquals(browser,createdBrowser))&&!core.IsDocumentPlayingAudio)
             {
                 SuspendBrowserAndScheduleTeardown(immediateSuspend:false);
@@ -1796,7 +1806,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            if(TrySongOrder(utterance))return;
+            if(TryTimerOrder(utterance)||TrySongOrder(utterance))return;
             var intent=await EnsureVoiceIntentEngine().ResolveAsync(utterance,CancellationToken.None).ConfigureAwait(false);
             if(exiting||Dispatcher.HasShutdownStarted)return;
             _=Dispatcher.BeginInvoke(new Action(()=>
@@ -2512,13 +2522,6 @@ public partial class MainWindow : Window
         nowPlayingUserForced=false;
         UpdateNowPlayingStripVisibility();
     }
-    internal void OpenPlayingSource()
-    {
-        var track=mediaWidgetService?.CurrentSnapshot;
-        if(track is not {IsAvailable:true})return;
-        if(!RunningApps.FocusMedia(track))
-            NotifyFailure(EnglishLevels?"Couldn't find the player window":"No se encontró la ventana del reproductor");
-    }
     void UpdateNowPlayingStripVisibility()
     {
         if(NowPlayingStrip is null)return;
@@ -2528,6 +2531,7 @@ public partial class MainWindow : Window
         bool playing=snap?.IsPlaying==true;
         bool changed=mediaKey!=key||playing!=mediaWasPlaying;
         if(!hasMedia||changed)nowPlayingUserHidden=false;
+        if(changed&&hasMedia)NamePlayingPage(snap!).Observe("now-playing-page");
         mediaKey=key;
         mediaWasPlaying=playing;
         if(changed||!hasMedia)mediaIdle.Stop();

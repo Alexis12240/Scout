@@ -27,6 +27,8 @@ public partial class MainWindow
     void NotifyDone(string message,Action? undo=null)=>ShowNotice(message,NoticeKind.Done,undo);
     /// <summary>It could not be done. With <paramref name="retry"/>, it can be tried again from here.</summary>
     void NotifyFailure(string message,Action? retry=null)=>ShowNotice(message,NoticeKind.Failed,retry);
+    /// <summary>Something to know, with a button that leads to where it is solved.</summary>
+    void NotifyOffer(string message,UiString label,Action open)=>ShowNotice(message,NoticeKind.Plain,open,label);
 
     void PrepareNotices()
     {
@@ -40,17 +42,42 @@ public partial class MainWindow
             HideNotice();
             run?.Invoke();
         };
+        // The document can come, grow or go while the notice is there.
+        PreviewHost.SizeChanged+=(_,_)=>PlaceNotice();
+        PreviewHost.IsVisibleChanged+=(_,_)=>PlaceNotice();
+        BrowserPanel.IsVisibleChanged+=(_,_)=>PlaceNotice();
     }
 
-    void ShowNotice(string message,NoticeKind kind,Action? action)
+    internal enum NoticeSpot{Panel,List,Footer}
+
+    void PlaceNotice()
+    {
+        if(ToastHost.Visibility!=Visibility.Visible)return;
+        bool document=PreviewHost.IsVisible;
+        PutNotice(ToastHost,document&&Grid.GetColumn(PreviewHost)==1?NoticeSpot.List:BrowserPanel.IsVisible||document&&preview?.IsWindow==true?NoticeSpot.Footer:NoticeSpot.Panel);
+    }
+
+    /// <summary>Over the list when a document is at its side, so it never touches it. A page of the web and the preview of another
+    /// program are windows of their own and cover whatever Scout draws: there the notice takes the place of the footer.</summary>
+    internal static void PutNotice(FrameworkElement notice,NoticeSpot place)
+    {
+        Grid.SetColumnSpan(notice,place==NoticeSpot.List?1:2);
+        Grid.SetRowSpan(notice,place==NoticeSpot.Footer?2:1);
+        notice.Margin=place==NoticeSpot.Footer?new Thickness(16,0,16,-1):new Thickness(16,12,16,12);
+        notice.MaxWidth=place==NoticeSpot.Footer?double.PositiveInfinity:560;
+    }
+
+    void ShowNotice(string message,NoticeKind kind,Action? action,UiString? label=null)
     {
         if(exiting)return;
         bool entering=ToastHost.Visibility!=Visibility.Visible;
         Toast.Text=message;
         DressNotice(ToastSurface,ToastRim,ToastIcon,ToastButton,kind,action is not null);
+        if(label is not null)ToastButton.Content=UiText.Get(label);
         noticeAction=action;
         ToastHost.Visibility=Visibility.Visible;
         UpdateLauncherLayout();
+        PlaceNotice();
         if(entering)Motion.Reveal(ToastHost);
         toastTimer.Stop();
         toastTimer.Interval=action is null?NoticeTime:NoticeTimeWithButton;
@@ -93,22 +120,17 @@ public partial class MainWindow
     }
 
     /// <summary>Copies text and offers to leave the clipboard as it was, when what it had was also text.</summary>
-    void CopyWithUndo(string text,UiString done)
+    async System.Threading.Tasks.Task CopyWithUndo(string text,UiString done)
     {
-        string? before=null;
-        try
-        {
-            // Only text can be put back whole; anything else is left without the button.
-            if(Clipboard.ContainsText()&&!Clipboard.ContainsFileDropList()&&!Clipboard.ContainsImage())before=Clipboard.GetText();
-        }
-        catch(ExternalException){}
-        try{Clipboard.SetText(text);}
-        catch(ExternalException){NotifyFailure(UiText.Get(UiStrings.ClipboardBusyTryAgain),()=>CopyWithUndo(text,done));return;}
-        uint copied=ClipboardWatch.Moment;
+        // Only text can be put back whole; anything else is left without the button.
+        string? before=await SharedClipboard.OnlyText();
+        uint copied;
+        try{copied=(await SharedClipboard.SetText(text)).After;}
+        catch(ExternalException){NotifyFailure(UiText.Get(UiStrings.ClipboardBusyTryAgain),()=>CopyWithUndo(text,done).Observe("copy"));return;}
         NotifyDone(UiText.Get(done),string.IsNullOrEmpty(before)||before==text?null:()=>
         {
             // Something copied since then, in Scout or anywhere else, is not lost.
-            if(ClipboardWatch.Moment==copied)CopyAgain(before);
+            if(ClipboardWatch.Moment==copied)CopyAgain(before).Observe("copy-undo");
         });
     }
 

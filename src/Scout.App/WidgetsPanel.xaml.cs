@@ -40,7 +40,7 @@ public partial class WidgetsPanel : Popup
         // The bar is black at the top with either theme, and so is this.
         Resources.MergedDictionaries.Add(ThemePalette.Glass);
         PlacementTarget=owner;CustomPopupPlacementCallback=Place;
-        legibility=new(Tint,Shadow);
+        legibility=new(Tint,Shadow,rim:Rim);
         LensMask.SizeChanged+=(_,_)=>ClipLens();
         Contents.SizeChanged+=(_,_)=>{if(!ticking)Pose(growth);};
         clock.Tick+=(_,_)=>Refresh();
@@ -187,22 +187,11 @@ public partial class WidgetsPanel : Popup
         var bar=owner.BarBounds;
         var origin=owner.PointToScreen(new Point());
         var area=System.Windows.Forms.Screen.FromPoint(new((int)(origin.X+target.Width/2),(int)(origin.Y+bar.Top*scale))).WorkingArea;
-        double top=(bar.Top-margin)*scale,right=(bar.Right+Gap-margin)*scale,left=(bar.Left-Gap-margin)*scale-popup.Width;
         double inside=margin*scale;
-        double x;
-        bool before=toTheLeft;
-        toTheLeft=false;
-        if(origin.X+right+inside+popup.Width<=area.Right)x=right;
-        else if(origin.X+left+inside>=area.Left){x=left;toTheLeft=true;}
-        else
-        {
-            // No room at either side: under the bar, against its right end.
-            x=(bar.Right-margin)*scale-popup.Width;top=(bar.Bottom+Gap-margin)*scale;toTheLeft=true;
-        }
-        if(before!=toTheLeft)Glass.HorizontalAlignment=toTheLeft?HorizontalAlignment.Right:HorizontalAlignment.Left;
-        double bottom=origin.Y+top+inside+popup.Height;
-        if(bottom>area.Bottom)top-=bottom-area.Bottom;
-        return [new(new Point(x,top),PopupPrimaryAxis.None)];
+        var onScreen=new Rect(origin.X+bar.X*scale,origin.Y+bar.Y*scale,bar.Width*scale,bar.Height*scale);
+        var (corner,fromRight)=BesideBar.Place(onScreen,popup,new Rect(area.Left,area.Top,area.Width,area.Height),Gap*scale,owner.PinnedPages());
+        if(fromRight!=toTheLeft){toTheLeft=fromRight;Glass.HorizontalAlignment=toTheLeft?HorizontalAlignment.Right:HorizontalAlignment.Left;}
+        return [new(new Point(corner.X-origin.X-inside,corner.Y-origin.Y-inside),PopupPrimaryAxis.None)];
     }
 
     internal void Observe(Border lens,BackdropSample sample){if(ReferenceEquals(lens,Lens))legibility.Observe(sample);}

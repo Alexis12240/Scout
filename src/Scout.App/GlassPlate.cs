@@ -26,7 +26,7 @@ internal sealed class GlassPlate : Grid
         IsHitTestVisible=false;
         mask.Children.Add(lens);
         Children.Add(shadow);Children.Add(mask);Children.Add(tint);Children.Add(rim);
-        legibility=new(tint,shadow,slim:slim);
+        legibility=new(tint,shadow,slim:slim,rim:rim);
         mask.SizeChanged+=(_,_)=>ClipLens();
         Radius=radius;
     }

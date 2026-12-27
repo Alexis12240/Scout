@@ -37,6 +37,19 @@ public sealed class GlassRim : FrameworkElement
         }
     }
 
+    /// <summary>Light on the edge over an almost black desktop, where the edge is all there is of the island.</summary>
+    internal const double OverBlack = 1.3;
+
+    public static readonly DependencyProperty BoostProperty = DependencyProperty.Register(nameof(Boost), typeof(double), typeof(GlassRim),
+        new FrameworkPropertyMetadata(1.0, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>What the desktop behind adds to the light: 1, or up to <see cref="OverBlack"/>.</summary>
+    public double Boost
+    {
+        get => (double)GetValue(BoostProperty);
+        set => SetValue(BoostProperty, value);
+    }
+
     /// <summary>One even and faint line, for the solid material that takes the place of the glass.</summary>
     public bool Flat
     {
@@ -87,9 +100,10 @@ public sealed class GlassRim : FrameworkElement
             dc.DrawRoundedRectangle(null, FlatLine, new Rect(0.5, 0.5, ActualWidth - 1.0, ActualHeight - 1.0), r, r);
             return;
         }
+        double lit = light * Boost;
         Line(dc, 0.35, 0.45, Colors.Black, y => 0.8 * Math.Clamp(1.0 + 1.6 * Math.Min(y, 0.0), 0.0, 1.0) * (1.0 - y * y));
-        Line(dc, 1.3, 0.5, Colors.White, y => light * 0.16 * (1.0 - Math.Abs(y)));
-        Line(dc, 0.7, 0.45, Colors.White, y => light * (y > 0.0 ? 0.62 * Math.Pow(y, 1.4) : Top * y * y));
+        Line(dc, 1.3, 0.5, Colors.White, y => lit * 0.16 * (1.0 - Math.Abs(y)));
+        Line(dc, 0.7, 0.45, Colors.White, y => lit * (y > 0.0 ? 0.62 * Math.Pow(y, 1.4) : Top * y * y));
     }
 
     /// <param name="opacity">Opacity for the vertical part of the outward normal: -1 on top, 0 on the sides, 1 at the bottom.</param>

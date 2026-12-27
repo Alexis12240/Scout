@@ -84,6 +84,7 @@ internal static class UiIcons
         ["scout-appearance"] = "PaintIcon",
         ["scout-identity"] = "PaintIcon",
         ["scout-semantic-settings"] = "SparklesIcon",
+        ["scout-widgets"] = "WidgetDrawerIcon",
         ["scout-favorites"] = "StarIcon",
         ["scout-ntfs"] = "ShieldIcon",
         ["scout-storage"] = "HardDriveIcon",

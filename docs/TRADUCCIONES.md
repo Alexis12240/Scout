@@ -47,9 +47,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2143 (`es-MX` / `en-US`)  
-- `Scout.App`: 1725 claves
-- `Scout.Core`: 292 claves
+**Total de claves sincronizadas:** 2149 (`es-MX` / `en-US`)  
+- `Scout.App`: 1730 claves
+- `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
 
@@ -315,6 +315,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.KeyBridgePrepare` | `Scout.App` | `SettingsKeyBridgePrepare` | Preparar | Set up |
 | `Settings.KeyBridgeRemove` | `Scout.App` | `SettingsKeyBridgeRemove` | Quitar | Remove |
 | `Settings.KeyBridgeUnavailable` | `Scout.App` | `SettingsKeyBridgeUnavailable` | No incluido aquí | Not bundled here |
+| `Settings.KeyBridgeMove` | `Scout.App` | `SettingsKeyBridgeMove` | Usar aquí | Use here |
+| `Settings.KeyBridgeElsewhere` | `Scout.App` | `SettingsKeyBridgeElsewhere` | Ahora trabaja para otra copia de Scout. Pásalo a esta para usarlo aquí. | It currently works for another copy of Scout. Move it here to use it in this one. |
+| `Settings.KeyBridgeFailed` | `Scout.App` | `SettingsKeyBridgeFailed` | No se pudo preparar la tecla Windows. Scout sigue como estaba. | The Windows key could not be set up. Scout stays as it was. |
 | `Settings.Shortcut` | `Scout.App` | `SettingsShortcut` | Atajo alternativo | Alternate shortcut |
 | `Settings.ShortcutPage` | `Scout.App` | `ShortcutPage` | Atajos | Shortcuts |
 | `Settings.SearchPage` | `Scout.App` | `SearchPage` | Búsqueda | Search |
@@ -1233,6 +1236,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Command.scout-semantic-settings.Detail` | `Scout.Core` | `CommandScoutSemanticSettingsDetail` | Dispositivo, alcance y procesamiento local. | Device, scope, and local processing. |
 | `Command.scout-favorites.Title` | `Scout.Core` | `CommandScoutFavoritesTitle` | Gestionar favoritos | Manage favorites |
 | `Command.scout-favorites.Detail` | `Scout.Core` | `CommandScoutFavoritesDetail` | Fijados y frecuentes. | Pinned and frequent items. |
+| `Command.scout-widgets.Detail` | `Scout.Core` | `CommandScoutWidgetsDetail` | Temporizador, lo que lees, tu equipo y tus páginas. | Timer, what you are reading, this computer and your pages. |
 | `Command.scout-ntfs.Title` | `Scout.Core` | `CommandScoutNtfsTitle` | Lectura rápida del disco | Fast disk reading |
 | `Command.scout-ntfs.Detail` | `Scout.Core` | `CommandScoutNtfsDetail` | Mira cómo está y dale permiso si le falta. | See how it is and give it permission if it needs it. |
 | `Command.scout-storage.Title` | `Scout.Core` | `CommandScoutStorageTitle` | Almacenamiento de Scout | Scout storage |
@@ -1875,7 +1879,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.WebWidgets` | `Scout.App` | `SettingsWebWidgets` | Accesos web | Web shortcuts |
 | `Settings.WebWidgetsHint` | `Scout.App` | `SettingsWebWidgetsHint` | Avisan dos páginas como máximo, cuando ya las abriste alguna vez. Sin «Texto», el aviso solo dice cuántos mensajes hay. | Two pages at most announce news, once you have opened them. Without “Text”, the notice only says how many messages there are. |
 | `Settings.OwnWidgets` | `Scout.App` | `SettingsOwnWidgets` | Widgets de Scout | Scout widgets |
-| `Settings.OwnWidgetsHint` | `Scout.App` | `SettingsOwnWidgetsHint` | Salen al pulsar Mayús F4, solo cuando tienen algo que decir. | They show with Shift F4, only when they have something to say. |
+| `Settings.OwnWidgetsHint` | `Scout.App` | `SettingsOwnWidgetsHint` | Salen al pulsar Mayús F4 o al escribir «widgets» en la barra. | They show with Shift F4, or by typing “widgets” in the bar. |
 | `Settings.WidgetOn` | `Scout.App` | `SettingsWidgetOn` | Encendido | On |
 | `Settings.WidgetTells` | `Scout.App` | `SettingsWidgetTells` | Avisar | Notify |
 | `Settings.WidgetQuotes` | `Scout.App` | `SettingsWidgetQuotes` | Texto | Text |
@@ -1907,6 +1911,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `NowPlaying.Previous` | `Scout.App` | `NowPlayingPrevious` | Pista anterior | Previous track |
 | `NowPlaying.Next` | `Scout.App` | `NowPlayingNext` | Pista siguiente | Next track |
 | `NowPlaying.NothingPlaying` | `Scout.App` | `NowPlayingNothingPlaying` | Nada en reproducción | Nothing playing |
+| `Widgets.ShortcutHint` | `Scout.App` | `WidgetsShortcutHint` | Mayús F4 · Widgets | Shift F4 · Widgets |
 | `NowPlaying.ShortcutHint` | `Scout.App` | `NowPlayingShortcutHint` | F4 · Reproduciendo ahora | F4 · Now Playing |
 | `Settings.LiquidRefractionCaptureNote` | `Scout.App` | `SettingsLiquidRefractionCaptureNote` | F8 · Pausar para Recortes (30 s)     Ctrl+F8 · Guardar PNG | F8 · Pause for Snipping Tool (30 s)     Ctrl+F8 · Save PNG |
 | `Settings.LiquidGlassSection` | `Scout.App` | `SettingsLiquidGlassSection` | Cristal líquido | Liquid Glass |
@@ -2022,6 +2027,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Disk.Missing` | `Scout.App` | `DiskMissing` | Falta prepararla | Needs to be set up |
 | `Disk.MissingWhy` | `Scout.App` | `DiskMissingWhy` | Windows te pedirá permiso una vez. Mientras tanto puedes buscar, pero Scout tarda más en ver los cambios. | Windows will ask for permission once. Meanwhile you can search, but Scout takes longer to see changes. |
 | `Disk.Declined` | `Scout.App` | `DiskDeclined` | La última vez no se dio el permiso. | Permission was not given last time. |
+| `Disk.NotReady` | `Scout.App` | `DiskNotReady` | La lectura del disco no está lista. Puedes buscar, pero Scout tarda más en ver los cambios. | Disk reading is not ready. You can search, but Scout takes longer to see changes. |
 | `Disk.Repair` | `Scout.App` | `DiskRepair` | Necesita una reparación | Needs a repair |
 | `Disk.Checking` | `Scout.App` | `DiskChecking` | Comprobando… | Checking… |
 | `Disk.CheckingWhy` | `Scout.App` | `DiskCheckingWhy` | Puedes buscar mientras tanto. | You can search meanwhile. |

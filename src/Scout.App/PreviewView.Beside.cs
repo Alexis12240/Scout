@@ -116,7 +116,7 @@ public partial class PreviewView
     /// <summary>The buttons to open it are already under the list.</summary>
     void ShowWaysOut()
     {
-        NothingActions.Visibility = !beside && File.Exists(openPath) ? Visibility.Visible : Visibility.Collapsed;
+        NothingActions.Visibility = !beside && openIsThere ? Visibility.Visible : Visibility.Collapsed;
         FolderTools.Visibility = beside ? Visibility.Collapsed : Visibility.Visible;
     }
 }

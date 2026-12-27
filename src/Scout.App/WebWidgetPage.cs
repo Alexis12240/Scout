@@ -23,7 +23,7 @@ internal sealed class WebWidgetPage : IDisposable
     readonly PageIcons icons;
     readonly HwndSource host;
     readonly DispatcherTimer idle=new(DispatcherPriority.Background),nap=new(DispatcherPriority.Background),settle=new(DispatcherPriority.Background){Interval=WebNews.Doubt+TimeSpan.FromMilliseconds(200)},entry=new(DispatcherPriority.Background){Interval=TimeSpan.FromSeconds(3)};
-    DateTime used=DateTime.UtcNow;
+    DateTime used=DateTime.UtcNow,heard=DateTime.MinValue;
     bool announces,looking;
     CoreWebView2Controller? controller;
     Task? starting;
@@ -84,7 +84,7 @@ internal sealed class WebWidgetPage : IDisposable
             int round=2;
             _=DwmSetWindowAttribute(host.Handle,33,ref round,sizeof(int));
         }
-        idle.Tick+=(_,_)=>UnloadWhenQuiet();
+        idle.Tick+=(_,_)=>Settle();
         nap.Tick+=(_,_)=>Look().Observe("web-widget-nap");
         // Signing in may happen in another window, without this page moving on.
         entry.Tick+=(_,_)=>SeeAccount().Observe("web-widget-account");
@@ -110,6 +110,8 @@ internal sealed class WebWidgetPage : IDisposable
             if(disposed||!ReferenceEquals(controller,made))return;
             await AllowNotices(made.CoreWebView2);
             if(disposed||!ReferenceEquals(controller,made))return;
+            await made.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(WebNap.NoticeScript);
+            if(disposed||!ReferenceEquals(controller,made))return;
             Fit();
             made.IsVisible=awake;
             made.CoreWebView2.Navigate(wanted??page.Url);
@@ -128,7 +130,7 @@ internal sealed class WebWidgetPage : IDisposable
         var core=made.CoreWebView2;
         core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
         core.NavigationStarting+=(_,e)=>{if(!MainWindow.IsAllowedBrowserNavigation(e.Uri))e.Cancel=true;};
-        core.IsDocumentPlayingAudioChanged+=(_,_)=>{if(Playing)played=true;};
+        core.IsDocumentPlayingAudioChanged+=(_,_)=>{if(Playing)played=true;else heard=DateTime.UtcNow;};
         core.NavigationCompleted+=(_,e)=>
         {
             if(WebSession.IsRefusal(core.Source)){Set(WebPageState.Refused);return;}
@@ -148,8 +150,8 @@ internal sealed class WebWidgetPage : IDisposable
             if(e.WindowFeatures.HasSize)return;
             e.Handled=true;
             if(!Queries.IsWeb(e.Uri)||!e.IsUserInitiated)return;
-            try{Launcher.Open(e.Uri);}
-            catch(Exception error) when(error is System.ComponentModel.Win32Exception or IOException or InvalidOperationException){FailureLog.RecordTolerated(error,"web-widget-link");}
+            string address=e.Uri;
+            OffWindow.OpenAside(()=>Launcher.Open(address),"web-widget-link");
         };
         core.DocumentTitleChanged+=(_,_)=>
         {
@@ -311,6 +313,7 @@ internal sealed class WebWidgetPage : IDisposable
         awake=true;SeeAccount().Observe("web-widget-account");used=DateTime.UtcNow;
         News.Seen();Quote=null;NewsChanged?.Invoke(false);
         Tolerate(()=>{if(controller is not null)controller.IsVisible=true;});
+        UseMemory(CoreWebView2MemoryUsageTargetLevel.Normal);
     }
 
     internal void Focus()=>Tolerate(()=>{if(shown)controller?.MoveFocus(CoreWebView2MoveFocusReason.Programmatic);});
@@ -336,7 +339,7 @@ internal sealed class WebWidgetPage : IDisposable
     {
         idle.Stop();nap.Stop();
         if(announces){nap.Interval=WebNap.Every(DateTime.UtcNow-used);nap.Start();return;}
-        idle.Interval=TimeSpan.FromSeconds(Math.Max(WebWidgetCatalog.MinUnloadAfterIdleSeconds,page.UnloadAfterIdleSeconds));
+        idle.Interval=QuietNow().Next;
         idle.Start();
     }
 
@@ -357,7 +360,8 @@ internal sealed class WebWidgetPage : IDisposable
         looking=true;
         try
         {
-            if(!Paused)
+            if(Paused)await Sleep();
+            else
             {
                 if(controller?.CoreWebView2 is not {} core)await Start();
                 else if(State is WebPageState.Offline or WebPageState.Failed)Retry();
@@ -386,19 +390,33 @@ internal sealed class WebWidgetPage : IDisposable
         }
     }
 
-    /// <summary>Music goes on with the window closed.</summary>
+    (bool Sleeps,bool Leaves,TimeSpan Next) QuietNow()=>WebNap.Quiet(DateTime.UtcNow-(heard>used?heard:used),played,page.UnloadAfterIdleSeconds);
+
+    /// <summary>Music goes on with the window closed, and a page of messages goes on listening.</summary>
     async Task Sleep()
     {
-        if(controller is null||Playing)return;
+        if(controller is null||Playing||!QuietNow().Sleeps)return;
+        if(announces&&WebNap.Listens(page)&&!Paused){UseMemory(CoreWebView2MemoryUsageTargetLevel.Low);return;}
         try{await controller.CoreWebView2.TrySuspendAsync();}
         catch(Exception error) when(error is COMException or InvalidOperationException or ObjectDisposedException){}
     }
 
-    void UnloadWhenQuiet()
+    void UseMemory(CoreWebView2MemoryUsageTargetLevel level)
     {
+        // A browser from before this existed just goes on as it was.
+        try{if(controller?.CoreWebView2 is {} core&&core.MemoryUsageTargetLevel!=level)core.MemoryUsageTargetLevel=level;}
+        catch(Exception error) when(error is COMException or InvalidOperationException or ObjectDisposedException or NotImplementedException){}
+    }
+
+    /// <summary>Out of sight and with nothing to announce: once quiet for a while it sleeps, and later it closes.</summary>
+    void Settle()
+    {
+        if(disposed||awake){idle.Stop();return;}
         if(Playing){idle.Interval=PlayingCheck;return;}
-        idle.Stop();
-        Unloaded?.Invoke();
+        var (sleeps,leaves,next)=QuietNow();
+        if(leaves){idle.Stop();Unloaded?.Invoke();return;}
+        if(sleeps)Sleep().Observe("web-widget-sleep");
+        idle.Interval=next;
     }
 
     void Close()

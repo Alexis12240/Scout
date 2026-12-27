@@ -65,7 +65,8 @@ public partial class MainWindow
             await scan;appsReadyMs=startupClock.Elapsed.TotalMilliseconds;
         }
         if(exiting)return;
-        await RefreshResults();
+        await RefreshResults();if(exiting)return;
+        PrepareWhileHidden();
         await RefreshRunning();if(exiting)return;ApplyTimerCadence();runningTimer.Start();
         if(await EnsureIndexReady())
         {
@@ -76,6 +77,7 @@ public partial class MainWindow
             bool journalSessionInitialized=false;
             try{await InitializeChangeJournalAsync();journalSessionInitialized=true;}catch{System.Threading.Interlocked.Exchange(ref dirty,1);}
             if(exiting)return;
+            PrepareNameSearch();
             ResetWatchers(recordGap:!journalSessionInitialized);ApplyTimerCadence();fileChangesTimer.Start();
             if(IsVisible||QueryBox.Text.Length>0)await RefreshResults();
             if(settings.Roots.Count>0)
@@ -87,8 +89,17 @@ public partial class MainWindow
             }
             ApplyTimerCadence();updateTimer.Start();RequestAutomaticSemantics();RunAutomaticSemantics().Observe("startup-semantics");
             PreWarmSemanticSearchAsync().Observe("startup-semantic-prewarm");
-            if((ntfsRuntime.Snapshot.State is NtfsRuntimeState.AuthorizationRequired or NtfsRuntimeState.ComponentMissing or NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted) && IsVisible&&!exiting&&QueryBox.Text.Length==0)ShowNtfsSettings();
+            // It is said, and Status opens only if the user asks for it.
+            if(LauncherSurface.NtfsNeedsAttention(ntfsRuntime.Snapshot.State)&&IsVisible&&!preparingHidden&&!exiting&&!internalPageOpen&&QueryBox.Text.Length==0)
+                NotifyOffer(UiText.Get(UiStrings.DiskNotReady),UiStrings.UpdateSee,ShowNtfsSettings);
         }
+    }
+    /// <summary>The first search of a session reads every file name into memory. Done here, off the interface and once the
+    /// saved index is the final one, the first letter typed finds them already loaded.</summary>
+    void PrepareNameSearch()
+    {
+        var opened=store;
+        Task.Run(()=>opened.SearchNames("a",limit:1)).Observe("startup-names");
     }
     async Task MigrateStorageDomainsAtStartupAsync()
     {
