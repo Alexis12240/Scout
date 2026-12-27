@@ -1,7 +1,8 @@
 name: Medir la apertura
 on:
+  workflow_dispatch:
   push:
-    branches: [ feature/cristal-apertura-medida ]
+    branches: [ ninguna ]
 permissions:
   contents: read
 jobs:
