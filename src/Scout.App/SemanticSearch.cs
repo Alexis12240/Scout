@@ -738,6 +738,7 @@ public partial class MainWindow
                 var relocationGraph=await Task.Run(()=>store.WorkGraph,token);
                 ReportRelocation(await vectorStore.RelocateExactMovesAsync(store,profile,info.Dimension,relocationGraph,token));
             }
+            var admits=FileUse.Meant(query,queryPlan.HasFilters,eligibility.CanAdmit);
             Stage("relocation");
             bool needsFilter=queryPlan.HasFilters||queryScope==SemanticScopes.Documents;
             IReadOnlyCollection<IndexedDocument> liveDocs=needsFilter
@@ -749,7 +750,7 @@ public partial class MainWindow
             primarySearchTask=Task.Run(()=>
             {
                 var current=vectorStore.CurrentPaths(liveDocs,profile);
-                return vectorStore.Search(vector,profile,info.Dimension,root,token,current,limit:resultLimit,canAdmit:eligibility.CanAdmit);
+                return vectorStore.Search(vector,profile,info.Dimension,root,token,current,limit:resultLimit,canAdmit:admits);
             },token);
             ObserveFault(primarySearchTask);
             var mediaIntent=MediaQuery.DetectIntent(query,queryPlan);
@@ -766,7 +767,7 @@ public partial class MainWindow
                 legacySearchTask=Task.Run(()=>
                 {
                     var legacyCurrent=legacy.CurrentPaths(liveDocs,legacyProfile);
-                    return legacy.Search(vector,legacyProfile,info.Dimension,root,token,legacyCurrent,limit:resultLimit,canAdmit:eligibility.CanAdmit);
+                    return legacy.Search(vector,legacyProfile,info.Dimension,root,token,legacyCurrent,limit:resultLimit,canAdmit:admits);
                 },token);
                 ObserveFault(legacySearchTask);
             }

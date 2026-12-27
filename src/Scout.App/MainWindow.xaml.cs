@@ -619,10 +619,11 @@ public partial class MainWindow : Window
                         return;
                     }
                     if(!searchSession.IsCurrent)return;
+                    bool programFilesAskedFor=FileUse.AskedFor(query);
                     void Documents(IEnumerable<Hit> documents)
                     {
                         hits.RemoveAll(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder&&(recentPaths is null||!recentPaths.Contains(h.Hit.Path)));
-                        hits.AddRange(documents.Where(h=>queryPlan.Matches(h.Path)&&(recentPaths is null||!recentPaths.Contains(h.Path))).Select(h=>new ResultItem(h with{Project=h.Project+" · "+Path.GetFileName(Path.GetDirectoryName(h.Path))},MediaQuery.WantsAudio(query)?h.Media?.Channel=="audio_native"?ResultGroups.AudioVideo:ResultGroups.TextMatches:ResultGroups.Documents)));
+                        hits.AddRange(documents.Where(h=>queryPlan.Matches(h.Path)&&(recentPaths is null||!recentPaths.Contains(h.Path))).Select(h=>new ResultItem(h with{Project=h.Project+" · "+Path.GetFileName(Path.GetDirectoryName(h.Path))},MediaQuery.WantsAudio(query)?h.Media?.Channel=="audio_native"?ResultGroups.AudioVideo:ResultGroups.TextMatches:h.Kind==HitKinds.File&&FileUse.GoesLast(h.Title,h.Path,query,programFilesAskedFor)?ResultGroups.ProgramFiles:ResultGroups.Documents)));
                         if(hits.Any(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder))timingRun.LocalPublished(Now());
                     }
                     void Progress(SearchDocumentSnapshot snapshot)
