@@ -6,7 +6,8 @@ using System.Windows.Media;
 namespace Scout.Glass;
 
 /// <summary>Keeps the text on one island readable while the desktop behind it changes: more tint where the text would
-/// not be readable, more shadow over a busy background. The tint never drops below the one the user chose.</summary>
+/// not be readable, more shadow over a busy background, more light on the
+/// edge over an almost black one. The tint never drops below the one the user chose.</summary>
 public sealed class LiquidLegibility
 {
     // Rising to protect the text is quick; giving transparency back is slow, so video behind the glass does not pulse.
@@ -14,11 +15,14 @@ public sealed class LiquidLegibility
     const double RelaxSeconds = 0.30;
     const double LevelStep = 8.0;
     const int BusySteps = 6;
+    // Mean level of the desktop under which it counts as black, and the one from which it no longer does.
+    const double BlackBelow = 20.0, BlackUntil = 26.0;
 
     static readonly Dictionary<(Brush Base, int Level, Color Text, double TextBottom), Brush> cache = [];
 
     readonly Border tint;
     readonly ContactShadow? shadow;
+    readonly GlassRim? rim;
     readonly double textBottom;
     readonly bool slim;
     Brush? baseline;
@@ -26,17 +30,18 @@ public sealed class LiquidLegibility
     bool dark;
     Color text;
     bool sampled;
-    double level, targetLevel, busy, targetBusy;
+    double level, targetLevel, busy, targetBusy, boost = 1.0, targetBoost = 1.0;
     long holdUntil;
 
     /// <param name="slim">The bar and the player are thin pieces and cast about half the shadow of a panel.</param>
-    public LiquidLegibility(Border tint, ContactShadow? shadow, double textBottom = 1.0, bool slim = false)
+    public LiquidLegibility(Border tint, ContactShadow? shadow, double textBottom = 1.0, bool slim = false, GlassRim? rim = null)
     {
         this.slim = slim;
         if (shadow is not null) shadow.Strength = slim ? ContactShadow.BarRest : ContactShadow.PanelRest;
         this.textBottom = textBottom;
         this.tint = tint;
         this.shadow = shadow;
+        this.rim = rim;
     }
 
     public bool Settled { get; private set; } = true;
@@ -59,6 +64,8 @@ public sealed class LiquidLegibility
             Settled = true;
             // The solid material has the same shadow over everything.
             if (shadow is not null) shadow.Strength = ContactShadow.SolidRest;
+            boost = targetBoost = 1.0;
+            if (rim is not null) rim.Boost = 1.0;
             return;
         }
         if (sampled) Show();
@@ -76,13 +83,15 @@ public sealed class LiquidLegibility
             sampled = true;
             level = targetLevel = worst;
             busy = targetBusy = sample.Busy;
+            boost = targetBoost = BoostOver(sample.Average);
             Show();
             return;
         }
         // A dead band: noise, a blinking caret or a cursor behind the glass must not move it.
         if (Math.Abs(worst - targetLevel) > 6.0) targetLevel = worst;
         if (Math.Abs(sample.Busy - targetBusy) > 0.12) targetBusy = sample.Busy;
-        Settled = level == targetLevel && busy == targetBusy;
+        targetBoost = BoostOver(sample.Average);
+        Settled = Arrived;
         if (Settled && !ReferenceEquals(tint.Background, shown)) Show();
     }
 
@@ -97,16 +106,23 @@ public sealed class LiquidLegibility
         {
             level = targetLevel;
             busy = targetBusy;
+            boost = targetBoost;
         }
         else
         {
             bool worse = dark ? targetLevel > level : targetLevel < level;
             level = Approach(level, targetLevel, seconds, worse ? ProtectSeconds : RelaxSeconds, 1.0);
             busy = Approach(busy, targetBusy, seconds, targetBusy > busy ? ProtectSeconds : RelaxSeconds, 0.02);
+            boost = Approach(boost, targetBoost, seconds, RelaxSeconds, 0.005);
         }
-        Settled = level == targetLevel && busy == targetBusy;
+        Settled = Arrived;
         Show();
     }
+
+    bool Arrived => level == targetLevel && busy == targetBusy && boost == targetBoost;
+
+    // Two limits, so a desktop that is about that dark does not make the edge blink.
+    double BoostOver(double average) => average < (targetBoost > 1.0 ? BlackUntil : BlackBelow) ? GlassRim.OverBlack : 1.0;
 
     static double Approach(double value, double target, double seconds, double time, double snap)
     {
@@ -132,6 +148,7 @@ public sealed class LiquidLegibility
         }
         if (!ReferenceEquals(tint.Background, brush)) tint.Background = brush;
         shown = brush;
+        if (rim is not null) rim.Boost = boost;
         double busyShown = (double)busyStep / BusySteps;
         if (shadow is not null) shadow.Strength = slim ? 0.28 + 0.34 * busyShown : 0.55 + 0.27 * busyShown;
     }
