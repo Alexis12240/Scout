@@ -172,18 +172,22 @@ internal static partial class Program
             // The player is not in the document, as in several of the real pages, and beside it goes a silent moving cover.
             File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<title>Prueba</title><audio id='cover' muted loop preload='auto' src='tone.wav'></audio><script>const levels=[];window.song=new Audio('tone.wav');song.loop=true;song.volume=0.8;song.onvolumechange=()=>levels.push(song.volume)</script>");
             var spotify=await Open("spotify-web","open.spotify.com");
-            await Play(spotify);await spotify.ExecuteScriptAsync("cover.play()");
+            await Play(spotify);
             Check(await Until(()=>Task.FromResult(spotify.IsDocumentPlayingAudio)),"one music: the first page is heard");
             var apple=await Open("apple-music-web","music.apple.com");
             Check(await Says(spotify,"!song.paused"),"one music: opening another page does not stop it");
             await Play(apple);
             Check(await Until(()=>Says(spotify,"song.paused")),"one music: when the second starts, the first stops");
             Check(await Says(spotify,"levels.filter(level=>level>0&&level<0.8).length>=3"),"one music: it goes down little by little");
-            Check(await Says(spotify,"song.volume===0.8&&!cover.paused"),"one music: its own volume comes back and the silent cover goes on");
+            Check(await Says(spotify,"song.volume===0.8"),"one music: its own volume comes back");
             Check(await Says(apple,"!song.paused&&song.volume===0.8"),"one music: the second goes on as it was");
             Check(await Until(()=>Task.FromResult(!spotify.IsDocumentPlayingAudio)),"one music: the first is silent");
+            // Only in the window on screen: out of sight, the browser itself stops what is silent.
+            await apple.ExecuteScriptAsync("cover.play()");
+            Check(await Until(()=>Says(apple,"!cover.paused&&cover.currentTime>0")),"one music: a silent cover moves beside the song");
             await Play(spotify);
             Check(await Until(()=>Says(apple,"song.paused"))&&await Says(spotify,"!song.paused"),"one music: and back again");
+            Check(await Says(apple,"!cover.paused"),"one music: the silent cover is left alone");
             await Play(apple);
             Check(await Until(async()=>await Says(spotify,"song.paused")!=await Says(apple,"song.paused")),"one music: changing in a hurry also leaves only one");
             await Task.Delay(500);
