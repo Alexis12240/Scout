@@ -159,7 +159,9 @@ internal static partial class Program
         var open=(Scout.WebWidgetWindow)Call(window,"WebWindowFor",page)!;
         try
         {
+            Call(open,"Prepare");
             var inside=(Scout.WebWidgetPage)Get(open,"page")!;
+            inside.Wake();
             await inside.Start().WaitAsync(limit);
             var core=inside.Core!;
             // The first try finds no such site; from here on it is served from the folder.
