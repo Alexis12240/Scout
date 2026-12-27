@@ -5,7 +5,7 @@ name: Vista previa
 # descarga y le enlaza la única copia local del runtime.
 on:
   push:
-    branches: [ 'feature/**' ]
+    branches: [ 'feature/**', '!feature/cristal-sonda-contornos' ]
   pull_request:
     paths:
       - .github/workflows/preview.yml
