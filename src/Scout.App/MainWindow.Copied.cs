@@ -99,11 +99,14 @@ public partial class MainWindow
         widgets.CopiedCleared+=copiedTexts.Clear;
     }
 
-    bool CopyAgain(string text)
+    async Task<bool> CopyAgain(string text)
     {
-        uint before=ClipboardWatch.Moment;
-        try{Clipboard.SetText(text);return true;}
-        catch(ExternalException){NotifyFailure(UiText.Get(UiStrings.ClipboardBusyTryAgain),()=>CopyAgain(text));return false;}
-        finally{copiedTexts.PutBack(before,ClipboardWatch.Moment);}
+        try
+        {
+            var written=await SharedClipboard.SetText(text);
+            copiedTexts.PutBack(written.Before,written.After);
+            return true;
+        }
+        catch(ExternalException){NotifyFailure(UiText.Get(UiStrings.ClipboardBusyTryAgain),()=>CopyAgain(text).Observe("copy"));return false;}
     }
 }

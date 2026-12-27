@@ -935,7 +935,12 @@ public partial class MainWindow : Window
             string? appTarget=item.Hit.Kind==HitKinds.App
                 ? (ShortcutMetadata.CachedTarget(item.Hit.Path) is {Length:>0} cachedTarget ? cachedTarget : await Task.Run(()=>ShortcutMetadata.Read(item.Hit.Path).Target))
                 : null;
-            if(item.Hit.Kind!=HitKinds.App || !RunningApps.TryMatch(runningApps,appTarget!,out var running) || !RunningApps.Activate(running))Launcher.Open(item.Hit.Path);Remember(item);await LearnQuerySelectionAsync(selectionQuery,item);HideAfterChoosing(item);
+            if(item.Hit.Kind!=HitKinds.App || !RunningApps.TryMatch(runningApps,appTarget!,out var running) || !RunningApps.Activate(running))
+            {
+                if(!await OpenAndLeave(item.Hit.Path,()=>{Launcher.Open(item.Hit.Path);return true;},item,()=>HideAfterChoosing(item)))return;
+                await LearnQuerySelectionAsync(selectionQuery,item);return;
+            }
+            Remember(item);await LearnQuerySelectionAsync(selectionQuery,item);HideAfterChoosing(item);
         }
         catch(Exception ex){NotifyFailure(PlainError.Text(ex,UiText.Language));}
     }
@@ -1109,7 +1114,7 @@ public partial class MainWindow : Window
                 var source=System.Windows.Interop.Imaging.CreateBitmapSourceFromHBitmap(
                     hBitmap,IntPtr.Zero,Int32Rect.Empty,System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
                 source.Freeze();
-                Clipboard.SetImage(source);
+                await SharedClipboard.SetImage(source);
             }
             finally{DeleteGdiObject(hBitmap);}
             Notify(UiText.Language.StartsWith("en",StringComparison.OrdinalIgnoreCase)
@@ -1209,16 +1214,18 @@ public partial class MainWindow : Window
     {
         var selected=Results.SelectedItem as ResultItem;
         if(!DirectPathResolver.ShouldCopySelectedFile(QueryBox.IsKeyboardFocusWithin,QueryBox.SelectionLength,compact,selected?.Hit.Kind,selected?.Hit.Path))return false;
-        var path=selected!.Hit.Path;
-        bool exists=selected.Hit.Kind==HitKinds.Folder?Directory.Exists(path):File.Exists(path);
-        if(!exists){NotifyFailure(UiText.Get(selected.Hit.Kind==HitKinds.Folder?UiStrings.FolderNoLongerAvailableOutside:UiStrings.FileNoLongerAvailable));return true;}
+        CopySelectedFile(selected!.Hit.Path,selected.Hit.Kind==HitKinds.Folder).Observe("copy");
+        return true;
+    }
+    async Task CopySelectedFile(string path,bool folder)
+    {
         try
         {
-            Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection{path});
+            if(!await Task.Run(()=>folder?Directory.Exists(path):File.Exists(path))){NotifyFailure(UiText.Get(folder?UiStrings.FolderNoLongerAvailableOutside:UiStrings.FileNoLongerAvailable));return;}
+            await SharedClipboard.SetFile(path);
             NotifyDone(UiText.Get(UiStrings.ClipboardFileCopied));
         }
         catch(Exception ex){NotifyFailure(PlainError.Text(ex,UiText.Language));}
-        return true;
     }
     void ReturnToLauncher()
     {

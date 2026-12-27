@@ -117,22 +117,17 @@ public partial class MainWindow
     }
 
     /// <summary>Copies text and offers to leave the clipboard as it was, when what it had was also text.</summary>
-    void CopyWithUndo(string text,UiString done)
+    async System.Threading.Tasks.Task CopyWithUndo(string text,UiString done)
     {
-        string? before=null;
-        try
-        {
-            // Only text can be put back whole; anything else is left without the button.
-            if(Clipboard.ContainsText()&&!Clipboard.ContainsFileDropList()&&!Clipboard.ContainsImage())before=Clipboard.GetText();
-        }
-        catch(ExternalException){}
-        try{Clipboard.SetText(text);}
-        catch(ExternalException){NotifyFailure(UiText.Get(UiStrings.ClipboardBusyTryAgain),()=>CopyWithUndo(text,done));return;}
-        uint copied=ClipboardWatch.Moment;
+        // Only text can be put back whole; anything else is left without the button.
+        string? before=await SharedClipboard.OnlyText();
+        uint copied;
+        try{copied=(await SharedClipboard.SetText(text)).After;}
+        catch(ExternalException){NotifyFailure(UiText.Get(UiStrings.ClipboardBusyTryAgain),()=>CopyWithUndo(text,done).Observe("copy"));return;}
         NotifyDone(UiText.Get(done),string.IsNullOrEmpty(before)||before==text?null:()=>
         {
             // Something copied since then, in Scout or anywhere else, is not lost.
-            if(ClipboardWatch.Moment==copied)CopyAgain(before);
+            if(ClipboardWatch.Moment==copied)CopyAgain(before).Observe("copy-undo");
         });
     }
 

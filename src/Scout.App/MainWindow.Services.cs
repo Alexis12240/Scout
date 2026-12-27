@@ -105,9 +105,5 @@ public partial class MainWindow
 
     static string AlsoInBrowser(string after)=>WebSession.SharedWithBrowser?after+" "+UiText.Get(UiStrings.AccountAskOutBrowser):after;
 
-    internal static void OpenOutside(WebWidgetDescriptor page)
-    {
-        try{Launcher.Open(page.Url);}
-        catch(Exception error) when(error is Win32Exception or IOException or InvalidOperationException){FailureLog.RecordTolerated(error,"web-account-outside");}
-    }
+    internal static void OpenOutside(WebWidgetDescriptor page)=>OffWindow.OpenAside(()=>Launcher.Open(page.Url),"web-account-outside");
 }

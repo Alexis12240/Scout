@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.Specialized;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using Scout.Core;
@@ -30,25 +30,26 @@ public partial class MainWindow
     PanelAction Bind(ResultActionEntry entry,ResultItem result,bool favorite)
     {
         var path=result.Hit.Path;
-        void Guard(Action run){try{run();}catch(Exception ex){NotifyFailure(PlainError.Text(ex,UiText.Language));}}
-        void Copy(Action copy,UiString done)=>Guard(()=>{copy();NotifyDone(UiText.Get(done));});
+        async void Guard(Func<Task> run){try{await run();}catch(Exception ex){NotifyFailure(PlainError.Text(ex,UiText.Language));}}
+        // What it opens can take seconds to answer, so it opens off the window and Scout leaves when it has.
+        void Outside(Action open,bool remember=false)=>Guard(()=>OpenAndLeave(path,()=>{open();return true;},remember?result:null));
         string Folder()=>result.Hit.Kind==HitKinds.Folder?path:Path.GetDirectoryName(path)??path;
         (UiString Label,string Icon,Action Run) binding=entry.Action switch
         {
             ResultAction.Open=>(PrimaryLabel(result),"ExternalIcon",async()=>await ExecuteItem(result)),
             ResultAction.Preview=>(UiStrings.MenuPreview,"EyeIcon",async()=>await ShowPreview()),
-            ResultAction.Reveal=>(UiStrings.MenuLocation,"FolderIcon",()=>Guard(()=>{Launcher.Reveal(RevealTarget(result));Hide();})),
-            ResultAction.OpenWith=>(UiStrings.MenuOpenWith,"AppWindowIcon",()=>Guard(()=>{Launcher.OpenWith(path);Remember(result);Hide();})),
-            ResultAction.RunAsAdmin=>(UiStrings.MenuRunAsAdmin,"ShieldIcon",()=>Guard(()=>{if(Launcher.RunAsAdministrator(path)){Remember(result);Hide();}})),
+            ResultAction.Reveal=>(UiStrings.MenuLocation,"FolderIcon",()=>Outside(()=>Launcher.Reveal(RevealTarget(result)))),
+            ResultAction.OpenWith=>(UiStrings.MenuOpenWith,"AppWindowIcon",()=>Outside(()=>Launcher.OpenWith(path),remember:true)),
+            ResultAction.RunAsAdmin=>(UiStrings.MenuRunAsAdmin,"ShieldIcon",()=>Guard(()=>OpenAndLeave(path,()=>Launcher.RunAsAdministrator(path),result))),
             ResultAction.SearchInside=>(UiStrings.MenuSearchInside,"SearchIcon",()=>SearchInside(path)),
-            ResultAction.OpenTerminal=>(UiStrings.MenuOpenTerminal,"TerminalIcon",()=>Guard(()=>{PowerShellLauncher.OpenAt(Folder());Hide();})),
-            ResultAction.OpenInBrowser=>(UiStrings.MenuOpenInBrowser,"GlobeIcon",()=>Guard(()=>{Launcher.Open(path);Hide();})),
-            ResultAction.CopyPath=>(UiStrings.MenuCopyPath,"CopyIcon",()=>CopyWithUndo(path,UiStrings.ClipboardPathCopied)),
-            ResultAction.CopyFile=>(UiStrings.MenuCopyFile,"FileIcon",()=>Copy(()=>Clipboard.SetFileDropList(new StringCollection{path}),UiStrings.ClipboardFileCopied)),
-            ResultAction.CopyName=>(UiStrings.MenuCopyName,"TypeIcon",()=>CopyWithUndo(Path.GetFileName(Path.TrimEndingDirectorySeparator(path)),UiStrings.ClipboardNameCopied)),
-            ResultAction.CopyLink=>(UiStrings.MenuCopyLink,"LinkIcon",()=>CopyWithUndo(path,UiStrings.ClipboardLinkCopied)),
+            ResultAction.OpenTerminal=>(UiStrings.MenuOpenTerminal,"TerminalIcon",()=>Outside(()=>PowerShellLauncher.OpenAt(Folder()))),
+            ResultAction.OpenInBrowser=>(UiStrings.MenuOpenInBrowser,"GlobeIcon",()=>Outside(()=>Launcher.Open(path))),
+            ResultAction.CopyPath=>(UiStrings.MenuCopyPath,"CopyIcon",()=>CopyWithUndo(path,UiStrings.ClipboardPathCopied).Observe("copy")),
+            ResultAction.CopyFile=>(UiStrings.MenuCopyFile,"FileIcon",()=>Guard(async()=>{await SharedClipboard.SetFile(path);NotifyDone(UiText.Get(UiStrings.ClipboardFileCopied));})),
+            ResultAction.CopyName=>(UiStrings.MenuCopyName,"TypeIcon",()=>CopyWithUndo(Path.GetFileName(Path.TrimEndingDirectorySeparator(path)),UiStrings.ClipboardNameCopied).Observe("copy")),
+            ResultAction.CopyLink=>(UiStrings.MenuCopyLink,"LinkIcon",()=>CopyWithUndo(path,UiStrings.ClipboardLinkCopied).Observe("copy")),
             ResultAction.Information=>(UiStrings.MenuInformation,"InfoIcon",()=>ShowResultDetails(result)),
-            ResultAction.Properties=>(UiStrings.MenuProperties,"ListIcon",()=>Guard(()=>Launcher.ShowProperties(path))),
+            ResultAction.Properties=>(UiStrings.MenuProperties,"ListIcon",()=>Guard(()=>OffWindow.Run(()=>Launcher.ShowProperties(path)))),
             ResultAction.IndexState=>(UiStrings.MenuIndexState,"DatabaseIcon",async()=>await ShowDocumentInspection(path)),
             ResultAction.Pin=>(favorite?UiStrings.MenuEditFavorite:UiStrings.MenuPinFavorite,"PinIcon",async()=>await PinSelected(result)),
             ResultAction.RemoveFavorite=>(UiStrings.MenuRemoveFavorite,"CloseIcon",async()=>await RemoveFavorite(path)),

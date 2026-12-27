@@ -136,14 +136,15 @@ public partial class PreviewView
         OpenEntry(entry);
     }
 
-    void OpenEntry(PlaceEntry entry)
+    async void OpenEntry(PlaceEntry entry)
     {
         Note.Text = "";
-        try { OpenPath(entry.Path); }
+        try { await OpenPath(entry.Path); }
         catch (Exception error) when (error is IOException or Win32Exception or InvalidOperationException or UnauthorizedAccessException) { Note.Text = PlainError.Text(error, UiText.Language); PaintPlace(); }
     }
 
-    internal static Action<string> OpenPath = Launcher.Open;
+    /// <summary>Off the window: a folder of a network that does not answer would freeze it.</summary>
+    internal static Func<string, Task> OpenPath = path => OffWindow.Run(() => Launcher.Open(path));
 
     // ---- An application
 
@@ -161,6 +162,7 @@ public partial class PreviewView
         AppVersion.Visibility = look.Version.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         AppLocation.Text = look.Location;
         openPath = look.OnDisk ? look.Location : hit.Path;
+        openIsThere = look.OnDisk;
         AppShowLocation.Visibility = look.OnDisk ? Visibility.Visible : Visibility.Collapsed;
         ShowSurface(PreviewSurface.Application);
     }
@@ -215,5 +217,5 @@ public partial class PreviewView
         else Outside(OpenPath);
     }
 
-    void AppShowLocation_Click(object sender, RoutedEventArgs e) => Outside(Launcher.Reveal);
+    void AppShowLocation_Click(object sender, RoutedEventArgs e) => Outside(path => OffWindow.Run(() => Launcher.Reveal(path)));
 }

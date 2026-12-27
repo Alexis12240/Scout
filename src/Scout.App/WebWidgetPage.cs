@@ -150,8 +150,8 @@ internal sealed class WebWidgetPage : IDisposable
             if(e.WindowFeatures.HasSize)return;
             e.Handled=true;
             if(!Queries.IsWeb(e.Uri)||!e.IsUserInitiated)return;
-            try{Launcher.Open(e.Uri);}
-            catch(Exception error) when(error is System.ComponentModel.Win32Exception or IOException or InvalidOperationException){FailureLog.RecordTolerated(error,"web-widget-link");}
+            string address=e.Uri;
+            OffWindow.OpenAside(()=>Launcher.Open(address),"web-widget-link");
         };
         core.DocumentTitleChanged+=(_,_)=>
         {

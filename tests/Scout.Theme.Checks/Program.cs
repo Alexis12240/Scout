@@ -316,7 +316,7 @@ internal static class Program
    if(empty>165||widgets.ActualHeight>450)throw new Exception($"Lo copiado mide {widgets.ActualHeight}, y vacío {empty}.");
    var rows=Find<Button>(widgets).Where(b=>System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Volver a copiar")).ToArray();
    if(rows.Length!=5||rows.Any(b=>b.ActualHeight<36||b.ActualHeight>52))throw new Exception("Las filas de lo copiado no son cinco o no miden lo suyo: "+string.Join(", ",rows.Select(b=>b.ActualHeight)));
-   string? again=null;widgets.CopyAgain=text=>{again=text;return true;};
+   string? again=null;widgets.CopyAgain=text=>{again=text;return Task.FromResult(true);};
    rows[1].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
    if(again!=texts.Items[1]||Find<TextBlock>(rows[1]).Count(t=>t.Text=="Copiado")!=1)throw new Exception("Tocar una fila no la vuelve a copiar o no lo dice.");
    var bitmap=new RenderTargetBitmap(848,960,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);

@@ -28,7 +28,7 @@ public partial class WidgetsContent : UserControl
     internal event Action<WebWidgetDescriptor>? WebOpened;
     internal event Action? AddRequested;
     /// <summary>Copies the text again and says whether it could.</summary>
-    internal Func<string,bool>? CopyAgain;
+    internal Func<string,System.Threading.Tasks.Task<bool>>? CopyAgain;
     internal event Action? CopiedCleared,CopiedTurnedOn;
     internal event Action? CalendarRequested;
     internal event Action<Appointment>? AppointmentOpened,AppointmentPostponed;
@@ -219,9 +219,9 @@ public partial class WidgetsContent : UserControl
             var words=new StackPanel{Children={new TextBlock{Text=preview,FontSize=14,TextTrimming=TextTrimming.CharacterEllipsis},detail}};
             var button=new Button{Style=(Style)Resources["CopiedButton"],Content=new DockPanel{Children={glyph,words}},Margin=new Thickness(0,CopiedRows.Children.Count>0?6:0,0,0)};
             AutomationProperties.SetName(button,(English?"Copy again: ":"Volver a copiar: ")+preview);
-            button.Click+=(_,_)=>
+            button.Click+=async(_,_)=>
             {
-                if(CopyAgain?.Invoke(text)!=true)return;
+                if(CopyAgain is not {} copy||!await copy(text))return;
                 detail.Text=English?"Copied":"Copiado";glyph.Data=(Geometry)Resources["CheckGlyph"];
                 var back=new DispatcherTimer{Interval=CopiedFor};
                 back.Tick+=(_,_)=>{back.Stop();detail.Text=kind;glyph.Data=(Geometry)Resources["CopyGlyph"];};
