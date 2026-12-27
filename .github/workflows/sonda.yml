@@ -16,7 +16,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
-      - run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --leftover-windows
+      - run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --web-pages
       - uses: actions/upload-artifact@v4
         if: always()
         with:

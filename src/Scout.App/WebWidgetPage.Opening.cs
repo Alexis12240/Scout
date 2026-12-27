@@ -9,7 +9,10 @@ namespace Scout;
 /// <summary>«Opening» lasts until the page can be used, not only until it arrives.</summary>
 internal sealed partial class WebWidgetPage
 {
-    int turn,looks;
+    static readonly TimeSpan StepAnswer=TimeSpan.FromSeconds(1);
+    int turn,looks,steps;
+    /// <summary>Asked to go back or forward, and still not known whether that loads the page again.</summary>
+    bool stepping;
     /// <summary>The page is there, though it may still be drawing itself.</summary>
     bool arrived;
     /// <summary>One for the whole opening: a page that goes from one address to another does not start over.</summary>
@@ -39,6 +42,22 @@ internal sealed partial class WebWidgetPage
         if(State!=WebPageState.Opening||controller?.CoreWebView2 is not {} core)return;
         latest=null;
         if(arrived)WaitUntilCalm(core).Observe("web-widget-calm");else Expect();
+    }
+
+    async Task Step(CoreWebView2 core,string address)
+    {
+        int mine=++steps;
+        string answer="";
+        try{answer=await core.ExecuteScriptAsync(PageStep.Script(address)).WaitAsync(StepAnswer);}
+        catch(Exception error) when(error is TimeoutException or COMException or InvalidOperationException or ObjectDisposedException){}
+        // Somewhere else was asked for meanwhile.
+        if(disposed||mine!=steps)return;
+        if(answer=="\"here\""){wanted=null;return;}
+        if(answer!="\"going\""){Retry();return;}
+        wanted=null;
+        Set(WebPageState.Opening);
+        arrived=true;
+        WaitUntilCalm(core).Observe("web-widget-calm");
     }
 
     void Arrive(CoreWebView2 core)

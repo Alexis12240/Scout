@@ -154,6 +154,7 @@ internal static partial class Program
         const string drawn="document.body.innerHTML='<input><button>Uno</button><button>Dos</button>'";
         File.WriteAllText(Path.Combine(folder,"slow.html"),$"<title>Lenta</title><progress></progress><script>setTimeout(()=>{{{drawn}}},3000)</script>");
         File.WriteAllText(Path.Combine(folder,"never.html"),"<title>Nunca</title><progress></progress>");
+        File.WriteAllText(Path.Combine(folder,"links.html"),"<title>Enlaces</title><h1>Inicio</h1><input style='width:90%;height:200px'><p><a href='/library'>Biblioteca</a><script>document.querySelector('a').addEventListener('click',e=>{e.preventDefault();history.pushState(0,'','/library')})</script>");
         const string host="scout-opening.invalid";
         var page=new WebWidgetDescriptor("opening","Lenta",$"https://{host}/slow.html","message-circle",WebWidgetCatalog.DefaultUnloadAfterIdleSeconds,true);
         var open=(Scout.WebWidgetWindow)Call(window,"WebWindowFor",page)!;
@@ -182,7 +183,17 @@ internal static partial class Program
             await core.ExecuteScriptAsync("location.href='never.html'");
             await until(async()=>await core.ExecuteScriptAsync("document.title")=="\"Nunca\"","it goes on by itself",null);
             Check(inside.State==Scout.WebPageState.Ready,"moving inside the page does not bring «Opening» back");
+            // A place the page has a link of its own to: the page takes it there, and what was playing goes on.
+            await Ready($"https://{host}/links.html");
+            await core.ExecuteScriptAsync("window.playing=true");
+            took=await Ready($"https://{host}/library");
+            Check(await core.ExecuteScriptAsync("window.playing===true&&location.pathname==='/library'")=="true",$"the page goes to its own link without loading again ({took.TotalSeconds:0.0} s)");
+            inside.Go($"https://{host}/library");await Task.Delay(700);
+            Check(inside.State==Scout.WebPageState.Ready&&await core.ExecuteScriptAsync("window.playing===true")=="true","and stays as it is when it is already there");
             took=await Ready($"https://{host}/never.html?1");
+            bool opening=false;inside.StateChanged+=state=>opening|=state==Scout.WebPageState.Opening;
+            Check(inside.Back(),"there is a page to go back to");
+            await until(()=>Task.FromResult(opening),"back to a page that loads again, it is opening and not empty",()=>Task.FromResult(inside.State.ToString()));
             Check(took>=Scout.PageCalm.Longest-TimeSpan.FromSeconds(1)&&took<Scout.PageCalm.Longest+TimeSpan.FromSeconds(8),$"a page that never finishes is shown at the limit ({took.TotalSeconds:0.0} s)");
         }
         finally{open.Finish();}

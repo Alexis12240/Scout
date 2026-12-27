@@ -1,4 +1,3 @@
-using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Web.WebView2.Core;
@@ -94,49 +93,9 @@ internal static partial class Program
                 }
                 one.Leave(atOnce:true);two.Leave(atOnce:true);
             });
-            await Ghosts();
         }
         finally{one.Finish();two.Finish();glass.SetEnabled(on);window.Hide();try{folder.Delete(true);}catch(IOException){}}
         Check(failures.Count==0,"no window of a page is left on screen"+(failures.Count==0?"":": "+string.Join("; ",failures)));
-
-        // Hidden for Windows is not always out of the picture: over a plain colour, whatever is left can be counted.
-        async Task Ghosts()
-        {
-            var plain=new System.Windows.Window{WindowStyle=System.Windows.WindowStyle.None,ShowInTaskbar=false,ShowActivated=false,Background=System.Windows.Media.Brushes.Magenta,Left=0,Top=0,Width=System.Windows.SystemParameters.PrimaryScreenWidth,Height=System.Windows.SystemParameters.PrimaryScreenHeight,Topmost=true};
-            plain.Show();await Task.Delay(500);
-            try
-            {
-                await Task.Delay(800);
-                await Open(one);await Open(two);
-                one.Leave(atOnce:true);two.Leave(atOnce:true);await Task.Delay(500);
-                Console.WriteLine($"  ghosts: affinity {Affinity(one.PageHandle)} {Affinity(two.PageHandle)}, before {Count()}");
-                window.Hide();await Task.Delay(800);
-                Console.WriteLine($"  ghosts: affinity {Affinity(one.PageHandle)} {Affinity(two.PageHandle)}, Scout left {Count()} one {State(one.PageHandle)}");
-                foreach(uint value in new uint[]{0x11,0,0x11,0})
-                {
-                    foreach(var page in new[]{one,two})SetWindowDisplayAffinity(page.PageHandle,value);
-                    await Task.Delay(500);
-                    Console.WriteLine($"  ghosts: by hand {value}: {Count()} is {Affinity(one.PageHandle)} {State(one.PageHandle)}");
-                }
-            }
-            finally{plain.Close();window.Topmost=false;}
-        }
-        
-        static string Count()
-        {
-            var area=System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
-            using var shot=new Bitmap(area.Width,area.Height);
-            using(var draw=Graphics.FromImage(shot))draw.CopyFromScreen(area.Location,Point.Empty,area.Size);
-            shot.Save(Path.Combine(AppContext.BaseDirectory,$"leftover-{DateTime.UtcNow:HHmmssfff}.png"));
-            int count=0,left=9999,top=9999,right=0,bottom=0;
-            for(int y=0;y<area.Height;y+=2)for(int x=0;x<area.Width;x+=2)
-            {
-                var c=shot.GetPixel(x,y);
-                if(c.R>245&&c.G<10&&c.B>245)continue;
-                count++;left=Math.Min(left,x);top=Math.Min(top,y);right=Math.Max(right,x);bottom=Math.Max(bottom,y);
-            }
-            return $"{count} points {left},{top}-{right},{bottom}";
-        }
 
         Scout.WebWidgetWindow Make(string id,double width,double height)
         {
@@ -180,6 +139,5 @@ internal static partial class Program
     [DllImport("user32.dll")]static extern bool IsIconic(IntPtr window);
     [DllImport("user32.dll")]static extern bool ShowWindow(IntPtr window,int command);
     [DllImport("user32.dll")]static extern bool ShowOwnedPopups(IntPtr window,bool show);
-    [DllImport("user32.dll")]static extern bool SetWindowDisplayAffinity(IntPtr window,uint affinity);
     [DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr window,out ScreenArea area);
 }
