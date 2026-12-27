@@ -31,7 +31,7 @@ internal static class Program
     if(app.Resources[key] is not Freezable glassBrush||!glassBrush.IsFrozen)
      throw new Exception($"{mode}: '{key}' debe estar congelado (IsFrozen == true) para evitar sobrecarga de composición.");
    }
-   byte expectedAlpha=76;
+   byte expectedAlpha=246;
    var dialog=Scout.ConfirmDialog.Create(owner,new("¿Salir de Scout?","","Salir"));
    Check(dialog,"confirmación "+mode,expectedAlpha);
    var popup=new Scout.TrayPopup{Width=250,Height=400};
@@ -350,19 +350,21 @@ internal static class Program
   foreach(string mode in new[]{"Claro","Oscuro","Claro"})foreach(int opacity in new[]{30,50,85})
   {
    Scout.ThemePalette.Apply(resources,mode,"ShellCyan",new(false,false));window.SetMaterial(true,opacity);
-   DwmGetWindowAttribute(hwnd,20,out var dark,4);DwmGetWindowAttribute(hwnd,38,out var backdrop,4);
-   var color=window.Surface.Background is LinearGradientBrush black?black.GradientStops[0].Color:((SolidColorBrush)window.Surface.Background).Color;
-   if(dark!=(mode=="Oscuro"?1:0)||backdrop!=3)throw new Exception("DWM no sigue el tema/material al cambiar sin cerrar ventana.");
-   bool follows=mode=="Oscuro"?color.A==Scout.Glass.BlackGlass.ScaleAlpha(240,opacity)&&color.R==0:color.A==(byte)(opacity*255/100)&&color.R==Scout.ThemePalette.SurfaceColor.R;
-   if(!follows)throw new Exception("Tinte no sigue el valor elegido o el tema actual.");
+   DwmGetWindowAttribute(hwnd,38,out var backdrop,4);
+   var color=window.Surface.Background is LinearGradientBrush black?black.GradientStops[^1].Color:((SolidColorBrush)window.Surface.Background).Color;
+   if(backdrop==3)throw new Exception("Windows pone su material detrás de una pieza que dibuja su propia curva.");
+   // Nothing blurs what is behind, so it stays readable whatever the transparency setting says.
+   bool follows=mode=="Oscuro"?color.A==230&&color.R==30:color.A==246&&color.R==250;
+   if(!follows)throw new Exception("El material no sigue el tema actual al cambiar sin cerrar ventana.");
+   if(Rim(window).Visibility!=(mode=="Oscuro"?Visibility.Visible:Visibility.Collapsed))throw new Exception("La orilla de luz es solo de lo oscuro.");
    window.Surface.Width=420;window.Surface.Height=180;window.Surface.Measure(new Size(420,180));window.Surface.Arrange(new Rect(0,0,420,180));window.Surface.UpdateLayout();
    var bitmap=new RenderTargetBitmap(420,180,96,96,PixelFormats.Pbgra32);bitmap.Render(window.Surface);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var output=System.IO.File.Create(System.IO.Path.Combine(AppContext.BaseDirectory,$"material-transition-{mode}-{opacity}.png"));encoder.Save(output);
-   Console.WriteLine($"PASS transición misma ventana {mode} tinte{opacity}% · DWM={backdrop} dark={dark} alpha={color.A}");
+   Console.WriteLine($"PASS transición misma ventana {mode} tinte{opacity}% · DWM={backdrop} alpha={color.A}");
   }
   Scout.ThemePalette.Apply(resources,"Claro","ShellCyan",new(true,true));window.SetMaterial(true,30);
   DwmGetWindowAttribute(hwnd,38,out var fallback,4);
-  if(((SolidColorBrush)window.Surface.Background).Color.A!=255||fallback!=1)throw new Exception("Alto contraste no aplica fondo sólido real.");
+  if(((SolidColorBrush)window.Surface.Background).Color.A!=255||fallback==3||window.Surface.BorderThickness.Left!=2||Rim(window).Visibility==Visibility.Visible)throw new Exception("Alto contraste no aplica fondo sólido real.");
   foreach(var key in new[]{"GlassControlFill","GlassControlRim"})
   {
    if(resources[key] is not SolidColorBrush hcBrush||hcBrush.Color.A!=255)
@@ -370,30 +372,29 @@ internal static class Program
   }
   Console.WriteLine("PASS alto contraste: material solicitado cae a fondo sólido real");
  }
+ static Scout.Glass.GlassRim Rim(Scout.MaterialWindow window)=>((System.Windows.Controls.Grid)window.Content).Children.OfType<Scout.Glass.GlassRim>().Single();
  static void Check(Scout.MaterialWindow window,string name,byte expectedAlpha)
  {
   var hwnd=new WindowInteropHelper(window).EnsureHandle();
-  // Reproduce the previous DialogTheme policy before applying the shared material.
-  int opaqueCaption=0x262120;DwmSetWindowAttribute(hwnd,35,ref opaqueCaption,4);
   window.SetMaterial(true,30);
   if((GetStyle(hwnd,-16)&0x00C00000)!=0)throw new Exception(name+": caption nativo presente.");
-  DwmGetWindowAttribute(hwnd,35,out var caption,4);
-  if(caption==opaqueCaption)throw new Exception(name+": color de caption opaco no restablecido, 0x"+caption.ToString("X8"));
-  if(window.Background is not SolidColorBrush background||background.Color.A!=0)throw new Exception(name+": fondo WPF opaco sobre DWM.");
+  if(!Scout.Glass.PerPixelAlpha.Owns(window))throw new Exception(name+": la ventana no dibuja su propia curva.");
+  if(window.Background is not SolidColorBrush background||background.Color.A!=0)throw new Exception(name+": fondo opaco fuera de la curva.");
   window.Surface.Width=420;window.Surface.Height=180;window.Surface.Measure(new Size(420,180));window.Surface.Arrange(new Rect(0,0,420,180));window.Surface.UpdateLayout();
   var bitmap=new RenderTargetBitmap(420,180,96,96,PixelFormats.Pbgra32);bitmap.Render(window.Surface);
   var pixels=new byte[420*180*4];bitmap.CopyPixels(pixels,420*4,0);
   // Interior points away from labels/borders: no WPF overlay in the first 22 px.
-  int Seen(int y)=>pixels[(y*420+10)*4+3];
+  int Seen(int y)=>pixels[(y*420+30)*4+3];
+  if(pixels[3]!=0||pixels[(179*420+419)*4+3]!=0)throw new Exception(name+": la esquina no es curva.");
   if(Scout.ThemePalette.IsDark)
   {
-   if(window.Surface.Background is not LinearGradientBrush black||black.GradientStops[0].Color.A!=Scout.Glass.BlackGlass.ScaleAlpha(240,30))throw new Exception(name+": falta el negro en degradado.");
-   if(Math.Abs(Seen(10)-black.GradientStops[0].Color.A)>1||Seen(50)>Seen(10)||Seen(170)>=Seen(50))throw new Exception($"{name}: el negro no se abre hacia abajo ({Seen(10)}, {Seen(50)}, {Seen(170)}).");
+   if(window.Surface.Background is not LinearGradientBrush black||black.GradientStops[0].Color.A!=242)throw new Exception(name+": falta el negro en degradado.");
+   if(Math.Abs(Seen(10)-black.GradientStops[0].Color.A)>1||Seen(50)>Seen(10)||Seen(150)>=Seen(50)||Seen(150)<229)throw new Exception($"{name}: el negro no se abre hacia abajo ({Seen(10)}, {Seen(50)}, {Seen(150)}).");
   }
   else if(window.Surface.Background is not SolidColorBrush tint||tint.Color.A!=expectedAlpha||Seen(10)!=expectedAlpha||Seen(50)!=expectedAlpha)throw new Exception(name+": franja WPF sobre el material.");
   window.SetMaterial(false,30);
   if(((SolidColorBrush)window.Surface.Background).Color.A!=255)throw new Exception(name+": no respeta fondo sólido.");
   window.SetMaterial(true,30);
-  Console.WriteLine("PASS "+name+": sin caption ni franja WPF, tinte correcto, preferencia sólida/cristal y recuperación.");
+  Console.WriteLine("PASS "+name+": sin caption ni franja WPF, esquina curva, material correcto, preferencia sólida/cristal y recuperación.");
  }
 }

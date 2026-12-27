@@ -198,13 +198,20 @@ internal static class Program
         {
             var dialog = ConfirmDialog.Create(owner, questions[i]); Offscreen(dialog); Pump(100);
             var buttons = Tree(dialog).OfType<Button>().ToArray();
-            Check(dialog.ActualWidth == 420 && buttons.Length == 2 && buttons[0].IsCancel, "dialog: 420 wide, Cancel first and no second way to close: " + questions[i].Title);
+            Check(dialog.Surface.ActualWidth == 420 && dialog.Surface.CornerRadius.TopLeft == 23 && buttons.Length == 2 && buttons[0].IsCancel, "dialog: 420 wide, Cancel first and no second way to close: " + questions[i].Title);
             Check(System.Windows.Automation.AutomationProperties.GetName(buttons[1]) == questions[i].Action && !buttons[1].IsDefault, "dialog: the button says what it does: " + questions[i].Action);
             var enter = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(dialog)!, 0, System.Windows.Input.Key.Enter) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent };
             buttons[1].RaiseEvent(enter);
             Check(enter.Handled == questions[i].Destroys, "dialog: Enter only fails to press what deletes something: " + questions[i].Action);
-            Draw(dialog, "dialog-" + (i + 1)); dialog.Close();
+            dialog.SetMaterial(true, BlackGlass.DesignedTint); Draw(dialog, "dialog-" + (i + 1)); dialog.Close();
         }
+        // The same piece with Windows in light.
+        try
+        {
+            ThemePalette.Apply(Application.Current.Resources, "Claro", "ShellViolet", new(false, false));
+            var light = ConfirmDialog.Create(owner, questions[3]); Offscreen(light); light.SetMaterial(true, BlackGlass.DesignedTint); Pump(100); Draw(light, "dialog-light"); light.Close();
+        }
+        finally { ThemePalette.Apply(Application.Current.Resources, "Oscuro", "ShellViolet", new(false, false)); }
         var shades = ConfirmDialog.Shade.Over(owner);
         Check(shades.Count == 1, "dialog: what waits behind is darkened"); foreach (var shade in shades) shade.Remove();
         owner.Close();
@@ -535,17 +542,18 @@ internal static class Program
 
     static void Tray()
     {
-        var owner = new Window(); var popup = new TrayPopup { Width = MainWindow.TrayWidth, SizeToContent = SizeToContent.Height, Style = (Style)Application.Current.FindResource("ScoutWindow") };
+        var owner = new Window(); var popup = new TrayPopup { Width = MainWindow.TrayWidth + 2 * MaterialWindow.Halo, SizeToContent = SizeToContent.Height, Style = (Style)Application.Current.FindResource("ScoutWindow") };
         var menu = new Menu { Background = Brushes.Transparent, ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(StackPanel))) };
         TextScale.SetFactor(popup.Surface, text);
-        popup.Surface.Padding = new Thickness(5); popup.Surface.Child = menu;
+        popup.Surface.Child = menu;
         void Row(UiString label, bool main = false) => menu.Items.Add(MainWindow.TrayRowItem(UiText.Get(label), main));
         Row(UiStrings.TrayOpen, true); Row(UiStrings.StatusPage); Row(UiStrings.TrayStorage); Row(UiStrings.TrayFavorites); Row(UiStrings.TrayAppearance); Row(UiStrings.TrayFolders);
         menu.Items.Add(MainWindow.TrayLine()); Row(UiStrings.TrayUpdate); menu.Items.Add(MainWindow.TrayLine());
         var count = MainWindow.TrayRowItem(UiText.Get(UiStrings.TrayCount, "0.14.0", 12480)); count.IsEnabled = false; menu.Items.Add(count);
         Row(UiStrings.AboutTitle); Row(UiStrings.TrayExit);
-        Offscreen(popup); Pump(200); Draw(popup, "tray");
+        Offscreen(popup); Pump(200); popup.SetMaterial(true, BlackGlass.DesignedTint); Draw(popup, "tray");
         Check(menu.Items.OfType<MenuItem>().All(row => row.ActualHeight == 36), "tray: every row is as tall as in the other menus");
+        Check(menu.Items.OfType<MenuItem>().All(row => ((Border)row.Template.FindName("MenuChrome", row)).CornerRadius.TopLeft == popup.Surface.CornerRadius.TopLeft - popup.Surface.Padding.Left), "tray: the corner of its lines shares the centre of the menu's");
         popup.Dismiss(); owner.Close();
     }
 
@@ -923,7 +931,7 @@ internal static class Program
         timer.Start(); Dispatcher.PushFrame(frame);
     }
 
-    static void Draw(Window window, string name) => Draw((FrameworkElement)window.Content, name);
+    static void Draw(Window window, string name) => Draw((FrameworkElement)window.Content, name, window is MaterialWindow ? MaterialWindow.Halo : 0);
 
     /// <summary>Without the room it keeps for its shadow, which would push the drawing off its canvas.</summary>
     static void DrawPopup(FrameworkElement content, string name)
@@ -974,16 +982,17 @@ internal static class Program
         Check(Square.Count == 0 && buttonsSeen > 100, $"buttons: all the {buttonsSeen} buttons that were drawn are capsules");
     }
 
-    static void Draw(FrameworkElement content, string name)
+    /// <param name="halo">Room around a piece that floats: it is drawn too, over the desktop and not over a window.</param>
+    static void Draw(FrameworkElement content, string name, double halo = 0)
     {
         if (text > 1) { name += $"-{text * 100:0}"; content.UpdateLayout(); LookForCuts(content, name); }
         LookAtButtons(content, name);
-        var size = new Rect(0, 0, content.ActualWidth, content.ActualHeight);
+        var size = new Rect(0, 0, content.ActualWidth + 2 * halo, content.ActualHeight + 2 * halo);
         var behind = new DrawingVisual();
         using (var dc = behind.RenderOpen())
         {
             dc.DrawRectangle(new LinearGradientBrush(new GradientStopCollection { new(Color.FromRgb(38, 84, 124), 0), new(Color.FromRgb(214, 132, 74), 0.45), new(Color.FromRgb(120, 74, 122), 0.75), new(Color.FromRgb(36, 40, 78), 1) }, 65), null, size);
-            dc.DrawRectangle(BlackGlass.Window(BlackGlass.DesignedTint, size.Height), null, size);
+            if (halo == 0) dc.DrawRectangle(BlackGlass.Window(BlackGlass.DesignedTint, size.Height), null, size);
         }
         var bitmap = new RenderTargetBitmap((int)(size.Width * 2), (int)(size.Height * 2), 192, 192, PixelFormats.Pbgra32);
         bitmap.Render(behind); bitmap.Render(content);

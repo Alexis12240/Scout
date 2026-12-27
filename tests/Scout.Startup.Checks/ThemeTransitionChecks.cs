@@ -32,10 +32,9 @@ internal static partial class Program
                 Check(settings.ThemeMode==mode&&ReferenceEquals(page,((Border)Get(window,"InternalPageHost")!).Child),"actual theme selector changes existing preferences without rebuilding page: "+mode);
                 Check(((SolidColorBrush)heldIcon.Background).Color==Scout.ThemePalette.Brush("IconSurfaceBrush").Color,"existing icon background follows current theme: "+mode);
                 Check(((SolidColorBrush)retainedText.Foreground).Color==Scout.ThemePalette.Brush("Ink").Color,"sealed style foreground follows current theme: "+mode);
-                var mainTint=((SolidColorBrush)((Border)Get(window,"BarTint")!).Background).Color;
-                var popupTint=((SolidColorBrush)popup.Surface.Background).Color;
+                bool popupDark=popup.Surface.Background is LinearGradientBrush;
                 ReadThemeDwm(popupHandle,20,out int dark,4);ReadThemeDwm(popupHandle,38,out int material,4);
-                Check(mainTint==popupTint&&mainTint.A==76&&dark==(mode=="Oscuro"?1:0)&&material==3,"main and already-open popup use matching 30% material and DWM theme: "+mode);
+                Check(popupDark==(mode=="Oscuro")&&dark==(mode=="Oscuro"?1:0)&&material!=3,"an already-open popup follows the theme with its own material: "+mode);
                 selector.ApplyTemplate();var dropdown=(System.Windows.Controls.Primitives.Popup)selector.Template.FindName("PART_Popup",selector);
                 var dropdownSurface=(Border)selector.Template.FindName("DropSurface",selector);
                 Check(((SolidColorBrush)dropdownSurface.Background).Color==((SolidColorBrush)Scout.ThemePalette.OnGlass("MenuBrush")!).Color,"a drop-down of the preferences lives on the launcher and stays dark: "+mode);
@@ -49,11 +48,11 @@ internal static partial class Program
             foreach(int tint in new[]{50,85})
             {
                 settings.BackdropTint=tint;Call(window,"ApplyWindowMaterials");
-                Check(((SolidColorBrush)popup.Surface.Background).Color.A==(byte)(tint*255/100),"material preference propagates to existing popup: "+tint);
+                Check(((SolidColorBrush)popup.Surface.Background).Color.A==246,"without a blur behind it, a popup stays readable whatever the transparency setting says: "+tint);
             }
             settings.UseBackdrop=false;Call(window,"ApplyWindowMaterials");
             ReadThemeDwm(popupHandle,38,out int solid,4);
-            Check(((SolidColorBrush)popup.Surface.Background).Color.A==255&&solid==1,"disabled glass is opaque in both actual native window and client surface");
+            Check(((SolidColorBrush)popup.Surface.Background).Color.A==255&&solid!=3,"disabled glass is opaque in both actual native window and client surface");
             phases.Add(new{phase="theme-live-transition",open_page_reused=true,tints=new[]{30,50,85},native_backdrop=3,solid_fallback=1,renders=new[]{"theme-live-Claro.png","theme-live-Oscuro.png"}});
         }
         finally{Call(window,"CloseInternalPage",true);popup.Close();settings.ThemeMode=oldMode;settings.UseBackdrop=oldGlass;settings.BackdropTint=oldTint;Call(window,"ApplyTheme");settings.Save();}

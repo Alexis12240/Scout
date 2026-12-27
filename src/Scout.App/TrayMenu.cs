@@ -16,21 +16,24 @@ public partial class MainWindow
     internal static double TrayWidth=>250*Glass.TextScale.Current;
     /// <summary>Inside a menu WPF dresses its lines in the classic style unless they bring their own.</summary>
     internal static Separator TrayLine()=>new(){Style=(Style)Application.Current.FindResource(typeof(Separator))};
-    internal static MenuItem TrayRowItem(string label,bool main=false)=>new(){MinHeight=TrayRow,Padding=new Thickness(12,0,12,0),
-        Header=new TextBlock{Text=label,FontSize=14,FontWeight=main?FontWeights.Medium:FontWeights.Normal,VerticalAlignment=VerticalAlignment.Center}.UseTheme(TextBlock.ForegroundProperty,"Ink")};
+    internal static MenuItem TrayRowItem(string label,bool main=false)
+    {
+        var row=new MenuItem{MinHeight=TrayRow,Padding=new Thickness(12,0,12,0),
+            Header=new TextBlock{Text=label,FontSize=14,FontWeight=main?FontWeights.Medium:FontWeights.Normal,VerticalAlignment=VerticalAlignment.Center}.UseTheme(TextBlock.ForegroundProperty,"Ink")};
+        row.Loaded+=(_,_)=>{if(row.Template?.FindName("MenuChrome",row) is Border chrome)chrome.CornerRadius=new CornerRadius(TrayPopup.Corner-TrayPopup.Edge);};
+        return row;
+    }
     TrayPopup? trayMenu;
     void ShowTrayMenu()
     {
         if(exiting)return;
         trayMenu?.Dismiss();
-        // A composed HWND supports DWM acrylic; WPF's layered Popup does not.
-        var popup=new TrayPopup{Title=UiText.Get(UiStrings.TrayTitle),Width=TrayWidth,SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Style=(Style)Application.Current.FindResource("ScoutWindow")};
+        var popup=new TrayPopup{Title=UiText.Get(UiStrings.TrayTitle),Width=TrayWidth+2*MaterialWindow.Halo,SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Style=(Style)Application.Current.FindResource("ScoutWindow")};
         Glass.TextScale.SetFactor(popup.Surface,Glass.TextScale.Current);
         popup.UseTheme(Control.ForegroundProperty,"Ink");
         popup.Surface.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty,"Ink");
         var menu=new Menu{IsMainMenu=false,Background=Brushes.Transparent}.UseTheme(Control.ForegroundProperty,"Ink");
         var itemsPanel=new FrameworkElementFactory(typeof(StackPanel));menu.ItemsPanel=new ItemsPanelTemplate(itemsPanel);
-        popup.Surface.Padding=new Thickness(5);
         popup.Surface.Child=new ScrollViewer{Content=menu,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         Glass.ScrollEdge.SetSize(popup,16);
         trayMenu=popup;
@@ -62,10 +65,11 @@ public partial class MainWindow
         var transform=source.CompositionTarget.TransformFromDevice;
         var area=screen.WorkingArea;var corner=transform.Transform(new Point(area.Left,area.Top));var end=transform.Transform(new Point(area.Right,area.Bottom));
         var cursor=System.Windows.Forms.Cursor.Position;var point=transform.Transform(new Point(cursor.X,cursor.Y));
-        popup.MaxHeight=end.Y-corner.Y;
+        const double halo=MaterialWindow.Halo;
+        popup.MaxHeight=end.Y-corner.Y+2*halo;
         ((FrameworkElement)popup.Content).Measure(new Size(popup.Width,popup.MaxHeight));
-        popup.Left=Math.Clamp(point.X,corner.X,Math.Max(corner.X,end.X-popup.Width));
-        popup.Top=Math.Clamp(point.Y,corner.Y,Math.Max(corner.Y,end.Y-((FrameworkElement)popup.Content).DesiredSize.Height));
+        popup.Left=Math.Clamp(point.X,corner.X,Math.Max(corner.X,end.X-popup.Width+2*halo))-halo;
+        popup.Top=Math.Clamp(point.Y,corner.Y,Math.Max(corner.Y,end.Y-((FrameworkElement)popup.Content).DesiredSize.Height+2*halo))-halo;
         popup.Show();popup.Activate();
         menu.Focus();menu.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
     }
