@@ -82,7 +82,7 @@ internal static partial class MusicOrder
         };
     }
 
-    static string Country(string? country)
+    internal static string Country(string? country)
     {
         try{country??=RegionInfo.CurrentRegion.TwoLetterISORegionName;}
         catch(ArgumentException){}

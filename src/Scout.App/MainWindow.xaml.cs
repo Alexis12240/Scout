@@ -53,7 +53,6 @@ public partial class MainWindow : Window
     HwndSource? source;
     WindowTarget previous;
     WebView2? browser;
-    bool manualBrowserZoom;
     const int MaxLiveWebTabs = 3;
     readonly Dictionary<string, WebView2> webTabs = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, Task> webTabInits = new(StringComparer.OrdinalIgnoreCase);
@@ -1384,7 +1383,6 @@ public partial class MainWindow : Window
             if(ReferenceEquals(browser,createdBrowser))
             {
                 SetWebStatus(e.IsSuccess ? "" : UiText.Get(UiStrings.BrowserLoadError,e.WebErrorStatus));
-                if(e.IsSuccess)_ = ApplyAutoFitZoomAsync(createdBrowser,core);
             }
         };
         core.IsDocumentPlayingAudioChanged+=(_,_)=>
@@ -1396,15 +1394,18 @@ public partial class MainWindow : Window
                 SuspendBrowserAndScheduleTeardown(immediateSuspend:false);
             }
         };
-        createdBrowser.SizeChanged+=(_,_)=>{if(!exiting&&webVisible&&ReferenceEquals(browser,createdBrowser)&&createdBrowser.CoreWebView2 is {} activeCore)_ = ApplyAutoFitZoomAsync(createdBrowser,activeCore);};
+        // Fitted by width, so what is made for a wide window is whole here too, and grows back when the panel does.
+        var fitter=new PageFitter(core,()=>createdBrowser.ActualWidth,()=>createdBrowser.ZoomFactor,zoom=>createdBrowser.ZoomFactor=zoom,()=>!exiting&&webVisible&&IsVisible&&ReferenceEquals(browser,createdBrowser));
+        createdBrowser.ZoomFactorChanged+=(_,_)=>fitter.Zoomed();
+        createdBrowser.SizeChanged+=(_,_)=>fitter.Placed();
         createdBrowser.PreviewKeyDown+=(_,e)=>
         {
             if(e.Key==Key.Escape){e.Handled=true;ReturnToLauncher();return;}
             if((Keyboard.Modifiers&ModifierKeys.Control)!=0)
             {
-                if(e.Key is Key.OemMinus or Key.Subtract){e.Handled=true;manualBrowserZoom=true;createdBrowser.ZoomFactor=Math.Clamp(createdBrowser.ZoomFactor-0.1,0.5,2.0);return;}
-                if(e.Key is Key.OemPlus or Key.Add){e.Handled=true;manualBrowserZoom=true;createdBrowser.ZoomFactor=Math.Clamp(createdBrowser.ZoomFactor+0.1,0.5,2.0);return;}
-                if(e.Key is Key.D0 or Key.NumPad0){e.Handled=true;manualBrowserZoom=false;createdBrowser.ZoomFactor=1.0;if(createdBrowser.CoreWebView2 is {} activeCore)_ = ApplyAutoFitZoomAsync(createdBrowser,activeCore);return;}
+                if(e.Key is Key.OemMinus or Key.Subtract){e.Handled=true;createdBrowser.ZoomFactor=Math.Clamp(createdBrowser.ZoomFactor-0.1,0.5,2.0);return;}
+                if(e.Key is Key.OemPlus or Key.Add){e.Handled=true;createdBrowser.ZoomFactor=Math.Clamp(createdBrowser.ZoomFactor+0.1,0.5,2.0);return;}
+                if(e.Key is Key.D0 or Key.NumPad0){e.Handled=true;fitter.Restore();return;}
             }
         };
         if(!exiting&&(!webVisible||!IsVisible)&&!core.IsDocumentPlayingAudio)SuspendBrowserAndScheduleTeardown(immediateSuspend:false);
@@ -1447,11 +1448,8 @@ public partial class MainWindow : Window
                 if(reuseSameOrigin&&IsSameWebOrigin(core.Source,url))
                 {
                     ShowPageAddress(core.Source);
-                    _ = ApplyAutoFitZoomAsync(activeTab,core);
                     return;
                 }
-                manualBrowserZoom=false;
-                activeTab.ZoomFactor=1.0;
                 core.Navigate(url);
             }
         }
@@ -1463,32 +1461,6 @@ public partial class MainWindow : Window
             if(string.Equals(activeWebTabId,tabId,StringComparison.OrdinalIgnoreCase)){browser=null;browserInitialization=null;}
             SetWebStatus(UiText.Get(UiStrings.ErrorBrowser,PlainError.Text(ex,UiText.Language)));
         }
-    }
-    async Task ApplyAutoFitZoomAsync(WebView2 webView,CoreWebView2 core)
-    {
-        if(exiting||manualBrowserZoom||!webVisible)return;
-        try
-        {
-            // Give SPAs (Spotify, YouTube, WhatsApp) a brief beat to lay out their top bar.
-            await Task.Delay(180);
-            if(exiting||manualBrowserZoom||!webVisible||!ReferenceEquals(browser,webView)||webView.CoreWebView2!=core)return;
-            double viewportWidth=BrowserHost.ActualWidth;
-            if(viewportWidth<240)return;
-            string raw=await core.ExecuteScriptAsync("Math.max(document.documentElement?document.documentElement.scrollWidth:0,document.body?document.body.scrollWidth:0)");
-            if(!double.TryParse(raw,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double scrollWidth)||scrollWidth<=0)return;
-            double currentZoom=webView.ZoomFactor>0?webView.ZoomFactor:1.0;
-            double cssViewport=viewportWidth/currentZoom;
-            if(scrollWidth>cssViewport+14)
-            {
-                double targetZoom=Math.Clamp((viewportWidth/(scrollWidth+8)),0.65,1.0);
-                if(Math.Abs(targetZoom-currentZoom)>=0.03)webView.ZoomFactor=targetZoom;
-            }
-            else if(currentZoom<0.99&&scrollWidth<=viewportWidth)
-            {
-                webView.ZoomFactor=1.0;
-            }
-        }
-        catch{}
     }
     static bool IsSameWebOrigin(string? currentUrl,string targetUrl)
     {
