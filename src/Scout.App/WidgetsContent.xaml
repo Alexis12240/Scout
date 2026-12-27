@@ -131,7 +131,7 @@
    </Button>
   </StackPanel>
   <StackPanel x:Name="CopiedSection" Style="{StaticResource Section}">
-   <DockPanel Margin="0,-6,0,2">
+   <DockPanel Margin="0,-6,0,2" MinHeight="32">
     <Button x:Name="CopiedClear" DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Margin="0" Padding="12,0" MinHeight="32" FontSize="13" Click="CopiedClear_Click"/>
     <Path Style="{StaticResource SectionIcon}" Margin="8,0,8,0" Data="{StaticResource ClipboardGlyph}"/>
     <TextBlock x:Name="CopiedLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/>
