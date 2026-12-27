@@ -10,14 +10,15 @@ internal static partial class Program
     /// <summary>A song asked for by its name, in the real window: the row, its button, and the page with the search done.</summary>
     static async Task RunSongChecks(MainWindow window,TextBox box,Func<string,bool> said)
     {
-        // The pages are real ones: their browser resolves no name, so nothing goes out to the internet.
-        Environment.SetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS","--host-resolver-rules=\"MAP * ~NOTFOUND\"");
+        // The pages are real ones: their browser goes through a door that is closed, so nothing goes out to the internet.
+        Environment.SetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS","--proxy-server=127.0.0.1:9");
         var limit=TimeSpan.FromSeconds(40);
         var settings=(ScoutSettings)Get(window,"settings")!;var enabled=settings.EnabledWebWidgets;
         var windows=(Dictionary<string,WebWidgetWindow>)Get(window,"webWidgets")!;
-        async Task Until(Func<bool> ready,string what)
+        async Task Closed(WebWidgetPage page,string address)
         {
-            for(var end=DateTime.UtcNow+limit;!ready();await Task.Delay(100))if(DateTime.UtcNow>end)throw new TimeoutException(what);
+            for(var end=DateTime.UtcNow+limit;page.State==WebPageState.Opening||page.Core is null;await Task.Delay(100))if(DateTime.UtcNow>end)throw new TimeoutException("the page never answered");
+            Check(page.State is WebPageState.Offline or WebPageState.Failed&&page.Core?.Source==address,$"song: the browser was taken to {address} and nothing went out ({page.State}, {page.Core?.Source})");
         }
         async Task<ResultItem?> Offer(string typed)
         {
@@ -44,15 +45,14 @@ internal static partial class Program
             const string first="https://open.spotify.com/search/Noche%20de%20verano";
             Check(windows["spotify-web"].IsVisible&&box.Text.Length==0&&Going("spotify-web")==first,"song: the button opens the small window on its way to the search");
             var spotify=(WebWidgetPage)Get(windows["spotify-web"],"page")!;
-            await Until(()=>spotify.State==WebPageState.Offline,"the page has no network");
-            Check(spotify.Core!.Source==first,"song: the browser was taken to the search, not to the first page");
+            await Closed(spotify,first);
+            // Trying again looks for the same song, not for the first page.
             spotify.Retry();
-            await Until(()=>spotify.State==WebPageState.Offline,"the page has no network yet");
-            Check(spotify.Core!.Source==first,"song: trying again looks for the same song");
+            await Closed(spotify,first);
 
             // The same page, already open, and no page named: the last one used.
             Check(window.TrySongOrder("pon la canción Bailando"),"song: said without a page, it is understood");
-            await Until(()=>spotify.State==WebPageState.Offline&&spotify.Core!.Source.EndsWith("/search/Bailando"),"the open page moves on to the next song");
+            await Closed(spotify,"https://open.spotify.com/search/Bailando");
             Check(windows.Count==1,"song: it goes to the last page used, in the window that was open");
             Check(settings.EnabledWebWidgets.Count==0,"song: looking for a song turns nothing on in Settings");
         }
