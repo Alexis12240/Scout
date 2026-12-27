@@ -32,7 +32,10 @@ public partial class MainWindow
         double extra=NowPlayingStrip is {Visibility:Visibility.Visible}
             ? Glass.NowPlayingBar.BarHeight+Glass.NowPlayingBar.IslandGap+LiquidIslandMotion.Headroom
             : 0.0;
-        return CompactHeight+extra;
+        double bar=CompactHeight+extra;
+        // A notice hangs under the bar, or under the player when it is out, without opening the panel.
+        double notice=ToastHost.Visibility==Visibility.Visible?StageVerticalMargin+NoticeTop+NoticeHeight():0.0;
+        return Math.Max(bar,notice);
     }
     internal void PrepareInitialLayout()
     {
@@ -77,7 +80,7 @@ public partial class MainWindow
     {
         // Opening ActionPanel always expands ResultsIsland cleanly so it never clips.
         bool compactMenu=actionPanelOpen&&actionPanelWasCompact;
-        bool collapse=compactMenu||!actionPanelOpen&&settings.CompactLauncher&&!showSuggestions&&string.IsNullOrWhiteSpace(QueryBox.Text)&&mode==SearchModes.All&&!webVisible&&!previewOpen&&!internalPageOpen&&ToastHost.Visibility!=Visibility.Visible;
+        bool collapse=compactMenu||!actionPanelOpen&&settings.CompactLauncher&&!showSuggestions&&string.IsNullOrWhiteSpace(QueryBox.Text)&&mode==SearchModes.All&&!webVisible&&!previewOpen&&!internalPageOpen;
         var layoutSignature=(collapse,compactMenu,internalPageOpen,webVisible,previewOpen);
         bool expandingResults=false,collapsingResults=false;
         if(collapse!=compact)
@@ -130,7 +133,10 @@ public partial class MainWindow
         {
             double targetCompactHeight=ComputeCompactWindowHeight();
             if(Math.Abs(Height-targetCompactHeight)>0.5)Height=targetCompactHeight;
+            LiftForNotice();
         }
+        FitPanel(allowMotion);
+        PlaceNotice();
         UpdateProgressChip();
     }
     void FinishCompactCollapse()
@@ -145,6 +151,7 @@ public partial class MainWindow
         MinHeight=CompactHeight;
         Height=targetCompactHeight;
         ClampWindow();
+        PlaceNotice();
     }
     void UpdateProgressChip()
     {
