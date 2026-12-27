@@ -563,6 +563,7 @@ public partial class MainWindow : Window
         }
         if(CreateQuickCalculationItem(plan.Calculation) is {} calculationItem)hits.Add(calculationItem);
         if(CreateCountdownItem(QueryBox.Text) is {} countdownItem)hits.Add(countdownItem);
+        else if(CreateSongItem(QueryBox.Text) is {} songItem)hits.Add(songItem);
         if(plan.Favorites)
         {
             var matches=LauncherSelection.Favorites(settings.Favorites,query);
@@ -896,7 +897,7 @@ public partial class MainWindow : Window
         CancelBackgroundBootGrace();
         try
         {
-            if(TryStartCountdown(item))return;
+            if(TryStartCountdown(item)||TryLookForSong(item))return;
             if(TryExecuteQuickCalculation(item))return;
             var selectionQuery=SearchQuery.Parse(QueryBox.Text.Trim()).Text;
             bool isDirectPath=directPathItem is not null&&string.Equals(directPathItem.Hit.Path,item.Hit.Path,StringComparison.OrdinalIgnoreCase);
@@ -1761,6 +1762,7 @@ public partial class MainWindow : Window
     {
         try
         {
+            if(TrySongOrder(utterance))return;
             var intent=await EnsureVoiceIntentEngine().ResolveAsync(utterance,CancellationToken.None).ConfigureAwait(false);
             if(exiting||Dispatcher.HasShutdownStarted)return;
             _=Dispatcher.BeginInvoke(new Action(()=>

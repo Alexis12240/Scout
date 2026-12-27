@@ -55,6 +55,8 @@ internal static partial class Program
 
         await Say("abre una aplicación imaginaria");Check(host.Visibility!=Visibility.Visible&&box.Text.Length>0,"voice: what is not installed stays as a search");
 
+        await RunSongChecks(window,box,Said);
+
         // The delicate ones: the question comes first and saying no leaves everything as it was.
         foreach(var phrase in new[]{"limpia el portapapeles","apaga la computadora","reinicia la computadora","suspende la computadora","cierra sesión","cierra Scout"})
         {
