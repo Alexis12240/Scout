@@ -207,17 +207,21 @@
  <Style TargetType="TextBox">
   <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="CaretBrush" Value="{DynamicResource Ink}"/><Setter Property="SelectionBrush" Value="{DynamicResource Accent}"/><Setter Property="SelectionTextBrush" Value="{DynamicResource Ink}"/><Setter Property="SelectionOpacity" Value="0.42"/><Setter Property="IsInactiveSelectionHighlightEnabled" Value="True"/>
   <Setter Property="ContextMenu" Value="{StaticResource FieldMenu}"/>
-  <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="10,8"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+  <Setter Property="Background" Value="{DynamicResource FieldBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource FieldLineBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="10,8"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
    <!-- TextBoxBase already forwards Padding to PART_ContentHost. Applying it
         on Chrome as well offsets text twice relative to its placeholder. -->
-   <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="16"><ScrollViewer x:Name="PART_ContentHost"/></Border>
+   <Grid><Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="16"><ScrollViewer x:Name="PART_ContentHost"/></Border>
+   <!-- Over the field and not its own border: half a pixel more would move the text. A field without a line gets none. -->
+   <Border x:Name="Line" BorderBrush="{DynamicResource FieldFocusBrush}" BorderThickness="1.5" CornerRadius="16" Visibility="Collapsed" IsHitTestVisible="False"/>
+   </Grid>
    <ControlTemplate.Triggers>
-    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource BorderBrush}"/></Trigger>
-    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/></Trigger>
+    <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsKeyboardFocused" Value="True"/><Condition Property="IsReadOnly" Value="False"/><Condition Property="BorderThickness" Value="1"/></MultiTrigger.Conditions><Setter TargetName="Line" Property="Visibility" Value="Visible"/><Setter TargetName="Chrome" Property="BorderBrush" Value="Transparent"/></MultiTrigger>
     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Opacity" Value="{StaticResource DisabledOpacity}"/></Trigger>
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
+  <!-- Text that is only read is not a field. -->
+  <Style.Triggers><Trigger Property="IsReadOnly" Value="True"><Setter Property="BorderBrush" Value="Transparent"/></Trigger></Style.Triggers>
  </Style>
  <!-- Closed it is a normal button with an arrow; open, a menu as wide as the button or more. -->
  <Style TargetType="ComboBox">

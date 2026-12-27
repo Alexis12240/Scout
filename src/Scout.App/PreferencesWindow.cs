@@ -25,8 +25,6 @@ internal sealed class PreferencesWindow : InternalPageWindow
     static readonly SolidColorBrush LightGlassDivider=CreateFrozenBrush(Color.FromArgb(0x1E,0x0F,0x17,0x2A));
     // White over the glass, by percentage. Nothing here is darker than what it lies on.
     static readonly SolidColorBrush CardFill=CreateFrozenBrush(Color.FromArgb(18,0xFF,0xFF,0xFF));
-    static readonly SolidColorBrush FieldFill=CreateFrozenBrush(Color.FromArgb(20,0xFF,0xFF,0xFF));
-    static readonly SolidColorBrush FieldLine=CreateFrozenBrush(Color.FromArgb(51,0xFF,0xFF,0xFF));
     static readonly TimeSpan SavedStays=TimeSpan.FromSeconds(2);
     static SolidColorBrush CreateFrozenBrush(Color color){var b=new SolidColorBrush(color);b.Freeze();return b;}
     static void EnableLiquidThumb(Control control)
@@ -209,7 +207,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             var button=new Button{Content=UiText.Get(PreferenceSections.Label(name)),Padding=new Thickness(12,7,8,7),MinHeight=36,HorizontalContentAlignment=HorizontalAlignment.Left,BorderThickness=new Thickness(0),Margin=new Thickness(0,0,0,4)};button.SetResourceReference(StyleProperty,"QuietButton");
             button.Click+=(_,_)=>{filter.Clear();SelectSection(name);contentViewer?.ScrollToTop();};sections.Add(name,button);navigation.Children.Add(button);
         }
-        AutomationProperties.SetName(filter,UiText.Get(UiStrings.SearchSettings));accessibleNames[filter]=UiStrings.SearchSettings;filter.ToolTip=UiText.Get(UiStrings.SearchSettings);filter.Padding=new Thickness(34,7,10,7);if(!SystemParameters.HighContrast){filter.Background=FieldFill;filter.BorderBrush=FieldLine;}var searchLine=new Grid{Width=236*Glass.TextScale.Row,Margin=new Thickness(0,0,6,0)};Grid.SetColumn(searchLine,2);navigationLine.Children.Add(searchLine);searchLine.Children.Add(filter);
+        AutomationProperties.SetName(filter,UiText.Get(UiStrings.SearchSettings));accessibleNames[filter]=UiStrings.SearchSettings;filter.ToolTip=UiText.Get(UiStrings.SearchSettings);filter.Padding=new Thickness(34,7,10,7);var searchLine=new Grid{Width=236*Glass.TextScale.Row,Margin=new Thickness(0,0,6,0)};Grid.SetColumn(searchLine,2);navigationLine.Children.Add(searchLine);searchLine.Children.Add(filter);
         var searchIcon=UiIcons.CreateMaterialIcon("search",15,"Muted");searchIcon.HorizontalAlignment=HorizontalAlignment.Left;searchIcon.VerticalAlignment=VerticalAlignment.Center;searchIcon.Margin=new Thickness(12,0,0,0);searchLine.Children.Add(searchIcon);
         // Align with the native text origin: padding + border + TextBoxView's
         // two-DIP editing inset, rather than compensating with duplicate padding.
