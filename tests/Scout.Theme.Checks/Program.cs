@@ -102,6 +102,7 @@ internal static class Program
   PageIconChecks.Run();
   RenderNotice();
   RenderWebFrames();
+  RenderMusicWelcome();RenderCalendarWelcome();
   RenderNews();
   RenderCopied();
   HearCopies();
@@ -390,6 +391,81 @@ internal static class Program
    if(all!="uno|dos|tres")throw new Exception("Del portapapeles se oyó: "+all);
    Console.WriteLine("PASS Portapapeles: oye lo copiado, respeta las marcas de contraseña y calla al apagarse.");
   }
+  // What Scout shows before a calendar: what comes next, nothing for the week, and a calendar without its link.
+  void RenderCalendarWelcome()
+  {
+   var sheet=new StackPanel{Orientation=Orientation.Horizontal,Background=new SolidColorBrush(Color.FromRgb(70,80,96))};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   var now=new DateTimeOffset(DateTime.Today.AddHours(11).AddMinutes(5));
+   Scout.Appointment One(string title,DateTimeOffset at)=>new(title,title,at);
+   var glances=new[]
+   {
+    new Scout.CalendarGlance([One("Junta con el equipo",now.AddMinutes(25)),One("Comida con un nombre tan largo que no cabe en la ventanita",now.AddHours(3)),One("",now.AddDays(1))]),
+    new Scout.CalendarGlance([],"Nada con hora en los próximos siete días. Los eventos de todo el día están en el calendario."),
+    new Scout.CalendarGlance([],"Conecta el enlace de este calendario y aquí saldrán tus próximos eventos.",Connect:true)
+   };
+   var heights=new List<double>();var asked=new List<string>();int resized=0;
+   foreach(var glance in glances)
+   {
+    var page=Scout.Core.WebWidgetCatalog.FindById(heights.Count==1?"outlook-calendar":"google-calendar")!;var welcome=new Scout.CalendarWelcome();
+    welcome.OpenRequested+=()=>asked.Add("abrir");welcome.NewRequested+=()=>asked.Add("nuevo");welcome.ConnectRequested+=()=>asked.Add("conectar");
+    var frame=new Scout.WebWidgetFrame{Welcome=welcome};frame.ShowPage(page,null);frame.ShowState(Scout.WebPageState.Opening);frame.ShowWelcome(true);welcome.Show(glance,now);
+    welcome.Resized+=()=>resized++;welcome.Show(glance,now.AddSeconds(20));
+    var place=new Border{Width=400,CornerRadius=new CornerRadius(28),Margin=new Thickness(12),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),VerticalAlignment=VerticalAlignment.Top,Child=frame};
+    sheet.Children.Add(place);Layout(sheet,1272,420);heights.Add(place.Height=frame.HeightWithWelcome(400));
+   }
+   host.Content=sheet;Layout(sheet,1272,420);
+   if(resized>0)throw new Exception("La portada del calendario cambia de tamaño sin que cambie nada.");
+   if(heights[0]<=heights[1]||heights.Max()>396||heights.Min()<180)throw new Exception("La portada del calendario mide mal: "+string.Join(", ",heights));
+   foreach(var welcome in Find<Scout.CalendarWelcome>(sheet))
+   {
+    var buttons=Find<Button>(welcome).Where(b=>Shown(b)).ToArray();
+    if(buttons.Any(b=>b.ActualHeight<30||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))&&b.Content is not string))throw new Exception("Un botón de la portada del calendario es chico o no tiene nombre.");
+    foreach(var button in buttons)button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   }
+   if(!asked.SequenceEqual(["abrir","nuevo","abrir","nuevo","conectar","abrir","nuevo"]))throw new Exception("Los botones de la portada del calendario piden: "+string.Join(", ",asked));
+   if(!Find<TextBlock>(sheet).Any(text=>text.Text=="Cita sin título"))throw new Exception("Una cita sin título se queda en blanco.");
+   var bitmap=new RenderTargetBitmap(2544,840,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"calendar-welcome.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Portada de calendario: lo que sigue, la semana libre y el enlace por conectar, con sus botones.");
+  }
+  // What Scout shows before a page of music: with a song, with one that a change would cut, and with nothing.
+  void RenderMusicWelcome()
+  {
+   var sheet=new StackPanel{Orientation=Orientation.Horizontal,Background=new SolidColorBrush(Color.FromRgb(70,80,96))};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   var playing=new Scout.Core.NowPlayingSnapshot(true,"MSEdge","Microsoft Edge","Noche de verano","Los Faroles","",Scout.Core.MediaPlaybackState.Playing,true,true,true,TimeSpan.FromSeconds(80),TimeSpan.FromSeconds(210));
+   var heights=new List<double>();var chosen=new List<string>();
+   foreach(var id in new[]{"spotify-web","apple-music-web","youtube-music"})
+   {
+    var page=Scout.Core.WebWidgetCatalog.FindById(id)!;var welcome=new Scout.MusicWelcome();welcome.ShowPage(page);welcome.Chosen+=chosen.Add;
+    var frame=new Scout.WebWidgetFrame{Welcome=welcome};frame.ShowPage(page,null);frame.ShowState(Scout.WebPageState.Opening);frame.ShowWelcome(true);
+    if(id!="youtube-music")welcome.ShowTrack(playing);
+    if(id=="apple-music-web")welcome.PagePlays=true;
+    var place=new Border{Width=400,CornerRadius=new CornerRadius(28),Margin=new Thickness(12),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),VerticalAlignment=VerticalAlignment.Top,Child=frame};
+    sheet.Children.Add(place);Layout(sheet,1272,420);
+    heights.Add(place.Height=frame.HeightWithWelcome(400));
+   }
+   host.Content=sheet;Layout(sheet,1272,420);
+   if(heights[0]<=heights[2]+60||heights[1]<=heights[0]||heights[1]>396)throw new Exception("La portada de música no cambia de alto con lo que enseña: "+string.Join(", ",heights));
+   foreach(var welcome in Find<Scout.MusicWelcome>(sheet))
+   {
+    var buttons=Find<Button>(welcome).Where(b=>Shown(b)).ToArray();
+    bool song=!ReferenceEquals(welcome,Find<Scout.MusicWelcome>(sheet).Last());
+    if(buttons.Length!=(song?6:3)||buttons.Any(b=>b.ActualHeight<40||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))))throw new Exception("A la portada le falta un botón, es chico o no tiene nombre: "+string.Join(", ",buttons.Select(b=>System.Windows.Automation.AutomationProperties.GetName(b)+" "+b.ActualHeight)));
+    if(Find<TextBlock>(welcome).Any(text=>text.Text.Contains("Edge")))throw new Exception("La portada llama Edge a una página de Scout.");
+    buttons.Last().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   }
+   if(chosen.Count!=3||chosen.Any(address=>!address.StartsWith("https://",StringComparison.Ordinal)))throw new Exception("Los atajos de la portada no llevan a la página.");
+   // The page was left behind playing: forward, or its song, goes back to it without loading it again.
+   var left=Find<Scout.WebWidgetFrame>(sheet).ElementAt(1);left.ShowWelcome(true,left:true);Layout(sheet,1272,420);
+   if(!Find<Button>(left).Any(b=>Shown(b)&&b.Name=="Forward"&&b.IsEnabled))throw new Exception("De la portada no se puede volver a la página que quedó detrás.");
+   // Once in the page, the arrow is there from the start: it goes back to the welcome.
+   var entered=Find<Scout.WebWidgetFrame>(sheet).First();entered.ShowWelcome(false);Layout(sheet,1272,420);
+   if(Find<Button>(entered).Count(b=>Shown(b)&&b.Name is "Back" or "Home"&&b.IsHitTestVisible)!=2||Find<Scout.MusicWelcome>(entered).Any(w=>w.IsVisible))throw new Exception("De la página no se puede volver a la portada.");
+   entered.ShowWelcome(true);Layout(sheet,1272,420);
+   var bitmap=new RenderTargetBitmap(2544,840,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"music-welcome.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Portada de música: buscar, lo que suena y tres atajos; se acorta sin canción y se puede volver a ella.");
+  }
   // The window of a web page in what it says by itself, and with a page, which here is only a grey block.
   void RenderWebFrames()
   {
@@ -405,7 +481,8 @@ internal static class Program
    int closed=0;
    foreach(var frame in frames)
    {
-    var shown=Find<Button>(frame).Where(b=>Shown(b)).ToArray();
+    // Without a welcome to go back to, the icon is only an icon.
+    var shown=Find<Button>(frame).Where(b=>Shown(b)&&b.IsHitTestVisible).ToArray();
     if(shown.Length!=(ReferenceEquals(frame,frames[1])?4:3))throw new Exception("La ventanita web enseña "+shown.Length+" botones.");
     if(shown.Any(b=>b.ActualHeight<30||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))&&b.Content is not string))throw new Exception("Un botón de la ventanita es chico o no tiene nombre.");
     if(frame.Slot.ActualWidth<290||frame.Slot.ActualHeight<280)throw new Exception("La página quedó sin espacio.");
@@ -413,6 +490,12 @@ internal static class Program
     shown.Single(b=>b.Name=="CloseButton").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
    }
    if(closed!=3)throw new Exception("La equis de la ventanita no cierra.");
+   // Somewhere to go back to: the arrows show, and leave room for the name even in the smallest window.
+   int back=0;var moved=frames[0];moved.BackRequested+=()=>back++;moved.ShowHistory(true,true);frames[2].ShowHistory(true,false);Layout(sheet,1112,384);
+   var arrows=Find<Button>(moved).Where(b=>Shown(b)&&b.Name is "Back" or "Forward").ToArray();
+   if(arrows.Length!=2||arrows.Any(b=>string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))))throw new Exception("La ventanita no enseña atrás y adelante.");
+   arrows.Single(b=>b.Name=="Back").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   if(back!=1||Find<TextBlock>(moved).Single(text=>text.Name=="Title").ActualWidth<40)throw new Exception("Atrás no responde o el nombre de la página se quedó sin lugar.");
    // Not let in: there is a way out, and it is the main button.
    int outside=0,refused=0;var stuck=frames[1];stuck.ShowPage(Scout.Core.WebWidgetCatalog.FindById("google-calendar")!,null);stuck.ShowState(Scout.WebPageState.Refused);
    var entering=frames[2];entering.ShowSignIn(true);stuck.OutsideRequested+=()=>outside++;entering.RefusalRequested+=()=>refused++;
