@@ -24,6 +24,22 @@ public sealed partial class ChangeJournal : IAsyncDisposable
     readonly SemaphoreSlim writeGate = new(1, 1);
     readonly Task worker;
     Exception? failure;
+    // Scout asks for the pending changes every two seconds even when nobody touches a file.
+    // While nothing is pending and nothing was written since the last answer, that answer
+    // stands and the database is not opened. One process owns this journal, so every write
+    // that can change an answer passes through here and moves the version.
+    long writeVersion;
+    readonly ConcurrentDictionary<string,(long Version,ChangeSnapshot Answer)> quiet=new(StringComparer.Ordinal);
+    ChangeSnapshot? Quiet(string key)
+        =>quiet.TryGetValue(key,out var kept)&&kept.Version==Interlocked.Read(ref writeVersion)?kept.Answer:null;
+    ChangeSnapshot KeepQuiet(string key,long version,ChangeSnapshot answer)
+    {
+        if(answer.Events.Count>0||answer.Gaps.Count>0||answer.Truncated||answer.ContentChangedRoots.Count>0){quiet.TryRemove(key,out _);return answer;}
+        // Each change of the selected folders leaves one more key behind.
+        if(quiet.Count>=16)quiet.Clear();
+        quiet[key]=(version,answer);return answer;
+    }
+    void Written()=>Interlocked.Increment(ref writeVersion);
     record Write(string? Root = null, string? Path = null, string? Reason = null, TaskCompletionSource? Barrier = null, bool ContentChanged = false);
 
     public ChangeJournal(string database, int capacity = 2048)
@@ -183,7 +199,7 @@ public sealed partial class ChangeJournal : IAsyncDisposable
                 MarkIntegrityGap(db, tx, write.Root!, reason);
             }
         }
-        tx.Commit();
+        tx.Commit();Written();
     }
     public async Task FlushAsync()
     {
@@ -198,21 +214,25 @@ public sealed partial class ChangeJournal : IAsyncDisposable
         var roots=selectedRoots?.ToArray();
         ArgumentOutOfRangeException.ThrowIfLessThan(limit,1);
         await FlushAsync();
+        string? serializedRoots=roots is null?null:System.Text.Json.JsonSerializer.Serialize(roots);
+        string quietKey=$"all|{limit}|{serializedRoots}";
+        if(Quiet(quietKey) is { } unchanged)return unchanged;
         return await Task.Run(()=>
         {
+            long version=Interlocked.Read(ref writeVersion);
             // One consistent read: deferred, so it never takes the writer lock (BEGIN IMMEDIATE
             // made every snapshot wait for, then block, the journal's own writer).
             using var db=Open();using var tx=db.BeginTransaction(deferred:true);using var c=db.CreateCommand();c.Transaction=tx;
             c.CommandText="SELECT generation FROM change_clock";var generation=(long)c.ExecuteScalar()!;
             bool truncated=false;
-            var events=new List<ChangeEvent>();c.CommandText="SELECT e.root,e.path,e.generation,EXISTS(SELECT 1 FROM change_content_events c WHERE c.root=e.root AND c.path=e.path AND c.generation=e.generation) FROM change_events e WHERE ($roots IS NULL OR e.root COLLATE NOCASE IN (SELECT value FROM json_each($roots))) ORDER BY e.generation,e.root,e.path LIMIT $limit";c.Parameters.AddWithValue("$limit",(long)limit+1);c.Parameters.AddWithValue("$roots",roots is null?DBNull.Value:System.Text.Json.JsonSerializer.Serialize(roots));
+            var events=new List<ChangeEvent>();c.CommandText="SELECT e.root,e.path,e.generation,EXISTS(SELECT 1 FROM change_content_events c WHERE c.root=e.root AND c.path=e.path AND c.generation=e.generation) FROM change_events e WHERE ($roots IS NULL OR e.root COLLATE NOCASE IN (SELECT value FROM json_each($roots))) ORDER BY e.generation,e.root,e.path LIMIT $limit";c.Parameters.AddWithValue("$limit",(long)limit+1);c.Parameters.AddWithValue("$roots",(object?)serializedRoots??DBNull.Value);
             using(var r=c.ExecuteReader())while(r.Read()){if(events.Count==limit){truncated=true;break;}events.Add(new(r.GetString(0),r.GetString(1),r.GetInt64(2)){ContentChanged=r.GetBoolean(3)});}
             var gaps=new List<ChangeGap>();c.CommandText="SELECT g.root,g.reason,g.generation,coalesce(i.generation,0),coalesce(i.revision_domain_changed,0) FROM change_gaps g LEFT JOIN change_integrity_gaps i ON i.root=g.root WHERE ($roots IS NULL OR g.root COLLATE NOCASE IN (SELECT value FROM json_each($roots))) ORDER BY g.root LIMIT $limit";
             using(var r=c.ExecuteReader())while(r.Read()){if(gaps.Count==limit){truncated=true;break;}gaps.Add(new(r.GetString(0),r.GetString(1),r.GetInt64(2)){IntegrityGeneration=r.GetInt64(3),RevisionDomainChanged=r.GetInt64(4)!=0});}
             c.CommandText="SELECT identity FROM change_identity WHERE id=1";string identity=(string)c.ExecuteScalar()!;
             c.CommandText="SELECT DISTINCT root FROM change_content_events WHERE ($roots IS NULL OR root COLLATE NOCASE IN (SELECT value FROM json_each($roots)))";
             var changedRoots=new List<string>();using(var r=c.ExecuteReader())while(r.Read())changedRoots.Add(r.GetString(0));
-            tx.Commit();return new ChangeSnapshot(generation,events,gaps){Truncated=truncated,JournalIdentity=identity,ContentChangedRoots=changedRoots};
+            tx.Commit();return KeepQuiet(quietKey,version,new ChangeSnapshot(generation,events,gaps){Truncated=truncated,JournalIdentity=identity,ContentChangedRoots=changedRoots});
         });
     }
     /// <summary>Call only after a successful metadata scan. Offline/incomplete roots must be absent.</summary>
@@ -243,7 +263,7 @@ public sealed partial class ChangeJournal : IAsyncDisposable
                 c.ExecuteNonQuery();
             }
             token.ThrowIfCancellationRequested();
-            tx.Commit();
+            tx.Commit();Written();
         }, token).ConfigureAwait(false);
     }
 

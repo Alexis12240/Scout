@@ -41,6 +41,20 @@ public sealed class NtfsChangePump : IDisposable
         public int BrokerHeldCount;
     }
     readonly Dictionary<string,Continuation> continuations=new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// How far reading has gone past the saved cursor when everything in between was foreign
+    /// to the roots. Windows writes to its journal all the time (Scout's own files included),
+    /// so saving each of those steps kept the disk awake by itself, every five seconds, all
+    /// day. The position is kept here and saved once a minute, or after
+    /// <see cref="SkimLimit"/> bytes of journal, or together with the first change that does
+    /// matter. A restart rereads at most that stretch, which held nothing of the roots.
+    /// </summary>
+    sealed record Skim(ChangeJournal Journal,NtfsCursor Durable,string[] Roots,long ReadFrom,long SavedAt);
+    readonly Dictionary<string,Skim> skims=new(StringComparer.OrdinalIgnoreCase);
+    public static readonly TimeSpan SkimInterval=TimeSpan.FromMinutes(1);
+    /// <summary>Well inside the smallest journal Windows creates (32 MB), so the saved cursor
+    /// never falls off its start.</summary>
+    public const long SkimLimit=4L*1024*1024;
     void Release(string volume)
     {
         if(continuations.Remove(volume,out var kept))kept.Source.Dispose();
@@ -93,7 +107,7 @@ public sealed class NtfsChangePump : IDisposable
     public async Task RetryUnavailableAsync(CancellationToken token=default)
     {
         await gate.WaitAsync(token).ConfigureAwait(false);
-        try{unavailable.Clear();holds.Clear();foreach(var volume in continuations.Keys.ToArray())Release(volume);lastPoll=0;lock(healthGate)health.Clear();}finally{gate.Release();}
+        try{unavailable.Clear();holds.Clear();skims.Clear();foreach(var volume in continuations.Keys.ToArray())Release(volume);lastPoll=0;lock(healthGate)health.Clear();}finally{gate.Release();}
     }
     public void Dispose()
     {
@@ -246,7 +260,14 @@ public sealed class NtfsChangePump : IDisposable
                 // records that cannot be placed yet are carried to the following pages, and
                 // the durable cursor never passes the earliest of them, so the next poll
                 // rereads them if this one ends first. Reading continues from readFrom.
-                long readFrom = kept?.ReadFrom ?? previous.NextUsn;
+                skims.TryGetValue(source.Key, out var skim);
+                if (skim is not null && (!ReferenceEquals(skim.Journal, journal) || skim.Durable != previous || skim.ReadFrom > state.Next
+                    || !skim.Roots.SequenceEqual(selected, StringComparer.OrdinalIgnoreCase)))
+                {
+                    skims.Remove(source.Key);
+                    skim = null;
+                }
+                long readFrom = kept?.ReadFrom ?? skim?.ReadFrom ?? previous.NextUsn;
                 var carried = kept?.Carried ?? new List<NtfsRecord>();
                 var carriedAccounted = kept?.CarriedAccounted ?? new HashSet<ulong>();
                 // The broker (protocol 2) carries the records it filters out and reports only
@@ -440,6 +461,13 @@ public sealed class NtfsChangePump : IDisposable
                     long? hold = Hold();
                     long cursorAt = hold is null ? commitNext : Math.Max(previous.NextUsn, Math.Min(commitNext, hold.Value));
                     var cursor = new NtfsCursor(source.Key, identity, cursorAt);
+                    if (skim is not null && hold is null && !uncertain && paths.Count == 0 && gaps.Count == 0
+                        && cursorAt - skim.Durable.NextUsn < SkimLimit && clock.GetElapsedTime(skim.SavedAt) < SkimInterval)
+                    {
+                        skims[source.Key] = skim = skim with { ReadFrom = commitNext };
+                        readFrom = commitNext;
+                        continue;
+                    }
                     await journal.CommitNtfsAsync(previous, cursor, paths.ToArray(), gaps.ToArray(), reason: uncertain ? "usn-unresolved" : "usn-namespace-change", contentChanges: content.ToArray());
                     if (uncertain)
                     {
@@ -448,6 +476,8 @@ public sealed class NtfsChangePump : IDisposable
                     }
                     previous = cursor;
                     readFrom = commitNext;
+                    if (hold is null) skims[source.Key] = skim = new Skim(journal, cursor, selected, commitNext, clock.GetTimestamp());
+                    else { skims.Remove(source.Key); skim = null; }
                     events += paths.Count;
                 }
                 long? earliestHeld = Hold();
