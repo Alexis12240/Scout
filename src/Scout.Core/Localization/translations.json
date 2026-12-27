@@ -14790,20 +14790,6 @@
       "en-US": "Your services"
     },
     {
-      "key": "Services.Chosen",
-      "field": "ServicesChosen",
-      "scope": "Scout.App",
-      "es-MX": "Entra a lo que elegiste",
-      "en-US": "Sign in to what you chose"
-    },
-    {
-      "key": "Services.Any",
-      "field": "ServicesAny",
-      "scope": "Scout.App",
-      "es-MX": "¿Quieres entrar a tus servicios?",
-      "en-US": "Do you want to sign in to your services?"
-    },
-    {
       "key": "Services.Why",
       "field": "ServicesWhy",
       "scope": "Scout.App",
@@ -14811,32 +14797,11 @@
       "en-US": "You do it once and they are ready in your widgets. Scout never sees your password."
     },
     {
-      "key": "Services.Later",
-      "field": "ServicesLater",
-      "scope": "Scout.App",
-      "es-MX": "Ahora no",
-      "en-US": "Not now"
-    },
-    {
-      "key": "Services.Done",
-      "field": "ServicesDone",
-      "scope": "Scout.App",
-      "es-MX": "Listo",
-      "en-US": "Done"
-    },
-    {
       "key": "Services.Where",
       "field": "ServicesWhere",
       "scope": "Scout.App",
       "es-MX": "Siempre está en Ajustes, Widgets",
       "en-US": "It is always in Settings, Widgets"
-    },
-    {
-      "key": "Services.Rest",
-      "field": "ServicesRest",
-      "scope": "Scout.App",
-      "es-MX": "Los demás te esperan en Ajustes, Widgets",
-      "en-US": "The rest wait for you in Settings, Widgets"
     },
     {
       "key": "Permission.Copied",

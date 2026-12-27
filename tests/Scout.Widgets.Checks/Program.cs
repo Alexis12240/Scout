@@ -624,9 +624,7 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
         Check(accounts.Of("google-calendar") == WebAccount.None && accounts.Of("spotify-web") == WebAccount.In, "Trying again only forgets the refusal");
         accounts.Saw("spotify-web", false);
         Check(accounts.Of("spotify-web") == WebAccount.None, "A session that ended is not claimed");
-        accounts.Offered = true;
-        Check(Kept().Offered, "The invitation is made once");
-        File.WriteAllText(accountsFile, "{"); Check(!Kept().Offered && Kept().Of("spotify-web") == WebAccount.None, "A damaged file starts over");
+        File.WriteAllText(accountsFile, "{"); Check(Kept().Of("spotify-web") == WebAccount.None, "A damaged file starts over");
     }
     finally { accountsFolder.Delete(true); }
 
