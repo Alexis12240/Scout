@@ -1198,7 +1198,7 @@ public partial class MainWindow : Window
                 if(!e.IsRepeat)QueueLevel(level);
                 return;
             }
-            if(e.Key==Key.Enter && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)){e.Handled=true;if(compact){showSuggestions=true;UpdateLauncherLayout();searchTimer.Stop();await RefreshResults();if(showSuggestions&&!compact&&QueryBox.Text.Length==0)Results.Focus();return;}if(searchTimer.IsEnabled){searchTimer.Stop();await RefreshResults();}await ExecuteSelected();}
+            if(e.Key==Key.Enter && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)){e.Handled=true;if(compact){showSuggestions=true;UpdateLauncherLayout();searchTimer.Stop();await RefreshResults();if(showSuggestions&&!compact&&QueryBox.Text.Length==0)Results.Focus();return;}if(searchTimer.IsEnabled){searchTimer.Stop();await RefreshResults();}if(!e.IsRepeat&&QueryBox.IsKeyboardFocusWithin&&await TryWrittenOrder())return;await ExecuteSelected();}
             else if((e.Key is Key.Down or Key.Up) && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin))
             {if(compact){showSuggestions=true;UpdateLauncherLayout();searchTimer.Stop();await RefreshResults();if(showSuggestions&&!compact&&QueryBox.Text.Length==0)Results.Focus();e.Handled=true;return;}scroller?.Stop();var delta=e.Key==Key.Down ? 1 : -1;if(Results.Items.Count>0){Results.SelectedIndex=Math.Clamp(Results.SelectedIndex+delta,0,Results.Items.Count-1);Results.ScrollIntoView(Results.SelectedItem);}e.Handled=true;}
         }
@@ -1574,7 +1574,7 @@ public partial class MainWindow : Window
             Language:string.IsNullOrWhiteSpace(settings.SpeechLanguage)?"auto":settings.SpeechLanguage,
             DeviceId:string.IsNullOrWhiteSpace(settings.MicrophoneId)?null:settings.MicrophoneId);
         wakeDictation=fromWakeWord;
-        wakeEndRequested=0;wakeNoiseFloor=1f;
+        wakeEndRequested=0;wakeNoiseFloor=1f;voiceSeen=false;
         wakeStartTick=wakeLastVoiceTick=Environment.TickCount64;
         return dictation.StartListeningAsync(options,precedingAudio:fromWakeWord&&wakeWordService is { } listener?listener.SnapshotRecentAudio:null);
     }
@@ -1592,6 +1592,14 @@ public partial class MainWindow : Window
                     break;
                 case DictationState.Listening:
                     BrandMascot.Typing(true);
+                    if(evt.Text.Length==0)
+                    {
+                        dictationHeard=false;
+                    }
+                    else
+                    {
+                        dictationHeard=true;voiceSeen=true;wakeLastVoiceTick=Environment.TickCount64; // New words: still talking.
+                    }
                     if(!string.IsNullOrWhiteSpace(evt.Text))
                     {
                         string partial=wakeDictation?WakeWordListenerService.StripWakePhrase(evt.Text):evt.Text.Trim();
@@ -1607,11 +1615,10 @@ public partial class MainWindow : Window
                         }
                     }
                     break;
-                case DictationState.Transcribing:
-                    Notify(UiText.Get(UiStrings.VoiceTranscribing));
-                    break;
                 case DictationState.Finalized:
                     BrandMascot.Typing(false);
+                    // Hands-free, silence after the phrase is a change of mind; with the button it is a failure to explain.
+                    if(string.IsNullOrWhiteSpace(evt.Text)&&!wakeDictation&&!dictationHeard)SayNothingHeard(evt.ErrorCode);
                     if(!string.IsNullOrWhiteSpace(evt.Text))
                     {
                         if(wakeDictation&&VoiceIntentPolicy.IsBareWakePhrase(evt.Text))break;
@@ -1638,30 +1645,43 @@ public partial class MainWindow : Window
                     break;
                 case DictationState.Error:
                     BrandMascot.Typing(false);
-                    NotifyFailure(MapDictationError(evt.ErrorCode));
+                    FailureLog.Record(new InvalidOperationException("dictation"),"dictation",component:"dictation",stateTransition:evt.ErrorCode??"error");
+                    NotifyFailure(MapDictationError(evt.ErrorCode),RetryDictation);
                     break;
             }
         }));
+    }
+    bool dictationHeard;
+    void RetryDictation()=>StartDictationAsync().Observe("dictation-retry");
+    void SayNothingHeard(string? code)
+    {
+        FailureLog.Record(new InvalidOperationException("dictation"),"dictation",component:"dictation",stateTransition:code??"empty");
+        if(code==DictationController.NoAudio)
+            NotifyFailure(UiText.Get(UiStrings.VoiceNoAudio,dictation?.MicrophoneName??UiText.Get(UiStrings.SettingsMicrophoneDefault)),RetryDictation);
+        else NotifyFailure(UiText.Get(UiStrings.VoiceNoSpeech),RetryDictation);
     }
     bool wakeDictation;
     int wakeEndRequested;
     long wakeStartTick,wakeLastVoiceTick;
     float wakeNoiseFloor;
-    /// <summary>Hands-free sessions have nobody to press Stop: finish after a pause, or after 15 s at most.</summary>
-    void EndWakeDictationOnSilence(float level)
+    bool voiceSeen;
+    /// <summary>Nobody has to press Stop: it finishes after a pause, and then the order is understood. Hands-free, after
+    /// 15 s at most. With the button, 60 s, and 6 s without a voice end it with the reason.</summary>
+    void EndDictationOnSilence(float level)
     {
-        if(!wakeDictation||dictation is null)return;
+        if(dictation is null)return;
         long now=Environment.TickCount64;
         wakeNoiseFloor=Math.Min(wakeNoiseFloor*1.002f,Math.Max(level,0.0005f));
-        if(level>Math.Max(0.006f,wakeNoiseFloor*3f))wakeLastVoiceTick=now;
-        bool paused=now-wakeStartTick>2500&&now-wakeLastVoiceTick>1400;
-        if(!paused&&now-wakeStartTick<15000)return;
+        if(level>Math.Max(0.006f,wakeNoiseFloor*3f)){wakeLastVoiceTick=now;voiceSeen=true;}
+        bool paused=wakeDictation?now-wakeStartTick>2500&&now-wakeLastVoiceTick>1400
+            :voiceSeen?now-wakeStartTick>2500&&now-wakeLastVoiceTick>1800:now-wakeStartTick>6000;
+        if(!paused&&now-wakeStartTick<(wakeDictation?15000:58000))return;
         if(Interlocked.Exchange(ref wakeEndRequested,1)!=0)return;
-        dictation.StopAndFinalizeAsync().Observe("wakeword-dictation-end");
+        dictation.StopAndFinalizeAsync().Observe("dictation-end");
     }
     void OnDictationAudioLevelChanged(float level)
     {
-        if(!exiting)EndWakeDictationOnSilence(level);
+        if(!exiting)EndDictationOnSilence(level);
         if(exiting||Dispatcher.HasShutdownStarted||!windowVisible)return;
         float clamped=Math.Clamp(level,0f,1f);
         Volatile.Write(ref pendingDictationLevel,clamped);
@@ -1706,8 +1726,21 @@ public partial class MainWindow : Window
         }
     }
     bool dictateShownActive;
+    /// <summary>What dictation is doing goes in the empty bar, where the words will be, and not in a notice.</summary>
+    void ApplyDictationHint(DictationState state)
+    {
+        UiString? hint=state switch
+        {
+            DictationState.Starting or DictationState.Listening=>dictation?.IsEngineReady==false?UiStrings.VoicePreparing:UiStrings.VoiceListening,
+            DictationState.Transcribing=>UiStrings.VoiceTranscribing,
+            _=>null
+        };
+        if(hint is {} text)Placeholder.Text=UiText.Get(text);
+        else Placeholder.SetResourceReference(TextBlock.TextProperty,"Ui.Search.Placeholder");
+    }
     void ApplyDictateButtonVisual(DictationState state)
     {
+        ApplyDictationHint(state);
         if(DictateButton is null)return;
         if(state!=DictationState.Listening)ResetDictateButtonLevelVisual();
         bool active=state is DictationState.Starting or DictationState.Listening or DictationState.Transcribing;
@@ -1734,6 +1767,7 @@ public partial class MainWindow : Window
         "mic_access_denied" or "mic_permission_denied"=>UiText.Get(UiStrings.VoiceErrorMicDenied),
         "mic_unavailable" or "mic_not_found" or "mic_in_use" or "mic_disconnected"=>UiText.Get(UiStrings.VoiceErrorMicUnavailable),
         "speech_runtime_unavailable"=>UiText.Get(UiStrings.VoiceErrorRuntimeUnavailable),
+        "artifact_verification_failed" or "whisper_abi_mismatch"=>UiText.Get(UiStrings.VoiceErrorRuntimeDamaged),
         _=>UiText.Get(UiStrings.VoiceErrorGeneric,string.IsNullOrWhiteSpace(code)?"error":code)
     };
     internal event Action<WakeWordCandidateEvent>? VoiceSessionDetected;

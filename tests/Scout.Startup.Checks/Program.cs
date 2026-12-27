@@ -31,6 +31,9 @@ internal static partial class Program
         if(command.FirstOrDefault()=="--joint-section1")return RunJointSection1(command);
         if(command.FirstOrDefault()=="--pdf-page-preview")return RunPdfPagePreview(command);
         if(command.FirstOrDefault()=="--multimodal")return RunMultimodal(command);
+        if(command.FirstOrDefault()=="--dictation")return RunDictationChecks(command);
+        if(command.FirstOrDefault()=="--microphone-sound")return RunMicrophoneSound(command);
+        if(command.FirstOrDefault()=="--microphone")return RunMicrophoneChecks(command);
         if(command.FirstOrDefault()=="--reliability")return RunReliabilityChecks(command);
         // Select the isolated profile before constructing any WPF Application.
         var root=Path.Combine(Environment.CurrentDirectory,".evaluation","startup-"+Guid.NewGuid().ToString("N"));
