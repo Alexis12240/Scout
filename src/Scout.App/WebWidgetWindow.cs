@@ -44,6 +44,8 @@ internal sealed class WebWidgetWindow : Window
     internal event Action<bool>? NewsChanged;
     internal bool Leaving=>closing>=0;
     internal IntPtr Handle=>new WindowInteropHelper(this).Handle;
+    /// <summary>The glass without the room of its shadow, on the screen and in pixels.</summary>
+    internal Rect GlassBounds=>PresentationSource.FromVisual(this) is null?Rect.Empty:new(PointToScreen(new Point(Room,Room)),PointToScreen(new Point(Width-Room,Height-Room)));
 
     /// <summary>Out of sight, with the page asleep: it can be opened again as it was.</summary>
     internal event Action? Slept;

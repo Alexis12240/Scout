@@ -99,6 +99,7 @@ internal static class Program
   RenderResults();
   RenderEdges();
   PageLook.Run();
+  PlaceBesideBar();
   RenderWidgets();
   PageIconChecks.Run();
   RenderNotice();
@@ -244,6 +245,29 @@ internal static class Program
    var bitmap=new RenderTargetBitmap(2790,1480,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"widgets.png"));encoder.Save(stream);
    Console.WriteLine("PASS Widgets: llena y vacía, sin volumen ni reproductor, y sin porcentaje cuando no hay dato.");
+  }
+  // What opens beside the bar does not land on a page the user pinned there.
+  void PlaceBesideBar()
+  {
+   var page=new Size(400,520);const double gap=12;
+   Rect wide=new(0,0,1920,1032),laptop=new(0,0,1536,816),small=new(0,0,1280,672);
+   foreach(var area in new[]{wide,laptop,small})
+   {
+    var bar=new Rect((area.Width-710)/2,40,710,74);
+    bool sides=bar.Right+gap+page.Width<=area.Right;
+    var first=Scout.BesideBar.Place(bar,page,area,gap,[]);var one=new Rect(first.Corner,page);
+    if(sides?one.X!=bar.Right+gap||one.Y!=bar.Y||first.FromRight:one.Right!=bar.Right||one.Y<bar.Bottom||!first.FromRight)throw new Exception($"La primera ventanita no va en su lugar en {area.Width}: {one}.");
+    var second=Scout.BesideBar.Place(bar,page,area,gap,[one]);var two=new Rect(second.Corner,page);
+    // Two of 400 do not fit under a bar of 710; there the second goes where it always did.
+    if(sides){if(Rect.Intersect(one,two) is{Width:>1,Height:>1}||two.Right!=bar.Left-gap||!second.FromRight)throw new Exception($"Una ventanita se abre encima de la anclada en {area.Width}: {two}.");}
+    else if(two!=one)throw new Exception($"Sin lugar libre no va donde siempre: {two}.");
+    if(!area.Contains(one)||!area.Contains(two))throw new Exception("Una ventanita se sale de la pantalla.");
+   }
+   var narrow=new Rect(285,40,710,74);
+   var held=new Rect(Scout.BesideBar.Place(narrow,new(340,400),small,gap,[]).Corner,new Size(340,400));
+   var free=Scout.BesideBar.Place(narrow,new(340,400),small,gap,[held]);
+   if(free.Corner!=new Point(285,held.Y)||free.FromRight)throw new Exception("Debajo de la barra caben dos chicas, una a cada lado.");
+   Console.WriteLine("PASS Junto a la barra: lo que se abre no tapa una ventanita anclada mientras haya otro lugar.");
   }
   // The fifth icon with one page and with two, what the capsule says, and the news inside the widgets.
   void RenderNews()

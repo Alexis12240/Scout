@@ -130,11 +130,10 @@ public partial class MainWindow
         var bar=BarBounds;
         var start=PointToScreen(bar.TopLeft);var end=PointToScreen(bar.BottomRight);
         var area=System.Windows.Forms.Screen.FromPoint(new((int)((start.X+end.X)/2),(int)start.Y+1)).WorkingArea;
-        double x,y=start.Y;
-        bool right=false;
-        if(end.X+gap+size.Width<=area.Right)x=end.X+gap;
-        else if(start.X-gap-size.Width>=area.Left){x=start.X-gap-size.Width;right=true;}
-        else{x=end.X-size.Width;y=end.Y+gap;right=true;}
-        return (new(Math.Clamp(x,area.Left,Math.Max(area.Left,area.Right-size.Width)),Math.Clamp(y,area.Top,Math.Max(area.Top,area.Bottom-size.Height))),right);
+        return BesideBar.Place(new Rect(start,end),size,new Rect(area.Left,area.Top,area.Width,area.Height),gap,PinnedPages(except:webWidget));
     }
+
+    /// <summary>The glass of the pinned pages on screen, in pixels.</summary>
+    internal Rect[] PinnedPages(WebWidgetWindow? except=null)
+        =>[..webWidgets.Values.Where(window=>window is {Pinned:true,IsVisible:true,Leaving:false}&&!ReferenceEquals(window,except)).Select(window=>window.GlassBounds)];
 }
