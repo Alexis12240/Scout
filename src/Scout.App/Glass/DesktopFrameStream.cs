@@ -79,11 +79,17 @@ public sealed unsafe class DesktopFrameStream : IDisposable
     static extern int D3D11CreateDevice(IntPtr adapter, int driverType, IntPtr software, uint flags, IntPtr levels,
         uint levelCount, uint sdkVersion, out IntPtr device, out int level, out IntPtr context);
 
+    /// <summary>One run of the capture thread. A stopped one never comes back to life; the next has its own.</summary>
+    sealed class Turn { public volatile bool Running = true; }
+
+    // The last thread told to stop, of any stream: Windows lets a process duplicate a screen once at a time.
+    static Thread? leaving;
+
     readonly object gate = new();
     readonly AutoResetEvent wake = new(false);
     readonly Action frameReady;
     Thread? worker;
-    volatile bool running;
+    Turn? turn;
     volatile bool hot;
     double blur = BackdropCopy.Blur;
     volatile bool disposed;
@@ -96,6 +102,7 @@ public sealed unsafe class DesktopFrameStream : IDisposable
     long frontSequence;
 
     // Worker-thread state.
+    Turn? serving;
     IntPtr device, context, duplication, desktopTexture, stagingTexture;
     Drawing.Rectangle outputBounds;
     int stagingWidth, stagingHeight;
@@ -126,22 +133,31 @@ public sealed unsafe class DesktopFrameStream : IDisposable
             return;
         lock (gate)
             requested = region;
-        if (running)
+        if (turn is { Running: true })
         {
             wake.Set();
             return;
         }
-        // A worker that is still winding down must finish before a new one owns the GPU objects.
-        worker?.Join();
-        running = true;
-        worker = new Thread(Run) { IsBackground = true, Name = "scout-glass", Priority = ThreadPriority.AboveNormal };
+        // A worker that is still winding down must finish before a new one owns the GPU objects. The new worker waits
+        // for it, never the caller: that is the window's thread, and a busy graphics driver would freeze it.
+        Thread? before = worker, other = Volatile.Read(ref leaving);
+        var mine = turn = new Turn();
+        worker = new Thread(() =>
+        {
+            before?.Join();
+            other?.Join();
+            Run(mine);
+        }) { IsBackground = true, Name = "scout-glass", Priority = ThreadPriority.AboveNormal };
         worker.Start();
     }
 
     /// <summary>Stops delivering and releases the GPU duplication.</summary>
     public void Stop()
     {
-        running = false;
+        if (turn is not { } current)
+            return;
+        current.Running = false;
+        Volatile.Write(ref leaving, worker);
         wake.Set();
     }
 
@@ -149,7 +165,8 @@ public sealed unsafe class DesktopFrameStream : IDisposable
     public double Blur { get => Volatile.Read(ref blur); set => Volatile.Write(ref blur, value); }
 
     /// <summary>One frame: the desktop as it is and its blurred copy, each with the part of the screen it covers.</summary>
-    internal delegate void FrameReader(int[] pixels, Drawing.Rectangle region, BackdropCopy soft, Drawing.Rectangle softArea);
+    /// <returns>False when it could not be taken yet; the frame stays unread.</returns>
+    internal delegate bool FrameReader(int[] pixels, Drawing.Rectangle region, BackdropCopy soft, Drawing.Rectangle softArea);
 
     /// <summary>Hands the newest frame to <paramref name="consume"/> if it is newer than <paramref name="seen"/>.</summary>
     internal bool TryRead(ref long seen, FrameReader consume)
@@ -158,8 +175,9 @@ public sealed unsafe class DesktopFrameStream : IDisposable
         {
             if (frontSequence == seen || frontRegion.IsEmpty)
                 return false;
+            if (!consume(front, frontRegion, frontSoft, softArea))
+                return false;
             seen = frontSequence;
-            consume(front, frontRegion, frontSoft, softArea);
             return true;
         }
     }
@@ -169,16 +187,17 @@ public sealed unsafe class DesktopFrameStream : IDisposable
         if (disposed)
             return;
         disposed = true;
+        // The worker releases what it owns when it ends.
         Stop();
-        worker?.Join(1000);
     }
 
-    void Run()
+    void Run(Turn mine)
     {
+        serving = mine;
         Drawing.Rectangle delivered = Drawing.Rectangle.Empty;
         try
         {
-            while (running)
+            while (mine.Running)
             {
                 Drawing.Rectangle region;
                 lock (gate)
@@ -221,7 +240,7 @@ public sealed unsafe class DesktopFrameStream : IDisposable
         catch (Exception ex)
         {
             FailureLog.RecordTolerated(ex, "glass-stream");
-            running = false;
+            mine.Running = false;
             Failed = true;
             frameReady();
         }
@@ -406,6 +425,9 @@ public sealed unsafe class DesktopFrameStream : IDisposable
         backSoft.Update(back, region.Width, visible.X - region.X, visible.Y - region.Y, visible.Width, visible.Height, Blur);
         lock (gate)
         {
+            // Stopped while reading: this frame is of another moment.
+            if (serving is { Running: false })
+                return;
             (front, back) = (back, front);
             (frontSoft, backSoft) = (backSoft, frontSoft);
             softArea = visible;
