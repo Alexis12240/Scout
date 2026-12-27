@@ -290,6 +290,40 @@ internal sealed class HardwareSliderService : IDisposable
         }
     }
 
+    /// <summary>What sounds now on the speakers, 0 to 1, or null when Windows does not say. It answers with the last reading and
+    /// asks for the next one elsewhere, so a sound card that is slow to answer never holds the window.</summary>
+    internal double? PlaybackPeak
+    {
+        get
+        {
+            if (Interlocked.Exchange(ref _readingPeak, 1) == 0)
+                ThreadPool.UnsafeQueueUserWorkItem(static self => self.ReadPeak(), this, preferLocal: false);
+            double peak = Volatile.Read(ref _peak);
+            return double.IsNaN(peak) ? null : peak;
+        }
+    }
+    double _peak = double.NaN;
+    int _readingPeak;
+
+    void ReadPeak()
+    {
+        double peak = double.NaN;
+        try
+        {
+            lock (_gate)
+                if (_renderDevice is { } device)
+                    peak = device.AudioMeterInformation.MasterPeakValue;
+        }
+        catch (Exception ex) when (ex is InvalidCastException || IsRecoverableHardwareError(ex))
+        {
+        }
+        finally
+        {
+            Volatile.Write(ref _peak, peak);
+            Volatile.Write(ref _readingPeak, 0);
+        }
+    }
+
     void ReleaseAudioEndpointLocked()
     {
         if (_endpointVolume is not null)

@@ -288,7 +288,7 @@ public partial class NowPlayingBar : UserControl
     /// <summary>Lets the average color of the cover reach the glass next to it, or takes it away.</summary>
     void ShowArtLight(BitmapSource? cover)
     {
-        Color color = cover is null || LiquidBrushes.IsHighContrast ? Colors.Transparent : Average(cover);
+        Color color = cover is null || LiquidBrushes.IsHighContrast ? Colors.Transparent : CoverColor;
         for (int i = 0; i < artStops.Length; i++)
         {
             var target = cover is null || LiquidBrushes.IsHighContrast
@@ -305,6 +305,24 @@ public partial class NowPlayingBar : UserControl
                 artStops[i].Color = target;
             }
         }
+    }
+
+    internal const double CoverSize = 46.0, CoverCentre = 9.0 + CoverSize / 2;
+
+    /// <summary>The cover of what plays, once it is read, and its average colour.</summary>
+    internal ImageBrush? Cover { get; private set; }
+    internal Color CoverColor { get; private set; }
+    internal event Action? CoverChanged;
+
+    /// <summary>The cover is on its way between the button and here, drawn by the window.</summary>
+    internal bool CoverIsAway { set => ArtFrame.Opacity = value ? 0.0 : 1.0; }
+
+    void ShowCover(ImageBrush? brush, BitmapSource? cover)
+    {
+        Cover = brush;
+        CoverColor = cover is null ? Colors.Transparent : Average(cover);
+        ShowArtLight(cover);
+        CoverChanged?.Invoke();
     }
 
     static Color Average(BitmapSource cover)
@@ -376,7 +394,7 @@ public partial class NowPlayingBar : UserControl
         {
             ArtFrame.SetResourceReference(Border.BackgroundProperty, "IconSurfaceBrush");
             ArtFallback.Visibility = Visibility.Visible;
-            ShowArtLight(null);
+            ShowCover(null, null);
             return;
         }
 
@@ -396,7 +414,7 @@ public partial class NowPlayingBar : UserControl
                 {
                     ArtFrame.SetResourceReference(Border.BackgroundProperty, "IconSurfaceBrush");
                     ArtFallback.Visibility = Visibility.Visible;
-                    ShowArtLight(null);
+                    ShowCover(null, null);
                     return;
                 }
 
@@ -404,7 +422,7 @@ public partial class NowPlayingBar : UserControl
                 brush.Freeze();
                 ArtFrame.Background = brush;
                 ArtFallback.Visibility = Visibility.Collapsed;
-                ShowArtLight(decoded);
+                ShowCover(brush, decoded);
             }));
         });
     }
