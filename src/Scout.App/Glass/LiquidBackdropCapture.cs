@@ -438,6 +438,18 @@ public sealed class LiquidBackdropCapture : IDisposable
     /// glass bends, or in sight while the user takes a screenshot (F8).</summary>
     internal void Follow(IntPtr small) => SetWindowDisplayAffinity(small, affinityApplied ? WdaExcludeFromCapture : WdaNone);
 
+    IntPtr[] pages = [];
+
+    /// <summary>Windows that follow this one and hold a web page, see <see cref="DesktopFrameStream.Pages"/>.</summary>
+    internal void CoverWith(IntPtr[] windows)
+    {
+        pages = windows;
+        if (stream is not null)
+        {
+            stream.Pages = windows;
+        }
+    }
+
     /// <summary>Registers a lens that nothing else is known about: it only bends, and its tint and edge go over it.</summary>
     public void AttachSurface(Border target) => AttachSurface(new GlassLayers(target));
 
@@ -1410,7 +1422,7 @@ public sealed class LiquidBackdropCapture : IDisposable
         if (isDragging && !dragSceneFilled)
         {
             requestedRegion = AlignToCopy(Drawing.Rectangle.Union(System.Windows.Forms.Screen.FromRectangle(bounds).Bounds, bounds));
-            stream ??= new DesktopFrameStream(OnStreamFrame);
+            stream ??= new DesktopFrameStream(OnStreamFrame) { Pages = pages };
             stream.Blur = SoftBlur;
             stream.Hot = true;
             stream.Request(requestedRegion);
@@ -1423,7 +1435,7 @@ public sealed class LiquidBackdropCapture : IDisposable
             return;
         }
         requestedRegion = wanted;
-        stream ??= new DesktopFrameStream(OnStreamFrame);
+        stream ??= new DesktopFrameStream(OnStreamFrame) { Pages = pages };
         stream.Blur = SoftBlur;
         stream.Hot = isDragging;
         stream.Request(wanted);

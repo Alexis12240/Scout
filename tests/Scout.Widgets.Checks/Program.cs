@@ -428,6 +428,21 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     both.Title("(5) WhatsApp");
     Check(!both.Notice("(5) WhatsApp") && both.Unread == 5, "A notice already counted in the title is not counted twice");
 
+    both.Seen(); now = now.AddMinutes(1);
+    Check(both.Notice("(5) WhatsApp") && both.Any && both.Unread == 5, "Another message in a conversation already counted is announced");
+    both.Seen();
+    Check(!both.Any, "And seeing it is enough");
+    both.Notice("(5) WhatsApp"); both.Title("(4) WhatsApp"); now = now.AddSeconds(6); both.Settle();
+    Check(!both.Any, "Read on the phone, it goes away too");
+
+    var music = WebNap.Quiet(TimeSpan.FromSeconds(2), true, 180);
+    Check(!music.Sleeps && !music.Leaves && music.Next > TimeSpan.FromMinutes(2), "The silence between two songs neither stops nor closes the page");
+    var paused = WebNap.Quiet(TimeSpan.FromMinutes(4), true, 180);
+    Check(paused.Sleeps && !paused.Leaves, "Music left paused sleeps, and is still there");
+    Check(WebNap.Quiet(TimeSpan.FromMinutes(15), true, 180).Leaves, "And closes in the end");
+    Check(WebNap.Quiet(TimeSpan.Zero, false, 180) is { Sleeps: true, Leaves: false } silent && silent.Next == TimeSpan.FromMinutes(3) && WebNap.Quiet(TimeSpan.FromMinutes(3), false, 180).Leaves, "Any other page sleeps at once and closes after three minutes");
+    Check(WebWidgetCatalog.Presets.Where(WebNap.Listens).Select(p => p.Id).SequenceEqual(["whatsapp-web"]), "Only the page of messages stays connected");
+
     Check(WebNap.Every(TimeSpan.FromMinutes(10)) == TimeSpan.FromMinutes(2) && WebNap.Every(TimeSpan.FromHours(2)) == TimeSpan.FromMinutes(5), "It looks every two minutes, and every five after an hour unused");
     var all = WebWidgetCatalog.Presets;
     Check(WebNap.Watched(all, _ => true).Select(p => p.Id).SequenceEqual(["whatsapp-web", "google-calendar"]), "Two pages at most are watched, and never music");
