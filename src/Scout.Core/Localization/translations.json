@@ -11465,6 +11465,20 @@
       "en-US": "Everything processed."
     },
     {
+      "key": "Health.MeaningAllReady",
+      "field": "HealthMeaningAllReady",
+      "scope": "Scout.App",
+      "es-MX": "Todo procesado, también los nombres de los archivos.",
+      "en-US": "Everything processed, file names included."
+    },
+    {
+      "key": "Health.MeaningNames",
+      "field": "HealthMeaningNames",
+      "scope": "Scout.App",
+      "es-MX": "El texto ya está completo. Faltan {0} nombres de archivos; Scout los aprende cuando no lo usas.",
+      "en-US": "The text is complete. {0} file names are left; Scout learns them while you are not using it."
+    },
+    {
       "key": "Health.Pace",
       "field": "HealthPace",
       "scope": "Scout.App",

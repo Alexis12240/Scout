@@ -59,6 +59,21 @@ public sealed partial class IndexStore
         while(r.Read()){paths.Add(r.GetString(0));if(paths.Count>limit)return null;}
         return paths;
     }
+    /// <summary>Reads every cataloged name once to tell the folders of programs from the person's.</summary>
+    public ProgramFolderMap ReadProgramFolders(IReadOnlyCollection<string> roots,CancellationToken token=default)
+    {
+        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT path FROM files";
+        IEnumerable<string> Paths()
+        {
+            using var rows=c.ExecuteReader();
+            for(int read=0;rows.Read();read++)
+            {
+                if((read&1023)==0)token.ThrowIfCancellationRequested();
+                yield return rows.GetString(0);
+            }
+        }
+        return ProgramFolderMap.From(Paths(),roots);
+    }
     /// <summary>The last cataloged path of a file by its NTFS id. The catalog stores the
     /// 128-bit FILE_ID_INFO id as Low:X16 High:X16; NTFS ids have a zero high half.</summary>
     public string? CatalogPathOf(string volumeSerial,ulong file)

@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2162 (`es-MX` / `en-US`)  
-- `Scout.App`: 1743 claves
+**Total de claves sincronizadas:** 2164 (`es-MX` / `en-US`)  
+- `Scout.App`: 1745 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1692,6 +1692,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Health.MeaningFailed` | `Scout.App` | `HealthMeaningFailed` | La última tarea terminó con un error; Scout la reintentará sola. | The last task ended with an error; Scout will retry it on its own. |
 | `Health.MeaningPending` | `Scout.App` | `HealthMeaningPending` | {0} elementos por procesar. | {0} items to process. |
 | `Health.MeaningReady` | `Scout.App` | `HealthMeaningReady` | Todo procesado. | Everything processed. |
+| `Health.MeaningAllReady` | `Scout.App` | `HealthMeaningAllReady` | Todo procesado, también los nombres de los archivos. | Everything processed, file names included. |
+| `Health.MeaningNames` | `Scout.App` | `HealthMeaningNames` | El texto ya está completo. Faltan {0} nombres de archivos; Scout los aprende cuando no lo usas. | The text is complete. {0} file names are left; Scout learns them while you are not using it. |
 | `Health.Pace` | `Scout.App` | `HealthPace` | Ritmo: {0} en la última hora (unas {1} restantes a este ritmo). | Pace: {0} in the last hour (about {1} left at this pace). |
 | `Health.PaceStarting` | `Scout.App` | `HealthPaceStarting` | Empezando. | Starting. |
 | `Health.PaceWaiting` | `Scout.App` | `HealthPaceWaiting` | Sin avance en la última hora. | No progress in the last hour. |

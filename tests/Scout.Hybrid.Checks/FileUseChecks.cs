@@ -41,7 +41,35 @@ static class FileUseChecks
         var album=H("C:/x/fotos/boda.jpg");
         var best=LauncherSelection.BestMatch("boda",[],[],[],[H("C:/x/app/boda.log"),album]);
         check(best?.Hit.Path==album.Path,"the best match is not a file of a program: "+best?.Hit.Path);
+        Folders(check);
         Stored(check);
+    }
+
+    /// <summary>A program installed anywhere is recognized by what surrounds its texts, and the person's folders are not.</summary>
+    static void Folders(Action<bool,string> check)
+    {
+        const string root=@"D:\Cosas";
+        IEnumerable<string> Many(string folder,string extension,int count)=>Enumerable.Range(0,count).Select(i=>$@"{folder}\f{i}{extension}");
+        var paths=new List<string>{root+@"\Editor\editor.exe",root+@"\Editor\manual.pdf",root+@"\Editor\ayuda\es\boda.html",root+@"\Kart\saves\boda.csv",root+@"\Kart\saves\boda.docx",
+            root+@"\Downloads\setup.exe",root+@"\Downloads\boda.txt",root+@"\suelto.exe",root+@"\boda.txt",root+@"\miapp\app.csproj",root+@"\miapp\app.exe",root+@"\miapp\boda.md",root+@"\Pocos\boda.txt",root+@"\Pocos\a.dat"};
+        foreach(var folder in new[]{@"\Editor",@"\Downloads",@"\miapp",""})paths.AddRange(Many(root+folder,".dll",4));
+        paths.AddRange(Many(root+@"\Kart\saves",".dat",20));
+        var map=ProgramFolderMap.From(paths,[root]);
+        string[] programs=[@"\Editor\ayuda\es\boda.html",@"\Kart\saves\boda.csv"],mine=[@"\Editor\manual.pdf",@"\Kart\saves\boda.docx",@"\Downloads\boda.txt",@"\boda.txt",@"\miapp\boda.md",@"\Pocos\boda.txt"];
+        check(programs.All(p=>map.Holds(root+p))&&!mine.Any(p=>map.Holds(root+p)),"texts that live with a program are its own, and letters, downloads and projects are not: "+string.Join(", ",mine.Where(p=>map.Holds(root+p)).Concat(programs.Where(p=>!map.Holds(root+p)))));
+        var before=FileUse.ProgramFolderMap;
+        try
+        {
+            FileUse.ProgramFolderMap=map;
+            Hit H(string path)=>new(path[(path.LastIndexOf('\\')+1)..],root+path,"Cosas","boda",HitKinds.File);
+            var help=H(programs[0]);var letter=H(mine[1]);
+            check(HybridSearch.Fuse("boda",[help,letter],[help]).First().Hit.Path==letter.Path&&!FileUse.Meant("boda",false,_=>true)(help.Path),"the help page of a program goes after the person's letter");
+        }
+        finally{FileUse.ProgramFolderMap=before;}
+        // Source code has a bit of everything: one plain word finds the note that means it.
+        Hit C(string name)=>new(name,"C:/x/"+name,"C:/x","",HitKinds.File);
+        var found=HybridSearch.Fuse("mole",[],[],[new SemanticHit(C("Cristal.cs"),.7f){Standout=2.4},new SemanticHit(C("receta.txt"),.69f){Standout=2.2}]);
+        check(found.First().Hit.Title=="receta.txt"&&found.Count==2,"one plain word does not bring source code before a note that means the same");
     }
 
     static void Stored(Action<bool,string> check)

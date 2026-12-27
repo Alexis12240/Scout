@@ -77,7 +77,7 @@ public partial class MainWindow
             bool journalSessionInitialized=false;
             try{await InitializeChangeJournalAsync();journalSessionInitialized=true;}catch{System.Threading.Interlocked.Exchange(ref dirty,1);}
             if(exiting)return;
-            PrepareNameSearch();
+            PrepareNameSearch();ReadProgramFolders();
             ResetWatchers(recordGap:!journalSessionInitialized);ApplyTimerCadence();fileChangesTimer.Start();
             if(IsVisible||QueryBox.Text.Length>0)await RefreshResults();
             if(settings.Roots.Count>0)

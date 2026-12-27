@@ -104,8 +104,7 @@ public static partial class HybridSearch
         var effective = parsed.Text.Trim();
         if (effective.Length == 0
             || (isCalculatorExpression ?? QuickCalculator.Evaluate(effective).IsExpression)
-            || (hasSystemIntent ?? (WindowsSystemCommands.SuggestedIntent(effective) is not null))
-            || (hasScoutIntent ?? (ScoutActions.Intent(effective) is not null)))
+            || (hasSystemIntent ?? (WindowsSystemCommands.SuggestedIntent(effective) is not null)))
         {
             return false;
         }
@@ -129,9 +128,10 @@ public static partial class HybridSearch
             }
             else if (!string.Equals(singleTerm, term, StringComparison.Ordinal))
             {
-                return true;
+                return !(hasScoutIntent ?? (ScoutActions.Intent(effective) is not null));
             }
         }
+        // One word on its own ("mascota", "color", "fondo") can open a page of Scout and be in the person's files too.
         return singleTerm is not null && singleTerm.Length >= MinSingleTermSemanticLength;
     }
 
@@ -479,6 +479,13 @@ public static partial class HybridSearch
                             candidate.Score = Math.Max(0.0, candidate.Score - 0.009);
                     }
                 }
+            }
+
+            // Source code has a bit of every word: for one plain word it answers only when it is named after it.
+            if (oneWord && meaningLed && codeIntent == CodeQueryIntent.None && !queryMentionsExt && !candidate.NameRank.HasValue
+                && DocumentNameRanking.IsCodeFile(candidate.Hit.Title))
+            {
+                candidate.Score = Math.Max(0.0, candidate.Score - 0.009);
             }
 
             candidate.GoesLast = candidate.Hit.Kind == HitKinds.File && FileUse.GoesLast(candidate.Hit.Title, candidate.Hit.Path, candidate.Hit.Project, query, askedFor);
