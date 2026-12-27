@@ -425,8 +425,7 @@ internal static class NativeWorkerProtocol
         if (init.Version != 1 || init.Operation is not ("initialize" or "devices") || init.Options is null) return 2;
         var options = init.Options;
         // Independently authenticate the libraries and weights immediately before loading.
-        foreach (var artifact in (init.Operation == "devices" ? Array.Empty<LlamaArtifact>() : new[] { options.Model }).Concat(options.RuntimeDependencies).Concat(options.Projector is null ? Array.Empty<LlamaArtifact>() : [options.Projector]))
-            await LlamaRuntimeContracts.VerifyArtifact(artifact, CancellationToken.None);
+        await LlamaRuntimeContracts.VerifyArtifacts((init.Operation == "devices" ? Array.Empty<LlamaArtifact>() : new[] { options.Model }).Concat(options.RuntimeDependencies).Concat(options.Projector is null ? Array.Empty<LlamaArtifact>() : [options.Projector]), CancellationToken.None);
         if (init.Operation == "devices")
         {
             await Write(output, new NativeWorkerResponse(1, Devices: NativeLlamaApi.Devices(Path.GetDirectoryName(options.Server.Path)!)), CancellationToken.None); return 0;
