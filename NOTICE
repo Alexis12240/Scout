@@ -40,13 +40,18 @@ docs/licenses/ (and src/Scout.Setup/Fonts/LICENSE.txt).
      Licensed under the SIL Open Font License, Version 1.1.
      See src/Scout.App/Assets/Fonts/GoogleSans-OFL.txt.
    - Google Material Icons / Material Symbols (vector paths)
-     Copyright Google LLC. Apache License 2.0 (see LICENSE).
+     Copyright Google LLC. Apache License 2.0.
+     See docs/licenses/MaterialIcons-LICENSE.txt.
    - Lucide Icons (derived vector geometries)
      Copyright (c) 2026 Lucide Icons and Contributors (ISC License).
      See docs/licenses/Lucide-LICENSE.txt.
    - Tabler Icons (derived vector geometries)
      Copyright (c) 2020-2026 Paweł Kuna (MIT License).
      See docs/licenses/Tabler-LICENSE.txt.
+
+   - Result ordering by meaning (src/Scout.Core/HybridSearch.cs), adapted from
+     DigUp (https://github.com/ARahim3/DigUp), Sources/DigUpKit/Searcher.swift
+     Copyright (c) 2026 Abdur Rahim (MIT License).
 
 3. External Runtime Binaries and AI Models (Downloaded Separately; Not
    Included in Source Control)

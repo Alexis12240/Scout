@@ -15,7 +15,8 @@ namespace Scout;
 internal sealed class SystemMediaWidgetService : IDisposable
 {
     const int CoalesceDelayMs = 60;
-    const int MaxThumbnailBytes = 512 * 1024;
+    // Some services hand over the cover at full size; it is drawn small and never kept twice.
+    const int MaxThumbnailBytes = 8 * 1024 * 1024;
 
     readonly object _gate = new();
     readonly SemaphoreSlim _refreshLock = new(1, 1);
@@ -382,9 +383,8 @@ internal sealed class SystemMediaWidgetService : IDisposable
                 title = props.Title ?? "";
                 artist = props.Artist ?? "";
                 album = props.AlbumTitle ?? "";
-                if (props.Thumbnail is not null)
-                    thumbnailBytes = await _cover.GetAsync(sourceAppId, title, artist, album,
-                        () => TryReadThumbnailAsync(props.Thumbnail, cancellationToken)).ConfigureAwait(false);
+                thumbnailBytes = await _cover.GetAsync(sourceAppId, title, artist, album,
+                    () => props.Thumbnail is { } thumbnail ? TryReadThumbnailAsync(thumbnail, cancellationToken) : Task.FromResult<byte[]?>(null)).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
@@ -400,6 +400,7 @@ internal sealed class SystemMediaWidgetService : IDisposable
         bool canNext = false;
         bool canPrevious = false;
         bool canSeek = false;
+        double rate = 1.0;
 
         try
         {
@@ -407,6 +408,9 @@ internal sealed class SystemMediaWidgetService : IDisposable
             if (playback is not null)
             {
                 playbackState = MapPlaybackState(playback.PlaybackStatus);
+                // Many applications leave it empty, and then it is the normal one.
+                if (playback.PlaybackRate is { } said && double.IsFinite(said))
+                    rate = Math.Max(0.0, said);
                 var controls = playback.Controls;
                 if (controls is not null)
                 {
@@ -423,12 +427,16 @@ internal sealed class SystemMediaWidgetService : IDisposable
 
         var position = TimeSpan.Zero;
         var duration = TimeSpan.Zero;
+        DateTimeOffset measuredAt = default;
         try
         {
             var timeline = session.GetTimelineProperties();
             if (timeline is not null)
             {
-                position = timeline.Position < TimeSpan.Zero ? TimeSpan.Zero : timeline.Position;
+                position = timeline.Position - timeline.StartTime;
+                if (position < TimeSpan.Zero)
+                    position = TimeSpan.Zero;
+                measuredAt = timeline.LastUpdatedTime;
                 var span = timeline.EndTime - timeline.StartTime;
                 duration = span < TimeSpan.Zero ? TimeSpan.Zero : span;
             }
@@ -451,7 +459,9 @@ internal sealed class SystemMediaWidgetService : IDisposable
             Position: position,
             Duration: duration,
             ThumbnailBytes: thumbnailBytes,
-            CanSeek: canSeek);
+            CanSeek: canSeek,
+            MeasuredAt: measuredAt,
+            Rate: rate);
     }
 
     static async Task<byte[]?> TryReadThumbnailAsync(IRandomAccessStreamReference thumbnailRef, CancellationToken cancellationToken)

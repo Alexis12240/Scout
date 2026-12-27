@@ -24,7 +24,6 @@ internal sealed class PreferencesWindow : InternalPageWindow
     static readonly SolidColorBrush DarkGlassDivider=CreateFrozenBrush(Color.FromArgb(0x22,0xFF,0xFF,0xFF));
     static readonly SolidColorBrush LightGlassDivider=CreateFrozenBrush(Color.FromArgb(0x1E,0x0F,0x17,0x2A));
     // White over the glass, by percentage. Nothing here is darker than what it lies on.
-    static readonly SolidColorBrush CardFill=CreateFrozenBrush(Color.FromArgb(18,0xFF,0xFF,0xFF));
     static readonly TimeSpan SavedStays=TimeSpan.FromSeconds(2);
     static SolidColorBrush CreateFrozenBrush(Color color){var b=new SolidColorBrush(color);b.Freeze();return b;}
     static void EnableLiquidThumb(Control control)
@@ -68,6 +67,8 @@ internal sealed class PreferencesWindow : InternalPageWindow
     }
     Action? refreshWindowsSearchUi;
     internal Func<bool>? IsKeyBridgeInstalled { get; set; }
+    /// <summary>The helper is set up, but for another copy of Scout.</summary>
+    internal Func<bool>? IsKeyBridgeElsewhere { get; set; }
     internal Func<(bool Connected,string Text)>? CalendarStatus { get; set; }
     /// <summary>Gives back what went wrong, or null.</summary>
     internal Func<string,Task<string?>>? ConnectCalendar { get; set; }
@@ -88,6 +89,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     ComboBox? referenceDeviceChoice;
     bool restoringEngine;
     internal bool Smooth,Semantic,Backdrop,LiquidRefraction,WakeWordEnabled,SpeechEnhancerEnabled,UseWindowsKey,Startup,Compact,AutoFavorites,Animations,QueryLearning;
+    internal string Entrance=EntranceModes.Capsule;
     internal string SpeechLanguage,MicrophoneId;
     internal List<string> EnabledWebWidgets,EnabledOwnWidgets,QuietWidgets,QuotingWidgets;
     /// <summary>Asked before a page is turned off, with the pages that are on.</summary>
@@ -171,7 +173,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         EnabledWebWidgets=[..settings.EnabledWebWidgets];EnabledOwnWidgets=[..settings.EnabledOwnWidgets];QuietWidgets=[..settings.QuietWidgets];QuotingWidgets=[..settings.QuotingWidgets];
         hasVoiceProfile=!string.IsNullOrWhiteSpace(settings.WakeWordProfileJson);
         UseWindowsKey=settings.UseWindowsKey;
-        Startup=settings.StartWithWindows;Compact=settings.CompactLauncher;AutoFavorites=settings.AutomaticFavorites;QueryLearning=settings.QueryLearningEnabled;Animations=settings.UseAnimations;Tint=settings.BackdropTint;
+        Startup=settings.StartWithWindows;Compact=settings.CompactLauncher;AutoFavorites=settings.AutomaticFavorites;QueryLearning=settings.QueryLearningEnabled;Animations=settings.UseAnimations;Entrance=EntranceModes.Normalize(settings.Entrance);Tint=settings.BackdropTint;
         section=initialSection;
         Style=(Style)Application.Current.FindResource("ScoutWindow");Title="Scout · "+UiText.Get(PreferenceSections.Label(section));Width=760;Height=620;MinWidth=600;MinHeight=420;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         this.UseTheme(Control.ForegroundProperty,"Ink");
@@ -258,6 +260,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         edge.ValueChanged+=(_,_)=>{GlassRelief=(int)Math.Round(edge.Value);edgeValue.Text=$"{GlassRelief} %";MarkChanged(true);};
         Choice(PreferenceSection.Appearance,UiStrings.SettingsFont,UiStrings.SettingsFontHint,"Aa",new[]{"Google Sans","Inter","Segoe UI","Arial"},Typeface,value=>Typeface=value);
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsMotion,UiStrings.SettingsMotionHint,"material:play",Animations,value=>Animations=value);
+        Choice(PreferenceSection.Appearance,UiStrings.SettingsEntrance,UiStrings.SettingsEntranceHint,"material:layers",EntranceModes.All,Entrance,value=>Entrance=value,EntranceModes.Label,"capsula entrada salida animacion capsule open close");
         Choice(PreferenceSection.General,UiStrings.SettingsMonitor,UiStrings.SettingsMonitorHint,"\uE7F4",new[]{MonitorModes.Cursor,MonitorModes.Primary,MonitorModes.Previous},MonitorMode,value=>MonitorMode=value,MonitorModes.Label);
         shortcutEditor=new ShortcutEditor();
         shortcutEditor.SetValue(Modifiers,VirtualKey);
@@ -266,12 +269,16 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Row(PreferenceSection.Shortcuts,UiStrings.SettingsShortcut,UiStrings.SettingsShortcutHint,"material:sliders",shortcutEditor,"teclado acceso rapido personalizado cambiar hotkey");
         Toggle(PreferenceSection.Shortcuts,UiStrings.SettingsWindowsKey,UiStrings.SettingsWindowsKeyHint,"\uE782",UseWindowsKey,value=>UseWindowsKey=value);
         var keyBridgeButton=new Button{MinWidth=130};
+        var keyBridgeElsewhere=new TextBlock{FontSize=12.5,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)};
+        UiText.Bind(keyBridgeElsewhere,TextBlock.TextProperty,UiStrings.SettingsKeyBridgeElsewhere);
         void RefreshKeyBridgeButton()
         {
             bool installed=IsKeyBridgeInstalled?.Invoke()==true;
             bool available=installed||CanPrepareKeyBridge?.Invoke()==true;
             keyBridgeButton.IsEnabled=available&&ToggleKeyBridge is not null;
-            keyBridgeButton.Content=UiText.Get(installed?UiStrings.SettingsKeyBridgeRemove:available?UiStrings.SettingsKeyBridgePrepare:UiStrings.SettingsKeyBridgeUnavailable);
+            bool elsewhere=!installed&&IsKeyBridgeElsewhere?.Invoke()==true;
+            keyBridgeElsewhere.Visibility=elsewhere?Visibility.Visible:Visibility.Collapsed;
+            keyBridgeButton.Content=UiText.Get(installed?UiStrings.SettingsKeyBridgeRemove:!available?UiStrings.SettingsKeyBridgeUnavailable:elsewhere?UiStrings.SettingsKeyBridgeMove:UiStrings.SettingsKeyBridgePrepare);
         }
         RefreshKeyBridgeButton();
         keyBridgeButton.Click+=async(_, _)=>
@@ -281,7 +288,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             try{await ToggleKeyBridge();}
             finally{RefreshKeyBridgeButton();}
         };
-        Row(PreferenceSection.Shortcuts,UiStrings.SettingsKeyBridge,UiStrings.SettingsKeyBridgeHint,"\uE782",keyBridgeButton,"tecla windows auxiliar keybridge elevado uac");
+        Row(PreferenceSection.Shortcuts,UiStrings.SettingsKeyBridge,UiStrings.SettingsKeyBridgeHint,"\uE782",keyBridgeButton,"tecla windows auxiliar keybridge elevado uac administrador de tareas inicio",keyBridgeElsewhere);
         Toggle(PreferenceSection.General,UiStrings.SettingsStartup,UiStrings.SettingsStartupHint,"\uE72D",Startup,value=>Startup=value);
         var ntfs=new Button{Content=UiText.Get(UiStrings.UpdateSee),MinWidth=112};
         ntfs.Click+=(_,_)=>{Flush();OpenNtfs?.Invoke();};
@@ -406,7 +413,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         identity.Children.Add(mascot);
         var palette=Swatches(34);palette.HorizontalAlignment=HorizontalAlignment.Center;palette.Margin=new Thickness(0,10,0,4);
         identity.Children.Add(palette);
-        var colorLabel=new TextBlock{HorizontalAlignment=HorizontalAlignment.Center,FontSize=14};
+        var colorLabel=new TextBlock{HorizontalAlignment=HorizontalAlignment.Center,FontSize=14.5};
         identity.Children.Add(colorLabel);
         updateMascot=()=>{
             mascot.SetColor(BrandColor);
@@ -444,7 +451,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             // The color says where you are: only the current section has it.
             var glyph=UiIcons.CreateMaterialIcon(iconName,17,"Ink");var current=UiIcons.CreateMaterialIcon(iconName,17,"Accent");
             line.Children.Add(new Grid{Margin=new Thickness(0,0,10,0),VerticalAlignment=VerticalAlignment.Center,Children={glyph,current}});
-            var caption=new TextBlock{MaxWidth=(SectionsWidth-16-47)/Glass.TextScale.Current,FontSize=13.5,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};
+            var caption=new TextBlock{MaxWidth=(SectionsWidth-16-47)/Glass.TextScale.Current,FontSize=14.5,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};
             sectionMarks[pair.Key]=(glyph,current,caption);
             UiText.Bind(caption,TextBlock.TextProperty,PreferenceSections.Label(pair.Key));
             UiText.Bind(pair.Value,AutomationProperties.NameProperty,PreferenceSections.Label(pair.Key));
@@ -554,7 +561,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     void AddCalendarRow()
     {
         // Whoever has the link sees the calendar, so it is not written in the open either.
-        var link=new PasswordBox{BorderThickness=new Thickness(0),Background=Brushes.Transparent,FontSize=13,VerticalContentAlignment=VerticalAlignment.Center,Padding=new Thickness(12,0,12,0),MinHeight=34};
+        var link=new PasswordBox{BorderThickness=new Thickness(0),Background=Brushes.Transparent,FontSize=12.5,VerticalContentAlignment=VerticalAlignment.Center,Padding=new Thickness(12,0,12,0),MinHeight=34};
         link.SetResourceReference(ForegroundProperty,"Ink");link.SetResourceReference(PasswordBox.CaretBrushProperty,"Ink");
         UiText.Bind(link,AutomationProperties.NameProperty,UiStrings.SettingsCalendarLink);
         var field=new Border{Child=link,CornerRadius=new CornerRadius(17),Margin=new Thickness(0,0,8,0)}.UseTheme(Border.BackgroundProperty,"GlassControlFill");
@@ -636,7 +643,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     [
         (UiStrings.GroupScout,[UiStrings.SettingsLanguage,UiStrings.SettingsMonitor,UiStrings.SettingsStartup]),
         (UiStrings.GroupGlass,[UiStrings.SettingsGlassPreview,UiStrings.SettingsTransparency,UiStrings.SettingsTint,UiStrings.SettingsGlassIntensity,UiStrings.GlassRelief]),
-        (UiStrings.GroupColorMotion,[UiStrings.SettingsTheme,UiStrings.SettingsColor,UiStrings.SettingsMotion,UiStrings.SettingsScroll]),
+        (UiStrings.GroupColorMotion,[UiStrings.SettingsTheme,UiStrings.SettingsColor,UiStrings.SettingsMotion,UiStrings.SettingsEntrance,UiStrings.SettingsScroll]),
         (UiStrings.GroupTextIcons,[UiStrings.SettingsFont,UiStrings.SettingsIcons,UiStrings.SettingsCompact]),
         (UiStrings.GroupLearning,[UiStrings.SettingsFavorites,UiStrings.SettingsLearning,UiStrings.SettingsLocalSearch]),
         (UiStrings.GroupFiles,[UiStrings.SettingsNtfs,UiStrings.SettingsWindowsSearch]),
@@ -834,7 +841,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
                 var list=new StackPanel();cards.Add(list);
                 var box=new Border{Child=list,CornerRadius=new CornerRadius(13),Padding=new Thickness(16,4,16,4)};
                 if(SystemParameters.HighContrast||ThemePalette.HighContrast){box.BorderThickness=new Thickness(1);box.SetResourceReference(Border.BorderBrushProperty,"BorderBrush");}
-                else box.Background=CardFill;
+                else box.SetResourceReference(Border.BackgroundProperty,"GlassControlFill");
                 rows.Children.Add(box);
             }
             if(row is Border line)line.BorderThickness=new Thickness(0,first?0:1,0,0);
@@ -894,7 +901,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         var value=new TextBlock{Text=exists?System.IO.Path.GetFileName(path):UiText.Get(UiStrings.UnavailableLowercase),FontSize=12,TextTrimming=TextTrimming.CharacterEllipsis};value.SetResourceReference(TextBlock.ForegroundProperty,exists?"Ink":"Muted");line.Children.Add(value);
         if(exists)
         {
-            var copy=new MenuItem{Header=UiText.Get(UiStrings.MenuCopyPath)};copy.Click+=(_,_)=>{try{Clipboard.SetText(path);}catch(System.Runtime.InteropServices.ExternalException){}};
+            var copy=new MenuItem{Header=UiText.Get(UiStrings.MenuCopyPath)};copy.Click+=async(_,_)=>{try{await SharedClipboard.SetText(path);}catch(System.Runtime.InteropServices.ExternalException){}};
             line.ContextMenu=new ContextMenu{Items={copy}};
         }
         return line;
@@ -958,7 +965,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     void CopyTo(ScoutSettings settings)
     {
         settings.HotkeyModifiers=Modifiers;settings.HotkeyKey=VirtualKey;
-        settings.Typeface=Typeface;settings.SmoothScrolling=Smooth;settings.UseAnimations=Animations;settings.ThemeMode=SelectedTheme;settings.UILanguage=UILanguage;settings.UpdateCheckMode=UpdateMode;settings.UpdateChannel=UpdateChannels.Normalize(UpdateChannel);
+        settings.Typeface=Typeface;settings.SmoothScrolling=Smooth;settings.UseAnimations=Animations;settings.Entrance=Entrance;settings.ThemeMode=SelectedTheme;settings.UILanguage=UILanguage;settings.UpdateCheckMode=UpdateMode;settings.UpdateChannel=UpdateChannels.Normalize(UpdateChannel);
         settings.UseWindowsKey=UseWindowsKey;settings.StartWithWindows=Startup;
         settings.SemanticMode=SemanticMode;settings.MonitorMode=MonitorMode;
         settings.SemanticScope=Scope;settings.SemanticDevice=Device;

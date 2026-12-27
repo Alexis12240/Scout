@@ -1,0 +1,125 @@
+using System;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using Scout.Glass;
+namespace Scout;
+
+/// <summary>A pinned page makes room for Scout: it goes beside the bar, or behind when there is no room, and is back in
+/// its place once Scout leaves.</summary>
+internal sealed partial class WebWidgetWindow
+{
+    const double GlideSeconds=0.22;
+    const uint NoMove=2,NoOwner=0x200;
+    IslandFrameClock glideFrames;
+    Point glideFrom,glideTo;
+    double glide=1;
+    bool gliding;
+    /// <summary>Corner of the window where the user had it, in pixels, while it is aside.</summary>
+    Point? home;
+
+    /// <summary>The user chose this place with Scout in view: it is left alone until Scout leaves.</summary>
+    internal bool Held{get;private set;}
+    internal bool Behind{get;private set;}
+
+    /// <summary>The glass without the room of its shadow, on the screen and in pixels. On its way, where it is going.</summary>
+    internal Rect GlassBounds
+    {
+        get
+        {
+            if(PresentationSource.FromVisual(this) is null)return Rect.Empty;
+            double room=Room*VisualTreeHelper.GetDpi(this).DpiScaleX;
+            var bounds=new Rect(PointToScreen(new Point(Room,Room)),PointToScreen(new Point(Width-Room,Height-Room)));
+            return gliding?new(new Point(glideTo.X+room,glideTo.Y+room),bounds.Size):bounds;
+        }
+    }
+
+    /// <param name="corner">Of the glass, in pixels.</param>
+    internal void StepAside(Point corner)
+    {
+        double room=Room*VisualTreeHelper.GetDpi(this).DpiScaleX;
+        home??=gliding?glideTo:PointToScreen(new Point());
+        ToFront();
+        Glide(new(corner.X-room,corner.Y-room));
+    }
+
+    /// <summary>Under Scout, in its own place.</summary>
+    internal void StepBehind(IntPtr scout)
+    {
+        if(page is null)return;
+        Behind=true;
+        Topmost=false;
+        // The browser is in a window of its own, right above this one.
+        SetWindowPos(page.Handle,scout,0,0,0,0,NoMove|NoSize|NoActivate|NoOwner);
+        SetWindowPos(Handle,page.Handle,0,0,0,0,NoMove|NoSize|NoActivate|NoOwner);
+    }
+
+    /// <summary>Scout left: everything as the user had it.</summary>
+    internal void StepBack()
+    {
+        Held=false;
+        ToFront();
+        if(home is not {} place)return;
+        home=null;
+        Glide(place);
+    }
+
+    void ToFront(){if(!Behind)return;Behind=false;Topmost=true;}
+
+    /// <summary>Taken by the user, its new place is the good one.</summary>
+    void Taken(){StopGliding();home=null;Held=true;}
+
+    /// <summary>Touched while it was behind; it goes back there when Scout is touched.</summary>
+    void Touched()=>ToFront();
+
+    void WatchTouch(IntPtr browser)
+    {
+        Activated+=(_,_)=>Touched();
+        HwndSource.FromHwnd(browser)?.AddHook((IntPtr _,int message,IntPtr how,IntPtr _,ref bool _)=>
+        {
+            if(message==ActivateMessage&&(how.ToInt64()&0xFFFF)!=0)Dispatcher.BeginInvoke(Touched);
+            return IntPtr.Zero;
+        });
+    }
+
+    /// <summary>Closed while it was aside, it opens again where the user had it.</summary>
+    void ForgetAside()
+    {
+        StopGliding();
+        ToFront();Held=false;
+        if(home is not {} place)return;
+        home=null;
+        MoveTo(place);
+    }
+
+    void Glide(Point to)
+    {
+        StopGliding();
+        if(!ScoutMotion.Enabled||!IsVisible){MoveTo(to);return;}
+        glideFrom=PointToScreen(new Point());glideTo=to;
+        if(glideFrom==glideTo)return;
+        glide=0;gliding=true;glideFrames.Reset();
+        CompositionTarget.Rendering+=OnGlide;
+    }
+
+    void StopGliding()
+    {
+        if(!gliding)return;
+        gliding=false;
+        CompositionTarget.Rendering-=OnGlide;
+    }
+
+    void OnGlide(object? sender,EventArgs e)
+    {
+        double dt=glideFrames.Advance(e);
+        if(dt<=0)return;
+        glide=Math.Min(1,glide+dt/GlideSeconds);
+        double left=Math.Pow(1-glide,3);
+        MoveTo(glideTo+(glideFrom-glideTo)*left);
+        if(glide>=1)StopGliding();
+    }
+
+    void MoveTo(Point corner)=>SetWindowPos(Handle,IntPtr.Zero,(int)Math.Round(corner.X),(int)Math.Round(corner.Y),0,0,NoSize|NoZOrder|NoActivate);
+
+    const int ActivateMessage=0x0006;
+}

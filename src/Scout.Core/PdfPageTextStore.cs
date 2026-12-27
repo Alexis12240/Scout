@@ -158,13 +158,7 @@ public sealed partial class PdfPageTextStore
             c.Parameters.Add("$q", SqliteType.Text);
             c.Parameters.AddWithValue("$r", (object?)root ?? DBNull.Value);
 
-            using var snippet = db.CreateCommand();
-            snippet.CommandText = "SELECT snippet(pdf_fts, 0, '[', ']', ' … ', 40) FROM pdf_fts WHERE rowid = $id AND pdf_fts MATCH $q";
-            snippet.Parameters.Add("$id", SqliteType.Integer);
-            snippet.Parameters.Add("$q", SqliteType.Text);
-
             using var cancel = token.Register(c.Cancel);
-            using var cancelSnippet = token.Register(snippet.Cancel);
 
             void Read(string expression, bool phrase)
             {
@@ -210,12 +204,11 @@ public sealed partial class PdfPageTextStore
                     return;
                 }
 
-                snippet.Parameters["$q"].Value = expression;
+                var previews = FtsSnippets.Read(db, "pdf_fts", 0, expression, selected.Select(row => row.PageId).ToArray(), token);
                 foreach (var row in selected)
                 {
                     token.ThrowIfCancellationRequested();
-                    snippet.Parameters["$id"].Value = row.PageId;
-                    string preview = snippet.ExecuteScalar() as string ?? "";
+                    string preview = previews.GetValueOrDefault(row.PageId, "");
                     hits.Add(new(row.Title, row.Path, Path.GetFileName(row.Root), preview, HitKinds.File)
                     {
                         PhraseMatch = phrase,

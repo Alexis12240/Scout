@@ -24,6 +24,11 @@ public static class Motion
     /// <summary>What stands for a movement when nothing may move.</summary>
     static readonly Duration StillFadeTime = TimeSpan.FromMilliseconds(120);
 
+    static readonly Duration FloatingFadeTime = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>A notice or a small window going away.</summary>
+    internal const double FloatLeaveSeconds = 0.16;
+
     public static MotionLevel Level =>
         SystemParameters.HighContrast ? MotionLevel.None
         : SystemParameters.ClientAreaAnimation && Application.Current?.TryFindResource("UseAnimations") is not false ? MotionLevel.Full
@@ -39,6 +44,29 @@ public static class Motion
     /// <param name="menu">Menus are small and used in a row: they take the short time also when nothing moves.</param>
     internal static DoubleAnimation Fade(double value, double? from = null, bool menu = false) =>
         new() { From = from, To = value, Duration = Enabled || menu ? FadeTime : StillFadeTime };
+
+    /// <summary>What stands for the birth and the way out of a small window or a notice when nothing may move.</summary>
+    internal static DoubleAnimation FadeFloating(double value, double? from = null) =>
+        new() { From = from, To = value, Duration = FloatingFadeTime };
+
+    /// <summary>A notice grows out of the piece above it.</summary>
+    internal static void Float(FrameworkElement element)
+    {
+        if (Level == MotionLevel.None)
+            return;
+        var fade = Enabled ? Fade(1, 0) : FadeFloating(1, 0);
+        fade.FillBehavior = FillBehavior.Stop;
+        element.BeginAnimation(UIElement.OpacityProperty, fade);
+        if (!Enabled)
+            return;
+        var scale = new ScaleTransform();
+        element.RenderTransformOrigin = new Point(0.5, 0);
+        element.RenderTransform = scale;
+        var grow = To(1, Spring.Floating, 0.7);
+        grow.FillBehavior = FillBehavior.Stop;
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+    }
 
     /// <summary>A page or a menu that takes the place of another.</summary>
     internal static void Reveal(UIElement element, bool menu = false)

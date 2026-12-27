@@ -184,6 +184,8 @@ internal static class Program
         var source=XDocument.Load(Path.Combine(root,"src/Scout.App/MainWindow.xaml"));var markup=new XElement(source.Descendants(w+"Grid").Single(e=>(string?)e.Attribute(x+"Name")=="HeaderDragRegion"));markup.SetAttributeValue(XNamespace.Xmlns+"x",x.NamespaceName);
         foreach(var mascot in markup.Descendants().Where(e=>e.Name.LocalName=="MascotView").ToList())mascot.ReplaceWith(new XElement(w+"Image",new XAttribute(x+"Name","BrandMascot"),new XAttribute("Width",30),new XAttribute("Height",30),new XAttribute("VerticalAlignment","Center"),new XAttribute("IsHitTestVisible",false)));
         foreach(var halo in markup.Descendants().Where(e=>e.Name.LocalName=="ActivityHalo").ToList())halo.Remove();
+        // The music button keeps its size; Scout.Startup.Checks --entrance draws it.
+        foreach(var bars in markup.Descendants().Where(e=>e.Name.LocalName=="PlayingBars").ToList())bars.ReplaceWith(new XElement(w+"Border",new XAttribute("Width",36),new XAttribute("Height",32)));
         foreach(var imageSource in markup.Descendants(w+"Image").Attributes("Source").ToList())imageSource.Remove();
         foreach(var attr in markup.DescendantsAndSelf().Attributes().Where(a=>a.Name.LocalName is "MouseLeftButtonDown" or "TextChanged" or "Click" or "SelectionChanged").ToList())attr.Remove();
         var header=(Grid)XamlReader.Parse(markup.ToString());((Image)header.FindName("BrandMascot")).Source=BrandArt.Vector("ShellViolet");((Grid)header.FindName("SearchHeader")).Visibility=Visibility.Collapsed;((DockPanel)header.FindName("PageHeader")).Visibility=Visibility.Visible;((TextBlock)header.FindName("PageTitle")).Text="Apariencia";((ColumnDefinition)header.FindName("ModeColumn")).Width=new GridLength(0);

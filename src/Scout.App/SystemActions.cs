@@ -23,14 +23,14 @@ internal static class SystemActions
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),out var tool))
         {
             if(id=="windows-terminal"&&!File.Exists(tool!.FileName))
-            {PowerShellLauncher.Open();return UiText.Get(UiStrings.WindowsTerminalUnavailablePowerShell);}
+            {await OffWindow.Run(PowerShellLauncher.Open);return UiText.Get(UiStrings.WindowsTerminalUnavailablePowerShell);}
             if(!File.Exists(tool!.FileName)||tool.Arguments.Any(argument=>!File.Exists(argument)))
                 throw new InvalidOperationException(UiText.Get(UiStrings.ToolUnavailableCurrentWindows));
             var start=Launcher.OpenInfo(tool.FileName);start.UseShellExecute=tool.UseShellExecute;
             foreach(string argument in tool.Arguments)start.ArgumentList.Add(argument);
             // No runas verb: Windows owns any authorization requested by its tool.
             // Shell execution can reuse an existing tool window and return no process handle.
-            using var process=Launcher.Start(start);
+            await OffWindow.Run(()=>Launcher.Start(start)?.Dispose());
             return "";
         }
         if(QuickToggles.ReportsInRow(id))return await QuickSettings.ToggleAsync(id,desiredState,targetValue);
@@ -105,10 +105,10 @@ internal static class SystemActions
         else if(id=="play-pause")Native.KeyChord(0xB3);
         else if(id=="media-next")Native.KeyChord(0xB0);
         else if(id=="media-prev")Native.KeyChord(0xB1);
-        else if(id=="clipboard-clear")Clipboard.Clear();
+        else if(id=="clipboard-clear")await SharedClipboard.Clear();
         else if(id=="recycle-empty")
-        { var result=Native.SHEmptyRecycleBin(new System.Windows.Interop.WindowInteropHelper(owner).Handle,null,0);if(result<0)System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(result);return UiText.Get(UiStrings.RequestSentWindowsRecycle); }
-        else if(id=="terminal")PowerShellLauncher.Open();
+        { var handle=new System.Windows.Interop.WindowInteropHelper(owner).Handle;var result=await OffWindow.Run(()=>Native.SHEmptyRecycleBin(handle,null,0));if(result<0)System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(result);return UiText.Get(UiStrings.RequestSentWindowsRecycle); }
+        else if(id=="terminal")await OffWindow.Run(PowerShellLauncher.Open);
         else
         {
             var target=id switch {
@@ -121,7 +121,7 @@ internal static class SystemActions
                 "desktop-folder"=>Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                 _=>throw new InvalidOperationException(UiText.Get(UiStrings.UnknownCommand))};
             if(target.StartsWith("ms-settings:",StringComparison.OrdinalIgnoreCase))await SystemSettingsLauncher.Open(target);
-            else Launcher.Open(target);
+            else await OffWindow.Run(()=>Launcher.Open(target));
         }
         // Empty means a successful action whose own visible result is sufficient.
         // Null means cancellation; keep that distinction for usage history.
@@ -137,7 +137,7 @@ internal static class SystemActions
     {
         var info=new ProcessStartInfo(file){UseShellExecute=false,CreateNoWindow=true};
         foreach(var arg in args)info.ArgumentList.Add(arg);
-        using var process=Launcher.Start(info)??throw new InvalidOperationException(UiText.Get(UiStrings.CouldNotExecuteAction));
+        using var process=await OffWindow.Run(()=>Launcher.Start(info))??throw new InvalidOperationException(UiText.Get(UiStrings.CouldNotExecuteAction));
         await process.WaitForExitAsync();if(process.ExitCode!=0)throw new InvalidOperationException(UiText.Get(UiStrings.WindowsRejectedActionCode)+process.ExitCode);
     }
 }

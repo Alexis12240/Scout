@@ -59,6 +59,21 @@ public sealed partial class IndexStore
         while(r.Read()){paths.Add(r.GetString(0));if(paths.Count>limit)return null;}
         return paths;
     }
+    /// <summary>Reads every cataloged name once to tell the folders of programs from the person's.</summary>
+    public ProgramFolderMap ReadProgramFolders(IReadOnlyCollection<string> roots,CancellationToken token=default)
+    {
+        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT path FROM files";
+        IEnumerable<string> Paths()
+        {
+            using var rows=c.ExecuteReader();
+            for(int read=0;rows.Read();read++)
+            {
+                if((read&1023)==0)token.ThrowIfCancellationRequested();
+                yield return rows.GetString(0);
+            }
+        }
+        return ProgramFolderMap.From(Paths(),roots);
+    }
     /// <summary>The last cataloged path of a file by its NTFS id. The catalog stores the
     /// 128-bit FILE_ID_INFO id as Low:X16 High:X16; NTFS ids have a zero high half.</summary>
     public string? CatalogPathOf(string volumeSerial,ulong file)
@@ -182,8 +197,9 @@ public sealed partial class IndexStore
             return [];
         }
         string queryNormalized = normalizedQuery ?? Ranking.Normalize(text.Trim());
-        var ranked = new List<(Hit Hit, bool ExactTitle, bool ExactName, int Score, int Index)>(files.Count + folders.Count);
+        var ranked = new List<(Hit Hit, bool ExactTitle, bool ExactName, bool GoesLast, int Score, int Index)>(files.Count + folders.Count);
         int index = 0;
+        bool askedFor = FileUse.AskedFor(text);
         void AddCandidates(List<Hit> candidates)
         {
             for (int i = 0; i < candidates.Count; i++)
@@ -192,7 +208,8 @@ public sealed partial class IndexStore
                 bool exactTitle = Ranking.Normalize(hit.Title) == queryNormalized;
                 bool exactName = exactTitle || DocumentNameRanking.Exact(hit.Title, queryNormalized);
                 int score = DocumentNameRanking.Score(hit.Title, queryNormalized);
-                ranked.Add((hit, exactTitle, exactName, score, index++));
+                bool goesLast = hit.Kind == HitKinds.File && FileUse.GoesLast(hit.Title, hit.Path, hit.Project, text, askedFor);
+                ranked.Add((hit, exactTitle && !goesLast, exactName && !goesLast, goesLast, score, index++));
             }
         }
         AddCandidates(files);
@@ -205,6 +222,11 @@ public sealed partial class IndexStore
                 return compare;
             }
             compare = b.ExactName.CompareTo(a.ExactName);
+            if (compare != 0)
+            {
+                return compare;
+            }
+            compare = a.GoesLast.CompareTo(b.GoesLast);
             if (compare != 0)
             {
                 return compare;

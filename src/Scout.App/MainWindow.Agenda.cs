@@ -15,24 +15,31 @@ public partial class MainWindow
     readonly AgendaReminder reminder=new();
     DispatcherTimer? agendaClock;
     DateTime agendaAsked;
+    Task? calendarLoad;
     bool AgendaOn=>WidgetOn(ScoutSettings.AgendaWidget);
 
     /// <summary>Scout opens first; then the calendar is read every quarter of an hour, also with Scout hidden.</summary>
     void WatchAgenda()
     {
-        bool loaded=false;
         agendaClock=new(DispatcherPriority.Background){Interval=AgendaStart};
         agendaClock.Tick+=async(_,_)=>
         {
             if(exiting){agendaClock.Stop();return;}
             agendaClock.Interval=AgendaLook;
-            if(!loaded){loaded=true;await calendar.Load();RefreshAgenda();}
+            await LoadCalendar();
             if(!calendar.Connected||!AgendaOn)return;
             if(DateTime.UtcNow-agendaAsked>CalendarFeed.Every)ReadCalendar().Observe("agenda");
             if(Tells(ScoutSettings.AgendaWidget))Announce();
         };
         agendaClock.Start();
         Closed+=(_,_)=>{agendaClock.Stop();};
+    }
+
+    /// <summary>The saved link and what it last said, once. Whoever needs the calendar before its first turn asks for it here.</summary>
+    Task LoadCalendar()
+    {
+        return calendarLoad??=Load();
+        async Task Load(){await calendar.Load();RefreshAgenda();}
     }
 
     async Task ReadCalendar()
@@ -57,8 +64,7 @@ public partial class MainWindow
     {
         if(AgendaWords.Address(one) is not {} address)return;
         widgetsPanel?.Leave();
-        try{Process.Start(new ProcessStartInfo(address){UseShellExecute=true})?.Dispose();}
-        catch(Exception error) when(error is Win32Exception or InvalidOperationException){NotifyFailure(EnglishLevels?"The browser did not open":"No se abrió el navegador",()=>OpenAppointment(one));}
+        OffWindow.OpenAside(()=>Launcher.Open(address),"appointment",()=>NotifyFailure(EnglishLevels?"The browser did not open":"No se abrió el navegador",()=>OpenAppointment(one)));
     }
 
     void PostponeAppointment(Appointment one){reminder.Postpone(one,DateTimeOffset.Now);RefreshAgenda();}
@@ -68,10 +74,18 @@ public partial class MainWindow
     void ShowAgenda(WidgetsContent widgets)
     {
         if(!AgendaOn){widgets.HideAgenda();return;}
+        // Until the saved link is read nobody knows whether there is one.
+        if(!calendar.Connected&&calendarLoad is not{IsCompleted:true}){widgets.HideAgenda();return;}
         if(!calendar.Connected){widgets.AskForCalendar(EnglishLevels?"Your calendar is not connected yet.":"Falta conectar tu calendario.");return;}
         if(calendar.Problem==CalendarProblem.Refused){widgets.AskForCalendar(CalendarTrouble(CalendarProblem.Refused));return;}
         var now=DateTimeOffset.Now;
-        if(AgendaReminder.Next(calendar.Agenda,now) is not {} one){widgets.HideAgenda();return;}
+        if(AgendaReminder.Next(calendar.Agenda,now) is not {} one)
+        {
+            // An old reading cannot promise a free day.
+            bool unknown=calendar.Problem!=CalendarProblem.None&&(calendar.Stale||calendar.ReadAt is null);
+            widgets.ShowFreeAgenda(unknown?CalendarTrouble(calendar.Problem):EnglishLevels?"Nothing for today or tomorrow.":"Nada para hoy ni mañana.");
+            return;
+        }
         var culture=CultureInfo.GetCultureInfo(UiText.Language);
         string note=reminder.Postponed(one)?(EnglishLevels?"Next notice at ":"Te aviso a las ")+reminder.NoticeAt(one).LocalDateTime.ToString("t",culture):"";
         if(calendar.Stale)note=(EnglishLevels?"No connection. Read ":"Sin conexión. Leído ")+OwnWidgets.When(calendar.ReadAt!.Value.ToLocalTime(),DateTime.Now,culture);
@@ -93,6 +107,8 @@ public partial class MainWindow
         };
         dialog.ForgetCalendar=async()=>{await calendar.Forget();RefreshAgenda();};
         dialog.RefreshCalendar();
+        ShowLoaded().Observe("agenda-settings");
+        async Task ShowLoaded(){await LoadCalendar();dialog.RefreshCalendar();}
         dialog.MayTurnOffPage=MayTurnOffPage;
         ConnectAccounts(dialog);
         ConnectPermissions(dialog);

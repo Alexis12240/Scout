@@ -144,12 +144,12 @@ try
 finally{try{Directory.Delete(legacyDirectory,true);}catch(IOException){}}
 
 // 9. English is translated: a key may show the Spanish text in English only when the word is the same in both.
-var identicalAllowed=new HashSet<string>(StringComparer.Ordinal){"Category.Audio","Group.HeyScout","Tint.Normal","Media.Audio","Media.Span","Menu.General","Menu.Widgets","Mode.Apps","Mode.Web","Settings.Accent.Coral","Settings.WebPage","Setup.Color.Coral","Storage.Category.Audio","Storage.Category.Scout","Storage.Category.Video","Storage.Legend.Scout",
+var identicalAllowed=new HashSet<string>(StringComparer.Ordinal){"Category.Audio","Group.HeyScout","Tint.Normal","Media.Audio","Media.Span","Menu.General","Menu.Widgets","Mode.Apps","Mode.Videos","Mode.Web","Settings.Accent.Coral","Settings.WebPage","Setup.Color.Coral","Storage.Category.Audio","Storage.Category.Scout","Storage.Category.Video","Storage.Legend.Scout",
     "Command.win:ethernet.Title","Command.win:proxy.Title","Command.win:update.Title","Command.win:vpn.Title","Command.win:wifi.Title","Command.windows-terminal.Title"};
 var untranslated=Current.Keys().Where(key=>Current.Text(key,"es-MX")==Current.Text(key,"en-US")&&!identicalAllowed.Contains(key)).ToList();
 Check(untranslated.Count==0,"every en-US text differs from es-MX except the allowed identical words: "+string.Join(", ",untranslated));
 Check(identicalAllowed.All(key=>Current.Keys().Contains(key)),"the identical-word allow-list names existing keys");
-var unlabeledGroups=new[]{ResultGroups.Calculator,ResultGroups.Favorites,ResultGroups.Pinned,ResultGroups.AutomaticFavorites,ResultGroups.Frequent,ResultGroups.Applications,ResultGroups.Suggestions,ResultGroups.Commands,ResultGroups.AudioVideo,ResultGroups.TextMatches,ResultGroups.Documents,ResultGroups.FileNames,ResultGroups.FilePaths,ResultGroups.ContentMatches,ResultGroups.Libraries,ResultGroups.ByMeaning,ResultGroups.SemanticPrompt}
+var unlabeledGroups=new[]{ResultGroups.Calculator,ResultGroups.Favorites,ResultGroups.Pinned,ResultGroups.AutomaticFavorites,ResultGroups.Frequent,ResultGroups.Applications,ResultGroups.Suggestions,ResultGroups.Commands,ResultGroups.AudioVideo,ResultGroups.TextMatches,ResultGroups.Documents,ResultGroups.FileNames,ResultGroups.FilePaths,ResultGroups.ContentMatches,ResultGroups.Libraries,ResultGroups.ProgramFiles,ResultGroups.Photos,ResultGroups.ByMeaning,ResultGroups.SemanticPrompt}
     .Where(group=>ResultGroups.Display(group,"en-US")==group).ToList();
 Check(unlabeledGroups.Count==0,"every result group shown in the list has English text: "+string.Join(", ",unlabeledGroups));
 var unlabeledCategories=CommandCatalog.All.Select(command=>command.Category).Distinct().Where(category=>category!=CommandCategories.Scout&&CommandCategories.Label(category.StartsWith(CommandCategories.WindowsSettingsPrefix,StringComparison.Ordinal)?category[CommandCategories.WindowsSettingsPrefix.Length..]:category) is null).ToList();

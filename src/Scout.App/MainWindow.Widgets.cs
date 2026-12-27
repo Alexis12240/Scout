@@ -21,6 +21,8 @@ public partial class MainWindow
     /// <summary>The glass of the bar, from the corner of the window.</summary>
     internal Rect BarBounds=>BarIsland.TransformToAncestor(this).TransformBounds(new Rect(BarIsland.RenderSize));
 
+    void Widgets_Click(object sender,RoutedEventArgs e)=>ToggleWidgets().Observe("widgets-open");
+
     /// <summary>Opens the widgets beside the bar, or closes them (Shift+F4).</summary>
     async Task ToggleWidgets()
     {
@@ -42,21 +44,20 @@ public partial class MainWindow
             widgets.AddRequested+=()=>{panel.Leave();OpenPreferences(PreferenceSection.Widgets);};
             widgets.ReadingOpened+=item=>{panel.Leave();OpenReading(item).Observe("widgets-reading");};
             widgets.TaskAction+=task=>{RunTaskAction(task);panel.Refresh();};
+            widgets.TimerStartRequested+=time=>{if(StartCountdown(time,null))panel.Refresh();};
             widgets.TimerPauseRequested+=()=>{if(countdown.Paused)countdown.Resume();else countdown.Pause();panel.Refresh();};
             widgets.TimerRestartRequested+=()=>{countdownNotice?.Leave();countdown.Restart();WatchCountdown();panel.Refresh();};
             ShowCopied(widgets);
-            ShowAgenda(widgets);
-            if(calendar.Connected&&AgendaOn&&DateTime.UtcNow-agendaAsked>TimeSpan.FromMinutes(2))ReadCalendar().Observe("agenda");
             widgets.CalendarRequested+=()=>{panel.Leave();OpenPreferences(PreferenceSection.Widgets);};
             widgets.AppointmentOpened+=OpenAppointment;
             widgets.AppointmentPostponed+=PostponeAppointment;
             widgets.TimerRemoveRequested+=()=>{countdownNotice?.Leave();countdown.Clear();panel.Refresh();};
             // Read before it opens, so it does not grow in front of the user; a drive that has to wake up does not hold it back.
-            var reading=ShowReading(widgets);var machine=ShowMachine(widgets);
-            await Task.WhenAny(Task.WhenAll(reading,machine),Task.Delay(WidgetsReadLimit));
-            reading.Observe("widgets-reading");machine.Observe("widgets-machine");
+            var reading=ShowReading(widgets);var machine=ShowMachine(widgets);var agenda=ShowSavedAgenda(widgets);
+            await Task.WhenAny(Task.WhenAll(reading,machine,agenda),Task.Delay(WidgetsReadLimit));
+            reading.Observe("widgets-reading");machine.Observe("widgets-machine");agenda.Observe("widgets-agenda");
             if(exiting||!IsVisible||widgetsPanel is not null)return;
-            widgetsPanel=panel;
+            widgetsPanel=panel;panel.Unsettled+=StartLegibility;
             var machineTimer=new DispatcherTimer(DispatcherPriority.Background){Interval=MachineReadEvery};
             machineTimer.Tick+=(_,_)=>{ShowMachine(widgets).Observe("widgets-machine");ShowAgenda(widgets);};
             panel.Finished+=()=>
@@ -99,7 +100,7 @@ public partial class MainWindow
             try{return File.Exists(path)?File.GetLastWriteTimeUtc(path).Ticks:null;}
             catch(Exception error) when(error is IOException or UnauthorizedAccessException){return null;}
         }));
-        widgets.ShowReading(item,DateTime.Now);
+        widgets.ShowReading(item,DateTime.Now,hint:true);
     }
 
     /// <summary>The reader goes to the saved page by itself.</summary>
@@ -112,6 +113,14 @@ public partial class MainWindow
         if(previewOpen)ClosePreview();
         EnsureMediaExtractionConfigured();
         await OpenPreview(new Hit(item.Name,item.Path,"","",HitKinds.File),"reading\n"+item.Path);
+    }
+
+    /// <summary>What was kept of the calendar, and then what it says now.</summary>
+    async Task ShowSavedAgenda(WidgetsContent widgets)
+    {
+        await LoadCalendar();
+        ShowAgenda(widgets);
+        if(calendar.Connected&&AgendaOn&&DateTime.UtcNow-agendaAsked>TimeSpan.FromMinutes(2))ReadCalendar().Observe("agenda");
     }
 
     // --- What Scout is doing

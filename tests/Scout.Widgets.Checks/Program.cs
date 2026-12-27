@@ -132,6 +132,10 @@ Check(customDescriptor.IsOptIn && customDescriptor.UnloadAfterIdleSeconds == 180
     await racing.GetAsync("player", "x", "", "", () => { reads++; racing.Announce(); return Task.FromResult<byte[]?>([1]); });
     await racing.GetAsync("player", "x", "", "", Read);
     Check(reads == before + 2, "data announced while the cover was being read is not missed");
+    var paused = new TrackCover(); var kept = await paused.GetAsync("player", "z", "", "", Read);
+    paused.Announce();
+    Check(ReferenceEquals(await paused.GetAsync("player", "z", "", "", () => Task.FromResult<byte[]?>(null)), kept), "a song keeps its cover when its player stops giving it");
+    Check(await paused.GetAsync("player", "other", "", "", () => Task.FromResult<byte[]?>(null)) is null, "the cover of a song is never lent to another");
     var empty = new TrackCover(); before = reads;
     for (int i = 0; i < 2; i++) await empty.GetAsync("player", "y", "", "", () => { reads++; return Task.FromResult<byte[]?>(null); });
     Check(reads == before + 2, "a song without a cover yet is asked again");
@@ -180,6 +184,7 @@ Check(trackA1.Equals(trackA2) && trackA1 == trackA2, "NowPlayingSnapshot value e
 Check(trackA1.GetHashCode() == trackA2.GetHashCode(), "Equal NowPlayingSnapshot instances share identical hash code");
 Check(!trackA1.Equals(trackDifferentThumb), "NowPlayingSnapshot detects ThumbnailBytes changes");
 Check(!trackA1.Equals(trackA1 with { ThumbnailBytes = null }), "NowPlayingSnapshot distinguishes null vs non-null ThumbnailBytes");
+Check(!trackA1.Equals(trackA1 with { Rate = 1.5 }) && !trackA1.Equals(trackA1 with { MeasuredAt = DateTimeOffset.UnixEpoch }), "NowPlayingSnapshot detects a new speed and a new measure of the same position");
 Check(trackA1.IsPlaying && trackA1.HasTrackMetadata, "Playing snapshot reports IsPlaying and HasTrackMetadata");
 Check(!trackPaused.IsPlaying && trackPaused.PlaybackState == MediaPlaybackState.Paused, "Paused transition clears IsPlaying");
 Check(!trackStopped.IsPlaying && trackStopped.PlaybackState == MediaPlaybackState.Stopped, "Stopped transition clears IsPlaying");
@@ -347,11 +352,38 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(MusicOrder.Usual("youtube-music", ["spotify-web", "youtube-music"])?.Id == "youtube-music", "With no page named, the last one used");
     Check(MusicOrder.Usual("youtube-music", ["whatsapp-web", "spotify-web"])?.Id == "spotify-web", "One that was turned off gives way to one that is on");
     Check(MusicOrder.Usual("youtube-music", [])?.Id == "youtube-music" && MusicOrder.Usual(null, ["whatsapp-web"]) is null && MusicOrder.Usual("whatsapp-web", []) is null, "And with none, nowhere is made up");
+    Check(MusicOrder.Others(WebWidgetCatalog.FindById("spotify-web")!, ["youtube-music", "whatsapp-web", "spotify-web"]).Select(p => p.Id).SequenceEqual(["youtube-music"]), "The other pages offered are of music, and are on");
+
+    const string old = "https://open.spotify.com/search/a", fresh = "https://open.spotify.com/search/b";
+    int Looks(SongWait wait, int silent, string? at)
+    {
+        for (int i = 0; i < silent; i++) if (wait.Plays(false, at)) return -1;
+        for (int i = 1; i <= 100; i++) if (wait.Plays(true, at)) return i;
+        return 0;
+    }
+    Check(Looks(new SongWait(null), 4, fresh) == SongWait.Sure, "A song that starts is noticed");
+    Check(Looks(new SongWait(old), 0, old) == 0, "The song before is not taken for the new one");
+    Check(Looks(new SongWait(old), 0, fresh) == SongWait.SureOverAnother, "Nor its last echo, once the page moved on");
+    Check(Looks(new SongWait(old), 1, old) == SongWait.Sure, "Looking again for the same song also counts");
+    var click = new SongWait(null);
+    Check(!click.Plays(false, fresh) && !click.Plays(true, fresh) && !click.Plays(false, fresh) && Looks(click, 0, fresh) == SongWait.Sure, "A short sound is not a song");
     string last = Path.Combine(Path.GetTempPath(), "scout-music-" + Guid.NewGuid().ToString("N") + ".txt");
     new LastMusicPage(last).Use(WebWidgetCatalog.FindById("apple-music-web")!);
     new LastMusicPage(last).Use(WebWidgetCatalog.FindById("whatsapp-web")!);
     Check(new LastMusicPage(last).Id == "apple-music-web" && File.ReadAllText(last) == "apple-music-web", "The last page of music is remembered, and nothing else");
     File.Delete(last);
+}
+
+// 12b. The page of Scout behind the music
+{
+    NowPlayingSnapshot Song(string app, string title, bool playing = true) => NowPlayingSnapshot.Empty with { IsAvailable = true, SourceAppId = app, Title = title, PlaybackState = playing ? MediaPlaybackState.Playing : MediaPlaybackState.Paused };
+    PlayingPages.Heard music = new("youtube-music", "Clair de Lune", true), chat = new("whatsapp-web", "WhatsApp", false), quiet = new("spotify-web", "Spotify", false);
+    Check(!PlayingPages.MayBePage("Spotify.exe") && !PlayingPages.MayBePage("AppleInc.AppleMusicWin_nzyj5cx40ttqa!App") && PlayingPages.MayBePage("MSEdge") && PlayingPages.MayBePage("msedgewebview2.exe"), "Only a browser may be a page of Scout");
+    Check(PlayingPages.Find(Song("MSEdge", "Clair de Lune"), [chat, music], null) == "youtube-music", "The page that says the same song is the one");
+    Check(PlayingPages.Find(Song("MSEdge", "Another song"), [chat, music], null) is null, "The user's own Edge is not taken for a page of Scout");
+    Check(PlayingPages.Find(Song("msedgewebview2.exe", "Another song"), [chat, music], null) == "youtube-music", "The browser inside Scout is the only page playing");
+    Check(PlayingPages.Find(Song("msedgewebview2.exe", "Clair de Lune", false), [chat, quiet], "spotify-web") == "spotify-web", "In pause it is still the last one");
+    Check(PlayingPages.Find(Song("msedgewebview2.exe", "Clair de Lune", false), [chat], "spotify-web") is null, "A page that was closed is not opened again");
 }
 
 // 13. The timer: what counts as one, and a countdown that keeps the hour it ends
@@ -363,6 +395,25 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Reads("25 min estudio", 1500, "estudio"); Reads("10 min de pan", 600, "pan"); Reads("1 h 30 repaso", 5400, "repaso"); Reads("1 h 20 min 30 s", 4830); Reads("1 h 40 segundos", 3640); Reads("20 minutes for tea", 1200, "tea");
     foreach (var text in new[] { "", "25", "25 de diciembre", "informe 25 min", "2026", "0 min", "30 h", "10 mm", "3 mosqueteros", "1 hoja", "7 samuráis", "media hora", "min" })
         Check(TimerText.Parse(text) is null, $"«{text}» is still a search");
+    Reads("temporizador 25 min", 1500); Reads("Temporizador de 10 minutos", 600); Reads("temporizador 10", 600); Reads("pon un temporizador de 5 min pasta", 300, "pasta"); Reads("timer 90 s", 90); Reads("set a timer for 1 h 30", 5400);
+    foreach (var text in new[] { "temporizador", "Timer ", "pon un temporizador", "temporizador de" })
+        Check(TimerText.Asks(text) && TimerText.Parse(text) is null, $"«{text}» asks for a timer without a time");
+    foreach (var text in new[] { "temporizadores", "timers.xlsx", "informe temporizador", "temporizador cocina", "25 min" })
+        Check(!TimerText.Asks(text), $"«{text}» does not open the timer");
+    void Said(string text, int seconds, string? name = null) =>
+        Check(TimerText.Ordered(text) is { } read && read.Time == TimeSpan.FromSeconds(seconds) && read.Name == name, $"«{text}» said is a timer");
+    Said("Pon un temporizador de 10 minutos.", 600); Said("¿Ponme un temporizador de diez minutos?", 600); Said("Temporizador de media hora", 1800); Said("pon un temporizador de una hora y media", 5400);
+    Said("Avísame en veinticinco minutos.", 1500); Said("avísame dentro de una hora", 3600); Said("pon un temporizador de cinco minutos para la pasta", 300, "la pasta"); Said("Set a timer for twenty five minutes.", 1500); Said("remind me in half an hour", 1800);
+    foreach (var text in new[] { "25 min", "pon música", "avísame", "avísame cuando llegue", "abre el temporizador" })
+        Check(TimerText.Ordered(text) is null && !TimerText.Asks(text), $"«{text}» said is another order");
+
+    // A profile from before the widgets: the ones of Scout are on, and nothing the user had is lost.
+    string old = Path.Combine(Path.GetTempPath(), "scout-old-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(old);
+    File.WriteAllText(Path.Combine(old, "settings.json"), """{"IdentityVersion":1,"Theme":"Oscuro","EnabledWebWidgets":["whatsapp-web"]}""");
+    var before = ScoutSettings.Load(old); before.Save(old); var after = ScoutSettings.Load(old);
+    Check(after.EnabledOwnWidgets.SequenceEqual(["reading", "tasks", "machine", "timer", "agenda"]) && after.EnabledWebWidgets.SequenceEqual(["whatsapp-web"]), "An older profile gets the widgets of Scout");
+    Directory.Delete(old, true);
+    Check(TimerText.Parse("temporizador cocina") is null, "A file about timers is still a search");
 
     var now = new DateTime(2026, 12, 26, 16, 5, 0, DateTimeKind.Utc);
     var timer = new ScoutTimer(() => now);
@@ -416,19 +467,88 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     try
     {
         var sizes = new WebWidgetState(file);
-        Check(sizes.SizeOf("spotify-web") == new WebWidgetState.Size(400, 520), "A page opens at 400 by 520 the first time");
+        Check(sizes.SizeOf("apple-music-web") == new WebWidgetState.Size(400, 520), "A page opens at 400 by 520 the first time");
+        Check(sizes.SizeOf("spotify-web") == new WebWidgetState.Size(560, 560) && sizes.SizeOf("whatsapp-web") == new WebWidgetState.Size(520, 560), "The pages made for a wide window open wider");
+        Directory.CreateDirectory(folder); File.WriteAllText(file, "{\"spotify-web\":{\"Width\":400,\"Height\":520}}");
+        Check(new WebWidgetState(file) is var old && old.Opened("spotify-web") && old.SizeOf("spotify-web").Width == 560, "The old first size, that nobody chose, does not stay");
         sizes.Keep("spotify-web", 512.4, 700); sizes.Keep("whatsapp-web", 10, double.NaN);
         var again = new WebWidgetState(file);
         Check(again.SizeOf("SPOTIFY-WEB") == new WebWidgetState.Size(512, 700), "Each page remembers its size");
-        Check(again.SizeOf("whatsapp-web") == new WebWidgetState.Size(320, 520), "A size that makes no sense is corrected");
+        Check(again.SizeOf("whatsapp-web") == new WebWidgetState.Size(378, 560), "A size that makes no sense is corrected");
+        Check(WebWidgetState.LeastWidthOf("spotify-web") == 510 && WebWidgetState.LeastWidthOf("whatsapp-web") == 378 && WebWidgetState.LeastWidthOf("youtube-music") == 320, "No window gets so narrow that its page is cut");
         Check(again.SizeOf("google-calendar") == new WebWidgetState.Size(400, 520), "The size of one page does not reach the others");
         Check(!sizes.Opened("google-calendar") && sizes.Opened("spotify-web"), "It knows which pages have been opened");
         sizes.MarkOpened("google-calendar"); sizes.MarkOpened("spotify-web");
         Check(sizes.Opened("google-calendar") && sizes.SizeOf("spotify-web").Width == 512, "Opening a page again does not lose its size");
         File.WriteAllText(file, "{ broken");
-        Check(new WebWidgetState(file).SizeOf("spotify-web") == new WebWidgetState.Size(400, 520), "A damaged file goes back to the first size");
+        Check(new WebWidgetState(file).SizeOf("spotify-web") == new WebWidgetState.Size(560, 560), "A damaged file goes back to the first size");
     }
     finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+}
+
+// 14b. How a page fits in its place, and where its links go
+{
+    // When a page that arrived can be used: [things to use, something says it loads, pieces, asked for].
+    static int Looks(params int[][] seen) { var calm = new PageCalm(); for (int at = 0; at < seen.Length; at++) if (calm.Look(seen[at])) return at + 1; return 0; }
+    static int[][] Same(int times, params int[] page) => Enumerable.Repeat(page, times).ToArray();
+    Check(Looks(Same(40, 0, 0, 12, 4)) == 0, "A page with nothing to use yet is not ready");
+    Check(Looks(Same(40, 2, 1, 60, 4)) == 0, "Nor one that says it is still loading");
+    Check(Looks(Same(9, 3, 0, 60, 4)) == 4, "A small page, like a sign-in, is ready as soon as it is still");
+    Check(Looks(Same(9, 20, 1, 900, 80)) == 4, "Something that turns in a page full of things does not hold it");
+    Check(Looks([.. Enumerable.Range(1, 6).Select(n => new[] { 5, 0, n * 100, n * 10 }), .. Same(9, 5, 0, 700, 70)]) == 10, "While it grows it is not ready");
+    Check(PageCalm.Read("[3,0,60,4]") is [3, 0, 60, 4] && PageCalm.Read("null") is null && PageCalm.Read("\"x\"") is null && PageCalm.Read("[1]") is null, "Whatever a page answers is read with care");
+    Check(PageCalm.Missing([-1, 0, 0, 0]) && !PageCalm.Missing([0, 0, 0, 0]), "The notice of the browser is not an empty page");
+    var fit = new PageFit();
+    fit.Visit("https://open.spotify.com/search/x");
+    Check(Math.Abs(fit.Zoom(530) - 530 / 800.0) < 1e-9 && fit.Zoom(800) == 1 && fit.Zoom(1200) == 1, "A wide page shrinks to fit, and grows back with its place");
+    Check(fit.Zoom(300) == PageFit.Least, "It never shrinks until it cannot be read");
+    Check(!fit.Learn("[812,370]") && fit.Zoom(800) == 1, "A few pixels out do not count");
+    fit.Choose(fit.Zoom(600) * 1.2, 600);
+    Check(Math.Abs(fit.Zoom(600) - 0.9) < 1e-9 && Math.Abs(fit.Zoom(400) - 0.72) < 1e-9, "What the user enlarged stays larger at another size");
+    fit.Restore(); Check(fit.Zoom(600) == 0.75, "And goes back when asked");
+    fit.Visit("https://accounts.spotify.com/login"); Check(fit.Zoom(370) == 1, "The sign-in of a wide page is not shrunk");
+    fit.Visit("https://calendar.google.com/"); Check(fit.Zoom(370) == 1, "Unknown, a page is left as it is");
+    Check(!fit.Learn(null) && !fit.Learn("null") && !fit.Learn("{}") && !fit.Learn("[370,370]") && !fit.Learn("[90000,370]"), "An answer that makes no sense changes nothing");
+    Check(fit.Learn("[500,370]") && Math.Abs(fit.Zoom(370) - 0.74) < 1e-9, "It learns the width a page asks for");
+    fit.Visit("https://www.google.com/"); fit.Visit("https://calendar.google.com/"); Check(Math.Abs(fit.Zoom(370) - 0.74) < 1e-9, "And remembers it on the way back");
+
+    Check(PageLinks.For("spotify-web", "https://www.spotify.com/account", true) == PageLinks.Way.InScout, "A link of the same service stays in Scout, where its session is");
+    Check(PageLinks.For("apple-music-web", "about:blank", true) == PageLinks.Way.InScout && PageLinks.For("apple-music-web", "", true) == PageLinks.Way.InScout, "A window that opens empty is not lost");
+    Check(PageLinks.For("whatsapp-web", "https://example.com/nota", true) == PageLinks.Way.Outside && PageLinks.For("whatsapp-web", "https://notwhatsapp.com/", true) == PageLinks.Way.Outside, "Any other goes to the browser of the user");
+    Check(PageLinks.For("spotify-web", "https://www.spotify.com/", false) == PageLinks.Way.Nowhere && PageLinks.For("whatsapp-web", "file:///c:/x", true) == PageLinks.Way.Nowhere, "Nobody asked, or it is not a page: nothing opens");
+}
+
+// 14c. The welcome of the pages of music
+{
+    foreach (var page in WebWidgetCatalog.Presets)
+    {
+        var places = MusicPlaces.Of(page);
+        Check(places.Count == (MusicOrder.IsMusic(page) ? 3 : 0), page.Title + (places.Count > 0 ? " has three shortcuts" : " has no shortcuts of music"));
+        Check(places.All(place => WebWidgetCatalog.IsAllowedWidgetUrl(place.Address) && new Uri(place.Address).Host == new Uri(page.Url).Host && MusicPlaces.Name(place.Kind, false).Length > 0), page.Title + ": its shortcuts stay in the service");
+    }
+}
+
+// 14d. The welcome of the calendars
+{
+    foreach (var page in WebWidgetCatalog.Presets)
+    {
+        string? compose = CalendarPlaces.NewEvent(page);
+        Check(compose is not null == (page.IconKey == "calendar"), page.Title + (compose is null ? " has no welcome of a calendar" : " knows where a new event is written"));
+        if (compose is not null) Check(WebWidgetCatalog.IsAllowedWidgetUrl(compose) && new Uri(compose).Host == new Uri(page.Url).Host, page.Title + ": a new event stays in the service");
+    }
+    Check(CalendarPlaces.Keeper("https://calendar.google.com/calendar/ical/x/private-y/basic.ics") == "google-calendar" && CalendarPlaces.Keeper("https://outlook.live.com/owa/calendar/x/y/calendar.ics") == "outlook-calendar" && CalendarPlaces.Keeper("https://outlook.office365.com/owa/calendar/x/calendar.ics") == "outlook-calendar", "Each link is known by its service");
+    Check(CalendarPlaces.Keeper("https://calendar.google.com.example.org/basic.ics") is null && CalendarPlaces.Keeper("https://p01-caldav.icloud.com/x") is null && CalendarPlaces.Keeper("nada") is null, "One of another service is not taken for ours");
+    var at = new DateTime(2026, 12, 27, 11, 5, 0);
+    DateTimeOffset Local(DateTime wall) => new(wall, TimeZoneInfo.Local.GetUtcOffset(wall));
+    var now = Local(at);
+    Appointment One(string title, DateTime wall) => new(title, title, Local(wall));
+    var agenda = new[] { One("martes", at.Date.AddDays(2).AddHours(9)), One("junta", at.AddMinutes(25)), One("vieja", at.AddMinutes(-11)), One("mañana", at.Date.AddDays(1).AddHours(9)), One("tarde", at.Date.AddHours(17)), One("recién", at.AddMinutes(-5)) };
+    var next = CalendarPlaces.Next(agenda, now);
+    Check(next.Select(a => a.Title).SequenceEqual(["recién", "junta", "tarde"]), "Three at most, in order, and what just started stays");
+    var spanish = System.Globalization.CultureInfo.GetCultureInfo("es-MX");
+    string When(int n) => CalendarPlaces.When(agenda[n], now, spanish);
+    string Hour(int n) => agenda[n].Start.LocalDateTime.ToString("t", spanish);
+    Check(When(1) == "En 25 minutos · " + Hour(1) && When(5) == "Empezó hace 5 minutos · " + Hour(5) && When(4) == "Hoy · " + Hour(4) && When(3) == "Mañana · " + Hour(3) && When(0) == "Martes 29 · " + Hour(0), "It says when in the words of a person: " + string.Join(", ", new[] { 1, 5, 4, 3, 0 }.Select(When)));
 }
 
 // 15. News of the web pages
@@ -453,6 +573,21 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     var both = new WebNews(() => now);
     both.Title("(5) WhatsApp");
     Check(!both.Notice("(5) WhatsApp") && both.Unread == 5, "A notice already counted in the title is not counted twice");
+
+    both.Seen(); now = now.AddMinutes(1);
+    Check(both.Notice("(5) WhatsApp") && both.Any && both.Unread == 5, "Another message in a conversation already counted is announced");
+    both.Seen();
+    Check(!both.Any, "And seeing it is enough");
+    both.Notice("(5) WhatsApp"); both.Title("(4) WhatsApp"); now = now.AddSeconds(6); both.Settle();
+    Check(!both.Any, "Read on the phone, it goes away too");
+
+    var music = WebNap.Quiet(TimeSpan.FromSeconds(2), true, 180);
+    Check(!music.Sleeps && !music.Leaves && music.Next > TimeSpan.FromMinutes(2), "The silence between two songs neither stops nor closes the page");
+    var paused = WebNap.Quiet(TimeSpan.FromMinutes(4), true, 180);
+    Check(paused.Sleeps && !paused.Leaves, "Music left paused sleeps, and is still there");
+    Check(WebNap.Quiet(TimeSpan.FromMinutes(15), true, 180).Leaves, "And closes in the end");
+    Check(WebNap.Quiet(TimeSpan.Zero, false, 180) is { Sleeps: true, Leaves: false } silent && silent.Next == TimeSpan.FromMinutes(3) && WebNap.Quiet(TimeSpan.FromMinutes(3), false, 180).Leaves, "Any other page sleeps at once and closes after three minutes");
+    Check(WebWidgetCatalog.Presets.Where(WebNap.Listens).Select(p => p.Id).SequenceEqual(["whatsapp-web"]), "Only the page of messages stays connected");
 
     Check(WebNap.Every(TimeSpan.FromMinutes(10)) == TimeSpan.FromMinutes(2) && WebNap.Every(TimeSpan.FromHours(2)) == TimeSpan.FromMinutes(5), "It looks every two minutes, and every five after an hour unused");
     var all = WebWidgetCatalog.Presets;

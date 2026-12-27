@@ -42,7 +42,7 @@ internal static class ConfirmDialog
         panel.MouseLeftButtonDown+=(_,e)=>{if(e.ButtonState==MouseButtonState.Pressed){dialog.DragMove();e.Handled=true;}};
         var title=new TextBlock{Text=question.Title,TextWrapping=TextWrapping.Wrap,FontSize=17,FontWeight=FontWeights.SemiBold}.UseTheme(TextBlock.ForegroundProperty,"Ink");
         AutomationProperties.SetHeadingLevel(title,AutomationHeadingLevel.Level1);panel.Children.Add(title);
-        if(question.After.Length>0)panel.Children.Add(new TextBlock{Text=question.After,TextWrapping=TextWrapping.Wrap,FontSize=14,LineHeight=20,Margin=new Thickness(0,8,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted"));
+        if(question.After.Length>0)panel.Children.Add(new TextBlock{Text=question.After,TextWrapping=TextWrapping.Wrap,FontSize=14.5,LineHeight=20,Margin=new Thickness(0,8,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted"));
         if(question.Commands is {Length:>0} commands)panel.Children.Add(new Border{CornerRadius=new CornerRadius(8),Padding=new Thickness(12,8,12,8),Margin=new Thickness(0,12,0,0),Child=new TextBlock{Text=commands,TextWrapping=TextWrapping.Wrap,FontSize=12,FontFamily=new FontFamily("Cascadia Mono, Consolas")}.UseTheme(TextBlock.ForegroundProperty,"Ink")}.UseTheme(Border.BackgroundProperty,"GlassControlFill"));
         var row=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,28,0,0)};panel.Children.Add(row);
         var cancel=new Button{Content=question.Refuse??UiText.Get(UiStrings.Cancel),IsCancel=true,MinWidth=90,Margin=new Thickness(0,0,8,0)};cancel.SetResourceReference(FrameworkElement.StyleProperty,"LargeButton");

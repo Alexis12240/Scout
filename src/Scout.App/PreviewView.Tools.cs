@@ -70,6 +70,8 @@ public partial class PreviewView
     double longestLine;
     Point? dragFrom;
     string openPath = "";
+    /// <summary>Whether what would be opened is a file that was there when it was shown.</summary>
+    bool openIsThere;
 
     static ResourceDictionary MakePaper()
     {
@@ -357,12 +359,12 @@ public partial class PreviewView
         ShowSurface(PreviewSurface.Nothing);
     }
 
-    void NothingOpen_Click(object sender, RoutedEventArgs e) => Outside(Launcher.Open);
-    void NothingOpenWith_Click(object sender, RoutedEventArgs e) => Outside(Launcher.OpenWith);
+    void NothingOpen_Click(object sender, RoutedEventArgs e) => Outside(OpenPath);
+    void NothingOpenWith_Click(object sender, RoutedEventArgs e) => Outside(path => OffWindow.Run(() => Launcher.OpenWith(path)));
 
-    void Outside(Action<string> open)
+    async void Outside(Func<string, Task> open)
     {
-        try { open(openPath); }
+        try { await open(openPath); }
         catch (Exception error) when (error is IOException or Win32Exception or InvalidOperationException or UnauthorizedAccessException) { Note.Text = error.Message; }
     }
 }

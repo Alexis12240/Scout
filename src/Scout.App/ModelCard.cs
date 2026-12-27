@@ -18,7 +18,7 @@ internal sealed class ModelCard : Border
     internal Button Download { get; } = new() { MinWidth = 120, Margin = new Thickness(0, 0, 8, 0) };
     internal Button Use { get; } = new() { MinWidth = 90, Margin = new Thickness(0, 0, 8, 0) };
     internal Button Remove { get; } = new() { MinWidth = 90, Margin = new Thickness(0) };
-    readonly TextBlock status = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock status = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     readonly Grid mark = new() { Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
     readonly Border done;
     readonly Ellipse failed = new() { Width = 8, Height = 8 };
