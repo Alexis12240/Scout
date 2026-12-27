@@ -220,6 +220,7 @@ public partial class WidgetsPanel : Popup
 
     internal void Observe(Border lens,BackdropSample sample){if(ReferenceEquals(lens,Lens))legibility.Observe(sample);}
     internal bool Settled=>legibility.Settled;
+    internal event Action? Unsettled{add=>legibility.Unsettled+=value;remove=>legibility.Unsettled-=value;}
     internal void HoldTint(bool held)=>legibility.Held=held;
     internal void AdvanceLegibility(double elapsed,bool animate)=>legibility.Advance(elapsed,animate);
 }

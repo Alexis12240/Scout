@@ -57,7 +57,7 @@ public partial class MainWindow
             await Task.WhenAny(Task.WhenAll(reading,machine,agenda),Task.Delay(WidgetsReadLimit));
             reading.Observe("widgets-reading");machine.Observe("widgets-machine");agenda.Observe("widgets-agenda");
             if(exiting||!IsVisible||widgetsPanel is not null)return;
-            widgetsPanel=panel;
+            widgetsPanel=panel;panel.Unsettled+=StartLegibility;
             var machineTimer=new DispatcherTimer(DispatcherPriority.Background){Interval=MachineReadEvery};
             machineTimer.Tick+=(_,_)=>{ShowMachine(widgets).Observe("widgets-machine");ShowAgenda(widgets);};
             panel.Finished+=()=>

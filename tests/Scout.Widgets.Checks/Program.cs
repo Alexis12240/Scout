@@ -180,6 +180,7 @@ Check(trackA1.Equals(trackA2) && trackA1 == trackA2, "NowPlayingSnapshot value e
 Check(trackA1.GetHashCode() == trackA2.GetHashCode(), "Equal NowPlayingSnapshot instances share identical hash code");
 Check(!trackA1.Equals(trackDifferentThumb), "NowPlayingSnapshot detects ThumbnailBytes changes");
 Check(!trackA1.Equals(trackA1 with { ThumbnailBytes = null }), "NowPlayingSnapshot distinguishes null vs non-null ThumbnailBytes");
+Check(!trackA1.Equals(trackA1 with { Rate = 1.5 }) && !trackA1.Equals(trackA1 with { MeasuredAt = DateTimeOffset.UnixEpoch }), "NowPlayingSnapshot detects a new speed and a new measure of the same position");
 Check(trackA1.IsPlaying && trackA1.HasTrackMetadata, "Playing snapshot reports IsPlaying and HasTrackMetadata");
 Check(!trackPaused.IsPlaying && trackPaused.PlaybackState == MediaPlaybackState.Paused, "Paused transition clears IsPlaying");
 Check(!trackStopped.IsPlaying && trackStopped.PlaybackState == MediaPlaybackState.Stopped, "Stopped transition clears IsPlaying");

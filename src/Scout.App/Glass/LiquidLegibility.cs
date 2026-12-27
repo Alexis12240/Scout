@@ -6,13 +6,15 @@ using System.Windows.Media;
 namespace Scout.Glass;
 
 /// <summary>Keeps the text on one island readable while the desktop behind it changes: more tint where the text would
-/// not be readable (in a tall piece, only in that strip), more shadow over a busy background, more light on the
+/// not be readable (in a tall piece, only in that strip), more shadow over a busy background and under a taller piece, more light on the
 /// edge over an almost black one. The tint never drops below the one the user chose.</summary>
 public sealed class LiquidLegibility
 {
     // Rising to protect the text is quick; giving transparency back is slow, so video behind the glass does not pulse.
     const double ProtectSeconds = 0.06;
     const double RelaxSeconds = 0.30;
+    // A panel that grows and shrinks while one types gets there in about 200 ms.
+    const double ThickenSeconds = 0.05;
     const double LevelStep = 8.0;
     const int BusySteps = 6;
     // Mean level of the desktop under which it counts as black, and the one from which it no longer does.
@@ -32,24 +34,60 @@ public sealed class LiquidLegibility
     bool sampled;
     // One level for a thin piece, and one per strip for a tall one.
     readonly double[] levels, targetLevels;
-    double busy, targetBusy, boost = 1.0, targetBoost = 1.0;
+    double busy, targetBusy, boost = 1.0, targetBoost = 1.0, thickness, targetThickness;
+    bool joined, solid;
     long holdUntil;
     bool held, cards;
     BackdropSample? waiting;
 
-    /// <param name="slim">The bar and the player are thin pieces and cast about half the shadow of a panel.</param>
+    /// <param name="slim">A capsule of one line, like the bar and the player: its tint answers as a whole and not by strips.</param>
     public LiquidLegibility(Border tint, ContactShadow? shadow, double textBottom = 1.0, bool slim = false, GlassRim? rim = null)
     {
         this.slim = slim;
         levels = new double[slim ? 1 : BackdropSample.Rows];
         targetLevels = new double[levels.Length];
-        if (shadow is not null) shadow.Strength = slim ? ContactShadow.BarRest : ContactShadow.PanelRest;
         this.textBottom = textBottom;
         this.tint = tint;
         this.shadow = shadow;
         this.rim = rim;
         // What was behind it the last time says nothing about where it comes back.
         tint.IsVisibleChanged += (_, _) => Forget();
+        tint.SizeChanged += (_, _) => Thicken();
+        Thicken();
+    }
+
+    /// <summary>The height changed by itself, with nothing new behind the glass; <see cref="Advance"/> takes the shadow there.</summary>
+    internal event Action? Unsettled;
+
+    /// <summary>While it is one body with the bar it casts the shadow of the bar, and it thickens when it lets go.</summary>
+    internal bool Joined
+    {
+        get => joined;
+        set
+        {
+            if (joined == value) return;
+            joined = value;
+            Thicken();
+        }
+    }
+
+    void Thicken()
+    {
+        targetThickness = joined ? 0.0 : GlassThickness.Of(tint.ActualHeight);
+        if (joined || !sampled || baseline is null)
+        {
+            // Nobody has seen it with another shadow yet, or the glass of the bar draws it.
+            thickness = targetThickness;
+            if (!solid) ShowShadow(sampled ? busy : 0.5);
+            return;
+        }
+        Settled = Arrived;
+        if (!Settled) Unsettled?.Invoke();
+    }
+
+    void ShowShadow(double over)
+    {
+        if (shadow is not null) shadow.Strength = GlassThickness.Shadow(thickness, Math.Round(over * BusySteps) / BusySteps);
     }
 
     public bool Settled { get; private set; } = true;
@@ -85,6 +123,7 @@ public sealed class LiquidLegibility
     {
         sampled = false;
         waiting = null;
+        thickness = targetThickness;
         Settled = true;
     }
 
@@ -102,7 +141,8 @@ public sealed class LiquidLegibility
         dark = isDark;
         text = textColor;
         shown = null;
-        if (baseline is null)
+        solid = baseline is null;
+        if (solid)
         {
             Settled = true;
             // The solid material has the same shadow over everything.
@@ -112,6 +152,7 @@ public sealed class LiquidLegibility
             return;
         }
         if (sampled) Show();
+        else Thicken();
     }
 
     public void Observe(BackdropSample sample)
@@ -134,6 +175,7 @@ public sealed class LiquidLegibility
             for (int i = 0; i < levels.Length; i++) levels[i] = targetLevels[i] = Worst(i);
             busy = targetBusy = sample.Busy;
             boost = targetBoost = BoostOver(sample.Average);
+            thickness = targetThickness;
             Show();
             return;
         }
@@ -161,6 +203,7 @@ public sealed class LiquidLegibility
             targetLevels.CopyTo(levels, 0);
             busy = targetBusy;
             boost = targetBoost;
+            thickness = targetThickness;
         }
         else
         {
@@ -171,12 +214,13 @@ public sealed class LiquidLegibility
             }
             busy = Approach(busy, targetBusy, seconds, targetBusy > busy ? ProtectSeconds : RelaxSeconds, 0.02);
             boost = Approach(boost, targetBoost, seconds, RelaxSeconds, 0.005);
+            thickness = Approach(thickness, targetThickness, seconds, ThickenSeconds, 0.02);
         }
         Settled = Arrived;
         Show();
     }
 
-    bool Arrived => levels.AsSpan().SequenceEqual(targetLevels) && busy == targetBusy && boost == targetBoost;
+    bool Arrived => levels.AsSpan().SequenceEqual(targetLevels) && busy == targetBusy && boost == targetBoost && thickness == targetThickness;
 
     // Two limits, so a desktop that is about that dark does not make the edge blink.
     double BoostOver(double average) => average < (targetBoost > 1.0 ? BlackUntil : BlackBelow) ? GlassRim.OverBlack : 1.0;
@@ -204,7 +248,6 @@ public sealed class LiquidLegibility
             steps = steps << 6 | (uint)step;
             shownLevels[i] = Math.Clamp(step * LevelStep, 0.0, 255.0);
         }
-        int busyStep = (int)Math.Round(busy * BusySteps);
         var key = ((Brush)source, steps, text, textBottom, cards);
         if (!cache.TryGetValue(key, out var brush))
         {
@@ -215,7 +258,6 @@ public sealed class LiquidLegibility
         if (!ReferenceEquals(tint.Background, brush)) tint.Background = brush;
         shown = brush;
         if (rim is not null) rim.Boost = boost;
-        double busyShown = (double)busyStep / BusySteps;
-        if (shadow is not null) shadow.Strength = slim ? 0.28 + 0.34 * busyShown : 0.55 + 0.27 * busyShown;
+        ShowShadow(busy);
     }
 }

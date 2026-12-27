@@ -23,7 +23,7 @@ internal sealed class GlassPlate : Grid
     /// <summary>The tint waits while the window travels.</summary>
     internal bool Held{set{legibility.Held=value;if(!legibility.Settled)Unsettled?.Invoke();}}
 
-    /// <param name="slim">A thin piece, like a capsule, casts about half the shadow of a panel.</param>
+    /// <param name="slim">A capsule of one line; its tint answers as a whole.</param>
     internal GlassPlate(double radius,bool slim)
     {
         IsHitTestVisible=false;
@@ -31,6 +31,7 @@ internal sealed class GlassPlate : Grid
         mask.Children.Add(lens);
         Children.Add(shadow);Children.Add(mask);Children.Add(tint);Children.Add(rim);
         legibility=new(tint,shadow,slim:slim,rim:rim);
+        legibility.Unsettled+=()=>Unsettled?.Invoke();
         mask.SizeChanged+=(_,_)=>ClipLens();
         Radius=radius;
     }
