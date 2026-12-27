@@ -79,6 +79,8 @@ internal sealed class WebWidgetWindow : Window
         frame.CloseRequested+=()=>Leave();
         frame.ExpandRequested+=()=>ExpandRequested?.Invoke();
         frame.RetryRequested+=()=>{if(this.page?.State==WebPageState.Refused)Refused?.Invoke(false);this.page?.Retry();};
+        frame.BackRequested+=()=>this.page?.Back();
+        frame.ForwardRequested+=()=>this.page?.Forward();
         frame.RefusalRequested+=()=>this.page?.Refuse();
         frame.OutsideRequested+=()=>{MainWindow.OpenOutside(page);Leave();};
         frame.PinRequested+=()=>{Pinned=!Pinned;frame.ShowPinned(Pinned);};
@@ -104,6 +106,7 @@ internal sealed class WebWidgetWindow : Window
             made.AccountSeen+=session=>{if(session&&signingIn)SigningIn=false;AccountSeen?.Invoke(session);};
             made.IconChanged+=()=>frame.ShowPage(page,icons.Find(page));
             made.EscapePressed+=()=>Leave();
+            made.HistoryChanged+=frame.ShowHistory;
             made.Unloaded+=Finish;
             made.NewsChanged+=announce=>NewsChanged?.Invoke(announce);
         };

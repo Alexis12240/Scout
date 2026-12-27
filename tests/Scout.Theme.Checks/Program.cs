@@ -413,6 +413,12 @@ internal static class Program
     shown.Single(b=>b.Name=="CloseButton").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
    }
    if(closed!=3)throw new Exception("La equis de la ventanita no cierra.");
+   // Somewhere to go back to: the arrows show, and leave room for the name even in the smallest window.
+   int back=0;var moved=frames[0];moved.BackRequested+=()=>back++;moved.ShowHistory(true,true);frames[2].ShowHistory(true,false);Layout(sheet,1112,384);
+   var arrows=Find<Button>(moved).Where(b=>Shown(b)&&b.Name is "Back" or "Forward").ToArray();
+   if(arrows.Length!=2||arrows.Any(b=>string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))))throw new Exception("La ventanita no enseña atrás y adelante.");
+   arrows.Single(b=>b.Name=="Back").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   if(back!=1||Find<TextBlock>(moved).Single(text=>text.Name=="Title").ActualWidth<40)throw new Exception("Atrás no responde o el nombre de la página se quedó sin lugar.");
    // Not let in: there is a way out, and it is the main button.
    int outside=0,refused=0;var stuck=frames[1];stuck.ShowPage(Scout.Core.WebWidgetCatalog.FindById("google-calendar")!,null);stuck.ShowState(Scout.WebPageState.Refused);
    var entering=frames[2];entering.ShowSignIn(true);stuck.OutsideRequested+=()=>outside++;entering.RefusalRequested+=()=>refused++;

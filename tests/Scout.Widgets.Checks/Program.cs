@@ -390,19 +390,44 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     try
     {
         var sizes = new WebWidgetState(file);
-        Check(sizes.SizeOf("spotify-web") == new WebWidgetState.Size(400, 520), "A page opens at 400 by 520 the first time");
+        Check(sizes.SizeOf("apple-music-web") == new WebWidgetState.Size(400, 520), "A page opens at 400 by 520 the first time");
+        Check(sizes.SizeOf("spotify-web") == new WebWidgetState.Size(560, 560) && sizes.SizeOf("whatsapp-web") == new WebWidgetState.Size(520, 560), "The pages made for a wide window open wider");
+        Directory.CreateDirectory(folder); File.WriteAllText(file, "{\"spotify-web\":{\"Width\":400,\"Height\":520}}");
+        Check(new WebWidgetState(file) is var old && old.Opened("spotify-web") && old.SizeOf("spotify-web").Width == 560, "The old first size, that nobody chose, does not stay");
         sizes.Keep("spotify-web", 512.4, 700); sizes.Keep("whatsapp-web", 10, double.NaN);
         var again = new WebWidgetState(file);
         Check(again.SizeOf("SPOTIFY-WEB") == new WebWidgetState.Size(512, 700), "Each page remembers its size");
-        Check(again.SizeOf("whatsapp-web") == new WebWidgetState.Size(320, 520), "A size that makes no sense is corrected");
+        Check(again.SizeOf("whatsapp-web") == new WebWidgetState.Size(320, 560), "A size that makes no sense is corrected");
         Check(again.SizeOf("google-calendar") == new WebWidgetState.Size(400, 520), "The size of one page does not reach the others");
         Check(!sizes.Opened("google-calendar") && sizes.Opened("spotify-web"), "It knows which pages have been opened");
         sizes.MarkOpened("google-calendar"); sizes.MarkOpened("spotify-web");
         Check(sizes.Opened("google-calendar") && sizes.SizeOf("spotify-web").Width == 512, "Opening a page again does not lose its size");
         File.WriteAllText(file, "{ broken");
-        Check(new WebWidgetState(file).SizeOf("spotify-web") == new WebWidgetState.Size(400, 520), "A damaged file goes back to the first size");
+        Check(new WebWidgetState(file).SizeOf("spotify-web") == new WebWidgetState.Size(560, 560), "A damaged file goes back to the first size");
     }
     finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+}
+
+// 14b. How a page fits in its place, and where its links go
+{
+    var fit = new PageFit();
+    fit.Visit("https://open.spotify.com/search/x");
+    Check(Math.Abs(fit.Zoom(530) - 530 / 800.0) < 1e-9 && fit.Zoom(800) == 1 && fit.Zoom(1200) == 1, "A wide page shrinks to fit, and grows back with its place");
+    Check(fit.Zoom(300) == PageFit.Least, "It never shrinks until it cannot be read");
+    Check(!fit.Learn("[812,370]") && fit.Zoom(800) == 1, "A few pixels out do not count");
+    fit.Choose(fit.Zoom(600) * 1.2, 600);
+    Check(Math.Abs(fit.Zoom(600) - 0.9) < 1e-9 && Math.Abs(fit.Zoom(400) - 0.72) < 1e-9, "What the user enlarged stays larger at another size");
+    fit.Restore(); Check(fit.Zoom(600) == 0.75, "And goes back when asked");
+    fit.Visit("https://accounts.spotify.com/login"); Check(fit.Zoom(370) == 1, "The sign-in of a wide page is not shrunk");
+    fit.Visit("https://calendar.google.com/"); Check(fit.Zoom(370) == 1, "Unknown, a page is left as it is");
+    Check(!fit.Learn(null) && !fit.Learn("null") && !fit.Learn("{}") && !fit.Learn("[370,370]") && !fit.Learn("[90000,370]"), "An answer that makes no sense changes nothing");
+    Check(fit.Learn("[500,370]") && Math.Abs(fit.Zoom(370) - 0.74) < 1e-9, "It learns the width a page asks for");
+    fit.Visit("https://www.google.com/"); fit.Visit("https://calendar.google.com/"); Check(Math.Abs(fit.Zoom(370) - 0.74) < 1e-9, "And remembers it on the way back");
+
+    Check(PageLinks.For("spotify-web", "https://www.spotify.com/account", true) == PageLinks.Way.InScout, "A link of the same service stays in Scout, where its session is");
+    Check(PageLinks.For("apple-music-web", "about:blank", true) == PageLinks.Way.InScout && PageLinks.For("apple-music-web", "", true) == PageLinks.Way.InScout, "A window that opens empty is not lost");
+    Check(PageLinks.For("whatsapp-web", "https://example.com/nota", true) == PageLinks.Way.Outside && PageLinks.For("whatsapp-web", "https://notwhatsapp.com/", true) == PageLinks.Way.Outside, "Any other goes to the browser of the user");
+    Check(PageLinks.For("spotify-web", "https://www.spotify.com/", false) == PageLinks.Way.Nowhere && PageLinks.For("whatsapp-web", "file:///c:/x", true) == PageLinks.Way.Nowhere, "Nobody asked, or it is not a page: nothing opens");
 }
 
 // 15. News of the web pages
