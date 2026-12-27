@@ -663,7 +663,7 @@ public sealed partial class IndexStore
 
                 var row = (Name: reader.GetString(0), Path: path, Root: candidateRoot, Id: reader.GetInt64(3), Stamp: reader.GetInt64(4));
                 // A log or a data file full of words must not use up the places of the person's own documents.
-                if (FileUse.GoesLast(row.Name, row.Path, trimmed, askedFor))
+                if (FileUse.GoesLast(row.Name, row.Path, row.Root, trimmed, askedFor))
                 {
                     if (programs.Count < budget)
                     {
@@ -1032,7 +1032,7 @@ public sealed partial class IndexStore
         for (int i = 0; i < ranked.Count; i++)
         {
             var row = ranked[i];
-            if (FileUse.GoesLast(row.Entry.Name, row.Entry.Path, query, askedFor: false)) taken.Add(row);
+            if (FileUse.GoesLast(row.Entry.Name, row.Entry.Path, row.Entry.Root, query, askedFor: false)) taken.Add(row);
             else ranked[kept++] = row;
         }
         ranked.RemoveRange(kept, ranked.Count - kept);

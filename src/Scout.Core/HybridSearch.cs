@@ -481,7 +481,7 @@ public static partial class HybridSearch
                 }
             }
 
-            candidate.GoesLast = candidate.Hit.Kind == HitKinds.File && FileUse.GoesLast(candidate.Hit.Title, candidate.Hit.Path, query, askedFor);
+            candidate.GoesLast = candidate.Hit.Kind == HitKinds.File && FileUse.GoesLast(candidate.Hit.Title, candidate.Hit.Path, candidate.Hit.Project, query, askedFor);
             bool exact = !candidate.GoesLast && !obscureUnrequested && !generatedNoise && candidate.NameRank.HasValue && DocumentNameRanking.ExactAsTyped(candidate.Hit.Title, query);
             candidate.EvidenceTier = exact
                 ? 3

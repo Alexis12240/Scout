@@ -25,7 +25,7 @@ public sealed class SavedSemanticQuery
         return await Task.Run<IReadOnlyList<SemanticHit>>(()=>
         {
             var eligible=index.CreateSemanticEligibility(token);
-            var admits=FileUse.Meant(Request.Query,Request.Filter.HasFilters,eligible.CanAdmit);
+            var admits=FileUse.Meant(Request.Query,Request.Filter.HasFilters,eligible.CanAdmit,path=>eligible.TryGetDocument(path,out var known)?known.Root:null);
             var live=eligible.Documents.Where(d=>Request.Filter.Matches(d)&&inScope(d.Path)).ToDictionary(d=>d.Path,StringComparer.OrdinalIgnoreCase);
             var current=vectors.CurrentPaths(live.Values,Profile);
             var text=vectors.Search(textVector,Profile,Dimension,Request.Root,token,current,limit:Request.ResultLimit,canAdmit:admits);
