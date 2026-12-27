@@ -25,6 +25,18 @@ public partial class PreviewView
         activeOfficeQuery = query;
         activeOfficeExt = ext;
 
+        // Slides that Scout can draw need no other program: they open at once, and their words can be marked and copied.
+        if (ext == ".pptx")
+        {
+            slideDeck = await Task.Run(() => ReadDeck(hit.Path, cancellation.Token), cancellation.Token);
+            if (cancellation.IsCancellationRequested) return;
+            if (slideDeck is not null)
+            {
+                await LoadStructuredOfficeFallbackAsync(hit, store, query, ext);
+                return;
+            }
+        }
+
         var (hasShellHandler, clsid) = await ShellPreviewHost.TryResolveHandlerClsidAsync(hit.Path, cancellation.Token);
         if (cancellation.IsCancellationRequested) return;
         if (hasShellHandler)
@@ -518,9 +530,14 @@ public partial class PreviewView
     async Task LoadPowerPointPreviewAsync(Hit hit, IndexStore store, string query)
     {
         PresentationModel? model = null;
+        SlideDeck? deck = slideDeck;
         try
         {
-            model = await Task.Run(() => PresentationModel.Parse(hit.Path, token: cancellation.Token), cancellation.Token);
+            (model, deck) = await Task.Run(() =>
+            {
+                var read = PresentationModel.Parse(hit.Path, token: cancellation.Token);
+                return Paired(read, deck);
+            }, cancellation.Token);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
@@ -536,6 +553,8 @@ public partial class PreviewView
             return;
         }
 
+        slideDeck = deck;
+        slidePictures = deck is null ? null : new SlidePictures(hit.Path, cancellation.Token);
         officeIsPowerPoint = true;
         ShowSurface(PreviewSurface.Office);
         SheetGridHost.Visibility = Visibility.Collapsed;
@@ -557,14 +576,41 @@ public partial class PreviewView
         preferredSlide ??= matchedByModel?.Number;
 
         int? opensAt = preferredSlide is int number ? model.Slides.ToList().FindIndex(s => s.Number == number) : null;
-        RenderSlides(model, DocumentTerms(hit, query, words => model.Slides.Any(s => SlideTexts(s).Any(text => ContainsAnyTerm(text, words)))), opensAt);
+        RenderSlides(model, DocumentTerms(hit, query, words => HasWords(model, words)), opensAt);
         OpenFind(query, (typed, _) =>
         {
-            if (typed is null) RenderSlides(model, DocumentTerms(hit, query, words => model.Slides.Any(s => SlideTexts(s).Any(text => ContainsAnyTerm(text, words)))), opensAt);
+            if (typed is null) RenderSlides(model, DocumentTerms(hit, query, words => HasWords(model, words)), opensAt);
             else RenderSlides(model, [typed], null);
             return Task.CompletedTask;
         });
     }
+
+    static SlideDeck? ReadDeck(string path, CancellationToken token)
+    {
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return SlideDeck.Read(file, 200, token);
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException or FormatException) { return null; }
+    }
+
+    /// <summary>
+    /// Puts the texts in the order of the presentation, one for each slide that is drawn.
+    /// When they are not the same slides, what is known is their text and that is what is shown.
+    /// </summary>
+    static (PresentationModel, SlideDeck?) Paired(PresentationModel model, SlideDeck? deck)
+    {
+        if (deck is null) return (model, null);
+        var byFile = model.Slides.ToDictionary(s => s.Number);
+        if (deck.Slides.Any(s => !byFile.ContainsKey(s.FileNumber))) return (model, null);
+        return (model with { Slides = deck.Slides.Select(s => byFile[s.FileNumber]).ToList() }, deck);
+    }
+
+    bool HasWords(PresentationModel model, IReadOnlyList<string> words) => Enumerable.Range(0, model.Slides.Count).Any(i => TextsAt(model, i).Any(text => ContainsAnyTerm(text, words)));
+
+    IEnumerable<string> TextsAt(PresentationModel model, int index) =>
+        slideDeck is null ? SlideTexts(model.Slides[index]) : SlideArt.Texts(slideDeck.Slides[index]).Append(model.Slides[index].Notes ?? "");
 
     /// <summary>The texts of a slide in the order in which its card draws them, which is the order of its matches.</summary>
     static IEnumerable<string> SlideTexts(SlideModel slide) =>
@@ -583,12 +629,13 @@ public partial class PreviewView
         for (int idx = 0; idx < model.Slides.Count; idx++)
         {
             var slide = model.Slides[idx];
-            int inSlide = SlideTexts(slide).Sum(text => FindTermSpans(text, terms).Count);
+            int inSlide = TextsAt(model, idx).Sum(text => FindTermSpans(text, terms).Count);
             for (int i = 0; i < inSlide; i++) slideMatches.Add((idx, i));
             string title = string.IsNullOrWhiteSpace(slide.Title)
-                ? UiText.Get(UiStrings.PreviewSlideHeader, slide.Number)
-                : $"{slide.Number}. {TruncateLabel(slide.Title, 48)}";
-            slideEntries.Add(new SlideCardEntry(title, marks => BuildSlideCardVisual(slide, terms, uiFont, marks)));
+                ? UiText.Get(UiStrings.PreviewSlideHeader, idx + 1)
+                : $"{idx + 1}. {TruncateLabel(slide.Title, 48)}";
+            var drawn = slideDeck?.Slides[idx];
+            slideEntries.Add(new SlideCardEntry(title, marks => drawn is null ? BuildSlideCardVisual(slide, terms, uiFont, marks) : BuildDrawnSlide(drawn, slide.Notes, terms, uiFont, marks)));
         }
 
         if (model.Truncated)
@@ -618,6 +665,24 @@ public partial class PreviewView
             ShowCount();
             DrawSlideTicks();
         }
+    }
+
+    /// <summary>The slide as large as it fits, with the notes of who presents under it.</summary>
+    UIElement BuildDrawnSlide(DeckSlide drawn, string? notes, List<string> terms, FontFamily uiFont, List<MatchMark> marks)
+    {
+        var slide = SlideArt.Draw(slideDeck!, drawn, slidePictures!, terms, marks);
+        _ = new SlideSelection(slide, chosen =>
+        {
+            if (slideSelection != chosen) slideSelection?.Clear();
+            slideSelection = chosen;
+        });
+        var page = new Viewbox { Child = slide, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center };
+        // A whole slide is always seen, also in a wide and low window.
+        page.SetBinding(MaxHeightProperty, new System.Windows.Data.Binding(nameof(ActualHeight)) { Source = SlidesScroller });
+        var card = new StackPanel { Margin = new Thickness(0, 0, 4, 14) };
+        card.Children.Add(page);
+        if (!string.IsNullOrWhiteSpace(notes)) card.Children.Add(BuildSlideNotes(notes, terms, uiFont, marks));
+        return card;
     }
 
     UIElement BuildSlideCardVisual(SlideModel slide, List<string> terms, FontFamily uiFont, List<MatchMark> marks)
@@ -687,35 +752,37 @@ public partial class PreviewView
         }
 
         // Speaker notes
-        if (!string.IsNullOrWhiteSpace(slide.Notes))
-        {
-            var notesBox = new Border
-            {
-                Margin = new Thickness(0, 10, 0, 0),
-                Padding = new Thickness(12, 8, 12, 8),
-                CornerRadius = new CornerRadius(6),
-                BorderThickness = new Thickness(1)
-            };
-            notesBox.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
-            notesBox.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
-            var notesStack = new StackPanel();
-            var notesLabel = new TextBlock
-            {
-                Text = UiText.Get(UiStrings.PreviewSlideSpeakerNotes),
-                FontSize = 11,
-                FontWeight = FontWeights.SemiBold,
-                Margin = new Thickness(0, 0, 0, 4)
-            };
-            notesLabel.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-            notesStack.Children.Add(notesLabel);
-            var notesText = BuildHighlightedTextBlock(slide.Notes, terms, 12.5, FontWeights.Normal, uiFont, marks: marks);
-            notesText.LineHeight = 19;
-            notesStack.Children.Add(notesText);
-            notesBox.Child = notesStack;
-            body.Children.Add(notesBox);
-        }
+        if (!string.IsNullOrWhiteSpace(slide.Notes)) body.Children.Add(BuildSlideNotes(slide.Notes, terms, uiFont, marks));
 
         return card;
+    }
+
+    static Border BuildSlideNotes(string notes, List<string> terms, FontFamily uiFont, List<MatchMark> marks)
+    {
+        var notesBox = new Border
+        {
+            Margin = new Thickness(0, 10, 0, 0),
+            Padding = new Thickness(12, 8, 12, 8),
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1)
+        };
+        notesBox.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+        notesBox.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
+        var notesStack = new StackPanel();
+        var notesLabel = new TextBlock
+        {
+            Text = UiText.Get(UiStrings.PreviewSlideSpeakerNotes),
+            FontSize = 11,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 4)
+        };
+        notesLabel.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        notesStack.Children.Add(notesLabel);
+        var notesText = BuildHighlightedTextBlock(notes, terms, 12.5, FontWeights.Normal, uiFont, marks: marks);
+        notesText.LineHeight = 19;
+        notesStack.Children.Add(notesText);
+        notesBox.Child = notesStack;
+        return notesBox;
     }
 
     FrameworkElement BuildSlideTableElement(IReadOnlyList<IReadOnlyList<string>> rows, List<string> terms, FontFamily uiFont, List<MatchMark> marks)
@@ -789,6 +856,12 @@ public partial class PreviewView
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             if (index != currentSlideMatchIndex || mark is null || ScrollerOf(SlidesScroller) is not { } view) return;
+            // A drawn slide is read whole: it only moves to the word when that is in its notes, or the slide is taller than the view.
+            if (slideDeck is not null && SlidesScroller.ItemContainerGenerator.ContainerFromItem(entry) is FrameworkElement card && view.IsAncestorOf(card) && mark.First.Parent is TextBlock written && written.IsDescendantOf(card))
+            {
+                double top = view.VerticalOffset + card.TransformToAncestor(view).Transform(new Point()).Y, below = written.TransformToAncestor(card).TransformBounds(new Rect(written.RenderSize)).Bottom;
+                if (below <= view.ViewportHeight) { view.ScrollToVerticalOffset(top); return; }
+            }
             if (mark.First.Parent is TextBlock line) Center(view, line, mark.First.ContentStart.GetCharacterRect(LogicalDirection.Forward));
         });
     }

@@ -18,12 +18,12 @@ namespace Scout;
 internal sealed class MatchMark
 {
     static readonly Brush InkOnAmber = Frozen(0x14, 0x14, 0x1B);
-    readonly List<(Run Run, SyntaxKind Kind, object Weight, object Decorations)> pieces = new(1);
+    readonly List<(Run Run, SyntaxKind Kind, object Weight, object Decorations, object Ink)> pieces = new(1);
 
     internal MatchMark(Run run, SyntaxKind kind = SyntaxKind.Plain) => Add(run, kind);
 
     internal void Add(Run run, SyntaxKind kind) =>
-        pieces.Add((run, kind, run.ReadLocalValue(TextElement.FontWeightProperty), run.ReadLocalValue(Inline.TextDecorationsProperty)));
+        pieces.Add((run, kind, run.ReadLocalValue(TextElement.FontWeightProperty), run.ReadLocalValue(Inline.TextDecorationsProperty), run.ReadLocalValue(TextElement.ForegroundProperty)));
 
     internal Run First => pieces[0].Run;
 
@@ -31,7 +31,7 @@ internal sealed class MatchMark
     internal void Show(bool current)
     {
         var (inactive, active, _) = PreviewView.CreateHighlightBrushes();
-        foreach (var (run, kind, weight, decorations) in pieces)
+        foreach (var (run, kind, weight, decorations, ink) in pieces)
         {
             run.Background = current ? active : inactive;
             if (current) run.FontWeight = FontWeights.SemiBold; else Restore(run, TextElement.FontWeightProperty, weight);
@@ -42,7 +42,7 @@ internal sealed class MatchMark
             }
             else if (current) run.Foreground = InkOnAmber;
             else if (PreviewView.SyntaxBrushFor(kind) is { } color) run.Foreground = color;
-            else run.ClearValue(TextElement.ForegroundProperty);
+            else Restore(run, TextElement.ForegroundProperty, ink is Expression ? DependencyProperty.UnsetValue : ink);
         }
     }
 

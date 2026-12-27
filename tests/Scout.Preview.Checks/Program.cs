@@ -17,7 +17,7 @@ using UglyToad.PdfPig.Fonts.Standard14Fonts;
 using UglyToad.PdfPig.Writer;
 
 // The search inside a document, on the real preview and with invented files.
-internal static class Program
+internal static partial class Program
 {
     static int checks;
     static string renders = "";
@@ -52,6 +52,7 @@ internal static class Program
                 Finder();
                 Neighbors();
                 await Documents(root);
+                await Slides(root);
                 await Tools(root);
                 await Page(root);
                 await Offline(root);

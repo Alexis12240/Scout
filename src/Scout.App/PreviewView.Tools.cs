@@ -251,14 +251,33 @@ public partial class PreviewView
 
     // ---- Slides
 
-    sealed class SlideThumb(int number, string title, int found) : INotifyPropertyChanged
+    sealed class SlideThumb(int number, string title, int found, double height, Func<Task<ImageSource?>>? draw) : INotifyPropertyChanged
     {
-        bool current;
+        bool current, asked;
+        ImageSource? picture;
         public event PropertyChangedEventHandler? PropertyChanged;
         public int Number => number;
         public string Title => title;
         public int Found => found;
         public bool HasFound => found > 0;
+        public double Height => height;
+        public bool HasPicture => picture is not null;
+        /// <summary>Drawn the first time that it is seen.</summary>
+        public ImageSource? Picture
+        {
+            get
+            {
+                if (draw is not null && !asked) { asked = true; Fetch(draw).Observe("slide-thumb"); }
+                return picture;
+            }
+        }
+
+        async Task Fetch(Func<Task<ImageSource?>> draw)
+        {
+            picture = await draw();
+            PropertyChanged?.Invoke(this, new(nameof(Picture)));
+            PropertyChanged?.Invoke(this, new(nameof(HasPicture)));
+        }
         public bool IsCurrent
         {
             get => current;
@@ -275,7 +294,11 @@ public partial class PreviewView
     {
         slideThumbs.Clear();
         for (int i = 0; i < model.Slides.Count; i++)
-            slideThumbs.Add(new(model.Slides[i].Number, model.Slides[i].Title ?? "", slideMatches.Count(m => m.SlideIndex == i)));
+        {
+            var drawn = slideDeck is null ? null : slideDeck.Slides[i];
+            slideThumbs.Add(new(i + 1, model.Slides[i].Title ?? "", slideMatches.Count(m => m.SlideIndex == i), slideDeck is null ? 70 : Math.Clamp(120 * slideDeck.Height / slideDeck.Width, 40, 160) + 4,
+                drawn is null || slideDeck is not { } deck || slidePictures is not { } pictures ? null : () => SlideArt.ThumbAsync(deck, drawn, pictures, 120, cancellation.Token)));
+        }
         SlideThumbs.ItemsSource = null;
         SlideThumbs.ItemsSource = slideThumbs;
         PlaceSlideThumbs();
