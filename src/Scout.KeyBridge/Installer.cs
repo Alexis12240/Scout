@@ -143,8 +143,22 @@ internal static class Installer
         string path=Path.GetFullPath(ScoutKeyBridgeProtocol.DirectoryPath+suffix+Guid.NewGuid().ToString("N"));
         if(Path.GetDirectoryName(path)!=Path.GetFullPath(parent))throw new InvalidDataException();NoLinks(path);return path;
     }
-    // Without a Scout to serve, the helper closes by itself after 30 seconds.
-    static readonly TimeSpan HelperExit=TimeSpan.FromSeconds(40);
+    // Stopping the task only ends its launcher. The helper goes on while Scout is open and keeps
+    // its own files in use, so it is closed here: only the one of this protected folder.
+    static bool CloseHelper()
+    {
+        foreach(var process in Process.GetProcessesByName("Scout.KeyBridge"))using(process)
+        {
+            try
+            {
+                if(process.Id==Environment.ProcessId||!string.Equals(process.MainModule?.FileName,ScoutKeyBridgeProtocol.Executable,StringComparison.OrdinalIgnoreCase))continue;
+                process.Kill();if(!process.WaitForExit(5000))return false;
+            }
+            catch(InvalidOperationException){}
+            catch(System.ComponentModel.Win32Exception){return false;}
+        }
+        return true;
+    }
     /// <summary>An installed Scout, or a preview build downloaded to try it.</summary>
     internal static bool RecognizedClient(string client)
     {
@@ -189,12 +203,10 @@ internal static class Installer
         bool wasRunning=previous is not null&&(int)previous.State==4;
         if(previous is not null)
         {
-            previous.Stop(0);var watch=Stopwatch.StartNew();
+            // An open Scout asks for its helper again as soon as it loses it: not while it is being replaced.
+            previous.Enabled=false;previous.Stop(0);var watch=Stopwatch.StartNew();
             while((int)previous.State==4&&watch.Elapsed<TimeSpan.FromSeconds(5))Thread.Sleep(50);
-            if((int)previous.State==4)throw new IOException("El auxiliar anterior no terminó; se conserva.");
-            // The task ends with its launcher; the folder can only move once the helper itself is gone.
-            while(ScoutKeyBridgeProtocol.IsProcessRunningAt("Scout.KeyBridge",ScoutKeyBridgeProtocol.Executable)&&watch.Elapsed<HelperExit)Thread.Sleep(100);
-            if(ScoutKeyBridgeProtocol.IsProcessRunningAt("Scout.KeyBridge",ScoutKeyBridgeProtocol.Executable))throw new IOException("El auxiliar anterior sigue abierto; se conserva.");
+            if((int)previous.State==4||!CloseHelper()){previous.Enabled=true;throw new IOException("El auxiliar anterior no terminó; se conserva.");}
         }
         string? backup=null;bool registered=false,registryTouched=false;
         try
@@ -246,6 +258,7 @@ internal static class Installer
     {
         Program.RequireAdministrator();dynamic service=Scheduler();dynamic folder=service.GetFolder(@"\");dynamic? task=Existing(folder);
         if(task is not null){if(!Owned((string)task.Xml))throw new IOException("No se retira una tarea ajena.");task.Stop(0);folder.DeleteTask(ScoutKeyBridgeProtocol.TaskName,0);}
+        CloseHelper();
         Registry.CurrentUser.DeleteSubKey(Entry,false);
         // Protected binaries remain recoverable. No profile, index or model is touched.
         return 0;
