@@ -21,7 +21,9 @@ internal static partial class Program
         string file=Path.Combine(folder.FullName,"nota.txt");
         File.WriteAllText(file,"una nota");
         var failures=new List<string>();
-        void Expect(bool good,string what){Console.WriteLine((good?"  ok: ":"  FAILS: ")+what);if(!good)failures.Add(what);}
+        // Where Scout was, so that a failure says why.
+        string Now()=>$"visible {window.IsVisible}, active {window.IsActive}, small {Get(window,"compact")}, page {Get(window,"internalPageOpen")}, web {Get(window,"webVisible")}, big {Get(window,"previewOpen")}, document {Get(window,"preview") is not null}, menu {(Get(window,"actionPanel") as Scout.ActionPanel)?.IsOpen}, keyboard on {Keyboard.FocusedElement?.GetType().Name} {(Keyboard.FocusedElement as FrameworkElement)?.Name}, chosen {((Get(window,"Results") as ListBox)?.SelectedItem as Scout.ResultItem)?.Hit.Path}, of {(Get(window,"Results") as ListBox)?.Items.Count}";
+        void Expect(bool good,string what){if(!good)what+=$" [{Now()}]";Console.WriteLine((good?"  ok: ":"  FAILS: ")+what);if(!good)failures.Add(what);}
         async Task<bool> When(Func<bool> ready){for(var end=DateTime.UtcNow.AddSeconds(5);DateTime.UtcNow<end;await Task.Delay(20))if(ready())return true;return ready();}
 
         // As the keyboard does it: WPF reads which keys are held from the state of the thread.
@@ -64,6 +66,9 @@ internal static partial class Program
             if((bool)Get(window,"internalPageOpen")!)Call(window,"CloseInternalPage");
             if(Big())Call(window,"ClosePreview");
             await Task.Delay(60);
+            // A search of Scout that was still on its way would put its own results over this one.
+            ((System.Windows.Threading.DispatcherTimer)Get(window,"searchTimer")!).Stop();
+            Call(window,"InvalidateSearch");
             Choose(note);
         }
         Task Open()=>(Task)Call(window,"OpenPreview",note,"keys\n"+file,null)!;
@@ -86,8 +91,10 @@ internal static partial class Program
             foreach(var (name,go) in places)
             {
                 await Clean();await go();
-                Press(Key.I,Key.LeftCtrl);
-                Expect(await When(Details),$"Ctrl I opens the information, with the keyboard {name}");
+                string at=Now();
+                bool taken=Press(Key.I,Key.LeftCtrl);string then=Now();
+                bool told=await When(Details);
+                Expect(told,$"Ctrl I opens the information, with the keyboard {name}{(told?"":$" (taken {taken}; before {at}; after {then})")}");
                 if(Details()){Press(Key.I,Key.LeftCtrl);Expect(await When(()=>!Details()),$"and Ctrl I again leaves it, {name}");}
 
                 await Clean();await go();
@@ -99,12 +106,25 @@ internal static partial class Program
                     await Task.Delay(120);
                     Press(Key.I,Key.LeftCtrl);
                     Expect(await When(Details),$"and Ctrl I works in them, {name}");
+
+                    // Pressed before the menu has taken the keyboard.
+                    await Clean();await go();
+                    Press(Key.K,Key.LeftCtrl);
+                    await When(()=>Get(window,"actionPanel") is Scout.ActionPanel {IsOpen:true});
+                    query.Focus();
+                    Press(Key.I,Key.LeftCtrl);
+                    Expect(await When(Details),$"also right after opening them, {name}");
                 }
 
                 await Clean();await go();
                 await Scout.SharedClipboard.SetText("antes");
+                // Setting the clipboard takes a moment, and the list is still alive: what counts is the result chosen when the keys are pressed.
+                string chosen=Big()?file:((Scout.ResultItem)list.SelectedItem).Hit.Path;
                 Press(Key.C,Key.LeftCtrl,Key.LeftShift);
-                Expect(await When(()=>{try{return Clipboard.GetText()==file;}catch(COMException){return false;}}),$"Ctrl Shift C copies the path, {name}");
+                // Asked for calmly: whoever reads the clipboard keeps the others out of it.
+                string? copied=null;
+                for(int turn=0;turn<20&&copied!=chosen;turn++){await Task.Delay(200);copied=await Scout.SharedClipboard.OnlyText();}
+                Expect(copied==chosen,$"Ctrl Shift C copies the path of the chosen result, {name} ({copied}, chosen {chosen})");
 
                 await Clean();await go();
                 Press(Key.OemComma,Key.LeftCtrl);

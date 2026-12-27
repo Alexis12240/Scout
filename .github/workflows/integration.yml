@@ -12,6 +12,10 @@ jobs:
   startup:
     runs-on: windows-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [ 1, 2, 3, 4 ]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -23,5 +27,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
-      - name: Announced shortcuts
-        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --shortcuts
+      - name: Build
+        run: dotnet build tests/Scout.Startup.Checks -c Release
+      - name: Announced shortcuts, many times
+        shell: pwsh
+        run: |
+          $bad = 0
+          1..10 | ForEach-Object { "== $_"; dotnet run --no-build --project tests/Scout.Startup.Checks -c Release -- --shortcuts 2>&1 | Select-String 'FAILS|Exception:|every announced'; if ($LASTEXITCODE -ne 0) { $bad++ } }
+          if ($bad) { throw "$bad de 10" }
