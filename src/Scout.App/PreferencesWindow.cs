@@ -68,6 +68,8 @@ internal sealed class PreferencesWindow : InternalPageWindow
     }
     Action? refreshWindowsSearchUi;
     internal Func<bool>? IsKeyBridgeInstalled { get; set; }
+    /// <summary>The helper is set up, but for another copy of Scout.</summary>
+    internal Func<bool>? IsKeyBridgeElsewhere { get; set; }
     internal Func<(bool Connected,string Text)>? CalendarStatus { get; set; }
     /// <summary>Gives back what went wrong, or null.</summary>
     internal Func<string,Task<string?>>? ConnectCalendar { get; set; }
@@ -266,12 +268,16 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Row(PreferenceSection.Shortcuts,UiStrings.SettingsShortcut,UiStrings.SettingsShortcutHint,"material:sliders",shortcutEditor,"teclado acceso rapido personalizado cambiar hotkey");
         Toggle(PreferenceSection.Shortcuts,UiStrings.SettingsWindowsKey,UiStrings.SettingsWindowsKeyHint,"\uE782",UseWindowsKey,value=>UseWindowsKey=value);
         var keyBridgeButton=new Button{MinWidth=130};
+        var keyBridgeElsewhere=new TextBlock{FontSize=12.5,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)};
+        UiText.Bind(keyBridgeElsewhere,TextBlock.TextProperty,UiStrings.SettingsKeyBridgeElsewhere);
         void RefreshKeyBridgeButton()
         {
             bool installed=IsKeyBridgeInstalled?.Invoke()==true;
             bool available=installed||CanPrepareKeyBridge?.Invoke()==true;
             keyBridgeButton.IsEnabled=available&&ToggleKeyBridge is not null;
-            keyBridgeButton.Content=UiText.Get(installed?UiStrings.SettingsKeyBridgeRemove:available?UiStrings.SettingsKeyBridgePrepare:UiStrings.SettingsKeyBridgeUnavailable);
+            bool elsewhere=!installed&&IsKeyBridgeElsewhere?.Invoke()==true;
+            keyBridgeElsewhere.Visibility=elsewhere?Visibility.Visible:Visibility.Collapsed;
+            keyBridgeButton.Content=UiText.Get(installed?UiStrings.SettingsKeyBridgeRemove:!available?UiStrings.SettingsKeyBridgeUnavailable:elsewhere?UiStrings.SettingsKeyBridgeMove:UiStrings.SettingsKeyBridgePrepare);
         }
         RefreshKeyBridgeButton();
         keyBridgeButton.Click+=async(_, _)=>
@@ -281,7 +287,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             try{await ToggleKeyBridge();}
             finally{RefreshKeyBridgeButton();}
         };
-        Row(PreferenceSection.Shortcuts,UiStrings.SettingsKeyBridge,UiStrings.SettingsKeyBridgeHint,"\uE782",keyBridgeButton,"tecla windows auxiliar keybridge elevado uac");
+        Row(PreferenceSection.Shortcuts,UiStrings.SettingsKeyBridge,UiStrings.SettingsKeyBridgeHint,"\uE782",keyBridgeButton,"tecla windows auxiliar keybridge elevado uac administrador de tareas inicio",keyBridgeElsewhere);
         Toggle(PreferenceSection.General,UiStrings.SettingsStartup,UiStrings.SettingsStartupHint,"\uE72D",Startup,value=>Startup=value);
         var ntfs=new Button{Content=UiText.Get(UiStrings.UpdateSee),MinWidth=112};
         ntfs.Click+=(_,_)=>{Flush();OpenNtfs?.Invoke();};

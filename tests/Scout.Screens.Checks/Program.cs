@@ -390,7 +390,7 @@ internal static class Program
             foreach (var (name, size) in new[] { ("instalador.tmp", 48000), ("captura vieja.png", 9000), ("registro.log", 1200) }) File.WriteAllBytes(Path.Combine(folder, name), new byte[size]);
             var policy = new StorageCleanupPolicy([folder], []);
             var cleanup = new StorageCleanupView(policy, token => policy.Review(Directory.GetFiles(folder), token), confirm: (_, _) => false, recycle: (_, _) => false);
-            window = Page(Scrolled(cleanup), 560, 560); Pump(900);
+            window = Page(Scrolled(cleanup), 560, 560); Pump(900); PumpUntil(() => Tree(cleanup).OfType<CheckBox>().Any());
             var boxes = Tree(cleanup).OfType<CheckBox>().ToArray(); Check(boxes.Length == 3 && boxes.All(b => b.IsChecked == false), "cleanup: every file is listed and none is chosen beforehand");
             Check(boxes.All(b => b.Template.FindName("Box", b) is Border { ActualWidth: 20 } box && box.TranslatePoint(new Point(), b).X == 0 && b.Template.FindName("PART_Glass", b) is null), "cleanup: what is chosen from a list has a box, not a switch");
             boxes[0].IsChecked = true; Pump(200); Draw(window, "storage-3-cleanup"); window.Close();
@@ -399,7 +399,7 @@ internal static class Program
             string old = Path.Combine(folder, "sesion.log"); File.WriteAllBytes(old, new byte[2 << 20]); File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-90));
             foreach (var (mode, draw, expected) in new[] { (StorageOptimizeMode.Duplicates, "storage-4-repeated", "Recibo"), (StorageOptimizeMode.Clutter, "storage-5-unused", "sesion.log") })
             {
-                var optimize = new StorageOptimizeView(mode, [folder], policy); window = Page(optimize, 560, 520); Pump(1500);
+                var optimize = new StorageOptimizeView(mode, [folder], policy); window = Page(optimize, 560, 520); Pump(1500); PumpUntil(() => Tree(optimize).OfType<CheckBox>().Any());
                 var found = Tree(optimize).OfType<CheckBox>().ToArray(); Check(found.Length == 1 && found[0].IsChecked == false && Texts(optimize).Any(text => text.StartsWith(expected)), $"{draw}: it lists only what applies and chooses nothing beforehand");
                 Check(Tree(optimize).OfType<TextBlock>().All(t => t.FontSize >= 12), $"{draw}: nothing is written under 12");
                 found[0].IsChecked = true; Pump(200); Draw(window, draw); window.Close();
@@ -1009,6 +1009,9 @@ internal static class Program
         var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(Renders, name + ".png")); encoder.Save(file);
     }
+
+    /// <summary>These pages read the disk in the background: a busy machine takes longer than the usual pause.</summary>
+    static void PumpUntil(Func<bool> ready) { for (int i = 0; i < 40 && !ready(); i++) Pump(250); }
 
     static void Check(bool ok, string message) { if (text > 1) return; if (!ok) throw new Exception(message); checks++; Console.WriteLine("PASS " + message); }
 }
