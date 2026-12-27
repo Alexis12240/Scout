@@ -10,7 +10,7 @@ internal static class ButtonContent
     /// <summary>The key goes in its own chip, never inside the text.</summary>
     internal static FrameworkElement WithKey(string text,string key)
     {
-        var chip=new Border{Child=new TextBlock{Text=key,FontSize=10},Margin=new Thickness(8,0,0,0),VerticalAlignment=VerticalAlignment.Center};
+        var chip=new Border{Child=new TextBlock{Text=key,FontSize=12},Margin=new Thickness(8,0,0,0),VerticalAlignment=VerticalAlignment.Center};
         chip.SetResourceReference(FrameworkElement.StyleProperty,"KeyChip");
         return Row(new TextBlock{Text=text,VerticalAlignment=VerticalAlignment.Center},chip);
     }

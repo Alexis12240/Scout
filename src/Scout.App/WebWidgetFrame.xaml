@@ -20,7 +20,7 @@
   <Grid x:Name="Header" Background="Transparent">
    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
    <Border Width="32" Height="32" CornerRadius="16" Margin="4,0,0,6" Background="#24FFFFFF"><Grid><Path x:Name="Drawing" Width="16" Height="16" Stretch="Uniform" Fill="{DynamicResource Ink}"/><Image x:Name="Own" Width="18" Height="18" RenderOptions.BitmapScalingMode="HighQuality"/></Grid></Border>
-   <TextBlock x:Name="Title" Grid.Column="1" Margin="10,0,8,6" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+   <TextBlock x:Name="Title" Grid.Column="1" Margin="10,0,8,6" FontSize="14.5" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
    <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,2,6">
     <Button x:Name="Pin" Style="{StaticResource HeaderButton}" Content="{StaticResource PinGlyph}"/>
     <Button x:Name="Expand" Style="{StaticResource HeaderButton}" Content="{StaticResource ExpandGlyph}"/>
@@ -31,7 +31,7 @@
    <StackPanel x:Name="Message" VerticalAlignment="Center" Margin="24">
     <Path x:Name="Warning" Data="{StaticResource WarningGlyph}" Width="32" Height="28" Stretch="Uniform" Fill="#FFB020" Margin="0,0,0,14"/>
     <TextBlock x:Name="MessageTitle" FontSize="15" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap"/>
-    <TextBlock x:Name="MessageDetail" FontSize="13" Margin="0,4,0,0" Foreground="{DynamicResource Muted}" TextAlignment="Center" TextWrapping="Wrap"/>
+    <TextBlock x:Name="MessageDetail" FontSize="12.5" Margin="0,4,0,0" Foreground="{DynamicResource Muted}" TextAlignment="Center" TextWrapping="Wrap"/>
     <Button x:Name="Outside" Style="{StaticResource PrimaryButton}" Margin="0,16,0,0" HorizontalAlignment="Center" Visibility="Collapsed"/>
     <Button x:Name="Retry" Style="{StaticResource SecondaryButton}" Margin="0,14,0,0" HorizontalAlignment="Center"/>
    </StackPanel>

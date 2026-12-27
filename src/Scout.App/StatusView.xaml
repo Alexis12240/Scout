@@ -2,7 +2,7 @@
  <UserControl.Resources>
   <Style x:Key="Card" TargetType="Border"><Setter Property="Background" Value="{DynamicResource GlassControlFill}"/><Setter Property="CornerRadius" Value="13"/><Setter Property="Padding" Value="16,14,16,16"/></Style>
   <Style x:Key="Label" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Margin" Value="0,0,0,8"/></Style>
-  <Style x:Key="Value" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="13"/></Style>
+  <Style x:Key="Value" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="12.5"/></Style>
   <Style x:Key="TileTitle" TargetType="TextBlock"><Setter Property="TextAlignment" Value="Left"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="12.5"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,0,0,12"/></Style>
   <Style x:Key="TileHeadline" TargetType="TextBlock"><Setter Property="TextAlignment" Value="Left"/><Setter Property="FontSize" Value="14.5"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
   <Style x:Key="TileDetail" TargetType="TextBlock"><Setter Property="TextAlignment" Value="Left"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="12.5"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,12,0,0"/></Style>

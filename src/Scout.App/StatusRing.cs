@@ -31,7 +31,7 @@ public sealed class StatusRing : Grid
     public string Symbol{get=>(string)GetValue(SymbolProperty);set=>SetValue(SymbolProperty,value);}
     // The light of the ring falls outside of its own room, over the card.
     readonly GlowRing ring=new(){Radius=27,Stroke=6,Margin=new Thickness(-9)};
-    readonly TextBlock word=new(){FontSize=13,FontWeight=FontWeights.SemiBold,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+    readonly TextBlock word=new(){FontSize=12.5,FontWeight=FontWeights.SemiBold,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
     readonly Path symbol=new();
     readonly Path mark=new(){StrokeThickness=2.4,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round};
 

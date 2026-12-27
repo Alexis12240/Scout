@@ -26,7 +26,7 @@ internal sealed class ServicesCard : StackPanel
         var title=new TextBlock{FontSize=20,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap}.UseTheme(TextBlock.ForegroundProperty,"Ink");
         UiText.Bind(title,TextBlock.TextProperty,chosen?UiStrings.ServicesChosen:UiStrings.ServicesAny);
         AutomationProperties.SetHeadingLevel(title,AutomationHeadingLevel.Level1);
-        var why=new TextBlock{FontSize=13,LineHeight=19,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted");
+        var why=new TextBlock{FontSize=12.5,LineHeight=19,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted");
         UiText.Bind(why,TextBlock.TextProperty,UiStrings.ServicesWhy);
         Children.Add(title);Children.Add(why);
 
