@@ -39,7 +39,7 @@ public partial class MainWindow
         (UiString Label,string Icon,Action Run) binding=entry.Action switch
         {
             ResultAction.Open=>(PrimaryLabel(result),"ExternalIcon",async()=>await ExecuteItem(result)),
-            ResultAction.Preview=>(UiStrings.MenuPreview,"EyeIcon",async()=>await ShowPreview()),
+            ResultAction.Preview=>(UiStrings.MenuPreview,"EyeIcon",async()=>await SeeInScout(result)),
             ResultAction.Reveal=>(UiStrings.MenuLocation,"FolderIcon",()=>Outside(()=>Launcher.Reveal(RevealTarget(result)))),
             ResultAction.OpenWith=>(UiStrings.MenuOpenWith,"AppWindowIcon",()=>Outside(()=>Launcher.OpenWith(path),remember:true)),
             ResultAction.RunAsAdmin=>(UiStrings.MenuRunAsAdmin,"ShieldIcon",()=>Guard(()=>OpenAndLeave(path,()=>Launcher.RunAsAdministrator(path),result))),
@@ -74,8 +74,8 @@ public partial class MainWindow
         return UiStrings.ActionOpen;
     }
 
-    /// <summary>Enter opens previewable files in Scout's own preview, not in another app.</summary>
-    static bool OpensInPreview(Hit hit) => hit.Kind == HitKinds.File && IsPreviewableFile(hit.Path);
+    /// <summary>Enter shows folders and previewable files in Scout, not in another app.</summary>
+    static bool OpensInPreview(Hit hit) => hit.Kind == HitKinds.Folder || hit.Kind == HitKinds.File && IsPreviewableFile(hit.Path);
 
     /// <summary>An app is revealed at the program its shortcut starts, not at the Start menu shortcut.</summary>
     static string RevealTarget(ResultItem result)

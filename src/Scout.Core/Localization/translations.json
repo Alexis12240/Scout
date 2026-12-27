@@ -12179,6 +12179,20 @@
       "en-US": "Page {0}"
     },
     {
+      "key": "Preview.OpenInWindows",
+      "field": "PreviewOpenInWindows",
+      "scope": "Scout.App",
+      "es-MX": "Abrir en Windows",
+      "en-US": "Open in Windows"
+    },
+    {
+      "key": "Preview.FolderMatches",
+      "field": "PreviewFolderMatches",
+      "scope": "Scout.App",
+      "es-MX": "Coincide con «{0}»",
+      "en-US": "Matches “{0}”"
+    },
+    {
       "key": "Preview.Recent",
       "field": "PreviewRecent",
       "scope": "Scout.App",

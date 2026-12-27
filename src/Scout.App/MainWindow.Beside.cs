@@ -151,7 +151,7 @@ public partial class MainWindow
     }
 
     /// <summary>Esc: from the whole screen to the panel, and from the panel to the list.</summary>
-    void BackFromPreview() { if (preview?.BackOneStep() != true) ClosePreview(); }
+    void BackFromPreview() { if (preview?.BackOneStep() != true && !BackToFolder()) ClosePreview(); }
 
     /// <summary>The big one goes back to the side of the list when it grew from there. The document stays where it was being read.</summary>
     bool StepBackBeside()

@@ -74,6 +74,20 @@ public partial class PreviewView
         var found = await page.FindAsync(typed is null ? DocumentTerms(hit, htmlQuery, _ => true) : typed.Length > 0 ? [typed] : [], go);
         if (typed is null && found.Total == 0 && !token.IsCancellationRequested && DocumentTerms(hit, htmlQuery, _ => false) is { Count: > 0 } excerpt)
             found = await page.FindAsync(excerpt, go);
+        // The first of the words may be in the menu of the page: where the result says is better.
+        if (typed is null && go && !token.IsCancellationRequested && !string.IsNullOrWhiteSpace(hit.Preview))
+        {
+            string text = await page.TextAsync();
+            var place = await Task.Run(() =>
+            {
+                var lines = text.Split('\n');
+                if (PassageLocator.Find(lines, hit.Preview, htmlQuery, token) is not { } passage) return ((int, int, int)?)null;
+                int LineStart(int line) { int at = 0; for (int i = 0; i < line; i++) at += lines[i].Length + 1; return at; }
+                return (LineStart(passage.Piece) + passage.Start, LineStart(passage.First), LineStart(passage.Last) + lines[passage.Last].Length);
+            }, token);
+            if (token.IsCancellationRequested) return;
+            if (place is var (at, from, to)) found = await page.GoAsync(at, from, to);
+        }
         if (token.IsCancellationRequested) return;
         htmlOpened = true;
         htmlStay = false;
