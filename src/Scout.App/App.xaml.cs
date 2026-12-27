@@ -9,6 +9,7 @@ public partial class App : Application
 
     // The WPF integration host initializes resources and constructs its own window.
     internal static bool SuppressAutomaticStartup {get;set;}
+    public App()=>SharedWebEnvironment.RegisterHtmlPreviewProvider();
     Mutex? instance;
     EventWaitHandle? activation,exitRequest;
     RegisteredWaitHandle? activationWait,exitWait;
