@@ -110,8 +110,11 @@ public partial class WidgetsContent : UserControl
     {
         appointment=null;
         AgendaSection.Visibility=AgendaAsk.Visibility=Visibility.Visible;AgendaCard.Visibility=Visibility.Collapsed;
-        AgendaAskText.Text=text;
+        AgendaAskText.Text=text;AgendaConnect.Visibility=Visibility.Visible;
     }
+
+    /// <summary>Connected, with nothing coming: it says so, and there is nothing to connect.</summary>
+    internal void ShowFreeAgenda(string text){AskForCalendar(text);AgendaConnect.Visibility=Visibility.Collapsed;}
 
     internal void ShowAgenda(Appointment one,DateTimeOffset now,string note,bool postpone)
     {

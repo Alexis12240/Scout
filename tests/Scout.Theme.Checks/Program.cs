@@ -221,6 +221,13 @@ internal static class Program
     if(buttons.Length!=(ReferenceEquals(widgets,full)?10:5))throw new Exception("Los widgets enseñan "+buttons.Length+" botones.");
     if(buttons.Any(b=>b.ActualHeight<32||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))))throw new Exception("Un botón de los widgets es chico o no tiene nombre.");
    }
+   {
+    // A connected calendar with nothing coming says so and does not ask to be connected again.
+    var free=new Scout.WidgetsContent();free.ShowFreeAgenda("Nada para hoy ni mañana.");
+    bool told=free.AgendaSection.Visibility==Visibility.Visible&&free.AgendaAsk.Visibility==Visibility.Visible&&free.AgendaConnect.Visibility!=Visibility.Visible;
+    free.AskForCalendar("Falta conectar tu calendario.");
+    if(!told||free.AgendaConnect.Visibility!=Visibility.Visible)throw new Exception("La agenda sin citas se confunde con la que falta conectar.");
+   }
    foreach(var page in Scout.Core.WebWidgetCatalog.Presets.Take(4))if(!Find<TextBlock>(empty).Any(t=>t.Text==page.Title&&t.ActualHeight>0))throw new Exception("Falta el nombre de "+page.Title);
    if(Find<Image>(empty).Count(i=>i.ActualWidth==22)!=1||Find<Image>(full).Any())throw new Exception("Cada acceso lleva el icono de su página, o su dibujo si no lo tiene.");
    {
