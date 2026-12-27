@@ -840,7 +840,7 @@ internal static class Program
         var legibility = new LiquidLegibility(tint, null) { Held = true }; legibility.SetBaseline(tint.Background, true, text);
         System.Threading.Thread.Sleep(350);
         void Over(double level) => legibility.Observe(new(level, level, 0, level));
-        byte Foot() => ((LinearGradientBrush)tint.Background).GradientStops[1].Color.A;
+        byte Foot() => ((LinearGradientBrush)tint.Background).GradientStops[^1].Color.A;
 
         Over(20);
         Check(Foot() == 158 && legibility.Settled, "tint held: the first look at the desktop is applied at once");
@@ -870,6 +870,13 @@ internal static class Program
         var still = tint.Background;
         for (int i = 0; i < 20; i++) { Over(i % 2 == 0 ? 251 : 255); legibility.Advance(1.0 / 60, true); }
         Check(ReferenceEquals(still, tint.Background), "tint: a blinking caret does not move it");
+
+        // A white window behind the lowest sixth of a tall piece closes that sixth, and the rest stays as open as it was.
+        Over(0); legibility.Advance(1, false);
+        byte At(double y) => GlassRamp.Sample(tint.Background, y).A;
+        byte middle = At(0.6);
+        legibility.Observe(new(0, 255, 0, 40) { Strips = [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (255, 255)] }); legibility.Advance(1, false);
+        Check(Foot() > 175 && At(0.6) == middle, $"tint: a tall piece closes only the strip with white behind it ({Foot()}, {At(0.6)})");
     }
 
     // Over an almost black desktop the edge is all there is of an island, so it gets 30 % more light, and only there.

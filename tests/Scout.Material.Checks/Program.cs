@@ -182,10 +182,34 @@ internal static class Program
    for(int i=0;i<pixels.Length;i++)pixels[i]=(i%240/10)%2==0?0xFFFFFF:0;Marshal.Copy(pixels,0,memory,pixels.Length);
    var busy=Scout.Glass.BackdropSample.Read(memory,240*4,240,60,0,0,240,60)??throw new Exception("Sin muestra del fondo con detalle.");
    if(busy.Busy<0.9||busy.Darkest>5||busy.Brightest<250)throw new Exception($"Fondo con detalle mal leído: {busy}.");
+   // Una ventana blanca detrás de la cuarta franja, que además entra un poco en la quinta: solo se cierra ahí.
+   for(int i=0;i<pixels.Length;i++)pixels[i]=i/240 is >=30 and <41?0xFFFFFF:0;Marshal.Copy(pixels,0,memory,pixels.Length);
+   var strips=Scout.Glass.BackdropSample.Read(memory,240*4,240,60,0,0,240,60)?.Strips??throw new Exception("Sin lectura por franjas.");
+   if(strips.Length!=6||strips.Where((s,i)=>s.Brightest>250!=(i==3)).Any())throw new Exception($"Franjas mal leídas: {string.Join(", ",strips)}.");
+   CheckStrips(strips.Select(s=>s.Brightest).ToArray(),y=>y is >=0.5 and <41/60.0?255:0);
    if(Scout.Glass.BackdropSample.Read(memory,240*4,240,60,-5000,0,-4000,60) is not null)throw new Exception("Fuera de la escena no debe haber muestra.");
   }
   finally{Marshal.FreeHGlobal(memory);}
   Console.WriteLine("PASS: cristal adaptable, contraste sobre todo fondo y lectura de la escena");
+ }
+ // En una pieza alta cada franja protege solo lo suyo, y el texto se lee en toda la altura.
+ static void CheckStrips(double[] behind,Func<double,double> desktop)
+ {
+  var text=Color.FromRgb(0xB4,0xB7,0xC2);
+  double limit=Scout.Glass.GlassContrast.BackgroundLimit(text,true);
+  // Con el tinte más claro que se puede elegir, que es donde la protección tiene que trabajar.
+  var source=Scout.Glass.BlackGlass.Widgets(30);
+  var adapted=Scout.Glass.GlassContrast.Adapt(source,true,text,behind);
+  if(!adapted.IsFrozen)throw new Exception("El tinte por franjas debe estar congelado.");
+  for(int i=0;i<=600;i++)
+  {
+   double y=i/600.0,shown=desktop(y)*(1-Scout.Glass.GlassRamp.Sample(adapted,y).A/255.0);
+   if(shown>limit+0.5)throw new Exception($"El texto no se lee a la altura {y:0.00}: {shown:0} de {limit:0}.");
+   if(Scout.Glass.GlassRamp.Sample(adapted,y).A<Scout.Glass.GlassRamp.Sample(source,y).A-1)throw new Exception("Una franja no puede quedar más abierta que el tinte elegido.");
+  }
+  if(Scout.Glass.GlassRamp.Sample(adapted,1).A!=Scout.Glass.GlassRamp.Sample(source,1).A||Scout.Glass.GlassRamp.Sample(adapted,0.4).A>Scout.Glass.GlassRamp.Sample(source,0.4).A+1)
+   throw new Exception("Una ventana blanca en una franja no debe cerrar las demás.");
+  if(Scout.Glass.GlassRamp.Sample(adapted,0.6).A<=Scout.Glass.GlassRamp.Sample(source,0.6).A)throw new Exception("La franja con blanco detrás debe cerrarse.");
  }
  static void CheckBackdropCopy()
  {

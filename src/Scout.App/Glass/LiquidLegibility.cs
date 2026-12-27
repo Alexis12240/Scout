@@ -6,7 +6,7 @@ using System.Windows.Media;
 namespace Scout.Glass;
 
 /// <summary>Keeps the text on one island readable while the desktop behind it changes: more tint where the text would
-/// not be readable, more shadow over a busy background, more light on the
+/// not be readable (in a tall piece, only in that strip), more shadow over a busy background, more light on the
 /// edge over an almost black one. The tint never drops below the one the user chose.</summary>
 public sealed class LiquidLegibility
 {
@@ -18,7 +18,7 @@ public sealed class LiquidLegibility
     // Mean level of the desktop under which it counts as black, and the one from which it no longer does.
     const double BlackBelow = 20.0, BlackUntil = 26.0;
 
-    static readonly Dictionary<(Brush Base, int Level, Color Text, double TextBottom), Brush> cache = [];
+    static readonly Dictionary<(Brush Base, long Steps, Color Text, double TextBottom), Brush> cache = [];
 
     readonly Border tint;
     readonly ContactShadow? shadow;
@@ -30,7 +30,9 @@ public sealed class LiquidLegibility
     bool dark;
     Color text;
     bool sampled;
-    double level, targetLevel, busy, targetBusy, boost = 1.0, targetBoost = 1.0;
+    // One level for a thin piece, and one per strip for a tall one.
+    readonly double[] levels, targetLevels;
+    double busy, targetBusy, boost = 1.0, targetBoost = 1.0;
     long holdUntil;
     bool held;
     BackdropSample? waiting;
@@ -39,6 +41,8 @@ public sealed class LiquidLegibility
     public LiquidLegibility(Border tint, ContactShadow? shadow, double textBottom = 1.0, bool slim = false, GlassRim? rim = null)
     {
         this.slim = slim;
+        levels = new double[slim ? 1 : BackdropSample.Rows];
+        targetLevels = new double[levels.Length];
         if (shadow is not null) shadow.Strength = slim ? ContactShadow.BarRest : ContactShadow.PanelRest;
         this.textBottom = textBottom;
         this.tint = tint;
@@ -109,19 +113,24 @@ public sealed class LiquidLegibility
             waiting = sample;
             return;
         }
-        double worst = dark ? sample.Brightest : sample.Darkest;
+        double Worst(int strip) => levels.Length > 1 && sample.Strips is { } strips
+            ? dark ? strips[strip].Brightest : strips[strip].Darkest
+            : dark ? sample.Brightest : sample.Darkest;
         if (!sampled)
         {
             sampled = true;
-            level = targetLevel = worst;
+            for (int i = 0; i < levels.Length; i++) levels[i] = targetLevels[i] = Worst(i);
             busy = targetBusy = sample.Busy;
             boost = targetBoost = BoostOver(sample.Average);
             Show();
             return;
         }
         // A dead band: noise, a blinking caret or a cursor behind the glass must not move it, as long as the tint covers them.
-        double covered = Step(targetLevel) * LevelStep;
-        if (Math.Abs(worst - targetLevel) > 6.0 || (dark ? worst > covered : worst < covered)) targetLevel = worst;
+        for (int i = 0; i < levels.Length; i++)
+        {
+            double worst = Worst(i), covered = Step(targetLevels[i]) * LevelStep;
+            if (Math.Abs(worst - targetLevels[i]) > 6.0 || (dark ? worst > covered : worst < covered)) targetLevels[i] = worst;
+        }
         if (Math.Abs(sample.Busy - targetBusy) > 0.12) targetBusy = sample.Busy;
         targetBoost = BoostOver(sample.Average);
         Settled = Arrived;
@@ -137,14 +146,17 @@ public sealed class LiquidLegibility
         }
         if (!animate)
         {
-            level = targetLevel;
+            targetLevels.CopyTo(levels, 0);
             busy = targetBusy;
             boost = targetBoost;
         }
         else
         {
-            bool worse = dark ? targetLevel > level : targetLevel < level;
-            level = Approach(level, targetLevel, seconds, worse ? ProtectSeconds : RelaxSeconds, 1.0);
+            for (int i = 0; i < levels.Length; i++)
+            {
+                bool worse = dark ? targetLevels[i] > levels[i] : targetLevels[i] < levels[i];
+                levels[i] = Approach(levels[i], targetLevels[i], seconds, worse ? ProtectSeconds : RelaxSeconds, 1.0);
+            }
             busy = Approach(busy, targetBusy, seconds, targetBusy > busy ? ProtectSeconds : RelaxSeconds, 0.02);
             boost = Approach(boost, targetBoost, seconds, RelaxSeconds, 0.005);
         }
@@ -152,7 +164,7 @@ public sealed class LiquidLegibility
         Show();
     }
 
-    bool Arrived => level == targetLevel && busy == targetBusy && boost == targetBoost;
+    bool Arrived => levels.AsSpan().SequenceEqual(targetLevels) && busy == targetBusy && boost == targetBoost;
 
     // Two limits, so a desktop that is about that dark does not make the edge blink.
     double BoostOver(double average) => average < (targetBoost > 1.0 ? BlackUntil : BlackBelow) ? GlassRim.OverBlack : 1.0;
@@ -172,13 +184,20 @@ public sealed class LiquidLegibility
         {
             return;
         }
-        int step = Step(level);
+        Span<double> shownLevels = stackalloc double[levels.Length];
+        long steps = 0;
+        for (int i = 0; i < levels.Length; i++)
+        {
+            int step = Step(levels[i]);
+            steps = steps << 6 | (uint)step;
+            shownLevels[i] = Math.Clamp(step * LevelStep, 0.0, 255.0);
+        }
         int busyStep = (int)Math.Round(busy * BusySteps);
-        var key = ((Brush)source, step, text, textBottom);
+        var key = ((Brush)source, steps, text, textBottom);
         if (!cache.TryGetValue(key, out var brush))
         {
             if (cache.Count > 512) cache.Clear();
-            brush = GlassContrast.Adapt(source, dark, text, Math.Clamp(step * LevelStep, 0.0, 255.0), textBottom);
+            brush = slim ? GlassContrast.Adapt(source, dark, text, shownLevels[0], textBottom) : GlassContrast.Adapt(source, dark, text, shownLevels);
             cache[key] = brush;
         }
         if (!ReferenceEquals(tint.Background, brush)) tint.Background = brush;
