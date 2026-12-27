@@ -101,6 +101,26 @@ internal static partial class Program
             var closing=await Film("close",()=>small.Leave(),()=>!small.IsVisible);
             Check(closing.Where(one=>!one.Page.IsEmpty).Select(one=>one.Page.Height).Distinct().Count()>=2&&closing.All(one=>Within(one.Page,one.Glass)),"turn: the page closes with its glass");
             Check(!IsWindowVisible(inside.Handle),"turn: and nothing of it is left");
+
+            // The widgets turn into the page.
+            var settings=(ScoutSettings)Get(window,"settings")!;var enabled=settings.EnabledWebWidgets;settings.EnabledWebWidgets=["spotify"];
+            try
+            {
+                await ((Task)Call(window,"ToggleWidgets")!).WaitAsync(limit);
+                var panel=(Scout.WidgetsPanel)Get(window,"widgetsPanel")!;
+                await Until(()=>Get(panel,"growth") is 1.0,"the widgets are open");
+                var plate=(FrameworkElement)Get(panel,"Glass")!;
+                var widgets=new Rect(plate.PointToScreen(new Point()),plate.PointToScreen(new Point(plate.ActualWidth,plate.ActualHeight)));
+                bool gap=false,both=false;
+                void Watch(object? sender,EventArgs e){gap|=!panel.IsOpen&&!small.IsVisible;both|=panel.IsOpen&&small.IsVisible;}
+                CompositionTarget.Rendering+=Watch;
+                List<(Rect Glass,Rect Page,double Content)> turned;
+                try{turned=await Film("widgets-to-page",()=>_=Call(window,"OpenWebWindow",page),Still);}finally{CompositionTarget.Rendering-=Watch;}
+                Check(Math.Abs(turned[0].Glass.X-widgets.X)<=2&&Math.Abs(turned[0].Glass.Y-widgets.Y)<=2&&Math.Abs(turned[0].Glass.Width-widgets.Width)<=2&&Math.Abs(turned[0].Glass.Height-widgets.Height)<=2,$"turn: the page starts from the glass of the widgets ({turned[0].Glass} from {widgets})");
+                Check(both&&!gap,"turn: one is on screen before the other goes");
+                Check(!panel.IsOpen&&Get(window,"widgetsPanel") is null&&Get(small,"guest") is null&&frame.Badge.Opacity==1&&Browser()==whole,"turn: the widgets are gone and the page is in its place");
+            }
+            finally{settings.EnabledWebWidgets=enabled;((Scout.WidgetsPanel?)Get(window,"widgetsPanel"))?.Leave(atOnce:true);}
         }
         finally{small.Finish();window.Hide();try{folder.Delete(true);}catch(IOException){}}
     }

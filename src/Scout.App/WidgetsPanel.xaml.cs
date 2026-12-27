@@ -107,6 +107,29 @@ public partial class WidgetsPanel : Popup
         StartTicking();
     }
 
+    /// <summary>The glass of a page takes its place: what that needs to start from here. The panel stays, without its icon and
+    /// without answering, until the other one is on screen. Null when there is nothing whole to take.</summary>
+    internal GlassHandOver? HandOver(string page)
+    {
+        if(!IsOpen||closing>=0||growth<ContentFrom||!Motion.Enabled||PresentationSource.FromVisual(Body) is null)return null;
+        double scale=VisualTreeHelper.GetDpi(Body).DpiScaleX;
+        Rect icon=Rect.Empty;ImageSource? picture=null;
+        if(Contents.ShortcutOf(page) is {IsVisible:true} button)
+        {
+            var at=new Rect(button.TranslatePoint(new Point(),Scroller),button.RenderSize);
+            if(new Rect(Scroller.RenderSize).Contains(at))
+            {
+                icon=OnScreen(button);
+                picture=GlassHandOver.Picture(button,scale);
+                button.Opacity=0;
+            }
+        }
+        Contents.IsHitTestVisible=false;
+        return new(OnScreen(Glass),Tint.CornerRadius.TopLeft,GlassHandOver.Picture(Scroller,scale),icon,picture);
+
+        static Rect OnScreen(FrameworkElement one)=>new(one.PointToScreen(new Point()),one.PointToScreen(new Point(one.ActualWidth,one.ActualHeight)));
+    }
+
     void Finish()
     {
         StopTicking();clock.Stop();closing=-1;focus.Watch(false);

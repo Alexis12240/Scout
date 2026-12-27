@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Scout.Core;
@@ -19,6 +20,8 @@ internal sealed partial class WebWidgetWindow
     double turned,turnRadius,turnStrength;
     /// <summary>The glass inside the window, which meanwhile has room for both.</summary>
     Rect turnFrom,turnTo;
+    /// <summary>Where it started, on the screen.</summary>
+    Rect startGlass;
     /// <summary>The place of the page in the last frame, on the screen.</summary>
     Rect pageBefore=Rect.Empty;
 
@@ -85,18 +88,21 @@ internal sealed partial class WebWidgetWindow
 
     /// <summary>Takes the glass from where it is now to another size, and to the place that goes with it.</summary>
     /// <param name="cross">Its content changes too.</param>
-    void TurnTo(Size size,bool cross)
+    /// <param name="start">On the screen, when it does not start from its own glass.</param>
+    void TurnTo(Size size,bool cross,Rect? start=null)
     {
         double scale=Scale;
-        var before=OnScreen(GlassNow);
+        var before=start??OnScreen(GlassNow);
+        // Another change on the way: what was there goes at once if the content changes too; if not, the icon goes on from where it is.
+        if(start is null&&cross)LeaveGuest();
+        else if(start is null&&traveller is not null)travelFrom=OnScreen(new(Room+traveller.Margin.Left,Room+traveller.Margin.Top,traveller.Width,traveller.Height));
         var whole=new Size(size.Width*scale,size.Height*scale);
-        var corner=OnScreen(GlassAtRest).TopLeft;bool right=fromRight;
         // Another size needs another place, unless the user chose it.
-        if(!moved)(corner,right)=place(whole,scale);
+        var (corner,right)=moved?(OnScreen(GlassAtRest).TopLeft,fromRight):place(whole,scale);
         var after=new Rect(corner,whole);var both=Rect.Union(before,after);
         turnRadius=glass.Radius;turnStrength=pane.Opacity;
         fromRight=right;turning=true;growth=0;speed=0;pageBefore=Rect.Empty;
-        turnFrom=Inside(before);turnTo=Inside(after);
+        startGlass=before;turnFrom=Inside(before);turnTo=Inside(after);
         if(cross)turned=0;
         frame.BeginTurn(cover,cross);
         // Everything is in its place inside before the window changes, and they are seen together.
@@ -106,6 +112,70 @@ internal sealed partial class WebWidgetWindow
         StartTicking();
 
         Rect Inside(Rect screen)=>new(Room+(screen.X-both.X)/scale,Room+(screen.Y-both.Y)/scale,screen.Width/scale,screen.Height/scale);
+    }
+
+    // --- From the glass of another window
+
+    /// <summary>What the other glass held, on its way out, and the icon that was pressed, on its way to the header.</summary>
+    Border? guest;
+    Image? traveller;
+    Rect travelFrom;
+
+    /// <summary>Not on screen, and with nowhere of its own to be.</summary>
+    internal bool TakesOver=>!gone&&!IsVisible&&!moved&&!Pinned&&ScoutMotion.Enabled;
+
+    void TakeOver(GlassHandOver from,Size size)
+    {
+        LeaveGuest();
+        guest=new Border{ClipToBounds=true,IsHitTestVisible=false,Child=new Image{Source=from.Content,Stretch=Stretch.None,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top}};
+        body.Children.Insert(body.Children.IndexOf(pane),guest);
+        if(from.IconPicture is not null)
+        {
+            travelFrom=from.Icon;
+            traveller=new Image{Source=from.IconPicture,Stretch=Stretch.Fill,IsHitTestVisible=false,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Top};
+            RenderOptions.SetBitmapScalingMode(traveller,BitmapScalingMode.HighQuality);
+            body.Children.Add(traveller);
+            frame.Badge.Opacity=0;
+        }
+        glass.Radius=from.Radius;turned=0;
+        TurnTo(size,cross:false,from.Glass);
+    }
+
+    void PoseGuest(Thickness at,double width,double height,double t)
+    {
+        if(guest is null)return;
+        guest.HorizontalAlignment=HorizontalAlignment.Left;guest.VerticalAlignment=VerticalAlignment.Top;
+        guest.Margin=at;guest.Width=width;guest.Height=height;
+        guest.Opacity=1-Math.Clamp(turned/WebWidgetFrame.LeaveSeconds,0,1);
+        pane.Opacity=Math.Clamp((turned-WebWidgetFrame.ArriveFrom)/WebWidgetFrame.ArriveSeconds,0,1);
+        if(traveller is null)return;
+        // Both ends counted from the glass, which carries the icon while it changes.
+        double scale=Scale;var badge=frame.Badge;var home=badge.IsDescendantOf(frame)?badge.TranslatePoint(new Point(),frame):new Point();
+        double left=(travelFrom.X-startGlass.X)/scale,top=(travelFrom.Y-startGlass.Y)/scale;
+        traveller.Width=travelFrom.Width/scale+(badge.Width-travelFrom.Width/scale)*t;
+        traveller.Height=travelFrom.Height/scale+(badge.Height-travelFrom.Height/scale)*t;
+        traveller.Margin=new Thickness(at.Left+left+(home.X-left)*t,at.Top+top+(home.Y-top)*t,-Room/2,-Room/2);
+    }
+
+    void LeaveGuest()
+    {
+        if(guest is not null)body.Children.Remove(guest);
+        if(traveller is not null)body.Children.Remove(traveller);
+        guest=null;traveller=null;
+        frame.Badge.ClearValue(OpacityProperty);
+    }
+
+    /// <summary>After it has been on screen for a frame.</summary>
+    internal void OnceDrawn(Action then)
+    {
+        int left=3;
+        void Count(object? sender,EventArgs e)
+        {
+            if(--left>0)return;
+            CompositionTarget.Rendering-=Count;
+            then();
+        }
+        CompositionTarget.Rendering+=Count;
     }
 
     /// <summary>The window around a glass on the screen.</summary>
@@ -128,6 +198,7 @@ internal sealed partial class WebWidgetWindow
         glass.Radius=turnRadius+(Radius-turnRadius)*Math.Clamp(t,0,1);
         pane.Opacity=Math.Clamp(turnStrength+turned/WebWidgetFrame.ArriveSeconds,0,1);
         frame.IsHitTestVisible=t>0.5;
+        PoseGuest(at,width,height,t);
         frame.Turn(turned);
     }
 
@@ -138,6 +209,7 @@ internal sealed partial class WebWidgetWindow
         var after=OnScreen(turnTo);var size=turnTo.Size;
         turning=false;growth=1;speed=0;
         frame.StopTurning();
+        LeaveGuest();
         foreach(var property in new[]{WidthProperty,HeightProperty,MarginProperty,HorizontalAlignmentProperty,VerticalAlignmentProperty})pane.ClearValue(property);
         Pose(1,size);
         Span(after);

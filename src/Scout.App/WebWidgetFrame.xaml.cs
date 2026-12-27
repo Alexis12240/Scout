@@ -136,6 +136,8 @@ public partial class WebWidgetFrame : UserControl
     /// <summary>Where the title is; the arrows push it when they come and go.</summary>
     internal double TitleAt=>Title.IsVisible?Title.TranslatePoint(new Point(),Header).X:double.NaN;
     internal FrameworkElement Heading=>Title;
+    /// <summary>Its icon, where the one that was pressed ends up.</summary>
+    internal FrameworkElement Badge=>Home;
     internal Button[] Arrows=>[Back,Forward];
 
     /// <summary>How tall the whole frame is with the welcome in it.</summary>

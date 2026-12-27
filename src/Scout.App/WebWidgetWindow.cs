@@ -143,10 +143,12 @@ internal sealed partial class WebWidgetWindow : Window
     // --- Opening and closing
 
     /// <param name="address">Where to take the page, or null to leave it where it was.</param>
-    internal void Open(LiquidBackdropCapture? live,Brush material,double edge,string? address=null)
+    /// <param name="from">The glass whose place it takes, or null to grow from a drop.</param>
+    internal void Open(LiquidBackdropCapture? live,Brush material,double edge,string? address=null,GlassHandOver? from=null)
     {
         if(gone)return;
         bool visible=IsVisible;
+        if(!TakesOver)from=null;
         closing=-1;fading=false;turn++;
         body.BeginAnimation(OpacityProperty,!visible&&Motion.Level==MotionLevel.Reduced?Motion.FadeFloating(1,0):null);
         if(!visible){growth=ScoutMotion.Enabled?0:1;speed=0;pageBefore=Rect.Empty;focus.Watch(true);ShowFocus();}
@@ -156,13 +158,20 @@ internal sealed partial class WebWidgetWindow : Window
         if(!welcoming)sizes.MarkOpened(Page.Id);
         if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;
         ShowGlass(live,material,edge);
-        Pose(growth);
-        if(!visible&&!moved)Follow();
+        var size=new Size(Width-Room*2,Height-Room*2);
+        if(from is not null)TakeOver(from,size);
+        else
+        {
+            Pose(growth);
+            if(!visible&&!moved)Follow();
+        }
         Show();
         // Closed while it was minimized, showing it is not enough to bring it back.
         if(IsIconic(Handle))ShowWindow(Handle,Restored);
         // Only now does the window have the scale of its screen.
-        if(!visible&&!moved)Follow();
+        // Seen, the welcome may have found a song to show and grown.
+        if(from is not null)TakeOver(from,welcoming?cover:size);
+        else if(!visible&&!moved)Follow();
         if(!visible)PlacePage();
         Activate();
         if(welcoming){FocusWelcome();if(growth!=1)StartTicking();else Landed();return;}
