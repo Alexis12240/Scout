@@ -146,6 +146,20 @@ Pruebas que ya fallaban en el back-end solo, y su causa:
 
 Una página del navegador o de una ventanita pregunta antes de leer lo copiado o mandar avisos (`PagePermission`). La respuesta se guarda con la sesión. Se ve y se cambia en Ajustes, Widgets, «Permisos de las páginas» (`PermissionLines`, rama `feature/cristal-permisos`): la lista es de Scout (`PagePermissions`, en `WebProfile/permissions.json`) y el navegador recibe cada cambio en cuanto haya una página abierta, antes de cargarla. Los avisos de un acceso web encendido los decide su propio interruptor y no salen en la lista.
 
+## El dictado (27 de diciembre): en `feature/cristal-dictado`, sin unir y sin verse en la laptop
+
+Alexis lo probó y no escribía nada. Quiere que el texto salga en la barra mientras habla y que la orden se entienda al terminar.
+
+- **Se callaba los fallos.** Si el motor no arrancaba, fallaba al transcribir o el micrófono no daba sonido, el botón seguía «escuchando» sin decir nada. Ahora lo avisa en el momento, con «Reintentar», y con el nombre del micrófono si no llega sonido. Queda anotado en el registro de fallos, sin lo que se dijo.
+- **Se quedaba en frío.** Cancelar u ocultar Scout cerraba el motor a medio cargar, y el siguiente intento empezaba de cero. Ahora la petición termina y el motor queda listo.
+- **Si la gráfica falla**, sigue con el procesador y el modelo que le toca, hasta cerrar Scout. El tope de memoria del proceso pasa de 2 a 3 GiB, porque el modelo grande ya ocupaba 1.6.
+- **Los límites de tiempo no cortaban nada:** las tuberías ignoran la cancelación una vez que empieza la lectura. `DictationFraming` corta la espera. Con eso el proceso también se cierra solo cuando no se usa.
+- **Texto en vivo:** las pasadas parciales (`TranscribePartial`) analizan solo lo dicho y no 30 segundos. La pasada final sigue completa.
+- **Termina solo** tras 1.8 s de pausa, o a los 6 s si no oyó ninguna voz. Los umbrales están sin calibrar con una voz real.
+- El registro guarda cuánto tardan el motor (`engine-ready`) y las primeras palabras (`first-words`).
+- **Pruebas:** el trabajo `dictation` de `integration.yml` usa whisper.cpp b5454 y el modelo base de verdad, con una grabación pública. Primero directa y después por un micrófono de Windows, con un cable de sonido virtual.
+- **Sin probar:** la gráfica, el modelo grande y un micrófono y una voz reales.
+
 ## Dónde está todo
 
 | Rama | Qué es |

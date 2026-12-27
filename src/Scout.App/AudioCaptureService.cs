@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
 using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
 using NAudio.Wave;
@@ -11,9 +13,21 @@ namespace Scout;
 
 public sealed record CaptureDeviceInfo(string Id, string FriendlyName, bool IsDefault);
 
+/// <summary>What dictation needs from a microphone, so it can also be tried with recorded audio.</summary>
+internal interface IMicrophoneCapture : IDisposable
+{
+    event Action<string>? DeviceInterrupted;
+    event Action<float>? AudioLevelChanged;
+    /// <summary>The device in use, or the last one used.</summary>
+    string? DeviceName { get; }
+    void Start(string? deviceId, int maxUtteranceSeconds);
+    float[] StopAndDrain();
+    void Cancel();
+}
+
 /// <summary>Off-UI-thread WASAPI microphone capture with device change monitoring,
 /// live resampling to 16 kHz mono float32, bounded ring buffer, and zero-on-stop.</summary>
-internal sealed class AudioCaptureService : IDisposable
+internal sealed class AudioCaptureService : IMicrophoneCapture
 {
     static readonly Guid IeeeFloatSubFormat = new("00000003-0000-0010-8000-00aa00389b71");
     static readonly Guid PcmSubFormat = new("00000001-0000-0010-8000-00aa00389b71");
@@ -38,8 +52,8 @@ internal sealed class AudioCaptureService : IDisposable
     int sourceChannels;
     bool disposed;
 
-    internal event Action<string>? DeviceInterrupted;
-    internal event Action<float>? AudioLevelChanged;
+    public event Action<string>? DeviceInterrupted;
+    public event Action<float>? AudioLevelChanged;
 
     static AudioCaptureService()
     {
@@ -58,6 +72,8 @@ internal sealed class AudioCaptureService : IDisposable
     {
         this.speechEnhancer = speechEnhancer;
     }
+
+    public string? DeviceName { get; private set; }
 
     internal bool IsCapturing
     {
@@ -117,7 +133,7 @@ internal sealed class AudioCaptureService : IDisposable
         return result;
     }
 
-    internal void Start(string? deviceId, int maxUtteranceSeconds = 60)
+    public void Start(string? deviceId, int maxUtteranceSeconds = 60)
     {
         lock (sync)
         {
@@ -159,7 +175,7 @@ internal sealed class AudioCaptureService : IDisposable
         }
     }
 
-    internal float[] StopAndDrain()
+    public float[] StopAndDrain()
     {
         lock (sync)
         {
@@ -169,7 +185,7 @@ internal sealed class AudioCaptureService : IDisposable
         }
     }
 
-    internal void Cancel()
+    public void Cancel()
     {
         lock (sync)
         {
@@ -202,7 +218,13 @@ internal sealed class AudioCaptureService : IDisposable
         bool floatFormat;
         int sampleRate;
         int channels;
-        lock (sync)
+        // Never waits: whoever stops the capture holds the lock while joining this very thread.
+        if (!Monitor.TryEnter(sync))
+        {
+            return;
+        }
+
+        try
         {
             if (capture is null || ringBuffer is null || !ReferenceEquals(sender, capture))
             {
@@ -213,6 +235,10 @@ internal sealed class AudioCaptureService : IDisposable
             floatFormat = isFloat32;
             sampleRate = sourceSampleRate;
             channels = sourceChannels;
+        }
+        finally
+        {
+            Monitor.Exit(sync);
         }
 
         float[]? resampled = null;
@@ -280,8 +306,9 @@ internal sealed class AudioCaptureService : IDisposable
                 return;
             }
 
+            // Windows announces each default role apart; only the one Scout listens to matters.
             shouldInterrupt = isDefaultChange
-                ? usingDefaultDevice && !string.Equals(affectedDeviceId, activeDeviceId, StringComparison.OrdinalIgnoreCase)
+                ? usingDefaultDevice && !string.Equals(CurrentDefaultDeviceId(), activeDeviceId, StringComparison.OrdinalIgnoreCase)
                 : string.Equals(affectedDeviceId, activeDeviceId, StringComparison.OrdinalIgnoreCase);
 
             if (shouldInterrupt)
@@ -296,9 +323,17 @@ internal sealed class AudioCaptureService : IDisposable
         }
     }
 
+    static string? CurrentDefaultDeviceId()
+    {
+        using var devices = new MMDeviceEnumerator();
+        using MMDevice? current = ResolveActiveCaptureDevice(devices, requestedDeviceId: null, out _);
+        return current?.ID;
+    }
+
     void InitializeCaptureLocked(MMDevice targetDevice, int maxUtteranceSeconds)
     {
         activeDeviceId = targetDevice.ID;
+        try { DeviceName = targetDevice.FriendlyName; } catch { DeviceName = null; }
         capture = new WasapiCapture(targetDevice);
         WasapiSpeechCategoryHelper.TryConfigureSpeechCategory(capture);
         WaveFormat format = capture.WaveFormat;
@@ -533,22 +568,30 @@ internal sealed class AudioCaptureService : IDisposable
         {
             if (newState != DeviceState.Active)
             {
-                owner.HandleDeviceNotification("mic_disconnected", deviceId, isDefaultChange: false);
+                Notify("mic_disconnected", deviceId, isDefaultChange: false);
             }
         }
 
         public void OnDeviceAdded(string pwstrDeviceId) { }
 
         public void OnDeviceRemoved(string deviceId) =>
-            owner.HandleDeviceNotification("mic_disconnected", deviceId, isDefaultChange: false);
+            Notify("mic_disconnected", deviceId, isDefaultChange: false);
 
         public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId)
         {
             if (flow == DataFlow.Capture && role is Role.Communications or Role.Console)
             {
-                owner.HandleDeviceNotification("mic_default_changed", defaultDeviceId, isDefaultChange: true);
+                Notify("mic_default_changed", defaultDeviceId, isDefaultChange: true);
             }
         }
+
+        /// <summary>Off the Windows thread that calls: unregistering inside its own callback can block it.</summary>
+        void Notify(string errorCode, string? deviceId, bool isDefaultChange) =>
+            _ = Task.Run(() =>
+            {
+                try { owner.HandleDeviceNotification(errorCode, deviceId, isDefaultChange); }
+                catch (Exception error) { FailureLog.RecordTolerated(error, "microphone-change"); }
+            });
 
         public void OnPropertyValueChanged(string pwstrDeviceId, PropertyKey key) { }
     }

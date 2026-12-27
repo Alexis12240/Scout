@@ -57,6 +57,20 @@ internal static partial class Program
 
         await RunSongChecks(window,box,Said);
 
+        // What dictation shows in the bar: the words while speaking, and the reason when there are none.
+        async Task Hear(DictationState state,string text,string? code=null){Call(window,"OnDictationEvent",new DictationEvent(1,1,state,text,state is DictationState.Finalized or DictationState.Error,code));await window.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.Background);}
+        Call(window,"HideNotice");box.Clear();
+        await Hear(DictationState.Listening,"");await Hear(DictationState.Listening,"presupuesto");await Hear(DictationState.Listening,"presupuesto anual");
+        Check(box.Text=="presupuesto anual","voice: the words are written in the bar while speaking");
+        Call(window,"HideNotice");box.Clear();
+        await Hear(DictationState.Listening,"");await Hear(DictationState.Finalized,"",DictationController.NoAudio);
+        Check(host.Visibility==Visibility.Visible&&notice.Text.Contains(UiText.Get(UiStrings.SettingsMicrophoneDefault))&&undo.IsVisible,"voice: a microphone without sound is said, with a button to try again");
+        await Hear(DictationState.Listening,"");await Hear(DictationState.Finalized,"",DictationController.NoSpeech);
+        Check(Said(UiText.Get(UiStrings.VoiceNoSpeech)),"voice: sound without words is said");
+        await Hear(DictationState.Error,"","speech_runtime_unavailable");
+        Check(Said(UiText.Get(UiStrings.VoiceErrorRuntimeUnavailable)),"voice: a missing engine is said");
+        Call(window,"HideNotice");
+
         // The delicate ones: the question comes first and saying no leaves everything as it was.
         foreach(var phrase in new[]{"limpia el portapapeles","apaga la computadora","reinicia la computadora","suspende la computadora","cierra sesión","cierra Scout"})
         {
