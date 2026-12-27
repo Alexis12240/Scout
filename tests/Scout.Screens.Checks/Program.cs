@@ -657,8 +657,16 @@ internal static class Program
         void Surface(Control popup, double corner)
         {
             var border = Tree(popup).OfType<Border>().Single(b => b.Name == "Surface");
+            CheckShadow(popup, border);
             Check(((SolidColorBrush)border.Background).Color == glass && border.CornerRadius.TopLeft == corner, "menus: opened from the launcher they take its material, with a corner of " + corner);
         }
+    }
+
+    // The one of the glass, with the corner of the menu and no other effect.
+    static void CheckShadow(DependencyObject popup, Border surface)
+    {
+        var shadow = Tree(popup).OfType<ContactShadow>().Single();
+        Check(shadow.Radius == surface.CornerRadius.TopLeft && shadow.RenderSize == surface.RenderSize && Tree(popup).OfType<UIElement>().All(e => e.Effect is null), "menus: they cast the shadow of the glass, with a corner of " + shadow.Radius);
     }
 
     static void DropDown()
@@ -668,6 +676,7 @@ internal static class Program
         combo.IsDropDownOpen = true; Pump(400);
         var surface = (Border)combo.Template.FindName("DropSurface", combo);
         Check(((SolidColorBrush)surface.Background).Color == ((SolidColorBrush)ThemePalette.OnGlass("MenuBrush")!).Color && surface.ActualWidth >= combo.ActualWidth, "drop-down: it opens a menu as wide as its button or more");
+        CheckShadow((DependencyObject)surface.Parent, surface);
         var marks = Enumerable.Range(0, 3).Select(i => (ComboBoxItem)combo.ItemContainerGenerator.ContainerFromIndex(i)).Select(item => ((Viewbox)item.Template.FindName("Check", item)).IsVisible);
         Check(marks.SequenceEqual([false, false, true]), "drop-down: only the current choice has a check");
         DrawPopup((FrameworkElement)surface.Parent, "common-5-dropdown-open");
