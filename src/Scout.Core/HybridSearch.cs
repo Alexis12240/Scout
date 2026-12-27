@@ -187,7 +187,19 @@ public static partial class HybridSearch
                 else
                 {
                     candidate.LexicalRank = rank;
-                    candidate.Score += 1.0 / (RankConstant + rank);
+                    double effectiveLexicalWeight = 1.0;
+                    if (natural && evidenceTerms.Length >= 3 && !hit.PhraseMatch)
+                    {
+                        var lexWords = ExtractWordSet(hit.Title + " " + hit.Preview);
+                        ComputeWeightedTermCoverage(lexWords, evidenceTerms, out int lexMatches);
+                        if (lexMatches <= 1)
+                        {
+                            // On 3+ word conceptual queries, a lexical hit matching only 1 stray
+                            // word should not receive the same full RRF vote as a multi-term match.
+                            effectiveLexicalWeight = 0.35;
+                        }
+                    }
+                    candidate.Score += effectiveLexicalWeight / (RankConstant + rank);
                     candidate.LexicalPreview = hit.Preview;
                     long preservedStamp = hit.StampUtcTicks > 0 ? hit.StampUtcTicks : candidate.Hit.StampUtcTicks;
                     candidate.Hit = preservedStamp != hit.StampUtcTicks ? hit with { StampUtcTicks = preservedStamp } : hit;
@@ -371,6 +383,18 @@ public static partial class HybridSearch
                     {
                         double margin = Math.Clamp((rawSem - 0.45) / 0.40, 0.0, 1.0);
                         candidate.Score += 0.0028 * margin;
+                    }
+                    if (evidenceTerms.Length >= 3 && hasCalibratedSemantic && candidate.SemanticRank is int semRank)
+                    {
+                        // When the top semantic hit leads by >= 0.15 cosine on a 3+ word conceptual query,
+                        // attenuate the trailing semantic RRF vote so rank adjacency (1/61 vs 1/62)
+                        // does not let a much weaker semantic + single-word distractor bury a 0.88 match.
+                        double cosineGap = maxAboveFloor - rawSem;
+                        if (cosineGap >= 0.15)
+                        {
+                            double attenuation = Math.Clamp((cosineGap - 0.10) / 0.20, 0.0, 0.65);
+                            candidate.Score = Math.Max(0.0, candidate.Score - (attenuation / (RankConstant + semRank)));
+                        }
                     }
                     if (candidate.Hit.Media is not null && rawSem >= StrongSemanticEvidenceThreshold)
                     {

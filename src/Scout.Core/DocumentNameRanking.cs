@@ -149,13 +149,27 @@ public static partial class DocumentNameRanking
         ".cmake", ".yaml", ".yml", ".toml", ".json"
     };
 
-    static readonly HashSet<string> CodeQueryTerms = new(StringComparer.OrdinalIgnoreCase)
+    static readonly HashSet<string> UnambiguousCodeTerms = new(StringComparer.OrdinalIgnoreCase)
     {
-        "code", "codigo", "código", "funcion", "función", "function", "metodo", "método", "method",
-        "clase", "class", "struct", "interface", "script", "arduino", "python", "rust", "csharp",
-        "shader", "hlsl", "glsl", "sql", "regex", "bug", "error", "stack", "exception", "api",
-        "commit", "github", "git", "xaml", "json", "xml", "yaml", "toml", "docker", "cmake",
-        "makefile", "compiler", "compilador", "kernel", "simd", "avx2", "dll", "exe", "csproj"
+        "code", "codigo", "código", "python", "rust", "csharp", "arduino",
+        "shader", "hlsl", "glsl", "sql", "regex", "api", "commit", "github", "git",
+        "xaml", "json", "xml", "yaml", "toml", "docker", "cmake", "makefile",
+        "compiler", "compilador", "simd", "avx2", "csproj", "struct", "interface",
+        "stacktrace", "exception"
+    };
+
+    static readonly HashSet<string> AmbiguousCodeTerms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "clase", "class", "funcion", "función", "function", "metodo", "método", "method",
+        "script", "bug", "error", "kernel", "dll", "exe"
+    };
+
+    static readonly HashSet<string> CommonCamelCaseBrands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "iphone", "ipad", "icloud", "imac", "ipod", "itunes", "ios", "macos", "macbook", "airpods",
+        "powerpoint", "onenote", "onedrive", "sharepoint", "libreoffice", "openoffice",
+        "youtube", "whatsapp", "tiktok", "linkedin", "playstation", "chatgpt", "openai",
+        "deepseek", "geforce", "thinkpad", "webview", "directx", "opengl", "autofill", "autoplay"
     };
 
     /// <summary>Returns true when the file is a generated artifact, lockfile, minified bundle,
@@ -188,8 +202,9 @@ public static partial class DocumentNameRanking
         return ext.Length > 1 && SourceCodeExtensions.Contains(ext);
     }
 
-    /// <summary>Returns true when the user's query appears to target source code, identifiers,
-    /// or developer artifacts (e.g. "code:", "código", "función", "python", camelCase/snake_case).</summary>
+    /// <summary>Returns true when the user's query clearly targets source code, identifiers,
+    /// or developer artifacts. A single ambiguous academic/everyday word (e.g. "clase", "función",
+    /// "método", "error") or common brand name ("iPhone", "PowerPoint") does not trigger code mode.</summary>
     public static bool QueryTargetsCode(string query)
     {
         if (string.IsNullOrWhiteSpace(query)) return false;
@@ -201,15 +216,30 @@ public static partial class DocumentNameRanking
         {
             return true;
         }
-        // Detect camelCase identifier tokens (e.g. "SearchCoordinator", "HybridSearch").
-        for (int i = 1; i < query.Length; i++)
+
+        // Detect non-brand camelCase identifier tokens (e.g. "SearchCoordinator", "HybridSearch")
+        // while ignoring common brand names such as "iPhone" or "PowerPoint".
+        foreach (string rawToken in query.Split([' ', '\t', ',', ';', ':', '(', ')', '[', ']', '"', '\''], StringSplitOptions.RemoveEmptyEntries))
         {
-            if (char.IsLower(query[i - 1]) && char.IsUpper(query[i]))
-                return true;
+            if (rawToken.Length >= 4 && !CommonCamelCaseBrands.Contains(rawToken))
+            {
+                for (int i = 1; i < rawToken.Length; i++)
+                {
+                    if (char.IsLower(rawToken[i - 1]) && char.IsUpper(rawToken[i]))
+                        return true;
+                }
+            }
         }
+
+        int ambiguousHits = 0;
         foreach (string token in Ranking.Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            if (CodeQueryTerms.Contains(token)) return true;
+            if (UnambiguousCodeTerms.Contains(token)) return true;
+            if (AmbiguousCodeTerms.Contains(token))
+            {
+                ambiguousHits++;
+                if (ambiguousHits >= 2) return true;
+            }
         }
         return false;
     }

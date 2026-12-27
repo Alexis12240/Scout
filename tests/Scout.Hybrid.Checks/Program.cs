@@ -911,6 +911,40 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
         semantic: [new(trueSemanticDoc, 0.88f)]);
     Check(nineDocFused.Count == 9 && nineDocFused[0].Hit.Path == trueSemanticDoc.Path,
         "DigUp calibration: 0.88 semantic doc ranks #1 over 8 single-word lexical+name distractors on 3-word query");
+
+    // 6. Real-world variant: all 8 distractors ALSO appear in the semantic list 0.20 below (0.68 vs 0.88)
+    var semanticListWithDistractors = new List<SemanticHit> { new(trueSemanticDoc, 0.88f) };
+    semanticListWithDistractors.AddRange(eightDistractors.Select(d => new SemanticHit(d, 0.68f)));
+    var nineDocAllSemFused = HybridSearch.Fuse(
+        "regulacion termica bateria",
+        lexical: eightDistractors,
+        names: eightDistractors,
+        semantic: semanticListWithDistractors);
+    Check(nineDocAllSemFused.Count == 9 && nineDocAllSemFused[0].Hit.Path == trueSemanticDoc.Path,
+        "DigUp calibration: 0.88 semantic doc stays #1 even when all 8 single-word distractors also appear in semantic list at 0.68");
+
+    // 7. School/everyday words and common brand names must NOT trigger code mode over a real PDF
+    string[] nonCodeSchoolAndBrandQueries =
+    [
+        "apuntes de la clase de motores",
+        "función de transferencia del motor",
+        "método de elementos finitos",
+        "propagación de error en mediciones",
+        "recibo de mi iPhone",
+        "presentación PowerPoint de motores"
+    ];
+    var motorCs = H(@"C:\repo\src\Motor.cs", "motor");
+    var motorPdf = H(@"C:\docs\motor_estudio.pdf", "motor");
+    foreach (string q in nonCodeSchoolAndBrandQueries)
+    {
+        var qFused = HybridSearch.Fuse(
+            q,
+            lexical: [],
+            names: [],
+            semantic: [new(motorPdf, 0.65f), new(motorCs, 0.63f)]);
+        Check(qFused[0].Hit.Path == motorPdf.Path,
+            $"DigUp calibration: non-code query prefers PDF over .cs: {q}");
+    }
 }
 
 Console.WriteLine($"{checks}/{checks} checks passed");
