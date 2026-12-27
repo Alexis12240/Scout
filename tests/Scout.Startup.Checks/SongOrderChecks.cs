@@ -61,7 +61,19 @@ internal static partial class Program
 
             // With several pages on and none named, the last one is first and the others follow.
             settings.EnabledWebWidgets=["apple-music-web","spotify-web","youtube-music"];
+            string State()
+            {
+                var shown=(ResultPublisher<ResultItem>)Get(window,"results")!;
+                return $"[{box.Text}|page {Get(window,"internalPageOpen")}|web {Get(window,"webVisible")}|mode {Get(window,"mode")}|compact {Get(window,"compact")}|visible {window.IsVisible}|{shown.QueryKey}|published {shown.Publications}|last {((LastMusicPage)Get(window,"lastMusicPage")!).Id}|on {string.Join(" ",settings.EnabledWebWidgets)}|asked {MusicOrder.Parse(box.Text)}|{string.Join(", ",shown.Visible.Select(one=>one.Group+"/"+one.Title))}]";
+            }
+            string first3=State();
             await Offer("reproduce Noche de verano");
+            string second3=State();
+            if(((ResultPublisher<ResultItem>)Get(window,"results")!).Visible.All(one=>one.Command?.Id!=MusicOrder.Command))
+            {
+                await Task.Delay(1500);
+                Console.WriteLine("song: before "+first3+"\nsong: right after "+second3+"\nsong: later "+State());
+            }
             var offers=((ResultPublisher<ResultItem>)Get(window,"results")!).Visible.Where(one=>one.Command?.Id==MusicOrder.Command).ToArray();
             Check(offers.Select(one=>one.Subtitle).SequenceEqual(["Buscar en Spotify","Buscar en Apple Music","Buscar en YouTube Music"])
                 &&offers[0].IsBest&&offers.Skip(1).All(one=>one.Group==ResultGroups.AlsoIn),"song: with no page named, the others that are on are offered below ("+string.Join(", ",((ResultPublisher<ResultItem>)Get(window,"results")!).Visible.Select(one=>one.Group+"/"+one.Title+"/"+one.Subtitle))+")");
