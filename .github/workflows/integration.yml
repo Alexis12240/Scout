@@ -100,6 +100,10 @@ jobs:
         if: always()
         timeout-minutes: 6
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --web-pages
+      - name: Pages opening, turning and closing
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --page-turn
       - name: Upload the pages opening and closing
         if: always()
         uses: actions/upload-artifact@v4

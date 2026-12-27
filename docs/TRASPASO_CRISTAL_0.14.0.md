@@ -237,7 +237,7 @@ Decisión de Alexis: la barra sale de una cápsula y vuelve a ella, aunque el te
 - **Portada y página:** `WebWidgetWindow.Turn.cs`. El cristal va de un tamaño al otro con `Spring.Shape`, también de regreso y si se cambia de idea a la mitad; lo que se va se apaga en 90 ms y lo que llega entra detrás.
 - **La página con su cristal:** al abrir y cerrar, `WebWidgetPage.Crop` recorta su ventana sin que la página se vuelva a acomodar. Al crecer usa el lugar del cuadro anterior, porque el navegador se mueve antes que el cristal.
 - **La luz de una pulsación** se va con su botón (`LiquidPress`), y las secciones de Ajustes entran con `Motion.Reveal`.
-- **Prueba:** `Scout.Startup.Checks -- --web-pages`, al final; deja las tiras `turn-*.png` en el artefacto `page-turn`.
+- **Prueba:** `Scout.Startup.Checks -- --page-turn`; deja las tiras `turn-*.png` en el artefacto `page-turn`.
 - **De los widgets a la página** (lo eligió Alexis en una simulación): `GlassHandOver`. La ventanita nace encima del panel, del mismo tamaño y con una imagen de lo que tenía; el icono tocado viaja a la cabecera y el panel se cierra cuando ella ya está en pantalla. Si el usuario movió o fijó la ventanita, nace de la gota como antes.
 
 ## Dónde está todo

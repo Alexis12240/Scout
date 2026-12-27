@@ -12,7 +12,8 @@ internal static partial class Program
     /// in the real window. It leaves a strip of each, with the browser as a green box.</summary>
     static async Task RunPageTurnChecks(Scout.MainWindow window)
     {
-        if(!Scout.ScoutMotion.Enabled){Console.WriteLine("  nothing moves here: no turn to look at");return;}
+        Application.Current.Resources["UseAnimations"]=true;
+        Check(Scout.ScoutMotion.Enabled,"turn: Windows lets things move in this session");
         var limit=TimeSpan.FromSeconds(30);
         async Task Until(Func<bool> ready,string what){for(var end=DateTime.UtcNow+limit;!ready();await Task.Delay(30))if(DateTime.UtcNow>end)throw new TimeoutException(what);}
         const string host="scout-turn.invalid";
