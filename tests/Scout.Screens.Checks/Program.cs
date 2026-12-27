@@ -389,6 +389,7 @@ internal static class Program
             var cleanup = new StorageCleanupView(policy, token => policy.Review(Directory.GetFiles(folder), token), confirm: (_, _) => false, recycle: (_, _) => false);
             window = Page(Scrolled(cleanup), 560, 560); Pump(900);
             var boxes = Tree(cleanup).OfType<CheckBox>().ToArray(); Check(boxes.Length == 3 && boxes.All(b => b.IsChecked == false), "cleanup: every file is listed and none is chosen beforehand");
+            Check(boxes.All(b => b.Template.FindName("Box", b) is Border { ActualWidth: 20 } box && box.TranslatePoint(new Point(), b).X == 0 && b.Template.FindName("PART_Glass", b) is null), "cleanup: what is chosen from a list has a box, not a switch");
             boxes[0].IsChecked = true; Pump(200); Draw(window, "storage-3-cleanup"); window.Close();
             // Two identical files, and one that nobody has touched for months.
             var same = new byte[90000]; Random.Shared.NextBytes(same); foreach (string name in new[] { "Recibo.pdf", "Recibo (1).pdf" }) File.WriteAllBytes(Path.Combine(folder, name), same);

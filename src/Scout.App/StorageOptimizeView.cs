@@ -123,6 +123,7 @@ internal sealed class StorageOptimizeView : UserControl
         };
 
         var check = new FrameworkElementFactory(typeof(CheckBox));
+        check.SetResourceReference(StyleProperty, "PickBox");
         check.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, new Binding(nameof(OptimizeRow.Selected)) { Mode = BindingMode.TwoWay });
         check.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 6, 0, 6));
         check.SetValue(HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch);

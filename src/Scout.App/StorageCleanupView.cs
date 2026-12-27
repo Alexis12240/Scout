@@ -49,7 +49,7 @@ internal sealed class StorageCleanupView:UserControl
             new TextBlock{Text=UiText.Get(UiStrings.CleanupTitle),FontSize=19,FontWeight=FontWeights.SemiBold},
             new TextBlock{Text=UiText.Get(UiStrings.CleanupIntro),FontSize=13,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted"),
             status,list,new WrapPanel{Margin=new Thickness(0,16,0,0),Children={send,bin}},rules}};
-        var check=new FrameworkElementFactory(typeof(CheckBox));check.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,new Binding(nameof(Row.Selected)){Mode=BindingMode.TwoWay});check.SetValue(FrameworkElement.MarginProperty,new Thickness(0,6,0,6));
+        var check=new FrameworkElementFactory(typeof(CheckBox));check.SetResourceReference(StyleProperty,"PickBox");check.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,new Binding(nameof(Row.Selected)){Mode=BindingMode.TwoWay});check.SetValue(FrameworkElement.MarginProperty,new Thickness(0,6,0,6));
         check.SetValue(Control.HorizontalContentAlignmentProperty,HorizontalAlignment.Stretch);check.SetBinding(System.Windows.Automation.AutomationProperties.NameProperty,new Binding(nameof(Row.Title)));check.SetBinding(ToolTipProperty,new Binding(nameof(Row.Whole)));
         FrameworkElementFactory Text(string property,double size,string brush)
         {
