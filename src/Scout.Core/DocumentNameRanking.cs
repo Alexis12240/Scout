@@ -4,6 +4,8 @@ using System.Text.RegularExpressions;
 
 namespace Scout.Core;
 
+public enum CodeQueryIntent { None, Ambiguous, Explicit }
+
 // Name relevance must not depend on FTS document length (which includes body).
 public static partial class DocumentNameRanking
 {
@@ -152,24 +154,16 @@ public static partial class DocumentNameRanking
     static readonly HashSet<string> UnambiguousCodeTerms = new(StringComparer.OrdinalIgnoreCase)
     {
         "code", "codigo", "código", "python", "rust", "csharp", "arduino",
-        "shader", "hlsl", "glsl", "sql", "regex", "api", "commit", "github", "git",
+        "shader", "hlsl", "glsl", "sql", "regex", "commit", "github",
         "xaml", "json", "xml", "yaml", "toml", "docker", "cmake", "makefile",
-        "compiler", "compilador", "simd", "avx2", "csproj", "struct", "interface",
-        "stacktrace", "exception"
+        "compiler", "compilador", "simd", "avx2", "csproj"
     };
 
     static readonly HashSet<string> AmbiguousCodeTerms = new(StringComparer.OrdinalIgnoreCase)
     {
         "clase", "class", "funcion", "función", "function", "metodo", "método", "method",
-        "script", "bug", "error", "kernel", "dll", "exe"
-    };
-
-    static readonly HashSet<string> CommonCamelCaseBrands = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "iphone", "ipad", "icloud", "imac", "ipod", "itunes", "ios", "macos", "macbook", "airpods",
-        "powerpoint", "onenote", "onedrive", "sharepoint", "libreoffice", "openoffice",
-        "youtube", "whatsapp", "tiktok", "linkedin", "playstation", "chatgpt", "openai",
-        "deepseek", "geforce", "thinkpad", "webview", "directx", "opengl", "autofill", "autoplay"
+        "script", "bug", "error", "kernel", "api", "interface", "struct", "git",
+        "stacktrace", "exception", "dll", "exe"
     };
 
     /// <summary>Returns true when the file is a generated artifact, lockfile, minified bundle,
@@ -202,47 +196,47 @@ public static partial class DocumentNameRanking
         return ext.Length > 1 && SourceCodeExtensions.Contains(ext);
     }
 
-    /// <summary>Returns true when the user's query clearly targets source code, identifiers,
-    /// or developer artifacts. A single ambiguous academic/everyday word (e.g. "clase", "función",
-    /// "método", "error") or common brand name ("iPhone", "PowerPoint") does not trigger code mode.</summary>
-    public static bool QueryTargetsCode(string query)
+    /// <summary>Classifies whether the query explicitly targets source code (Explicit: boost code),
+    /// contains ambiguous academic/brand/identifier cues (Ambiguous: neutral, neither boost nor demote),
+    /// or has no code signal at all (None: prefer personal documents over source code).</summary>
+    public static CodeQueryIntent ClassifyCodeIntent(string query)
     {
-        if (string.IsNullOrWhiteSpace(query)) return false;
-        if (QueryMentionsExtension(query)) return true;
+        if (string.IsNullOrWhiteSpace(query)) return CodeQueryIntent.None;
+        if (QueryMentionsExtension(query)) return CodeQueryIntent.Explicit;
         if (query.Contains("code:", StringComparison.OrdinalIgnoreCase)
             || query.Contains("c#", StringComparison.OrdinalIgnoreCase)
             || query.Contains("c++", StringComparison.OrdinalIgnoreCase)
             || query.Contains('_', StringComparison.Ordinal))
         {
-            return true;
+            return CodeQueryIntent.Explicit;
         }
 
-        // Detect non-brand camelCase identifier tokens (e.g. "SearchCoordinator", "HybridSearch")
-        // while ignoring common brand names such as "iPhone" or "PowerPoint".
+        bool sawAmbiguous = false;
         foreach (string rawToken in query.Split([' ', '\t', ',', ';', ':', '(', ')', '[', ']', '"', '\''], StringSplitOptions.RemoveEmptyEntries))
         {
-            if (rawToken.Length >= 4 && !CommonCamelCaseBrands.Contains(rawToken))
+            if (rawToken.Length >= 3)
             {
                 for (int i = 1; i < rawToken.Length; i++)
                 {
                     if (char.IsLower(rawToken[i - 1]) && char.IsUpper(rawToken[i]))
-                        return true;
+                    {
+                        sawAmbiguous = true;
+                        break;
+                    }
                 }
             }
         }
 
-        int ambiguousHits = 0;
         foreach (string token in Ranking.Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            if (UnambiguousCodeTerms.Contains(token)) return true;
-            if (AmbiguousCodeTerms.Contains(token))
-            {
-                ambiguousHits++;
-                if (ambiguousHits >= 2) return true;
-            }
+            if (UnambiguousCodeTerms.Contains(token)) return CodeQueryIntent.Explicit;
+            if (AmbiguousCodeTerms.Contains(token)) sawAmbiguous = true;
         }
-        return false;
+
+        return sawAmbiguous ? CodeQueryIntent.Ambiguous : CodeQueryIntent.None;
     }
+
+    public static bool QueryTargetsCode(string query) => ClassifyCodeIntent(query) == CodeQueryIntent.Explicit;
 
     /// <summary>Returns true when the filename uses an internal, system, or artifact
     /// extension that users rarely intend to open unless they type the extension explicitly.</summary>
