@@ -66,7 +66,7 @@ internal static partial class Program
             if((bool)Get(window,"internalPageOpen")!)Call(window,"CloseInternalPage");
             if(Big())Call(window,"ClosePreview");
             await Task.Delay(60);
-            // A search of Scout that was still on its way would put its own results over this one.
+            // A search that was still on its way would come in the middle of a check.
             ((System.Windows.Threading.DispatcherTimer)Get(window,"searchTimer")!).Stop();
             Call(window,"InvalidateSearch");
             Choose(note);
@@ -79,8 +79,13 @@ internal static partial class Program
         await When(()=>window.IsVisible&&window.IsActive);
         Call(window,"UpdateLauncherLayout");
         await Task.Delay(400);
+        string written=query.Text;
         try
         {
+            // The list is alive, and Scout searches again by itself, more so just after it opens: with the path of the note written,
+            // every one of those searches finds the note, instead of leaving in its place something without information.
+            query.Text=file;
+            if(!await When(()=>(list.SelectedItem as Scout.ResultItem)?.Hit.Path==file))throw new InvalidOperationException("Scout does not find the note by its path ["+Now()+"]");
             var places=new (string Name,Func<Task> Go)[]
             {
                 ("in the bar",()=>{query.Focus();return Task.CompletedTask;}),
@@ -95,7 +100,6 @@ internal static partial class Program
                 bool taken=Press(Key.I,Key.LeftCtrl);string then=Now();
                 bool told=await When(Details);
                 Expect(told,$"Ctrl I opens the information, with the keyboard {name}{(told?"":$" (taken {taken}; before {at}; after {then})")}");
-                if(!told)foreach(var entry in Scout.FailureLog.Recent(8))Console.WriteLine($"  FAILS: log {entry.CapturedUtc:HH:mm:ss.fff} {entry.Origin} {entry.Type} {entry.Stack?.ReplaceLineEndings(" | ")}");
                 if(Details()){Press(Key.I,Key.LeftCtrl);Expect(await When(()=>!Details()),$"and Ctrl I again leaves it, {name}");}
 
                 await Clean();await go();
@@ -155,6 +159,7 @@ internal static partial class Program
         finally
         {
             await Clean();
+            query.Text=written;
             settings.CompactLauncher=compact;
             window.Hide();
             try{folder.Delete(true);}catch(IOException){}

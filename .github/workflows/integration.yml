@@ -34,6 +34,6 @@ jobs:
         run: |
           $bad = 0
           # A busy machine, as when Scout has just started: half of the rounds.
-          if (${{ matrix.round }} % 2) { 1..([Environment]::ProcessorCount) | ForEach-Object { Start-Job { while ($true) { } } | Out-Null } }
+          if ($true) { 1..([Environment]::ProcessorCount) | ForEach-Object { Start-Job { while ($true) { } } | Out-Null } }
           1..20 | ForEach-Object { "== $_"; dotnet run --no-build --project tests/Scout.Startup.Checks -c Release -- --shortcuts 2>&1 | Select-String 'FAILS|Exception:|every announced'; if ($LASTEXITCODE -ne 0) { $bad++ } }
           if ($bad) { throw "$bad de 20" }
