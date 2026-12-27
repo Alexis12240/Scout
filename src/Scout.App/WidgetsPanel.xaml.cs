@@ -24,6 +24,8 @@ public partial class WidgetsPanel : Popup
     readonly Func<ScoutTask?> task;
     readonly ScoutTimer timer;
     readonly Func<bool> timed;
+    readonly GlassLayers layers;
+    readonly FocusFade focus=new();
     LiquidBackdropCapture? backdrop;
     IslandFrameClock frames;
     double growth,speed,closing=-1,closingFrom;
@@ -41,6 +43,8 @@ public partial class WidgetsPanel : Popup
         Resources.MergedDictionaries.Add(ThemePalette.Glass);
         PlacementTarget=owner;CustomPopupPlacementCallback=Place;
         legibility=new(Tint,Shadow,rim:Rim);
+        layers=new(Lens);
+        focus.Unsettled+=()=>{if(closing<0)StartTicking();};focus.Jumped+=ShowFocus;
         LensMask.SizeChanged+=(_,_)=>ClipLens();
         Contents.SizeChanged+=(_,_)=>{if(!ticking)Pose(growth);};
         clock.Tick+=(_,_)=>Refresh();
@@ -60,7 +64,7 @@ public partial class WidgetsPanel : Popup
         Scroller.MaxHeight=Math.Max(SeedSize*4,screen.Height/VisualTreeHelper.GetDpi(owner).DpiScaleY-2*Body.Margin.Top);
         Contents.Measure(new Size(PanelWidth,double.PositiveInfinity));
         growth=ScoutMotion.Enabled?0:1;speed=0;closing=-1;
-        Pose(growth);
+        focus.Watch(true);ShowFocus();
         IsOpen=true;
         clock.Start();
         if(growth<1)StartTicking();
@@ -80,7 +84,7 @@ public partial class WidgetsPanel : Popup
         {
             backdrop?.DetachSurface(Lens);
             backdrop=live;
-            backdrop?.AttachSurface(Lens);
+            backdrop?.AttachSurface(layers);
         }
         Lens.Visibility=live is null?Visibility.Collapsed:Visibility.Visible;
     }
@@ -105,7 +109,7 @@ public partial class WidgetsPanel : Popup
 
     void Finish()
     {
-        StopTicking();clock.Stop();closing=-1;
+        StopTicking();clock.Stop();closing=-1;focus.Watch(false);
         backdrop?.DetachSurface(Lens);backdrop=null;
         IsOpen=false;
         Finished?.Invoke();
@@ -128,6 +132,7 @@ public partial class WidgetsPanel : Popup
     {
         double dt=frames.Advance(e);
         if(dt<=0)return;
+        if(!focus.Settled){focus.Advance(dt);ShowFocus();}
         if(closing>=0)
         {
             closing+=dt/Motion.FloatLeaveSeconds;
@@ -143,10 +148,18 @@ public partial class WidgetsPanel : Popup
                 speed+=(Spring.Floating.Stiffness*(1-growth)-Spring.Floating.Damping*speed)*step;
                 growth+=speed*step;
             }
-            if(Math.Abs(1-growth)<0.0008&&Math.Abs(speed)<0.02){growth=1;StopTicking();}
+            if(Math.Abs(1-growth)<0.0008&&Math.Abs(speed)<0.02){growth=1;speed=0;if(focus.Settled)StopTicking();}
         }
         Pose(growth);
         backdrop?.UpdateCrops();
+    }
+
+    /// <summary>With another application in use, the glass and what it holds step back like the bar does.</summary>
+    void ShowFocus()
+    {
+        var presence=GlassPresence.Focused(focus.Value);
+        layers.Presence=presence;Rim.Light=presence.Light;Shadow.Presence=presence.Shadow;
+        Pose(growth);
     }
 
     /// <summary>From a drop beside the bar to the whole panel.</summary>
@@ -165,8 +178,9 @@ public partial class WidgetsPanel : Popup
             Shadow.InvalidateVisual();Rim.InvalidateVisual();
             ClipLens();
         }
-        Contents.Opacity=Math.Clamp((t-ContentFrom)/(1-ContentFrom),0,1);
-        Contents.IsHitTestVisible=Contents.Opacity>0.5&&closing<0;
+        double seen=Math.Clamp((t-ContentFrom)/(1-ContentFrom),0,1);
+        Contents.Opacity=seen*focus.Content;
+        Contents.IsHitTestVisible=seen>0.5&&closing<0;
     }
 
     void ClipLens()

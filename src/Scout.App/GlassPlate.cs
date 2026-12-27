@@ -13,6 +13,7 @@ internal sealed class GlassPlate : Grid
     readonly Border lens=new(){Visibility=Visibility.Collapsed},tint=new();
     readonly GlassRim rim=new();
     readonly LiquidLegibility legibility;
+    readonly GlassLayers layers;
     LiquidBackdropCapture? backdrop;
     double radius;
 
@@ -26,12 +27,16 @@ internal sealed class GlassPlate : Grid
     internal GlassPlate(double radius,bool slim)
     {
         IsHitTestVisible=false;
+        layers=new(lens);
         mask.Children.Add(lens);
         Children.Add(shadow);Children.Add(mask);Children.Add(tint);Children.Add(rim);
         legibility=new(tint,shadow,slim:slim,rim:rim);
         mask.SizeChanged+=(_,_)=>ClipLens();
         Radius=radius;
     }
+
+    /// <summary>How much of the glass is there. The tint stays, so the text is always protected.</summary>
+    internal GlassPresence Presence{set{layers.Presence=value;rim.Light=value.Light;shadow.Presence=value.Shadow;}}
 
     internal double Radius
     {
@@ -60,7 +65,7 @@ internal sealed class GlassPlate : Grid
         {
             Detach();
             backdrop=live;
-            if(live is not null){live.AttachSurface(lens);live.BackdropSampled+=OnSampled;}
+            if(live is not null){live.AttachSurface(layers);live.BackdropSampled+=OnSampled;}
         }
         lens.Visibility=live is null?Visibility.Collapsed:Visibility.Visible;
     }

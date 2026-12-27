@@ -22,6 +22,11 @@ internal static partial class Program
         {
             small.Open(null,Brushes.Black,0);
             await Until(()=>small.IsVisible&&Get(small,"growth")! is 1.0,"the page opens");
+            var focus=(Scout.Glass.FocusFade)Get(small,"focus")!;var frame=(Scout.WebWidgetFrame)Get(small,"frame")!;
+            focus.Aim(0);
+            await Until(()=>frame.Handle.Opacity==0.5,"the page steps back without focus");
+            focus.Aim(1);
+            await Until(()=>frame.Handle.Opacity==1,"and comes back with it");
             typeof(Scout.WebWidgetWindow).GetProperty("Pinned",Fields)!.SetValue(small,true);
             var bar=window.BarBounds;var start=window.PointToScreen(bar.TopLeft);
             Call(small,"MoveTo",start);
