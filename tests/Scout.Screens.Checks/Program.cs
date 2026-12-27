@@ -122,6 +122,9 @@ internal static class Program
             new(UiText.Get(UiStrings.AskRecycle, 14), UiText.Get(UiStrings.AskRecycleAfter, "2.4 GB"), UiText.Get(UiStrings.AskRecycleAction), Destroys: true),
             SystemActions.About(CommandCatalog.All.Single(command => command.Id == "shutdown")),
             new(UiText.Get(UiStrings.AskWindowsSearchOff), UiText.Get(UiStrings.AskWindowsSearchOffAfter), UiText.Get(UiStrings.AskWindowsSearchOffAction), Commands: "sc config WSearch start= disabled\nsc stop WSearch"),
+            new(UiText.Get(UiStrings.AskForgetLearning), UiText.Get(UiStrings.AskForgetLearningAfter), UiText.Get(UiStrings.SettingsForget), Destroys: true),
+            new(UiText.Get(UiStrings.AskPageOff, "WhatsApp Web"), UiText.Get(UiStrings.AskPageOffAfter), UiText.Get(UiStrings.AskPageOffAction)),
+            new(UiText.Get(UiStrings.AskReplaceTimer, "10 min"), UiText.Get(UiStrings.AskReplaceTimerAfter, "25 min"), UiText.Get(UiStrings.AskReplaceTimerAction)),
         ];
         for (int i = 0; i < questions.Length; i++)
         {

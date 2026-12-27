@@ -40,7 +40,7 @@ public partial class MainWindow
         Add(UiStrings.TrayDiagnostics,()=>OpenDialog(ShowDiagnostics));
         Add(UiStrings.TrayStorage,()=>OpenDialog(()=>OpenPreferences(PreferenceSection.Storage)));
         Add(UiStrings.TrayFavorites,()=>OpenDialog(async()=>await ManageFavorites()));
-        Add(UiStrings.TrayAppearance,()=>OpenDialog(Preferences));
+        Add(UiStrings.TrayAppearance,()=>OpenDialog(()=>OpenPreferences(PreferenceSection.Appearance)));
         Add(UiStrings.TrayFolders,()=>OpenDialog(async()=>await ChooseFolders()));
         menu.Items.Add(TrayLine());
         Add(indexingBusy ? UiStrings.TrayUpdating : UiStrings.TrayUpdate,()=>OpenDialog(async()=>{paused=false;await IndexNow();}));
@@ -49,7 +49,7 @@ public partial class MainWindow
         string version=typeof(MainWindow).Assembly.GetName().Version?.ToString(3)??"";
         var count=TrayRowItem(UiText.Get(UiStrings.TrayCount,version,indexCount));count.IsEnabled=false;menu.Items.Add(count);
         Add(UiStrings.AboutTitle,()=>OpenDialog(ShowScoutInformation));
-        Add(UiStrings.TrayExit,ExitScout);
+        Add(UiStrings.TrayExit,AskToExit);
         popup.Closed+=(_,_)=>{if(ReferenceEquals(trayMenu,popup))trayMenu=null;};
         popup.Deactivated+=(_,_)=>popup.Dismiss();
         popup.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){popup.Dismiss();e.Handled=true;}};

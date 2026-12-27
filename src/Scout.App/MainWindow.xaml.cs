@@ -466,7 +466,7 @@ public partial class MainWindow : Window
         dialog.IsKeyBridgeInstalled=IsKeyBridgeInstalledForCurrentApp;
         dialog.CanPrepareKeyBridge=CanPrepareKeyBridgeFromCurrentApp;
         dialog.ToggleKeyBridge=ToggleKeyBridgeOptInAsync;
-        dialog.ForgetQueryPreferences=()=>ForgetQueryPreferencesAsync().Observe("forget-query-preferences");
+        dialog.ForgetQueryPreferences=AskToForgetLearning;
         activePreferences=dialog;
         dialog.SectionChanged=section=>{if(internalPageOpen)PageTitle.Text=UiText.Get(PreferenceSections.Label(section));};
         ShowInternalWindow(dialog,_=>
@@ -919,7 +919,7 @@ public partial class MainWindow : Window
                 if(await ExecuteScoutCommand(command.Id))return;
                 switch(command.Id)
                 {
-                    case "scout-exit":if(ConfirmDialog.Ask(this,UiText.Get(UiStrings.QuitScout)))ExitScout();return;
+                    case "scout-exit":AskToExit();return;
                 }
                 var message=await SystemActions.Execute(command,this,previous,AssistantIntentResolver.Resolve(QueryBox.Text));
                 if(message is not null){Remember(item);if(command.Id.StartsWith("volume-")||command.Id=="mute"){foreach(var row in results.Visible.Where(r=>r.Command?.Id.StartsWith("volume-")==true||r.Command?.Id=="mute"))row.SetFeedback(message);DeliverAnswer(item);}else if(command.Id.StartsWith("brightness-")||QuickToggles.ReportsInRow(command.Id)){item.SetFeedback(message);DeliverAnswer(item);}else if(message.Length>0)Notify(message);else Hide();}
@@ -1053,7 +1053,7 @@ public partial class MainWindow : Window
             foreach(var control in SemanticControls())Add(control.Label,UiStrings.ModeSemantic,control.Icon,control.Run);
             Add(UiStrings.AboutTitle,UiStrings.KindApplication,"InfoIcon",ShowScoutInformation);
 
-            Add(UiStrings.TrayExit,UiStrings.KindApplication,"ExitIcon",ExitScout);
+            Add(UiStrings.TrayExit,UiStrings.KindApplication,"ExitIcon",AskToExit);
         }
         entries=PanelAction.Nest(entries,(UiText.Get(UiStrings.MenuCopy),"CopyIcon"),(UiText.Get(UiStrings.MenuDetails),"InfoIcon"),(UiText.Get(UiStrings.MenuIndex),"DatabaseIcon"),(UiText.Get(UiStrings.MenuWebWidgets),"GlobeIcon"));
         // Pinning follows the submenus under their line, without a heading for a single row.
@@ -1081,10 +1081,10 @@ public partial class MainWindow : Window
             var png=new System.Windows.Media.Imaging.PngBitmapEncoder();
             png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
             var dir=System.IO.Directory.CreateDirectory(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),"Scout"));
-            using var file=System.IO.File.Create(System.IO.Path.Combine(dir.FullName,$"Scout-{DateTime.Now:yyyyMMdd-HHmmss-fff}.png"));
-            png.Save(file);
+            using(var file=System.IO.File.Create(System.IO.Path.Combine(dir.FullName,$"Scout-{DateTime.Now:yyyyMMdd-HHmmss-fff}.png")))png.Save(file);
+            Notify(UiText.Get(UiStrings.SnapshotSaved));
         }
-        catch(Exception error){System.Windows.MessageBox.Show(this,error.Message,"Scout");}
+        catch(Exception error){FailureLog.RecordTolerated(error,"snapshot");Notify(UiText.Get(UiStrings.SnapshotFailed));}
     }
 
     PreferencesWindow? activePreferences;

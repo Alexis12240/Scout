@@ -318,11 +318,11 @@ public partial class MascotWizardView : UserControl
 
         ThemeLabel.Text = en ? "Visual theme" : "Tema visual";
         RefractionToggle.Content = en
-            ? "Liquid Glass optical refraction (opt-in)"
+            ? "Liquid Glass optical refraction (optional)"
             : "Refracción óptica Liquid Glass (opcional)";
         RefractionNoteText.Text = en
-            ? "Off by default. When enabled, Scout locally captures the desktop backdrop behind the window for real-time refraction; no images ever leave your PC."
-            : "Desactivada por defecto. Al activarla, Scout captura localmente el fondo detrás de la ventana para calcular la refracción óptica en tiempo real; ninguna imagen sale de tu equipo.";
+            ? "On by default. Scout locally captures the desktop backdrop behind the window for real-time refraction; no images ever leave your PC."
+            : "Activada por defecto. Scout captura localmente el fondo detrás de la ventana para calcular la refracción óptica en tiempo real; ninguna imagen sale de tu equipo.";
 
         HotkeyLabel.Text = UiText.Get(UiStrings.SettingsShortcut);
         HotkeyHintText.Text = en

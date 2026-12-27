@@ -21,8 +21,6 @@ internal static class ConfirmDialog
 {
     const double Edge=20;
     static readonly HashSet<Window> activeOwners=[];
-    /// <summary>The main window only asks before leaving Scout.</summary>
-    internal static bool Ask(Window owner,string leaving)=>Ask(owner,new Question(leaving,UiText.Get(UiStrings.AskQuitAfter),UiText.Get(UiStrings.AskQuit)));
     internal static bool Ask(Window owner,Question question)
     {
         if(!activeOwners.Add(owner))return false;

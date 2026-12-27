@@ -80,8 +80,8 @@
                         Height="40"
                         Padding="0"
                         Content="{DynamicResource SkipBackIcon}"
-                        ToolTip="Anterior"
-                        AutomationProperties.Name="Pista anterior"
+                        ToolTip="{DynamicResource Ui.NowPlaying.Previous}"
+                        AutomationProperties.Name="{DynamicResource Ui.NowPlaying.Previous}"
                         Click="OnPrevClick">
                     <Button.Resources><CornerRadius x:Key="ButtonCorner">20</CornerRadius></Button.Resources>
                 </Button>
@@ -92,8 +92,8 @@
                         Height="40"
                         Padding="0"
                         Content="{DynamicResource PlayIcon}"
-                        ToolTip="Reproducir o pausar"
-                        AutomationProperties.Name="Reproducir o pausar"
+                        ToolTip="{DynamicResource Ui.NowPlaying.PlayPause}"
+                        AutomationProperties.Name="{DynamicResource Ui.NowPlaying.PlayPause}"
                         Click="OnPlayPauseClick">
                     <Button.Resources><CornerRadius x:Key="ButtonCorner">20</CornerRadius></Button.Resources>
                 </Button>
@@ -103,8 +103,8 @@
                         Height="40"
                         Padding="0"
                         Content="{DynamicResource SkipForwardIcon}"
-                        ToolTip="Siguiente"
-                        AutomationProperties.Name="Pista siguiente"
+                        ToolTip="{DynamicResource Ui.NowPlaying.Next}"
+                        AutomationProperties.Name="{DynamicResource Ui.NowPlaying.Next}"
                         Click="OnNextClick">
                     <Button.Resources><CornerRadius x:Key="ButtonCorner">20</CornerRadius></Button.Resources>
                 </Button>

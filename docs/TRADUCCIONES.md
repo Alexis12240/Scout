@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1862 (`es-MX` / `en-US`)  
-- `Scout.App`: 1446 claves
+**Total de claves sincronizadas:** 1873 (`es-MX` / `en-US`)  
+- `Scout.App`: 1457 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 122 claves
@@ -1917,4 +1917,15 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `About.Credits` | `Scout.App` | `AboutCredits` | Scout: licencia Apache 2.0.<br>Iconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).<br>Letra: Inter (SIL OFL 1.1).<br>Piezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).<br>Los modelos que descargas conservan su propia licencia. | Scout: Apache License 2.0.<br>Icons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).<br>Typeface: Inter (SIL OFL 1.1).<br>Parts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).<br>The models you download keep their own license. |
 | `Browser.EscapeHint` | `Scout.App` | `BrowserEscapeHint` | Esc vuelve a los resultados | Esc goes back to the results |
 | `Browser.Secure` | `Scout.App` | `BrowserSecure` | Conexión segura | Secure connection |
+| `Ask.ForgetLearning` | `Scout.App` | `AskForgetLearning` | ¿Olvidar lo que Scout aprendió de tus búsquedas? | Forget what Scout learned from your searches? |
+| `Ask.ForgetLearningAfter` | `Scout.App` | `AskForgetLearningAfter` | Los resultados vuelven a su orden de siempre. Tus archivos y tus favoritos no se borran. | Results go back to their usual order. Your files and favorites are not deleted. |
+| `Ask.ReplaceTimer` | `Scout.App` | `AskReplaceTimer` | ¿Empezar un temporizador de {0}? | Start a timer of {0}? |
+| `Ask.ReplaceTimerAfter` | `Scout.App` | `AskReplaceTimerAfter` | Ya hay uno de {0} en marcha y este ocupa su lugar. | One of {0} is already running, and this one takes its place. |
+| `Ask.ReplaceTimerAction` | `Scout.App` | `AskReplaceTimerAction` | Cambiar | Replace |
+| `Ask.PageOff` | `Scout.App` | `AskPageOff` | ¿Apagar {0}? | Turn off {0}? |
+| `Ask.PageOffAfter` | `Scout.App` | `AskPageOffAfter` | Se cierra su sesión en Scout. Si la enciendes otra vez, tendrás que entrar de nuevo. | Its session in Scout closes. If you turn it back on, you will have to sign in again. |
+| `Ask.PageOffShared` | `Scout.App` | `AskPageOffShared` | Se cierra su sesión en Scout. La cuenta sigue abierta para {0}. | Its session in Scout closes. The account stays open for {0}. |
+| `Ask.PageOffAction` | `Scout.App` | `AskPageOffAction` | Apagar | Turn off |
+| `Snapshot.Saved` | `Scout.App` | `SnapshotSaved` | Imagen guardada en Imágenes, carpeta Scout | Image saved in Pictures, Scout folder |
+| `Snapshot.Failed` | `Scout.App` | `SnapshotFailed` | No se pudo guardar la imagen. Revisa que haya espacio en el disco. | The image could not be saved. Check that there is free disk space. |
 <!-- END_TRANSLATION_INDEX -->
