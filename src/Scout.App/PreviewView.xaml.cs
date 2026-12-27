@@ -76,8 +76,10 @@ public partial class PreviewView : UserControl, IDisposable
     bool slideAskedFor;
     /// <summary>How the slides look, in the same order as those of the text. Null when the file does not say it.</summary>
     SlideDeck? slideDeck;
-    SlidePictures? slidePictures;
+    OfficePictures? slidePictures;
     SlideSelection? slideSelection;
+    /// <summary>How the Word document looks, or null when only its text is known; and the one that is on the screen.</summary>
+    WordSheet? wordSheet, shownPaper;
 
     WorkbookModel? activeWorkbook;
     List<string> activeExcelTerms = [];
@@ -106,7 +108,7 @@ public partial class PreviewView : UserControl, IDisposable
     PreviewSurface structuredOfficeSurface = PreviewSurface.Text;
     string structuredOfficeNote = "";
 
-    enum PreviewSurface { Text, Office, Shell, Pdf, Html, Picture, Video, Nothing }
+    enum PreviewSurface { Text, Office, Shell, Pdf, Html, Picture, Video, Folder, Application, Nothing }
 
     static string ToggleToMatchesLabel => UiText.Get(UiStrings.PreviewToggleToMatches);
     static string ToggleToVisualLabel => UiText.Get(UiStrings.PreviewToggleToVisual);
@@ -238,11 +240,18 @@ public partial class PreviewView : UserControl, IDisposable
         HtmlHost.Visibility = surface == PreviewSurface.Html ? Visibility.Visible : Visibility.Collapsed;
         PictureScroller.Visibility = surface == PreviewSurface.Picture ? Visibility.Visible : Visibility.Collapsed;
         Video.Visibility = surface == PreviewSurface.Video ? Visibility.Visible : Visibility.Collapsed;
+        FolderPanel.Visibility = surface == PreviewSurface.Folder ? Visibility.Visible : Visibility.Collapsed;
+        AppPanel.Visibility = surface == PreviewSurface.Application ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void ResetTextCardFrame(bool documentSheet, bool codeSheet)
     {
         UsePaper(TextCardFrame, documentSheet);
+        shownPaper = null;
+        TextCardFrame.ClearValue(WidthProperty);
+        TextCardFrame.ClearValue(HorizontalAlignmentProperty);
+        Text.ClearValue(LayoutTransformProperty);
+        Text.ClearValue(TextOptions.TextFormattingModeProperty);
         if (documentSheet)
         {
             TextCardFrame.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
@@ -295,11 +304,12 @@ public partial class PreviewView : UserControl, IDisposable
         {
             if (hit.Kind == HitKinds.Folder)
             {
-                if (!await Task.Run(() => store.CanAccessDirectory(hit.Path), cancellation.Token))
-                    throw new IOException(UiText.Get(UiStrings.FolderNoLongerAvailable));
-                ShowSurface(PreviewSurface.Text);
-                SetPlainText(UiText.Get(UiStrings.Folder) + hit.Path + UiText.Get(UiStrings.PressEnterResultsOpen));
-                Note.Text = UiText.Get(UiStrings.LocalFolder);
+                await LoadFolderAsync(hit, store);
+                return;
+            }
+            if (hit.Kind == HitKinds.App)
+            {
+                await LoadAppAsync(hit);
                 return;
             }
             if (!File.Exists(hit.Path)) throw new IOException(UiText.Get(UiStrings.FileUnavailable));
@@ -444,6 +454,10 @@ public partial class PreviewView : UserControl, IDisposable
         slideDeck = null;
         slidePictures = null;
         slideSelection = null;
+        wordSheet = null;
+        workbookLook = null;
+        sheetPictures = null;
+        sheetBoard = null;
         SheetTabsPanel.Children.Clear();
         sheetTabButtons.Clear();
         SheetGridHost.Children.Clear();

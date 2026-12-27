@@ -11542,6 +11542,62 @@
       "en-US": "{0} pages"
     },
     {
+      "key": "Preview.PageStarts",
+      "field": "PreviewPageStarts",
+      "scope": "Scout.App",
+      "es-MX": "Página {0}",
+      "en-US": "Page {0}"
+    },
+    {
+      "key": "Preview.Recent",
+      "field": "PreviewRecent",
+      "scope": "Scout.App",
+      "es-MX": "Lo más reciente",
+      "en-US": "Most recent"
+    },
+    {
+      "key": "Preview.FolderEmpty",
+      "field": "PreviewFolderEmpty",
+      "scope": "Scout.App",
+      "es-MX": "Esta carpeta está vacía",
+      "en-US": "This folder is empty"
+    },
+    {
+      "key": "Preview.FolderOutside",
+      "field": "PreviewFolderOutside",
+      "scope": "Scout.App",
+      "es-MX": "Scout no busca en esta carpeta, por eso no enseña lo que tiene.",
+      "en-US": "Scout does not search this folder, so its contents are not shown."
+    },
+    {
+      "key": "Preview.OneItem",
+      "field": "PreviewOneItem",
+      "scope": "Scout.App",
+      "es-MX": "1 elemento",
+      "en-US": "1 item"
+    },
+    {
+      "key": "Preview.Items",
+      "field": "PreviewItems",
+      "scope": "Scout.App",
+      "es-MX": "{0:N0} elementos",
+      "en-US": "{0:N0} items"
+    },
+    {
+      "key": "Preview.Version",
+      "field": "PreviewVersion",
+      "scope": "Scout.App",
+      "es-MX": "Versión {0}",
+      "en-US": "Version {0}"
+    },
+    {
+      "key": "Preview.WindowsApp",
+      "field": "PreviewWindowsApp",
+      "scope": "Scout.App",
+      "es-MX": "Aplicación de Windows",
+      "en-US": "Windows app"
+    },
+    {
       "key": "Preview.OneSheet",
       "field": "PreviewOneSheet",
       "scope": "Scout.App",

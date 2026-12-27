@@ -96,6 +96,7 @@ public partial class PreviewView
     void InitializeTools()
     {
         TextPanel.Children.Add(matchBorder);
+        InitializePlaces();
         loading.Tick += (_, _) =>
         {
             loading.Stop();
@@ -104,6 +105,7 @@ public partial class PreviewView
         Unloaded += (_, _) => loading.Stop();
         PreviewKeyDown += Back_Key;
         OfficePanel.SizeChanged += (_, _) => PlaceSlideThumbs();
+        TextPanel.SizeChanged += (_, _) => FitPaper();
         PictureScroller.SizeChanged += (_, _) => ShowPictureSize();
         PictureScroller.PreviewMouseLeftButtonDown += (_, e) =>
         {
