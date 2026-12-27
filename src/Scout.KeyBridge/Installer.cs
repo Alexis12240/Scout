@@ -143,14 +143,22 @@ internal static class Installer
         string path=Path.GetFullPath(ScoutKeyBridgeProtocol.DirectoryPath+suffix+Guid.NewGuid().ToString("N"));
         if(Path.GetDirectoryName(path)!=Path.GetFullPath(parent))throw new InvalidDataException();NoLinks(path);return path;
     }
+    // Without a Scout to serve, the helper closes by itself after 30 seconds.
+    static readonly TimeSpan HelperExit=TimeSpan.FromSeconds(40);
+    /// <summary>An installed Scout, or a preview build downloaded to try it.</summary>
+    internal static bool RecognizedClient(string client)
+    {
+        string? folder=Path.GetDirectoryName(client);
+        return folder is not null&&File.Exists(client)&&(File.Exists(Path.Combine(folder,".scout-installation.json"))||File.Exists(Path.Combine(folder,"scout-preview.json")));
+    }
+    internal static bool OwnedBy(Program.Configuration? owner,string sid)=>owner is not null&&owner.Sid==sid&&!string.IsNullOrWhiteSpace(owner.Client);
     internal static int Install(string? requestedClient=null)
     {
         Program.RequireAdministrator();
         string client=requestedClient is null?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Scout","Scout.exe"):Path.GetFullPath(requestedClient),destination=ScoutKeyBridgeProtocol.DirectoryPath;
         if(requestedClient is not null&&(!Path.IsPathFullyQualified(requestedClient)||!string.Equals(Path.GetFileName(client),"Scout.exe",StringComparison.OrdinalIgnoreCase)))throw new InvalidDataException("Cliente Scout no valido.");
         NoLinks(client);
-        if(!File.Exists(client)||!File.Exists(Path.Combine(Path.GetDirectoryName(client)!,".scout-installation.json")))throw new IOException("No se encuentra la instalación de Scout del usuario actual.");
-        if(ScoutKeyBridgeProtocol.IsProcessRunningAt("Scout",client))throw new IOException("Cierra Scout normalmente antes de actualizar el auxiliar.");
+        if(!RecognizedClient(client))throw new IOException("No se encuentra la instalación de Scout del usuario actual.");
         // Validate every incoming byte before stopping the installed helper.
         var manifest=ReadManifest(AppContext.BaseDirectory);NoLinks(destination);
         dynamic service=Scheduler();dynamic folder=service.GetFolder(@"\");dynamic? previous=Existing(folder);
@@ -164,7 +172,9 @@ internal static class Installer
         if(installed)
         {
             var owner=JsonSerializer.Deserialize<Program.Configuration>(File.ReadAllText(Path.Combine(destination,"owner.json")));
-            if(owner is null||owner.Sid!=ScoutKeyBridgeProtocol.Sid||!string.Equals(owner.Client,client,StringComparison.OrdinalIgnoreCase))throw new IOException("Propietario del auxiliar no válido.");
+            // Same user, another copy of Scout: the helper serves one copy at a time and moves to
+            // the one that asked, always behind the administrator prompt. Another user is refused.
+            if(!OwnedBy(owner,ScoutKeyBridgeProtocol.Sid))throw new IOException("Propietario del auxiliar no válido.");
             var old=ReadManifest(destination);
             // Reject unexpected data instead of moving another product's files.
             var allowed=old.Keys.Select(p=>PackagePath(destination,p)).Concat(new[]{"owner.json","bridge-files.json","installation-receipt.json"}.Select(p=>Path.Combine(destination,p))).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -174,6 +184,7 @@ internal static class Installer
                 NoLinks(entry);if(Directory.Exists(entry))dirs.Enqueue(entry);else if(!allowed.Contains(entry))throw new IOException("Archivo ajeno en el auxiliar: "+Path.GetFileName(entry));
             }
         }
+        // Reinstalling from the protected folder itself has nothing to copy.
         if(installed&&string.Equals(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory),Path.TrimEndingDirectorySeparator(destination),StringComparison.OrdinalIgnoreCase))return 0;
         bool wasRunning=previous is not null&&(int)previous.State==4;
         if(previous is not null)
@@ -181,6 +192,9 @@ internal static class Installer
             previous.Stop(0);var watch=Stopwatch.StartNew();
             while((int)previous.State==4&&watch.Elapsed<TimeSpan.FromSeconds(5))Thread.Sleep(50);
             if((int)previous.State==4)throw new IOException("El auxiliar anterior no terminó; se conserva.");
+            // The task ends with its launcher; the folder can only move once the helper itself is gone.
+            while(ScoutKeyBridgeProtocol.IsProcessRunningAt("Scout.KeyBridge",ScoutKeyBridgeProtocol.Executable)&&watch.Elapsed<HelperExit)Thread.Sleep(100);
+            if(ScoutKeyBridgeProtocol.IsProcessRunningAt("Scout.KeyBridge",ScoutKeyBridgeProtocol.Executable))throw new IOException("El auxiliar anterior sigue abierto; se conserva.");
         }
         string? backup=null;bool registered=false,registryTouched=false;
         try
