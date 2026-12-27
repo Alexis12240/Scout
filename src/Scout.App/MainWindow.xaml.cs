@@ -187,7 +187,8 @@ public partial class MainWindow : Window
         };
         Deactivated+=(_,_)=>
         {
-            StopPlayingBars(rest:false);
+            // The window that takes the focus may also be one of Scout: it is known a moment later.
+            Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(UpdatePlayingBars));
             QueueBackdropRefresh();
         };
         IsEnabledChanged+=(_,_)=>QueueBackdropRefresh();

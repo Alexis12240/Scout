@@ -44,7 +44,7 @@ internal struct Loudness
 }
 
 /// <summary>The button of the music in the bar: the cover and five bars with its colour, as wide as what it has to show.
-/// In pause the bars rest as dots.</summary>
+/// In pause the cover stays and the bars rest as dots.</summary>
 internal sealed class PlayingBars : FrameworkElement
 {
     const double High = 32.0, BarWide = 3.0, BarGap = 2.0, Tallest = 18.0, Lowest = 3.0;
@@ -68,6 +68,9 @@ internal sealed class PlayingBars : FrameworkElement
     static Brush Frozen(Brush brush) { brush.Freeze(); return brush; }
 
     internal bool Playing { get; set; }
+
+    /// <summary>Somebody is using Scout. Otherwise the bars settle and wait, without drawing anything more.</summary>
+    internal bool Live { get; set; } = true;
 
     /// <summary>There is a song, playing or in pause.</summary>
     internal bool HasTrack { get; set; }
@@ -126,15 +129,15 @@ internal sealed class PlayingBars : FrameworkElement
         return Frozen(brush);
     }
 
-    double RoomWanted => Playing && cover is not null && !LiquidBrushes.IsHighContrast ? 1.0 : 0.0;
-    double Target(int bar, double? heard) => Playing ? BarRhythm.At(bar, seconds, heard) : HasTrack ? 0.0 : BarRhythm.Still(bar);
+    double RoomWanted => (Playing || HasTrack) && cover is not null && !LiquidBrushes.IsHighContrast ? 1.0 : 0.0;
+    double Target(int bar, double? heard) => Playing ? Live ? BarRhythm.At(bar, seconds, heard) : BarRhythm.Still(bar) : HasTrack ? 0.0 : BarRhythm.Still(bar);
 
     /// <summary>One step. False once nothing else moves.</summary>
     internal bool Advance(double dt)
     {
         seconds += dt;
-        double? heard = Playing && Level?.Invoke() is { } peak ? loudness.Hear(peak, dt) : null;
-        bool moves = Playing;
+        double? heard = Playing && Live && Level?.Invoke() is { } peak ? loudness.Hear(peak, dt) : null;
+        bool moves = Playing && Live;
         for (int i = 0; i < height.Length; i++)
         {
             double target = Target(i, heard);
