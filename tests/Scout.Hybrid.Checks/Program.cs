@@ -840,4 +840,63 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
         $"Lab E10: 5,000-candidate prefix lookup stays fast ({swAuto.Elapsed.TotalMilliseconds:F2} ms)");
 }
 
+// DigUp-inspired ranking calibration: conceptual semantic prominence, generated noise demotion,
+// code-vs-document lane separation, and multimodal parity
+{
+    // 1. Strong conceptual semantic hit (0.82 cosine) outranks weak single-word lexical hit on natural query
+    var weakLex = H(@"C:\docs\notas_generales.txt", "mención breve de motor sin contexto");
+    var strongSem = H(@"C:\docs\tesis_control_dinamico.pdf", "regulación de velocidad en actuadores rotativos");
+    var semFused = HybridSearch.Fuse(
+        "como regular velocidad de un motor",
+        lexical: [weakLex],
+        names: [],
+        semantic: [new(strongSem, 0.82f)]);
+    Check(semFused.Count == 2 && semFused[0].Hit.Path == strongSem.Path,
+        "DigUp calibration: strong conceptual semantic hit (0.82) outranks weak single-word lexical hit");
+
+    // 2. Generated noise (MainWindow.g.cs / package-lock.json) is demoted below real documents
+    var genNoise = H(@"C:\repo\obj\Debug\MainWindow.g.cs", "package lock generated");
+    var realDoc = H(@"C:\docs\arquitectura_ventana.md", "diseño de ventana principal");
+    var noiseFused = HybridSearch.Fuse(
+        "ventana principal arquitectura",
+        lexical: [genNoise, realDoc],
+        names: [genNoise],
+        semantic: null);
+    Check(noiseFused.Count == 2 && noiseFused[0].Hit.Path == realDoc.Path,
+        "DigUp calibration: generated obj/*.g.cs artifact is demoted below real document");
+
+    // 3. Code vs. personal document separation
+    var codeFile = H(@"C:\repo\src\MotorController.cs", "motor control loop");
+    var docFile = H(@"C:\docs\reporte_motor.pdf", "reporte del motor de pruebas");
+    var nonCodeQuery = HybridSearch.Fuse(
+        "reporte del motor de pruebas",
+        lexical: [codeFile, docFile],
+        names: [],
+        semantic: [new(codeFile, 0.65f), new(docFile, 0.65f)]);
+    Check(nonCodeQuery[0].Hit.Path == docFile.Path,
+        "DigUp calibration: non-code natural query prefers personal PDF over .cs code file");
+
+    var codeQuery = HybridSearch.Fuse(
+        "codigo funcion motor controller",
+        lexical: [docFile, codeFile],
+        names: [],
+        semantic: [new(docFile, 0.65f), new(codeFile, 0.65f)]);
+    Check(codeQuery[0].Hit.Path == codeFile.Path,
+        "DigUp calibration: explicit code query promotes .cs source file over PDF");
+
+    // 4. Multimodal parity: photo/PDF-page with Media evidence and strong cosine beats plain text tie
+    var textTie = H(@"C:\docs\apuntes.txt", "diagrama de sistema");
+    var mediaHit = H(@"C:\photos\grafica_motor.png", "imagen") with
+    {
+        Media = new("image_visual", 0, 0)
+    };
+    var mediaFused = HybridSearch.Fuse(
+        "grafica de un motor electrico",
+        lexical: [],
+        names: [],
+        semantic: [new(textTie, 0.68f), new(mediaHit, 0.68f)]);
+    Check(mediaFused[0].Hit.Path == mediaHit.Path,
+        "DigUp calibration: native multimodal image/page receives parity boost on descriptive query");
+}
+
 Console.WriteLine($"{checks}/{checks} checks passed");

@@ -333,16 +333,49 @@ public static partial class HybridSearch
             // Literal filename/stem equality is direct evidence even when punctuation
             // splits the name into several tokens (music-library-respaldo), or the
             // filename contains spaces. Natural-language inference must not erase it.
-            // Obscure/internal extensions (e.g. .msg, .dat, .mui, .tmp, .log) do not
-            // receive exact-stem Tier 3 override unless the user explicitly asked for
-            // an extension, preventing artifacts like "hi.msg" from outranking real docs.
-            bool obscureUnrequested = !DocumentNameRanking.QueryMentionsExtension(query)
-                && DocumentNameRanking.IsObscureExtension(candidate.Hit.Title);
+            // Obscure/internal extensions (e.g. .msg, .dat, .mui, .tmp, .log) and generated
+            // artifacts (lockfiles, *.g.cs, obj/, bin/, node_modules/) do not receive exact-stem
+            // Tier 3 override unless the user explicitly asked for an extension.
+            bool queryMentionsExt = DocumentNameRanking.QueryMentionsExtension(query);
+            bool queryTargetsCode = DocumentNameRanking.QueryTargetsCode(query);
+            bool obscureUnrequested = !queryMentionsExt && DocumentNameRanking.IsObscureExtension(candidate.Hit.Title);
+            bool generatedNoise = !queryMentionsExt && DocumentNameRanking.IsGeneratedNoise(candidate.Hit.Title, candidate.Hit.Path);
             if (obscureUnrequested)
             {
                 candidate.Score = Math.Max(0.0, candidate.Score - 0.012);
             }
-            bool exact = !obscureUnrequested && candidate.NameRank.HasValue && DocumentNameRanking.Exact(candidate.Hit.Title, query);
+            if (generatedNoise)
+            {
+                candidate.Score = Math.Max(0.0, candidate.Score - 0.018);
+            }
+
+            // DigUp-inspired conceptual semantic prominence & multimodal parity on natural queries:
+            // strong semantic cosine (>= 0.55) lifts conceptual hits over weak single-word lexical hits,
+            // and native multimodal evidence (photos, PDF pages, audio/video) competes evenly with text.
+            if (natural && !obscureUnrequested && !generatedNoise)
+            {
+                if (candidate.RawSemanticScore is float rawSem && float.IsFinite(rawSem))
+                {
+                    if (rawSem >= 0.55f)
+                    {
+                        double margin = Math.Clamp((rawSem - 0.45) / 0.40, 0.0, 1.0);
+                        candidate.Score += 0.0028 * margin;
+                    }
+                    if (candidate.Hit.Media is not null && rawSem >= StrongSemanticEvidenceThreshold)
+                    {
+                        double mediaMargin = Math.Clamp((rawSem - 0.40) / 0.45, 0.0, 1.0);
+                        candidate.Score += 0.006 * mediaMargin;
+                    }
+                }
+                if (!queryMentionsExt && DocumentNameRanking.IsCodeFile(candidate.Hit.Title))
+                {
+                    candidate.Score = queryTargetsCode
+                        ? candidate.Score + 0.006
+                        : Math.Max(0.0, candidate.Score - 0.009);
+                }
+            }
+
+            bool exact = !obscureUnrequested && !generatedNoise && candidate.NameRank.HasValue && DocumentNameRanking.Exact(candidate.Hit.Title, query);
             candidate.EvidenceTier = exact
                 ? 3
                 : natural && candidate.Hit.PhraseMatch
