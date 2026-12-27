@@ -119,7 +119,7 @@ internal static partial class Program
                 if(command.Contains("--search-reconcile"))RunSearchReconcileChecks(window,root);
                 if(command.Contains("--storage-surface"))await RunStorageSurfaceChecks(window,root);
                 if(command.Contains("--daily-0135"))await RunDailyUsabilityChecks(window,store,library,root);
-                if(command.Contains("--web-pages")){await RunPinnedPageChecks(window);await RunWebPagesChecks(window);}
+                if(command.Contains("--web-pages")){await RunPinnedPageChecks(window);await RunWebPagesChecks(window);await RunLeftoverWindowChecks(window);}
                 if(command.Contains("--quiet-notices"))await RunQuietNoticeChecks(window);
                 if(command.Contains("--entrance"))await RunEntranceChecks(window);
                 if(command.Contains("--first-run"))await RunFirstRunChecks(window);
