@@ -18,7 +18,7 @@ internal sealed class NewsBell : Grid
 
     readonly System.Windows.Shapes.Path drawing=new(){Width=20,Height=20,Stretch=Stretch.Uniform};
     readonly Image own=new(){Width=20,Height=20};
-    readonly TextBlock number=new(){FontSize=10.5,FontWeight=FontWeights.Bold,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+    readonly TextBlock number=new(){FontSize=12,FontWeight=FontWeights.Bold,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
 
     internal event Action? Pressed;
 

@@ -399,7 +399,7 @@ public partial class PreviewView
 
         if (windowStart > 1)
         {
-            var topNotice = new Paragraph(new Run(UiText.Get(UiStrings.PreviewOmittedPreviousLines, windowStart - 1))) { Margin = new Thickness(0, 0, 0, 6), FontSize = 11 };
+            var topNotice = new Paragraph(new Run(UiText.Get(UiStrings.PreviewOmittedPreviousLines, windowStart - 1))) { Margin = new Thickness(0, 0, 0, 6), FontSize = 12 };
             topNotice.SetResourceReference(TextElement.ForegroundProperty, "Muted");
             doc.Blocks.Add(topNotice);
         }
@@ -479,7 +479,7 @@ public partial class PreviewView
 
         if (windowEnd < totalLines)
         {
-            var bottomNotice = new Paragraph(new Run(UiText.Get(UiStrings.PreviewLimited).TrimStart('\r', '\n'))) { Margin = new Thickness(0, 6, 0, 0), FontSize = 11 };
+            var bottomNotice = new Paragraph(new Run(UiText.Get(UiStrings.PreviewLimited).TrimStart('\r', '\n'))) { Margin = new Thickness(0, 6, 0, 0), FontSize = 12 };
             bottomNotice.SetResourceReference(TextElement.ForegroundProperty, "Muted");
             doc.Blocks.Add(bottomNotice);
         }

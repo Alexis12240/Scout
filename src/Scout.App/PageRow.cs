@@ -12,8 +12,6 @@ namespace Scout;
 internal static class PageRow
 {
     internal const double Height=44;
-    static readonly Geometry Handle=Frozen("M 5,9 L 19,9 M 5,15 L 19,15"),Plus=Frozen("M 12,5 L 12,19 M 5,12 L 19,12");
-    static Geometry Frozen(string data){var shape=Geometry.Parse(data);shape.Freeze();return shape;}
 
     /// <param name="actions">They show in the chosen row and under the pointer. The others stay quiet.</param>
     internal static ListBoxItem Create(object value,FrameworkElement icon,string title,string? note,params FrameworkElement[] actions)
@@ -40,11 +38,10 @@ internal static class PageRow
     /// <summary>What the row is dragged by. Moving with Alt and the arrows does the same.</summary>
     internal static Border Grip(string help)
     {
-        var grip=new Border{Child=Line(Handle,20,"Muted"),Width=32,Height=32,Background=Brushes.Transparent,Cursor=System.Windows.Input.Cursors.SizeNS,ToolTip=help,Margin=new Thickness(2,0,0,0)};
+        var grip=new Border{Child=UiIcons.CreateMaterialIcon("DragHandleMaterialIcon",20,"Muted"),Width=32,Height=32,Background=Brushes.Transparent,Cursor=System.Windows.Input.Cursors.SizeNS,ToolTip=help,Margin=new Thickness(2,0,0,0)};
         AutomationProperties.SetName(grip,help);return grip;
     }
-    internal static FrameworkElement Add(string text)=>new StackPanel{Orientation=Orientation.Horizontal,Children={new Border{Child=Line(Plus,18,"Ink"),Margin=new Thickness(0,0,8,0)},new TextBlock{Text=text,VerticalAlignment=VerticalAlignment.Center}}};
-    static Viewbox Line(Geometry shape,double size,string brush)=>new(){Width=size,Height=size,IsHitTestVisible=false,Child=new Canvas{Width=24,Height=24,Children={new System.Windows.Shapes.Path{Data=shape,StrokeThickness=1.75,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round}.UseTheme(System.Windows.Shapes.Shape.StrokeProperty,brush)}}};
+    internal static FrameworkElement Add(string text)=>new StackPanel{Orientation=Orientation.Horizontal,Children={new Border{Child=UiIcons.CreateMaterialIcon("AddMaterialIcon",18),Margin=new Thickness(0,0,8,0)},new TextBlock{Text=text,VerticalAlignment=VerticalAlignment.Center}}};
 
     /// <summary>The icon Windows gives to it. Until it arrives, or if there is none, the one Scout has for its kind.</summary>
     internal static FrameworkElement Icon(Hit hit,CommandSpec? command=null)

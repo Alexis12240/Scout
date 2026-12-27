@@ -5,8 +5,8 @@
   <glass:GlassRim x:Name="Rim" Radius="17" Top="0.3"/>
   <ListBox x:Name="Choices" Margin="5" Background="Transparent" BorderThickness="0" Focusable="False" Foreground="{DynamicResource Ink}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" MouseLeftButtonUp="Choice_Click">
    <ListBox.ItemTemplate><DataTemplate><Grid Height="36" Margin="13,0,10,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-    <TextBlock Text="{Binding Label}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-    <Border Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0"><Border.Style><Style TargetType="Border" BasedOn="{StaticResource KeyChip}"><Setter Property="CornerRadius" Value="5"/><Style.Triggers><DataTrigger Binding="{Binding Shortcut}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style><TextBlock Text="{Binding Shortcut}" FontSize="10" Foreground="{DynamicResource Muted}"/></Border>
+    <TextBlock Text="{Binding Label}" FontSize="14.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+    <Border Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0"><Border.Style><Style TargetType="Border" BasedOn="{StaticResource KeyChip}"><Setter Property="CornerRadius" Value="5"/><Style.Triggers><DataTrigger Binding="{Binding Shortcut}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style><TextBlock Text="{Binding Shortcut}" FontSize="12" Foreground="{DynamicResource Muted}"/></Border>
    </Grid></DataTemplate></ListBox.ItemTemplate>
   </ListBox>
  </Grid>

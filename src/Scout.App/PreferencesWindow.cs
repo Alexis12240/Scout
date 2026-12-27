@@ -406,7 +406,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         identity.Children.Add(mascot);
         var palette=Swatches(34);palette.HorizontalAlignment=HorizontalAlignment.Center;palette.Margin=new Thickness(0,10,0,4);
         identity.Children.Add(palette);
-        var colorLabel=new TextBlock{HorizontalAlignment=HorizontalAlignment.Center,FontSize=14};
+        var colorLabel=new TextBlock{HorizontalAlignment=HorizontalAlignment.Center,FontSize=14.5};
         identity.Children.Add(colorLabel);
         updateMascot=()=>{
             mascot.SetColor(BrandColor);
@@ -444,7 +444,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             // The color says where you are: only the current section has it.
             var glyph=UiIcons.CreateMaterialIcon(iconName,17,"Ink");var current=UiIcons.CreateMaterialIcon(iconName,17,"Accent");
             line.Children.Add(new Grid{Margin=new Thickness(0,0,10,0),VerticalAlignment=VerticalAlignment.Center,Children={glyph,current}});
-            var caption=new TextBlock{MaxWidth=(SectionsWidth-16-47)/Glass.TextScale.Current,FontSize=13.5,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};
+            var caption=new TextBlock{MaxWidth=(SectionsWidth-16-47)/Glass.TextScale.Current,FontSize=14.5,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};
             sectionMarks[pair.Key]=(glyph,current,caption);
             UiText.Bind(caption,TextBlock.TextProperty,PreferenceSections.Label(pair.Key));
             UiText.Bind(pair.Value,AutomationProperties.NameProperty,PreferenceSections.Label(pair.Key));
@@ -554,7 +554,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     void AddCalendarRow()
     {
         // Whoever has the link sees the calendar, so it is not written in the open either.
-        var link=new PasswordBox{BorderThickness=new Thickness(0),Background=Brushes.Transparent,FontSize=13,VerticalContentAlignment=VerticalAlignment.Center,Padding=new Thickness(12,0,12,0),MinHeight=34};
+        var link=new PasswordBox{BorderThickness=new Thickness(0),Background=Brushes.Transparent,FontSize=12.5,VerticalContentAlignment=VerticalAlignment.Center,Padding=new Thickness(12,0,12,0),MinHeight=34};
         link.SetResourceReference(ForegroundProperty,"Ink");link.SetResourceReference(PasswordBox.CaretBrushProperty,"Ink");
         UiText.Bind(link,AutomationProperties.NameProperty,UiStrings.SettingsCalendarLink);
         var field=new Border{Child=link,CornerRadius=new CornerRadius(17),Margin=new Thickness(0,0,8,0)}.UseTheme(Border.BackgroundProperty,"GlassControlFill");

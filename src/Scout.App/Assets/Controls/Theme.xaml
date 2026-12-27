@@ -94,7 +94,7 @@
   <Setter Property="MinHeight" Value="40"/><Setter Property="FontSize" Value="15"/><Setter Property="Padding" Value="20,7"/><Setter Property="FocusVisualStyle" Value="{StaticResource LargeButtonFocus}"/>
  </Style>
  <Style x:Key="SettingsToggle" TargetType="CheckBox">
-  <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontSize" Value="13"/><Setter Property="Margin" Value="0,4,0,4"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+  <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Margin" Value="0,4,0,4"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
    <Grid x:Name="Root" Background="Transparent"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <ContentPresenter VerticalAlignment="Center" Margin="0,0,14,0" RecognizesAccessKey="True"/>
@@ -142,7 +142,7 @@
   <Style TargetType="CheckBox" BasedOn="{StaticResource SettingsToggle}"/>
  <!-- To choose several things of a list. What is turned on or off is a switch. -->
  <Style x:Key="PickBox" TargetType="CheckBox">
-  <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+  <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
    <Grid x:Name="Root" Background="Transparent"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
     <Border x:Name="Ring" Width="28" Height="28" CornerRadius="10" BorderBrush="{DynamicResource ButtonFocusBrush}" BorderThickness="2" Margin="-4,0" Visibility="Collapsed" IsHitTestVisible="False"/>
@@ -176,12 +176,12 @@
  </Style>
  <!-- A row of a menu: 36 high, its key in a chip and a check at the right on the current one. -->
  <Style TargetType="MenuItem">
-  <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="36"/><Setter Property="Padding" Value="12,0"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+  <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="FontSize" Value="14.5"/><Setter Property="MinHeight" Value="36"/><Setter Property="Padding" Value="12,0"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
    <Border x:Name="MenuChrome" Background="Transparent" Padding="{TemplateBinding Padding}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="8">
     <DockPanel>
      <Viewbox x:Name="Check" DockPanel.Dock="Right" Width="16" Height="16" Margin="18,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"><Canvas Width="24" Height="24"><Path Data="{DynamicResource CheckMaterialIcon}" Fill="{DynamicResource Ink}"/></Canvas></Viewbox>
-     <Border x:Name="Key" DockPanel.Dock="Right" Margin="24,0,0,0" Padding="6,2" CornerRadius="5" Background="{DynamicResource ChipBrush}" BorderBrush="{DynamicResource ChipLineBrush}" BorderThickness="1" VerticalAlignment="Center"><TextBlock Text="{TemplateBinding InputGestureText}" FontSize="11"/></Border>
+     <Border x:Name="Key" DockPanel.Dock="Right" Margin="24,0,0,0" Padding="6,2" CornerRadius="5" Background="{DynamicResource ChipBrush}" BorderBrush="{DynamicResource ChipLineBrush}" BorderThickness="1" VerticalAlignment="Center"><TextBlock Text="{TemplateBinding InputGestureText}" FontSize="12"/></Border>
      <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
     </DockPanel>
    </Border>
