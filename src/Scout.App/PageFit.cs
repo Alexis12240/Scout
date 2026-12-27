@@ -21,8 +21,14 @@ internal sealed class PageFit
         "if(r.width&&r.width<w*0.9)continue;const least=parseFloat(getComputedStyle(c).minWidth);"+
         "if(least>w&&r.left<w*0.1&&e.scrollWidth<=r.width+40)n=Math.max(n,Math.round(r.width));next.push(c);}}return [n,w];})()";
 
+    static readonly Dictionary<string,double> Known=new(StringComparer.OrdinalIgnoreCase){["web.whatsapp.com"]=580,["open.spotify.com"]=800};
+
+    /// <summary>The narrowest place where the page is still whole; zero when it is not known to ask for any.</summary>
+    internal static double Narrowest(string address)
+        =>Uri.TryCreate(address,UriKind.Absolute,out var at)&&Known.TryGetValue(at.Host,out double need)?Math.Ceiling(need*Least):0;
+
     /// <summary>Measured with nobody signed in; whatever else a page asks for is learned from it.</summary>
-    readonly Dictionary<string,double> needs=new(StringComparer.OrdinalIgnoreCase){["web.whatsapp.com"]=580,["open.spotify.com"]=800};
+    readonly Dictionary<string,double> needs=new(Known,StringComparer.OrdinalIgnoreCase);
     string host="";
     double own=1;
 

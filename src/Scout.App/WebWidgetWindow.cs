@@ -300,7 +300,7 @@ internal sealed partial class WebWidgetWindow : Window
             if(growth!=1||closing>=0)return;
             var area=System.Windows.Forms.Screen.FromHandle(Handle).WorkingArea;
             double scale=VisualTreeHelper.GetDpi(this).DpiScaleX;
-            if(x==1)Width=Math.Clamp(Width+e.HorizontalChange,WebWidgetState.LeastWidth+Room*2,Math.Max(WebWidgetState.LeastWidth,area.Width/scale)+Room*2);
+            if(x==1)Width=Math.Clamp(Width+e.HorizontalChange,WebWidgetState.LeastWidthOf(Page.Id)+Room*2,Math.Max(WebWidgetState.LeastWidthOf(Page.Id),area.Width/scale)+Room*2);
             if(y==1)Height=Math.Clamp(Height+e.VerticalChange,WebWidgetState.LeastHeight+Room*2,Math.Max(WebWidgetState.LeastHeight,area.Height/scale)+Room*2);
         };
         grip.DragCompleted+=(_,_)=>sizes.Keep(Page.Id,Width-Room*2,Height-Room*2);

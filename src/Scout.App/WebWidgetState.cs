@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using Scout.Core;
 namespace Scout;
 
 /// <summary>The size each web page was left at. It lives with the sessions of the pages, and goes with them.</summary>
@@ -12,6 +13,11 @@ internal sealed class WebWidgetState(string file)
 
     Dictionary<string,Size>? sizes;
 
+    /// <summary>What the glass takes from the page at both sides.</summary>
+    const double Sides=30;
+    /// <summary>Narrower, the page would be cut.</summary>
+    internal static double LeastWidthOf(string page)=>Math.Max(LeastWidth,PageFit.Narrowest(WebWidgetCatalog.FindById(page)?.Url??"")+Sides);
+
     /// <summary>These two ask for a wide window, and at 400 they had to shrink until they could hardly be read.</summary>
     static Size First(string page)=>page.ToLowerInvariant() switch
     {
@@ -21,11 +27,11 @@ internal sealed class WebWidgetState(string file)
     };
 
     // The common size was also written down on opening a page, without anybody having chosen it.
-    internal Size SizeOf(string page)=>Sizes.TryGetValue(page,out var size)&&size!=new Size(DefaultWidth,DefaultHeight)?Fit(size,First(page)):First(page);
+    internal Size SizeOf(string page)=>Sizes.TryGetValue(page,out var size)&&size!=new Size(DefaultWidth,DefaultHeight)?Fit(page,size):First(page);
 
     internal void Keep(string page,double width,double height)
     {
-        var size=Fit(new(Math.Round(width),Math.Round(height)),First(page));
+        var size=Fit(page,new(Math.Round(width),Math.Round(height)));
         if(!Opened(page)||SizeOf(page)!=size)Write(page,size);
     }
 
@@ -59,6 +65,6 @@ internal sealed class WebWidgetState(string file)
         return good;
     }
 
-    static Size Fit(Size size,Size first)=>new(Clamp(size.Width,LeastWidth,first.Width),Clamp(size.Height,LeastHeight,first.Height));
+    static Size Fit(string page,Size size)=>new(Clamp(size.Width,LeastWidthOf(page),First(page).Width),Clamp(size.Height,LeastHeight,First(page).Height));
     static double Clamp(double value,double least,double fallback)=>double.IsFinite(value)?Math.Clamp(value,least,Most):fallback;
 }
