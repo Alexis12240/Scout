@@ -155,6 +155,12 @@ K	Ask.ReprocessAction	es-MX	Borrar y empezar
 K	Ask.ReprocessAction	en-US	Erase and start over
 K	Ask.ReprocessAfter	es-MX	Scout vuelve a leer tus documentos para buscar por significado. Tus archivos, tus preferencias y los modelos descargados no se borran.
 K	Ask.ReprocessAfter	en-US	Scout reads your documents again to search by meaning. Your files, preferences and downloaded models are not deleted.
+K	Ask.Unify	es-MX	¿Guardar una sola vez {0} archivos repetidos?
+K	Ask.Unify	en-US	Keep {0} repeated files only once?
+K	Ask.UnifyAction	es-MX	Guardar una vez
+K	Ask.UnifyAction	en-US	Keep once
+K	Ask.UnifyAfter	es-MX	Se liberan {0}. Los archivos siguen en su lugar, pero comparten el mismo contenido: si cambias uno, cambian los demás.
+K	Ask.UnifyAfter	en-US	This frees {0}. The files stay where they are but share the same content: changing one changes the others.
 K	Ask.WindowsSearchOff	es-MX	¿Desactivar la búsqueda de Windows?
 K	Ask.WindowsSearchOff	en-US	Turn off Windows Search?
 K	Ask.WindowsSearchOffAction	es-MX	Desactivar
@@ -315,6 +321,42 @@ K	Clipboard.NameCopied	es-MX	Nombre copiado.
 K	Clipboard.NameCopied	en-US	Name copied.
 K	Clipboard.PathCopied	es-MX	Ruta copiada.
 K	Clipboard.PathCopied	en-US	Path copied.
+K	Clutter.Again	es-MX	Buscar otra vez
+K	Clutter.Again	en-US	Search again
+K	Clutter.Failed	es-MX	No se pudo terminar la búsqueda. No se ha borrado nada.
+K	Clutter.Failed	en-US	The search could not finish. Nothing was deleted.
+K	Clutter.Found	es-MX	{0} elementos, {1} en total
+K	Clutter.Found	en-US	{0} items, {1} in total
+K	Clutter.FoundOne	es-MX	1 elemento, {0}
+K	Clutter.FoundOne	en-US	1 item, {0}
+K	Clutter.Intro	es-MX	Temporales, registros, instaladores viejos y carpetas vacías. Tú eliges qué va a la papelera.
+K	Clutter.Intro	en-US	Temporary files, logs, old installers and empty folders. You choose what goes to the Recycle Bin.
+K	Clutter.KindBuild	es-MX	Se vuelve a crear al compilar
+K	Clutter.KindBuild	en-US	Created again when building
+K	Clutter.KindEmpty	es-MX	Carpeta vacía
+K	Clutter.KindEmpty	en-US	Empty folder
+K	Clutter.KindExtracted	es-MX	Comprimido que ya abriste
+K	Clutter.KindExtracted	en-US	Archive already extracted
+K	Clutter.KindInstaller	es-MX	Instalador o comprimido
+K	Clutter.KindInstaller	en-US	Installer or archive
+K	Clutter.KindLog	es-MX	Registro
+K	Clutter.KindLog	en-US	Log
+K	Clutter.KindOther	es-MX	Sin uso
+K	Clutter.KindOther	en-US	Not in use
+K	Clutter.KindTemporary	es-MX	Temporal
+K	Clutter.KindTemporary	en-US	Temporary
+K	Clutter.Partial	es-MX	Hay más por revisar: la búsqueda se detuvo para no tardar.
+K	Clutter.Partial	en-US	There is more to look at: the search stopped so as not to take long.
+K	Clutter.Reading	es-MX	Buscando lo que ya no usas en tus carpetas…
+K	Clutter.Reading	en-US	Looking for what you no longer use in your folders…
+K	Clutter.SelectAll	es-MX	Elegir todo
+K	Clutter.SelectAll	en-US	Choose all
+K	Clutter.Send	es-MX	Mandar a la papelera ({0})
+K	Clutter.Send	en-US	Move to the Recycle Bin ({0})
+K	Clutter.Sent	es-MX	{0} a la papelera, {1} en total.
+K	Clutter.Sent	en-US	{0} to the Recycle Bin, {1} in total.
+K	Clutter.Title	es-MX	Lo que ya no usas
+K	Clutter.Title	en-US	What you no longer use
 K	Command.BrightnessAt	es-MX	Brillo al {0}%
 K	Command.BrightnessAt	en-US	Brightness at {0}%
 K	Command.BrightnessDetail	es-MX	Compatible con pantallas que expongan control de brillo WMI.
@@ -559,6 +601,8 @@ K	Command.scout-updates.Detail	es-MX	Comprobar nuevas versiones en el canal púb
 K	Command.scout-updates.Detail	en-US	Check new versions on the signed public channel.
 K	Command.scout-updates.Title	es-MX	Buscar actualizaciones de Scout
 K	Command.scout-updates.Title	en-US	Check for Scout updates
+K	Command.scout-widgets.Detail	es-MX	Temporizador, lo que lees, tu equipo y tus páginas.
+K	Command.scout-widgets.Detail	en-US	Timer, what you are reading, this computer and your pages.
 K	Command.screenshot.Detail	es-MX	Abre la herramienta de recorte de Windows.
 K	Command.screenshot.Detail	en-US	Open the Windows snipping tool.
 K	Command.screenshot.Title	es-MX	Recorte de pantalla
@@ -1653,10 +1697,16 @@ K	NowPlaying.PlayPause	es-MX	Reproducir o pausar
 K	NowPlaying.PlayPause	en-US	Play or pause
 K	NowPlaying.Previous	es-MX	Pista anterior
 K	NowPlaying.Previous	en-US	Previous track
+K	NowPlaying.Seek	es-MX	Avance de la canción
+K	NowPlaying.Seek	en-US	Song position
+K	NowPlaying.SeekRefused	es-MX	Esta aplicación no dejó mover la canción.
+K	NowPlaying.SeekRefused	en-US	This app did not let the song be moved.
 K	NowPlaying.ShortcutHint	es-MX	F4 · Reproduciendo ahora
 K	NowPlaying.ShortcutHint	en-US	F4 · Now Playing
 K	NowPlaying.System	es-MX	Audio del equipo
 K	NowPlaying.System	en-US	PC audio
+K	NowPlaying.TimeOf	es-MX	{0} de {1}
+K	NowPlaying.TimeOf	en-US	{0} of {1}
 K	NowPlaying.Title	es-MX	Reproduciendo ahora
 K	NowPlaying.Title	en-US	Now Playing
 K	NowPlaying.Toggle	es-MX	Mostrar u ocultar Reproduciendo ahora (F4)
@@ -1757,6 +1807,18 @@ K	Pending.One	es-MX	Un archivo por revisar
 K	Pending.One	en-US	One file to look at
 K	Pending.Reading	es-MX	Revisando tus archivos…
 K	Pending.Reading	en-US	Checking your files…
+K	Permission.Allow	es-MX	Permitir
+K	Permission.Allow	en-US	Allow
+K	Permission.Copied	es-MX	¿Dejar que {0} lea lo que copiaste?
+K	Permission.Copied	en-US	Let {0} read what you copied?
+K	Permission.CopiedAfter	es-MX	Podrá leer lo que tengas copiado cada vez que lo abras. Scout recuerda tu respuesta.
+K	Permission.CopiedAfter	en-US	It will be able to read what you have copied whenever you open it. Scout remembers your answer.
+K	Permission.Notices	es-MX	¿Dejar que {0} te mande avisos?
+K	Permission.Notices	en-US	Let {0} send you notices?
+K	Permission.NoticesAfter	es-MX	Scout recuerda tu respuesta para esta página.
+K	Permission.NoticesAfter	en-US	Scout remembers your answer for this page.
+K	Permission.Refuse	es-MX	No permitir
+K	Permission.Refuse	en-US	Do not allow
 K	Phase.CheckingChanges	es-MX	Comprobando cambios
 K	Phase.CheckingChanges	en-US	Checking for changes
 K	Phase.MftNamesAvailable	es-MX	Nombres MFT disponibles
@@ -2447,6 +2509,24 @@ K	Remaining.87	es-MX	\nIdentidad de Windows:
 K	Remaining.87	en-US	\nWindows identity: 
 K	Remaining.9	es-MX	Preparando el núcleo NTFS · esperando autorización de Windows…
 K	Remaining.9	en-US	Preparing NTFS core · waiting for Windows authorization…
+K	Repeated.Intro	es-MX	Son copias idénticas. Mándalas a la papelera, o guarda el contenido una sola vez y deja cada archivo en su lugar.
+K	Repeated.Intro	en-US	These are identical copies. Move them to the Recycle Bin, or keep the content once and leave each file where it is.
+K	Repeated.Keeps	es-MX	Se queda el de {0}
+K	Repeated.Keeps	en-US	The one in {0} stays
+K	Repeated.Nothing	es-MX	No hay archivos repetidos.
+K	Repeated.Nothing	en-US	There are no repeated files.
+K	Repeated.Reading	es-MX	Buscando copias idénticas en tus carpetas…
+K	Repeated.Reading	en-US	Looking for identical copies in your folders…
+K	Repeated.Skipped	es-MX	{0} se quedaron como estaban.
+K	Repeated.Skipped	en-US	{0} were left as they were.
+K	Repeated.Title	es-MX	Archivos repetidos
+K	Repeated.Title	en-US	Repeated files
+K	Repeated.Unified	es-MX	{0} archivos ya comparten su contenido. Se liberaron {1}.
+K	Repeated.Unified	en-US	{0} files now share their content. {1} freed.
+K	Repeated.UnifyMany	es-MX	Guardar una sola vez ({0})
+K	Repeated.UnifyMany	en-US	Keep only once ({0})
+K	Repeated.Unifying	es-MX	Dejando un solo contenido para las copias…
+K	Repeated.Unifying	en-US	Leaving one content for the copies…
 K	Result.Gone	es-MX	No se encontró en ese lugar. Puede haberse movido o borrado.
 K	Result.Gone	en-US	It was not found there. It may have been moved or deleted.
 K	Results.Many	es-MX	{0} resultados.
@@ -2457,6 +2537,8 @@ K	Search.Accessible	es-MX	Buscar apps, archivos o comandos
 K	Search.Accessible	en-US	Search apps, files or commands
 K	Search.AllFolders	es-MX	Todas las carpetas
 K	Search.AllFolders	en-US	All folders
+K	Search.Completion	es-MX	Flecha derecha para completar: {0}
+K	Search.Completion	en-US	Right arrow to complete: {0}
 K	Search.ExecutableFile	es-MX	Archivo ejecutable · {0}
 K	Search.ExecutableFile	en-US	Executable file · {0}
 K	Search.ExecutableKind	es-MX	Ejecutable
@@ -2795,8 +2877,8 @@ K	Settings.Options	es-MX	Opciones de Scout
 K	Settings.Options	en-US	Scout options
 K	Settings.OwnWidgets	es-MX	Widgets de Scout
 K	Settings.OwnWidgets	en-US	Scout widgets
-K	Settings.OwnWidgetsHint	es-MX	Salen al pulsar Mayús F4, solo cuando tienen algo que decir.
-K	Settings.OwnWidgetsHint	en-US	They show with Shift F4, only when they have something to say.
+K	Settings.OwnWidgetsHint	es-MX	Salen al pulsar Mayús F4 o al escribir «widgets» en la barra.
+K	Settings.OwnWidgetsHint	en-US	They show with Shift F4, or by typing “widgets” in the bar.
 K	Settings.Paths	es-MX	Rutas efectivas del motor
 K	Settings.Paths	en-US	Effective engine paths
 K	Settings.PathsHint	es-MX	Detectar archivos no confirma que el motor funcione. La verificación se realiza al usarlo.
@@ -2811,6 +2893,16 @@ K	Settings.PdfOcrHint.Brief	es-MX	Lee páginas escaneadas e imágenes dentro de 
 K	Settings.PdfOcrHint.Brief	en-US	Reads scanned pages and images inside PDFs with text.
 K	Settings.Performance	es-MX	Máximo rendimiento
 K	Settings.Performance	en-US	Maximum performance
+K	Settings.PermissionAgain	es-MX	Volver a preguntar
+K	Settings.PermissionAgain	en-US	Ask again
+K	Settings.PermissionCopied	es-MX	Leer lo copiado
+K	Settings.PermissionCopied	en-US	Read copied
+K	Settings.Permissions	es-MX	Permisos de las páginas
+K	Settings.Permissions	en-US	Page permissions
+K	Settings.PermissionsHint	es-MX	Lo que contestaste cuando una página te lo pidió. Puedes cambiarlo cuando quieras.
+K	Settings.PermissionsHint	en-US	What you answered when a page asked. You can change it whenever you want.
+K	Settings.PermissionsNone	es-MX	Ninguna página ha pedido leer lo que copiaste ni mandarte avisos.
+K	Settings.PermissionsNone	en-US	No page has asked to read what you copied or to send you notices.
 K	Settings.PreviousMonitor	es-MX	Anterior
 K	Settings.PreviousMonitor	en-US	Previous
 K	Settings.Processing	es-MX	Procesamiento
@@ -3371,6 +3463,8 @@ K	Storage.CleanTitle	es-MX	Libera espacio
 K	Storage.CleanTitle	en-US	Free up space
 K	Storage.CleanWhy	es-MX	Revisa los archivos temporales y elige cuáles quitar. Van a la papelera.
 K	Storage.CleanWhy	en-US	Look through the temporary files and choose which to remove. They go to the Recycle Bin.
+K	Storage.Clutter	es-MX	Buscar lo que ya no usas
+K	Storage.Clutter	en-US	Find what you no longer use
 K	Storage.Details	es-MX	Archivos de índice más grandes
 K	Storage.Details	en-US	Largest index files
 K	Storage.DiskScout	es-MX	Scout y archivos compartidos medidos
@@ -3383,6 +3477,8 @@ K	Storage.DriveSummary	es-MX	{0} usados de {1} · {2} libres
 K	Storage.DriveSummary	en-US	{0} used of {1} · {2} free
 K	Storage.DriveUnknown	es-MX	No se pudo leer este disco
 K	Storage.DriveUnknown	en-US	This drive could not be read
+K	Storage.Duplicates	es-MX	Buscar archivos repetidos
+K	Storage.Duplicates	en-US	Find repeated files
 K	Storage.Error	es-MX	No se pudo completar la medición
 K	Storage.Error	en-US	Measurement could not be completed
 K	Storage.ExpandedScan	es-MX	Análisis ampliado
@@ -3991,6 +4087,10 @@ K	Video.Replay	es-MX	Repetir
 K	Video.Replay	en-US	Replay
 K	Video.SoundOnly	es-MX	Windows solo encontró sonido en este archivo
 K	Video.SoundOnly	en-US	Windows only found sound in this file
+K	Voice.Brightness	es-MX	Brillo al {0} %
+K	Voice.Brightness	en-US	Brightness at {0}%
+K	Voice.ClipboardCleared	es-MX	Portapapeles vacío
+K	Voice.ClipboardCleared	en-US	Clipboard cleared
 K	Voice.Dictate	es-MX	Dictar
 K	Voice.Dictate	en-US	Dictate
 K	Voice.DictateHint	es-MX	Dictar búsqueda por voz
@@ -4025,6 +4125,8 @@ K	Voice.Sample.Quiet	es-MX	Casi no se oyó. Acércate al micrófono o sube su vo
 K	Voice.Sample.Quiet	en-US	It was barely heard. Move closer to the microphone or raise its volume in Windows.
 K	Voice.Sample.Short	es-MX	Fue muy corta. Di la frase completa.
 K	Voice.Sample.Short	en-US	It was too short. Say the whole phrase.
+K	Voice.Sounding	es-MX	Sonido activado
+K	Voice.Sounding	en-US	Sound on
 K	Voice.StudioAllCaptured	es-MX	¡Perfil completo al 100 %! Pulsa Guardar perfil para activar «Hey Scout».
 K	Voice.StudioAllCaptured	en-US	Profile 100% complete! Press Save profile to enable "Hey Scout".
 K	Voice.StudioListening	es-MX	Escuchando… di {0} ({1}).
@@ -4067,8 +4169,12 @@ K	Voice.StudioZeroSignalWarning	es-MX	Sin señal del micrófono… verifica que 
 K	Voice.StudioZeroSignalWarning	en-US	No microphone signal… check that it is not muted.
 K	Voice.Transcribing	es-MX	Transcribiendo dictado…
 K	Voice.Transcribing	en-US	Transcribing dictation…
+K	Voice.Volume	es-MX	Volumen al {0} %
+K	Voice.Volume	en-US	Volume at {0}%
 K	WhatsNew.Title	es-MX	Novedades de Scout
 K	WhatsNew.Title	en-US	What's new in Scout
+K	Widgets.ShortcutHint	es-MX	Mayús F4 · Widgets
+K	Widgets.ShortcutHint	en-US	Shift F4 · Widgets
 K	Window.Back	es-MX	Volver
 K	Window.Back	en-US	Back
 K	Window.BackHint	es-MX	Volver · Escape
@@ -6521,6 +6627,13 @@ C	scout-updates	Category	en-US	Scout
 C	scout-updates	Detail	es-MX	Comprobar nuevas versiones en el canal público firmado.
 C	scout-updates	Detail	en-US	Check new versions on the signed public channel.
 C	scout-updates	Aliases	*	actualizar actualiza actualizaciones comprobar buscar version update updates check scout  Check for Scout updates
+C	scout-widgets	Title	es-MX	Widgets
+C	scout-widgets	Title	en-US	Widgets
+C	scout-widgets	Category	es-MX	Scout
+C	scout-widgets	Category	en-US	Scout
+C	scout-widgets	Detail	es-MX	Temporizador, lo que lees, tu equipo y tus páginas.
+C	scout-widgets	Detail	en-US	Timer, what you are reading, this computer and your pages.
+C	scout-widgets	Aliases	*	widgets temporizador timer cuenta regresiva  Widgets
 C	screenshot	Title	es-MX	Recorte de pantalla
 C	screenshot	Title	en-US	Snipping Tool
 C	screenshot	Category	es-MX	Herramientas

@@ -1039,7 +1039,7 @@ public partial class MainWindow : Window
             {var currentQuery=SearchQuery.Parse(QueryBox.Text.Trim()).Text;if(currentQuery.Length>0)Add(UiStrings.MenuForgetQuery,UiStrings.MenuPrivacy,"CloseIcon",async()=>await ForgetQueryPreferencesAsync(currentQuery),always:true);}
             Add(UiStrings.KindSettings,UiStrings.MenuGeneral,"SettingsIcon",Preferences,"Ctrl+,");
             Add(UiStrings.TrayFavorites,UiStrings.MenuGeneral,"PinIcon",async()=>await ManageFavorites());
-            Add(UiStrings.MenuWidgets,UiStrings.MenuGeneral,"MusicIcon",()=>ToggleWidgets().Observe("widgets-open"),"Shift+F4");
+            Add(UiStrings.MenuWidgets,UiStrings.MenuGeneral,"WidgetDrawerIcon",()=>ToggleWidgets().Observe("widgets-open"),"Shift+F4");
             Add(UiStrings.MenuDiagnostics,UiStrings.MenuGeneral,"ActivityIcon",ShowDiagnostics);
             Add(UiStrings.MenuStorage,UiStrings.MenuGeneral,"MemoryIcon",()=>OpenPreferences(PreferenceSection.Storage));
             Add(UiStrings.SettingsWhatsNew,UiStrings.MenuGeneral,"InfoIcon",()=>ShowWhatsNew());
@@ -1789,7 +1789,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            if(TrySongOrder(utterance))return;
+            if(TryTimerOrder(utterance)||TrySongOrder(utterance))return;
             var intent=await EnsureVoiceIntentEngine().ResolveAsync(utterance,CancellationToken.None).ConfigureAwait(false);
             if(exiting||Dispatcher.HasShutdownStarted)return;
             _=Dispatcher.BeginInvoke(new Action(()=>
@@ -2503,13 +2503,6 @@ public partial class MainWindow : Window
         nowPlayingUserForced=false;
         UpdateNowPlayingStripVisibility();
     }
-    internal void OpenPlayingSource()
-    {
-        var track=mediaWidgetService?.CurrentSnapshot;
-        if(track is not {IsAvailable:true})return;
-        if(!RunningApps.FocusMedia(track))
-            NotifyFailure(EnglishLevels?"Couldn't find the player window":"No se encontró la ventana del reproductor");
-    }
     void UpdateNowPlayingStripVisibility()
     {
         if(NowPlayingStrip is null)return;
@@ -2519,6 +2512,7 @@ public partial class MainWindow : Window
         bool playing=snap?.IsPlaying==true;
         bool changed=mediaKey!=key||playing!=mediaWasPlaying;
         if(!hasMedia||changed)nowPlayingUserHidden=false;
+        if(changed&&hasMedia)NamePlayingPage(snap!).Observe("now-playing-page");
         mediaKey=key;
         mediaWasPlaying=playing;
         if(changed||!hasMedia)mediaIdle.Stop();
