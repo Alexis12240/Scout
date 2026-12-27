@@ -11,11 +11,20 @@ using Scout;
 using Scout.Core;
 internal static partial class Program
 {
+    /// <summary>The window goes on loading after it is shown; until it ends, it can still say something.</summary>
+    static async Task Started(MainWindow window)
+    {
+        var last=(DispatcherTimer)Get(window,"updateTimer")!;
+        for(var end=DateTime.UtcNow.AddSeconds(60);!last.IsEnabled;await Task.Delay(50))if(DateTime.UtcNow>end)throw new TimeoutException("the window never finished starting");
+        await Dispatcher.CurrentDispatcher.InvokeAsync(()=>{},DispatcherPriority.ContextIdle);
+    }
+
     /// <summary>In the real window: a sentence never opens the panel, and a search without results only opens what it needs.</summary>
     static async Task RunQuietNoticeChecks(MainWindow window)
     {
+        var box=(TextBox)Get(window,"QueryBox")!;box.Clear();
         if(!window.IsVisible)Call(window,"ShowScout");
-        var box=(TextBox)Get(window,"QueryBox")!;var host=(FrameworkElement)Get(window,"ToastHost")!;var panel=(FrameworkElement)Get(window,"ResultsIsland")!;var bar=(FrameworkElement)Get(window,"BarIsland")!;var retry=(Button)Get(window,"ToastButton")!;
+        var host=(FrameworkElement)Get(window,"ToastHost")!;var panel=(FrameworkElement)Get(window,"ResultsIsland")!;var bar=(FrameworkElement)Get(window,"BarIsland")!;var retry=(Button)Get(window,"ToastButton")!;
         async Task Settle(int time=250){await Task.Delay(time);await Dispatcher.CurrentDispatcher.InvokeAsync(()=>{},DispatcherPriority.ContextIdle);window.UpdateLayout();}
         Rect Place(FrameworkElement piece)=>piece.TransformToAncestor(window).TransformBounds(new Rect(piece.RenderSize));
         bool Whole()=>Place(host).Bottom<=window.ActualHeight&&host.ActualHeight>=40;
@@ -28,8 +37,12 @@ internal static partial class Program
         async Task Search(string text){box.Text=text;((DispatcherTimer)Get(window,"searchTimer")!).Stop();await ((Task)Call(window,"RefreshResults",false)!).WaitAsync(TimeSpan.FromSeconds(20));await Settle();}
 
         string Now()=>$"compact {Get(window,"compact")}, panel {panel.IsVisible} {panel.ActualHeight:0}, notice {host.IsVisible} {(host.IsVisible?Place(host):default):0}, window {window.Top:0} {window.Height:0}, loaded {window.IsLoaded}, text '{box.Text}', page {Get(window,"internalPageOpen")} '{((TextBlock)Get(window,"PageTitle")!).Text}', web {Get(window,"webVisible")}, preview {Get(window,"previewOpen")}, menu {Get(window,"actionPanelOpen")}, suggestions {Get(window,"showSuggestions")}, mode {Get(window,"mode")}, compact mode {((ScoutSettings)Get(window,"settings")!).CompactLauncher}";
-        // Just shown, the window has not finished loading and does not change its layout yet.
-        await Settle();
+        // What Scout finds when it starts is said, and no page opens by itself.
+        await Started(window);await Settle();
+        bool attention=LauncherSurface.NtfsNeedsAttention(((NtfsRuntimeCoordinator)Get(window,"ntfsRuntime")!).Snapshot.State);
+        Check(!(bool)Get(window,"internalPageOpen")!&&!panel.IsVisible,$"notices: when it starts, no page opens by itself · {Now()}");
+        Check(!attention||host.IsVisible&&((TextBlock)Get(window,"Toast")!).Text==UiText.Get(UiStrings.DiskNotReady)&&Whole(),$"notices: if disk reading is not ready, it is said under the bar · {Now()}");
+        if(attention)Picture("start");
         box.Clear();Call(window,"HideNotice");await Settle(600);
         double closed=window.Height,top=window.Top;
         Check((bool)Get(window,"compact")!&&!panel.IsVisible,$"notices: it starts with the bar alone · {Now()}");
