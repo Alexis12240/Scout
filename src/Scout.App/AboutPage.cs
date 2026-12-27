@@ -10,7 +10,7 @@ internal static class AboutPage
 {
     internal static FrameworkElement Build(string brandColor,string version,Action checkUpdates,Action done)
     {
-        var group=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,MaxWidth=440,Margin=new Thickness(18)};
+        var group=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,MaxWidth=440*Glass.TextScale.Row,Margin=new Thickness(18)};
         group.Children.Add(new Image{Source=BrandArt.Vector(brandColor),Width=64,Height=64,Margin=new Thickness(0,0,0,12)});
         var heading=new TextBlock{Text="Scout",FontSize=24,FontWeight=FontWeights.SemiBold,HorizontalAlignment=HorizontalAlignment.Center};heading.SetResourceReference(TextBlock.ForegroundProperty,"Ink");group.Children.Add(heading);
         group.Children.Add(Line(UiText.Get(UiStrings.AboutSummary),13,new Thickness(0,8,0,0)));

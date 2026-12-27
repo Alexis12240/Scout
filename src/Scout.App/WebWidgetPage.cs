@@ -27,13 +27,15 @@ internal sealed class WebWidgetPage : IDisposable
     bool announces,looking;
     CoreWebView2Controller? controller;
     Task? starting;
-    bool shown,awake,disposed;
+    bool shown,awake,disposed,played;
 
     internal event Action<WebPageState>? StateChanged;
     /// <summary>The count changed; true when it is to be announced.</summary>
     internal event Action<bool>? NewsChanged;
     /// <summary>Whether its session was there when it was looked at; only for the pages where that can be told.</summary>
     internal event Action<bool>? AccountSeen;
+    /// <summary>The window it is seen in, to ask on top of it.</summary>
+    internal System.Windows.Window? Holder { get; init; }
     internal event Action? IconChanged,EscapePressed,Unloaded;
 
     internal WebPageState State{get;private set;}=WebPageState.Opening;
@@ -102,6 +104,8 @@ internal sealed class WebWidgetPage : IDisposable
             controller=made;
             made.DefaultBackgroundColor=Color.FromArgb(25,26,29);
             Listen(made);
+            await PagePermission.Sync(made.CoreWebView2);
+            if(disposed||!ReferenceEquals(controller,made))return;
             await AllowNotices(made.CoreWebView2);
             if(disposed||!ReferenceEquals(controller,made))return;
             Fit();
@@ -121,7 +125,8 @@ internal sealed class WebWidgetPage : IDisposable
     {
         var core=made.CoreWebView2;
         core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
-        core.NavigationStarting+=(_,e)=>{if(!Queries.IsWeb(e.Uri)&&e.Uri!="about:blank")e.Cancel=true;};
+        core.NavigationStarting+=(_,e)=>{if(!MainWindow.IsAllowedBrowserNavigation(e.Uri))e.Cancel=true;};
+        core.IsDocumentPlayingAudioChanged+=(_,_)=>{if(Playing)played=true;};
         core.NavigationCompleted+=(_,e)=>
         {
             if(WebSession.IsRefusal(core.Source)){Set(WebPageState.Refused);return;}
@@ -133,6 +138,7 @@ internal sealed class WebWidgetPage : IDisposable
                 or CoreWebView2WebErrorStatus.ConnectionAborted or CoreWebView2WebErrorStatus.ConnectionReset?WebPageState.Offline:WebPageState.Failed);
         };
         core.SourceChanged+=(_,_)=>{if(WebSession.IsRefusal(core.Source))Set(WebPageState.Refused);};
+        PagePermission.Watch(core,()=>disposed||!awake?null:Holder);
         core.NewWindowRequested+=(_,e)=>
         {
             // A sign-in opens a small window with a size and has to answer to this page, so it stays inside the browser.
@@ -354,6 +360,10 @@ internal sealed class WebWidgetPage : IDisposable
             if(!disposed&&!awake)Rest();
         }
     }
+
+    /// <summary>Its browser, once it has played something: the buttons of the music island may have to ask it.</summary>
+    internal CoreWebView2? Core=>controller?.CoreWebView2;
+    internal CoreWebView2? Player=>played?controller?.CoreWebView2:null;
 
     bool Playing
     {

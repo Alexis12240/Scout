@@ -7,6 +7,8 @@ public record Hit(string Title, string Path, string Project, string Preview, str
     public bool PhraseMatch { get; init; }
     public MediaEvidence? Media { get; init; }
     public CodeLocation? Code {get;init;}
+    // Optional UTC file timestamp ticks carried from catalog/media stores for soft temporal ranking (0 = unknown/neutral).
+    public long StampUtcTicks { get; init; }
 }
 public record IndexProgress(int Scanned, int Updated, int Errors, string Current, int Completed=0, int Total=0, bool Estimated=false);
 public sealed class ScoutSettings

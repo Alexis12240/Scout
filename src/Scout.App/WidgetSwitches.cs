@@ -21,14 +21,16 @@ internal sealed record WidgetLine(UiString? Name,string Title,params WidgetSwitc
 internal sealed class WidgetSwitches : Grid
 {
     const double SwitchWidth=78;
+    /// <summary>With large text the switches go under the name, which then has the whole line.</summary>
+    readonly bool under=Glass.TextScale.IsLarge;
     Action refresh=()=>{};
     /// <summary>The icons and the accounts, which change by themselves.</summary>
     internal void Refresh()=>refresh();
 
     internal WidgetSwitches(IReadOnlyList<UiString> heads,IReadOnlyList<WidgetLine> lines)
     {
-        ColumnDefinitions.Add(new());
-        foreach(var _ in heads)ColumnDefinitions.Add(new(){Width=new GridLength(SwitchWidth)});
+        ColumnDefinitions.Add(under?new(){Width=new GridLength(0)}:new());
+        foreach(var _ in heads)ColumnDefinitions.Add(under?new():new(){Width=new GridLength(SwitchWidth)});
         RowDefinitions.Add(new(){Height=GridLength.Auto});
         for(int column=0;column<heads.Count;column++)
         {
@@ -36,14 +38,17 @@ internal sealed class WidgetSwitches : Grid
             UiText.Bind(head,TextBlock.TextProperty,heads[column]);
             Put(head,0,column+1);
         }
-        for(int row=1;row<=lines.Count;row++)
+        foreach(var line in lines)
         {
-            var line=lines[row-1];
             RowDefinitions.Add(new(){MinHeight=38,Height=GridLength.Auto});
+            int nameRow=RowDefinitions.Count-1;
+            if(under)RowDefinitions.Add(new(){MinHeight=38,Height=GridLength.Auto});
+            int row=RowDefinitions.Count-1;
             var name=new TextBlock{Text=line.Title,FontSize=13.5,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,2,8,2)}.UseTheme(TextBlock.ForegroundProperty,"Ink");
             if(line.Name is {} title)UiText.Bind(name,TextBlock.TextProperty,title);
-            var under=Named(line,name);
-            Put(under.Cell,row,0);
+            var named=Named(line,name);
+            Put(named.Cell,nameRow,0);
+            if(under)SetColumnSpan(named.Cell,heads.Count+1);
             CheckBox? first=null;
             for(int column=0;column<line.Switches.Length;column++)
             {
@@ -56,7 +61,7 @@ internal sealed class WidgetSwitches : Grid
                 if(first is null)
                 {
                     first=check;
-                    if(under.Account is {} account)
+                    if(named.Account is {} account)
                     {
                         void Show()=>account.Visibility=check.IsChecked==true?Visibility.Visible:Visibility.Collapsed;
                         Show();check.Checked+=(_,_)=>Show();check.Unchecked+=(_,_)=>Show();

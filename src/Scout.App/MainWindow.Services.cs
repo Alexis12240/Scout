@@ -93,6 +93,7 @@ public partial class MainWindow
         if(together.Length>0)after+=" "+UiText.Get(UiStrings.AccountAskOutToo,string.Join(", ",together.Select(other=>other.Title)));
         if(!ConfirmDialog.Ask(this,new Question(UiText.Get(UiStrings.AccountAskOut,page.Title),AlsoInBrowser(after),UiText.Get(UiStrings.AccountSignOut))))return;
         foreach(var other in together)if(webWidgets.TryGetValue(other.Id,out var open))open.Finish();
+        foreach(var closing in together.Prepend(page))CloseLargeTab(closing.Id,evenPlaying:true);
         var window=WebWindowFor(page);
         window.Announces=false;
         bool erased=await window.Erase(WebSession.All(page.Id));

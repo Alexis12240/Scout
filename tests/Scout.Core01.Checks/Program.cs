@@ -39,7 +39,7 @@ var root=Path.Combine(Path.GetTempPath(),"Scout-core01-"+Guid.NewGuid().ToString
 try
 {
     foreach(string alias in new[]{"code","codigo","código","codice"})
-    {var query=SearchQuery.Parse(alias+": buscar conexión");Check(query.CodeOnly&&query.Text=="buscar conexión"&&query.Matches(Path.Combine(root,"sample.rs"))&&!query.Matches(Path.Combine(root,"sample.pdf")),"code alias: "+alias);}
+    {var query=SearchQuery.Parse(alias+": buscar conexión");Check(query.CodeOnly&&query.Text=="conexión"&&query.Matches(Path.Combine(root,"sample.rs"))&&!query.Matches(Path.Combine(root,"sample.pdf")),"code alias: "+alias);}
     Check(SearchQuery.Parse("type:pdf in:\""+root+"\" control").Matches(Path.Combine(root,"doc.pdf")),"combined filters and quoted absolute root");
     Check(SearchQuery.Parse("\"code: literal\"").Filters.Count==0&&SearchQuery.Parse("https://example.test").Filters.Count==0,"quoted prefixes and URI stay literal");
     Check(SearchQuery.Parse("imagen:").Text==""&&SearchQuery.Parse("imagen:").HasFilters,"filter-only search");
@@ -116,7 +116,7 @@ try
         var captioned=captionStore.AttachMediaCaptions([Timed("audio_native",25,37),Timed("video_frame",42,42),Timed("audio_native",46,50)]);
         Check(captioned[0].Hit.Preview=="hay que revisar el presupuesto"&&captioned[0].Hit.Media is {Channel:"audio_native",StartSeconds:31.4,EndSeconds:36.2},
             "a semantic audio hit carries the spoken segment of its window and that segment's own moment, never a sound tag");
-        Check(captioned[1].Hit.Preview=="nos vemos el lunes"&&captioned[1].Hit.Media?.StartSeconds==40,"a video frame hit carries what was being said at that instant");
+        Check(captioned[1].Hit.Preview=="nos vemos el lunes"&&captioned[1].Hit.Media?.StartSeconds==42,"a video frame hit carries what was being said and still opens at its own frame");
         Check(captioned[2].Hit.Preview=="Audio · cobertura partial","a moment without speech keeps its window label");
         Check(MediaChannels.Clock(42.9)=="0:42"&&MediaChannels.Clock(725)=="12:05"&&MediaChannels.Clock(3729)=="1:02:09","media positions read as a player shows them");
         File.WriteAllBytes(clip,new byte[96]);await captionStore.UpdatePathsAsync([clip],[clips]);

@@ -18,7 +18,8 @@ internal sealed class PageCard : Border
         CornerRadius = new CornerRadius(13); Padding = new Thickness(16, 14, 16, 16); SetResourceReference(BackgroundProperty, "GlassControlFill");
         Detail.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
         foreach (var action in actions) { action.Margin = new Thickness(12, 0, 0, 0); Actions.Children.Add(action); }
-        DockPanel.SetDock(Actions, Dock.Right); DockPanel.SetDock(Ring, Dock.Left);
+        if (Glass.TextScale.IsLarge) { Actions.HorizontalAlignment = HorizontalAlignment.Right; Actions.Margin = new Thickness(0, 12, 0, 0); }
+        DockPanel.SetDock(Actions, Glass.TextScale.IsLarge ? Dock.Bottom : Dock.Right); DockPanel.SetDock(Ring, Dock.Left);
         Child = new DockPanel { Children = { Actions, Ring, new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Headline, Detail } } } };
     }
 

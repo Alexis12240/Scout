@@ -72,7 +72,7 @@ public partial class MainWindow
         // existing preferences editor. This also flushes/closes that editor.
         ShowInternalPage(UiText.Get(UiStrings.AboutTitle),page);
     }
-    double? previousPageHeight;
+    double? previousPageHeight,previousPageWidth;
     internal void ShowInternalPage(string title,UIElement content,Action? closed=null)
     {
         CloseInternalPage(false);actionPanel?.Close();FinishCompactMenu();
@@ -83,6 +83,13 @@ public partial class MainWindow
         {
             previousPageHeight=Height;
             Height=Math.Clamp(Math.Max(Height,content is ScrollViewer {Content:Glass.VoiceEnrollmentView}?510:620),MinHeight,Math.Max(MinHeight,CurrentWorkArea().Height-24));
+            ClampWindow();
+        }
+        // With large text a page needs more room than the results.
+        if(Glass.TextScale.IsLarge)
+        {
+            previousPageWidth=Width;
+            Width=Math.Clamp(Width*Glass.TextScale.Row,MinWidth,Math.Max(MinWidth,CurrentWorkArea().Width-24));
             ClampWindow();
         }
         pagePreviewVisibility=PreviewHost.Visibility;pageBrowserVisibility=BrowserPanel.Visibility;pagePreviewWidth=PreviewColumn.Width;PausePreviewUpdates();HidePreviewCard();BrowserPanel.Visibility=Visibility.Collapsed;
@@ -106,6 +113,7 @@ public partial class MainWindow
         foreach(var scroll in pageScrollers)scroll.Dispose();pageScrollers.Clear();
         internalPageOpen=false;internalPageBack=null;PageHeader.Visibility=Visibility.Collapsed;SearchHeader.Visibility=Visibility.Visible;QueryBox.IsEnabled=true;PageTitle.Text="";PreviewHost.Visibility=pagePreviewVisibility;PreviewColumn.Width=pagePreviewWidth;BrowserPanel.Visibility=pageBrowserVisibility;InternalPageHost.Visibility=Visibility.Collapsed;InternalPageHost.Child=null;
         if(previousPageHeight is double previous){previousPageHeight=null;Height=previous;ClampWindow();}
+        if(previousPageWidth is double wide){previousPageWidth=null;Width=wide;ClampWindow();}
         var closed=internalPageClosed;internalPageClosed=null;closed?.Invoke();
         if(restore){UpdateLauncherLayout();if(previewOpen&&!webVisible&&PreviewHost.Visibility==Visibility.Visible)preview?.ResumePlayback();QueryBox.Focus();if(!compact&&!webVisible&&!previewOpen)RefreshSelectionPreview();}
     }

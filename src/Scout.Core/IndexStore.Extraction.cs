@@ -323,6 +323,14 @@ public sealed partial class IndexStore
             using var tx = db.BeginTransaction();
             using var c = db.CreateCommand();
             c.Transaction = tx;
+            using var cancel = token.Register(c.Cancel);
+            bool wasRebased = false;
+            if (prepared.VerifiedContent is { } fusedVerified
+                && !TryApplyVerifiedContentInTransaction(c, prepared.SecurityScope, fusedVerified, ref revision, ref d, out wasRebased))
+            {
+                return new(ExtractionCommitState.RevisionChanged);
+            }
+            c.Parameters.Clear();
             c.CommandText = "SELECT 1 FROM files f JOIN catalog_location l ON l.path=f.path WHERE f.path=$p AND f.stamp=$s AND f.bytes=$b AND f.content_epoch=$e AND f.body_version=$old AND f.body_stamp=$bs AND l.file_id=$file AND l.revision_id=$revision AND l.availability='available'";
             c.Parameters.AddWithValue("$p", d.Path);
             c.Parameters.AddWithValue("$s", d.Stamp);
@@ -332,7 +340,6 @@ public sealed partial class IndexStore
             c.Parameters.AddWithValue("$bs", revision.BodyStamp);
             c.Parameters.AddWithValue("$file", revision.FileId);
             c.Parameters.AddWithValue("$revision", revision.RevisionId);
-            using var cancel = token.Register(c.Cancel);
             if (c.ExecuteScalar() is null)
             {
                 return new(ExtractionCommitState.RevisionChanged);
@@ -374,12 +381,191 @@ public sealed partial class IndexStore
             SaveObservedRevision(db, tx, d, observed);
             token.ThrowIfCancellationRequested();
             tx.Commit();
-            return new(ExtractionCommitState.Published);
+            return new(ExtractionCommitState.Published, RebasedRevision: wasRebased ? revision : null);
         }
         finally
         {
             writer.Release();
         }
+    }
+
+    internal async Task<ExtractionCommitResult[]> PublishExtractionBatchAsync(IReadOnlyList<PreparedExtraction> batch, CancellationToken token)
+    {
+        if (batch.Count == 0) return [];
+        if (batch.Count == 1) return [await PublishExtractionAsync(batch[0], token).ConfigureAwait(false)];
+
+        var results = new ExtractionCommitResult[batch.Count];
+        await writer.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            using var db = Open();
+            var observedTokens = new string?[batch.Count];
+            var eligible = new bool[batch.Count];
+            for (int i = 0; i < batch.Count; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                var prepared = batch[i];
+                if (!ExtractionSourceCurrent(db, prepared.Revision, prepared.Source))
+                {
+                    results[i] = new(ExtractionCommitState.RevisionChanged);
+                    continue;
+                }
+                observedTokens[i] = prepared.Source is not null
+                    ? ObserveRevision(prepared.Source)
+                    : ObservePathRevision(prepared.Revision.Document.Path);
+                eligible[i] = true;
+            }
+
+            bool anyWrite = false;
+            using var tx = db.BeginTransaction();
+            using var c = db.CreateCommand();
+            c.Transaction = tx;
+            using var cancel = token.Register(c.Cancel);
+
+            for (int i = 0; i < batch.Count; i++)
+            {
+                if (!eligible[i]) continue;
+                token.ThrowIfCancellationRequested();
+                var prepared = batch[i];
+                var revision = prepared.Revision;
+                var d = revision.Document;
+                var content = prepared.Content;
+
+                bool wasRebased = false;
+                if (prepared.VerifiedContent is { } fusedVerified
+                    && !TryApplyVerifiedContentInTransaction(c, prepared.SecurityScope, fusedVerified, ref revision, ref d, out wasRebased))
+                {
+                    results[i] = new(ExtractionCommitState.RevisionChanged);
+                    continue;
+                }
+
+                c.Parameters.Clear();
+                c.CommandText = "SELECT 1 FROM files f JOIN catalog_location l ON l.path=f.path WHERE f.path=$p AND f.stamp=$s AND f.bytes=$b AND f.content_epoch=$e AND f.body_version=$old AND f.body_stamp=$bs AND l.file_id=$file AND l.revision_id=$revision AND l.availability='available'";
+                c.Parameters.AddWithValue("$p", d.Path);
+                c.Parameters.AddWithValue("$s", d.Stamp);
+                c.Parameters.AddWithValue("$b", d.Bytes);
+                c.Parameters.AddWithValue("$e", d.RevisionEpoch);
+                c.Parameters.AddWithValue("$old", d.ContentVersion);
+                c.Parameters.AddWithValue("$bs", revision.BodyStamp);
+                c.Parameters.AddWithValue("$file", revision.FileId);
+                c.Parameters.AddWithValue("$revision", revision.RevisionId);
+                if (c.ExecuteScalar() is null)
+                {
+                    results[i] = new(ExtractionCommitState.RevisionChanged);
+                    continue;
+                }
+                c.Parameters.AddWithValue("$v", content.BodyVersion);
+                if (IsTransientWorkerFailure(content))
+                {
+                    results[i] = new(ExtractionCommitState.RepairFailed, content.Reason);
+                    continue;
+                }
+                if (revision.Repair && string.IsNullOrWhiteSpace(content.Text))
+                {
+                    if (!IsValidEmptyRepair(content))
+                    {
+                        results[i] = new(ExtractionCommitState.RepairFailed, content.Reason);
+                        continue;
+                    }
+                    string reason = string.IsNullOrWhiteSpace(content.Reason) ? "no_text" : content.Reason;
+                    c.CommandText = "INSERT INTO catalog_repair_attempt(path,stamp,bytes,epoch,version,reason) VALUES($p,$s,$b,$e,$v,$reason) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,bytes=excluded.bytes,epoch=excluded.epoch,version=excluded.version,reason=excluded.reason";
+                    c.Parameters.AddWithValue("$reason", reason);
+                    c.ExecuteNonQuery();
+                    anyWrite = true;
+                    results[i] = new(ExtractionCommitState.RetainedRepair, reason);
+                    continue;
+                }
+                if (!HandleIdentityCurrent(revision, prepared.Source))
+                {
+                    results[i] = new(ExtractionCommitState.RevisionChanged);
+                    continue;
+                }
+                c.CommandText = "UPDATE files SET body=$body,body_stamp=stamp,body_version=$v WHERE path=$p AND stamp=$s AND bytes=$b AND content_epoch=$e";
+                c.Parameters.AddWithValue("$body", content.Text);
+                c.ExecuteNonQuery();
+                c.CommandText = "INSERT INTO catalog_extraction(path,stamp,bytes,body_version,profile,coverage,reason,units_json,media_json) VALUES($p,$s,$b,$v,$profile,$coverage,$reason,$units,$media) ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,bytes=excluded.bytes,body_version=excluded.body_version,profile=excluded.profile,coverage=excluded.coverage,reason=excluded.reason,units_json=excluded.units_json,media_json=excluded.media_json";
+                c.Parameters.AddWithValue("$profile", content.ExtractorProfile);
+                c.Parameters.AddWithValue("$coverage", content.Coverage.ToString());
+                c.Parameters.AddWithValue("$reason", content.Reason);
+                c.Parameters.AddWithValue("$units", prepared.UnitsJson);
+                c.Parameters.AddWithValue("$media", prepared.MediaJson);
+                c.ExecuteNonQuery();
+                SaveObservedRevision(db, tx, d, observedTokens[i]);
+                anyWrite = true;
+                results[i] = new(ExtractionCommitState.Published, RebasedRevision: wasRebased ? revision : null);
+            }
+
+            token.ThrowIfCancellationRequested();
+            if (anyWrite) tx.Commit();
+            return results;
+        }
+        finally
+        {
+            writer.Release();
+        }
+    }
+
+    static bool TryApplyVerifiedContentInTransaction(
+        SqliteCommand c,
+        string securityScope,
+        ContentIdentity.Verified verified,
+        ref ExtractionRevision revision,
+        ref IndexedDocument doc,
+        out bool rebased)
+    {
+        rebased = false;
+        c.Parameters.Clear();
+        c.CommandText = "SELECT l.revision_id FROM catalog_location l JOIN catalog_instance i ON i.id=l.file_id JOIN catalog_volume v ON v.id=i.volume_id JOIN catalog_revision r ON r.id=l.revision_id WHERE l.path=$p AND l.availability='available' AND v.native_serial=$serial AND i.native_id=$native AND i.created=$created AND r.stamp=$stamp AND r.bytes=$bytes AND EXISTS(SELECT 1 FROM files f WHERE f.path=l.path AND f.content_epoch=$epoch)";
+        c.Parameters.AddWithValue("$p", doc.Path);
+        c.Parameters.AddWithValue("$serial", verified.Identity.Volume);
+        c.Parameters.AddWithValue("$native", verified.Identity.NativeId);
+        c.Parameters.AddWithValue("$created", verified.Identity.Created);
+        c.Parameters.AddWithValue("$stamp", verified.Identity.Stamp);
+        c.Parameters.AddWithValue("$bytes", verified.Bytes);
+        c.Parameters.AddWithValue("$epoch", doc.RevisionEpoch);
+        if (c.ExecuteScalar() is not string currentRev)
+        {
+            return false;
+        }
+
+        c.Parameters.Clear();
+        c.CommandText = "SELECT c.id FROM catalog_revision_content rc JOIN catalog_content c ON c.id=rc.content_id WHERE rc.revision_id=$r AND c.security_scope=$scope AND c.id!=$id LIMIT 1";
+        c.Parameters.AddWithValue("$r", currentRev);
+        c.Parameters.AddWithValue("$scope", securityScope);
+        c.Parameters.AddWithValue("$id", verified.Key);
+        if (c.ExecuteScalar() is not null)
+        {
+            string replacement = Guid.NewGuid().ToString("N");
+            c.Parameters.Clear();
+            c.CommandText = """
+                INSERT OR IGNORE INTO catalog_body_history SELECT $r,f.path,f.body,f.body_version,f.content_epoch,$now FROM files f JOIN catalog_location l ON l.path=f.path WHERE l.revision_id=$r;
+                INSERT INTO catalog_revision SELECT $new,file_id,stamp,bytes,$now,'verified_changed' FROM catalog_revision WHERE id=$r;
+                UPDATE files SET body='',body_stamp=-1,content_epoch=content_epoch+1 WHERE path IN (SELECT path FROM catalog_location WHERE revision_id=$r);
+                DELETE FROM catalog_extraction WHERE path IN (SELECT path FROM catalog_location WHERE revision_id=$r);
+                UPDATE catalog_location SET revision_id=$new WHERE revision_id=$r;
+                SELECT content_epoch FROM files WHERE path=$p;
+                """;
+            c.Parameters.AddWithValue("$r", currentRev);
+            c.Parameters.AddWithValue("$new", replacement);
+            c.Parameters.AddWithValue("$now", DateTime.UtcNow.Ticks);
+            c.Parameters.AddWithValue("$p", doc.Path);
+            int updatedEpoch = Convert.ToInt32(c.ExecuteScalar());
+            currentRev = replacement;
+            doc = doc with { RevisionEpoch = updatedEpoch };
+            revision = revision with { Document = doc, RevisionId = replacement, BodyStamp = -1 };
+            rebased = true;
+        }
+
+        c.Parameters.Clear();
+        c.CommandText = "INSERT OR IGNORE INTO catalog_content VALUES($id,$scope,'SHA-256',$hash,$bytes); INSERT OR IGNORE INTO catalog_revision_content VALUES($revision,$id)";
+        c.Parameters.AddWithValue("$id", verified.Key);
+        c.Parameters.AddWithValue("$scope", securityScope);
+        c.Parameters.AddWithValue("$hash", verified.Hash);
+        c.Parameters.AddWithValue("$bytes", verified.Bytes);
+        c.Parameters.AddWithValue("$revision", currentRev);
+        c.ExecuteNonQuery();
+        return true;
     }
 
     static bool IsTransientWorkerFailure(ContentExtraction content) =>

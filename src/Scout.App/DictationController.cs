@@ -20,9 +20,9 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     static readonly TimeSpan WorkerStartupTimeout = TimeSpan.FromSeconds(30);
     static readonly TimeSpan TranscribeRequestTimeout = TimeSpan.FromSeconds(45);
     static readonly TimeSpan DefaultCrashCooldown = TimeSpan.FromSeconds(15);
-    static readonly TimeSpan DefaultPartialInterval = TimeSpan.FromMilliseconds(600);
-    const int MinPartialNewSamples = 4000;   // ~250 ms of fresh 16 kHz audio
-    const int MinPartialTotalSamples = 6400; // ~400 ms minimum before first partial pass
+    static readonly TimeSpan DefaultPartialInterval = TimeSpan.FromMilliseconds(300);
+    const int MinPartialNewSamples = 2400;   // ~150 ms of fresh 16 kHz audio
+    const int MinPartialTotalSamples = 4800; // ~300 ms minimum before first partial pass
     const int CrashCooldownThreshold = 2;
 
     readonly Func<DictationOptions, DictationWorkerInit?> assetResolver;
@@ -48,7 +48,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     bool disposed;
 
     /// <summary>Interval between non-blocking streaming partial transcription passes while listening
-    /// (default 600 ms, clamped to 250–3000 ms).</summary>
+    /// (default 300 ms, clamped to 200–3000 ms).</summary>
     public TimeSpan PartialTranscribeInterval { get; set; } = DefaultPartialInterval;
 
     /// <summary>Enables progressive word-by-word partial transcription events while listening.</summary>
@@ -418,7 +418,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         }
 
         TimeSpan interval = TimeSpan.FromMilliseconds(
-            Math.Clamp(PartialTranscribeInterval.TotalMilliseconds, 250, 3000));
+            Math.Clamp(PartialTranscribeInterval.TotalMilliseconds, 200, 3000));
         long lastSamplePosition = 0;
         string lastEmittedText = string.Empty;
 
@@ -970,6 +970,10 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                     continue;
                 }
 
+                string? initialPrompt = string.IsNullOrWhiteSpace(options.InitialPrompt)
+                    ? BuildCachedAppHotwordPrompt(dataDirectory)
+                    : options.InitialPrompt.Trim();
+
                 return new DictationWorkerInit(
                     WhisperDllPath: whisperDllPath,
                     WhisperDllSha256: whisperDllSha256,
@@ -981,7 +985,8 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                     UseGpu: canUseGpu,
                     GpuDevice: options.GpuDevice,
                     Threads: options.EffectiveThreads,
-                    IdleTimeoutSeconds: (int)Math.Clamp(options.EffectiveIdleTimeout.TotalSeconds, 15, 600));
+                    IdleTimeoutSeconds: (int)Math.Clamp(options.EffectiveIdleTimeout.TotalSeconds, 15, 600),
+                    InitialPrompt: initialPrompt);
             }
             catch
             {
@@ -990,6 +995,54 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         }
 
         return null;
+    }
+
+    static string? BuildCachedAppHotwordPrompt(string? dataDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(dataDirectory))
+        {
+            return null;
+        }
+
+        try
+        {
+            string cachePath = Path.Combine(dataDirectory, "apps-cache-v1.json");
+            if (!File.Exists(cachePath) || (File.GetAttributes(cachePath) & FileAttributes.ReparsePoint) != 0)
+            {
+                return null;
+            }
+
+            var info = new FileInfo(cachePath);
+            if (info.Length <= 2 || info.Length > 512 * 1024)
+            {
+                return null;
+            }
+
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(cachePath));
+            if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            var titles = new List<string>(64);
+            foreach (var elem in doc.RootElement.EnumerateArray())
+            {
+                if (elem.TryGetProperty("Title", out var titleProp) && titleProp.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    string? title = titleProp.GetString();
+                    if (!string.IsNullOrWhiteSpace(title))
+                    {
+                        titles.Add(title);
+                    }
+                }
+            }
+
+            return DictationHotwordPrompt.Build(titles);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     static string? FindWhisperDll(string manifestPath, string whisperCliPath, string appBase)

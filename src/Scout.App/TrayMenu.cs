@@ -12,6 +12,8 @@ public partial class MainWindow
 {
     /// <summary>The same row height as the other menus of Scout.</summary>
     const double TrayRow=36;
+    /// <summary>Its lines are short and never cut, so it grows as much as they do.</summary>
+    internal static double TrayWidth=>250*Glass.TextScale.Current;
     /// <summary>Inside a menu WPF dresses its lines in the classic style unless they bring their own.</summary>
     internal static Separator TrayLine()=>new(){Style=(Style)Application.Current.FindResource(typeof(Separator))};
     internal static MenuItem TrayRowItem(string label,bool main=false)=>new(){MinHeight=TrayRow,Padding=new Thickness(12,0,12,0),
@@ -22,7 +24,8 @@ public partial class MainWindow
         if(exiting)return;
         trayMenu?.Dismiss();
         // A composed HWND supports DWM acrylic; WPF's layered Popup does not.
-        var popup=new TrayPopup{Title=UiText.Get(UiStrings.TrayTitle),Width=250,SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Style=(Style)Application.Current.FindResource("ScoutWindow")};
+        var popup=new TrayPopup{Title=UiText.Get(UiStrings.TrayTitle),Width=TrayWidth,SizeToContent=SizeToContent.Height,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Style=(Style)Application.Current.FindResource("ScoutWindow")};
+        Glass.TextScale.SetFactor(popup.Surface,Glass.TextScale.Current);
         popup.UseTheme(Control.ForegroundProperty,"Ink");
         popup.Surface.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty,"Ink");
         var menu=new Menu{IsMainMenu=false,Background=Brushes.Transparent}.UseTheme(Control.ForegroundProperty,"Ink");
@@ -60,8 +63,8 @@ public partial class MainWindow
         var area=screen.WorkingArea;var corner=transform.Transform(new Point(area.Left,area.Top));var end=transform.Transform(new Point(area.Right,area.Bottom));
         var cursor=System.Windows.Forms.Cursor.Position;var point=transform.Transform(new Point(cursor.X,cursor.Y));
         popup.MaxHeight=end.Y-corner.Y;
-        ((FrameworkElement)popup.Content).Measure(new Size(250,popup.MaxHeight));
-        popup.Left=Math.Clamp(point.X,corner.X,Math.Max(corner.X,end.X-250));
+        ((FrameworkElement)popup.Content).Measure(new Size(popup.Width,popup.MaxHeight));
+        popup.Left=Math.Clamp(point.X,corner.X,Math.Max(corner.X,end.X-popup.Width));
         popup.Top=Math.Clamp(point.Y,corner.Y,Math.Max(corner.Y,end.Y-((FrameworkElement)popup.Content).DesiredSize.Height));
         popup.Show();popup.Activate();
         menu.Focus();menu.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));

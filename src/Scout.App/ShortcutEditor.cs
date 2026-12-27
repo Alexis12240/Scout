@@ -35,9 +35,9 @@ public sealed class ShortcutEditor : Button
 
         HorizontalContentAlignment=HorizontalAlignment.Center;
 
-        Padding=new Thickness(8,8,8,8);
+        Padding=new Thickness(14,6,14,6);
 
-        MinHeight=38;
+        MinHeight=32;
 
         Click+=(_,_)=>{if(Listening)Stop();else BeginCapture();};
 
@@ -55,7 +55,8 @@ public sealed class ShortcutEditor : Button
 
         modifiers=mods;key=vk;
 
-        if(!Listening)Display(Hotkeys.Describe(modifiers,key,UiText.Language)+"   ·   "+UiText.Get(UiStrings.EditShortcut));
+        // With large text the shortcut fills the line; the row above already says how to change it.
+        if(!Listening)Display(Hotkeys.Describe(modifiers,key,UiText.Language)+(Glass.TextScale.IsLarge?"":"   ·   "+UiText.Get(UiStrings.EditShortcut)));
 
     }
 

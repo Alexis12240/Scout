@@ -12,8 +12,7 @@ internal static partial class Program
     {
         var settings=(ScoutSettings)Get(window,"settings")!;
         string originalTheme=settings.ThemeMode,originalLanguage=settings.UILanguage;
-        var palette=typeof(Scout.App).Assembly.GetType("Scout.ThemePalette")!;
-        var environment=typeof(Scout.App).Assembly.GetType("Scout.ThemeEnvironment")!;
+        new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
         Color Paint(string key)=>((SolidColorBrush)Application.Current.FindResource(key)).Color;
         double Luminance(Color c)=>c.R+c.G+c.B;
         try
@@ -23,7 +22,7 @@ internal static partial class Program
                 settings.ThemeMode=mode;Call(window,"ApplyAppearance");
                 Check((Luminance(Paint("SurfaceBrush"))>600)==(mode=="Claro"),mode+" changes the production window palette");
                 Check((Luminance(Paint("Ink"))<200)==(mode=="Claro"),mode+" changes foreground with the surface");
-                Call(window,"OpenPreferences","Apariencia");
+                Call(window,"OpenPreferences",PreferenceSection.Appearance);
                 var content=(FrameworkElement)((Border)Get(window,"InternalPageHost")!).Child;
                 content.Measure(new Size(740,560));content.Arrange(new Rect(0,0,740,560));content.UpdateLayout();
                 var backdrop=new DrawingVisual();using(var drawing=backdrop.RenderOpen())drawing.DrawRectangle((Brush)Application.Current.FindResource("SurfaceBrush"),null,new Rect(0,0,740,560));
@@ -32,20 +31,19 @@ internal static partial class Program
                 using(var file=File.Create(Path.Combine(root,"preferences-"+mode+".png")))encoder.Save(file);
                 Call(window,"CloseInternalPage",true);
             }
-            var apply=palette.GetMethod("Apply",BindingFlags.Static|BindingFlags.NonPublic)!;
             foreach(bool systemLight in new[]{false,true})
             {
-                apply.Invoke(null,new[]{Application.Current.Resources,"Sistema",settings.BrandColor,Activator.CreateInstance(environment,systemLight,false)!});
+                Scout.ThemePalette.Apply(Application.Current.Resources,"Sistema",settings.BrandColor,new Scout.ThemeEnvironment(systemLight,false));
                 Check((Luminance(Paint("SurfaceBrush"))>600)==systemLight,"System mode follows Windows light="+systemLight);
             }
-            apply.Invoke(null,new[]{Application.Current.Resources,"Claro",settings.BrandColor,Activator.CreateInstance(environment,true,true)!});
+            Scout.ThemePalette.Apply(Application.Current.Resources,"Claro",settings.BrandColor,new Scout.ThemeEnvironment(true,true));
             Check(Paint("SurfaceBrush")==SystemColors.WindowColor&&Paint("Ink")==SystemColors.WindowTextColor,"High contrast uses Windows system surfaces and text");
             foreach(string language in new[]{"en-US","es-MX"})
             {
                 settings.UILanguage=language;Call(window,"ApplyUiLanguage");
                 Check(string.Equals(window.Language.IetfLanguageTag,language,StringComparison.OrdinalIgnoreCase),"Production language follows explicit "+language);
                 Check((string)Application.Current.FindResource("Ui.Search.Placeholder")==ScoutLocalization.Get(UiStrings.SearchPlaceholder,language),"Search chrome uses the selected language "+language);
-                Call(window,"OpenPreferences","Apariencia");
+                Call(window,"OpenPreferences",PreferenceSection.Appearance);
                 Check(((TextBlock)Get(window,"PageTitle")!).Text==(language=="en-US"?"Appearance":"Apariencia"),"Preferences title uses the selected language "+language);
                 Call(window,"CloseInternalPage",true);
             }

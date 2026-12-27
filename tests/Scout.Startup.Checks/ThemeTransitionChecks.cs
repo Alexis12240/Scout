@@ -22,7 +22,7 @@ internal static partial class Program
             var heldIcon=Scout.ThemePalette.UseTheme(new Border{Width=24,Height=24},Border.BackgroundProperty,"IconSurfaceBrush");
             var style=new Style(typeof(TextBlock));style.Setters.Add(new Setter(TextBlock.ForegroundProperty,new DynamicResourceExtension("Ink")));style.Seal();
             var retainedText=new TextBlock{Text="Ventana abierta durante el cambio",Style=style,Margin=new Thickness(12)};var popupContent=new StackPanel();popupContent.Children.Add(heldIcon);popupContent.Children.Add(retainedText);popup.Surface.Child=popupContent;
-            Call(window,"OpenPreferences","Apariencia");
+            Call(window,"OpenPreferences",PreferenceSection.Appearance);
             var page=((Border)Get(window,"InternalPageHost")!).Child;
             var selector=ThemeLogical(page).OfType<ComboBox>().First();var modes=ThemeLogical(page).OfType<Scout.Glass.LiquidSegments>().Single(row=>System.Windows.Automation.AutomationProperties.GetName(row)==Scout.UiText.Get(Scout.Core.UiStrings.SettingsTheme));
             foreach(string mode in new[]{"Claro","Oscuro","Claro"})

@@ -52,9 +52,39 @@ internal static class Program
         Music();
         Sample();
         LargeText();
+        LargeWindows();
         Buttons();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
+    }
+
+    /// <summary>The text of Windows while the windows are drawn again. Their other checks were already done at 100 %.</summary>
+    static double text = 1;
+    static readonly List<string> cut = [];
+
+    /// <summary>Every window and page of this suite with the text of Windows at 150 and at 225 %.</summary>
+    static void LargeWindows()
+    {
+        foreach (double size in new[] { 1.5, 2.25 })
+        {
+            TextScale.Pretend(text = size);
+            Updater(); Settings(); Dialogs(); FavoritesAndFolders(); Status(); Storage(); Internals(); Pages(); Tray(); BrowserRow(); Permissions();
+        }
+        TextScale.Pretend(text = 1);
+        foreach (string line in cut) Console.WriteLine("CUT " + line);
+        Check(cut.Count == 0, "text size: no window cuts its text at 150 or 225 %");
+    }
+
+    /// <summary>Text that is wider or taller than what holds it. What scrolls or ends in dots is not cut.</summary>
+    static void LookForCuts(FrameworkElement content, string name)
+    {
+        foreach (var words in Tree(content).OfType<TextBlock>().Where(t => t.IsVisible && t.Text.Trim().Length > 0 && t.TextTrimming == TextTrimming.None))
+            for (DependencyObject? at = words; at is FrameworkElement piece && at is not ScrollContentPresenter && at != content; at = VisualTreeHelper.GetParent(at))
+                if (System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(piece) is { } clip && !clip.Bounds.Contains(Rect.Inflate(new Rect(piece.RenderSize), -1.5, -1.5)))
+                {
+                    cut.Add($"{name}: «{words.Text[..Math.Min(40, words.Text.Length)]}» in {piece.GetType().Name} {piece.Name}");
+                    break;
+                }
     }
 
     static void Updater()
@@ -112,7 +142,8 @@ internal static class Program
         host.Resources.MergedDictionaries.Add(ThemePalette.Glass);
         host.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Ink"); host.SetResourceReference(System.Windows.Documents.TextElement.FontFamilyProperty, "UiFont");
         ScrollEdge.SetSize(host, 24);
-        var window = new Window { Content = host, Width = 760, Height = 620, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize };
+        var window = new Window { Content = host, Width = Wide(760), Height = 620, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize };
+        TextScale.SetFactor(host, text);
         page.ApplyGlassStyle(Brushes.Transparent);
         Offscreen(window); Pump(400);
         Draw(window, "settings-1-appearance");
@@ -134,6 +165,7 @@ internal static class Program
         tint.Value = 52; tint.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = System.Windows.Input.Mouse.LostMouseCaptureEvent }); Pump(50);
         Check(page.Tint == 60, "settings: letting go of the tint leaves it on the nearest of its three stops");
         page.SetSaveStatus(true); Draw(window, "settings-2-saved");
+        if (text > 1) window.Height = 1500; // The whole section, to see that nothing in it is cut.
         foreach (var section in PreferenceSections.All.Where(value => value is not (PreferenceSection.Appearance or PreferenceSection.Storage)))
         {
             Tree(content).OfType<Button>().Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == UiText.Get(PreferenceSections.Label(section)) && b.Content is StackPanel).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
@@ -159,6 +191,7 @@ internal static class Program
             new(UiText.Get(UiStrings.AskForgetLearning), UiText.Get(UiStrings.AskForgetLearningAfter), UiText.Get(UiStrings.SettingsForget), Destroys: true),
             new(UiText.Get(UiStrings.AskPageOff, "WhatsApp Web"), UiText.Get(UiStrings.AskPageOffAfter), UiText.Get(UiStrings.AskPageOffAction)),
             new(UiText.Get(UiStrings.AskReplaceTimer, "10 min"), UiText.Get(UiStrings.AskReplaceTimerAfter, "25 min"), UiText.Get(UiStrings.AskReplaceTimerAction)),
+            PagePermission.About(Microsoft.Web.WebView2.Core.CoreWebView2PermissionKind.ClipboardRead, "ejemplo.com"),
         ];
         for (int i = 0; i < questions.Length; i++)
         {
@@ -346,9 +379,27 @@ internal static class Program
             foreach (var (name, size) in new[] { ("instalador.tmp", 48000), ("captura vieja.png", 9000), ("registro.log", 1200) }) File.WriteAllBytes(Path.Combine(folder, name), new byte[size]);
             var policy = new StorageCleanupPolicy([folder], []);
             var cleanup = new StorageCleanupView(policy, token => policy.Review(Directory.GetFiles(folder), token), confirm: (_, _) => false, recycle: (_, _) => false);
-            window = Page(cleanup, 560, 560); Pump(900);
+            window = Page(Scrolled(cleanup), 560, 560); Pump(900);
             var boxes = Tree(cleanup).OfType<CheckBox>().ToArray(); Check(boxes.Length == 3 && boxes.All(b => b.IsChecked == false), "cleanup: every file is listed and none is chosen beforehand");
             boxes[0].IsChecked = true; Pump(200); Draw(window, "storage-3-cleanup"); window.Close();
+            // Two identical files, and one that nobody has touched for months.
+            var same = new byte[90000]; Random.Shared.NextBytes(same); foreach (string name in new[] { "Recibo.pdf", "Recibo (1).pdf" }) File.WriteAllBytes(Path.Combine(folder, name), same);
+            string old = Path.Combine(folder, "sesion.log"); File.WriteAllBytes(old, new byte[2 << 20]); File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-90));
+            foreach (var (mode, draw, expected) in new[] { (StorageOptimizeMode.Duplicates, "storage-4-repeated", "Recibo"), (StorageOptimizeMode.Clutter, "storage-5-unused", "sesion.log") })
+            {
+                var optimize = new StorageOptimizeView(mode, [folder], policy); window = Page(optimize, 560, 520); Pump(1500);
+                var found = Tree(optimize).OfType<CheckBox>().ToArray(); Check(found.Length == 1 && found[0].IsChecked == false && Texts(optimize).Any(text => text.StartsWith(expected)), $"{draw}: it lists only what applies and chooses nothing beforehand");
+                Check(Tree(optimize).OfType<TextBlock>().All(t => t.FontSize >= 12), $"{draw}: nothing is written under 12");
+                found[0].IsChecked = true; Pump(200); Draw(window, draw); window.Close();
+            }
+            // For real, with files made here: what is sent away leaves its folder and is in the bin, not erased.
+            string build = Path.Combine(folder, "obj"); Directory.CreateDirectory(build); File.WriteAllBytes(Path.Combine(build, "salida.bin"), new byte[5000]);
+            int InBin() => StorageRecycle.Usage(Path.GetPathRoot(folder)!)?.Items ?? 0;
+            int before = InBin();
+            var folderSent = typeof(StorageOptimizeView).GetMethod("TryRecycleDirectory", BindingFlags.Static | BindingFlags.NonPublic)!;
+            Check((bool)folderSent.Invoke(null, [build, IntPtr.Zero])! && !Directory.Exists(build) && InBin() == before + 1, "storage: a folder that is not empty goes to the Recycle Bin");
+            var review = policy.Review([old], default);
+            Check(StorageRecycle.Move(review.Files[0], policy) && !File.Exists(old) && InBin() == before + 2, "storage: a file goes to the Recycle Bin");
         }
         finally { Directory.Delete(folder, true); }
         object? Field(object owner, string name) => owner.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner);
@@ -405,17 +456,17 @@ internal static class Program
         }
         var use = Model(ModelState.InUse, UiStrings.ModelsInUseNow, 1, false); var installed = Model(ModelState.Installed, UiStrings.ModelsInstalled, 1, true);
         var loading = Model(ModelState.Downloading, UiStrings.ModelsInstalled, 0.4, true); var missing = Model(ModelState.Missing, UiStrings.ModelsNotInstalled, 0, true);
-        var window = Page(models, 640, 760); Draw(window, "models");
+        var window = Page(Scrolled(models), 640, 760); Draw(window, "models");
         Check(!use.Use.IsVisible && !use.Remove.IsVisible && installed.Use.IsVisible && installed.Remove.IsVisible && !installed.Download.IsVisible && missing.Download.IsVisible && !missing.Remove.IsVisible && Equals(loading.Download.Content, UiText.Get(UiStrings.ModelsCancel)),
             "models: each one offers only what can be done with it, and the one in use says so without a button");
         window.Close();
 
-        var voice = new VoiceEnrollmentView(); window = Page(voice, 720, 560); Draw(window, "voice");
+        var voice = new VoiceEnrollmentView(); window = Page(Scrolled(voice), 720, 560); Draw(window, "voice");
         var record = (Button)voice.FindName("RecordButton"); var save = (Button)voice.FindName("SaveButton");
         Check(record.ActualWidth == 56 && record.ActualHeight == 56 && !save.IsEnabled && System.Windows.Automation.AutomationProperties.GetName(record).Length > 0, "voice: a round microphone in the middle, with its name, and saving waits for the three samples");
         window.Close();
 
-        var wizard = new MascotWizardView(); wizard.LoadSettings(new ScoutSettings(), "es-MX"); window = Page(wizard, 720, 520); Draw(window, "wizard-1");
+        var wizard = new MascotWizardView(); wizard.LoadSettings(new ScoutSettings(), "es-MX"); window = Page(Scrolled(wizard), 720, 520); Draw(window, "wizard-1");
         var back = (Button)wizard.FindName("BackButton"); Check(!back.IsVisible, "wizard: the first step has nothing to go back to");
         for (int step = 2; step <= 4; step++) { Click((Button)wizard.FindName("NextButton")); Pump(300); Draw(window, "wizard-" + step); Check(back.IsVisible && ((Border)wizard.FindName("StepPill" + step)).Width == 22, "wizard: the long dot is step " + step); }
         var next = (Button)wizard.FindName("NextButton");
@@ -457,12 +508,35 @@ internal static class Program
         Check(Offered(table).Order().SequenceEqual(new[] { UiStrings.AccountSignOut, UiStrings.AccountRetry, UiStrings.AccountOpen }.Select(text => UiText.Get(text)).Order()), "services: Settings has a button only for the pages that are on");
         Click(Tree(table).OfType<Button>().Single(b => Equals(b.Content, UiText.Get(UiStrings.AccountSignOut)))); Check(pressed == "spotify-web", "services: signing out is asked for its own page");
         window.Close();
+        Permissions();
+    }
+
+    // What was answered to each page, seen and changed in Settings.
+    static void Permissions()
+    {
+        var folder = Directory.CreateTempSubdirectory("scout-permissions-"); var kept = new PagePermissions(Path.Combine(folder.FullName, "permissions.json"));
+        var page = new PreferencesWindow(new ScoutSettings { BrandColor = "ShellViolet" }, PreferenceSection.Widgets, ["es-MX"], () => new TextBlock(), SampleStatus) { PermissionsNow = () => kept.Shown([]), ChangePermission = kept.Change };
+        kept.Changed += () => page.RefreshPermissions();
+        var content = (FrameworkElement)page.Content; page.Content = null; page.ApplyGlassStyle(Brushes.Transparent); page.RefreshPermissions();
+        var window = Page(content, 760, 700); Pump(400);
+        var lines = Tree(content).OfType<PermissionLines>().Single(); lines.BringIntoView(); Pump(600); Draw(window, "permissions-1-none");
+        Check(!Tree(lines).OfType<CheckBox>().Any() && Tree(lines).OfType<TextBlock>().Single().ActualHeight > 0, "permissions: it says that no page has asked yet");
+        kept.Answered("https://documentos.example.com", PageAsk.Copied, false); kept.Answered("https://documentos.example.com", PageAsk.Notices, true); kept.Answered("https://noticias.example.org", PageAsk.Notices, false);
+        Pump(300); lines.BringIntoView(); Pump(600); Draw(window, "permissions-2-some");
+        CheckBox[] Switches() => Tree(lines).OfType<CheckBox>().ToArray(); var before = Switches();
+        Check(before.Select(one => one.IsChecked == true).SequenceEqual(new[] { false, true, false }) && before.All(one => System.Windows.Automation.AutomationProperties.GetName(one).Contains("example")), "permissions: a switch only for what each page asked, with its name");
+        before[0].IsChecked = true; Pump(100);
+        Check(kept.Of("https://documentos.example.com", PageAsk.Copied) == true && ReferenceEquals(Switches()[0], before[0]), "permissions: a no can be turned into a yes, and the switch keeps its place");
+        Tree(lines).OfType<Button>().First().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(100);
+        Check(Switches().Length == 1 && kept.Waiting.Count == 2 && kept.Waiting.All(one => one.Allowed is null), "permissions: asking again takes the whole page off the list");
+        window.Close(); folder.Delete(true);
     }
 
     static void Tray()
     {
-        var owner = new Window(); var popup = new TrayPopup { Width = 250, SizeToContent = SizeToContent.Height, Style = (Style)Application.Current.FindResource("ScoutWindow") };
+        var owner = new Window(); var popup = new TrayPopup { Width = MainWindow.TrayWidth, SizeToContent = SizeToContent.Height, Style = (Style)Application.Current.FindResource("ScoutWindow") };
         var menu = new Menu { Background = Brushes.Transparent, ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(StackPanel))) };
+        TextScale.SetFactor(popup.Surface, text);
         popup.Surface.Padding = new Thickness(5); popup.Surface.Child = menu;
         void Row(UiString label, bool main = false) => menu.Items.Add(MainWindow.TrayRowItem(UiText.Get(label), main));
         Row(UiStrings.TrayOpen, true); Row(UiStrings.StatusPage); Row(UiStrings.TrayStorage); Row(UiStrings.TrayFavorites); Row(UiStrings.TrayAppearance); Row(UiStrings.TrayFolders);
@@ -734,9 +808,16 @@ internal static class Program
         var host = new Border { Child = content, Padding = new Thickness(12, 16, 12, 12) };
         host.Resources.MergedDictionaries.Add(ThemePalette.Glass); ScrollEdge.SetSize(host, 24);
         host.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Ink"); host.SetResourceReference(System.Windows.Documents.TextElement.FontFamilyProperty, "UiFont");
-        var window = new Window { Content = host, Width = width, Height = height, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize };
+        var window = new Window { Content = host, Width = Wide(width), Height = text > 1 ? (content is ScrollViewer ? 1400 : Math.Max(620, height)) : height, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize };
+        TextScale.SetFactor(host, text);
         Offscreen(window); Pump(300); return window;
     }
+
+    /// <summary>In Scout these pages move when they do not fit, which only happens with large text.</summary>
+    static FrameworkElement Scrolled(FrameworkElement page) => text > 1 ? new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } : page;
+
+    /// <summary>What a page gets with large text, on a screen of 1280.</summary>
+    static double Wide(double width) => Math.Min(1240, width * TextScale.RowOf(text));
 
     static void FavoritesAndFolders()
     {
@@ -815,7 +896,7 @@ internal static class Program
             if (button.Template?.FindName("Chrome", button) is not Border chrome) continue;
             buttonsSeen++;
             double corner = chrome.CornerRadius.TopLeft, half = Math.Min(chrome.ActualWidth, chrome.ActualHeight) / 2;
-            if (button.Content is string && chrome.ActualHeight is not (26 or 32 or 40)) Tall.Add($"{screen}: {button.Content} {chrome.ActualHeight:0.#}");
+            if (text == 1 && button.Content is string && chrome.ActualHeight is not (26 or 32 or 40)) Tall.Add($"{screen}: {button.Content} {chrome.ActualHeight:0.#}");
             bool row = button.HorizontalContentAlignment != HorizontalAlignment.Center || button.ActualHeight > ButtonCapsule.Tallest;
             if (corner == 8 || row || Math.Abs(corner - half) < 0.5) continue;
             Square.Add($"{screen}: {button.Name} {System.Windows.Automation.AutomationProperties.GetName(button)} {button.Content} {chrome.ActualWidth:0}x{chrome.ActualHeight:0} corner {corner:0.#}");
@@ -847,6 +928,7 @@ internal static class Program
 
     static void Draw(FrameworkElement content, string name)
     {
+        if (text > 1) { name += $"-{text * 100:0}"; content.UpdateLayout(); LookForCuts(content, name); }
         LookAtButtons(content, name);
         var size = new Rect(0, 0, content.ActualWidth, content.ActualHeight);
         var behind = new DrawingVisual();
@@ -861,5 +943,5 @@ internal static class Program
         using var file = File.Create(Path.Combine(Renders, name + ".png")); encoder.Save(file);
     }
 
-    static void Check(bool ok, string message) { if (!ok) throw new Exception(message); checks++; Console.WriteLine("PASS " + message); }
+    static void Check(bool ok, string message) { if (text > 1) return; if (!ok) throw new Exception(message); checks++; Console.WriteLine("PASS " + message); }
 }

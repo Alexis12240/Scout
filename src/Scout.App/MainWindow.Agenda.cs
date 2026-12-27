@@ -95,6 +95,7 @@ public partial class MainWindow
         dialog.RefreshCalendar();
         dialog.MayTurnOffPage=MayTurnOffPage;
         ConnectAccounts(dialog);
+        ConnectPermissions(dialog);
     }
 
     string CalendarTrouble(CalendarProblem problem)=>problem switch

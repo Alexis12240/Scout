@@ -36,7 +36,7 @@ Encima, `feature/cristal-muestra` y `feature/cristal-menu-y-texto`:
 
 - **Una sola cuenta** de los ajustes del cristal (`GlassChoice`), para la barra y para la muestra de Ajustes (`GlassSample`).
 - **El botón se funda en su menú** en 60 ms y la sombra crece con él (`LiquidMenuMorph`, `ContactShadow.Area`).
-- **Texto de Windows hasta 225 %** en barra, resultados, pie, avisos y menús (`TextScale.Follow`); las filas crecen. El reproductor llega a 120 % porque su cápsula mide 64. Vista previa, widgets y Ajustes no lo siguen todavía.
+- **Texto de Windows hasta 225 %** en barra, resultados, pie, avisos y menús (`TextScale.Follow`); las filas crecen. El reproductor llega a 120 % porque su cápsula mide 64. Ajustes, diálogos, bandeja, actualizador, páginas internas y la fila del navegador también: la ventana se ensancha y, con más de 130 %, los controles bajan a su propia línea. `Scout.Screens.Checks` dibuja todas a 150 y 225 % y falla si una corta un texto. El instalador y el desinstalador tienen su propia pieza (`ScoutAccessibility`) y su prueba exige píldoras hasta 225 %. Vista previa y widgets no lo siguen todavía.
 
 Falta: subir la luz un 30 % sobre fondo negro (el manual pide verlo antes), el texto grande en las demás pantallas, y lo del back-end (hora y velocidad de la canción, sugerir nombres de archivos del índice).
 
@@ -82,7 +82,7 @@ Ocho ramas apiladas que salen de `feature/cristal-musica`. Se unen en este orden
 - Ajustes, Widgets, Accesos web: `AccountLine` pone el estado y un botón bajo cada página encendida. Cerrar una sesión pregunta antes y nombra lo que se cierra con ella.
 - `WebSession` sabe si hay sesión por el nombre de una cookie, sin leer su valor. WhatsApp y Outlook no dejan una señal fiable: ahí solo se dice «Ya la abriste».
 - Se entra en la página real, dentro de la ventanita. Si no deja entrar, ofrece abrirla en el navegador de siempre.
-- `WebSession.SharedWithBrowser` pasa a `true` si las ventanitas y el navegador de Scout comparten perfil.
+- `WebSession.SharedWithBrowser` está en `true` en la unión con el back-end: las ventanitas y el navegador de Scout comparten perfil.
 - Falta probar con cuentas reales cada servicio. Google puede rechazar navegadores dentro de otra app.
 
 Las ventanas chicas dibujan su tinte y su orilla encima de la lente; no pasan un `GlassLayers`.
@@ -106,6 +106,28 @@ Nueve ramas apiladas; la primera sale de `feature/cristal-musica`. Se unen en es
 `feature/cristal-pulido-etapa-5` sale de `feature/cristal-todo-junto` y cierra lo que faltaba de la 41, la 50 y la 53. Alexis autorizó cambiar `Updates.Download.cs` (back-end): una carpeta de trabajo puede traer un `package.zip` a medias, se pide solo el resto y la huella siempre cubre el paquete completo. `Setup.Ui` corre en Actions con las animaciones de Windows encendidas, como en una PC normal. La muestra del cristal en Ajustes (`GlassPreview`) usa `GlassSample`, de `feature/cristal-muestra`, con un fondo inventado: el manual pide el mismo sombreador pero no dibuja la muestra.
 
 `Scout.Screens.Checks` abre estas pantallas en Windows con datos inventados y deja sus dibujos en `interface-renders`. Los fondos de esos dibujos son de mentira: no enseñan el cristal. El menú contextual y los desplegables no se tocaron, porque viven en `App.xaml` y `Theme.xaml`.
+
+## La unión con el back-end: en una rama aparte, sin unir y sin verse en la laptop
+
+`feature/cristal-integracion` junta `feature/cristal-todo-junto` (0447bb6), `feature/cristal-texto-ventanas` (6dcf51e) y `feature/cristal-permisos` con `feature/scout-0.14.0-backend` (1904bd2). No se escribe en ninguna de esas ramas.
+
+- Sesión web: ventanitas, panel grande y navegador usan `WebProfile`. `WebWidgetProfile` solo guarda tamaños e iconos. Una página abierta vive en un solo lugar (`MainWindow.WebPages.cs`); apagarla en Ajustes cierra también esa cuenta en el navegador.
+- Música: si Windows no puede pausar una página, la isla se lo pide a la página.
+- Almacenamiento: «Archivos repetidos» y «Lo que ya no usas» son del back-end con el aspecto nuevo. Todo va a la papelera; si algo no cabe en ella, Windows pregunta antes de borrarlo.
+- Órdenes del sistema: se pregunta antes con el diálogo nuevo cuando la orden cierra o apaga algo.
+- F8 copia una captura al portapapeles; Mayús F8 deja ver Scout 30 segundos.
+- Hecho en el back-end y sin conectar: la orden de voz ya resuelta (`VoiceIntentResolved`), el grafo de contexto (`LocalContextGraph`), adelantar la canción (`TrySeekAsync`) y completar lo que se escribe (`PrefixAutocomplete`).
+
+Pruebas: `.github/workflows/integration.yml` corre todas las suites sobre la unión y sobre el back-end solo, para saber de dónde viene cada fallo. `Scout.Startup.Checks --web-pages` prueba sesión y música sin internet.
+
+Pruebas que ya fallaban en el back-end solo, y su causa:
+
+- `Metadata`: era un fallo de Scout. La vía rápida al abrir el catálogo daba por buenos los disparadores con solo ver uno; ahora mira los nueve que sabe reparar.
+- `Extraction` y `Jobs`: el back-end ya lee varios archivos a la vez y las pruebas contaban uno por turno. De paso apareció un fallo de Scout: al cancelar un turno, solo el primer archivo recién cambiado volvía al frente de la cola, y los otros perdían su lugar. Tiene su propia prueba.
+- `Actions`: era un fallo de Scout. «oscurecimiento» ya no encontraba su ajuste.
+- `Health`, `Core01` y `KeyBridge`: las pruebas se habían quedado atrás de cambios hechos a propósito (un argumento nuevo, «buscar» no se busca, un cuadro de video se abre en su propio instante, el número de versión, que ahora se lee del repositorio).
+
+Una página del navegador o de una ventanita pregunta antes de leer lo copiado o mandar avisos (`PagePermission`). La respuesta se guarda con la sesión. Se ve y se cambia en Ajustes, Widgets, «Permisos de las páginas» (`PermissionLines`, rama `feature/cristal-permisos`): la lista es de Scout (`PagePermissions`, en `WebProfile/permissions.json`) y el navegador recibe cada cambio en cuanto haya una página abierta, antes de cargarla. Los avisos de un acceso web encendido los decide su propio interruptor y no salen en la lista.
 
 ## Dónde está todo
 

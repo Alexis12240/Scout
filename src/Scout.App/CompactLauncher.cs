@@ -17,7 +17,7 @@ public partial class MainWindow
     const double PlayerTextLimit=1.2;
     void FollowTextSize()
     {
-        foreach(var piece in new FrameworkElement[]{HeaderDragRegion,LauncherPanel,Footer,ActionHost,ToastHost})TextScale.Follow(piece);
+        foreach(var piece in new FrameworkElement[]{HeaderDragRegion,LauncherPanel,Footer,ActionHost,ToastHost,InternalPageHost,BrowserPanel})TextScale.Follow(piece);
         if(NowPlayingStrip is not null)TextScale.Follow(NowPlayingStrip,PlayerTextLimit);
         TextScale.Changed+=()=>{if(exiting)return;lastLayoutSignature=null;UpdateLauncherLayout();};
     }

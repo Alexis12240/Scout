@@ -19,6 +19,9 @@ internal static class QuickSettings
 {
     const string Personalize=@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 
+    /// <summary>Optional test hook notified with the managed thread ID executing <see cref="ReadStateAsync"/>.</summary>
+    internal static Action<int>? OnReadStateThread;
+
     /// <summary>Current state text for a row, or null when Scout cannot know it. Rows ask for it
     /// while the list is being built, and Windows can take hundreds of milliseconds to answer
     /// (the hotspot query is synchronous), so nothing here may run on the interface thread.</summary>
@@ -26,6 +29,7 @@ internal static class QuickSettings
 
     static async Task<string?> ReadStateAsync(string id)
     {
+        OnReadStateThread?.Invoke(Environment.CurrentManagedThreadId);
         try
         {
             return id switch

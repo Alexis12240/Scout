@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2081 (`es-MX` / `en-US`)  
-- `Scout.App`: 1663 claves
+**Total de claves sincronizadas:** 2124 (`es-MX` / `en-US`)  
+- `Scout.App`: 1706 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -2104,6 +2104,38 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Edit.SelectAll` | `Scout.App` | `EditSelectAll` | Seleccionar todo | Select all |
 | `Empty.NothingWith` | `Scout.App` | `EmptyNothingWith` | Nada con “{0}”. | Nothing with “{0}”. |
 | `Empty.Meant` | `Scout.App` | `EmptyMeant` | ¿Buscas “{0}”? | Did you mean “{0}”? |
+| `Storage.Duplicates` | `Scout.App` | `StorageDuplicates` | Buscar archivos repetidos | Find repeated files |
+| `Storage.Clutter` | `Scout.App` | `StorageClutter` | Buscar lo que ya no usas | Find what you no longer use |
+| `Ask.Unify` | `Scout.App` | `AskUnify` | ¿Guardar una sola vez {0} archivos repetidos? | Keep {0} repeated files only once? |
+| `Ask.UnifyAfter` | `Scout.App` | `AskUnifyAfter` | Se liberan {0}. Los archivos siguen en su lugar, pero comparten el mismo contenido: si cambias uno, cambian los demás. | This frees {0}. The files stay where they are but share the same content: changing one changes the others. |
+| `Ask.UnifyAction` | `Scout.App` | `AskUnifyAction` | Guardar una vez | Keep once |
+| `Repeated.Title` | `Scout.App` | `RepeatedTitle` | Archivos repetidos | Repeated files |
+| `Repeated.Intro` | `Scout.App` | `RepeatedIntro` | Son copias idénticas. Mándalas a la papelera, o guarda el contenido una sola vez y deja cada archivo en su lugar. | These are identical copies. Move them to the Recycle Bin, or keep the content once and leave each file where it is. |
+| `Repeated.Reading` | `Scout.App` | `RepeatedReading` | Buscando copias idénticas en tus carpetas… | Looking for identical copies in your folders… |
+| `Repeated.Nothing` | `Scout.App` | `RepeatedNothing` | No hay archivos repetidos. | There are no repeated files. |
+| `Repeated.Keeps` | `Scout.App` | `RepeatedKeeps` | Se queda el de {0} | The one in {0} stays |
+| `Repeated.UnifyMany` | `Scout.App` | `RepeatedUnifyMany` | Guardar una sola vez ({0}) | Keep only once ({0}) |
+| `Repeated.Unifying` | `Scout.App` | `RepeatedUnifying` | Dejando un solo contenido para las copias… | Leaving one content for the copies… |
+| `Repeated.Unified` | `Scout.App` | `RepeatedUnified` | {0} archivos ya comparten su contenido. Se liberaron {1}. | {0} files now share their content. {1} freed. |
+| `Repeated.Skipped` | `Scout.App` | `RepeatedSkipped` | {0} se quedaron como estaban. | {0} were left as they were. |
+| `Clutter.Title` | `Scout.App` | `ClutterTitle` | Lo que ya no usas | What you no longer use |
+| `Clutter.Intro` | `Scout.App` | `ClutterIntro` | Temporales, registros, instaladores viejos y carpetas vacías. Tú eliges qué va a la papelera. | Temporary files, logs, old installers and empty folders. You choose what goes to the Recycle Bin. |
+| `Clutter.Reading` | `Scout.App` | `ClutterReading` | Buscando lo que ya no usas en tus carpetas… | Looking for what you no longer use in your folders… |
+| `Clutter.Found` | `Scout.App` | `ClutterFound` | {0} elementos, {1} en total | {0} items, {1} in total |
+| `Clutter.FoundOne` | `Scout.App` | `ClutterFoundOne` | 1 elemento, {0} | 1 item, {0} |
+| `Clutter.Partial` | `Scout.App` | `ClutterPartial` | Hay más por revisar: la búsqueda se detuvo para no tardar. | There is more to look at: the search stopped so as not to take long. |
+| `Clutter.Failed` | `Scout.App` | `ClutterFailed` | No se pudo terminar la búsqueda. No se ha borrado nada. | The search could not finish. Nothing was deleted. |
+| `Clutter.SelectAll` | `Scout.App` | `ClutterSelectAll` | Elegir todo | Choose all |
+| `Clutter.Again` | `Scout.App` | `ClutterAgain` | Buscar otra vez | Search again |
+| `Clutter.Send` | `Scout.App` | `ClutterSend` | Mandar a la papelera ({0}) | Move to the Recycle Bin ({0}) |
+| `Clutter.Sent` | `Scout.App` | `ClutterSent` | {0} a la papelera, {1} en total. | {0} to the Recycle Bin, {1} in total. |
+| `Clutter.KindTemporary` | `Scout.App` | `ClutterKindTemporary` | Temporal | Temporary |
+| `Clutter.KindLog` | `Scout.App` | `ClutterKindLog` | Registro | Log |
+| `Clutter.KindInstaller` | `Scout.App` | `ClutterKindInstaller` | Instalador o comprimido | Installer or archive |
+| `Clutter.KindBuild` | `Scout.App` | `ClutterKindBuild` | Se vuelve a crear al compilar | Created again when building |
+| `Clutter.KindExtracted` | `Scout.App` | `ClutterKindExtracted` | Comprimido que ya abriste | Archive already extracted |
+| `Clutter.KindEmpty` | `Scout.App` | `ClutterKindEmpty` | Carpeta vacía | Empty folder |
+| `Clutter.KindOther` | `Scout.App` | `ClutterKindOther` | Sin uso | Not in use |
 | `NowPlaying.Nothing` | `Scout.App` | `NowPlayingNothing` | No hay música sonando. | No music is playing. |
 | `Results.One` | `Scout.App` | `ResultsOne` | 1 resultado. | 1 result. |
 | `Results.Many` | `Scout.App` | `ResultsMany` | {0} resultados. | {0} results. |
@@ -2136,4 +2168,15 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Services.Done` | `Scout.App` | `ServicesDone` | Listo | Done |
 | `Services.Where` | `Scout.App` | `ServicesWhere` | Siempre está en Ajustes, Widgets | It is always in Settings, Widgets |
 | `Services.Rest` | `Scout.App` | `ServicesRest` | Los demás te esperan en Ajustes, Widgets | The rest wait for you in Settings, Widgets |
+| `Permission.Copied` | `Scout.App` | `PermissionCopied` | ¿Dejar que {0} lea lo que copiaste? | Let {0} read what you copied? |
+| `Permission.CopiedAfter` | `Scout.App` | `PermissionCopiedAfter` | Podrá leer lo que tengas copiado cada vez que lo abras. Scout recuerda tu respuesta. | It will be able to read what you have copied whenever you open it. Scout remembers your answer. |
+| `Permission.Notices` | `Scout.App` | `PermissionNotices` | ¿Dejar que {0} te mande avisos? | Let {0} send you notices? |
+| `Permission.NoticesAfter` | `Scout.App` | `PermissionNoticesAfter` | Scout recuerda tu respuesta para esta página. | Scout remembers your answer for this page. |
+| `Permission.Allow` | `Scout.App` | `PermissionAllow` | Permitir | Allow |
+| `Permission.Refuse` | `Scout.App` | `PermissionRefuse` | No permitir | Do not allow |
+| `Settings.Permissions` | `Scout.App` | `SettingsPermissions` | Permisos de las páginas | Page permissions |
+| `Settings.PermissionsHint` | `Scout.App` | `SettingsPermissionsHint` | Lo que contestaste cuando una página te lo pidió. Puedes cambiarlo cuando quieras. | What you answered when a page asked. You can change it whenever you want. |
+| `Settings.PermissionsNone` | `Scout.App` | `SettingsPermissionsNone` | Ninguna página ha pedido leer lo que copiaste ni mandarte avisos. | No page has asked to read what you copied or to send you notices. |
+| `Settings.PermissionCopied` | `Scout.App` | `SettingsPermissionCopied` | Leer lo copiado | Read copied |
+| `Settings.PermissionAgain` | `Scout.App` | `SettingsPermissionAgain` | Volver a preguntar | Ask again |
 <!-- END_TRANSLATION_INDEX -->

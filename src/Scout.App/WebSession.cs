@@ -22,7 +22,7 @@ internal static class WebSession
 
     /// <summary>Whether the browser of Scout keeps its sessions in the same folder as these pages. Then closing one here
     /// also closes it there, and that is said first.</summary>
-    internal static readonly bool SharedWithBrowser=false;
+    internal static readonly bool SharedWithBrowser=true;
 
     /// <summary>The cookie each site only has with a session open. Only its name is looked at. A page that is not here has
     /// none that can be trusted.</summary>

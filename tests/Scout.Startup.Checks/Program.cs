@@ -42,15 +42,14 @@ internal static partial class Program
         Check(ScoutSettings.DataDirectory.StartsWith(root),"all default stores redirected to isolated fixture");
         Check(ScoutSettings.UsesCustomDataDirectory,"alternate profile is identified for shell isolation");
         Check(typeof(Scout.App).Assembly.GetType("Scout.SemanticWorker") is null&&typeof(Scout.App).Assembly.GetType("Scout.PytorchSemanticEngineAdapter") is null,"default production assembly contains no Python worker or reference adapter");
-        var optionsType=typeof(Scout.App).Assembly.GetType("Scout.SemanticEngineOptions")!;
-        var oldOptions=Activator.CreateInstance(optionsType,BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic,null,new object[]{"Pytorch","Auto","Auto","","","Equilibrado"},null)!;
+        var oldOptions=new Scout.SemanticEngineOptions("Pytorch","Auto","Auto","","","Equilibrado");
         bool legacyRejected=false;
-        try{typeof(Scout.App).Assembly.GetType("Scout.SemanticEngineSession")!.GetMethod("CreateAdapter",BindingFlags.Static|BindingFlags.NonPublic)!.Invoke(null,new[]{oldOptions,Path.Combine(root,"legacy")});}
-        catch(TargetInvocationException error) when(error.InnerException is NotSupportedException){legacyRejected=true;}
+        try{Scout.SemanticEngineSession.CreateAdapter(oldOptions,Path.Combine(root,"legacy"));}
+        catch(NotSupportedException){legacyRejected=true;}
         Check(legacyRejected&&!Directory.Exists(Path.Combine(root,"legacy")),"production rejects a legacy backend explicitly without creating or migrating its index");
         rejected=false;try{ScoutSettings.ConfigureDataDirectory(root);}catch(InvalidOperationException){rejected=true;}
         Check(rejected,"profile cannot be switched after opening");
-        typeof(Scout.App).GetProperty("SuppressAutomaticStartup",BindingFlags.Static|BindingFlags.NonPublic)!.SetValue(null,true);
+        Scout.App.SuppressAutomaticStartup=true;
         var app=new Scout.App();app.InitializeComponent();
         Dispatcher.CurrentDispatcher.BeginInvoke(new Action(async()=>
         {
@@ -79,6 +78,21 @@ internal static partial class Program
                 Check(Hits(window).Any(h=>h.Kind=="App"&&h.Title=="ScoutProbe"),"actual UI publishes application before index initialization completes");
                 bool responsive=false;await Dispatcher.CurrentDispatcher.InvokeAsync(()=>responsive=true,DispatcherPriority.Background);
                 Check(responsive,"dispatcher processes work while index initialization is pending");
+                int uiThreadId=Environment.CurrentManagedThreadId,quickSettingsThreadId=0;
+                Scout.QuickSettings.OnReadStateThread=tid=>quickSettingsThreadId=tid;
+                try{_=await Scout.QuickSettings.StateAsync("probe-off-ui-thread");}
+                finally{Scout.QuickSettings.OnReadStateThread=null;}
+                Check(quickSettingsThreadId!=0&&quickSettingsThreadId!=uiThreadId,"QuickSettings.StateAsync queries Windows off the WPF interface thread");
+                uint targetTid=0;
+                using(var ready=new ManualResetEventSlim())using(var done=new ManualResetEventSlim())
+                {
+                    var probe=new Thread(()=>{targetTid=Scout.UiThreadSampler.CurrentOsThreadId();ready.Set();done.Wait(5000);}){IsBackground=true};
+                    probe.Start();ready.Wait(5000);
+                    var sample=Scout.UiThreadSampler.TrySample(targetTid,500);
+                    done.Set();probe.Join(2000);
+                    string formatted=sample is {} s?UiStallSampleFormatter.Format(targetTid,[s])??"":"";
+                    Check(sample is not null&&formatted.Contains("+0x")&&!formatted.Contains(":\\"),"UiThreadSampler captures native module+offset without leaking local paths");
+                }
                 phases.Add(new{phase="index-pending",app_visible=Hits(window).Any(h=>h.Kind=="App"),index_ready=false});
                 await ((Task)Call(window,"InitializeIndex")!).WaitAsync(TimeSpan.FromSeconds(20));
                 Check((bool)Get(window,"indexReady")!,"production InitializeIndex opens isolated SQLite");
@@ -101,6 +115,7 @@ internal static partial class Program
                 if(command.Contains("--search-reconcile"))RunSearchReconcileChecks(window,root);
                 if(command.Contains("--storage-surface"))await RunStorageSurfaceChecks(window,root);
                 if(command.Contains("--daily-0135"))await RunDailyUsabilityChecks(window,store,library,root);
+                if(command.Contains("--web-pages"))await RunWebPagesChecks(window);
                 if(command.Contains("--key-bridge"))await RunKeyBridgeChecks(window);
                 if(command.Contains("--incident-ui")||command.Contains("--incident-hidden"))await RunIncidentUiChecks(window,root);
                 if(command.Contains("--catalog-live"))await RunCatalogLiveChecks(window,store,library,root);
@@ -229,7 +244,9 @@ internal static partial class Program
     static void Set(object target,string name,object value)=>target.GetType().GetField(name,Fields)!.SetValue(target,value);
     static object? Call(object target,string name,params object?[] args)
     {
-        var method=target.GetType().GetMethod(name,Fields)!;
+        var methods=target.GetType().GetMethods(Fields).Where(m=>m.Name==name).ToArray();
+        var method=methods.Length==1?methods[0]:methods.FirstOrDefault(m=>m.GetParameters().Length==args.Length)
+            ??methods.First(m=>{var p=m.GetParameters();return args.Length<=p.Length&&Enumerable.Range(args.Length,p.Length-args.Length).All(i=>p[i].HasDefaultValue);});
         var parameters=method.GetParameters();
         if(args.Length<parameters.Length)
         {
