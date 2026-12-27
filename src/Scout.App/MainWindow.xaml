@@ -42,7 +42,7 @@
       <TextBlock x:Name="Placeholder" Text="{DynamicResource Ui.Search.Placeholder}" FontSize="20" FontFamily="{DynamicResource UiFont}" Foreground="{DynamicResource PlaceholderBrush}" VerticalAlignment="Center" Margin="2,0,0,0" IsHitTestVisible="False"/>
      </Grid>
      <DockPanel x:Name="PageHeader" Grid.Column="1" Margin="6,0,10,0" Visibility="Collapsed">
-      <Button Style="{StaticResource IconButton}" Content="{DynamicResource BackIcon}" Click="PageBack_Click" ToolTip="{DynamicResource Ui.Window.BackHint}" AutomationProperties.Name="{DynamicResource Ui.Window.Back}"/>
+      <Button x:Name="PageBackButton" Style="{StaticResource IconButton}" Content="{DynamicResource BackIcon}" Click="PageBack_Click" ToolTip="{DynamicResource Ui.Window.BackHint}" AutomationProperties.Name="{DynamicResource Ui.Window.Back}"/>
       <TextBlock x:Name="PageTitle" FontSize="18" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
      </DockPanel>
      <Border x:Name="NewsHost" Grid.Column="3" VerticalAlignment="Center" Visibility="Collapsed"/>
@@ -339,7 +339,7 @@
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="Auto"/>
        </Grid.ColumnDefinitions>
-       <Path Data="{DynamicResource SearchIcon}" Width="14" Height="14" Stretch="Uniform" Stroke="{DynamicResource Muted}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+       <Path Data="{DynamicResource SearchMaterialIcon}" Width="14" Height="14" Stretch="Uniform" Fill="{DynamicResource Muted}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
        <TextBlock x:Name="Status" Grid.Column="1" Cursor="SizeAll" ToolTip="{DynamicResource Ui.Footer.ProgressHint}" MouseLeftButtonDown="Header_Drag" Text="Scout" FontSize="11" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"/>
        <Button x:Name="FilterButton" Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource QuietButton}" Visibility="Collapsed" Focusable="False" Click="Filter_Click">
         <StackPanel Orientation="Horizontal">

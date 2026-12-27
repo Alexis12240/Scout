@@ -28,6 +28,8 @@ internal static class Program
         ButtonCapsule.Attach(); LiquidThumb.AttachToAll();
         UiText.Configure("es-MX");
         ThemePalette.Apply(app.Resources, "Oscuro", "ShellViolet", new(false, false));
+        UiIcons.PreferMaterial = true;
+        Icons();
         Updater();
         Settings();
         Dialogs();
@@ -622,6 +624,22 @@ internal static class Program
             Check((((SolidColorBrush)((System.Windows.Shapes.Path)names.FindName("ToastIcon")).Fill).Color == ((SolidColorBrush)ThemePalette.OnGlass("DangerIcon")!).Color) == (one.Kind == MainWindow.NoticeKind.Failed), "notices: only a failure has a red icon");
         }
         window.Close();
+    }
+
+    static void Icons()
+    {
+        // One family on every screen: whatever Scout asks for by its line name has a filled drawing, inside its 24 by 24.
+        var lines = new ResourceDictionary { Source = new Uri("pack://application:,,,/Assets/Controls/Lucide.xaml") };
+        var sheet = new WrapPanel { Width = 480, Margin = new Thickness(20) };
+        foreach (string key in lines.Keys.Cast<string>().Order(StringComparer.Ordinal))
+        {
+            string filled = UiIcons.PreferredKey(key);
+            Check(UiIcons.IsMaterialSymbol(filled) && Application.Current.TryFindResource(filled) is Geometry { Bounds: { IsEmpty: false } } drawing
+                && new Rect(-0.01, -0.01, 24.02, 24.02).Contains(drawing.Bounds), $"icons: {key} is drawn as {filled}");
+            var icon = UiIcons.CreateIcon(key, 20); icon.Margin = new Thickness(10);
+            sheet.Children.Add(icon);
+        }
+        var window = Page(sheet, 520, 440); Draw(window, "icons"); window.Close();
     }
 
     static void Menus()
