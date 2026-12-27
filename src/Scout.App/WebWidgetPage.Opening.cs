@@ -52,10 +52,9 @@ internal sealed partial class WebWidgetPage
         catch(Exception error) when(error is TimeoutException or COMException or InvalidOperationException or ObjectDisposedException){}
         // Somewhere else was asked for meanwhile.
         if(disposed||mine!=steps)return;
-        if(answer=="\"here\""){wanted=null;return;}
+        if(answer=="\"here\""){wanted=null;Set(WebPageState.Ready);return;}
         if(answer!="\"going\""){Retry();return;}
         wanted=null;
-        Set(WebPageState.Opening);
         arrived=true;
         WaitUntilCalm(core).Observe("web-widget-calm");
     }

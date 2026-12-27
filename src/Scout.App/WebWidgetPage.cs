@@ -302,7 +302,7 @@ internal sealed partial class WebWidgetPage : IDisposable
         wanted=address;
         // Still starting, it goes there by itself as soon as it can.
         if(starting is {IsCompleted:false})return;
-        if(State==WebPageState.Ready&&controller?.CoreWebView2 is {} core&&PageStep.SameSite(core.Source,address))Step(core,address).Observe("web-widget-step");
+        if(State==WebPageState.Ready&&controller?.CoreWebView2 is {} core&&PageStep.SameSite(core.Source,address)){Set(WebPageState.Opening);Step(core,address).Observe("web-widget-step");}
         else Retry();
     }
 
