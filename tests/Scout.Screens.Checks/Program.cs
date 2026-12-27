@@ -828,6 +828,43 @@ internal static class Program
         first.BackdropTint = 60; first.GlassRelief = 72; Pump(100);
         Draw(window, "common-11-glass-sample");
         window.Close();
+        EdgeOverBlack();
+    }
+
+    // Over an almost black desktop the edge is all there is of an island, so it gets 30 % more light, and only there.
+    static void EdgeOverBlack()
+    {
+        var rim = new GlassRim { Radius = 24, Top = GlassRim.BarTop }; var tint = new Border { Background = new LinearGradientBrush(Color.FromArgb(240, 0, 0, 0), Color.FromArgb(60, 0, 0, 0), 90) };
+        var layers = new GlassLayers(new Border(), tint, rim); layers.Watch(true);
+        int redrawn = 0; layers.Changed += () => redrawn++;
+        var legibility = new LiquidLegibility(tint, null, rim: rim); legibility.SetBaseline(tint.Background, true, Colors.Gray);
+        double Over(double level, bool still = true) { legibility.Observe(new(level, level, 0, level)); if (still) legibility.Advance(1, false); return rim.Boost; }
+        double Light() => GlassFrame.Still(new(IslandPose.Rest(new Rect(0, 0, 300, 48), 24), layers.Material), new(0.9, 1), 1)[GlassFrame.Rims].Z;
+
+        Check(Over(128) == 1 && Light() == 1 && Over(24) == 1, "edge: over any other desktop its light is the one it had");
+        Check(Over(8) == GlassRim.OverBlack && Light() == GlassRim.OverBlack && redrawn > 0, "edge: over black the live glass gets 30 % more light and is drawn again");
+        Check(Over(24) == GlassRim.OverBlack && Over(30) == 1, "edge: a desktop near the limit does not make it blink");
+        Over(8, still: false); legibility.Advance(0.1, true);
+        Check(rim.Boost is > 1.02 and < 1.28 && !legibility.Settled, "edge: the light rises little by little");
+        Over(8); layers.Presence = GlassPresence.Unfocused;
+        Check(Math.Abs(Light() - GlassPresence.Unfocused.Light * GlassRim.OverBlack) < 1e-9, "edge: without the focus it still dims");
+        legibility.SetBaseline(null, true, Colors.Gray);
+        Check(rim.Boost == 1, "edge: the solid material keeps its own line");
+        layers.Watch(false);
+
+        // The strokes, for the small windows: lighter on top, on the sides and at the bottom.
+        int[] Lit(double boost)
+        {
+            var edge = new GlassRim { Radius = 24, Top = GlassRim.PanelTop, Boost = boost, Width = 300, Height = 48 };
+            var black = new Border { Background = Brushes.Black, Child = edge, Width = 300, Height = 48 };
+            black.Measure(new Size(300, 48)); black.Arrange(new Rect(0, 0, 300, 48)); black.UpdateLayout();
+            var drawn = new RenderTargetBitmap(300, 48, 96, 96, PixelFormats.Pbgra32); drawn.Render(black);
+            var pixels = new byte[300 * 48 * 4]; drawn.CopyPixels(pixels, 1200, 0);
+            int Peak(IEnumerable<int> at) => at.Max(i => pixels[i * 4 + 1]);
+            return [Peak(Enumerable.Range(0, 5).Select(y => y * 300 + 150)), Peak(Enumerable.Range(0, 5).Select(x => 24 * 300 + x)), Peak(Enumerable.Range(43, 5).Select(y => y * 300 + 150))];
+        }
+        int[] before = Lit(1), after = Lit(GlassRim.OverBlack);
+        Check(before.Zip(after).All(pair => pair.Second > pair.First * 1.15), $"edge: the drawn line is lighter all around ({string.Join(", ", before)} to {string.Join(", ", after)})");
     }
 
     static void LargeText()
