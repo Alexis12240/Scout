@@ -30,7 +30,16 @@ public partial class MainWindow
     /// <summary>The tall first row that offers to start what was typed, or null when it does not read as a time.</summary>
     ResultItem? CreateCountdownItem(string text)
     {
-        if(mode!=SearchModes.All||!WidgetOn("timer")||TimerText.Parse(text) is not {} asked)return null;
+        if(mode!=SearchModes.All||!WidgetOn("timer"))return null;
+        if(TimerText.Asks(text))
+        {
+            string name=EnglishLevels?"Timer":"Temporizador",how=EnglishLevels?"Choose how long, or type “timer 25 min”":"Elige cuánto tiempo, o escribe «temporizador 25 min»";
+            var choose=new ResultItem(new(name,"cmd:"+TimerText.Command,CommandCategories.Utilities,how,HitKinds.Command),ResultGroups.BestMatch,
+                new CommandSpec(TimerText.Command,name,CommandCategories.Utilities,"TimerMaterialIcon",how));
+            choose.SetFeedback(how);
+            return choose;
+        }
+        if(TimerText.Parse(text) is not {} asked)return null;
         var culture=CultureInfo.GetCultureInfo(UiText.Language);
         string title=TimerWords.Offer(asked.Time,EnglishLevels),detail=TimerWords.OfferDetail(asked.Name,DateTime.Now+asked.Time,culture);
         var item=new ResultItem(new(title,"cmd:"+TimerText.Command,CommandCategories.Utilities,detail,HitKinds.Command),ResultGroups.BestMatch,
@@ -43,7 +52,13 @@ public partial class MainWindow
     bool TryStartCountdown(ResultItem item)
     {
         if(item.Command?.Id!=TimerText.Command)return false;
-        if(countdownOffers.TryGetValue(item,out var asked)&&StartCountdown(asked.Time,asked.Name))
+        if(!countdownOffers.TryGetValue(item,out var asked))
+        {
+            // No time was given: the widgets have the choices.
+            QueryBox.Clear();
+            if(widgetsPanel is null)ToggleWidgets().Observe("timer-choices");
+        }
+        else if(StartCountdown(asked.Time,asked.Name))
         {
             QueryBox.Clear();
             NotifyDone(TimerWords.Offer(asked.Time,EnglishLevels)+(EnglishLevels?", running":", en marcha"));

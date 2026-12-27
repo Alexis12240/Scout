@@ -20,6 +20,7 @@ public partial class WidgetsContent : UserControl
 {
     const double UnknownShare=0.25,TurnSeconds=1.6;
     static readonly TimeSpan CopiedFor=TimeSpan.FromSeconds(1.6);
+    static readonly TimeSpan[] TimerTimes=[TimeSpan.FromMinutes(5),TimeSpan.FromMinutes(10),TimeSpan.FromMinutes(25),TimeSpan.FromHours(1)];
     bool turning,ringShown;
 
     internal event Action<ScoutTask>? TaskAction;
@@ -28,9 +29,10 @@ public partial class WidgetsContent : UserControl
     internal event Action? AddRequested;
     /// <summary>Copies the text again and says whether it could.</summary>
     internal Func<string,bool>? CopyAgain;
-    internal event Action? CopiedCleared;
+    internal event Action? CopiedCleared,CopiedTurnedOn;
     internal event Action? CalendarRequested;
     internal event Action<Appointment>? AppointmentOpened,AppointmentPostponed;
+    internal event Action<TimeSpan>? TimerStartRequested;
     internal event Action? TimerPauseRequested,TimerRestartRequested,TimerRemoveRequested;
 
     internal ScoutTask? Task{get;private set;}
@@ -48,7 +50,16 @@ public partial class WidgetsContent : UserControl
         TimerRestart.ToolTip=English?"Start again":"Volver a empezar";
         AutomationProperties.SetName(TimerRemove,English?"Remove the timer":"Quitar el temporizador");
         TimerRemove.ToolTip=English?"Remove":"Quitar";
+        TimerHint.Text=English?"Or type “25 min study” in the bar":"O escribe «25 min estudio» en la barra";
+        foreach(var time in TimerTimes)
+        {
+            var choice=new Button{Style=(Style)FindResource("SecondaryButton"),Content=OwnWidgets.Span(time),Margin=new Thickness(3,0,3,0),Padding=new Thickness(0),MinWidth=0};
+            AutomationProperties.SetName(choice,TimerWords.Offer(time,English));
+            choice.Click+=(_,_)=>TimerStartRequested?.Invoke(time);
+            TimerChoices.Children.Add(choice);
+        }
         ReadingLabel.Text=English?"Keep reading":"Seguir leyendo";
+        ReadingHint.Text=English?"The PDF you leave halfway shows here.":"Aquí sale el PDF que dejes a medias.";
         MachineLabel.Text=English?"This computer":"Estado del equipo";
         OpenLabel.Text=English?"Open":"Abrir";
         BatteryName.Text=English?"Battery":"Batería";
@@ -56,6 +67,8 @@ public partial class WidgetsContent : UserControl
         CopiedLabel.Text=English?"Last things you copied":"Lo último que copiaste";
         CopiedClear.Content=English?"Clear":"Vaciar";
         AutomationProperties.SetName(CopiedClear,English?"Clear what you copied":"Vaciar lo que copiaste");
+        CopiedTurnOn.Content=English?"Turn on":"Encender";
+        AutomationProperties.SetName(CopiedTurnOn,English?"Turn on the last things you copied":"Encender lo último que copiaste");
         AgendaLabel.Text=English?"Your next appointment":"Tu siguiente cita";
         AgendaPostpone.Content=English?"Postpone":"Posponer";
         AgendaConnect.Content=English?"Connect":"Conectar";
@@ -152,9 +165,12 @@ public partial class WidgetsContent : UserControl
         TaskTurn.BeginAnimation(RotateTransform.AngleProperty,spin);
     }
 
+    /// <summary>With nothing running it offers to start one; null when the widget is off.</summary>
     internal void ShowTimer(ScoutTimer? timer)
     {
-        TimerSection.Visibility=timer is{Active:true}?Visibility.Visible:Visibility.Collapsed;
+        TimerSection.Visibility=timer is null?Visibility.Collapsed:Visibility.Visible;
+        TimerRunning.Visibility=timer is{Active:true}?Visibility.Visible:Visibility.Collapsed;
+        TimerIdle.Visibility=timer is{Active:true}?Visibility.Collapsed:Visibility.Visible;
         if(timer is not{Active:true})return;
         TimerLeft.Text=TimerWords.Clock(timer.Left);
         TimerDetail.Text=timer.Due?TimerWords.Over(timer,English):TimerWords.Detail(timer,English);
@@ -165,10 +181,13 @@ public partial class WidgetsContent : UserControl
         AutomationProperties.SetName(TimerPause,action+(English?" the timer":" el temporizador"));
     }
 
-    internal void ShowReading(ReadingItem? item,DateTime now)
+    /// <param name="hint">With nothing to go on with, says what will be here instead of hiding.</param>
+    internal void ShowReading(ReadingItem? item,DateTime now,bool hint=false)
     {
         Reading=item;
-        ReadingSection.Visibility=item is null?Visibility.Collapsed:Visibility.Visible;
+        ReadingSection.Visibility=item is null&&!hint?Visibility.Collapsed:Visibility.Visible;
+        ReadingCard.Visibility=item is null?Visibility.Collapsed:Visibility.Visible;
+        ReadingEmpty.Visibility=item is null?Visibility.Visible:Visibility.Collapsed;
         if(item is null)return;
         ReadingTitle.Text=item.Name;
         ReadingDetail.Text=OwnWidgets.Page(item,English)+" · "+OwnWidgets.When(item.ReadAt.ToLocalTime(),now,CultureInfo.GetCultureInfo(UiText.Language));
@@ -177,9 +196,15 @@ public partial class WidgetsContent : UserControl
         AutomationProperties.SetName(ReadingCard,$"{ReadingLabel.Text}: {item.Name}, {ReadingDetail.Text}");
     }
 
-    internal void ShowCopied(IReadOnlyList<string> texts)
+    /// <param name="hint">What to say with nothing copied, or null to hide.</param>
+    /// <param name="off">It is not listening, and can be turned on from here.</param>
+    internal void ShowCopied(IReadOnlyList<string> texts,string? hint=null,bool off=false)
     {
-        CopiedSection.Visibility=texts.Count>0?Visibility.Visible:Visibility.Collapsed;
+        CopiedSection.Visibility=texts.Count>0||hint is not null?Visibility.Visible:Visibility.Collapsed;
+        CopiedEmpty.Visibility=texts.Count==0?Visibility.Visible:Visibility.Collapsed;
+        CopiedClear.Visibility=texts.Count>0?Visibility.Visible:Visibility.Collapsed;
+        CopiedTurnOn.Visibility=off?Visibility.Visible:Visibility.Collapsed;
+        CopiedHint.Text=hint??"";
         CopiedRows.Children.Clear();
         foreach(string text in texts)
         {
@@ -251,6 +276,7 @@ public partial class WidgetsContent : UserControl
     void AgendaOpen_Click(object sender,RoutedEventArgs e){if(appointment is {} one)AppointmentOpened?.Invoke(one);}
     void AgendaPostpone_Click(object sender,RoutedEventArgs e){if(appointment is {} one)AppointmentPostponed?.Invoke(one);}
     void AgendaConnect_Click(object sender,RoutedEventArgs e)=>CalendarRequested?.Invoke();
+    void CopiedTurnOn_Click(object sender,RoutedEventArgs e)=>CopiedTurnedOn?.Invoke();
     void CopiedClear_Click(object sender,RoutedEventArgs e)=>CopiedCleared?.Invoke();
     void TimerRemove_Click(object sender,RoutedEventArgs e)=>TimerRemoveRequested?.Invoke();
     void Reading_Click(object sender,RoutedEventArgs e){if(Reading is {} item)ReadingOpened?.Invoke(item);}

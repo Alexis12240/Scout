@@ -42,6 +42,7 @@ public partial class MainWindow
             widgets.AddRequested+=()=>{panel.Leave();OpenPreferences(PreferenceSection.Widgets);};
             widgets.ReadingOpened+=item=>{panel.Leave();OpenReading(item).Observe("widgets-reading");};
             widgets.TaskAction+=task=>{RunTaskAction(task);panel.Refresh();};
+            widgets.TimerStartRequested+=time=>{if(StartCountdown(time,null))panel.Refresh();};
             widgets.TimerPauseRequested+=()=>{if(countdown.Paused)countdown.Resume();else countdown.Pause();panel.Refresh();};
             widgets.TimerRestartRequested+=()=>{countdownNotice?.Leave();countdown.Restart();WatchCountdown();panel.Refresh();};
             ShowCopied(widgets);
@@ -99,7 +100,7 @@ public partial class MainWindow
             try{return File.Exists(path)?File.GetLastWriteTimeUtc(path).Ticks:null;}
             catch(Exception error) when(error is IOException or UnauthorizedAccessException){return null;}
         }));
-        widgets.ShowReading(item,DateTime.Now);
+        widgets.ShowReading(item,DateTime.Now,hint:true);
     }
 
     /// <summary>The reader goes to the saved page by itself.</summary>

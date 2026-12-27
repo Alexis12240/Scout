@@ -198,10 +198,21 @@ internal static class Program
     return widgets;
    }
    var full=Fill(true);var empty=Fill(false);
+   // The first day: everything on and nothing to say yet. Each one tells what it is for, and the timer can be started.
+   var first=Fill(false);first.ShowTimer(new Scout.ScoutTimer(()=>now));first.ShowReading(null,now,hint:true);first.AskForCalendar("Falta conectar tu calendario.");
+   first.ShowCopied([],"Apagado: Scout no mira lo que copias.",off:true);first.ShowMachine(new("C",121L<<30,476L<<30,.41,TimeSpan.FromMinutes(130)));
    var row=new StackPanel{Orientation=Orientation.Horizontal};row.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
-   foreach(var widgets in new[]{full,empty})row.Children.Add(new Border{CornerRadius=new CornerRadius(30),Margin=new Thickness(16),VerticalAlignment=VerticalAlignment.Top,Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=widgets});
+   foreach(var widgets in new[]{full,empty,first})row.Children.Add(new Border{CornerRadius=new CornerRadius(30),Margin=new Thickness(16),VerticalAlignment=VerticalAlignment.Top,Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=widgets});
    var sheet=new Border{Background=new SolidColorBrush(Color.FromRgb(70,80,96)),Child=row};
-   host.Content=sheet;Layout(sheet,930,740);
+   host.Content=sheet;Layout(sheet,1395,740);
+   {
+    var asked=new List<TimeSpan>();first.TimerStartRequested+=asked.Add;int on=0;first.CopiedTurnedOn+=()=>on++;
+    var choices=Find<Button>(first).Where(b=>Shown(b)&&System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Temporizador de")).ToArray();
+    foreach(var choice in choices)choice.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+    first.CopiedTurnOn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+    if(!asked.SequenceEqual([TimeSpan.FromMinutes(5),TimeSpan.FromMinutes(10),TimeSpan.FromMinutes(25),TimeSpan.FromHours(1)])||choices.Any(b=>b.ActualHeight<32||b.ActualWidth<70)||on!=1)throw new Exception("El temporizador no se puede empezar desde los widgets, o lo copiado no se puede encender.");
+    if(first.ActualHeight>700||first.ReadingCard.IsVisible||!first.ReadingEmpty.IsVisible)throw new Exception($"Los widgets sin datos miden {first.ActualHeight} o no dicen para qué son.");
+   }
    if(empty.ActualHeight>165||full.ActualHeight<560||full.ActualHeight>670)throw new Exception($"La ventana de widgets mide {full.ActualHeight} llena y {empty.ActualHeight} vacía.");
    foreach(var widgets in new[]{full,empty})
    {
@@ -216,13 +227,13 @@ internal static class Program
     int removed=0;full.TimerRemoveRequested+=()=>removed++;
     full.TimerRemove.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
     var gone=new Scout.WidgetsContent();var left=new Scout.ScoutTimer(()=>now);left.Start(TimeSpan.FromMinutes(5),null);gone.ShowTimer(left);bool shown=gone.TimerSection.Visibility==Visibility.Visible;left.Clear();gone.ShowTimer(left);
-    if(removed!=1||!shown||gone.TimerSection.Visibility!=Visibility.Collapsed)throw new Exception("La equis no quita el temporizador.");
+    if(removed!=1||!shown||gone.TimerRunning.Visibility!=Visibility.Collapsed||gone.TimerIdle.Visibility!=Visibility.Visible)throw new Exception("La equis no quita el temporizador.");
    }
    if(Find<Slider>(full).Any())throw new Exception("Volumen y brillo ya no van en los widgets.");
    full.ShowTask(new(Scout.ScoutTaskKind.Files,"Índice de archivos","Buscando cambios",null),false);
    if(Find<TextBlock>(full).Any(t=>t.Text.EndsWith('%')&&t.Text.Length<6))throw new Exception("Sin dato real no debe haber porcentaje.");
-   full.ShowTask(new(Scout.ScoutTaskKind.Meaning,"Análisis semántico","144 de 214 documentos",144/214d,Others:2),false);Layout(sheet,930,740);
-   var bitmap=new RenderTargetBitmap(1860,1480,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   full.ShowTask(new(Scout.ScoutTaskKind.Meaning,"Análisis semántico","144 de 214 documentos",144/214d,Others:2),false);Layout(sheet,1395,740);
+   var bitmap=new RenderTargetBitmap(2790,1480,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"widgets.png"));encoder.Save(stream);
    Console.WriteLine("PASS Widgets: llena y vacía, sin volumen ni reproductor, y sin porcentaje cuando no hay dato.");
   }
