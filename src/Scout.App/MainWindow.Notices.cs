@@ -40,6 +40,29 @@ public partial class MainWindow
             HideNotice();
             run?.Invoke();
         };
+        // The document can come, grow or go while the notice is there.
+        PreviewHost.SizeChanged+=(_,_)=>PlaceNotice();
+        PreviewHost.IsVisibleChanged+=(_,_)=>PlaceNotice();
+        BrowserPanel.IsVisibleChanged+=(_,_)=>PlaceNotice();
+    }
+
+    internal enum NoticeSpot{Panel,List,Footer}
+
+    void PlaceNotice()
+    {
+        if(ToastHost.Visibility!=Visibility.Visible)return;
+        bool document=PreviewHost.IsVisible;
+        PutNotice(ToastHost,document&&Grid.GetColumn(PreviewHost)==1?NoticeSpot.List:BrowserPanel.IsVisible||document&&preview?.IsWindow==true?NoticeSpot.Footer:NoticeSpot.Panel);
+    }
+
+    /// <summary>Over the list when a document is at its side, so it never touches it. A page of the web and the preview of another
+    /// program are windows of their own and cover whatever Scout draws: there the notice takes the place of the footer.</summary>
+    internal static void PutNotice(FrameworkElement notice,NoticeSpot place)
+    {
+        Grid.SetColumnSpan(notice,place==NoticeSpot.List?1:2);
+        Grid.SetRowSpan(notice,place==NoticeSpot.Footer?2:1);
+        notice.Margin=place==NoticeSpot.Footer?new Thickness(16,0,16,-1):new Thickness(16,12,16,12);
+        notice.MaxWidth=place==NoticeSpot.Footer?double.PositiveInfinity:560;
     }
 
     void ShowNotice(string message,NoticeKind kind,Action? action)
@@ -51,6 +74,7 @@ public partial class MainWindow
         noticeAction=action;
         ToastHost.Visibility=Visibility.Visible;
         UpdateLauncherLayout();
+        PlaceNotice();
         if(entering)Motion.Reveal(ToastHost);
         toastTimer.Stop();
         toastTimer.Interval=action is null?NoticeTime:NoticeTimeWithButton;
