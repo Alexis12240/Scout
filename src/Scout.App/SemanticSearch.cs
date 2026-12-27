@@ -267,6 +267,30 @@ public partial class MainWindow
         catch(OperationCanceledException){}
         catch(Exception ex){if(!exiting)_=FailureLog.Record(ex,"semantic-prewarm");}
     }
+    Task semanticVectorsAhead=Task.CompletedTask;
+    /// <summary>A query needs the engine and the index in memory. They used to load one after the other, and every keystroke
+    /// began the index again: both now load at once and outlive the query that asked. Same budget, same idle release.</summary>
+    void ReadVectorsAhead(SemanticEngineSession session,Task engineStart)
+    {
+        if(semanticVectorsAhead.IsCompleted)semanticVectorsAhead=backendActivities.RunAsync(()=>ReadVectorsAheadAsync(session,engineStart));
+    }
+    async Task ReadVectorsAheadAsync(SemanticEngineSession session,Task engineStart)
+    {
+        try
+        {
+            // An engine that fails to start never says its profile.
+            await Task.WhenAny(session.ExpectedProfile,engineStart);
+            string? profile=session.ExpectedProfile.IsCompletedSuccessfully?session.ExpectedProfile.Result:session.ActiveProfile;
+            if(profile is null||exiting||session.Options.Key!=ConfiguredEngineOptions.Key)return;
+            string path=session.ExpectedStorePath(profile);
+            if(!File.Exists(path))return;
+            var vectors=await StoreForAsync(path,session.Options.Key);
+            if(await Task.Run(()=>vectors.TryWarmSearchSnapshot(profile,SemanticModelContract.Dimension,ntfsAccessLifetime.Token)))
+                semanticLastUse=DateTime.UtcNow; // Idle release counts from here, also if the query was abandoned.
+        }
+        catch(OperationCanceledException){}
+        catch(Exception error){if(!exiting)_=FailureLog.Record(error,"semantic-vectors-ahead");}
+    }
     SemanticStore? DiagnosticVectors=>semanticStoreKey==CurrentEngineOptions.Key?semanticStore:null;
     async Task<SemanticStore> SessionVectorsAsync(SemanticEngineSession session)
     {
@@ -334,6 +358,7 @@ public partial class MainWindow
     static SemanticStore OpenLegacySearchStore(string path)=>new(path,LegacySearchCacheBytes,readOnly:true);
     bool InSemanticScope(string path)=>InSemanticScope(path,settings.SemanticScope);
     static bool InSemanticScope(string path,string scope)=>SemanticScopePolicy.Contains(path,scope==SemanticScopes.Documents);
+    static readonly TimeSpan AutomaticNameBudget=TimeSpan.FromMinutes(10);
     Task IndexSemantic()=>backendActivities.RunAsync(IndexSemanticCore);
     async Task IndexSemanticCore()
     {
@@ -542,11 +567,27 @@ public partial class MainWindow
                 Progress=p=>RecordSemanticProgress(()=>semanticProgressiveWaiting=p.TextContinuing),
                 Coalescer=coalescer
             },token);
-            if(epochCommitter is not null)await epochCommitter.FlushAsync(token).ConfigureAwait(false);
+            // Back to the window's thread: what follows tells the user how the pass ended. Left on a pool
+            // thread, the notice threw, and a finished pass was recorded as failed and its model unloaded.
+            if(epochCommitter is not null)await epochCommitter.FlushAsync(token);
             semanticJobReport=await Task.Run(graph.Report,token);
             semanticDeferred+=passResult.Blocked;semanticDone+=passResult.Blocked;
             if(mediaPreparationPending)RetryAutomaticSemantics();
             if (mediaPass is not null) UpdateNativeMediaPass(mediaPass);
+            // Names go last, once the text is in: a small vector per file, also for an index made before they existed.
+            if(initialSession.Options.Native)
+            {
+                var names=await SemanticNamePass.RunAsync(vectorStore,profile,SemanticModelContract.Dimension,async(texts,ct)=>
+                {
+                    var session=await ReadyWorker(ct).ConfigureAwait(false);
+                    var values=await session.Embed(texts,"similarity",ct).ConfigureAwait(false);
+                    if(session.ActiveProfile!=profile)throw new InvalidDataException("El perfil del lote no coincide con el perfil de la pasada.");
+                    return values;
+                },async ct=>{await WaitForIndexTurn(ct,inference:true).ConfigureAwait(false);await CheckResourceBudget(ct).ConfigureAwait(false);},
+                (done,all)=>RecordSemanticProgressAndStatus(()=>{semanticStatus=UiText.Get(UiStrings.ReadingFileNames,done,all);lastSemanticActivity=semanticLastUse=DateTime.UtcNow;}),
+                passAutomatic?AutomaticNameBudget:null,token);
+                if(names.Remaining>0)RecordSemanticProgress(RequestAutomaticSemantics);
+            }
             semanticStatus=mediaPreparationPending?UiText.Get(UiStrings.PassCompletedFilesSaved,semanticDone-semanticDeferred-semanticErrors):automaticSemanticRunning&&automaticSemanticRequested?UiText.Get(UiStrings.BatchSavedFileTasks,Percentage(semanticDone,semanticTotal)):semanticDeferred>0?UiText.Get(UiStrings.PassCompletedSavedFiles,semanticDone-semanticErrors-semanticDeferred,semanticDeferred):UiText.Get(UiStrings.SemanticIndexReadyFiles,semanticDone,semanticTotal,semanticErrors);if(!automaticSemanticRunning)Notify(semanticStatus);
         }
         catch(OperationCanceledException){semanticStatus=UiText.Get(UiStrings.TaskStoppedSavedDocuments);Notify(semanticStatus);}
@@ -669,7 +710,8 @@ public partial class MainWindow
             int stagesDone=0;
             void Stage(string name){semanticQueryStages[name]=stageWatch.Elapsed.TotalMilliseconds;stageWatch.Restart();stagesDone++;if(BarGlow.Progress is not null)BarGlow.Progress=stagesDone/9.0;}
             var querySession=await ReadyWorker(token);
-            var info=await querySession.Info(token);Stage("engine_ready");
+            var engineStart=querySession.InfoForQuery(token);ReadVectorsAhead(querySession,engineStart);
+            var info=await engineStart;Stage("engine_ready");
             var profile=info.Profile;var vectorStore=await SessionVectorsAsync(querySession);
             int ipcMarker=profile.IndexOf("|ipc-b11671-",StringComparison.Ordinal);
             string? legacyProfile=ipcMarker>=0?profile[..ipcMarker]:null;
@@ -725,6 +767,7 @@ public partial class MainWindow
                 var relocationGraph=await Task.Run(()=>store.WorkGraph,token);
                 ReportRelocation(await vectorStore.RelocateExactMovesAsync(store,profile,info.Dimension,relocationGraph,token));
             }
+            var admits=FileUse.Meant(query,queryPlan.HasFilters,eligibility.CanAdmit,path=>eligibility.TryGetDocument(path,out var known)?known.Root:null);
             Stage("relocation");
             bool needsFilter=queryPlan.HasFilters||queryScope==SemanticScopes.Documents;
             IReadOnlyCollection<IndexedDocument> liveDocs=needsFilter
@@ -736,7 +779,7 @@ public partial class MainWindow
             primarySearchTask=Task.Run(()=>
             {
                 var current=vectorStore.CurrentPaths(liveDocs,profile);
-                return vectorStore.Search(vector,profile,info.Dimension,root,token,current,limit:resultLimit,canAdmit:eligibility.CanAdmit);
+                return vectorStore.Search(vector,profile,info.Dimension,root,token,current,limit:resultLimit,canAdmit:admits);
             },token);
             ObserveFault(primarySearchTask);
             var mediaIntent=MediaQuery.DetectIntent(query,queryPlan);
@@ -753,7 +796,7 @@ public partial class MainWindow
                 legacySearchTask=Task.Run(()=>
                 {
                     var legacyCurrent=legacy.CurrentPaths(liveDocs,legacyProfile);
-                    return legacy.Search(vector,legacyProfile,info.Dimension,root,token,legacyCurrent,limit:resultLimit,canAdmit:eligibility.CanAdmit);
+                    return legacy.Search(vector,legacyProfile,info.Dimension,root,token,legacyCurrent,limit:resultLimit,canAdmit:admits);
                 },token);
                 ObserveFault(legacySearchTask);
             }

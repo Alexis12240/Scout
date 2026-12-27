@@ -17,7 +17,7 @@ namespace Scout;
 /// <summary>One match on screen. It is in one piece, or in several when it crosses two colors of the code.</summary>
 internal sealed class MatchMark
 {
-    static readonly Brush InkOnAmber = Frozen(0x14, 0x14, 0x1B);
+    static readonly Brush InkOnAmber = Frozen(ThemePalette.OverAmber.R, ThemePalette.OverAmber.G, ThemePalette.OverAmber.B);
     readonly List<(Run Run, SyntaxKind Kind, object Weight, object Decorations, object Ink)> pieces = new(1);
 
     internal MatchMark(Run run, SyntaxKind kind = SyntaxKind.Plain) => Add(run, kind);

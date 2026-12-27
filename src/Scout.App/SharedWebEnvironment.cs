@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Microsoft.Web.WebView2.Core;
 using Scout.Core;
@@ -15,7 +14,7 @@ internal static class SharedWebEnvironment
     static readonly object Gate = new();
     static readonly Dictionary<string, Task<CoreWebView2Environment>> Cache = new(StringComparer.OrdinalIgnoreCase);
 
-    [ModuleInitializer]
+    // Called by App, not on module load: naming HtmlPreview brings in all of WPF, which helper processes never use.
     internal static void RegisterHtmlPreviewProvider()
     {
         HtmlPreview.EnvironmentProvider = GetAsync;
@@ -44,7 +43,11 @@ internal static class SharedWebEnvironment
             // Cap Chromium renderer processes to keep RAM bounded while enabling
             // smooth HTML5/YouTube/music widget playback inside the embedded browser.
             var options = new CoreWebView2EnvironmentOptions(
-                additionalBrowserArguments: "--renderer-process-limit=2 --autoplay-policy=no-user-gesture-required");
+                additionalBrowserArguments: "--renderer-process-limit=2 --autoplay-policy=no-user-gesture-required")
+            {
+                // A thin line over the page only while it moves, like the lists of Scout. It is the browser's own; the page is not touched.
+                ScrollBarStyle=CoreWebView2ScrollbarStyle.FluentOverlay
+            };
             return await CoreWebView2Environment.CreateAsync(null, normalizedProfileDirectory, options).ConfigureAwait(false);
         }
         catch

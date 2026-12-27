@@ -32,6 +32,10 @@ try
     var guarded=store.Search(query,profile,2,"A",default,limit:20,canAdmit:path=>{admissions[path]=admissions.GetValueOrDefault(path)+1;return eligible.Contains(path);});
     Check(guarded.SequenceEqual(filtered)&&admissions.Values.All(n=>n==1),"lazy access guard fills topk after denied winners and checks a document once");
     Check(store.Search(query,profile,2,"A",default,limit:20,canAdmit:_=>false).Count==0,"denied candidates never enter the result set");
+    var scaled=store.Search(query,profile,2,"A",default,limit:60);
+    // 35 files at 1.0 and 25 at 0.8: the average is 0.9167 and the deviation 0.0986.
+    Check(scaled.Count==60&&Math.Abs(scaled[0].Standout!.Value-.845)<.01&&Math.Abs(scaled[^1].Standout!.Value+1.183)<.01,"each hit says how far it stands out from every document scored");
+    Check(store.Search(query,profile,2,"B",default).Single().Standout is null,"a handful of documents gives no scale");
     Check(filtered.Count==20&&filtered.All(h=>eligible.Contains(h.Hit.Path)),">20 stale/out-of-scope winners cannot consume eligible slots");
     Check(filtered.Select(h=>h.Hit.Path).SequenceEqual(eligible.OrderBy(p=>p,StringComparer.OrdinalIgnoreCase).Take(20)),"equal score documents ordered by path");
     var lexicalSnapshot=Enumerable.Range(0,35).Select(i=>new IndexedDocument(P("invalid"+i.ToString("D2")),"invalid"+i.ToString("D2"),"A",2,1))
@@ -190,6 +194,7 @@ try
         Check(joinedPlan.Contains("semantic_documents_profile",StringComparison.Ordinal)&&joinedPlan.Contains("semantic_chunks_path_nocase_ordinal",StringComparison.Ordinal),"GetSearchSnapshot join uses semantic_documents_profile and semantic_chunks_path_nocase_ordinal ("+joinedPlan+")");
     }
     IncrementalSnapshotChecks.Run(temp,Check);
+    await NameVectorChecks.RunAsync(temp,Check);
     SearchPerformanceChecks.Run(temp,Check);
     Console.WriteLine($"{checks}/{checks} checks passed; SIMD={Vector.IsHardwareAccelerated}, lanes={Vector<float>.Count}");
 }

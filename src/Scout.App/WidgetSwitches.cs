@@ -44,7 +44,7 @@ internal sealed class WidgetSwitches : Grid
             int nameRow=RowDefinitions.Count-1;
             if(under)RowDefinitions.Add(new(){MinHeight=38,Height=GridLength.Auto});
             int row=RowDefinitions.Count-1;
-            var name=new TextBlock{Text=line.Title,FontSize=13.5,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,2,8,2)}.UseTheme(TextBlock.ForegroundProperty,"Ink");
+            var name=new TextBlock{Text=line.Title,FontSize=14.5,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,2,8,2)}.UseTheme(TextBlock.ForegroundProperty,"Ink");
             if(line.Name is {} title)UiText.Bind(name,TextBlock.TextProperty,title);
             var named=Named(line,name);
             Put(named.Cell,nameRow,0);

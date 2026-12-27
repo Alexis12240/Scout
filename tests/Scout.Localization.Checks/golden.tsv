@@ -601,6 +601,8 @@ K	Command.scout-updates.Detail	es-MX	Comprobar nuevas versiones en el canal púb
 K	Command.scout-updates.Detail	en-US	Check new versions on the signed public channel.
 K	Command.scout-updates.Title	es-MX	Buscar actualizaciones de Scout
 K	Command.scout-updates.Title	en-US	Check for Scout updates
+K	Command.scout-widgets.Detail	es-MX	Temporizador, lo que lees, tu equipo y tus páginas.
+K	Command.scout-widgets.Detail	en-US	Timer, what you are reading, this computer and your pages.
 K	Command.screenshot.Detail	es-MX	Abre la herramienta de recorte de Windows.
 K	Command.screenshot.Detail	en-US	Open the Windows snipping tool.
 K	Command.screenshot.Title	es-MX	Recorte de pantalla
@@ -923,6 +925,8 @@ K	Disk.NoFolders	es-MX	Sin carpetas
 K	Disk.NoFolders	en-US	No folders
 K	Disk.NoFoldersWhy	es-MX	Elige en qué carpetas busca Scout.
 K	Disk.NoFoldersWhy	en-US	Choose which folders Scout searches.
+K	Disk.NotReady	es-MX	La lectura del disco no está lista. Puedes buscar, pero Scout tarda más en ver los cambios.
+K	Disk.NotReady	en-US	Disk reading is not ready. You can search, but Scout takes longer to see changes.
 K	Disk.PrepareAction	es-MX	Preparar
 K	Disk.PrepareAction	en-US	Set up
 K	Disk.Preparing	es-MX	Preparando…
@@ -973,6 +977,14 @@ K	Engine.PowerPending	es-MX	Pendiente
 K	Engine.PowerPending	en-US	Pending
 K	Engine.PythonNotApplicable	es-MX	No aplica al motor nativo
 K	Engine.PythonNotApplicable	en-US	Not applicable to the native engine
+K	Entrance.Capsule	es-MX	Cápsula
+K	Entrance.Capsule	en-US	Capsule
+K	Entrance.Fade	es-MX	Se apaga
+K	Entrance.Fade	en-US	Fades
+K	Entrance.Gather	es-MX	Se recoge
+K	Entrance.Gather	en-US	Gathers
+K	Entrance.None	es-MX	De golpe
+K	Entrance.None	en-US	At once
 K	Error.Browser	es-MX	No se pudo abrir la página dentro de Scout. {0}
 K	Error.Browser	en-US	The page could not be opened inside Scout. {0}
 K	Error.Cancelled	es-MX	Se canceló.
@@ -1219,6 +1231,8 @@ K	Footer.ShortcutBusy	es-MX	Atajo ocupado: usa la bandeja
 K	Footer.ShortcutBusy	en-US	Shortcut unavailable: use the tray
 K	Footer.Web	es-MX	Internet integrado
 K	Footer.Web	en-US	Built-in browser
+K	Group.AlsoIn	es-MX	También en
+K	Group.AlsoIn	en-US	Also on
 K	Group.Analysis	es-MX	Qué analiza
 K	Group.Analysis	en-US	What it analyzes
 K	Group.Applications	es-MX	Aplicaciones
@@ -1265,6 +1279,8 @@ K	Group.Opening	es-MX	Abrir Scout
 K	Group.Opening	en-US	Opening Scout
 K	Group.Pinned	es-MX	Fijados
 K	Group.Pinned	en-US	Pinned
+K	Group.ProgramFiles	es-MX	Archivos de programas
+K	Group.ProgramFiles	en-US	Program files
 K	Group.Scout	es-MX	En tu equipo
 K	Group.Scout	en-US	On your PC
 K	Group.Suggestions	es-MX	Sugerencias
@@ -1555,16 +1571,22 @@ K	Menu.Widgets	es-MX	Widgets
 K	Menu.Widgets	en-US	Widgets
 K	Mode.All	es-MX	Todo
 K	Mode.All	en-US	All
+K	Mode.AllFiles	es-MX	Todos los archivos
+K	Mode.AllFiles	en-US	All files
 K	Mode.Apps	es-MX	Apps
 K	Mode.Apps	en-US	Apps
 K	Mode.Favorites	es-MX	Favoritos
 K	Mode.Favorites	en-US	Favorites
 K	Mode.Files	es-MX	Archivos
 K	Mode.Files	en-US	Files
+K	Mode.Photos	es-MX	Fotos
+K	Mode.Photos	en-US	Photos
 K	Mode.Semantic	es-MX	Semántica
 K	Mode.Semantic	en-US	Semantic
 K	Mode.System	es-MX	Sistema
 K	Mode.System	en-US	System
+K	Mode.Videos	es-MX	Videos
+K	Mode.Videos	en-US	Videos
 K	Mode.Web	es-MX	Internet
 K	Mode.Web	en-US	Internet
 K	Models.ActiveNow	es-MX	Activo
@@ -1825,6 +1847,8 @@ K	Phase.UpdatingBatchContent	es-MX	Actualizando contenido del lote
 K	Phase.UpdatingBatchContent	en-US	Updating batch content
 K	Phase.UpdatingContent	es-MX	Actualizando contenido
 K	Phase.UpdatingContent	en-US	Updating content
+K	Photos.SeeAll	es-MX	Ver todas
+K	Photos.SeeAll	en-US	See all
 K	Presentation.0	es-MX	Automático desactivado en Preferencias
 K	Presentation.0	en-US	Automatic indexing disabled in Preferences
 K	Presentation.1	es-MX	Automático detenido por ti · usa Indexar / reanudar
@@ -2313,6 +2337,8 @@ K	Progress.8	es-MX	Archivo pendiente por error ·
 K	Progress.8	en-US	File pending due to error · 
 K	Progress.9	es-MX	Archivo modificado, diferido o sin texto · pendiente en la siguiente pasada: 
 K	Progress.9	en-US	File changed, deferred, or without text · pending next pass: 
+K	Progress.Names	es-MX	Aprendiendo los nombres de los archivos · {0:N0} de {1:N0}
+K	Progress.Names	en-US	Learning file names · {0:N0} of {1:N0}
 K	Query.ForgetFailed	es-MX	No se pudieron borrar las preferencias de búsqueda: {0}
 K	Query.ForgetFailed	en-US	Could not clear search preferences: {0}
 K	Query.Forgotten	es-MX	Preferencias de búsqueda olvidadas. Se aplicará a las próximas consultas.
@@ -2543,14 +2569,14 @@ K	Search.ExecutableKind	es-MX	Ejecutable
 K	Search.ExecutableKind	en-US	Executable
 K	Search.Failed	es-MX	No se pudo completar la búsqueda. Inténtalo de nuevo.
 K	Search.Failed	en-US	Search could not be completed. Please try again.
-K	Search.Filter	es-MX	Filtrar
-K	Search.Filter	en-US	Filter
 K	Search.Google	es-MX	Buscar «{0}» en Google
 K	Search.Google	en-US	Search Google for “{0}”
 K	Search.LoadingMore	es-MX	Cargando más resultados…
 K	Search.LoadingMore	en-US	Loading more results…
 K	Search.Mode	es-MX	Tipo de búsqueda
 K	Search.Mode	en-US	Search mode
+K	Search.ModeHint	es-MX	Cambia con Tab
+K	Search.ModeHint	en-US	Change with Tab
 K	Search.Placeholder	es-MX	Busca apps, archivos o comandos…
 K	Search.Placeholder	en-US	Search apps, files or commands…
 K	Search.Project	es-MX	Proyecto
@@ -2693,6 +2719,10 @@ K	Settings.EnginePending	es-MX	Motor pendiente: {0}
 K	Settings.EnginePending	en-US	Engine pending: {0}
 K	Settings.EngineRuntimeLabel	es-MX	Ejecutable
 K	Settings.EngineRuntimeLabel	en-US	Executable
+K	Settings.Entrance	es-MX	Al abrir y cerrar Scout
+K	Settings.Entrance	en-US	When Scout opens and closes
+K	Settings.EntranceHint	es-MX	Cómo aparece y se va la barra.
+K	Settings.EntranceHint	en-US	How the bar comes and goes.
 K	Settings.FP32	es-MX	Dispositivo FP32
 K	Settings.FP32	en-US	FP32 device
 K	Settings.FP32Hint	es-MX	Sólo para PyTorch FP32. Con llama.cpp usa Dispositivo del motor nativo. En FP32, Auto usa NVIDIA con corriente y CPU en batería; CUDA fuerza NVIDIA.
@@ -2749,8 +2779,14 @@ K	Settings.IntegratedAuto	es-MX	Auto con integrada
 K	Settings.IntegratedAuto	en-US	Auto with integrated GPU
 K	Settings.KeyBridge	es-MX	Auxiliar de tecla Windows (UAC)
 K	Settings.KeyBridge	en-US	Windows key helper (UAC)
+K	Settings.KeyBridgeElsewhere	es-MX	Ahora trabaja para otra copia de Scout. Pásalo a esta para usarlo aquí.
+K	Settings.KeyBridgeElsewhere	en-US	It currently works for another copy of Scout. Move it here to use it in this one.
+K	Settings.KeyBridgeFailed	es-MX	No se pudo preparar la tecla Windows. Scout sigue como estaba.
+K	Settings.KeyBridgeFailed	en-US	The Windows key could not be set up. Scout stays as it was.
 K	Settings.KeyBridgeHint	es-MX	Opcional: captura la tecla Windows sola incluso sobre ventanas elevadas.
 K	Settings.KeyBridgeHint	en-US	Optional: captures the standalone Windows key even over elevated windows.
+K	Settings.KeyBridgeMove	es-MX	Usar aquí
+K	Settings.KeyBridgeMove	en-US	Use here
 K	Settings.KeyBridgePrepare	es-MX	Preparar
 K	Settings.KeyBridgePrepare	en-US	Set up
 K	Settings.KeyBridgeRemove	es-MX	Quitar
@@ -2865,8 +2901,8 @@ K	Settings.Options	es-MX	Opciones de Scout
 K	Settings.Options	en-US	Scout options
 K	Settings.OwnWidgets	es-MX	Widgets de Scout
 K	Settings.OwnWidgets	en-US	Scout widgets
-K	Settings.OwnWidgetsHint	es-MX	Salen al pulsar Mayús F4, solo cuando tienen algo que decir.
-K	Settings.OwnWidgetsHint	en-US	They show with Shift F4, only when they have something to say.
+K	Settings.OwnWidgetsHint	es-MX	Salen al pulsar Mayús F4 o al escribir «widgets» en la barra.
+K	Settings.OwnWidgetsHint	en-US	They show with Shift F4, or by typing “widgets” in the bar.
 K	Settings.Paths	es-MX	Rutas efectivas del motor
 K	Settings.Paths	en-US	Effective engine paths
 K	Settings.PathsHint	es-MX	Detectar archivos no confirma que el motor funcione. La verificación se realiza al usarlo.
@@ -4185,6 +4221,8 @@ K	Voice.Volume	es-MX	Volumen al {0} %
 K	Voice.Volume	en-US	Volume at {0}%
 K	WhatsNew.Title	es-MX	Novedades de Scout
 K	WhatsNew.Title	en-US	What's new in Scout
+K	Widgets.ShortcutHint	es-MX	Mayús F4 · Widgets
+K	Widgets.ShortcutHint	en-US	Shift F4 · Widgets
 K	Window.Back	es-MX	Volver
 K	Window.Back	en-US	Back
 K	Window.BackHint	es-MX	Volver · Escape
@@ -6392,6 +6430,13 @@ C	scout-pref-ejecutable-nativo	Category	en-US	Scout
 C	scout-pref-ejecutable-nativo	Detail	es-MX	Abrir este ajuste de Scout.
 C	scout-pref-ejecutable-nativo	Detail	en-US	Open this Scout setting.
 C	scout-pref-ejecutable-nativo	Aliases	*	scout Ejecutable nativo Native executable   Native executable · Scout
+C	scout-pref-entrada	Title	es-MX	Al abrir y cerrar Scout · Scout
+C	scout-pref-entrada	Title	en-US	When Scout opens and closes · Scout
+C	scout-pref-entrada	Category	es-MX	Scout
+C	scout-pref-entrada	Category	en-US	Scout
+C	scout-pref-entrada	Detail	es-MX	Abrir este ajuste de Scout.
+C	scout-pref-entrada	Detail	en-US	Open this Scout setting.
+C	scout-pref-entrada	Aliases	*	scout Al abrir y cerrar Scout When Scout opens and closes abrir cerrar capsula entrada salida desvanecer open close capsule fade  When Scout opens and closes · Scout
 C	scout-pref-favoritos-automaticos	Title	es-MX	Favoritos automáticos · Scout
 C	scout-pref-favoritos-automaticos	Title	en-US	Automatic favorites · Scout
 C	scout-pref-favoritos-automaticos	Category	es-MX	Scout
@@ -6637,6 +6682,13 @@ C	scout-updates	Category	en-US	Scout
 C	scout-updates	Detail	es-MX	Comprobar nuevas versiones en el canal público firmado.
 C	scout-updates	Detail	en-US	Check new versions on the signed public channel.
 C	scout-updates	Aliases	*	actualizar actualiza actualizaciones comprobar buscar version update updates check scout  Check for Scout updates
+C	scout-widgets	Title	es-MX	Widgets
+C	scout-widgets	Title	en-US	Widgets
+C	scout-widgets	Category	es-MX	Scout
+C	scout-widgets	Category	en-US	Scout
+C	scout-widgets	Detail	es-MX	Temporizador, lo que lees, tu equipo y tus páginas.
+C	scout-widgets	Detail	en-US	Timer, what you are reading, this computer and your pages.
+C	scout-widgets	Aliases	*	widgets temporizador timer cuenta regresiva  Widgets
 C	screenshot	Title	es-MX	Recorte de pantalla
 C	screenshot	Title	en-US	Snipping Tool
 C	screenshot	Category	es-MX	Herramientas
@@ -7270,34 +7322,35 @@ C	windows-terminal	Aliases	*	windows terminal wt wt.exe terminal windows abrir o
 P	0	scout-pref-ejecutable-nativo
 P	1	scout-pref-modelo-nativo
 P	2	scout-pref-movimiento
-P	3	scout-pref-oscurecimiento
-P	4	scout-pref-tema
-P	5	scout-pref-tipografia
-P	6	scout-pref-transparencia
-P	7	scout-pref-actualizaciones
-P	8	scout-pref-atajo-alternativo
-P	9	scout-pref-barra-compacta
-P	10	scout-pref-buscar-actualizaciones
-P	11	scout-pref-desplazamiento-suavizado
-P	12	scout-pref-favoritos-automaticos
-P	13	scout-pref-iconos-de-controles
-P	14	scout-pref-idioma-de-la-interfaz
-P	15	scout-pref-inicio-automatico
-P	16	scout-pref-monitor-de-apertura
-P	17	scout-pref-nucleo-de-indexacion-ntfs
-P	18	scout-pref-preferencias-de-busqueda-locales
-P	19	scout-pref-recordar-mis-elecciones-de-busqueda
-P	20	scout-pref-tecla-windows
-P	21	scout-pref-color-de-scout
-P	22	scout-pref-mascota-de-scout
-P	23	scout-pref-alcance-del-siguiente-plan
-P	24	scout-pref-busqueda-por-significado
-P	25	scout-pref-contenido-multimedia
-P	26	scout-pref-dispositivo-del-motor-nativo
-P	27	scout-pref-idioma-del-texto-en-imagenes
-P	28	scout-pref-leer-texto-de-imagenes
-P	29	scout-pref-motor
-P	30	scout-pref-ocr-selectivo-de-paginas-pdf
-P	31	scout-pref-procesamiento
-P	32	scout-pref-rutas-efectivas-del-motor
-P	33	scout-pref-transcribir-audio
+P	3	scout-pref-entrada
+P	4	scout-pref-oscurecimiento
+P	5	scout-pref-tema
+P	6	scout-pref-tipografia
+P	7	scout-pref-transparencia
+P	8	scout-pref-actualizaciones
+P	9	scout-pref-atajo-alternativo
+P	10	scout-pref-barra-compacta
+P	11	scout-pref-buscar-actualizaciones
+P	12	scout-pref-desplazamiento-suavizado
+P	13	scout-pref-favoritos-automaticos
+P	14	scout-pref-iconos-de-controles
+P	15	scout-pref-idioma-de-la-interfaz
+P	16	scout-pref-inicio-automatico
+P	17	scout-pref-monitor-de-apertura
+P	18	scout-pref-nucleo-de-indexacion-ntfs
+P	19	scout-pref-preferencias-de-busqueda-locales
+P	20	scout-pref-recordar-mis-elecciones-de-busqueda
+P	21	scout-pref-tecla-windows
+P	22	scout-pref-color-de-scout
+P	23	scout-pref-mascota-de-scout
+P	24	scout-pref-alcance-del-siguiente-plan
+P	25	scout-pref-busqueda-por-significado
+P	26	scout-pref-contenido-multimedia
+P	27	scout-pref-dispositivo-del-motor-nativo
+P	28	scout-pref-idioma-del-texto-en-imagenes
+P	29	scout-pref-leer-texto-de-imagenes
+P	30	scout-pref-motor
+P	31	scout-pref-ocr-selectivo-de-paginas-pdf
+P	32	scout-pref-procesamiento
+P	33	scout-pref-rutas-efectivas-del-motor
+P	34	scout-pref-transcribir-audio

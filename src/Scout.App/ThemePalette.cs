@@ -21,6 +21,8 @@ internal static class ThemePalette
     internal static bool Plain {get;private set;}
     /// <summary>That color, for what is dark whatever the theme says.</summary>
     internal static readonly Color PlainColor=Color.FromRgb(0x20,0x20,0x24);
+    /// <summary>What was found and what needs a look, in every document and every notice. The words over it are <see cref="OverAmber"/>.</summary>
+    internal static readonly Color Amber=Color.FromRgb(0xFF,0xB9,0x28),OverAmber=Color.FromRgb(0x14,0x14,0x1B);
     internal static void SetPlain(ResourceDictionary resources,bool plain)
     {
         if(Plain==plain)return;
@@ -52,7 +54,8 @@ internal static class ThemePalette
     // text glyph runs. Views must retain resource expressions, not brush values.
     internal static T UseTheme<T>(this T element,DependencyProperty property,string key) where T:FrameworkElement
     {element.SetResourceReference(property,key);return element;}
-    static readonly LinearGradientBrush glassControlFill=CreateFrozenGradient(Color.FromArgb(34,191,191,191),Color.FromArgb(16,154,154,154),80);
+    /// <summary>A card on the glass is white at 7 %, with no edge. Over something light the same difference is made with black.</summary>
+    static Color CardColor(bool isDark)=>isDark?Color.FromArgb(18,255,255,255):Color.FromArgb(13,0,0,0);
     static readonly LinearGradientBrush glassControlRim=CreateFrozenGradient(Color.FromArgb(102,192,192,192),Color.FromArgb(42,155,155,155),75);
     static LinearGradientBrush CreateFrozenGradient(Color start,Color end,double angle)
     {
@@ -76,12 +79,12 @@ internal static class ThemePalette
         }
         else
         {
-            resources["GlassControlFill"]=glassControlFill;
             resources["GlassControlRim"]=glassControlRim;
         }
         bool dark=Normalize(mode) switch{ThemeModes.Light=>false,ThemeModes.Dark=>true,_=>!environment.SystemLight};
         if(HighContrast)dark=AccentTheme.Contrast(SystemColors.WindowColor,Colors.White)>AccentTheme.Contrast(SystemColors.WindowColor,Colors.Black);
         IsDark=dark;
+        if(!HighContrast)Put(resources,"GlassControlFill",CardColor(dark));
         Fill(resources,dark,brandColor,animate&&!HighContrast&&wasDark!=dark);
         FillGlass(brandColor);
         resources["ThemeIsDark"]=IsDark;resources["ThemeHighContrast"]=HighContrast;Changed?.Invoke();
@@ -93,6 +96,7 @@ internal static class ThemePalette
         if(!HighContrast&&glassBrand==brandColor)return;
         glassBrand=HighContrast?null:brandColor;
         Fill(Glass,GlassIsDark,brandColor,false);
+        Put(Glass,"GlassControlFill",HighContrast?SystemColors.WindowColor:CardColor(GlassIsDark));
         Glass["RowCorner"]=new CornerRadius(13); // shares its centre with the corner of the results
         if(HighContrast)return;
         // White over the glass instead of paint: what is behind keeps showing through a row or a button.
@@ -124,6 +128,9 @@ internal static class ThemePalette
         Set("BorderBrush","#687080","#858E9B");Set("ControlTrackBrush","#687080","#858E9B");
         Set("PreviewCanvasBrush","#16171B","#E7EAF0");Set("IconSurfaceBrush","#343842","#E1E6EF");
         Set("WarningBrush","#FFD294","#85510A");
+        Put(resources,"AmberBrush",Amber);Put(resources,"OverAmberBrush",OverAmber);
+        // A button over a document: the page is content, so the button has no lens and is dark enough over white paper.
+        Put(resources,"OverDocumentBrush",HighContrast?SystemColors.WindowColor:Color.FromArgb(189,0,0,0));
         if(HighContrast)
         {
             foreach(var key in new[]{"SurfaceBrush","RaisedBrush","PreviewCanvasBrush","IconSurfaceBrush"})Put(resources,key,SystemColors.WindowColor);

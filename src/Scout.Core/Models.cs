@@ -85,6 +85,8 @@ public sealed class ScoutSettings
     public bool CompactLauncher { get; set; } = true;
     public bool SmoothScrolling { get; set; } = true;
     public bool UseAnimations { get; set; } = true;
+    /// <summary>How the window comes and goes; see <see cref="EntranceModes"/>.</summary>
+    public string Entrance { get; set; } = EntranceModes.Capsule;
     public List<string> RecentPaths { get; set; } = [];
     public Dictionary<string,int> UseCounts { get; set; } = new();
     static readonly object dataDirectoryGate=new();

@@ -35,7 +35,7 @@ internal static partial class Program
         await store.IndexMetadataAsync([library], null, default);
 
         string opened = "";
-        PreviewView.OpenPath = path => opened = path;
+        PreviewView.OpenPath = path => { opened = path; return Task.CompletedTask; };
         await See(store, project, HitKinds.Folder, "Carpeta", async view =>
         {
             var list = (ListBox)view.FindName("FolderItems");

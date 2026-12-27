@@ -217,7 +217,7 @@ public partial class MainWindow
             }
             catch { /* Optional detail: arbitrary .lnk files can fail shell-link parsing in many ways. */ }
         }
-        void Reveal() { try { Launcher.Reveal(item.Hit.Path); } catch (Exception error) { FailureLog.RecordTolerated(error, "result-reveal"); NotifyFailure(UiText.Get(UiStrings.ResultGone)); } }
+        void Reveal() => OffWindow.OpenAside(() => Launcher.Reveal(item.Hit.Path), "result-reveal", () => NotifyFailure(UiText.Get(UiStrings.ResultGone)));
         PreviewHost.Children.Add(ResultSheet.Build(item.Icon, item.Title, item.Kind, ResultText.Preview(item.Hit), details,
             () => ExecuteItem(item).Observe("result-open"), place ? Reveal : null, ClosePreview));
     }

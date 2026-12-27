@@ -34,7 +34,7 @@ internal sealed class HtmlPreview : UserControl,IDisposable
     internal readonly WebView2 Browser=new();
     readonly Grid browserSlot=new();
     HwndOverlayWindow? overlay;
-    readonly TextBlock status=new(){FontSize=11,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,7,0,0),Visibility=Visibility.Collapsed};
+    readonly TextBlock status=new(){FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,7,0,0),Visibility=Visibility.Collapsed};
     LocalHtmlDocument? document;bool disposed,hidden,mutedBeforePause,paused;
     readonly CancellationTokenSource lifetime=new();
     void UpdateTheme()

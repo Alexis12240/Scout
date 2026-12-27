@@ -55,13 +55,6 @@
       "en-US": "Search mode"
     },
     {
-      "key": "Search.Filter",
-      "field": "SearchFilter",
-      "scope": "Scout.App",
-      "es-MX": "Filtrar",
-      "en-US": "Filter"
-    },
-    {
       "key": "Mode.All",
       "field": "ModeAll",
       "scope": "Scout.App",
@@ -81,6 +74,41 @@
       "scope": "Scout.App",
       "es-MX": "Apps",
       "en-US": "Apps"
+    },
+    {
+      "key": "Mode.Photos",
+      "field": "ModePhotos",
+      "scope": "Scout.App",
+      "es-MX": "Fotos",
+      "en-US": "Photos"
+    },
+    {
+      "key": "Mode.Videos",
+      "field": "ModeVideos",
+      "scope": "Scout.App",
+      "es-MX": "Videos",
+      "en-US": "Videos"
+    },
+    {
+      "key": "Mode.AllFiles",
+      "field": "ModeAllFiles",
+      "scope": "Scout.App",
+      "es-MX": "Todos los archivos",
+      "en-US": "All files"
+    },
+    {
+      "key": "Photos.SeeAll",
+      "field": "PhotosSeeAll",
+      "scope": "Scout.App",
+      "es-MX": "Ver todas",
+      "en-US": "See all"
+    },
+    {
+      "key": "Search.ModeHint",
+      "field": "SearchModeHint",
+      "scope": "Scout.App",
+      "es-MX": "Cambia con Tab",
+      "en-US": "Change with Tab"
     },
     {
       "key": "Mode.Files",
@@ -1770,6 +1798,48 @@
       "en-US": "Interface animations and transitions."
     },
     {
+      "key": "Settings.Entrance",
+      "field": "SettingsEntrance",
+      "scope": "Scout.App",
+      "es-MX": "Al abrir y cerrar Scout",
+      "en-US": "When Scout opens and closes"
+    },
+    {
+      "key": "Settings.EntranceHint",
+      "field": "SettingsEntranceHint",
+      "scope": "Scout.App",
+      "es-MX": "Cómo aparece y se va la barra.",
+      "en-US": "How the bar comes and goes."
+    },
+    {
+      "key": "Entrance.Capsule",
+      "field": "EntranceCapsule",
+      "scope": "Scout.App",
+      "es-MX": "Cápsula",
+      "en-US": "Capsule"
+    },
+    {
+      "key": "Entrance.Gather",
+      "field": "EntranceGather",
+      "scope": "Scout.App",
+      "es-MX": "Se recoge",
+      "en-US": "Gathers"
+    },
+    {
+      "key": "Entrance.Fade",
+      "field": "EntranceFade",
+      "scope": "Scout.App",
+      "es-MX": "Se apaga",
+      "en-US": "Fades"
+    },
+    {
+      "key": "Entrance.None",
+      "field": "EntranceNone",
+      "scope": "Scout.App",
+      "es-MX": "De golpe",
+      "en-US": "At once"
+    },
+    {
       "key": "Settings.MonitorHint",
       "field": "SettingsMonitorHint",
       "scope": "Scout.App",
@@ -1824,6 +1894,27 @@
       "scope": "Scout.App",
       "es-MX": "No incluido aquí",
       "en-US": "Not bundled here"
+    },
+    {
+      "key": "Settings.KeyBridgeMove",
+      "field": "SettingsKeyBridgeMove",
+      "scope": "Scout.App",
+      "es-MX": "Usar aquí",
+      "en-US": "Use here"
+    },
+    {
+      "key": "Settings.KeyBridgeElsewhere",
+      "field": "SettingsKeyBridgeElsewhere",
+      "scope": "Scout.App",
+      "es-MX": "Ahora trabaja para otra copia de Scout. Pásalo a esta para usarlo aquí.",
+      "en-US": "It currently works for another copy of Scout. Move it here to use it in this one."
+    },
+    {
+      "key": "Settings.KeyBridgeFailed",
+      "field": "SettingsKeyBridgeFailed",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo preparar la tecla Windows. Scout sigue como estaba.",
+      "en-US": "The Windows key could not be set up. Scout stays as it was."
     },
     {
       "key": "Settings.Shortcut",
@@ -6285,6 +6376,13 @@
       "en-US": "Processing · {0} · fragment {1}/{2}"
     },
     {
+      "key": "Progress.Names",
+      "field": "ReadingFileNames",
+      "scope": "Scout.App",
+      "es-MX": "Aprendiendo los nombres de los archivos · {0:N0} de {1:N0}",
+      "en-US": "Learning file names · {0:N0} of {1:N0}"
+    },
+    {
       "key": "Progress.31",
       "field": "ProgressSavedFirstFragments",
       "scope": "Scout.App",
@@ -6955,6 +7053,13 @@
       "scope": "Scout.App",
       "es-MX": "Mejor coincidencia",
       "en-US": "Top hit"
+    },
+    {
+      "key": "Group.AlsoIn",
+      "field": "GroupAlsoIn",
+      "scope": "Scout.App",
+      "es-MX": "También en",
+      "en-US": "Also on"
     },
     {
       "key": "Kind.Calculator",
@@ -8252,6 +8357,13 @@
       "en-US": "Pinned and frequent items."
     },
     {
+      "key": "Command.scout-widgets.Detail",
+      "field": "CommandScoutWidgetsDetail",
+      "scope": "Scout.Core",
+      "es-MX": "Temporizador, lo que lees, tu equipo y tus páginas.",
+      "en-US": "Timer, what you are reading, this computer and your pages."
+    },
+    {
       "key": "Command.scout-ntfs.Title",
       "field": "CommandScoutNtfsTitle",
       "scope": "Scout.Core",
@@ -9447,6 +9559,13 @@
       "scope": "Scout.App",
       "es-MX": "Coincidencias de contenido",
       "en-US": "Content matches"
+    },
+    {
+      "key": "Group.ProgramFiles",
+      "field": "GroupProgramFiles",
+      "scope": "Scout.App",
+      "es-MX": "Archivos de programas",
+      "en-US": "Program files"
     },
     {
       "key": "Group.Libraries",
@@ -12749,8 +12868,8 @@
       "key": "Settings.OwnWidgetsHint",
       "field": "SettingsOwnWidgetsHint",
       "scope": "Scout.App",
-      "es-MX": "Salen al pulsar Mayús F4, solo cuando tienen algo que decir.",
-      "en-US": "They show with Shift F4, only when they have something to say."
+      "es-MX": "Salen al pulsar Mayús F4 o al escribir «widgets» en la barra.",
+      "en-US": "They show with Shift F4, or by typing “widgets” in the bar."
     },
     {
       "key": "Settings.WidgetOn",
@@ -12968,6 +13087,13 @@
       "scope": "Scout.App",
       "es-MX": "Nada en reproducción",
       "en-US": "Nothing playing"
+    },
+    {
+      "key": "Widgets.ShortcutHint",
+      "field": "WidgetsShortcutHint",
+      "scope": "Scout.App",
+      "es-MX": "Mayús F4 · Widgets",
+      "en-US": "Shift F4 · Widgets"
     },
     {
       "key": "NowPlaying.ShortcutHint",
@@ -13773,6 +13899,13 @@
       "scope": "Scout.App",
       "es-MX": "La última vez no se dio el permiso.",
       "en-US": "Permission was not given last time."
+    },
+    {
+      "key": "Disk.NotReady",
+      "field": "DiskNotReady",
+      "scope": "Scout.App",
+      "es-MX": "La lectura del disco no está lista. Puedes buscar, pero Scout tarda más en ver los cambios.",
+      "en-US": "Disk reading is not ready. You can search, but Scout takes longer to see changes."
     },
     {
       "key": "Disk.Repair",

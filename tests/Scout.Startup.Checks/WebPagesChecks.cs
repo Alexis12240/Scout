@@ -29,6 +29,7 @@ internal static partial class Program
         }
 
         var large=await Large("probe");
+        CheckPageOutOfGlass(window);
         var signedIn=large.CookieManager.CreateCookie("session","open","scout-probe.invalid","/");
         signedIn.IsSecure=true;signedIn.Expires=DateTime.Now.AddDays(1);
         large.CookieManager.AddOrUpdateCookie(signedIn);
@@ -106,6 +107,31 @@ internal static partial class Program
             Serve(tab,"scout-permission.invalid");
             await Until(async()=>await tab.ExecuteScriptAsync("location.host+document.title")=="\"scout-permission.invalidPrueba\"","the page opens again");
             Check(kept.Waiting.Count==0&&await tab.ExecuteScriptAsync("Notification.permission")=="\"granted\""&&asked.Count==2,"a change made with the page closed is there when it opens");
+
+            // A page of messages, never on screen.
+            var chat=new WebWidgetDescriptor("chat","Mensajes","https://scout-chat.invalid/","message-circle",WebWidgetCatalog.DefaultUnloadAfterIdleSeconds,true);
+            var talk=(Scout.WebWidgetWindow)Call(window,"WebWindowFor",chat)!;
+            try
+            {
+                talk.Announces=true;
+                var inside=(Scout.WebWidgetPage)Get(talk,"page")!;
+                await inside.Start().WaitAsync(limit);
+                var core=inside.Core!;
+                Serve(core,"scout-chat.invalid");
+                await Until(async()=>await core.ExecuteScriptAsync("location.host+document.title")=="\"scout-chat.invalidPrueba\"","the page of messages opens");
+                bool told=false;talk.NewsChanged+=announce=>told|=announce;
+                await core.ExecuteScriptAsync("ServiceWorkerRegistration.prototype.showNotification.call({},'Ana',{body:'Hola',actions:[{action:'reply',title:'Responder'}]})");
+                await Until(()=>Task.FromResult(told),"a notice for the background reaches Scout");
+                Check(inside.News is {Any:true,Unread:1},"a notice the page hands to its background part reaches Scout, with Scout out of sight");
+                inside.Hide(sleep:true);
+                await Task.Delay(1500);
+                Check(!core.IsSuspended,"a page of messages stays connected out of sight");
+                inside.Announces=false;inside.Hide(sleep:true);
+                await Until(()=>Task.FromResult(core.IsSuspended),"without notices it sleeps");
+                Check(core.IsSuspended,"with its notices off it sleeps like any other");
+            }
+            finally{talk.Finish();}
+            await CheckOpening(window,folder.FullName,limit,Until);
         }
         finally
         {
@@ -121,4 +147,87 @@ internal static partial class Program
         Check(tabs.Count==0,"closing the browser lets every page go");
         window.Hide();
     }
+
+    /// <summary>«Opening» stays while the page draws itself, and never for ever.</summary>
+    static async Task CheckOpening(Scout.MainWindow window,string folder,TimeSpan limit,Func<Func<Task<bool>>,string,Func<Task<string>>?,Task> until)
+    {
+        const string drawn="document.body.innerHTML='<input><button>Uno</button><button>Dos</button>'";
+        File.WriteAllText(Path.Combine(folder,"slow.html"),$"<title>Lenta</title><progress></progress><script>setTimeout(()=>{{{drawn}}},3000)</script>");
+        File.WriteAllText(Path.Combine(folder,"never.html"),"<title>Nunca</title><progress></progress>");
+        const string host="scout-opening.invalid";
+        var page=new WebWidgetDescriptor("opening","Lenta",$"https://{host}/slow.html","message-circle",WebWidgetCatalog.DefaultUnloadAfterIdleSeconds,true);
+        var open=(Scout.WebWidgetWindow)Call(window,"WebWindowFor",page)!;
+        try
+        {
+            Call(open,"Prepare");
+            var inside=(Scout.WebWidgetPage)Get(open,"page")!;
+            inside.Wake();
+            await inside.Start().WaitAsync(limit);
+            var core=inside.Core!;
+            // The first try finds no such site; from here on it is served from the folder.
+            await until(()=>Task.FromResult(inside.State is Scout.WebPageState.Offline or Scout.WebPageState.Failed),"a site that is not there says so",()=>Task.FromResult(inside.State.ToString()));
+            core.SetVirtualHostNameToFolderMapping(host,folder,CoreWebView2HostResourceAccessKind.Allow);
+            open.Show();
+            async Task<TimeSpan> Ready(string address)
+            {
+                inside.Go(address);
+                Check(inside.State==Scout.WebPageState.Opening,"asked for a page, it is opening");
+                var from=System.Diagnostics.Stopwatch.StartNew();
+                await until(()=>Task.FromResult(inside.State==Scout.WebPageState.Ready),"the page opens",async()=>inside.State+" "+await core.ExecuteScriptAsync(Scout.PageCalm.Script));
+                return from.Elapsed;
+            }
+            var took=await Ready($"https://{host}/slow.html");
+            Check(await core.ExecuteScriptAsync("document.querySelectorAll('button').length")=="2",$"it is still opening until the page has drawn itself ({took.TotalSeconds:0.0} s)");
+            Check(took<Scout.PageCalm.Longest,"and it does not wait for the limit once it can be used");
+            await core.ExecuteScriptAsync("location.href='never.html'");
+            await until(async()=>await core.ExecuteScriptAsync("document.title")=="\"Nunca\"","it goes on by itself",null);
+            Check(inside.State==Scout.WebPageState.Ready,"moving inside the page does not bring «Opening» back");
+            took=await Ready($"https://{host}/never.html?1");
+            Check(took>=Scout.PageCalm.Longest-TimeSpan.FromSeconds(1)&&took<Scout.PageCalm.Longest+TimeSpan.FromSeconds(8),$"a page that never finishes is shown at the limit ({took.TotalSeconds:0.0} s)");
+        }
+        finally{open.Finish();}
+    }
+
+    /// <summary>A page read as part of the desktop would make the glass blur and draw everything again with each of its frames.</summary>
+    static void CheckPageOutOfGlass(Scout.MainWindow window)
+    {
+        static uint Affinity(System.Windows.Window one)
+        {
+            if(!GetWindowDisplayAffinity(new System.Windows.Interop.WindowInteropHelper(one).Handle,out uint value))throw new System.ComponentModel.Win32Exception();
+            return value;
+        }
+        if(Get(window,"browserOverlay") is Scout.Glass.HwndOverlayWindow page&&Get(window,"liquidBackdrop") is Scout.Glass.LiquidBackdropCapture glass)
+        {
+            // The checks start with the glass off; without it there would be nothing to leave the page out of.
+            bool on=glass.IsEnabled;
+            glass.SetEnabled(true);
+            Console.WriteLine($"  glass: {(glass.IsSuspended?"suspended, "+glass.SuspendReason+" "+glass.LastError:"live")}, window {Affinity(window)}, page {Affinity(page)}");
+            Check(!glass.IsSuspended&&Affinity(window)!=0,"the glass reads the desktop here, without Scout in it");
+            Check(Affinity(page)==Affinity(window),"the page in the large panel is out of the glass just like Scout");
+            glass.ToggleSnipping();
+            Check(Affinity(window)==0&&Affinity(page)==0,"both are in sight for a screenshot");
+            glass.ToggleSnipping();
+            Check(Affinity(window)!=0&&Affinity(page)==Affinity(window),"and out again after it");
+            glass.SetEnabled(on);
+        }
+        else Console.WriteLine("  no separate window for the page here: nothing to compare");
+
+        // What the glass may leave for later, and what it may not.
+        var under=new System.Drawing.Rectangle(100,100,600,400);
+        var deep=Scout.Glass.DesktopFrameStream.Inside(under,1.5);
+        Check(deep==new System.Drawing.Rectangle(190,190,420,220),"60 DIP from the edge of a page are always read");
+        Check(Scout.Glass.DesktopFrameStream.Inside(new(0,0,120,900),1).IsEmpty,"a narrow page hides nothing");
+        int[] before=new int[20*10],after=new int[24*10];
+        var skip=new System.Drawing.Rectangle(5,3,10,4);
+        bool Same(System.Drawing.Rectangle left)=>Scout.Glass.DesktopFrameStream.Same(after,24,before,20,20,10,left);
+        after[4*24+7]=1;
+        Check(Same(skip)&&!Same(default),"a change far under a page waits for the next full look");
+        after[4*24+7]=0;after[4*24+4]=1;
+        Check(!Same(skip),"a change just outside is seen at once");
+        after[4*24+4]=0;after[4*24+22]=1;
+        Check(Same(default),"what lies past the end of each row does not count");
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll",SetLastError=true)]
+    static extern bool GetWindowDisplayAffinity(IntPtr window,out uint affinity);
 }

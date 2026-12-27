@@ -35,6 +35,7 @@ internal static partial class Program
         if(command.FirstOrDefault()=="--microphone-sound")return RunMicrophoneSound(command);
         if(command.FirstOrDefault()=="--microphone")return RunMicrophoneChecks(command);
         if(command.FirstOrDefault()=="--reliability")return RunReliabilityChecks(command);
+        AllowAnimations(command);
         // Select the isolated profile before constructing any WPF Application.
         var root=Path.Combine(Environment.CurrentDirectory,".evaluation","startup-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -118,7 +119,9 @@ internal static partial class Program
                 if(command.Contains("--search-reconcile"))RunSearchReconcileChecks(window,root);
                 if(command.Contains("--storage-surface"))await RunStorageSurfaceChecks(window,root);
                 if(command.Contains("--daily-0135"))await RunDailyUsabilityChecks(window,store,library,root);
-                if(command.Contains("--web-pages"))await RunWebPagesChecks(window);
+                if(command.Contains("--web-pages")){await RunPinnedPageChecks(window);await RunWebPagesChecks(window);}
+                if(command.Contains("--quiet-notices"))await RunQuietNoticeChecks(window);
+                if(command.Contains("--entrance"))await RunEntranceChecks(window);
                 if(command.Contains("--first-run"))await RunFirstRunChecks(window);
                 if(command.Contains("--voice-orders"))await RunVoiceOrderChecks(window);
                 if(command.Contains("--key-bridge"))await RunKeyBridgeChecks(window);
@@ -126,6 +129,7 @@ internal static partial class Program
                 if(command.Contains("--catalog-live"))await RunCatalogLiveChecks(window,store,library,root);
                 if(command.Contains("--watcher-burst"))await RunWatcherBurstChecks(window,root);
                 if(command.Contains("--startup-receipts"))await RunStartupReceiptChecks(root);
+                if(command.Contains("--window-freeze")){await RunWindowFreezeChecks(window,store);await RunOutsideFreezeChecks(window,store);}
                 if(command.Contains("--ui-freeze"))await RunSemanticUiIoChecks(window,store,root);
                 if(command.Contains("--ui-freeze"))await RunCacheUiChecks(window,root);
                 if(Environment.GetCommandLineArgs().Contains("--retrieval-lifetime"))await RunRetrievalLifetime(window,store,root);

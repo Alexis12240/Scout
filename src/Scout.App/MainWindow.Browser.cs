@@ -47,9 +47,9 @@ public partial class MainWindow
 
     void Browser_Reload(object sender, RoutedEventArgs e) { if (browser?.CoreWebView2 is not null) browser.Reload(); }
 
-    void Browser_External(object sender, RoutedEventArgs e)
+    async void Browser_External(object sender, RoutedEventArgs e)
     {
-        try { if (Queries.IsWeb(pageUrl)) Launcher.Open(pageUrl); }
+        try { if (Queries.IsWeb(pageUrl)) { string page = pageUrl; await OffWindow.Run(() => Launcher.Open(page)); } }
         catch (Exception error) { SetWebStatus(PlainError.Text(error, UiText.Language)); }
     }
 

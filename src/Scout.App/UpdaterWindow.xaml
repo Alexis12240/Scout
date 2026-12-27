@@ -31,10 +31,10 @@
         <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
       <StackPanel Margin="0,0,40,0">
-        <TextBlock x:Name="Headline" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-        <TextBlock x:Name="Detail" FontSize="13" Margin="0,6,0,0" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" />
+        <TextBlock x:Name="Headline" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <TextBlock x:Name="Detail" FontSize="12.5" Margin="0,6,0,0" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" />
       </StackPanel>
-      <TextBlock x:Name="ChangelogHeader" Grid.Row="1" FontSize="12.5" Margin="0,20,0,6" Foreground="{DynamicResource Muted}" />
+      <TextBlock x:Name="ChangelogHeader" Grid.Row="1" FontSize="12" Margin="0,20,0,6" Foreground="{DynamicResource Muted}" />
       <ScrollViewer x:Name="ChangelogScroll" Grid.Row="2" Margin="0,0,0,16" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
         <StackPanel x:Name="ChangelogContent" Margin="0,0,12,0" />
       </ScrollViewer>

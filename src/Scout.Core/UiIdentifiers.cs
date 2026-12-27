@@ -72,14 +72,14 @@ public static class ResultGroups
     public const string Calculator="Calculadora",Web="Internet",Scout="Scout",Favorites="Favoritos",Pinned="Fijados",AutomaticFavorites="Favoritos automáticos",
         Frequent="Frecuentes",Applications="Aplicaciones",Suggestions="Sugerencias",Commands="Comandos",AudioVideo="Audio y video",TextMatches="Coincidencias de texto",
         Documents="Documentos",FileNames="Archivos · nombre",FilePaths="Archivos · ruta",ContentMatches="Coincidencias de contenido",Libraries="Contenido · bibliotecas",
-        ByMeaning="Por significado",BestMatch="Mejor coincidencia",SemanticPrompt="Pulsa Enter para consultar el modelo local";
+        ProgramFiles="Archivos de programas",Photos="Fotos",ByMeaning="Por significado",BestMatch="Mejor coincidencia",AlsoIn="También en",SemanticPrompt="Pulsa Enter para consultar el modelo local";
     static UiString? Label(string group)=>group switch
     {
         Web=>UiStrings.ModeWeb,Favorites=>UiStrings.ModeFavorites,Pinned=>UiStrings.GroupPinned,AutomaticFavorites=>UiStrings.SettingsFavorites,
         Frequent=>UiStrings.GroupAutomaticFavorites,Applications=>UiStrings.GroupApplications,Suggestions=>UiStrings.GroupSuggestions,Commands=>UiStrings.GroupCommands,
         AudioVideo=>UiStrings.GroupAudio,TextMatches=>UiStrings.GroupText,Documents=>UiStrings.GroupDocuments,
-        FileNames=>UiStrings.GroupFileNames,FilePaths=>UiStrings.GroupFilePaths,ContentMatches=>UiStrings.GroupContentMatches,Libraries=>UiStrings.GroupLibraries,
-        SemanticPrompt=>UiStrings.PressEnterQueryLocal,Calculator=>UiStrings.GroupCalculator,ByMeaning=>UiStrings.GroupByMeaning,BestMatch=>UiStrings.GroupBestMatch,
+        FileNames=>UiStrings.GroupFileNames,FilePaths=>UiStrings.GroupFilePaths,ContentMatches=>UiStrings.GroupContentMatches,Libraries=>UiStrings.GroupLibraries,ProgramFiles=>UiStrings.GroupProgramFiles,Photos=>UiStrings.ModePhotos,
+        SemanticPrompt=>UiStrings.PressEnterQueryLocal,Calculator=>UiStrings.GroupCalculator,ByMeaning=>UiStrings.GroupByMeaning,BestMatch=>UiStrings.GroupBestMatch,AlsoIn=>UiStrings.GroupAlsoIn,
         _=>null
     };
     /// <summary>Group header text. Groups named after a command category show that category.</summary>
@@ -89,7 +89,13 @@ public static class ResultGroups
 /// <summary>Search mode tags of the launcher (not persisted).</summary>
 public static class SearchModes
 {
-    public const string All="Todo",Favorites="Favoritos",Apps="Apps",Files="Archivos",System="Sistema",Web="Internet",Semantic="Semántica";
+    public const string All="Todo",Favorites="Favoritos",Apps="Apps",Files="Archivos",System="Sistema",Web="Internet",Semantic="Semántica",
+        Documents="Documentos",Photos="Fotos",Videos="Videos",Audio="Audio";
+
+    /// <summary>The file type a mode narrows the search to, as <c>tipo:</c> does when typed. Null for the modes that are not one type.</summary>
+    public static string? FileType(string mode)=>mode switch{Documents=>"document",Photos=>"image",Videos=>"video",Audio=>"audio",_=>null};
+    /// <summary>Whether the mode shows files.</summary>
+    public static bool ShowsFiles(string mode)=>mode is All or Files||FileType(mode) is not null;
 }
 
 /// <summary><see cref="ScoutSettings.SemanticMode"/> values.</summary>
@@ -170,6 +176,15 @@ public static class MonitorModes
 {
     public const string Cursor="Cursor",Primary="Principal",Previous="Anterior";
     public static UiString? Label(string mode)=>mode switch{Primary=>UiStrings.SettingsMainMonitor,Previous=>UiStrings.SettingsPreviousMonitor,_=>null};
+}
+
+/// <summary><see cref="ScoutSettings.Entrance"/> values.</summary>
+public static class EntranceModes
+{
+    public const string Capsule="Capsule",Gather="Gather",Fade="Fade",None="None";
+    public static readonly string[] All=[Capsule,Gather,Fade,None];
+    public static string Normalize(string? mode)=>mode is not null&&Array.IndexOf(All,mode)>=0?mode:Capsule;
+    public static UiString? Label(string mode)=>mode switch{Capsule=>UiStrings.EntranceCapsule,Gather=>UiStrings.EntranceGather,Fade=>UiStrings.EntranceFade,None=>UiStrings.EntranceNone,_=>null};
 }
 
 /// <summary><see cref="ScoutSettings.UpdateCheckMode"/> values.</summary>

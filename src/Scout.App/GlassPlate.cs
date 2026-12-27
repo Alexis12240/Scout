@@ -13,23 +13,31 @@ internal sealed class GlassPlate : Grid
     readonly Border lens=new(){Visibility=Visibility.Collapsed},tint=new();
     readonly GlassRim rim=new();
     readonly LiquidLegibility legibility;
+    readonly GlassLayers layers;
     LiquidBackdropCapture? backdrop;
     double radius;
 
     /// <summary>The tint has to change; <see cref="Advance"/> takes it there.</summary>
     internal event Action? Unsettled;
     internal bool Settled=>legibility.Settled;
+    /// <summary>The tint waits while the window travels.</summary>
+    internal bool Held{set{legibility.Held=value;if(!legibility.Settled)Unsettled?.Invoke();}}
 
-    /// <param name="slim">A thin piece, like a capsule, casts about half the shadow of a panel.</param>
+    /// <param name="slim">A capsule of one line; its tint answers as a whole.</param>
     internal GlassPlate(double radius,bool slim)
     {
         IsHitTestVisible=false;
+        layers=new(lens);
         mask.Children.Add(lens);
         Children.Add(shadow);Children.Add(mask);Children.Add(tint);Children.Add(rim);
-        legibility=new(tint,shadow,slim:slim);
+        legibility=new(tint,shadow,slim:slim,rim:rim);
+        legibility.Unsettled+=()=>Unsettled?.Invoke();
         mask.SizeChanged+=(_,_)=>ClipLens();
         Radius=radius;
     }
+
+    /// <summary>How much of the glass is there. The tint stays, so the text is always protected.</summary>
+    internal GlassPresence Presence{set{layers.Presence=value;rim.Light=value.Light;shadow.Presence=value.Shadow;}}
 
     internal double Radius
     {
@@ -50,7 +58,7 @@ internal sealed class GlassPlate : Grid
     {
         tint.Background=material;
         tint.BorderBrush=LiquidBrushes.CreateGlassBorder();
-        tint.BorderThickness=new Thickness(LiquidBrushes.IsHighContrast?1:0);
+        tint.BorderThickness=new Thickness(LiquidBrushes.IsHighContrast?2:0);
         rim.Flat=live is null;rim.Show(edge);
         var muted=ThemePalette.OnGlass("Muted") is SolidColorBrush brush?(Color)brush.GetAnimationBaseValue(SolidColorBrush.ColorProperty):Colors.Gray;
         legibility.SetBaseline(live is null||LiquidBrushes.IsHighContrast?null:material,true,muted);
@@ -58,7 +66,7 @@ internal sealed class GlassPlate : Grid
         {
             Detach();
             backdrop=live;
-            if(live is not null){live.AttachSurface(lens);live.BackdropSampled+=OnSampled;}
+            if(live is not null){live.AttachSurface(layers);live.BackdropSampled+=OnSampled;}
         }
         lens.Visibility=live is null?Visibility.Collapsed:Visibility.Visible;
     }
