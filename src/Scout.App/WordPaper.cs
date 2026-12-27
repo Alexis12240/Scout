@@ -16,7 +16,7 @@ internal static class WordPaper
     /// <summary>The texts that can be found, in the order in which they are drawn.</summary>
     public static IEnumerable<string> Texts(WordSheet sheet) => Texts(sheet.Header).Concat(Texts(sheet.Blocks)).Concat(Texts(sheet.Footer));
 
-    static IEnumerable<string> Texts(IEnumerable<WordItem> blocks) => blocks.SelectMany(block => block switch
+    public static IEnumerable<string> Texts(IEnumerable<WordItem> blocks) => blocks.SelectMany(block => block switch
     {
         WordParagraph paragraph => [paragraph.Text],
         WordTable table => table.Rows.SelectMany(row => row.SelectMany(cell => Texts(cell.Blocks))),
@@ -24,7 +24,8 @@ internal static class WordPaper
     });
 
     /// <param name="found">Receives each match with its paragraph, the number of its block and the title it is under.</param>
-    public static FlowDocument Draw(WordSheet sheet, OfficePictures pictures, IReadOnlyList<string> terms, Action<Paragraph, MatchMark, int, string?> found)
+    /// <param name="written">Receives each paragraph with its text, in the order in which they are read.</param>
+    public static FlowDocument Draw(WordSheet sheet, OfficePictures pictures, IReadOnlyList<string> terms, Action<Paragraph, MatchMark, int, string?> found, Action<Paragraph, string, string?>? written = null)
     {
         var document = new FlowDocument
         {
@@ -32,7 +33,7 @@ internal static class WordPaper
             Foreground = Brushes.Black, TextAlignment = TextAlignment.Left, FlowDirection = FlowDirection.LeftToRight
         };
         double room = sheet.Width - sheet.Margins.Left - sheet.Margins.Right;
-        var pen = new Pen(pictures, terms, found);
+        var pen = new Pen(pictures, terms, found, written);
         // The header and the footer are paler, as Word shows them while the text is written.
         if (sheet.Header.Count > 0) document.Blocks.Add(Aside(sheet.Header, new Thickness(0, 0, 0, 22)));
         pen.Write(document.Blocks, sheet.Blocks, room, null, 1);
@@ -48,7 +49,7 @@ internal static class WordPaper
         }
     }
 
-    sealed class Pen(OfficePictures pictures, IReadOnlyList<string> terms, Action<Paragraph, MatchMark, int, string?> found)
+    sealed class Pen(OfficePictures pictures, IReadOnlyList<string> terms, Action<Paragraph, MatchMark, int, string?> found, Action<Paragraph, string, string?>? written)
     {
         int place;
         string? heading;
@@ -135,6 +136,7 @@ internal static class WordPaper
             if (paragraph.Inlines.Count == 0) paragraph.Inlines.Add(new Run(""));
             if (source.Heading > 0 && source.Text.Trim() is { Length: > 0 } title) heading = title;
             foreach (var match in marks) found(paragraph, match, place, heading);
+            written?.Invoke(paragraph, source.Text, heading);
             return paragraph;
         }
 

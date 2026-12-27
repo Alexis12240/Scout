@@ -51,6 +51,12 @@ internal sealed class WordSheet
     public int Pages { get; private init; }
     public bool Truncated { get; private init; }
 
+    /// <summary>Some of its blocks, with the same paper.</summary>
+    public WordSheet Part(int from, int count) => new()
+    {
+        Width = Width, Margins = Margins, Header = Header, Blocks = Blocks.Skip(from).Take(count).ToList(), Footer = Footer, Pages = Pages, Truncated = true
+    };
+
     /// <summary>Null when the file does not say how it looks; its text can still be read.</summary>
     public static WordSheet? Read(Stream file, int maxBlocks, CancellationToken token)
     {

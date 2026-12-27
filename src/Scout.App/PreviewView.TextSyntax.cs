@@ -51,6 +51,7 @@ public partial class PreviewView
         syntaxRuns.Clear();
         primaryWashParagraphs.Clear();
         primaryMatchParagraph = null;
+        primaryMatchOffset = 0;
         currentMatchIndex = 0;
         TextLineLabel.Visibility = Visibility.Collapsed;
         WrapButton.Visibility = Visibility.Collapsed;
@@ -66,7 +67,7 @@ public partial class PreviewView
         Text.Document = doc;
     }
 
-    sealed record TextMatchResult(int? PrimaryLine, int? EndLine, string? Symbol, List<string> Terms);
+    sealed record TextMatchResult(int? PrimaryLine, int? EndLine, string? Symbol, List<string> Terms, FoundPassage? Passage = null);
 
     internal static List<string> ExtractMatchTerms(Hit hit, string query)
     {
@@ -130,6 +131,10 @@ public partial class PreviewView
         }
 
         var terms = ExtractMatchTerms(hit, query);
+        var passage = PassageLocator.Find(lines, hit.Preview, query);
+        // The lines of a piece of code are known: its excerpt only says where in them.
+        if (primaryLine is int from && passage is { } other && (other.Piece + 1 < from || other.Piece + 1 > (endLine ?? from))) passage = null;
+        primaryLine ??= passage?.Piece + 1;
         if (primaryLine is null && !string.IsNullOrWhiteSpace(hit.Preview))
         {
             string cleaned = hit.Preview.Replace("[", "", StringComparison.Ordinal).Replace("]", "", StringComparison.Ordinal);
@@ -154,7 +159,7 @@ public partial class PreviewView
             }
         }
 
-        return new(primaryLine, endLine, symbol, terms);
+        return new(primaryLine, endLine, symbol, terms, passage);
     }
 
     internal static int? FindFragmentLine(string[] lines, string fragment)
@@ -342,6 +347,7 @@ public partial class PreviewView
         syntaxRuns.Clear();
         primaryWashParagraphs.Clear();
         primaryMatchParagraph = null;
+        primaryMatchOffset = 0;
         currentMatchIndex = 0;
 
         string normalized = content.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
@@ -351,14 +357,14 @@ public partial class PreviewView
         TextMatchResult matchInfo;
         if (typed is null)
         {
-            matchInfo = LocateTextMatches(hit, normalized, lines, query);
-            matchInfo = matchInfo with { Terms = DocumentTerms(hit, query, terms => ContainsAnyTerm(normalized, terms)) };
+            matchInfo = await Task.Run(() => LocateTextMatches(hit, normalized, lines, query) with { Terms = DocumentTerms(hit, query, terms => ContainsAnyTerm(normalized, terms)) }, token);
+            if (token.IsCancellationRequested) return;
         }
         else
         {
-            var written = typed.Length > 0 ? new List<string> { typed } : [];
-            int first = written.Count > 0 ? Array.FindIndex(lines, line => ContainsAnyTerm(line, written)) : -1;
-            matchInfo = new(first >= 0 ? first + 1 : null, null, null, written);
+            var term = typed.Length > 0 ? new List<string> { typed } : [];
+            int first = term.Count > 0 ? Array.FindIndex(lines, line => ContainsAnyTerm(line, term)) : -1;
+            matchInfo = new(first >= 0 ? first + 1 : null, null, null, term);
         }
 
         var language = CodeSyntaxHighlighter.DetectLanguage(hit.Path);
@@ -417,6 +423,8 @@ public partial class PreviewView
                 lexerState = CodeSyntaxHighlighter.TokenizeLine(lines[pre - 1].AsSpan(), language, lexerState, scratchSyntax);
         }
 
+        var passage = matchInfo.Passage;
+        var written = new List<(Paragraph Drawn, string Text)>();
         for (int lineNumber = windowStart; lineNumber <= windowEnd; lineNumber++)
         {
             string rawLine = lines[lineNumber - 1];
@@ -430,7 +438,9 @@ public partial class PreviewView
                 slicedLongLine = true;
                 int focus = 0;
                 var firstMatch = FindTermSpans(lineText, matchInfo.Terms).FirstOrDefault();
-                if (firstMatch.Length > 0) focus = Math.Max(0, firstMatch.Start - 1200);
+                if (passage?.Piece == lineNumber - 1) focus = Math.Max(0, passage.Start - 1200);
+                else if (firstMatch.Length > 0) focus = Math.Max(0, firstMatch.Start - 1200);
+                if (passage?.Piece == lineNumber - 1 && focus > 0) passage = passage with { Start = passage.Start - focus + 1 };
                 int sliceLen = Math.Min(maxSingleLineChars, lineText.Length - focus);
                 lineText = (focus > 0 ? "…" : "") + lineText.Substring(focus, sliceLen) + (focus + sliceLen < lineText.Length ? "…" : "");
             }
@@ -469,6 +479,7 @@ public partial class PreviewView
             foreach (var mark in localMatchRuns)
                 matchAnchors.Add((paragraph, mark, lineNumber, null));
 
+            written.Add((paragraph, lineText));
             doc.Blocks.Add(paragraph);
             if ((lineNumber - windowStart) % 120 == 119)
             {
@@ -494,7 +505,13 @@ public partial class PreviewView
 
         matchesArePartial = windowStart > 1 || windowEnd < totalLines;
         // The result may point to a line in the middle of the document: that is where to start, not at the first word of the file.
-        int start = matchInfo.PrimaryLine is int primary ? matchAnchors.FindIndex(a => a.LineNumber >= primary) : 0;
+        int start;
+        if (passage is not null && passage.Piece + 1 >= windowStart && passage.Piece + 1 <= windowEnd)
+        {
+            int before = windowStart - 1;
+            start = StartAtPassage(written, passage with { Piece = passage.Piece - before, First = Math.Max(0, passage.First - before), Last = Math.Min(written.Count - 1, passage.Last - before) }, matchInfo.Terms);
+        }
+        else start = matchInfo.PrimaryLine is int primary ? matchAnchors.FindIndex(a => a.LineNumber >= primary && a.LineNumber <= Math.Max(primary, matchInfo.EndLine ?? 0)) : 0;
         TextLineLabel.Text = matchInfo.PrimaryLine is int line ? UiText.Get(UiStrings.PreviewCodeLine, line) : "";
         TextLineLabel.Visibility = Visibility.Visible;
         ShowFirstTextMatch(start, token);

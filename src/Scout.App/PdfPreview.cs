@@ -127,14 +127,16 @@ public partial class PreviewView
     SmoothScroll? pdfSmooth;
     /// <summary>When the file last changed, asked off the window: a folder of a network can take long to answer.</summary>
     static Task<long> PdfStampOf(string path)=>Task.Run(()=>File.GetLastWriteTimeUtc(path).Ticks);
-    async Task LoadPdf(Hit hit,string query)
+    async Task LoadPdf(Hit hit,IndexStore store,string query)
     {
         InitializePdfSelection();
         EnsurePdfCaches();
         ShowSurface(PreviewSurface.Pdf);Note.Text=UiText.Get(UiStrings.LoadingLocalPDF);
         OpenFind(query,(typed,token)=>FindInPdfAsync(hit,query,typed,token));
         var token=cancellation.Token;long stamp=await PdfStampOf(hit.Path);token.ThrowIfCancellationRequested();
-        pdfPath=hit.Path;pdfStamp=stamp;pdfMatchedPage=hit.Media?.Page;
+        pdfPath=hit.Path;pdfStamp=stamp;
+        pdfMatchedPage=hit.Media?.Page??(MediaChannels.IsPdfCoveragePreview(hit.Preview,hit.Media?.Channel)?null:await Task.Run(()=>store.IndexedPageOf(hit.Path,hit.Preview,query,token),token));
+        token.ThrowIfCancellationRequested();
         if(hit.Media is {Page:int ocrPage,Region:MediaRegion region})evidence=new(ocrPage,region.BitmapWidth,region.BitmapHeight,[new(region.X,region.Y,region.Width,region.Height)],UiText.Get(UiStrings.OCRPage)+ocrPage);
         var tools=preferences is null?null:await Task.Run(()=>NativeMediaTools.Load(NativeSemanticEngineAdapter.ResolveRuntimePaths(new SemanticEngineOptions(preferences.SemanticBackend,preferences.SemanticDevice,preferences.SemanticNativeDevice,preferences.SemanticNativeRuntimePath,preferences.SemanticNativeModelPath,preferences.SemanticMode),AppContext.BaseDirectory).ModelPath),cancellation.Token);
         if(tools?.Pdf is not null)
@@ -157,8 +159,8 @@ public partial class PreviewView
         if(saved is not null&&saved.Stamp==pdfStamp){zoom=PdfZoomMath.Clamp(saved.Zoom);sidebar=saved.Sidebar;}
         ApplySidebar();LayoutPdf(false);PdfPages.UpdateLayout();pdfViewer=SmoothScroll.Find<ScrollViewer>(PdfPages);
         if(pdfViewer is not null)pdfSmooth=new SmoothScroll(pdfViewer){Enabled=preferences?.SmoothScrolling??true};
-        int target=hit.Media?.Page is int resultPage?resultPage-1:saved is not null&&saved.Stamp==pdfStamp?saved.Page:0;
-        double fraction=hit.Media?.Page is not null||saved?.Stamp!=pdfStamp?0:saved?.Fraction??0;
+        int target=pdfMatchedPage is int resultPage?resultPage-1:saved is not null&&saved.Stamp==pdfStamp?saved.Page:0;
+        double fraction=pdfMatchedPage is not null||saved?.Stamp!=pdfStamp?0:saved?.Fraction??0;
         JumpPdf(target,fraction);
         Note.Text=UiText.Get(UiStrings.DocumentViewScrollRead);
         await RenderVisiblePdf();
@@ -167,7 +169,7 @@ public partial class PreviewView
         bool hasContent=!string.IsNullOrWhiteSpace(hit.Preview)&&!System.Text.RegularExpressions.Regex.IsMatch(query.Trim(),@"^\.[\p{L}\p{N}]{1,12}$");
         // Multimedia coverage labels identify the result, not a source passage.
         string fragment=MediaChannels.IsPdfCoveragePreview(hit.Preview,hit.Media?.Channel)?"":hit.Preview;
-        if(hasContent&&evidence is null){try{evidence=await Task.Run(()=>PdfEvidence.Locate(hit.Path,fragment,query,cancellation.Token,hit.Media?.Page),cancellation.Token);}catch(OperationCanceledException){return;}catch{evidence=null;}}
+        if(hasContent&&evidence is null){try{evidence=await Task.Run(()=>LocatePdfPassage(hit.Path,fragment,query,pdfMatchedPage,hit.Media?.Page is null,cancellation.Token),cancellation.Token);}catch(OperationCanceledException){return;}catch{evidence=null;}}
         if(cancellation.IsCancellationRequested)return;
         IReadOnlyList<PdfBookmark> bookmarks;
         try{bookmarks=await Task.Run(()=>PdfNavigation.Bookmarks(hit.Path,cancellation.Token),cancellation.Token);}
@@ -179,9 +181,19 @@ public partial class PreviewView
         // Opened from a result, the located passage wins over the saved reading position:
         // that position only restored the top of the page, often far above the match.
         // A scroll the user made while the evidence was being located is kept.
+        pdfGoesToWords=evidence?.Boxes.Count is null or 0&&pdfMatchedPage is null&&(hasContent||saved?.Stamp!=pdfStamp);
         pdfKeepsPlace=Math.Abs((pdfViewer?.VerticalOffset??0)-initialOffset)>=1;
         // Another word may have been written while the document was opening.
         SearchDocument(find.Term);
+    }
+    /// <summary>The page that the index says is read first, and alone. Only when the passage is not in it are the others read.</summary>
+    static PdfEvidencePage LocatePdfPassage(string path,string fragment,string query,int? page,bool guessed,System.Threading.CancellationToken token)
+    {
+        var there=PdfEvidence.Locate(path,fragment,query,token,page);
+        if(page is null||!guessed||there.Boxes.Count>0)return there;
+        // A page without letters is a picture: the words were read in it, and they are not going to be in another.
+        if(!PdfEvidence.HasText(path,page.Value))return there;
+        return PdfEvidence.Locate(path,fragment,query,token) is {Boxes.Count:>0} other?other:there;
     }
     static async Task<List<double>> ReadPdfGeometryAsync(string path,System.Threading.CancellationToken token)
     {
@@ -191,7 +203,7 @@ public partial class PreviewView
             if(PdfiumNative.TryGetPageAspects(path,out var pdfiumAspects))return pdfiumAspects;
             try
             {
-                using var source=UglyToad.PdfPig.PdfDocument.Open(path);
+                using var source=UglyToad.PdfPig.PdfDocument.Open(SharedFile.ReadAllBytes(path));
                 if(source.NumberOfPages is <1 or >20000)throw new IOException(UiText.Get(UiStrings.UnsupportedPDFPageCount));
                 var sizes=new List<double>(source.NumberOfPages);
                 for(int i=1;i<=source.NumberOfPages;i++){token.ThrowIfCancellationRequested();var page=source.GetPage(i);sizes.Add(page.Height/Math.Max(1,page.Width));}
