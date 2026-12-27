@@ -319,7 +319,13 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                             request.Journal.TryGap(root, "startup-recovery");
                         await request.Journal.FlushAsync().ConfigureAwait(false);
                         var after = await request.Journal.SnapshotAsync(512, request.Scope.Roots).ConfigureAwait(false);
-                        var evidence = await backend.EvidenceAsync(request.Scope.Roots, token).ConfigureAwait(false);
+                        var evidence = request.Scope.Evidence.For(after);
+                        if (evidence is null)
+                        {
+                            long scans = request.Scope.Evidence.Scans;
+                            evidence = await backend.EvidenceAsync(request.Scope.Roots, token).ConfigureAwait(false);
+                            request.Scope.Evidence.Keep(after, evidence, scans);
+                        }
                         var refresh = request.Scope.Refresh.Decide(request.Scope.Roots, nativeChanges.Health, after, evidence, request.Force, resumable);
                         int applied = before.Events.Count(e => changed.Contains(NormalizePath(e.Path)));
                         request.ChangeResult?.Invoke(new(applied, after, refresh));
@@ -390,6 +396,9 @@ public sealed class CatalogCoordinator : IAsyncDisposable
             }
             finally
             {
+                // Anything that is not the periodic pass itself may have changed the catalog's
+                // scan receipts, whether it finished or not.
+                if (request.Operation is not (Operation.ApplyChanges or Operation.PollChanges)) request.Scope.Evidence.Forget();
                 lock (gate) { active--; request.Scope.Finished(); }
             }
         }
@@ -484,6 +493,25 @@ public sealed class CatalogCoordinator : IAsyncDisposable
         public TaskCompletionSource<bool> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
+    /// <summary>The catalog's scan receipts as the last periodic pass read them. That pass runs
+    /// every two seconds with Scout hidden; while the journal keeps giving the very same quiet
+    /// answer and no scan ran, the receipts are the same and the catalog stays closed.</summary>
+    sealed class QuietEvidence(TimeProvider clock)
+    {
+        static readonly TimeSpan Longest = TimeSpan.FromSeconds(30);
+        readonly object gate = new();
+        ChangeSnapshot? answer;
+        IReadOnlyList<CatalogScanEvidence>? kept;
+        long scans, readAt;
+        public long Scans { get { lock (gate) return scans; } }
+        public void Forget() { lock (gate) { scans++; answer = null; kept = null; } }
+        public IReadOnlyList<CatalogScanEvidence>? For(ChangeSnapshot current)
+        { lock (gate) return ReferenceEquals(answer, current) && clock.GetElapsedTime(readAt) < Longest ? kept : null; }
+        /// <summary>A scan that ended while the receipts were being read makes them old.</summary>
+        public void Keep(ChangeSnapshot current, IReadOnlyList<CatalogScanEvidence> evidence, long scansBefore)
+        { lock (gate) if (scans == scansBefore) { answer = current; kept = evidence; readAt = clock.GetTimestamp(); } }
+    }
+
     sealed class Scope(long generation, string[] roots, Task predecessor,TimeProvider clock)
     {
         readonly TaskCompletionSource idle = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -493,6 +521,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
         public Task Predecessor { get; } = predecessor;
         public CancellationTokenSource Stop { get; } = new();
         public CatalogRefreshPolicy Refresh {get;}=new(clock);
+        public QuietEvidence Evidence { get; } = new(clock);
         public int Pending;
         public DateTimeOffset NextMft;
         public int MftTurn;

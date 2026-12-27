@@ -3,6 +3,14 @@ using Microsoft.Data.Sqlite;
 
 int passed=0;
 void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("PASS "+name);passed++;}
+// Catalog and file work reads its policy all day; only inference may start the GPU counters.
+{
+    var quiet=new ResourceGovernor();_=quiet.Policy;quiet.NotifyInput();_=quiet.Policy;
+    await Task.Delay(700);
+    Check(!GpuContention.Process.Sampling,"file and catalog policies never start the GPU counters");
+    _=quiet.InferencePolicy;
+    Check(GpuContention.KeepSampling(TimeSpan.FromSeconds(29))&&!GpuContention.KeepSampling(GpuContention.UnreadLimit),"GPU sampling stops half a minute after its last reader");
+}
 void Reject(Action action,string name){bool rejected=false;try{action();}catch(Exception e)when(e is InvalidDataException or ArgumentOutOfRangeException){rejected=true;}Check(rejected,name);}
 var time=new FixtureTime();SemanticSessionSnapshot? last=null;int writes=0;
 var clock=new SemanticSessionClock(s=>{last=s;writes++;},time);
