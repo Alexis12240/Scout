@@ -211,7 +211,26 @@ public sealed class ResourceGovernor
     /// <summary>Embedding inference on the GPU. Keyboard and mouse input do not slow it:
     /// it yields to a GPU another program genuinely loads, to memory, CPU or Scout's own
     /// resource-budget pressure, and on battery.</summary>
-    public ResourcePolicy InferencePolicy { get { lock (gate) { if (policyProvider is not null) return policyProvider(); Sample(); return inferencePolicy; } } }
+    public ResourcePolicy InferencePolicy
+    {
+        get
+        {
+            lock (gate)
+            {
+                if (policyProvider is not null) return policyProvider();
+                Sample();
+                // The GPU is asked about here and not in Sample: file and catalog work reads
+                // its policy all day, and must not keep the GPU counters running.
+                if (pendingInference is { } decide)
+                {
+                    pendingInference = null;
+                    inferencePolicy = decide(gpuStressed());
+                }
+                return inferencePolicy;
+            }
+        }
+    }
+    Func<bool, ResourcePolicy>? pendingInference;
 
     readonly Func<bool> gpuStressed = () => GpuContention.Process.Stressed;
 
@@ -442,7 +461,10 @@ public sealed class ResourceGovernor
         lastObservedBattery = battery;
         bool active = observedIdleMs < ActiveInputWindowMilliseconds;
         TimeSpan idleDuration = TimeSpan.FromMilliseconds(Math.Max(0.0, observedIdleMs));
-        (policy, inferencePolicy) = Decide(pressure, active, battery, gpuStressed(), idleDuration, CpuLoad, performanceMode);
+        double? cpuLoad = CpuLoad;
+        string mode = performanceMode;
+        policy = Decide(pressure, active, battery, gpuStressed: false, idleDuration, cpuLoad, mode).Work;
+        pendingInference = stressed => Decide(pressure, active, battery, stressed, idleDuration, cpuLoad, mode).Inference;
         workerCpuPercent = DecideWorkerCpuPercent(pressure, active, battery, idleDuration, performanceMode);
     }
 

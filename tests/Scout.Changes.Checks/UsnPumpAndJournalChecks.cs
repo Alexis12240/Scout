@@ -205,6 +205,61 @@ static class UsnPumpAndJournalChecks
                 "broker classification keeps a hard-linked write by its in-root name and drops single-link churn");
         }
 
+        // 2b'. Journal pages with nothing about the roots do not write to the disk on every poll,
+        // are not read twice, and never delay or lose the first change that does matter.
+        {
+            var clock = new FakeClock();
+            var source = new MockNtfsSource(root);
+            source.Extra[9] = Path.Combine(folder, "usn-foreign"); source.Extra[78] = Path.Combine(folder, "usn-foreign", "churn.tmp");
+            NtfsPage Foreign(long from) => new((ulong)from + 10, [new(78, 9, from + 1, 0x01, 0, "churn.tmp")]);
+            string database = Path.Combine(folder, "usn-quiet.sqlite");
+            await using var journal = new ChangeJournal(database);
+            await journal.CommitNtfsAsync(null, new(source.Key, "000000000000000A", 100), [], [root]);
+            await journal.ConfirmAsync(await journal.SnapshotAsync(), [root]);
+            using var observer = new SqliteConnection("Data Source=" + database); observer.Open();
+            // Changes only when another connection has written to the file.
+            long Written() { using var c = observer.CreateCommand(); c.CommandText = "PRAGMA data_version"; return (long)c.ExecuteScalar()!; }
+            var pump = new NtfsChangePump(_ => (source, "fixture"), clock);
+            async Task Poll(long next) { source.State = new(10, 0, next, 0); await pump.PollAsync([root], journal); clock.Advance(TimeSpan.FromSeconds(6)); }
+            for (long at = 100; at < 200; at += 10) source.Pages[at] = Foreign(at);
+            await Poll(110);
+            long written = Written();
+            for (int i = 0; i < 20; i++) await journal.IncrementalSnapshotAsync(512, [root]);
+            await Poll(120); await Poll(130); await Poll(140);
+            check(Written() == written && journal.ReadNtfsCursor(source.Key)!.NextUsn == 110,
+                "a quiet journal and foreign USN records write nothing to the disk between saves");
+
+            // Already read: reading them again would now report a change of a.txt.
+            source.Pages[110] = new(120, [new(42, 5, 111, 0x01, 0, "a.txt")]);
+            await Poll(150);
+            check((await journal.SnapshotAsync()).Events.Count == 0, "foreign USN records already read are not read again");
+
+            source.Pages[150] = new(160, [new(43, 5, 151, 0x01, 0, "b.txt")]);
+            await Poll(160);
+            var pending = await journal.IncrementalSnapshotAsync(512, [root]);
+            check(pending.Events.Single() is { ContentChanged: true } only && only.Path == Path.Combine(root, "b.txt") && journal.ReadNtfsCursor(source.Key)!.NextUsn == 160,
+                "the first change inside a root is recorded at once, with the cursor past everything read before it");
+
+            await Poll(170);
+            check(journal.ReadNtfsCursor(source.Key)!.NextUsn == 160, "after a change the next foreign records wait again");
+            clock.Advance(TimeSpan.FromMinutes(1));
+            await Poll(180);
+            check(journal.ReadNtfsCursor(source.Key)!.NextUsn == 180, "the reading position is saved at least once a minute while the journal moves");
+
+            await Poll(190);
+            source.Pages[190] = new((ulong)(190 + NtfsChangePump.SkimLimit), [new(78, 9, 191, 0x01, 0, "churn.tmp")]);
+            await Poll(190 + NtfsChangePump.SkimLimit);
+            check(journal.ReadNtfsCursor(source.Key)!.NextUsn == 190 + NtfsChangePump.SkimLimit, "a long stretch of foreign records is saved without waiting for the minute");
+
+            // A new process starts from the saved cursor and finds what came after it.
+            long saved = 190 + NtfsChangePump.SkimLimit;
+            source.Pages[saved] = Foreign(saved); await Poll(saved + 10);
+            source.Pages[saved] = new((ulong)(saved + 20), [new(78, 9, saved + 1, 0x01, 0, "churn.tmp"), new(44, 5, saved + 11, 0x01, 0, "c.txt")]);
+            source.State = new(10, 0, saved + 20, 0);
+            await new NtfsChangePump(_ => (source, "fixture"), clock).PollAsync([root], journal);
+            check((await journal.SnapshotAsync()).Events.Any(e => e.Path == Path.Combine(root, "c.txt")), "a restart rereads from the saved cursor and loses no change");
+        }
+
         // 2c. A deleted out-of-root folder logged child-first across two journal pages is
         // settled by its own later record: no gap. A record no later page can place holds the
         // cursor for one more poll, then becomes the usual usn-unresolved gap.
