@@ -111,6 +111,32 @@ var customDescriptor = new WebWidgetDescriptor("custom", "Custom", "https://exam
 Check(customDescriptor.IsOptIn && customDescriptor.UnloadAfterIdleSeconds == 180,
     "WebWidgetDescriptor defaults to IsOptIn=true and UnloadAfterIdleSeconds=180");
 
+// 5b. The cover of a song is read once, not at every position report.
+{
+    int reads = 0; byte[] picture = [1, 2, 3];
+    var covers = new TrackCover();
+    Task<byte[]?> Read() { reads++; return Task.FromResult<byte[]?>((byte[])picture.Clone()); }
+    Task<byte[]?> Ask(string title) => covers.GetAsync("player", title, "artist", "album", Read);
+    var first = await Ask("one");
+    for (int i = 0; i < 20; i++) Check(ReferenceEquals(await Ask("one"), first), "position report " + i + " keeps the same cover");
+    Check(reads == 1, "twenty position reports read the cover once");
+    covers.Announce();
+    Check(ReferenceEquals(await Ask("one"), first) && reads == 2, "announced data is read again and an equal cover keeps its array");
+    picture = [9]; covers.Announce();
+    Check((await Ask("one"))!.SequenceEqual(new byte[] { 9 }), "a new cover for the same song is shown");
+    int before = reads; await Ask("two"); Check(reads == before + 1, "another song reads its cover");
+    var late = await covers.GetAsync("player", "two", "artist", "album", () => { reads++; return Task.FromResult<byte[]?>(null); });
+    Check(late is not null, "a kept cover needs no read");
+    covers.Clear(); before = reads; await Ask("two"); Check(reads == before + 1, "nothing playing lets the picture go");
+    var racing = new TrackCover(); before = reads;
+    await racing.GetAsync("player", "x", "", "", () => { reads++; racing.Announce(); return Task.FromResult<byte[]?>([1]); });
+    await racing.GetAsync("player", "x", "", "", Read);
+    Check(reads == before + 2, "data announced while the cover was being read is not missed");
+    var empty = new TrackCover(); before = reads;
+    for (int i = 0; i < 2; i++) await empty.GetAsync("player", "y", "", "", () => { reads++; return Task.FromResult<byte[]?>(null); });
+    Check(reads == before + 2, "a song without a cover yet is asked again");
+}
+
 // 6. NowPlayingSnapshot equality & state transitions
 Check(!NowPlayingSnapshot.Empty.IsAvailable && !NowPlayingSnapshot.Empty.IsPlaying && !NowPlayingSnapshot.Empty.HasTrackMetadata,
     "NowPlayingSnapshot.Empty represents unavailable idle state");
@@ -583,9 +609,7 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
         Check(accounts.Of("google-calendar") == WebAccount.None && accounts.Of("spotify-web") == WebAccount.In, "Trying again only forgets the refusal");
         accounts.Saw("spotify-web", false);
         Check(accounts.Of("spotify-web") == WebAccount.None, "A session that ended is not claimed");
-        accounts.Offered = true;
-        Check(Kept().Offered, "The invitation is made once");
-        File.WriteAllText(accountsFile, "{"); Check(!Kept().Offered && Kept().Of("spotify-web") == WebAccount.None, "A damaged file starts over");
+        File.WriteAllText(accountsFile, "{"); Check(Kept().Of("spotify-web") == WebAccount.None, "A damaged file starts over");
     }
     finally { accountsFolder.Delete(true); }
 

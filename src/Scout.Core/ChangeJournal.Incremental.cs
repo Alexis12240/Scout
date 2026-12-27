@@ -66,6 +66,6 @@ public sealed partial class ChangeJournal
                 deleteContent.ExecuteNonQuery();
             }
             token.ThrowIfCancellationRequested();
-            tx.Commit();
+            tx.Commit();Written();
         }, token);
 }

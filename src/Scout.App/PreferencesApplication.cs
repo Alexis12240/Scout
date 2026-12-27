@@ -135,8 +135,12 @@ public partial class MainWindow
             :new Question(UiText.Get(UiStrings.AskWindowsSearchOn),UiText.Get(UiStrings.AskWindowsSearchOnAfter),UiText.Get(UiStrings.AskWindowsSearchOnAction),Commands:commandList);
         if(!ConfirmDialog.Ask(this,prompt))return false;
         string joined=string.Join(" & ",plan.Commands.Select(c=>c.CommandLine));
-        var start=new System.Diagnostics.ProcessStartInfo("cmd.exe")
+        // This runs as administrator: Windows' own tools, by their full path, and never one of the
+        // same name in the folder Scout was opened from.
+        string system=Environment.GetFolderPath(Environment.SpecialFolder.System);
+        var start=new System.Diagnostics.ProcessStartInfo(Path.Combine(system,"cmd.exe"))
         {
+            WorkingDirectory=system,
             Arguments=$"/d /c {joined}",
             UseShellExecute=true,
             Verb="runas",

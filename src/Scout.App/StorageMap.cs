@@ -32,7 +32,7 @@ internal sealed class StorageMap:FrameworkElement
 
     internal StorageMap()
     {
-        Loaded+=(_,_)=>{ThemePalette.Changed+=RefreshTheme;UpdateMotion();};
+        Loaded+=(_,_)=>{ThemePalette.Changed-=RefreshTheme;ThemePalette.Changed+=RefreshTheme;UpdateMotion();};
         Unloaded+=(_,_)=>{ThemePalette.Changed-=RefreshTheme;Unhook();};
         IsVisibleChanged+=(_,_)=>UpdateMotion();
     }
