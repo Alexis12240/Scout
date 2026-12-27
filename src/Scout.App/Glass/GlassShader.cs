@@ -83,8 +83,10 @@ float4 glass(float2 uv, float d, float2 n, float tall, float blur, float4 tint, 
         + 0.16 * line_(d, 1.3, 0.5) * (1.0 - abs(n.y));
     c = lerp(c, 1.0, saturate(lit * lighting * (1.0 + 4.0 * reach)) * radii.w);
 
-    // Half a level of noise, so the gradient of the tint shows no bands.
-    c.rgb += (frac(sin(dot(uv * units.xy * units.z, float2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+    // Half a level of noise, so the gradient of the tint shows no bands. Not over the darkest levels: there some screens show one
+    // level more as a clear step, and the noise would be seen as sand.
+    float seen = smoothstep(6.0 / 255.0, 16.0 / 255.0, max(c.r, max(c.g, c.b)));
+    c.rgb += seen * (frac(sin(dot(uv * units.xy * units.z, float2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
     return saturate(c);
 }
 
