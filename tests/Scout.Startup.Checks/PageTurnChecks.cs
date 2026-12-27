@@ -12,6 +12,9 @@ internal static partial class Program
     /// in the real window. It leaves a strip of each, with the browser as a green box.</summary>
     static async Task RunPageTurnChecks(Scout.MainWindow window)
     {
+        // Every fault is told at once: the pictures of what comes after one also help to understand it.
+        var faults=new List<string>();
+        void Check(bool right,string what){if(right)Program.Check(true,what);else{faults.Add(what);Console.WriteLine("FAIL "+what);}}
         Application.Current.Resources["UseAnimations"]=true;
         Check(Scout.ScoutMotion.Enabled,"turn: Windows lets things move in this session");
         var limit=TimeSpan.FromSeconds(30);
@@ -57,11 +60,11 @@ internal static partial class Program
                     var drawing=new DrawingVisual();
                     using(var to=drawing.RenderOpen())
                     {
-                        to.DrawRectangle(Brushes.SlateGray,null,new Rect(0,0,620,640));
+                        to.DrawRectangle(Brushes.SlateGray,null,new Rect(0,0,680,700));
                         to.DrawImage(whole,new Rect(0,0,whole.PixelWidth,whole.PixelHeight));
                         if(!browser.IsEmpty){var corner=small.PointFromScreen(browser.TopLeft);to.DrawRectangle(Brushes.SeaGreen,null,new Rect(corner,small.PointFromScreen(browser.BottomRight)));}
                     }
-                    var picture=new RenderTargetBitmap(310,320,48,48,PixelFormats.Pbgra32);picture.Render(drawing);return picture;
+                    var picture=new RenderTargetBitmap(340,350,48,48,PixelFormats.Pbgra32);picture.Render(drawing);return picture;
                 }
                 void OnFrame(object? sender,EventArgs e)=>Look();
                 CompositionTarget.Rendering+=OnFrame;
@@ -69,8 +72,8 @@ internal static partial class Program
                 try{await Until(done,name);await Task.Delay(100);}finally{CompositionTarget.Rendering-=OnFrame;}
                 Look();
                 var strip=new DrawingVisual();
-                using(var to=strip.RenderOpen())for(int i=0;i<pictures.Count;i++)to.DrawImage(pictures[i],new Rect(i%7*312,i/7*322,310,320));
-                var sheet=new RenderTargetBitmap(7*312,2*322,96,96,PixelFormats.Pbgra32);sheet.Render(strip);
+                using(var to=strip.RenderOpen())for(int i=0;i<pictures.Count;i++)to.DrawImage(pictures[i],new Rect(i%7*342,i/7*352,340,350));
+                var sheet=new RenderTargetBitmap(7*342,2*352,96,96,PixelFormats.Pbgra32);sheet.Render(strip);
                 var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(sheet));
                 using(var file=File.Create(Path.Combine(AppContext.BaseDirectory,"turn-"+name+".png")))png.Save(file);
                 Console.WriteLine($"  {name}: "+string.Join(" ",seen.Select(one=>$"{one.Item1.Width:0}x{one.Item1.Height:0}{(one.Item2.IsEmpty?"":$"[{one.Item2.Width:0}x{one.Item2.Height:0}]")}/{one.Item3:0.0}")));
@@ -128,5 +131,6 @@ internal static partial class Program
             finally{settings.EnabledWebWidgets=enabled;((Scout.WidgetsPanel?)Get(window,"widgetsPanel"))?.Leave(atOnce:true);}
         }
         finally{small.Finish();window.Hide();try{folder.Delete(true);}catch(IOException){}}
+        Program.Check(faults.Count==0,"turn: "+(faults.Count==0?"everything goes with its glass":faults.Count+" faults: "+string.Join("; ",faults)));
     }
 }
