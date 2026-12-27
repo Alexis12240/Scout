@@ -56,10 +56,11 @@ public partial class MainWindow
 
     string PreviewSignature(ResultItem item) => item.Hit.Path + "\n" + QueryBox.Text + "\n" + item.Hit.Preview;
 
-    async Task ShowPreview()
+    /// <param name="chosen">What was pressed. The photos under the results are never the one that is selected in the list.</param>
+    async Task ShowPreview(ResultItem? chosen = null)
     {
-        if (previewOpen) { ClosePreview(); return; }
-        if (Results.SelectedItem is not ResultItem item || item.Hit.Kind is not (HitKinds.File or HitKinds.App or HitKinds.Folder))
+        if (previewOpen && (chosen is null || string.Equals(previewPath, chosen.Hit.Path, StringComparison.OrdinalIgnoreCase))) { ClosePreview(); return; }
+        if ((chosen ?? Results.SelectedItem as ResultItem) is not { } item || item.Hit.Kind is not (HitKinds.File or HitKinds.App or HitKinds.Folder))
         {
             Notify(UiText.Get(UiStrings.SelectApplicationFileView));
             return;
@@ -73,7 +74,9 @@ public partial class MainWindow
             return;
         }
         string requested = PreviewSignature(item);
-        if ((isFile && !LocalHtmlDocument.Supports(item.Hit.Path) && !await EnsureIndexReady()) || !IsVisible || Results.SelectedItem is not ResultItem current || PreviewSignature(current) != requested) return;
+        if ((isFile && !LocalHtmlDocument.Supports(item.Hit.Path) && !await EnsureIndexReady()) || !IsVisible) return;
+        // While it was being checked, another search may have been written or another result selected.
+        if ((chosen ?? Results.SelectedItem as ResultItem) is not { } current || PreviewSignature(current) != requested) return;
         await OpenPreview(item.Hit, PreviewSignature(item), isFile ? null : () => ExecuteItem(item).Observe("preview-open"));
     }
 
