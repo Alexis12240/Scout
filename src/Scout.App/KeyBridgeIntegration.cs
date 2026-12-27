@@ -42,7 +42,7 @@ public partial class MainWindow
     DispatcherTimer? keyBridgeWatch;
     void PrepareKeyBridge()
     {
-        if(exiting||hotkeyCapture||!settings.UseWindowsKey||Scout.Core.ScoutSettings.UsesCustomDataDirectory||!File.Exists(ScoutKeyBridgeProtocol.Executable))return;
+        if(exiting||hotkeyCapture||!settings.UseWindowsKey||Scout.Core.ScoutSettings.UsesCustomDataDirectory||!IsKeyBridgeInstalledForCurrentApp())return;
         CreateKeyBridgeTarget();
         backendActivities.RunAsync(()=>Task.Run(()=>
         {

@@ -2761,8 +2761,14 @@ K	Settings.IntegratedAuto	es-MX	Auto con integrada
 K	Settings.IntegratedAuto	en-US	Auto with integrated GPU
 K	Settings.KeyBridge	es-MX	Auxiliar de tecla Windows (UAC)
 K	Settings.KeyBridge	en-US	Windows key helper (UAC)
+K	Settings.KeyBridgeElsewhere	es-MX	Ahora trabaja para otra copia de Scout. Pásalo a esta para usarlo aquí.
+K	Settings.KeyBridgeElsewhere	en-US	It currently works for another copy of Scout. Move it here to use it in this one.
+K	Settings.KeyBridgeFailed	es-MX	No se pudo preparar la tecla Windows. Scout sigue como estaba.
+K	Settings.KeyBridgeFailed	en-US	The Windows key could not be set up. Scout stays as it was.
 K	Settings.KeyBridgeHint	es-MX	Opcional: captura la tecla Windows sola incluso sobre ventanas elevadas.
 K	Settings.KeyBridgeHint	en-US	Optional: captures the standalone Windows key even over elevated windows.
+K	Settings.KeyBridgeMove	es-MX	Usar aquí
+K	Settings.KeyBridgeMove	en-US	Use here
 K	Settings.KeyBridgePrepare	es-MX	Preparar
 K	Settings.KeyBridgePrepare	en-US	Set up
 K	Settings.KeyBridgeRemove	es-MX	Quitar

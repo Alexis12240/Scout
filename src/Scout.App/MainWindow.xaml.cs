@@ -471,6 +471,7 @@ public partial class MainWindow : Window
         dialog.ApplyWindowsSearchPlan=ApplyWindowsSearchPlanAsync;
         ConnectAgenda(dialog);
         dialog.IsKeyBridgeInstalled=IsKeyBridgeInstalledForCurrentApp;
+        dialog.IsKeyBridgeElsewhere=IsKeyBridgeInstalledForAnotherCopy;
         dialog.CanPrepareKeyBridge=CanPrepareKeyBridgeFromCurrentApp;
         dialog.ToggleKeyBridge=ToggleKeyBridgeOptInAsync;
         dialog.ForgetQueryPreferences=AskToForgetLearning;

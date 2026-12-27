@@ -266,6 +266,9 @@ public static partial class UiStrings
     public static readonly UiString SettingsKeyBridgePrepare=S("Settings.KeyBridgePrepare","Preparar","Set up");
     public static readonly UiString SettingsKeyBridgeRemove=S("Settings.KeyBridgeRemove","Quitar","Remove");
     public static readonly UiString SettingsKeyBridgeUnavailable=S("Settings.KeyBridgeUnavailable","No incluido aquí","Not bundled here");
+    public static readonly UiString SettingsKeyBridgeMove=S("Settings.KeyBridgeMove","Usar aquí","Use here");
+    public static readonly UiString SettingsKeyBridgeElsewhere=S("Settings.KeyBridgeElsewhere","Ahora trabaja para otra copia de Scout. Pásalo a esta para usarlo aquí.","It currently works for another copy of Scout. Move it here to use it in this one.");
+    public static readonly UiString SettingsKeyBridgeFailed=S("Settings.KeyBridgeFailed","No se pudo preparar la tecla Windows. Scout sigue como estaba.","The Windows key could not be set up. Scout stays as it was.");
     public static readonly UiString SettingsShortcut=S("Settings.Shortcut","Atajo alternativo","Alternate shortcut");
     public static readonly UiString ShortcutPage=S("Settings.ShortcutPage","Atajos","Shortcuts");
     public static readonly UiString SearchPage=S("Settings.SearchPage","Búsqueda","Search");

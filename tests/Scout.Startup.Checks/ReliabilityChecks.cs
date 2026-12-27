@@ -195,11 +195,14 @@ internal static partial class Program
     static void CheckHandlersAfterWorkers()
     {
         string source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Scout.App", "App.xaml.cs"));
-        int workers = source.IndexOf("NativeWorkerProtocol.TryRun", StringComparison.Ordinal);
+        string entry = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Scout.App", "EntryPoint.cs"));
+        // Worker modes answer in the entry point, before the application object exists.
+        Check(entry.Contains("RunWorker(args)??RunLauncher()", StringComparison.Ordinal) && !source.Contains(".TryRun(", StringComparison.Ordinal),
+            "worker modes run before the application and nowhere else");
         int dataDirectory = source.IndexOf("ConfigureDataDirectory", StringComparison.Ordinal);
         int handlers = source.IndexOf("InstallFailureHandlers();", StringComparison.Ordinal);
-        Check(workers > 0 && dataDirectory > workers && handlers > dataDirectory,
-            "failure handlers install after worker modes and profile selection");
+        Check(dataDirectory > 0 && handlers > dataDirectory,
+            "failure handlers install after profile selection");
     }
 
     static void CheckLaunchWorkingDirectory(string root)
