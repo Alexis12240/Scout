@@ -64,7 +64,7 @@ internal static partial class Program
             await Offer("reproduce Noche de verano");
             var offers=((ResultPublisher<ResultItem>)Get(window,"results")!).Visible.Where(one=>one.Command?.Id==MusicOrder.Command).ToArray();
             Check(offers.Select(one=>one.Subtitle).SequenceEqual(["Buscar en Spotify","Buscar en Apple Music","Buscar en YouTube Music"])
-                &&offers[0].IsBest&&offers.Skip(1).All(one=>one.Group==ResultGroups.AlsoIn),"song: with no page named, the others that are on are offered below");
+                &&offers[0].IsBest&&offers.Skip(1).All(one=>one.Group==ResultGroups.AlsoIn),"song: with no page named, the others that are on are offered below ("+string.Join(", ",((ResultPublisher<ResultItem>)Get(window,"results")!).Visible.Select(one=>one.Group+"/"+one.Title+"/"+one.Subtitle))+")");
             Check(ReferenceEquals(((ListBox)Get(window,"Results")!).SelectedItem,offers[0]),"song: and Enter still runs the first one");
             await Task.Delay(400);
             DrawRow((ListBox)Get(window,"Results")!);
