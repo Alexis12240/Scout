@@ -9,7 +9,7 @@ internal sealed class UpdatesPage : UserControl
 {
     internal Button Check { get; } = new() { MinWidth = 120 };
     internal Button Install { get; } = new() { MinWidth = 120 };
-    internal Button Notes { get; } = new() { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
+    internal Button Notes { get; } = new() { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(PageCard.TextLine - PageCard.QuietPadding, 8, 0, 0) };
     internal PageCard Card { get; }
     readonly string version;
 
@@ -20,7 +20,7 @@ internal sealed class UpdatesPage : UserControl
         Install.Content = UiText.Get(UiStrings.UpdatesInstall); Install.SetResourceReference(StyleProperty, "PrimaryButton");
         Notes.Content = UiText.Get(UiStrings.UpdatesOpenRelease); Notes.SetResourceReference(StyleProperty, "QuietButton");
         Card = new(Check, Install);
-        var promise = new TextBlock { Text = UiText.Get(UiStrings.UpdatesPromise), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 12, 4, 0) }.UseTheme(TextBlock.ForegroundProperty, "Muted");
+        var promise = new TextBlock { Text = UiText.Get(UiStrings.UpdatesPromise), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(PageCard.TextLine, 12, PageCard.TextLine, 0) }.UseTheme(TextBlock.ForegroundProperty, "Muted");
         Content = PageCard.Page(new StackPanel { Children = { Card, promise, Notes } });
         Show(null, null);
     }

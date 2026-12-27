@@ -217,9 +217,8 @@ internal sealed class PreferencesWindow : InternalPageWindow
         var contentScroll=new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         contentViewer=contentScroll;
         // The room of the bar is always kept: cards never change width between sections.
-        const double bar=10,gap=2;
-        contentScroll.ScrollChanged+=(_,_)=>{double room=contentScroll.ComputedVerticalScrollBarVisibility==Visibility.Visible?gap:gap+bar;if(rows.Margin.Right!=room)rows.Margin=new Thickness(0,0,room,0);};
-        rows.Margin=new Thickness(0,0,gap+bar,0);rows.MaxWidth=640*Glass.TextScale.Row;
+        rows.SetBinding(MarginProperty,new System.Windows.Data.Binding(nameof(ScrollViewer.ComputedVerticalScrollBarVisibility)){Source=contentScroll,Converter=new BarRoomConverter()});
+        rows.MaxWidth=640*Glass.TextScale.Row;
         root.Children.Add(contentScroll);
         Choice(PreferenceSection.General,UiStrings.SettingsLanguage,UiStrings.SettingsLanguageHintBrief,"material:globe",new[]{ScoutLocalization.DisplayName("es-MX"),ScoutLocalization.DisplayName("en-US")},ScoutLocalization.DisplayName(UILanguage),value=>UILanguage=value==ScoutLocalization.DisplayName("en-US")?"en-US":"es-MX");
         Choice(PreferenceSection.Appearance,UiStrings.SettingsTheme,UiStrings.SettingsThemeHint,"material:palette",new[]{ThemeModes.System,ThemeModes.Light,ThemeModes.Dark},SelectedTheme,value=>SelectedTheme=value,ThemeModes.Label);
@@ -915,6 +914,12 @@ internal sealed class PreferencesWindow : InternalPageWindow
         string translated=UiText.Get(UiStrings.ChangesSavedWorkProgress);SetSaveStatus(true);saveStatus.Text=UiText.Get(UiStrings.SavedNextTasks);saveStatus.ToolTip=translated;
         saveError.Text=translated;saveError.Visibility=Visibility.Visible;
         AutomationProperties.SetHelpText(saveStatus,translated);AutomationProperties.SetHelpText(saveError,translated);
+    }
+    /// <summary>Leaves free on the right what the scroll bar would take while there is none.</summary>
+    sealed class BarRoomConverter:System.Windows.Data.IValueConverter
+    {
+        public object Convert(object value,Type targetType,object parameter,System.Globalization.CultureInfo culture)=>new Thickness(0,0,value is Visibility.Visible?0:SystemParameters.VerticalScrollBarWidth,0);
+        public object ConvertBack(object value,Type targetType,object parameter,System.Globalization.CultureInfo culture)=>throw new NotSupportedException();
     }
     sealed class AccentBrushConverter:System.Windows.Data.IValueConverter
     {

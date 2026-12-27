@@ -18,7 +18,7 @@ internal sealed class StorageView : UserControl
     const int FirstTiles=6;
     readonly StackPanel rows=new();
     readonly System.Windows.Controls.Primitives.UniformGrid legend=new(){Columns=3,Margin=new Thickness(-4,4,-4,0)};
-    readonly Button moreTiles=new(){HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,4,0,0),Visibility=Visibility.Collapsed};
+    readonly Button moreTiles=new(){HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(PageCard.TextLine-PageCard.QuietPadding,4,0,0),Visibility=Visibility.Collapsed};
     readonly TextBlock summary=new(){FontSize=14.5,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap};
     readonly StorageMap map=new(){Height=28,Margin=new Thickness(0,14,0,0)};
     readonly TextBlock categoryHint=new(){MinHeight=20,FontSize=12.5,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(0,2,0,0)};

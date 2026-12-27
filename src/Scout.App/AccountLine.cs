@@ -45,6 +45,8 @@ internal sealed class AccountLine
         Act.Content=action;
         AutomationProperties.SetName(Act,action+", "+page);
         Act.SetResourceReference(FrameworkElement.StyleProperty,state==WebAccount.In?"QuietButton":"SecondaryButton");
+        // Without fill, its words start where those above do.
+        if(Act.HorizontalAlignment==HorizontalAlignment.Left)Act.Margin=new Thickness(state==WebAccount.In?-14:0,Act.Margin.Top,0,0);
         Act.Visibility=state==WebAccount.In&&!signOut?Visibility.Collapsed:Visibility.Visible;
     }
 

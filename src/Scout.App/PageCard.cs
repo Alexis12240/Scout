@@ -31,6 +31,11 @@ internal sealed class PageCard : Border
         AutomationProperties.SetLiveSetting(Headline, AutomationLiveSetting.Polite);
     }
 
+    /// <summary>Where the words inside a card start, and so do those outside it.</summary>
+    internal const double TextLine = 16;
+    /// <summary>What a button without fill keeps around its words: it moves back that much to start on the same line.</summary>
+    internal const double QuietPadding = 14;
+
     /// <summary>What only helps to look for a fault: folded, and ready to be selected and copied.</summary>
     internal static Expander Technical(out TextBox text)
     {

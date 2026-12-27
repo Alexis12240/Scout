@@ -167,12 +167,15 @@ internal static class Program
         Check(page.Tint == 60, "settings: letting go of the tint leaves it on the nearest of its three stops");
         page.SetSaveStatus(true); Draw(window, "settings-2-saved");
         if (text > 1) window.Height = 1500; // The whole section, to see that nothing in it is cut.
+        var edges = new List<double>();
         foreach (var section in PreferenceSections.All.Where(value => value is not (PreferenceSection.Appearance or PreferenceSection.Storage)))
         {
             Tree(content).OfType<Button>().Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == UiText.Get(PreferenceSections.Label(section)) && b.Content is StackPanel).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             if (section is PreferenceSection.Status) Check(Tree(content).OfType<StatusView>().Single().IsVisible, "settings: the state of Scout is one of its sections");
             Pump(200); Check(Ends().Length <= (section is PreferenceSection.Widgets ? 3 : 1), $"settings: {section} keeps its controls on one line (Widgets, in its three columns): " + string.Join(", ", Ends())); Draw(window, "settings-3-" + section);
+            var body = (FrameworkElement)Tree(content).OfType<ScrollViewer>().Single(one => one.Content is StackPanel { MaxWidth: < 2000 }).Content; edges.Add(Math.Round(body.TranslatePoint(new Point(body.ActualWidth, 0), content).X, 1));
         }
+        Check(edges.Distinct().Count() == 1, "settings: the cards of every section end on the same line: " + string.Join(", ", edges));
         var filter = Tree(content).OfType<TextBox>().Single(c => c.Name == "SettingsFilter"); filter.Text = "diagnostico"; Pump(200);
         Check(Tree(content).OfType<StatusView>().Any(view => view.IsVisible), "settings: looking for diagnostics finds the state of Scout");
         filter.Text = "scout"; Pump(200);
