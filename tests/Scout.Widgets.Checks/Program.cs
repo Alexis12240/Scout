@@ -132,6 +132,10 @@ Check(customDescriptor.IsOptIn && customDescriptor.UnloadAfterIdleSeconds == 180
     await racing.GetAsync("player", "x", "", "", () => { reads++; racing.Announce(); return Task.FromResult<byte[]?>([1]); });
     await racing.GetAsync("player", "x", "", "", Read);
     Check(reads == before + 2, "data announced while the cover was being read is not missed");
+    var paused = new TrackCover(); var kept = await paused.GetAsync("player", "z", "", "", Read);
+    paused.Announce();
+    Check(ReferenceEquals(await paused.GetAsync("player", "z", "", "", () => Task.FromResult<byte[]?>(null)), kept), "a song keeps its cover when its player stops giving it");
+    Check(await paused.GetAsync("player", "other", "", "", () => Task.FromResult<byte[]?>(null)) is null, "the cover of a song is never lent to another");
     var empty = new TrackCover(); before = reads;
     for (int i = 0; i < 2; i++) await empty.GetAsync("player", "y", "", "", () => { reads++; return Task.FromResult<byte[]?>(null); });
     Check(reads == before + 2, "a song without a cover yet is asked again");

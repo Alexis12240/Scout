@@ -15,7 +15,8 @@ namespace Scout;
 internal sealed class SystemMediaWidgetService : IDisposable
 {
     const int CoalesceDelayMs = 60;
-    const int MaxThumbnailBytes = 512 * 1024;
+    // Some services hand over the cover at full size; it is drawn small and never kept twice.
+    const int MaxThumbnailBytes = 8 * 1024 * 1024;
 
     readonly object _gate = new();
     readonly SemaphoreSlim _refreshLock = new(1, 1);
@@ -382,9 +383,8 @@ internal sealed class SystemMediaWidgetService : IDisposable
                 title = props.Title ?? "";
                 artist = props.Artist ?? "";
                 album = props.AlbumTitle ?? "";
-                if (props.Thumbnail is not null)
-                    thumbnailBytes = await _cover.GetAsync(sourceAppId, title, artist, album,
-                        () => TryReadThumbnailAsync(props.Thumbnail, cancellationToken)).ConfigureAwait(false);
+                thumbnailBytes = await _cover.GetAsync(sourceAppId, title, artist, album,
+                    () => props.Thumbnail is { } thumbnail ? TryReadThumbnailAsync(thumbnail, cancellationToken) : Task.FromResult<byte[]?>(null)).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
