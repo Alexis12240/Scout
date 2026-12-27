@@ -217,7 +217,30 @@ internal static class FailureLog
     internal static IReadOnlyList<Entry> Recent(int count) =>
         DefaultDirectory() is { Length: > 0 } directory ? Recent(directory, count) : Array.Empty<Entry>();
 
+    // The technical details ask every second, on the window's thread, and both files together
+    // reach half a megabyte: they are read again only when one of them changed.
+    static (string Directory, int Count, string Stamp, IReadOnlyList<Entry> Entries)? recent;
+
     internal static IReadOnlyList<Entry> Recent(string directory, int count)
+    {
+        string stamp = string.Join('|', new[] { PreviousFileName, FileName }.Select(name =>
+        {
+            var file = new FileInfo(Path.Combine(directory, name));
+            try { return file.Exists ? file.Length + ":" + file.LastWriteTimeUtc.Ticks : "-"; }
+            catch (Exception) { return "?"; }
+        }));
+        lock (gate)
+        {
+            if (recent is { } kept && kept.Directory == directory && kept.Count == count && kept.Stamp == stamp)
+                return kept.Entries;
+        }
+        // The stamp is taken before reading: a record added meanwhile is found next time.
+        var entries = ReadRecent(directory, count);
+        lock (gate) recent = (directory, count, stamp, entries);
+        return entries;
+    }
+
+    static IReadOnlyList<Entry> ReadRecent(string directory, int count)
     {
         var entries = new List<Entry>();
         foreach (string name in new[] { PreviousFileName, FileName })
