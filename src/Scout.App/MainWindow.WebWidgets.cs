@@ -83,6 +83,7 @@ public partial class MainWindow
         webWidgets[page.Id]=window;
         window.NewsChanged+=announce=>OnWebNews(window,announce);
         WatchAccount(window);
+        window.UseWelcome(()=>(mediaWidgetService,TryTogglePlayPauseWebTabAsync));
         window.Slept+=()=>ForgetOnScreen(window);
         window.Finished+=()=>
         {

@@ -430,6 +430,16 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(PageLinks.For("spotify-web", "https://www.spotify.com/", false) == PageLinks.Way.Nowhere && PageLinks.For("whatsapp-web", "file:///c:/x", true) == PageLinks.Way.Nowhere, "Nobody asked, or it is not a page: nothing opens");
 }
 
+// 14c. The welcome of the pages of music
+{
+    foreach (var page in WebWidgetCatalog.Presets)
+    {
+        var places = MusicPlaces.Of(page);
+        Check(places.Count == (MusicOrder.IsMusic(page) ? 3 : 0), page.Title + (places.Count > 0 ? " has three shortcuts" : " opens at once, without a welcome"));
+        Check(places.All(place => WebWidgetCatalog.IsAllowedWidgetUrl(place.Address) && new Uri(place.Address).Host == new Uri(page.Url).Host && MusicPlaces.Name(place.Kind, false).Length > 0), page.Title + ": its shortcuts stay in the service");
+    }
+}
+
 // 15. News of the web pages
 {
     Check(WebNews.CountFrom("(3) WhatsApp") == 3 && WebNews.CountFrom(" (12+) Correo") == 12 && WebNews.CountFrom("WhatsApp") == 0 && WebNews.CountFrom("Informe (3)") == 0 && WebNews.CountFrom("(2026) Agenda") == 0 && WebNews.CountFrom(null) == 0, "The count is read from the start of the title");

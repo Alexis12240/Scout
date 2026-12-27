@@ -12,7 +12,7 @@ internal enum WebPageState{Opening,Ready,Offline,Failed,Refused}
 /// <summary>The glass around a web page: its icon, its name and three buttons; and what it says while there is no page to show.</summary>
 public partial class WebWidgetFrame : UserControl
 {
-    internal event Action? BackRequested,ForwardRequested,PinRequested,ExpandRequested,CloseRequested,RetryRequested,RefusalRequested,OutsideRequested;
+    internal event Action? HomeRequested,BackRequested,ForwardRequested,PinRequested,ExpandRequested,CloseRequested,RetryRequested,RefusalRequested,OutsideRequested;
 
     static readonly Brush PinnedFill=Frozen(Color.FromArgb(0x70,255,255,255));
     static SolidColorBrush Frozen(Color color){var brush=new SolidColorBrush(color);brush.Freeze();return brush;}
@@ -26,6 +26,7 @@ public partial class WebWidgetFrame : UserControl
         Retry.Content=English?"Retry":"Reintentar";
         Label(Back,English?"Back":"Atrás");
         Label(Forward,English?"Forward":"Adelante");
+        Home.Click+=(_,_)=>HomeRequested?.Invoke();
         Back.Click+=(_,_)=>BackRequested?.Invoke();
         Forward.Click+=(_,_)=>ForwardRequested?.Invoke();
         Pin.Click+=(_,_)=>PinRequested?.Invoke();
@@ -54,8 +55,34 @@ public partial class WebWidgetFrame : UserControl
         Drawing.Visibility=icon is null?Visibility.Visible:Visibility.Collapsed;
     }
 
-    internal void ShowHistory(bool back,bool forward)
+    bool back,forward,welcoming;
+
+    /// <summary>What Scout shows before the page, on the ones that have it.</summary>
+    internal MusicWelcome? Welcome{set{WelcomeSlot.Children.Clear();if(value is not null)WelcomeSlot.Children.Add(value);}}
+
+    internal void ShowWelcome(bool on)
     {
+        welcoming=on;
+        WelcomeSlot.Visibility=on?Visibility.Visible:Visibility.Collapsed;
+        PageBack.Visibility=PageSlot.Visibility=on?Visibility.Collapsed:Visibility.Visible;
+        // The page has not been asked for: there is nothing of it to pin, enlarge or go back in.
+        Home.IsHitTestVisible=Home.Focusable=!on&&WelcomeSlot.Children.Count>0;
+        if(Home.IsHitTestVisible)Label(Home,English?"Back to the start, with what is playing":"Volver al principio, con lo que suena");else Home.ToolTip=null;
+        ShowArrows();
+    }
+
+    /// <summary>How tall the whole frame is with the welcome in it.</summary>
+    internal double HeightWithWelcome(double width)
+    {
+        Measure(new Size(width,double.PositiveInfinity));
+        return Math.Ceiling(DesiredSize.Height);
+    }
+
+    internal void ShowHistory(bool back,bool forward){(this.back,this.forward)=(back,forward);ShowArrows();}
+
+    void ShowArrows()
+    {
+        bool back=!welcoming&&(this.back||WelcomeSlot.Children.Count>0),forward=!welcoming&&this.forward;
         // The first one stays while there is somewhere to go, so the other does not change place under the pointer.
         Back.Visibility=back||forward?Visibility.Visible:Visibility.Collapsed;Back.IsEnabled=back;
         Forward.Visibility=forward?Visibility.Visible:Visibility.Collapsed;

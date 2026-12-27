@@ -333,7 +333,16 @@ internal sealed class WebWidgetPage : IDisposable
         Tolerate(()=>{if(controller is not null)controller.IsVisible=true;});
     }
 
-    internal void Back()=>Tolerate(()=>{if(controller?.CoreWebView2 is {CanGoBack:true} core)core.GoBack();});
+    /// <summary>Whether it was asked to load and has not closed since.</summary>
+    internal bool Started=>starting is not null;
+
+    /// <summary>False when there is nothing before.</summary>
+    internal bool Back()
+    {
+        bool there=false;
+        Tolerate(()=>{if(controller?.CoreWebView2 is not {CanGoBack:true} core)return;core.GoBack();there=true;});
+        return there;
+    }
     internal void Forward()=>Tolerate(()=>{if(controller?.CoreWebView2 is {CanGoForward:true} core)core.GoForward();});
 
     internal void Focus()=>Tolerate(()=>{if(shown)controller?.MoveFocus(CoreWebView2MoveFocusReason.Programmatic);});
@@ -400,7 +409,7 @@ internal sealed class WebWidgetPage : IDisposable
     internal CoreWebView2? Core=>controller?.CoreWebView2;
     internal CoreWebView2? Player=>played?controller?.CoreWebView2:null;
 
-    bool Playing
+    internal bool Playing
     {
         get
         {
