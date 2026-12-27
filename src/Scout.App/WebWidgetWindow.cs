@@ -106,7 +106,8 @@ internal sealed partial class WebWidgetWindow : Window
         {
             var made=new WebWidgetPage(page,asked,icons,Handle){Holder=this};
             this.page=made;WatchTouch(made.Handle);
-            made.StateChanged+=state=>{if(state==WebPageState.Refused)Refused?.Invoke(true);ShowState();};
+            bool wasReady=false;
+            made.StateChanged+=state=>{if(state==WebPageState.Refused)Refused?.Invoke(true);ShowState();if(state==WebPageState.Ready&&!wasReady&&IsActive&&!welcoming)made.Focus();wasReady=state==WebPageState.Ready;};
             made.AccountSeen+=session=>{if(session&&signingIn)SigningIn=false;AccountSeen?.Invoke(session);};
             made.IconChanged+=()=>frame.ShowPage(page,icons.Find(page));
             made.EscapePressed+=()=>Leave();

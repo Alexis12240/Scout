@@ -11,7 +11,7 @@ internal sealed class PageFitter
 {
     // A page goes on arranging itself after it has loaded, and more so when it opens a session.
     static readonly double[] Looks=[0.4,2,6,20];
-    const double Same=0.01;
+    const double Same=0.01,Narrow=200;
 
     readonly CoreWebView2 core;
     readonly Func<double> width,zoom;
@@ -62,13 +62,28 @@ internal sealed class PageFitter
 
     void LookAgain(){look=0;timer.Stop();timer.Interval=TimeSpan.FromSeconds(Looks[0]);timer.Start();}
 
+    /// <summary>Takes its size before it is seen, so it does not change in sight. True when it did change.</summary>
+    internal async Task<bool> Measure()
+    {
+        try
+        {
+            // Without its place yet, everything sticks out.
+            if(width()<Narrow)return false;
+            string source=core.Source,answer=await core.ExecuteScriptAsync(PageFit.Script);
+            if(core.Source!=source||!fit.Learn(answer))return false;
+            Apply();
+            return true;
+        }
+        catch(Exception error) when(Gone(error)){return false;}
+    }
+
     async Task Look()
     {
         timer.Stop();
         int mine=look;
         try
         {
-            if(!seen())return;
+            if(!seen()||width()<Narrow)return;
             string source=core.Source;
             string answer=await core.ExecuteScriptAsync(PageFit.Script);
             if(core.Source==source&&fit.Learn(answer))Apply();

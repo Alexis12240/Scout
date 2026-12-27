@@ -131,6 +131,7 @@ internal static partial class Program
                 Check(core.IsSuspended,"with its notices off it sleeps like any other");
             }
             finally{talk.Finish();}
+            await CheckOpening(window,folder.FullName,limit,Until);
         }
         finally
         {
@@ -145,6 +146,44 @@ internal static partial class Program
         Call(window,"DisposeBrowser");
         Check(tabs.Count==0,"closing the browser lets every page go");
         window.Hide();
+    }
+
+    /// <summary>«Opening» stays while the page draws itself, and never for ever.</summary>
+    static async Task CheckOpening(Scout.MainWindow window,string folder,TimeSpan limit,Func<Func<Task<bool>>,string,Func<Task<string>>?,Task> until)
+    {
+        const string drawn="document.body.innerHTML='<input><button>Uno</button><button>Dos</button>'";
+        File.WriteAllText(Path.Combine(folder,"slow.html"),$"<title>Lenta</title><progress></progress><script>setTimeout(()=>{{{drawn}}},3000)</script>");
+        File.WriteAllText(Path.Combine(folder,"never.html"),"<title>Nunca</title><progress></progress>");
+        const string host="scout-opening.invalid";
+        var page=new WebWidgetDescriptor("opening","Lenta",$"https://{host}/slow.html","message-circle",WebWidgetCatalog.DefaultUnloadAfterIdleSeconds,true);
+        var open=(Scout.WebWidgetWindow)Call(window,"WebWindowFor",page)!;
+        try
+        {
+            var inside=(Scout.WebWidgetPage)Get(open,"page")!;
+            await inside.Start().WaitAsync(limit);
+            var core=inside.Core!;
+            // The first try finds no such site; from here on it is served from the folder.
+            await until(()=>Task.FromResult(inside.State is Scout.WebPageState.Offline or Scout.WebPageState.Failed),"a site that is not there says so",()=>Task.FromResult(inside.State.ToString()));
+            core.SetVirtualHostNameToFolderMapping(host,folder,CoreWebView2HostResourceAccessKind.Allow);
+            open.Show();
+            async Task<TimeSpan> Ready(string address)
+            {
+                inside.Go(address);
+                Check(inside.State==Scout.WebPageState.Opening,"asked for a page, it is opening");
+                var from=System.Diagnostics.Stopwatch.StartNew();
+                await until(()=>Task.FromResult(inside.State==Scout.WebPageState.Ready),"the page opens",async()=>inside.State+" "+await core.ExecuteScriptAsync(Scout.PageCalm.Script));
+                return from.Elapsed;
+            }
+            var took=await Ready($"https://{host}/slow.html");
+            Check(await core.ExecuteScriptAsync("document.querySelectorAll('button').length")=="2",$"it is still opening until the page has drawn itself ({took.TotalSeconds:0.0} s)");
+            Check(took<Scout.PageCalm.Longest,"and it does not wait for the limit once it can be used");
+            await core.ExecuteScriptAsync("location.href='never.html'");
+            await until(async()=>await core.ExecuteScriptAsync("document.title")=="\"Nunca\"","it goes on by itself",null);
+            Check(inside.State==Scout.WebPageState.Ready,"moving inside the page does not bring «Opening» back");
+            took=await Ready($"https://{host}/never.html?1");
+            Check(took>=Scout.PageCalm.Longest-TimeSpan.FromSeconds(1)&&took<Scout.PageCalm.Longest+TimeSpan.FromSeconds(8),$"a page that never finishes is shown at the limit ({took.TotalSeconds:0.0} s)");
+        }
+        finally{open.Finish();}
     }
 
     /// <summary>A page read as part of the desktop would make the glass blur and draw everything again with each of its frames.</summary>

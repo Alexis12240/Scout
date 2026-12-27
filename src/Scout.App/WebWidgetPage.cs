@@ -13,7 +13,7 @@ namespace Scout;
 
 /// <summary>The browser of one web widget, in a plain window above the glass: a browser cannot draw inside a transparent
 /// one. Hidden it sleeps, and after a while it closes; the session stays on disk.</summary>
-internal sealed class WebWidgetPage : IDisposable
+internal sealed partial class WebWidgetPage : IDisposable
 {
     const int EscapeKey=0x1B;
     static readonly TimeSpan PlayingCheck=TimeSpan.FromSeconds(30);
@@ -139,14 +139,27 @@ internal sealed class WebWidgetPage : IDisposable
             if(WebSession.IsRefusal(core.Source)){Set(WebPageState.Refused);return;}
             if(e.IsSuccess){wanted=null;SeeAccount().Observe("web-widget-account");}
             // Leaving one page for another also ends the first one; that is not a failure.
-            if(e.IsSuccess||e.WebErrorStatus==CoreWebView2WebErrorStatus.OperationCanceled||e.HttpStatusCode>0)Set(WebPageState.Ready);
+            if(e.IsSuccess||e.WebErrorStatus==CoreWebView2WebErrorStatus.OperationCanceled)
+            {
+                if(State==WebPageState.Ready)Set(WebPageState.Ready);
+                // What was cut short is the page before; the one that is wanted is still on its way.
+                else if(e.IsSuccess&&!arrived)Arrive(core);
+            }
+            // The site answered with a page of its own that says what is wrong.
+            else if(e.HttpStatusCode>0)Set(WebPageState.Ready);
             else Set(e.WebErrorStatus is CoreWebView2WebErrorStatus.Disconnected or CoreWebView2WebErrorStatus.HostNameNotResolved
                 or CoreWebView2WebErrorStatus.CannotConnect or CoreWebView2WebErrorStatus.ServerUnreachable or CoreWebView2WebErrorStatus.Timeout
                 or CoreWebView2WebErrorStatus.ConnectionAborted or CoreWebView2WebErrorStatus.ConnectionReset?WebPageState.Offline:WebPageState.Failed);
         };
-        core.SourceChanged+=(_,_)=>{if(WebSession.IsRefusal(core.Source))Set(WebPageState.Refused);};
+        core.DOMContentLoaded+=(_,_)=>Arrive(core);
+        core.SourceChanged+=(_,e)=>
+        {
+            if(WebSession.IsRefusal(core.Source))Set(WebPageState.Refused);
+            // Another place of the page that is already there: nothing else will arrive.
+            else if(!e.IsNewDocument&&!arrived)Arrive(core);
+        };
         PagePermission.Watch(core,()=>disposed||!awake?null:Holder);
-        var fits=new PageFitter(core,()=>made.Bounds.Width/made.RasterizationScale,()=>made.ZoomFactor,zoom=>made.ZoomFactor=zoom,()=>shown&&!disposed);
+        var fits=new PageFitter(core,()=>made.Bounds.Width/made.RasterizationScale,()=>made.ZoomFactor,zoom=>made.ZoomFactor=zoom,()=>!disposed&&(shown||State==WebPageState.Opening));
         fitter=fits;
         made.ZoomFactorChanged+=(_,_)=>fits.Zoomed();
         made.RasterizationScaleChanged+=(_,_)=>fits.Placed();
@@ -294,8 +307,6 @@ internal sealed class WebWidgetPage : IDisposable
         catch(Exception error) when(error is COMException or InvalidOperationException){Close();Set(WebPageState.Failed);}
     }
 
-    void Set(WebPageState state){State=state;StateChanged?.Invoke(state);}
-
     // --- Place
 
     internal void Place(int x,int y,int width,int height)
@@ -334,6 +345,7 @@ internal sealed class WebWidgetPage : IDisposable
         News.Seen();Quote=null;NewsChanged?.Invoke(false);
         Tolerate(()=>{if(controller is not null)controller.IsVisible=true;});
         UseMemory(CoreWebView2MemoryUsageTargetLevel.Normal);
+        GoOnOpening();
     }
 
     /// <summary>What it had to say was seen in the welcome, with the page still behind.</summary>
