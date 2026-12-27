@@ -448,6 +448,26 @@ public static class PcmAudioResampler
     public static bool HasSpeechActivity(ReadOnlySpan<float> samples, float rmsThreshold = 0.008f) =>
         ComputeRms(samples) >= rmsThreshold;
 
+    /// <summary>True when any fifth of a second is loud enough. The average of the whole recording is not used:
+    /// one quiet word followed by a pause fell below the threshold and was dropped unheard.</summary>
+    public static bool HasSpeechActivityAnywhere(ReadOnlySpan<float> samples, float rmsThreshold = 0.008f) =>
+        LoudestRms(samples) >= rmsThreshold;
+
+    /// <summary>A muted or disconnected microphone, not a quiet room.</summary>
+    public static bool IsDeadSilence(ReadOnlySpan<float> samples) => LoudestRms(samples) < 0.0001f;
+
+    static float LoudestRms(ReadOnlySpan<float> samples)
+    {
+        const int window = TargetSampleRate / 5;
+        float loudest = 0f;
+        for (int at = 0; at < samples.Length; at += window)
+        {
+            loudest = Math.Max(loudest, ComputeRms(samples.Slice(at, Math.Min(window, samples.Length - at))));
+        }
+
+        return loudest;
+    }
+
     static float[] ResampleMonoSpan(ReadOnlySpan<float> mono, int sourceRate, int targetRate)
     {
         int outputLength = (int)Math.Max(1, Math.Round((double)mono.Length * targetRate / sourceRate));

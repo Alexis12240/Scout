@@ -18,6 +18,7 @@ internal static partial class Program
         CancellationTokenSource? playing;
         public event Action<string>? DeviceInterrupted{add{}remove{}}
         public event Action<float>? AudioLevelChanged;
+        public string? DeviceName=>"Grabación";
         public void Start(string? deviceId,int maxUtteranceSeconds)
         {
             Cancel();
@@ -61,6 +62,7 @@ internal static partial class Program
 
     static async Task DictationChecks(string scout,string home,string wave)
     {
+        ScoutSettings.ConfigureDataDirectory(Path.Combine(home,"profile"));
         var speech=ReadWave(wave);
         DictationWorkerInit? Assets(DictationOptions options)=>DictationController.ResolveSpeechAssets(options,appBase:home,localAppData:Path.Combine(home,"none"),modelsDirectory:Path.Combine(home,"models"));
         Check(Assets(new()) is not null,"dictation: the engine is found next to Scout");
@@ -73,6 +75,43 @@ internal static partial class Program
         await Task.Delay(TimeSpan.FromSeconds(speech.Length/16000d+.5));
         var final=await dictation.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
         Check(final is {State:DictationState.Finalized}&&final.Text.Contains("country",StringComparison.OrdinalIgnoreCase),"dictation: what was said is written");
-        Check(events.Any(e=>e.Event is {IsFinal:false,Text.Length:>0}),"dictation: it is written while speaking");
+        Check(events.Any(e=>e.Event is {State:DictationState.Listening,Text.Length:>0}),"dictation: it is written while speaking");
+
+        // Closing Scout halfway drops the text but not the engine, which takes seconds to load.
+        int? engine=dictation.WorkerProcessId;
+        await dictation.StartListeningAsync(new());await Task.Delay(1500);dictation.Cancel();
+        await dictation.StartListeningAsync(new());await Task.Delay(TimeSpan.FromSeconds(speech.Length/16000d+.5));
+        final=await dictation.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
+        Check(engine is not null&&dictation.WorkerProcessId==engine,"dictation: cancelling keeps the engine loaded");
+        Check(final?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true,"dictation: after cancelling, the next one is written whole");
+
+        async Task<DictationEvent?> Hear(float[] audio)
+        {
+            recording=audio;await dictation.StartListeningAsync(new());await Task.Delay(TimeSpan.FromSeconds(audio.Length/16000d+.3));
+            return await dictation.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
+        }
+        Check(await Hear(new float[32000]) is {State:DictationState.Finalized,ErrorCode:DictationController.NoAudio},"dictation: a microphone without sound is said");
+        var random=new Random(1);
+        Check(await Hear(Enumerable.Range(0,32000).Select(_=>(random.NextSingle()-.5f)*.002f).ToArray()) is {State:DictationState.Finalized,ErrorCode:DictationController.NoSpeech},"dictation: a quiet room is not a broken microphone");
+        // A short phrase from far away and a long pause: the average of the recording is almost silence.
+        var quiet=speech.Take(38400).Select(sample=>sample*.02f).Concat(Enumerable.Range(0,96000).Select(_=>(random.NextSingle()-.5f)*.001f)).ToArray();
+        Check(await Hear(quiet) is {Text:var far}&&far.Contains("Americans",StringComparison.OrdinalIgnoreCase),"dictation: a quiet phrase before a pause is written");
+
+        // Without a usable graphics card it goes on with the processor.
+        recording=speech;
+        DictationWorkerInit? NoCard(DictationOptions options)=>options.UseGpu?Assets(options)! with{ModelSha256=new string('0',64)}:Assets(options);
+        using(var processor=new DictationController(tap=>new RecordedMicrophone(tap,()=>recording),NoCard,scout))
+        {
+            await processor.StartListeningAsync(new());await Task.Delay(TimeSpan.FromSeconds(speech.Length/16000d+.5));
+            Check((await processor.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60)))?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true,"dictation: when the graphics card fails, the processor writes it");
+        }
+
+        // An engine that cannot start is said at once, without waiting for Stop.
+        DictationWorkerInit? Damaged(DictationOptions options)=>Assets(options)! with{ModelSha256=new string('0',64)};
+        using var broken=new DictationController(tap=>new RecordedMicrophone(tap,()=>recording),Damaged,scout);
+        var failed=new TaskCompletionSource<DictationEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        broken.EventRaised+=e=>{if(e.State==DictationState.Error)failed.TrySetResult(e);};
+        await broken.StartListeningAsync(new());
+        Check((await failed.Task.WaitAsync(TimeSpan.FromSeconds(20))).ErrorCode=="artifact_verification_failed"&&broken.State==DictationState.Error,"dictation: a damaged engine is said while listening");
     }
 }
