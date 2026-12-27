@@ -329,7 +329,8 @@ internal sealed partial class WebWidgetWindow : Window
         Pose(growth);
     }
 
-    void FitPage(){if(AtRest)PlacePage();}
+    // While it opens or closes only what is seen of it changes; out of sight it always has its place, so it loads at its size.
+    void FitPage(){if(AtRest||!turning&&page?.Shown!=true)PlacePage();}
 
     readonly List<Thumb> grips=[];
 

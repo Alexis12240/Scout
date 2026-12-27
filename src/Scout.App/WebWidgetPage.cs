@@ -45,6 +45,7 @@ internal sealed partial class WebWidgetPage : IDisposable
 
     internal WebPageState State{get;private set;}=WebPageState.Opening;
     internal IntPtr Handle=>host.Handle;
+    internal bool Shown=>shown;
     /// <summary>Off, what a notice says is dropped on arrival.</summary>
     internal bool Quotes{get;set{field=value;if(!value)Quote=null;}}
     internal string? Quote{get;private set;}
