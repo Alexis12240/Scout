@@ -350,14 +350,17 @@ public static class LiquidBrushes
 
     const byte MenuGlassAlpha = 246, MenuGlassLevel = 24;
 
+    /// <summary>What replaces the glass in high contrast, or when the user turned transparency off.</summary>
+    static Brush? Solid => IsHighContrast ? CreateFrozenSolid(SystemColors.WindowColor) : ThemePalette.Plain ? CreateFrozenSolid(ThemePalette.PlainColor) : null;
+
     /// <summary>Tint of the search bar for the user's setting (0..100).</summary>
-    public static Brush CreateBarGlass(int tintPercent) => IsHighContrast ? CreateFrozenSolid(SystemColors.WindowColor) : BlackGlass.Bar(tintPercent);
+    public static Brush CreateBarGlass(int tintPercent) => Solid ?? BlackGlass.Bar(tintPercent);
 
     /// <summary>Tint of the widgets.</summary>
-    public static Brush CreateWidgetsGlass(int tintPercent) => IsHighContrast ? CreateFrozenSolid(SystemColors.WindowColor) : BlackGlass.Widgets(tintPercent);
+    public static Brush CreateWidgetsGlass(int tintPercent) => Solid ?? BlackGlass.Widgets(tintPercent);
 
     /// <summary>Tint of the lists, the pages inside them and the player.</summary>
-    public static Brush CreatePanelGlass(int tintPercent) => IsHighContrast ? CreateFrozenSolid(SystemColors.WindowColor) : BlackGlass.Panel(tintPercent);
+    public static Brush CreatePanelGlass(int tintPercent) => Solid ?? BlackGlass.Panel(tintPercent);
 
     /// <summary>Tint of a menu that floats over the results. Nearly solid: it cannot blur what is behind, and rows of text
     /// showing through its own rows are hard to read. Grey, not black, so that it stands out from the panel under it.</summary>
@@ -365,6 +368,8 @@ public static class LiquidBrushes
     {
         if (IsHighContrast)
             return CreateFrozenSolid(SystemColors.WindowColor);
+        if (ThemePalette.Plain)
+            return CreateFrozenSolid(Color.FromRgb(0x2C, 0x2C, 0x2C));
         var color = Color.FromArgb(MenuGlassAlpha, MenuGlassLevel, MenuGlassLevel, MenuGlassLevel);
         return CreateFrozenLinear((color, 0.0), (color, 1.0));
     }
@@ -443,6 +448,8 @@ public static class LiquidBrushes
     /// <summary>Returns a frozen Liquid Glass card/panel tint brush using <see cref="ActiveBackdropTint"/>.</summary>
     public static Brush CreateFrost(bool dark)
     {
+        if (ThemePalette.Plain)
+            return Solid!;
         // Frosted material remains readable without reading any desktop pixels.
         return CreateFrozenLinear(
             (dark?Color.FromArgb(253,79,79,79):Color.FromArgb(253,252,252,252),0.0),

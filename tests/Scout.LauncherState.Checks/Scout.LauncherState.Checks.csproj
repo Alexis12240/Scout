@@ -11,6 +11,7 @@
     <Compile Include="../../src/Scout.App/OwnWidgets.cs" Link="OwnWidgets.cs" />
     <Compile Include="../../src/Scout.App/ResultRefreshScheduler.cs" Link="ResultRefreshScheduler.cs" />
     <Compile Include="../../src/Scout.App/LauncherSurface.cs" Link="LauncherSurface.cs" />
+    <Compile Include="../../src/Scout.App/NearName.cs" Link="NearName.cs" />
     <Compile Include="../../src/Scout.App/SearchTiming.cs" Link="SearchTiming.cs" />
     <Compile Include="../../src/Scout.App/LauncherQueryPlan.cs" Link="LauncherQueryPlan.cs" />
     <Compile Include="../../src/Scout.App/Glass/TrackLine.cs" Link="TrackLine.cs" />

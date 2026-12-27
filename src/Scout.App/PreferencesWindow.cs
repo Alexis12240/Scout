@@ -212,11 +212,10 @@ internal sealed class PreferencesWindow : InternalPageWindow
         retrySave.Click+=(_,_)=>{pending=true;Flush();};state.Children.Add(retrySave);
         var contentScroll=new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         contentViewer=contentScroll;
-        // The bar is thin and its room is always kept: cards never change width between sections.
-        const double bar=6;var thin=new Style(typeof(System.Windows.Controls.Primitives.ScrollBar),Application.Current?.TryFindResource(typeof(System.Windows.Controls.Primitives.ScrollBar)) as Style);thin.Setters.Add(new Setter(WidthProperty,bar));thin.Setters.Add(new Setter(MinWidthProperty,bar));thin.Setters.Add(new Setter(OpacityProperty,0.6));
-        contentScroll.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)]=thin;
-        contentScroll.ScrollChanged+=(_,_)=>{double room=contentScroll.ComputedVerticalScrollBarVisibility==Visibility.Visible?bar:bar*2;if(rows.Margin.Right!=room)rows.Margin=new Thickness(0,0,room,0);};
-        rows.Margin=new Thickness(0,0,bar*2,0);rows.MaxWidth=640;
+        // The room of the bar is always kept: cards never change width between sections.
+        const double bar=10,gap=2;
+        contentScroll.ScrollChanged+=(_,_)=>{double room=contentScroll.ComputedVerticalScrollBarVisibility==Visibility.Visible?gap:gap+bar;if(rows.Margin.Right!=room)rows.Margin=new Thickness(0,0,room,0);};
+        rows.Margin=new Thickness(0,0,gap+bar,0);rows.MaxWidth=640;
         root.Children.Add(contentScroll);
         Choice(PreferenceSection.General,UiStrings.SettingsLanguage,UiStrings.SettingsLanguageHintBrief,"material:globe",new[]{ScoutLocalization.DisplayName("es-MX"),ScoutLocalization.DisplayName("en-US")},ScoutLocalization.DisplayName(UILanguage),value=>UILanguage=value==ScoutLocalization.DisplayName("en-US")?"en-US":"es-MX");
         Choice(PreferenceSection.Appearance,UiStrings.SettingsTheme,UiStrings.SettingsThemeHint,"material:palette",new[]{ThemeModes.System,ThemeModes.Light,ThemeModes.Dark},SelectedTheme,value=>SelectedTheme=value,ThemeModes.Label);

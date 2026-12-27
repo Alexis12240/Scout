@@ -861,6 +861,12 @@ K	Disk.RepairAction	es-MX	Reparar
 K	Disk.RepairAction	en-US	Repair
 K	Disk.Title	es-MX	Lectura del disco
 K	Disk.Title	en-US	Disk reading
+K	Edit.Cut	es-MX	Cortar
+K	Edit.Cut	en-US	Cut
+K	Edit.Paste	es-MX	Pegar
+K	Edit.Paste	en-US	Paste
+K	Edit.SelectAll	es-MX	Seleccionar todo
+K	Edit.SelectAll	en-US	Select all
 K	Empty.Hint	es-MX	Prueba otro término o busca en Internet.
 K	Empty.Hint	en-US	Try another term or search the web.
 K	Empty.IndexHint	es-MX	El índice local aún no está disponible. Puedes buscar en Internet.
@@ -869,6 +875,10 @@ K	Empty.IndexHint.Brief	es-MX	Puedes buscar en Internet mientras se prepara.
 K	Empty.IndexHint.Brief	en-US	You can search the web while it gets ready.
 K	Empty.IndexUnavailable	es-MX	Índice local no disponible
 K	Empty.IndexUnavailable	en-US	Local index unavailable
+K	Empty.Meant	es-MX	¿Buscas “{0}”?
+K	Empty.Meant	en-US	Did you mean “{0}”?
+K	Empty.NothingWith	es-MX	Nada con “{0}”.
+K	Empty.NothingWith	en-US	Nothing with “{0}”.
 K	Empty.PendingHint	es-MX	Hay contenido pendiente de comprobar. Puedes buscar por nombre, revisar las carpetas incluidas en Estado o buscar en Internet.
 K	Empty.PendingHint	en-US	Some content is still pending. Search by name, review included folders in Status, or search the web.
 K	Empty.PendingHint.Brief	es-MX	Aún se está leyendo contenido. Prueba con el nombre o busca en Internet.

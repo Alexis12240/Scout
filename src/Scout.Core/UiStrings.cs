@@ -2047,4 +2047,9 @@ public static partial class UiStrings
     public static readonly UiString FavoriteRemoved=S("Favorite.Removed","Quitado de favoritos.","Removed from favorites.");
     public static readonly UiString SuggestionHidden=S("Suggestion.Hidden","Scout ya no lo sugiere.","Scout no longer suggests it.");
     public static readonly UiString UndoFailed=S("Undo.Failed","No se pudo deshacer.","It could not be undone.");
+    public static readonly UiString EditCut=S("Edit.Cut","Cortar","Cut");
+    public static readonly UiString EditPaste=S("Edit.Paste","Pegar","Paste");
+    public static readonly UiString EditSelectAll=S("Edit.SelectAll","Seleccionar todo","Select all");
+    public static readonly UiString EmptyNothingWith=S("Empty.NothingWith","Nada con “{0}”.","Nothing with “{0}”.");
+    public static readonly UiString EmptyMeant=S("Empty.Meant","¿Buscas “{0}”?","Did you mean “{0}”?");
 }
