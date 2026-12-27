@@ -71,6 +71,11 @@ static class BestMatchRowChecks
         var twin=new Row(new("Visual Studio Code","D:/Portable/Code.exe","","",HitKinds.App),ResultGroups.Applications);
         check(Create().Apply([app,twin,doc],SearchModes.All,"visual studio code").All(r=>r.Group!=ResultGroups.BestMatch),"best match: two rows just as strong leave the group out");
 
+        var timer=new CommandSpec(TimerText.Command,"Temporizador de 25 minutos",CommandCategories.Utilities,"TimerMaterialIcon","");
+        var offer=new Row(new(timer.Title,"cmd:"+timer.Id,timer.Category,"",HitKinds.Command),ResultGroups.BestMatch,timer);
+        var timed=Create().Apply([offer,app,doc],SearchModes.All,"visual studio code");
+        check(timed.Count==3&&timed.Count(r=>r.Group==ResultGroups.BestMatch)==1&&ReferenceEquals(timed[0],offer),"best match: the offer of a timer keeps the tall row to itself");
+
         var settled=Create();
         settled.Apply([doc],SearchModes.All,"visual studio code");
         check(settled.Apply([doc,app],SearchModes.All,"visual studio code",moved:true).Count==2,"best match: once the selection moved, a late winner is not put on top");

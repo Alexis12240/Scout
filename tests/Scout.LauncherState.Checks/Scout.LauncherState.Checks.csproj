@@ -7,6 +7,8 @@
     <Compile Include="../../src/Scout.App/HotkeyRegistrations.cs" Link="HotkeyRegistrations.cs" />
     <Compile Include="../../src/Scout.App/ResultPublisher.cs" Link="ResultPublisher.cs" />
     <Compile Include="../../src/Scout.App/LauncherBestMatchRow.cs" Link="LauncherBestMatchRow.cs" />
+    <Compile Include="../../src/Scout.App/ScoutTimer.cs" Link="ScoutTimer.cs" />
+    <Compile Include="../../src/Scout.App/OwnWidgets.cs" Link="OwnWidgets.cs" />
     <Compile Include="../../src/Scout.App/ResultRefreshScheduler.cs" Link="ResultRefreshScheduler.cs" />
     <Compile Include="../../src/Scout.App/LauncherSurface.cs" Link="LauncherSurface.cs" />
     <Compile Include="../../src/Scout.App/SearchTiming.cs" Link="SearchTiming.cs" />

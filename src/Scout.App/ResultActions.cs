@@ -62,6 +62,7 @@ public partial class MainWindow
     /// panel's first action, following <see cref="ExecuteItem"/>.</summary>
     internal static UiString PrimaryLabel(ResultItem item)
     {
+        if(item.Command?.Id==TimerText.Command)return UiStrings.ActionStart;
         if(item.Command is not null)return UiStrings.ActionRun;
         if(item.Hit.Kind is HitKinds.Web or HitKinds.Semantic)return UiStrings.ActionSearch;
         if(item.Hit.Kind==HitKinds.Calculator)return UiStrings.MenuCopy;

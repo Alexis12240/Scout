@@ -98,10 +98,15 @@ public partial class MainWindow
         }
         string requested = PreviewSignature(item);
         if ((!LocalHtmlDocument.Supports(item.Hit.Path) && !await EnsureIndexReady()) || !IsVisible || Results.SelectedItem is not ResultItem current || PreviewSignature(current) != requested) return;
+        await OpenPreview(item.Hit, PreviewSignature(item));
+    }
+
+    /// <summary>Opens a file that Scout is allowed to read, whether or not it is in the results.</summary>
+    async Task OpenPreview(Hit hit, string signature)
+    {
         previewCardCancellation?.Cancel();
         previewOpen = true;
         OpenPreviewPanel();
-        var signature = PreviewSignature(item);
         if (preview is not null && previewSignature == signature)
         {
             PreviewHost.Children.Clear();
@@ -112,7 +117,7 @@ public partial class MainWindow
         }
         preview?.Dispose();
         preview = new PreviewView(settings);
-        previewPath = item.Hit.Path;
+        previewPath = hit.Path;
         previewSignature = signature;
         var view = preview;
         view.CloseRequested += ClosePreview;
@@ -120,7 +125,7 @@ public partial class MainWindow
         PreviewHost.Children.Clear();
         PreviewHost.Children.Add(view);
         view.Focus();
-        await view.Load(item.Hit, store, SearchQuery.Parse(QueryBox.Text).Text);
+        await view.Load(hit, store, SearchQuery.Parse(QueryBox.Text).Text);
     }
 
     void RefreshSelectionPreview()

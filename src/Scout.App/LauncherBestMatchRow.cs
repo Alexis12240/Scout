@@ -42,6 +42,12 @@ internal sealed class LauncherBestMatchRow<T> where T:class
             last=null;
             return rows;
         }
+        // A time was typed: starting the timer already is the best answer, and there is only one.
+        if(rows.Any(row=>shape.Group(row)==ResultGroups.BestMatch&&shape.Command(row)?.Id==TimerText.Command))
+        {
+            last=null;
+            return rows;
+        }
         // Rows are the publication's own sources; a best-match row from elsewhere is never a candidate or kept twice.
         if(rows.Any(row=>shape.Group(row)==ResultGroups.BestMatch))rows=rows.Where(row=>shape.Group(row)!=ResultGroups.BestMatch).ToList();
         if(keep)

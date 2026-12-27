@@ -83,6 +83,11 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
     {
         if (!Motion.Enabled || !target.IsVisible || (target is Button ? Icon(target) : target) is not { ActualWidth: > 0, ActualHeight: > 0 } icon || Program.TryGet(out _) is not { } shader)
             return;
+        Start(icon, shader, amount, grow);
+    }
+
+    internal static void Start(FrameworkElement icon, PixelShader shader, (double At, double Value)[] amount, (double At, double Value)[] grow)
+    {
         var bend = new IconBend(shader);
         EventHandler surround = (_, _) => bend.Surround(icon);
         bend.Surround(icon);
