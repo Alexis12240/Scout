@@ -12,7 +12,7 @@ namespace Scout;
 internal static class PagePermission
 {
     /// <summary>The checks answer here in place of the user.</summary>
-    internal static Func<Window,Question,bool> Answer=ConfirmDialog.Ask;
+    internal static Func<Window,Question,bool> Answer=(owner,question)=>ConfirmDialog.Ask(owner,question);
 
     /// <summary>It lives with the session of the pages, so erasing one erases the other.</summary>
     internal static PagePermissions Kept{get;}=new(Path.Combine(ScoutSettings.DataDirectory,"WebProfile","permissions.json"));

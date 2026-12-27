@@ -163,6 +163,7 @@ internal sealed partial class WebWidgetPage : IDisposable
             else if(!e.IsNewDocument&&!arrived)Arrive(core);
         };
         PagePermission.Watch(core,()=>disposed||!awake?null:Holder);
+        PageDialogs.Watch(core,()=>disposed||!awake?null:Holder,Stay);
         var fits=new PageFitter(core,()=>made.Bounds.Width/made.RasterizationScale,()=>made.ZoomFactor,zoom=>made.ZoomFactor=zoom,()=>!disposed&&(shown||State==WebPageState.Opening));
         fitter=fits;
         made.ZoomFactorChanged+=(_,_)=>fits.Zoomed();
@@ -347,12 +348,46 @@ internal sealed partial class WebWidgetPage : IDisposable
         return IntPtr.Zero;
     }
 
+    /// <summary>On screen as soon as it is whole: seen before, it would be cut and shrink in sight.</summary>
     internal void Show()
     {
         if(disposed||shown)return;
+        wantedShown=true;
+        if(fitter is {Measured:false} fits)Measure(fits).Observe("web-widget-fit");
+        else Reveal();
+    }
+
+    static readonly TimeSpan FitPatience=TimeSpan.FromMilliseconds(600);
+    bool wantedShown,measuring,wantedFocus;
+
+    async Task Measure(PageFitter fits)
+    {
+        if(measuring)return;
+        measuring=true;
+        try{if(await fits.Measure().WaitAsync(FitPatience))await Task.Delay(PageCalm.Every);}
+        // Shown cut it is still better than not shown.
+        catch(TimeoutException){}
+        finally{measuring=false;}
+        if(!disposed&&wantedShown&&!shown)Reveal();
+    }
+
+    void Reveal()
+    {
         shown=true;
         ShowWindow(host.Handle,ShowQuietly);
+        if(wantedFocus)Focus();
     }
+
+    /// <summary>The page is not left after all: what is on screen is still the one from before.</summary>
+    void Stay()
+    {
+        if(disposed)return;
+        wanted=null;
+        if(State==WebPageState.Opening)Set(WebPageState.Ready);
+    }
+
+    /// <summary>Out of sight, but as large as it will be, so it arranges itself for that place.</summary>
+    internal void PlaceAway(int width,int height){if(!shown)Place(-32000,-32000,width,height);}
 
     /// <summary>Visible to the browser again, it goes on by itself; it can load before its window is on screen.</summary>
     internal void Wake()
@@ -381,12 +416,13 @@ internal sealed partial class WebWidgetPage : IDisposable
     }
     internal void Forward()=>Tolerate(()=>{if(controller?.CoreWebView2 is {CanGoForward:true} core)core.GoForward();});
 
-    internal void Focus()=>Tolerate(()=>{if(shown)controller?.MoveFocus(CoreWebView2MoveFocusReason.Programmatic);});
+    internal void Focus(){wantedFocus=!shown&&measuring;Tolerate(()=>{if(shown)controller?.MoveFocus(CoreWebView2MoveFocusReason.Programmatic);});}
 
     /// <summary>Out of sight. With <paramref name="sleep"/> it stops working and closes later.</summary>
     internal void Hide(bool sleep)
     {
         if(disposed)return;
+        wantedShown=wantedFocus=false;
         if(shown)
         {
             shown=false;

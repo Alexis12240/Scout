@@ -28,9 +28,14 @@ internal sealed class PageFitter
     {
         this.core=core;this.width=width;this.zoom=zoom;this.apply=apply;this.seen=seen;
         timer.Tick+=(_,_)=>Look().Observe("page-fit");
-        core.SourceChanged+=(_,_)=>{fit.Visit(core.Source);Placed();};
-        core.NavigationCompleted+=(_,_)=>{fit.Visit(core.Source);Placed();LookAgain();};
+        core.SourceChanged+=(_,_)=>{Visit();Placed();};
+        core.NavigationCompleted+=(_,_)=>{Visit();Placed();LookAgain();};
     }
+
+    /// <summary>Whether this site has been measured in a place of its own; until then it may still be cut.</summary>
+    internal bool Measured{get;private set;}
+
+    void Visit(){if(fit.Visit(core.Source))Measured=false;}
 
     /// <summary>Its place may have changed.</summary>
     internal void Placed()
@@ -70,7 +75,9 @@ internal sealed class PageFitter
             // Without its place yet, everything sticks out.
             if(width()<Narrow)return false;
             string source=core.Source,answer=await core.ExecuteScriptAsync(PageFit.Script);
-            if(core.Source!=source||!fit.Learn(answer))return false;
+            if(core.Source!=source)return false;
+            Measured=true;
+            if(!fit.Learn(answer))return false;
             Apply();
             return true;
         }
@@ -86,7 +93,7 @@ internal sealed class PageFitter
             if(!seen()||width()<Narrow)return;
             string source=core.Source;
             string answer=await core.ExecuteScriptAsync(PageFit.Script);
-            if(core.Source==source&&fit.Learn(answer))Apply();
+            if(core.Source==source){Measured=true;if(fit.Learn(answer))Apply();}
         }
         catch(Exception error) when(Gone(error)){return;}
         // Another round may have started meanwhile.

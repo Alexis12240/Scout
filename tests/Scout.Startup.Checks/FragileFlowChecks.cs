@@ -148,7 +148,21 @@ internal static partial class Program
 
     static async Task RunLeavingChecks(Scout.WebWidgetWindow asks,Scout.WebWidgetPage page,Action<bool,string> expect,Func<Func<Task<bool>>,TimeSpan?,Task<bool>> soon)
     {
-        page.Go("https://flow-asks.invalid/other.html");
-        expect(await soon(()=>Task.FromResult(page.State==Scout.WebPageState.Ready&&page.Core!.Source.EndsWith("/other.html")),TimeSpan.FromSeconds(8)),"a page that asks not to be left does not stop Scout");
+        // A dialog of Scout asks, and here the check answers for the user.
+        var answer=Scout.PageDialogs.Answer;int asked=0;
+        async Task<bool> Goes(string? said)
+        {
+            Scout.PageDialogs.Answer=(_,_,_)=>{asked++;return said;};
+            page.Go("https://flow-asks.invalid/other.html");
+            return await soon(()=>Task.FromResult(asked>0&&page.State==Scout.WebPageState.Ready),TimeSpan.FromSeconds(8));
+        }
+        try
+        {
+            expect(await Goes(null)&&page.Core!.Source.EndsWith("/keeps.html"),$"told to stay, the page stays and stops saying that it opens ({page.State})");
+            expect(asked==1,$"and Scout asked once, in its own words ({asked})");
+            asked=0;
+            expect(await Goes("")&&await soon(()=>Task.FromResult(page.Core!.Source.EndsWith("/other.html")),TimeSpan.FromSeconds(8)),"told to leave, it goes where the user chose");
+        }
+        finally{Scout.PageDialogs.Answer=answer;}
     }
 }

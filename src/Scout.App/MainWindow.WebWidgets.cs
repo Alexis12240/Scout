@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using Microsoft.Web.WebView2.Core;
 using Scout.Core;
 using Scout.Glass;
 namespace Scout;
@@ -18,6 +19,8 @@ public partial class MainWindow
     readonly Dictionary<string,DateTime> iconsAsked=new(StringComparer.OrdinalIgnoreCase);
     static readonly TimeSpan IconRetry=TimeSpan.FromHours(1);
     readonly WebWidgetState webWidgetSizes=new(Path.Combine(WebWidgetProfile,"sizes.json"));
+    /// <summary>What each page asks for, kept so that it opens whole the next time.</summary>
+    readonly PageNeeds pageNeeds=PageNeeds.Shared=new(Path.Combine(WebWidgetProfile,"widths.json"));
     /// <summary>Each page with its own browser, also the ones asleep out of sight.</summary>
     readonly Dictionary<string,WebWidgetWindow> webWidgets=new(StringComparer.OrdinalIgnoreCase);
     /// <summary>The page on screen that was opened last.</summary>
@@ -30,6 +33,7 @@ public partial class MainWindow
         if(exiting||!WebWidgetCatalog.IsAllowedWidgetUrl(page.Url))return Task.CompletedTask;
         lastMusicPage.Use(page);
         // On screen or playing in the large panel, it goes on there: opening it again would cut the music.
+        string? there=PlaceOf(page,webTabs.GetValueOrDefault(page.Id)?.CoreWebView2);
         if(InLargePanel(page)||!CloseLargeTab(page.Id))
         {
             widgetsPanel?.Leave(atOnce:true);
@@ -42,7 +46,7 @@ public partial class MainWindow
         var window=WebWindowFor(page);
         webWidget=window;
         var (live,material,edge)=SmallGlass(window);
-        window.Open(live,material,edge,address);
+        window.Open(live,material,edge,address??there);
         RefreshSmallGlass();
         newsNotice?.Leave();
         return Task.CompletedTask;
@@ -94,11 +98,23 @@ public partial class MainWindow
         };
         window.ExpandRequested+=()=>
         {
+            string? there=PlaceOf(page,window.Core);
             window.Finish();
             if(!IsVisible)ShowScout();
-            OpenWebWidgetAsync(page).Observe("web-widget-expand");
+            (there is null?OpenWebWidgetAsync(page):Navigate(there,windowTitle:page.Title,tabId:page.Id)).Observe("web-widget-expand");
         };
         return window;
+    }
+
+    /// <summary>Where the user is inside a page, to go on there in another window. Null in its first place, and while signing in.</summary>
+    static string? PlaceOf(WebWidgetDescriptor page,CoreWebView2? core)
+    {
+        try
+        {
+            return core?.Source is {} at&&Uri.TryCreate(at,UriKind.Absolute,out var place)&&place.Scheme==Uri.UriSchemeHttps
+                &&string.Equals(place.Host,new Uri(page.Url).Host,StringComparison.OrdinalIgnoreCase)&&place.AbsoluteUri!=new Uri(page.Url).AbsoluteUri?at:null;
+        }
+        catch(Exception error) when(Gone(error)){return null;}
     }
 
     void ForgetOnScreen(WebWidgetWindow window)

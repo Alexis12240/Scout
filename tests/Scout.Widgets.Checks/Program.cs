@@ -508,6 +508,11 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(fit.Learn("[500,370]") && Math.Abs(fit.Zoom(370) - 0.74) < 1e-9, "It learns the width a page asks for");
     fit.Visit("https://www.google.com/"); fit.Visit("https://calendar.google.com/"); Check(Math.Abs(fit.Zoom(370) - 0.74) < 1e-9, "And remembers it on the way back");
 
+    var wish = new SizeWish();
+    Check(wish.Fit(900, 700) == 700 && wish.Of(700) == 900, "A small screen cuts a window without changing the size that the user chose");
+    Check(wish.Fit(700, 1000) == 900 && wish.Of(900) == 900, "And with room it goes back to it");
+    wish.Fit(900, 700); Check(wish.Of(640) == 640, "A size chosen by hand afterwards is the one that counts");
+
     Check(PageLinks.For("spotify-web", "https://www.spotify.com/account", true) == PageLinks.Way.InScout, "A link of the same service stays in Scout, where its session is");
     Check(PageLinks.For("apple-music-web", "about:blank", true) == PageLinks.Way.InScout && PageLinks.For("apple-music-web", "", true) == PageLinks.Way.InScout, "A window that opens empty is not lost");
     Check(PageLinks.For("whatsapp-web", "https://example.com/nota", true) == PageLinks.Way.Outside && PageLinks.For("whatsapp-web", "https://notwhatsapp.com/", true) == PageLinks.Way.Outside, "Any other goes to the browser of the user");

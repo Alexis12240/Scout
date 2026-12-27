@@ -14,7 +14,9 @@ internal sealed class WebWidgetState(string file)
     Dictionary<string,Size>? sizes;
 
     /// <summary>What the glass takes from the page at both sides.</summary>
-    const double Sides=30;
+    internal const double Sides=30;
+    /// <summary>And above and below, with its buttons.</summary>
+    internal const double Above=72;
     /// <summary>Narrower, the page would be cut.</summary>
     internal static double LeastWidthOf(string page)=>Math.Max(LeastWidth,PageFit.Narrowest(WebWidgetCatalog.FindById(page)?.Url??"")+Sides);
 
