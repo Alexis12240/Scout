@@ -116,13 +116,12 @@ public sealed partial class PdfPageTextStore
         var terms = Ranking.Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         using var detail = db.CreateCommand();
         detail.CommandText = """
-            SELECT snippet(pdf_ocr_fts, 0, '[', ']', ' … ', 40), o.evidence, o.text
-            FROM pdf_ocr_fts
-            JOIN pdf_page_ocr o ON o.id = pdf_ocr_fts.rowid
-            WHERE pdf_ocr_fts.rowid = $id AND pdf_ocr_fts MATCH $q
+            SELECT o.evidence, o.text
+            FROM pdf_page_ocr o
+            WHERE o.id = $id
             """;
         detail.Parameters.Add("$id", SqliteType.Integer);
-        detail.Parameters.AddWithValue("$q", fts);
+        var previews = FtsSnippets.Read(db, "pdf_ocr_fts", 0, fts, selected.Select(row => row.RowId).ToArray(), token);
         using var cancelDetail = token.Register(detail.Cancel);
 
         foreach (var row in selected)
@@ -130,13 +129,13 @@ public sealed partial class PdfPageTextStore
             token.ThrowIfCancellationRequested();
             detail.Parameters["$id"].Value = row.RowId;
             using var dr = detail.ExecuteReader();
-            if (!dr.Read())
+            if (!previews.TryGetValue(row.RowId, out var preview) || !dr.Read())
             {
                 continue;
             }
 
-            var evidence = JsonSerializer.Deserialize<MediaEvidence[]>(dr.GetString(1)) ?? [];
-            string body = dr.GetString(2);
+            var evidence = JsonSerializer.Deserialize<MediaEvidence[]>(dr.GetString(0)) ?? [];
+            string body = dr.GetString(1);
             MediaEvidence? exact = null;
             foreach (var item in evidence)
             {
@@ -162,7 +161,7 @@ public sealed partial class PdfPageTextStore
                 }
             }
 
-            hits.Add(new(row.Title, row.Path, Path.GetFileName(row.Root), dr.GetString(0), HitKinds.File)
+            hits.Add(new(row.Title, row.Path, Path.GetFileName(row.Root), preview, HitKinds.File)
             {
                 Media = exact ?? new("pdf_ocr", 0, 0, row.Page)
             });

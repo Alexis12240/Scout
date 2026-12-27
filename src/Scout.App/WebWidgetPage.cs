@@ -23,9 +23,10 @@ internal sealed class WebWidgetPage : IDisposable
     readonly PageIcons icons;
     readonly HwndSource host;
     readonly DispatcherTimer idle=new(DispatcherPriority.Background),nap=new(DispatcherPriority.Background),settle=new(DispatcherPriority.Background){Interval=WebNews.Doubt+TimeSpan.FromMilliseconds(200)},entry=new(DispatcherPriority.Background){Interval=TimeSpan.FromSeconds(3)};
-    DateTime used=DateTime.UtcNow;
+    DateTime used=DateTime.UtcNow,heard=DateTime.MinValue;
     bool announces,looking;
     CoreWebView2Controller? controller;
+    PageFitter? fitter;
     Task? starting;
     bool shown,awake,disposed,played;
     /// <summary>Where it was asked to go, until it gets there: a failure on the way tries this again, not the first page.</summary>
@@ -39,6 +40,8 @@ internal sealed class WebWidgetPage : IDisposable
     /// <summary>The window it is seen in, to ask on top of it.</summary>
     internal System.Windows.Window? Holder { get; init; }
     internal event Action? IconChanged,EscapePressed,Unloaded;
+    /// <summary>Whether there is something to go back to, and forward to.</summary>
+    internal event Action<bool,bool>? HistoryChanged;
 
     internal WebPageState State{get;private set;}=WebPageState.Opening;
     internal IntPtr Handle=>host.Handle;
@@ -84,7 +87,7 @@ internal sealed class WebWidgetPage : IDisposable
             int round=2;
             _=DwmSetWindowAttribute(host.Handle,33,ref round,sizeof(int));
         }
-        idle.Tick+=(_,_)=>UnloadWhenQuiet();
+        idle.Tick+=(_,_)=>Settle();
         nap.Tick+=(_,_)=>Look().Observe("web-widget-nap");
         // Signing in may happen in another window, without this page moving on.
         entry.Tick+=(_,_)=>SeeAccount().Observe("web-widget-account");
@@ -110,6 +113,8 @@ internal sealed class WebWidgetPage : IDisposable
             if(disposed||!ReferenceEquals(controller,made))return;
             await AllowNotices(made.CoreWebView2);
             if(disposed||!ReferenceEquals(controller,made))return;
+            await made.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(WebNap.NoticeScript);
+            if(disposed||!ReferenceEquals(controller,made))return;
             Fit();
             made.IsVisible=awake;
             made.CoreWebView2.Navigate(wanted??page.Url);
@@ -128,7 +133,7 @@ internal sealed class WebWidgetPage : IDisposable
         var core=made.CoreWebView2;
         core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
         core.NavigationStarting+=(_,e)=>{if(!MainWindow.IsAllowedBrowserNavigation(e.Uri))e.Cancel=true;};
-        core.IsDocumentPlayingAudioChanged+=(_,_)=>{if(Playing)played=true;};
+        core.IsDocumentPlayingAudioChanged+=(_,_)=>{if(Playing)played=true;else heard=DateTime.UtcNow;};
         core.NavigationCompleted+=(_,e)=>
         {
             if(WebSession.IsRefusal(core.Source)){Set(WebPageState.Refused);return;}
@@ -141,15 +146,27 @@ internal sealed class WebWidgetPage : IDisposable
         };
         core.SourceChanged+=(_,_)=>{if(WebSession.IsRefusal(core.Source))Set(WebPageState.Refused);};
         PagePermission.Watch(core,()=>disposed||!awake?null:Holder);
+        var fits=new PageFitter(core,()=>made.Bounds.Width/made.RasterizationScale,()=>made.ZoomFactor,zoom=>made.ZoomFactor=zoom,()=>shown&&!disposed);
+        fitter=fits;
+        made.ZoomFactorChanged+=(_,_)=>fits.Zoomed();
+        made.RasterizationScaleChanged+=(_,_)=>fits.Placed();
+        core.HistoryChanged+=(_,_)=>Tolerate(()=>HistoryChanged?.Invoke(core.CanGoBack,core.CanGoForward));
         core.NewWindowRequested+=(_,e)=>
         {
             // A sign-in opens a small window with a size and has to answer to this page, so it stays inside the browser.
-            // Any other link goes to the user's own browser instead of taking the place of the page.
+            // Any other link opens apart instead of taking the place of the page, which would cut the music: in Scout when it is
+            // of the same service, and in the user's own browser when it is not.
             if(e.WindowFeatures.HasSize)return;
+            var way=PageLinks.For(page.Id,e.Uri,e.IsUserInitiated);
+            if(way==PageLinks.Way.InScout)
+            {
+                new BrowserPopupWindow(shown?Holder:null,"Scout · "+page.Title){Topmost=true}.AttachNewWindow(core.Environment,e);
+                return;
+            }
             e.Handled=true;
-            if(!Queries.IsWeb(e.Uri)||!e.IsUserInitiated)return;
-            try{Launcher.Open(e.Uri);}
-            catch(Exception error) when(error is System.ComponentModel.Win32Exception or IOException or InvalidOperationException){FailureLog.RecordTolerated(error,"web-widget-link");}
+            if(way!=PageLinks.Way.Outside)return;
+            string address=e.Uri;
+            OffWindow.OpenAside(()=>Launcher.Open(address),"web-widget-link");
         };
         core.DocumentTitleChanged+=(_,_)=>
         {
@@ -293,7 +310,12 @@ internal sealed class WebWidgetPage : IDisposable
     {
         if(controller is null||!GetClientRect(host.Handle,out var area))return;
         var bounds=new Rectangle(0,0,area.Right,area.Bottom);
-        Tolerate(()=>{if(controller.Bounds!=bounds)controller.Bounds=bounds;});
+        Tolerate(()=>
+        {
+            // Both at once, or it would be seen cut for a moment.
+            if(controller.Bounds!=bounds)controller.SetBoundsAndZoomFactor(bounds,fitter?.Wanted(bounds.Width/controller.RasterizationScale)??1);
+        });
+        fitter?.Placed();
     }
 
     internal void Show()
@@ -311,7 +333,23 @@ internal sealed class WebWidgetPage : IDisposable
         awake=true;SeeAccount().Observe("web-widget-account");used=DateTime.UtcNow;
         News.Seen();Quote=null;NewsChanged?.Invoke(false);
         Tolerate(()=>{if(controller is not null)controller.IsVisible=true;});
+        UseMemory(CoreWebView2MemoryUsageTargetLevel.Normal);
     }
+
+    /// <summary>What it had to say was seen in the welcome, with the page still behind.</summary>
+    internal void NewsSeen(){if(disposed)return;News.Seen();Quote=null;NewsChanged?.Invoke(false);}
+
+    /// <summary>Whether it was asked to load and has not closed since.</summary>
+    internal bool Started=>starting is not null;
+
+    /// <summary>False when there is nothing before.</summary>
+    internal bool Back()
+    {
+        bool there=false;
+        Tolerate(()=>{if(controller?.CoreWebView2 is not {CanGoBack:true} core)return;core.GoBack();there=true;});
+        return there;
+    }
+    internal void Forward()=>Tolerate(()=>{if(controller?.CoreWebView2 is {CanGoForward:true} core)core.GoForward();});
 
     internal void Focus()=>Tolerate(()=>{if(shown)controller?.MoveFocus(CoreWebView2MoveFocusReason.Programmatic);});
 
@@ -336,7 +374,7 @@ internal sealed class WebWidgetPage : IDisposable
     {
         idle.Stop();nap.Stop();
         if(announces){nap.Interval=WebNap.Every(DateTime.UtcNow-used);nap.Start();return;}
-        idle.Interval=TimeSpan.FromSeconds(Math.Max(WebWidgetCatalog.MinUnloadAfterIdleSeconds,page.UnloadAfterIdleSeconds));
+        idle.Interval=QuietNow().Next;
         idle.Start();
     }
 
@@ -357,7 +395,8 @@ internal sealed class WebWidgetPage : IDisposable
         looking=true;
         try
         {
-            if(!Paused)
+            if(Paused)await Sleep();
+            else
             {
                 if(controller?.CoreWebView2 is not {} core)await Start();
                 else if(State is WebPageState.Offline or WebPageState.Failed)Retry();
@@ -377,7 +416,7 @@ internal sealed class WebWidgetPage : IDisposable
     internal CoreWebView2? Core=>controller?.CoreWebView2;
     internal CoreWebView2? Player=>played?controller?.CoreWebView2:null;
 
-    bool Playing
+    internal bool Playing
     {
         get
         {
@@ -386,24 +425,39 @@ internal sealed class WebWidgetPage : IDisposable
         }
     }
 
-    /// <summary>Music goes on with the window closed.</summary>
+    (bool Sleeps,bool Leaves,TimeSpan Next) QuietNow()=>WebNap.Quiet(DateTime.UtcNow-(heard>used?heard:used),played,page.UnloadAfterIdleSeconds);
+
+    /// <summary>Music goes on with the window closed, and a page of messages goes on listening.</summary>
     async Task Sleep()
     {
-        if(controller is null||Playing)return;
+        if(controller is null||Playing||!QuietNow().Sleeps)return;
+        if(announces&&WebNap.Listens(page)&&!Paused){UseMemory(CoreWebView2MemoryUsageTargetLevel.Low);return;}
         try{await controller.CoreWebView2.TrySuspendAsync();}
         catch(Exception error) when(error is COMException or InvalidOperationException or ObjectDisposedException){}
     }
 
-    void UnloadWhenQuiet()
+    void UseMemory(CoreWebView2MemoryUsageTargetLevel level)
     {
+        // A browser from before this existed just goes on as it was.
+        try{if(controller?.CoreWebView2 is {} core&&core.MemoryUsageTargetLevel!=level)core.MemoryUsageTargetLevel=level;}
+        catch(Exception error) when(error is COMException or InvalidOperationException or ObjectDisposedException or NotImplementedException){}
+    }
+
+    /// <summary>Out of sight and with nothing to announce: once quiet for a while it sleeps, and later it closes.</summary>
+    void Settle()
+    {
+        if(disposed||awake){idle.Stop();return;}
         if(Playing){idle.Interval=PlayingCheck;return;}
-        idle.Stop();
-        Unloaded?.Invoke();
+        var (sleeps,leaves,next)=QuietNow();
+        if(leaves){idle.Stop();Unloaded?.Invoke();return;}
+        if(sleeps)Sleep().Observe("web-widget-sleep");
+        idle.Interval=next;
     }
 
     void Close()
     {
-        var closing=controller;controller=null;starting=null;
+        var closing=controller;controller=null;starting=null;fitter=null;
+        HistoryChanged?.Invoke(false,false);
         try{closing?.Close();}catch(Exception error) when(error is COMException or InvalidOperationException){}
     }
 

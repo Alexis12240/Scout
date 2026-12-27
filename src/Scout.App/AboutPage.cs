@@ -26,7 +26,7 @@ internal static class AboutPage
         if(System.IO.Directory.Exists(folder))
         {
             var texts=new Button{Content=UiText.Get(UiStrings.AboutLicenseTexts),HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,12,0,0)};
-            texts.Click+=(_,_)=>{try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder){UseShellExecute=true});}catch(System.ComponentModel.Win32Exception){}};licenses.Children.Add(texts);
+            texts.Click+=(_,_)=>{OffWindow.OpenAside(()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder){UseShellExecute=true})?.Dispose(),"about-licenses");};licenses.Children.Add(texts);
         }
         group.Children.Add(new Expander{Header=UiText.Get(UiStrings.AboutLicenses),Content=licenses,IsExpanded=false,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,20,0,0)});
         // Fill the viewport so the group is centered, and still scroll when the window is very short.

@@ -41,6 +41,15 @@ public static partial class HybridSearch
     public const int MinResultsBeforeSemanticPruning = 5;
     public const double Tier1EvidenceBonus = 0.032;
     public const double Tier2EvidenceBonus = 0.038;
+    /// <summary>One standard deviation of meaning, on the scale the other adjustments use.</summary>
+    const double MeaningUnit = 0.006;
+    /// <summary>What finding every word asked for is worth, in the same deviations. The formula (meaning + words^1.5)
+    /// and this weight come from DigUp (MIT, Copyright 2026 Abdur Rahim).</summary>
+    const double MeaningWordWeight = 2.0;
+    /// <summary>A file called just "cfe" or "hinojosa", when hardly any other result has that word.</summary>
+    const double RareNameWeight = 1.5;
+    const double OneWordNameWeight = 2.5;
+    const int RareTermDocuments = 2;
     const int MinSemanticWordLength = 2;
     const int MinSingleTermSemanticLength = 4;
     const int MinPrefixEvidenceTermLength = 3;
@@ -139,6 +148,9 @@ public static partial class HybridSearch
         ArgumentOutOfRangeException.ThrowIfNegative(limit);if(limit==0)return [];
         ExtractQueryTerms(query, out int termCount, out string[] evidenceTerms);
         bool natural = naturalLanguage ?? (Queries.IsQuestion(query) || termCount >= 2);
+        // One plain word can be a name or an idea: its meaning counts too, and a file named after it still leads.
+        bool oneWord = !natural && naturalLanguage is null && termCount == 1;
+        bool askedFor = FileUse.AskedFor(query);
         double nameWeight = natural ? NaturalLanguageNameWeight : LiteralNameWeight;
         var candidates = new Dictionary<string, Candidate>(
             Math.Max(16, lexical.Count + names.Count + (semantic?.Count ?? 0)),
@@ -167,20 +179,7 @@ public static partial class HybridSearch
                 if (isName)
                 {
                     candidate.NameRank = rank;
-                    double effectiveNameWeight = nameWeight;
-                    if (natural && evidenceTerms.Length >= 3 && !DocumentNameRanking.Exact(hit.Title, query))
-                    {
-                        var titleWords = ExtractWordSet(hit.Title);
-                        ComputeWeightedTermCoverage(titleWords, evidenceTerms, out int titleMatches);
-                        if (titleMatches <= 1 && !MatchesAllCapsAcronym(titleWords, query))
-                        {
-                            // A filename matching only 1 generic stray term of a 3+ word conceptual query
-                            // should not double-vote over lexical and bury a strong semantic match.
-                            // Distinct all-caps acronyms (e.g. "CFE", "SAT") keep full name weight.
-                            effectiveNameWeight = candidate.LexicalRank.HasValue ? 0.12 : 0.25;
-                        }
-                    }
-                    candidate.Score += effectiveNameWeight / (RankConstant + rank);
+                    candidate.Score += nameWeight / (RankConstant + rank);
                     if (candidate.Hit.StampUtcTicks <= 0 && hit.StampUtcTicks > 0)
                     {
                         candidate.Hit = candidate.Hit with { StampUtcTicks = hit.StampUtcTicks };
@@ -189,19 +188,7 @@ public static partial class HybridSearch
                 else
                 {
                     candidate.LexicalRank = rank;
-                    double effectiveLexicalWeight = 1.0;
-                    if (natural && evidenceTerms.Length >= 3 && !hit.PhraseMatch)
-                    {
-                        var lexWords = ExtractWordSet(hit.Title + " " + hit.Preview);
-                        ComputeWeightedTermCoverage(lexWords, evidenceTerms, out int lexMatches);
-                        if (lexMatches <= 1)
-                        {
-                            // On 3+ word conceptual queries, a lexical hit matching only 1 stray
-                            // word should not receive the same full RRF vote as a multi-term match.
-                            effectiveLexicalWeight = 0.35;
-                        }
-                    }
-                    candidate.Score += effectiveLexicalWeight / (RankConstant + rank);
+                    candidate.Score += 1.0 / (RankConstant + rank);
                     candidate.LexicalPreview = hit.Preview;
                     long preservedStamp = hit.StampUtcTicks > 0 ? hit.StampUtcTicks : candidate.Hit.StampUtcTicks;
                     candidate.Hit = preservedStamp != hit.StampUtcTicks ? hit with { StampUtcTicks = preservedStamp } : hit;
@@ -228,6 +215,7 @@ public static partial class HybridSearch
                 rank++;
                 candidate.SemanticRank = rank;
                 candidate.RawSemanticScore = item.Score;
+                candidate.Standout = item.Standout;
                 if (hit.Media is not null)
                 {
                     // Preserve any existing code location while propagating media evidence.
@@ -265,6 +253,28 @@ public static partial class HybridSearch
 
         if (candidates.Count == 0) return [];
 
+        // With a scale for this query's meaning, order by how much each file stands out plus the words it has, and not
+        // by adding up positions: position 1 and position 2 are worth almost the same, however far apart they are.
+        bool meaningLed = (natural || oneWord) && SettleStandouts(candidates.Values);
+
+        // Precompute in-pool term document frequency (IDF proxy) for natural multi-term queries so
+        // rare/distinctive proper nouns ("cfe", "telmex", "hinojosa") keep full name weight regardless
+        // of casing, while saturated common words ("motor", "recibo") in 2+ word queries do not inflate.
+        Dictionary<string, int>? termDocFreq = null;
+        if (natural && evidenceTerms.Length >= 2 && candidates.Count >= 2)
+        {
+            termDocFreq = new Dictionary<string, int>(evidenceTerms.Length, StringComparer.Ordinal);
+            foreach (var c in candidates.Values)
+            {
+                var words = c.GetEvidenceWords();
+                foreach (var term in evidenceTerms)
+                {
+                    if (MatchesWordOrStem(words, term, allowPrefix: true))
+                        termDocFreq[term] = termDocFreq.TryGetValue(term, out int n) ? n + 1 : 1;
+                }
+            }
+        }
+
         // Calibrate finite positive semantic scores above the noise floor using a smooth
         // blend of floor-to-ceiling margin and within-batch normalized range, bounded to
         // MaxSemanticScoreContribution so multi-signal and EvidenceTier matches stay protected.
@@ -277,7 +287,17 @@ public static partial class HybridSearch
         foreach (var candidate in candidates.Values)
         {
             candidate.RrfScore = candidate.Score;
-            if (hasCalibratedSemantic && candidate.RawSemanticScore is float raw && float.IsFinite(raw) && raw > 0f)
+            if (meaningLed)
+            {
+                double covered = evidenceTerms.Length == 0
+                    ? 0.0
+                    : CountMatchedTerms(candidate.GetEvidenceWords(), evidenceTerms, out _) / (double)evidenceTerms.Length;
+                candidate.MeaningLed = true;
+                candidate.Score = MeaningUnit * (Math.Max(candidate.Standout ?? 0.0, 0.0) + MeaningWordWeight * Math.Pow(covered, 1.5)
+                    + (NamedAfterRareTerm(candidate.Hit.Title, evidenceTerms, termDocFreq) ? RareNameWeight : 0.0)
+                    + (oneWord && candidate.NameRank.HasValue && CountMatchedTerms(ExtractWordSet(Path.GetFileNameWithoutExtension(candidate.Hit.Title)), evidenceTerms, out _) > 0 ? OneWordNameWeight : 0.0));
+            }
+            else if (hasCalibratedSemantic && candidate.RawSemanticScore is float raw && float.IsFinite(raw) && raw > 0f)
             {
                 double clamped = Math.Clamp((double)raw, 0.0, 1.0);
                 if (clamped > SemanticScoreFloor)
@@ -346,7 +366,7 @@ public static partial class HybridSearch
             // E05 weighted multi-term query coverage (BUSQUEDA §2): C = Sum(w_i * m_i) / Sum(w_i).
             // Rewards partial/full concept coverage on multi-term queries while keeping missing
             // evidence neutral (0) and bounded so RRF / exact-match / phrase tiers stay intact.
-            if (evidenceTerms.Length >= 2)
+            if (!meaningLed && evidenceTerms.Length >= 2)
             {
                 double cov = ComputeWeightedTermCoverage(candidate.GetEvidenceWords(), evidenceTerms, out int matchedTerms);
                 if (matchedTerms >= 2 && cov > 0.0)
@@ -379,17 +399,59 @@ public static partial class HybridSearch
             // and native multimodal evidence (photos, PDF pages, audio/video) competes evenly with text.
             if (natural && !obscureUnrequested && !generatedNoise)
             {
+                // Single-term saturation adjustment: on 3+ word queries, or 2-word queries where the
+                // only matched term is saturated (>= 3 candidates share it, e.g. "enfriar motor"),
+                // attenuate single-word lexical & non-distinctive name votes while preserving rare/proper-noun
+                // filenames (100% stem match like "cfe.pdf"/"telmex.pdf" or unique in-pool term).
+                if (!meaningLed && evidenceTerms.Length >= 2 && (candidate.LexicalRank.HasValue || candidate.NameRank.HasValue))
+                {
+                    var evWords = candidate.GetEvidenceWords();
+                    int evMatches = CountMatchedTerms(evWords, evidenceTerms, out string? singleMatchedTerm);
+                    bool termSaturated = singleMatchedTerm is not null
+                        && termDocFreq is not null
+                        && termDocFreq.TryGetValue(singleMatchedTerm, out int df)
+                        && df >= 3;
+                    bool applySingleTermAttenuation = evMatches <= 1
+                        && (evidenceTerms.Length >= 3 || termSaturated);
+
+                    if (applySingleTermAttenuation)
+                    {
+                        if (candidate.LexicalRank is int lexRank && !candidate.Hit.PhraseMatch)
+                        {
+                            candidate.Score = Math.Max(0.0, candidate.Score - (0.65 / (RankConstant + lexRank)));
+                        }
+                        if (candidate.NameRank is int nameRank && !DocumentNameRanking.Exact(candidate.Hit.Title, query))
+                        {
+                            var stemWords = ExtractWordSet(Path.GetFileNameWithoutExtension(candidate.Hit.Title));
+                            int titleMatches = CountMatchedTerms(stemWords, evidenceTerms, out string? titleTerm);
+                            bool fullStemMatch = stemWords.Count > 0 && titleMatches >= stemWords.Count;
+                            bool rareTitleTerm = titleTerm is not null
+                                && termDocFreq is not null
+                                && candidates.Count >= 3
+                                && termDocFreq.TryGetValue(titleTerm, out int tdf)
+                                && tdf == 1;
+                            if (titleMatches <= 1 && !fullStemMatch && !rareTitleTerm)
+                            {
+                                double targetWeight = candidate.LexicalRank.HasValue ? 0.12 : 0.25;
+                                double reduction = Math.Max(0.0, nameWeight - targetWeight);
+                                candidate.Score = Math.Max(0.0, candidate.Score - (reduction / (RankConstant + nameRank)));
+                            }
+                        }
+                    }
+                }
+
                 if (candidate.RawSemanticScore is float rawSem && float.IsFinite(rawSem))
                 {
-                    if (rawSem >= 0.55f)
+                    if (!meaningLed && rawSem >= 0.55f)
                     {
                         double margin = Math.Clamp((rawSem - 0.45) / 0.40, 0.0, 1.0);
                         candidate.Score += 0.0028 * margin;
                     }
-                    if (evidenceTerms.Length >= 3 && hasCalibratedSemantic && candidate.SemanticRank is int semRank)
+                    bool hasSaturatedPool = evidenceTerms.Length >= 3 || candidates.Count >= 4;
+                    if (!meaningLed && evidenceTerms.Length >= 2 && hasSaturatedPool && hasCalibratedSemantic && candidate.SemanticRank is int semRank)
                     {
                         // Smoothly attenuate trailing semantic RRF votes as cosine gap grows past 0.08
-                        // on 3+ word conceptual queries, avoiding both a hard cliff and rank-adjacency flattening.
+                        // on 2+ word conceptual queries, avoiding both a hard cliff and rank-adjacency flattening.
                         double cosineGap = maxAboveFloor - rawSem;
                         if (cosineGap > 0.08)
                         {
@@ -419,7 +481,8 @@ public static partial class HybridSearch
                 }
             }
 
-            bool exact = !obscureUnrequested && !generatedNoise && candidate.NameRank.HasValue && DocumentNameRanking.Exact(candidate.Hit.Title, query);
+            candidate.GoesLast = candidate.Hit.Kind == HitKinds.File && FileUse.GoesLast(candidate.Hit.Title, candidate.Hit.Path, candidate.Hit.Project, query, askedFor);
+            bool exact = !candidate.GoesLast && !obscureUnrequested && !generatedNoise && candidate.NameRank.HasValue && DocumentNameRanking.ExactAsTyped(candidate.Hit.Title, query);
             candidate.EvidenceTier = exact
                 ? 3
                 : natural && candidate.Hit.PhraseMatch
@@ -503,7 +566,7 @@ public static partial class HybridSearch
                 bool headActive = sourceHeads is not null && sourceHeads.Contains(candidate);
                 candidate.EnqueuedFamilyCount = 0;
                 candidate.EnqueuedHeadActive = headActive;
-                queue.Enqueue(candidate, new CandidatePriority(candidate.EvidenceTier == 3, ComputeDiverseScore(candidate, 0, headActive), candidate.Hit.Path));
+                queue.Enqueue(candidate, new CandidatePriority(candidate.EvidenceTier == 3, candidate.GoesLast, ComputeDiverseScore(candidate, 0, headActive), candidate.Hit.Path));
             }
 
             bool hasMedia = false;
@@ -517,7 +580,7 @@ public static partial class HybridSearch
                 {
                     next.EnqueuedFamilyCount = famCount;
                     next.EnqueuedHeadActive = headActive;
-                    queue.Enqueue(next, new CandidatePriority(next.EvidenceTier == 3, ComputeDiverseScore(next, famCount, headActive), next.Hit.Path));
+                    queue.Enqueue(next, new CandidatePriority(next.EvidenceTier == 3, next.GoesLast, ComputeDiverseScore(next, famCount, headActive), next.Hit.Path));
                     continue;
                 }
 
@@ -571,6 +634,34 @@ public static partial class HybridSearch
         return results;
     }
 
+    static bool NamedAfterRareTerm(string title, string[] terms, Dictionary<string, int>? frequency)
+    {
+        if (frequency is null) return false;
+        var name = ExtractWordSet(Path.GetFileNameWithoutExtension(title));
+        return name.Count == 1
+            && CountMatchedTerms(name, terms, out string? term) == 1
+            && term is not null
+            && name.Contains(term)
+            && frequency.TryGetValue(term, out int documents)
+            && documents <= RareTermDocuments;
+    }
+
+    /// <summary>Photos, audio and video come from another store, without a scale of their own: each takes the value of
+    /// the text next to it, so the place the media lane gave it holds. False when no hit has a scale.</summary>
+    static bool SettleStandouts(IEnumerable<Candidate> candidates)
+    {
+        var ranked = candidates.Where(c => c.SemanticRank.HasValue).OrderBy(c => c.SemanticRank).ToArray();
+        double? next = null;
+        for (int i = ranked.Length - 1; i >= 0; i--)
+        {
+            if (ranked[i].Standout is { } own && double.IsFinite(own)) next = own;
+            else ranked[i].Standout = next;
+        }
+        if (next is null) return false;
+        for (int i = 1; i < ranked.Length; i++) ranked[i].Standout ??= ranked[i - 1].Standout;
+        return true;
+    }
+
     static bool IsPrunableSemanticNoise(Candidate c)
         => !c.LexicalRank.HasValue
            && !c.NameRank.HasValue
@@ -584,8 +675,8 @@ public static partial class HybridSearch
     {
         double evidenceBonus = c.EvidenceTier switch
         {
-            2 => Tier2EvidenceBonus,
-            1 => Tier1EvidenceBonus,
+            2 => c.MeaningLed ? MeaningUnit : Tier2EvidenceBonus,
+            1 => c.MeaningLed ? 0.0 : Tier1EvidenceBonus, // already counted by the words it has
             _ => 0.0
         };
         double total = c.Score + evidenceBonus;
@@ -658,7 +749,7 @@ public static partial class HybridSearch
         public int SemanticRank = int.MaxValue;
     }
 
-    readonly record struct CandidatePriority(bool IsExactTier3, double DiverseScore, string Path);
+    readonly record struct CandidatePriority(bool IsExactTier3, bool GoesLast, double DiverseScore, string Path);
 
     sealed class CandidatePriorityComparer : IComparer<CandidatePriority>
     {
@@ -666,6 +757,8 @@ public static partial class HybridSearch
         public int Compare(CandidatePriority x, CandidatePriority y)
         {
             int cmp = y.IsExactTier3.CompareTo(x.IsExactTier3);
+            if (cmp != 0) return cmp;
+            cmp = x.GoesLast.CompareTo(y.GoesLast);
             if (cmp != 0) return cmp;
             cmp = y.DiverseScore.CompareTo(x.DiverseScore);
             if (cmp != 0) return cmp;
@@ -871,21 +964,20 @@ public static partial class HybridSearch
         return totalWeight > 0.0 ? matchedWeight / totalWeight : 0.0;
     }
 
-    static bool MatchesAllCapsAcronym(HashSet<string> titleWords, string query)
+    static int CountMatchedTerms(HashSet<string> words, string[] terms, out string? singleMatchedTerm)
     {
-        if (titleWords.Count == 0 || string.IsNullOrWhiteSpace(query)) return false;
-        foreach (string raw in query.Split([' ', '\t', ',', ';', ':', '(', ')', '[', ']', '"', '\''], StringSplitOptions.RemoveEmptyEntries))
+        int count = 0;
+        singleMatchedTerm = null;
+        if (words.Count == 0 || terms.Length == 0) return 0;
+        foreach (var term in terms)
         {
-            if (raw.Length < 2 || raw.Length > 8) continue;
-            bool allUpper = true;
-            for (int i = 0; i < raw.Length; i++)
+            if (MatchesWordOrStem(words, term, allowPrefix: true))
             {
-                if (!char.IsUpper(raw[i])) { allUpper = false; break; }
+                count++;
+                singleMatchedTerm = count == 1 ? term : null;
             }
-            if (allUpper && titleWords.Contains(Ranking.Normalize(raw)))
-                return true;
         }
-        return false;
+        return count;
     }
 
     static bool ContainsAllTerms(HashSet<string> words, string[] terms)
@@ -909,8 +1001,11 @@ public static partial class HybridSearch
         public double RrfScore;
         public double SemanticScore;
         public float? RawSemanticScore;
+        public double? Standout;
+        public bool MeaningLed;
         public int EvidenceTier;
         public bool IsPrunableNoise;
+        public bool GoesLast;
         public bool Selected;
         public int EnqueuedFamilyCount;
         public bool EnqueuedHeadActive;

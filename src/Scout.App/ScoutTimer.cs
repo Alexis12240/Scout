@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 namespace Scout;
 
-/// <summary>Understands a time typed in the bar: «25 min», «1 h 30», «90 s», «25 min estudio».</summary>
+/// <summary>Understands a time typed in the bar: «25 min», «1 h 30», «90 s», «25 min estudio», «temporizador de 10».</summary>
 internal static partial class TimerText
 {
     /// <summary>Command of the row that offers to start one.</summary>
@@ -14,9 +14,45 @@ internal static partial class TimerText
     [GeneratedRegex(@"^\s*(?:(?<h>\d{1,2})\s*(?<u>h(?:oras?|ours?|rs?)?)(?!\p{L})\s*(?:(?:y|and)\s+(?=\d|media\b))?(?:(?<half>media)\b)?\s*)?(?:(?<m>\d{1,3})\s*(?:(?<u>m(?:in(?:ut(?:o|e)?s?)?)?)(?!\p{L})|(?(h)(?=\s*$|\s+(?!seg|sec)\p{L}{3})|(?!))))?\s*(?:(?<s>\d{1,3})\s*(?<u>s(?:eg(?:undos?)?|ec(?:onds?)?)?)\b)?\s*(?:(?:de|para|for)\s+)?(?<n>\p{L}.*)?$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)]
     private static partial Regex Shape();
 
-    /// <summary>Null when it does not look like a timer. A number alone, like «25», is not one either.</summary>
+    [GeneratedRegex(@"^[\s¿¡]*(?:(?:(?:pon(?:me|er)?|inici(?:a|ar)|empi?ez(?:a|ar)|set|start)\s+)?(?:(?:un|el|a|the)\s+)?(?:temporizador|timer)|(?<tell>av[ií]same|remind\s+me))\b\s*:?\s*(?:(?:de|a|en|dentro\s+de|of|for|in)(?:\s+|$))?(?<rest>.*)$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)]
+    private static partial Regex Called();
+    [GeneratedRegex(@"^\d{1,3}$",RegexOptions.CultureInvariant)]
+    private static partial Regex Number();
+
+    /// <summary>It asks for a timer without saying how long.</summary>
+    internal static bool Asks(string text)=>Called().Match(text) is {Success:true} called&&Said(called).Length==0&&!called.Groups["tell"].Success;
+
+    /// <summary>The time and the name when it is called a timer, as in an order by voice; «25 min» alone is not one.</summary>
+    internal static (TimeSpan Time,string? Name)? Ordered(string text)=>Called().IsMatch(text)?Parse(text):null;
+
+    // By voice the numbers may come as words, and a sentence ends with a full stop.
+    static readonly (string Word,string Number)[] Words=
+    [
+        ("tres cuartos de hora","45 min"),("un cuarto de hora","15 min"),("cuarto de hora","15 min"),("media hora","30 min"),("hora y media","1 h 30 min"),("half an hour","30 min"),("an hour","1 h"),
+        ("cuarenta y cinco","45"),("treinta y cinco","35"),("cincuenta y cinco","55"),("forty five","45"),("forty-five","45"),("twenty five","25"),("twenty-five","25"),
+        ("cincuenta","50"),("cuarenta","40"),("treinta","30"),("veinticinco","25"),("veinte","20"),("quince","15"),("doce","12"),("once","11"),("diez","10"),("nueve","9"),("ocho","8"),("siete","7"),("seis","6"),("cinco","5"),("cuatro","4"),("tres","3"),("dos","2"),("una","1"),("un","1"),
+        ("fifty","50"),("forty","40"),("thirty","30"),("twenty","20"),("fifteen","15"),("twelve","12"),("eleven","11"),("ten","10"),("nine","9"),("eight","8"),("seven","7"),("six","6"),("five","5"),("four","4"),("three","3"),("two","2"),("one","1")
+    ];
+    static string Said(Match called)=>called.Groups["rest"].Value.Trim().TrimEnd('.','!','?',',').Trim();
+    /// <summary>Only the numbers at the start: the rest may be its name.</summary>
+    static string Digits(string said)
+    {
+        // «una hora y media» is said with the hour first.
+        if(said.StartsWith("una hora y media",StringComparison.OrdinalIgnoreCase))return "1 h 30 min"+said["una hora y media".Length..];
+        foreach(var (word,number) in Words)
+            if(said.StartsWith(word,StringComparison.OrdinalIgnoreCase)&&(said.Length==word.Length||said[word.Length]==' '))return number+said[word.Length..];
+        return said;
+    }
+
+    /// <summary>Null when it does not look like a timer. A number alone, like «25», is not one either, unless it is called a
+    /// timer: then it is minutes.</summary>
     internal static (TimeSpan Time,string? Name)? Parse(string text)
     {
+        if(Called().Match(text) is {Success:true} called)
+        {
+            text=Digits(Said(called));
+            if(Number().IsMatch(text))text+=" min";
+        }
         if(Shape().Match(text) is not {Success:true} match||!match.Groups["u"].Success)return null;
         int Get(string group)=>match.Groups[group].Success?int.Parse(match.Groups[group].ValueSpan,NumberStyles.None,CultureInfo.InvariantCulture):0;
         var time=new TimeSpan(Get("h"),Get("m")+(match.Groups["half"].Success?30:0),Get("s"));

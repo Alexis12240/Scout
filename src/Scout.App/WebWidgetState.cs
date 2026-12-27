@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using Scout.Core;
 namespace Scout;
 
 /// <summary>The size each web page was left at. It lives with the sessions of the pages, and goes with them.</summary>
@@ -12,11 +13,25 @@ internal sealed class WebWidgetState(string file)
 
     Dictionary<string,Size>? sizes;
 
-    internal Size SizeOf(string page)=>Sizes.TryGetValue(page,out var size)?Fit(size):new(DefaultWidth,DefaultHeight);
+    /// <summary>What the glass takes from the page at both sides.</summary>
+    const double Sides=30;
+    /// <summary>Narrower, the page would be cut.</summary>
+    internal static double LeastWidthOf(string page)=>Math.Max(LeastWidth,PageFit.Narrowest(WebWidgetCatalog.FindById(page)?.Url??"")+Sides);
+
+    /// <summary>These two ask for a wide window, and at 400 they had to shrink until they could hardly be read.</summary>
+    static Size First(string page)=>page.ToLowerInvariant() switch
+    {
+        "whatsapp-web"=>new(520,560),
+        "spotify-web"=>new(560,560),
+        _=>new(DefaultWidth,DefaultHeight)
+    };
+
+    // The common size was also written down on opening a page, without anybody having chosen it.
+    internal Size SizeOf(string page)=>Sizes.TryGetValue(page,out var size)&&size!=new Size(DefaultWidth,DefaultHeight)?Fit(page,size):First(page);
 
     internal void Keep(string page,double width,double height)
     {
-        var size=Fit(new(Math.Round(width),Math.Round(height)));
+        var size=Fit(page,new(Math.Round(width),Math.Round(height)));
         if(!Opened(page)||SizeOf(page)!=size)Write(page,size);
     }
 
@@ -29,7 +44,7 @@ internal sealed class WebWidgetState(string file)
 
     /// <summary>Whether the user has ever opened it here: until then there is no session that could have news.</summary>
     internal bool Opened(string page)=>Sizes.ContainsKey(page);
-    internal void MarkOpened(string page){if(!Opened(page))Write(page,new(DefaultWidth,DefaultHeight));}
+    internal void MarkOpened(string page){if(!Opened(page))Write(page,First(page));}
 
     internal void Forget(string page)
     {
@@ -50,6 +65,6 @@ internal sealed class WebWidgetState(string file)
         return good;
     }
 
-    static Size Fit(Size size)=>new(Clamp(size.Width,LeastWidth,DefaultWidth),Clamp(size.Height,LeastHeight,DefaultHeight));
+    static Size Fit(string page,Size size)=>new(Clamp(size.Width,LeastWidthOf(page),First(page).Width),Clamp(size.Height,LeastHeight,First(page).Height));
     static double Clamp(double value,double least,double fallback)=>double.IsFinite(value)?Math.Clamp(value,least,Most):fallback;
 }

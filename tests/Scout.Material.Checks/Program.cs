@@ -31,6 +31,8 @@ internal static class Program
     if(app.Resources[key] is not Freezable glassBrush||!glassBrush.IsFrozen)
      throw new Exception($"{mode}: '{key}' debe estar congelado (IsFrozen == true) para evitar sobrecarga de composición.");
    }
+   // Una tarjeta es la misma en toda la aplicación: blanco al 7 % sobre el cristal, que es oscuro también en el tema claro.
+   if(Scout.ThemePalette.OnGlass("GlassControlFill") is not SolidColorBrush{Color:{A:18,R:255,G:255,B:255}})throw new Exception(mode+": las tarjetas deben ser de blanco al 7 %.");
    byte expectedAlpha=246;
    var dialog=Scout.ConfirmDialog.Create(owner,new("¿Salir de Scout?","","Salir"));
    Check(dialog,"confirmación "+mode,expectedAlpha);
@@ -182,10 +184,48 @@ internal static class Program
    for(int i=0;i<pixels.Length;i++)pixels[i]=(i%240/10)%2==0?0xFFFFFF:0;Marshal.Copy(pixels,0,memory,pixels.Length);
    var busy=Scout.Glass.BackdropSample.Read(memory,240*4,240,60,0,0,240,60)??throw new Exception("Sin muestra del fondo con detalle.");
    if(busy.Busy<0.9||busy.Darkest>5||busy.Brightest<250)throw new Exception($"Fondo con detalle mal leído: {busy}.");
+   // Una ventana blanca detrás de la cuarta franja, que además entra un poco en la quinta: solo se cierra ahí.
+   for(int i=0;i<pixels.Length;i++)pixels[i]=i/240 is >=30 and <41?0xFFFFFF:0;Marshal.Copy(pixels,0,memory,pixels.Length);
+   var strips=Scout.Glass.BackdropSample.Read(memory,240*4,240,60,0,0,240,60)?.Strips??throw new Exception("Sin lectura por franjas.");
+   if(strips.Length!=6||strips.Where((s,i)=>s.Brightest>250!=(i==3)).Any())throw new Exception($"Franjas mal leídas: {string.Join(", ",strips)}.");
+   CheckCards();
+   CheckStrips(strips.Select(s=>s.Brightest).ToArray(),y=>y is >=0.5 and <41/60.0?255:0);
    if(Scout.Glass.BackdropSample.Read(memory,240*4,240,60,-5000,0,-4000,60) is not null)throw new Exception("Fuera de la escena no debe haber muestra.");
   }
   finally{Marshal.FreeHGlobal(memory);}
   Console.WriteLine("PASS: cristal adaptable, contraste sobre todo fondo y lectura de la escena");
+ }
+ // En una pieza alta cada franja protege solo lo suyo, y el texto se lee en toda la altura.
+ static void CheckStrips(double[] behind,Func<double,double> desktop)
+ {
+  var text=Color.FromRgb(0xB4,0xB7,0xC2);
+  double limit=Scout.Glass.GlassContrast.BackgroundLimit(text,true);
+  // Con el tinte más claro que se puede elegir, que es donde la protección tiene que trabajar.
+  var source=Scout.Glass.BlackGlass.Widgets(30);
+  var adapted=Scout.Glass.GlassContrast.Adapt(source,true,text,behind);
+  if(!adapted.IsFrozen)throw new Exception("El tinte por franjas debe estar congelado.");
+  for(int i=0;i<=600;i++)
+  {
+   double y=i/600.0,shown=desktop(y)*(1-Scout.Glass.GlassRamp.Sample(adapted,y).A/255.0);
+   if(shown>limit+0.5)throw new Exception($"El texto no se lee a la altura {y:0.00}: {shown:0} de {limit:0}.");
+   if(Scout.Glass.GlassRamp.Sample(adapted,y).A<Scout.Glass.GlassRamp.Sample(source,y).A-1)throw new Exception("Una franja no puede quedar más abierta que el tinte elegido.");
+  }
+  if(Scout.Glass.GlassRamp.Sample(adapted,1).A!=Scout.Glass.GlassRamp.Sample(source,1).A||Scout.Glass.GlassRamp.Sample(adapted,0.4).A>Scout.Glass.GlassRamp.Sample(source,0.4).A+1)
+   throw new Exception("Una ventana blanca en una franja no debe cerrar las demás.");
+  if(Scout.Glass.GlassRamp.Sample(adapted,0.6).A<=Scout.Glass.GlassRamp.Sample(source,0.6).A)throw new Exception("La franja con blanco detrás debe cerrarse.");
+ }
+ // En Ajustes el texto va sobre tarjetas: con blanco puro detrás, la tarjeta ya puesta sigue dejando leer el texto chico.
+ static void CheckCards()
+ {
+  var text=Color.FromRgb(0xB4,0xB7,0xC2);
+  var adapted=Scout.Glass.GlassContrast.Adapt(Scout.Glass.BlackGlass.Panel(30),true,text,new double[]{255,255,255,255,255,255},cards:true);
+  for(int i=0;i<=100;i++)
+  {
+   double under=255*(1-Scout.Glass.GlassRamp.Sample(adapted,i/100.0).A/255.0),card=under+(255-under)*18/255;
+   byte level=(byte)Math.Round(card);
+   double contrast=Scout.AccentTheme.Contrast(text,Color.FromRgb(level,level,level));
+   if(contrast<4.45)throw new Exception($"El texto de una tarjeta no se lee sobre blanco: {contrast:0.00}.");
+  }
  }
  static void CheckBackdropCopy()
  {
@@ -351,10 +391,10 @@ internal static class Program
   {
    Scout.ThemePalette.Apply(resources,mode,"ShellCyan",new(false,false));window.SetMaterial(true,opacity);
    DwmGetWindowAttribute(hwnd,38,out var backdrop,4);
-   var color=window.Surface.Background is LinearGradientBrush black?black.GradientStops[^1].Color:((SolidColorBrush)window.Surface.Background).Color;
+   var color=((SolidColorBrush)window.Surface.Background).Color;
    if(backdrop==3)throw new Exception("Windows pone su material detrás de una pieza que dibuja su propia curva.");
    // Nothing blurs what is behind, so it stays readable whatever the transparency setting says.
-   bool follows=mode=="Oscuro"?color.A==230&&color.R==30:color.A==246&&color.R==250;
+   bool follows=color.A==246&&color.R==(mode=="Oscuro"?24:250);
    if(!follows)throw new Exception("El material no sigue el tema actual al cambiar sin cerrar ventana.");
    if(Rim(window).Visibility!=(mode=="Oscuro"?Visibility.Visible:Visibility.Collapsed))throw new Exception("La orilla de luz es solo de lo oscuro.");
    window.Surface.Width=420;window.Surface.Height=180;window.Surface.Measure(new Size(420,180));window.Surface.Arrange(new Rect(0,0,420,180));window.Surface.UpdateLayout();
@@ -386,7 +426,9 @@ internal static class Program
   // Interior points away from labels/borders: no WPF overlay in the first 22 px.
   int Seen(int y)=>pixels[(y*420+30)*4+3];
   if(pixels[3]!=0||pixels[(179*420+419)*4+3]!=0)throw new Exception(name+": la esquina no es curva.");
-  if(Scout.ThemePalette.IsDark)
+  // The menu of the tray is the grey of the other menus; a dialog is black that opens.
+  if(Scout.ThemePalette.IsDark&&window is Scout.TrayPopup&&window.Surface.Background is not SolidColorBrush{Color:{R:24}})throw new Exception(name+": no es el gris de los menús.");
+  if(Scout.ThemePalette.IsDark&&window is not Scout.TrayPopup)
   {
    if(window.Surface.Background is not LinearGradientBrush black||black.GradientStops[0].Color.A!=242)throw new Exception(name+": falta el negro en degradado.");
    if(Math.Abs(Seen(10)-black.GradientStops[0].Color.A)>1||Seen(50)>Seen(10)||Seen(150)>=Seen(50)||Seen(150)<229)throw new Exception($"{name}: el negro no se abre hacia abajo ({Seen(10)}, {Seen(50)}, {Seen(150)}).");

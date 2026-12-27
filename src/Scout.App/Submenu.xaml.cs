@@ -43,7 +43,7 @@ public partial class Submenu : Popup
         Choices.ItemContainerStyle=rowStyle;Choices.ItemsSource=actions;Choices.SelectedIndex=-1;
         Backing.Background=LiquidBrushes.CreateMenuGlass();
         Backing.BorderBrush=LiquidBrushes.CreateGlassBorder();
-        Backing.BorderThickness=new Thickness(LiquidBrushes.IsHighContrast?1:0);
+        Backing.BorderThickness=new Thickness(LiquidBrushes.IsHighContrast?2:0);
         Rim.Show(LiquidBrushes.IsHighContrast?0:1);
         // Another target makes an open popup find its place again.
         PlacementTarget=row;

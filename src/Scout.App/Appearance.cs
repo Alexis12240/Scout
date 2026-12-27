@@ -26,7 +26,7 @@ public partial class MainWindow
             if(UiIcons.PreferMaterial)button.SetResourceReference(System.Windows.Controls.ContentControl.ContentTemplateProperty,"MaterialSymbolIconTemplate");
             else button.ClearValue(System.Windows.Controls.ContentControl.ContentTemplateProperty);
         }
-        SetControl(CloseLauncher,"Close");SetControl(SettingsButton,"Settings");SetControl(DictateButton,"Mic");
+        SetControl(CloseLauncher,"Close");SetControl(SettingsButton,"Settings");SetControl(DictateButton,"Mic");SetControl(PageBackButton,"Back");
         foreach(var item in results.Visible)item.RefreshVectorIcon();
         var shape="Scout";
         var color=new[]{"ShellCyan","ShellViolet","Cyan","Violet","Amber","Coral"}.Contains(settings.BrandColor)?settings.BrandColor:"Cyan";

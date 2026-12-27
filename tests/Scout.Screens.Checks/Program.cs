@@ -4,6 +4,8 @@ using System.Reflection;
 using System.Windows;
 using System.Xml.Linq;
 using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -28,11 +30,14 @@ internal static class Program
         ButtonCapsule.Attach(); LiquidThumb.AttachToAll();
         UiText.Configure("es-MX");
         ThemePalette.Apply(app.Resources, "Oscuro", "ShellViolet", new(false, false));
+        UiIcons.PreferMaterial = true;
+        Icons();
         Updater();
         Settings();
         Dialogs();
         Failures();
         Filters();
+        Photos();
         Selector();
         FavoritesAndFolders();
         Status();
@@ -43,6 +48,8 @@ internal static class Program
         Tray();
         BrowserRow();
         Notices();
+        NoticeOverDocument();
+        NoticeWithoutScout(); WithoutFocus();
         Menus();
         DropDown();
         Levels();
@@ -55,6 +62,7 @@ internal static class Program
         LargeText();
         LargeWindows();
         Buttons();
+        Pressed();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -222,16 +230,88 @@ internal static class Program
 
     static void Filters()
     {
-        Check(SearchFilters.Step(SearchModes.All, false) == SearchModes.Apps && SearchFilters.Step(SearchModes.Files, false) == SearchModes.Web, "filters: Tab walks them in order");
+        Check(SearchFilters.Step(SearchModes.All, false) == SearchModes.Documents && SearchFilters.Step(SearchModes.Documents, false) == SearchModes.Photos && SearchFilters.Step(SearchModes.Photos, false) == SearchModes.Apps, "filters: Tab walks them in order");
         Check(SearchFilters.Step(SearchModes.Web, false) is null && SearchFilters.Step(SearchModes.All, true) is null, "filters: past either end Tab goes on as usual");
-        var row = SearchFilters.Create(); SearchFilters.Name(row); row.SelectedKey = SearchModes.Files; row.Margin = new Thickness(16); row.HorizontalAlignment = HorizontalAlignment.Left;
+        var filters = new SearchFilters(); var row = filters.Row; row.Margin = new Thickness(16); row.HorizontalAlignment = HorizontalAlignment.Left;
+        string Parts() => string.Join("|", Tree(row).OfType<TextBlock>().Select(text => text.Text));
         var window = new Window { Width = 520, Height = 96, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Content = new Border { Child = row } }; window.SetResourceReference(Control.FontFamilyProperty, "UiFont");
         Offscreen(window); Pump(600);
-        Check(row.SelectedIndex == 2 && Tree(row).OfType<TextBlock>().Count() == SearchFilters.All.Length, "filters: one selector with the chosen part marked");
+        Check(row.SelectedIndex == 0 && Parts() == "Todo|Documentos|Fotos|Más ▾", "filters: four parts in sight and the rest in the last one: " + Parts());
         Draw(window, "filters");
-        string? chosen = null; row.SelectionChanged += (_, key) => chosen = key;
-        row.SelectedKey = SearchModes.Web; Check(chosen == SearchModes.Web, "filters: walking them with Tab changes what is searched too");
+        string? chosen = null; int times = 0; filters.Chosen += mode => { chosen = mode; times++; };
+        row.SelectedKey = SearchModes.Photos; Pump(600);
+        Check(chosen == SearchModes.Photos && filters.Selected == SearchModes.Photos && times == 1, "filters: pressing Photos searches photos, once"); Draw(window, "filters-photos");
+        filters.Selected = SearchModes.Videos; Pump(100);
+        Check(chosen == SearchModes.Videos && times == 2 && row.SelectedKey == SearchFilters.MoreKey && Parts() == "Todo|Documentos|Fotos|Videos ▾", "filters: the last part says what was chosen in its list: " + Parts()); Draw(window, "filters-more");
+        filters.Selected = SearchModes.All; Pump(100);
+        Check(times == 3 && row.SelectedIndex == 0 && Parts().EndsWith("Más ▾"), "filters: back to everything, the last part is again the rest");
+        row.SelectedKey = SearchFilters.MoreKey; Pump(100);
+        Check(filters.Rest.IsOpen && filters.Rest.Items.Count == SearchFilters.All.Length - SearchFilters.InSight && times == 3, "filters: the last part opens the list and searches nothing yet");
+        filters.Rest.IsOpen = false; Pump(300);
+        Check(row.SelectedIndex == 0 && filters.Selected == SearchModes.All, "filters: closing the list without choosing leaves things as they were");
         window.Close();
+    }
+
+    /// <summary>The photos as a grid and as the row under the results, with pictures made here.</summary>
+    static void Photos()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "ScoutPhotos-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
+        try
+        {
+            ResultItem Photo(int n)
+            {
+                string path = Path.Combine(folder, $"foto {n}.png");
+                var drawing = new DrawingVisual();
+                using (var canvas = drawing.RenderOpen())
+                {
+                    canvas.DrawRectangle(new LinearGradientBrush(Color.FromRgb((byte)(60 + n * 20), 140, 200), Color.FromRgb(240, (byte)(200 - n * 12), 120), 90), null, new Rect(0, 0, 640, 480));
+                    canvas.DrawEllipse(Brushes.White, null, new Point(120 + n * 45, 130), 50, 50);
+                }
+                var bitmap = new RenderTargetBitmap(640, 480, 96, 96, PixelFormats.Pbgra32); bitmap.Render(drawing);
+                var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap)); using (var file = File.Create(path)) encoder.Save(file);
+                return new(new(Path.GetFileName(path), path, folder, "", HitKinds.File), ResultGroups.Photos);
+            }
+            var photos = Enumerable.Range(0, 8).Select(Photo).ToArray();
+            var list = new ListBox { Width = 603, Height = 460, Background = Brushes.Transparent, BorderThickness = new Thickness(0), ItemTemplate = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(TextBlock)) } };
+            ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled); ScrollViewer.SetCanContentScroll(list, true);
+            VirtualizingPanel.SetScrollUnit(list, ScrollUnit.Pixel); VirtualizingPanel.SetVirtualizationMode(list, VirtualizationMode.Recycling); VirtualizingPanel.SetIsVirtualizingWhenGrouping(list, true);
+            list.GroupStyle.Add(new GroupStyle());
+            var view = new ListCollectionView(photos); view.GroupDescriptions.Add(new PropertyGroupDescription("Group")); list.ItemsSource = view;
+            var (rowTemplate, rowPanel) = (list.ItemTemplate, list.ItemsPanel);
+            var window = new Window { Width = 640, Height = 500, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Content = list }; window.SetResourceReference(Control.FontFamilyProperty, "UiFont");
+            Offscreen(window); Pump(200);
+            MainWindow.LayPhotos(list); list.SelectedIndex = 0; Pump(200);
+            var tiles = Tree(list).OfType<PhotoTile>().ToArray();
+            for (int wait = 0; wait < 40 && !tiles.All(tile => tile.ShowsPicture); wait++) Pump(100);
+            Check(tiles.Length == 8 && tiles.All(tile => tile.ShowsPicture), "photos: every photo shows its picture: " + tiles.Count(tile => tile.ShowsPicture) + " of " + tiles.Length);
+            Point At(int n) => tiles[n].TranslatePoint(new Point(), list);
+            Check(At(1).Y == At(0).Y && At(2).X > At(1).X && At(3).Y > At(0).Y + PhotoTile.PictureHeight && Math.Abs(At(3).X - At(0).X) < 1, "photos: three in each row");
+            Draw(window, "photos-grid");
+            list.ScrollIntoView(photos[7]); Pump(200);
+            Check(At(7).Y >= 0 && At(7).Y < list.ActualHeight, "photos: going down brings the last one into view");
+            list.ItemTemplate = rowTemplate; list.ItemsPanel = rowPanel; ScrollViewer.SetCanContentScroll(list, true); Pump(200);
+            Check(!Tree(list).OfType<PhotoTile>().Any() && list.SelectedIndex == 0, "photos: back to everything it is a list again, with the same one chosen");
+            window.Close();
+            Check(MainWindow.PhotoStep(0, 8, Key.Down) == 3 && MainWindow.PhotoStep(5, 8, Key.Down) == 7 && MainWindow.PhotoStep(7, 8, Key.Down) == 7 && MainWindow.PhotoStep(1, 8, Key.Up) == 1 && MainWindow.PhotoStep(4, 8, Key.Up) == 1 && MainWindow.PhotoStep(0, 8, Key.Left) == 0 && MainWindow.PhotoStep(7, 8, Key.Right) == 7 && MainWindow.PhotoStep(-1, 8, Key.Down) == 0 && MainWindow.PhotoStep(0, 8, Key.Enter) is null, "photos: the arrows move by rows and by columns, and stop at the edges");
+
+            var letter = new ResultItem(new("carta.docx", Path.Combine(folder, "carta.docx"), folder, "", HitKinds.File), ResultGroups.Documents);
+            ResultItem Found(ResultItem photo) => new(photo.Hit, ResultGroups.Documents);
+            var mixed = photos.Select(Found).Prepend(letter).ToList(); var taken = PhotoShelf.Take(mixed);
+            var few = photos.Take(2).Select(Found).Prepend(letter).ToList(); var alone = photos.Select(Found).ToList();
+            Check(taken.Count == 8 && mixed.Count == 1 && PhotoShelf.Take(few).Count == 0 && few.Count == 3 && PhotoShelf.Take(alone).Count == 0 && alone.Count == 8, "photos: they get their own row only when there are several and something else to show");
+            var shelf = new PhotoShelf { Width = 590 }; ResultItem? opened = null; bool asked = false; shelf.Opened += item => opened = item; shelf.AllAsked += () => asked = true; shelf.Show(taken);
+            var below = new Window { Width = 620, Height = 140, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Content = shelf }; below.SetResourceReference(Control.FontFamilyProperty, "UiFont");
+            Offscreen(below); Pump(300);
+            var small = Tree(shelf).OfType<PhotoTile>().ToArray();
+            for (int wait = 0; wait < 40 && !small.All(tile => tile.ShowsPicture); wait++) Pump(100);
+            var buttons = Tree(shelf).OfType<Button>().ToArray();
+            Check(small.Length == PhotoShelf.InSight && small.All(tile => tile.ShowsPicture) && buttons.Length == PhotoShelf.InSight + 1, "photos: the row shows the first five");
+            Draw(below, "photos-shelf");
+            foreach (var button in buttons) button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(asked && opened?.Hit.Path == photos[4].Hit.Path, "photos: each one opens and the title leads to all of them");
+            below.Close();
+        }
+        finally { PhotoPictures.Forget(); try { Directory.Delete(folder, true); } catch (IOException) { } }
     }
 
     /// <summary>The selector, moved by hand frame by frame and drawn at each step.</summary>
@@ -390,7 +470,7 @@ internal static class Program
             foreach (var (name, size) in new[] { ("instalador.tmp", 48000), ("captura vieja.png", 9000), ("registro.log", 1200) }) File.WriteAllBytes(Path.Combine(folder, name), new byte[size]);
             var policy = new StorageCleanupPolicy([folder], []);
             var cleanup = new StorageCleanupView(policy, token => policy.Review(Directory.GetFiles(folder), token), confirm: (_, _) => false, recycle: (_, _) => false);
-            window = Page(Scrolled(cleanup), 560, 560); Pump(900);
+            window = Page(Scrolled(cleanup), 560, 560); Pump(900); PumpUntil(() => Tree(cleanup).OfType<CheckBox>().Any());
             var boxes = Tree(cleanup).OfType<CheckBox>().ToArray(); Check(boxes.Length == 3 && boxes.All(b => b.IsChecked == false), "cleanup: every file is listed and none is chosen beforehand");
             Check(boxes.All(b => b.Template.FindName("Box", b) is Border { ActualWidth: 20 } box && box.TranslatePoint(new Point(), b).X == 0 && b.Template.FindName("PART_Glass", b) is null), "cleanup: what is chosen from a list has a box, not a switch");
             boxes[0].IsChecked = true; Pump(200); Draw(window, "storage-3-cleanup"); window.Close();
@@ -399,7 +479,7 @@ internal static class Program
             string old = Path.Combine(folder, "sesion.log"); File.WriteAllBytes(old, new byte[2 << 20]); File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-90));
             foreach (var (mode, draw, expected) in new[] { (StorageOptimizeMode.Duplicates, "storage-4-repeated", "Recibo"), (StorageOptimizeMode.Clutter, "storage-5-unused", "sesion.log") })
             {
-                var optimize = new StorageOptimizeView(mode, [folder], policy); window = Page(optimize, 560, 520); Pump(1500);
+                var optimize = new StorageOptimizeView(mode, [folder], policy); window = Page(optimize, 560, 520); Pump(1500); PumpUntil(() => Tree(optimize).OfType<CheckBox>().Any());
                 var found = Tree(optimize).OfType<CheckBox>().ToArray(); Check(found.Length == 1 && found[0].IsChecked == false && Texts(optimize).Any(text => text.StartsWith(expected)), $"{draw}: it lists only what applies and chooses nothing beforehand");
                 Check(Tree(optimize).OfType<TextBlock>().All(t => t.FontSize >= 12), $"{draw}: nothing is written under 12");
                 found[0].IsChecked = true; Pump(200); Draw(window, draw); window.Close();
@@ -624,6 +704,22 @@ internal static class Program
         window.Close();
     }
 
+    static void Icons()
+    {
+        // One family on every screen: whatever Scout asks for by its line name has a filled drawing, inside its 24 by 24.
+        var lines = new ResourceDictionary { Source = new Uri("pack://application:,,,/Assets/Controls/Lucide.xaml") };
+        var sheet = new WrapPanel { Width = 480, Margin = new Thickness(20) };
+        foreach (string key in lines.Keys.Cast<string>().Order(StringComparer.Ordinal))
+        {
+            string filled = UiIcons.PreferredKey(key);
+            Check(UiIcons.IsMaterialSymbol(filled) && Application.Current.TryFindResource(filled) is Geometry { Bounds: { IsEmpty: false } } drawing
+                && new Rect(-0.01, -0.01, 24.02, 24.02).Contains(drawing.Bounds), $"icons: {key} is drawn as {filled}");
+            var icon = UiIcons.CreateIcon(key, 20); icon.Margin = new Thickness(10);
+            sheet.Children.Add(icon);
+        }
+        var window = Page(sheet, 520, 440); Draw(window, "icons"); window.Close();
+    }
+
     static void Menus()
     {
         MenuMaterial.Attach();
@@ -657,8 +753,16 @@ internal static class Program
         void Surface(Control popup, double corner)
         {
             var border = Tree(popup).OfType<Border>().Single(b => b.Name == "Surface");
+            CheckShadow(popup, border);
             Check(((SolidColorBrush)border.Background).Color == glass && border.CornerRadius.TopLeft == corner, "menus: opened from the launcher they take its material, with a corner of " + corner);
         }
+    }
+
+    // The one of the glass, with the corner of the menu and no other effect.
+    static void CheckShadow(DependencyObject popup, Border surface)
+    {
+        var shadow = Tree(popup).OfType<ContactShadow>().Single();
+        Check(shadow.Radius == surface.CornerRadius.TopLeft && shadow.RenderSize == surface.RenderSize && Tree(popup).OfType<UIElement>().All(e => e.Effect is null), "menus: they cast the shadow of the glass, with a corner of " + shadow.Radius);
     }
 
     static void DropDown()
@@ -668,6 +772,7 @@ internal static class Program
         combo.IsDropDownOpen = true; Pump(400);
         var surface = (Border)combo.Template.FindName("DropSurface", combo);
         Check(((SolidColorBrush)surface.Background).Color == ((SolidColorBrush)ThemePalette.OnGlass("MenuBrush")!).Color && surface.ActualWidth >= combo.ActualWidth, "drop-down: it opens a menu as wide as its button or more");
+        CheckShadow((DependencyObject)surface.Parent, surface);
         var marks = Enumerable.Range(0, 3).Select(i => (ComboBoxItem)combo.ItemContainerGenerator.ContainerFromIndex(i)).Select(item => ((Viewbox)item.Template.FindName("Check", item)).IsVisible);
         Check(marks.SequenceEqual([false, false, true]), "drop-down: only the current choice has a check");
         DrawPopup((FrameworkElement)surface.Parent, "common-5-dropdown-open");
@@ -828,6 +933,94 @@ internal static class Program
         first.BackdropTint = 60; first.GlassRelief = 72; Pump(100);
         Draw(window, "common-11-glass-sample");
         window.Close();
+        EdgeOverBlack();
+        TintHeld();
+    }
+
+    // Passing over a white window on the way must not touch the tint; what is behind counts when the glass is let go.
+    static void TintHeld()
+    {
+        var text = Color.FromRgb(0xB4, 0xB7, 0xC2);
+        var tint = new Border { Background = new LinearGradientBrush(Color.FromArgb(240, 0, 0, 0), Color.FromArgb(158, 0, 0, 0), 90) };
+        var legibility = new LiquidLegibility(tint, null) { Held = true }; legibility.SetBaseline(tint.Background, true, text);
+        System.Threading.Thread.Sleep(350);
+        void Over(double level) => legibility.Observe(new(level, level, 0, level));
+        byte Foot() => ((LinearGradientBrush)tint.Background).GradientStops[^1].Color.A;
+
+        Over(20);
+        Check(Foot() == 158 && legibility.Settled, "tint held: the first look at the desktop is applied at once");
+        foreach (double level in new[] { 255.0, 0, 255, 0, 255 }) { Over(level); legibility.Advance(1, false); }
+        Check(Foot() == 158 && legibility.Settled, "tint held: nothing that goes by behind it changes it");
+        legibility.Held = false;
+        Check(!legibility.Settled, "tint held: let go, it has to answer to where it stopped");
+        // The glass is already dark enough for a grey desktop, so the tint only starts to rise when it is nearly white.
+        legibility.Advance(0.11, true); byte half = Foot(); legibility.Advance(1, false);
+        Check(half > 158 && half < Foot() && Foot() > 175, $"tint held: it gets there little by little (158, {half}, {Foot()})");
+        legibility.Held = true; legibility.Held = false;
+        Check(legibility.Settled, "tint held: with nothing new behind it, letting go changes nothing");
+
+        // Ten seconds from black to white: no jump, and the text always at 4.5 to 1.
+        Over(0); legibility.Advance(1, false);
+        double limit = GlassContrast.BackgroundLimit(text, true), before = Foot(), jump = 0, brightest = 0;
+        for (int i = 0; i <= 200; i++)
+        {
+            double level = 255.0 * i / 200;
+            Over(level);
+            // The tint takes a few hundredths of a second to arrive: two levels are that wait.
+            for (int frame = 0; frame < 3; frame++) legibility.Advance(1.0 / 60, true);
+            jump = Math.Max(jump, Math.Abs(Foot() - before)); before = Foot();
+            brightest = Math.Max(brightest, level * (1 - Foot() / 255.0));
+        }
+        Check(jump <= 6, $"tint: from black to white in ten seconds without a jump ({jump})");
+        Check(brightest <= limit + 2, $"tint: and the text can be read all the way ({brightest:0} of {limit:0})");
+        var still = tint.Background;
+        for (int i = 0; i < 20; i++) { Over(i % 2 == 0 ? 251 : 255); legibility.Advance(1.0 / 60, true); }
+        Check(ReferenceEquals(still, tint.Background), "tint: a blinking caret does not move it");
+
+        // A white window behind the lowest sixth of a tall piece closes that sixth, and the rest stays as open as it was.
+        Over(0); legibility.Advance(1, false);
+        byte At(double y) => GlassRamp.Sample(tint.Background, y).A;
+        byte middle = At(0.6);
+        legibility.Observe(new(0, 255, 0, 40) { Strips = [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (255, 255)] }); legibility.Advance(1, false);
+        Check(Foot() > 175 && At(0.6) == middle, $"tint: a tall piece closes only the strip with white behind it ({Foot()}, {At(0.6)})");
+    }
+
+    // Over an almost black desktop the edge is all there is of an island, so it gets 30 % more light, and only there.
+    static void EdgeOverBlack()
+    {
+        var rim = new GlassRim { Radius = 24, Top = GlassRim.BarTop }; var tint = new Border { Background = new LinearGradientBrush(Color.FromArgb(240, 0, 0, 0), Color.FromArgb(60, 0, 0, 0), 90) };
+        var layers = new GlassLayers(new Border(), tint, rim); layers.Watch(true);
+        int redrawn = 0; layers.Changed += () => redrawn++;
+        var legibility = new LiquidLegibility(tint, null, rim: rim); legibility.SetBaseline(tint.Background, true, Colors.Gray);
+        // A change of theme blends the glass by itself first, and for 300 ms what is behind does not count.
+        System.Threading.Thread.Sleep(350);
+        double Over(double level, bool still = true) { legibility.Observe(new(level, level, 0, level)); if (still) legibility.Advance(1, false); return rim.Boost; }
+        double Light() => GlassFrame.Still(new(IslandPose.Rest(new Rect(0, 0, 300, 48), 24), layers.Material), new(0.9, 1), 1)[GlassFrame.Rims].Z;
+
+        Check(Over(128) == 1 && Light() == 1 && Over(24) == 1, "edge: over any other desktop its light is the one it had");
+        Check(Over(8) == GlassRim.OverBlack && Light() == GlassRim.OverBlack && redrawn > 0, "edge: over black the live glass gets 30 % more light and is drawn again");
+        Check(Over(24) == GlassRim.OverBlack && Over(30) == 1, "edge: a desktop near the limit does not make it blink");
+        Over(8, still: false); legibility.Advance(0.1, true);
+        Check(rim.Boost is > 1.02 and < 1.28 && !legibility.Settled, "edge: the light rises little by little");
+        Over(8); layers.Presence = GlassPresence.Unfocused;
+        Check(Math.Abs(Light() - GlassPresence.Unfocused.Light * GlassRim.OverBlack) < 1e-9, "edge: without the focus it still dims");
+        legibility.SetBaseline(null, true, Colors.Gray);
+        Check(rim.Boost == 1, "edge: the solid material keeps its own line");
+        layers.Watch(false);
+
+        // The strokes, for the small windows: lighter on top, on the sides and at the bottom.
+        int[] Lit(double boost)
+        {
+            var edge = new GlassRim { Radius = 24, Top = GlassRim.PanelTop, Boost = boost, Width = 300, Height = 48 };
+            var black = new Border { Background = Brushes.Black, Child = edge, Width = 300, Height = 48 };
+            black.Measure(new Size(300, 48)); black.Arrange(new Rect(0, 0, 300, 48)); black.UpdateLayout();
+            var drawn = new RenderTargetBitmap(300, 48, 96, 96, PixelFormats.Pbgra32); drawn.Render(black);
+            var pixels = new byte[300 * 48 * 4]; drawn.CopyPixels(pixels, 1200, 0);
+            int Peak(IEnumerable<int> at) => at.Max(i => pixels[i * 4 + 1]);
+            return [Peak(Enumerable.Range(0, 5).Select(y => y * 300 + 150)), Peak(Enumerable.Range(0, 5).Select(x => 24 * 300 + x)), Peak(Enumerable.Range(43, 5).Select(y => y * 300 + 150))];
+        }
+        int[] before = Lit(1), after = Lit(GlassRim.OverBlack);
+        Check(before.Zip(after).All(pair => pair.Second > pair.First * 1.15), $"edge: the drawn line is lighter all around ({string.Join(", ", before)} to {string.Join(", ", after)})");
     }
 
     static void LargeText()
@@ -842,7 +1035,7 @@ internal static class Program
             return text;
         }
         // The heights and sizes of the rows of the launcher and of its menu.
-        var texts = new[] { Row(70, ("Informe de residencia", 17), ("Documento de Word en Descargas", 12.5)), Row(43, ("Presupuesto.xlsx", 14), ("Descargas", 11)), Row(36, ("Abrir con…", 14)) };
+        var texts = new[] { Row(70, ("Informe de residencia", 17), ("Documento de Word en Descargas", 12.5)), Row(43, ("Presupuesto.xlsx", 14.5), ("Descargas", 12.5)), Row(36, ("Abrir con…", 14)) };
         var field = new TextBox { FontSize = 20, Text = "informe", Padding = new Thickness(0), BorderThickness = new Thickness(0), FontFamily = (FontFamily)Application.Current.Resources["UiFont"] }; rows.Children.Add(field);
         var icon = new Grid { Width = 30, Height = 38 }; rows.Children.Add(icon);
         var preset = new Button { Width = 64, Content = "100 %", FontSize = 12 }; rows.Children.Add(preset);
@@ -955,6 +1148,18 @@ internal static class Program
     static int buttonsSeen;
 
     /// <summary>Every button of every screen that is drawn here: a capsule, a label with its corner of 8, a row or a card.</summary>
+    static void LookAtText(FrameworkElement content, string screen)
+    {
+        if (text != 1) return;
+        foreach (var line in Tree(content).OfType<TextBlock>().Where(line => line.IsVisible && line.Text.Length > 0))
+        {
+            textsSeen++;
+            if (line.FontSize < 12) Small.Add($"{screen}: {line.FontSize:0.#} {line.Text}");
+        }
+    }
+    static readonly HashSet<string> Small = [];
+    static int textsSeen;
+
     static void LookAtButtons(FrameworkElement content, string screen)
     {
         foreach (var button in Tree(content).OfType<Button>().Where(button => button.IsVisible && button.ActualHeight > 0))
@@ -962,11 +1167,117 @@ internal static class Program
             if (button.Template?.FindName("Chrome", button) is not Border chrome) continue;
             buttonsSeen++;
             double corner = chrome.CornerRadius.TopLeft, half = Math.Min(chrome.ActualWidth, chrome.ActualHeight) / 2;
+            if (text == 1) LookAtPress(button, screen);
             if (text == 1 && button.Content is string && chrome.ActualHeight is not (26 or 32 or 40)) Tall.Add($"{screen}: {button.Content} {chrome.ActualHeight:0.#}");
             bool row = button.HorizontalContentAlignment != HorizontalAlignment.Center || button.ActualHeight > ButtonCapsule.Tallest;
             if (corner == 8 || row || Math.Abs(corner - half) < 0.5) continue;
             Square.Add($"{screen}: {button.Name} {System.Windows.Automation.AutomationProperties.GetName(button)} {button.Content} {chrome.ActualWidth:0}x{chrome.ActualHeight:0} corner {corner:0.#}");
         }
+    }
+
+    static readonly List<string> Leaning = [], Cut = [];
+
+    /// <summary>A button that is whole must stay whole while it is pressed.</summary>
+    static void LookAtPress(Button button, string screen)
+    {
+        var free = LiquidPress.Room(button); free.Inflate(0.01, 0.01);
+        double width = button.ActualWidth, height = button.ActualHeight;
+        if (!free.Contains(new Rect(0, 0, width, height))) return;
+        Rect Grown(double scale, Point from) => new(-(scale - 1) * width * from.X, -(scale - 1) * height * from.Y, width * scale, height * scale);
+        string name = $"{screen}: {button.Name} {System.Windows.Automation.AutomationProperties.GetName(button)} {button.Content} {width:0}x{height:0}";
+        if (!free.Contains(Grown(LiquidPress.Swell(button), new Point(0.5, 0.5)))) Leaning.Add(name);
+        var (scale, origin) = LiquidPress.Growth(button);
+        if (!free.Contains(Grown(scale, origin))) Cut.Add(name);
+    }
+
+    static void Pressed()
+    {
+        foreach (var one in Cut) Console.WriteLine("CUT " + one);
+        Check(Cut.Count == 0, $"press: no button is cut while it is pressed; {Leaning.Count} would be if they grew from their centre");
+
+        var edge = new Button { Content = "Vista previa", Width = 160, BorderThickness = new Thickness(0), Margin = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        var middle = new Button { Content = "Vista previa", Width = 160, BorderThickness = new Thickness(0), Margin = new Thickness(40, 20, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+        var list = new StackPanel { Children = { edge, middle } };
+        var layer = new System.Windows.Documents.AdornerDecorator { Child = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden } };
+        var window = Page(layer, 320, 140);
+        var (scale, origin) = LiquidPress.Growth(edge); var (free, centre) = LiquidPress.Growth(middle);
+        Check(origin == new Point(0, 0) && scale == LiquidPress.Swell(edge), "press: against an edge it grows as much, towards the free side");
+        Check(centre == new Point(0.5, 0.5) && free == LiquidPress.Swell(middle), "press: with room around, it grows from its centre");
+        LiquidPress.Press(edge, new Point(80, 16)); LiquidPress.Press(middle, new Point(2, 16)); Pump(700);
+        Draw(window, "common-14-pressed");
+        var page = (FrameworkElement)window.Content;
+        var picture = new RenderTargetBitmap((int)(page.ActualWidth * 2), (int)(page.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
+        picture.Render(page);
+        var at = middle.TransformToAncestor(page).Transform(new Point(0, 16));
+        int Alpha(double x) { var one = new byte[4]; picture.CopyPixels(new Int32Rect((int)(x * 2), (int)(at.Y * 2), 1, 1), one, 4, 0); return one[3]; }
+        // The transform of the button already counts its growth: this is its edge as it is drawn.
+        int rim = Alpha(at.X + 1.5), inside = Alpha(at.X + 6);
+        Check(((ScaleTransform)middle.RenderTransform).ScaleX > 1.03 && rim > 60 && Math.Abs(rim - inside) < 12, $"press: the light reaches the edge of the button that grew ({rim}, {inside})");
+        window.Close();
+    }
+
+    static void NoticeWithoutScout()
+    {
+        var window = new NoticeWindow(new Notice("CheckGlyph", "Análisis semántico listo", "1,204 documentos", "Ver"), _ => new Point(-4000, -4000));
+        window.Open(null, LiquidBrushes.CreateFrost(true), 1); Pump(1200);
+        // What every window gets when it opens.
+        DialogTheme.Paint(window, true, BlackGlass.DesignedTint); Pump(100);
+        int width = (int)window.ActualWidth, height = (int)window.ActualHeight; var pixel = new byte[4];
+        var picture = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32); picture.Render(window);
+        int Alpha(int x, int y) { picture.CopyPixels(new Int32Rect(x, y, 1, 1), pixel, 4, 0); return pixel[3]; }
+        Draw(window, "common-17-notice-window");
+        Check(new[] { Alpha(1, 1), Alpha(width - 2, 1), Alpha(1, height - 2), Alpha(width - 2, height - 2) }.All(a => a == 0) && Alpha(width / 2, 20) > 200, "notices: with Scout hidden only the capsule is seen, with nothing around it");
+        window.Leave(atOnce: true);
+        var plain = new Window { Width = 200, Height = 100 }; DialogTheme.Paint(plain, false, BlackGlass.DesignedTint);
+        Check(plain.Background is not null && plain.Background != Brushes.Transparent, "windows: the others keep their material");
+    }
+
+    /// <summary>A pinned page while another application is in use: its glass and its header step back, the page does not.</summary>
+    static void WithoutFocus()
+    {
+        var focus = new FocusFade(); int asked = 0; focus.Unsettled += () => asked++;
+        focus.Aim(1); Check(asked == 0 && focus.Settled && focus.Content == 1, "focus: a piece opens with all of its light");
+        focus.Aim(0); focus.Advance(FocusFade.Seconds / 2);
+        Check(asked == 1 && !focus.Settled && Math.Abs(focus.Value - 0.5) < 0.01, "focus: it goes down little by little");
+        focus.Advance(1); Check(focus.Settled && focus.Value == 0 && focus.Content == 0.5, "focus: text and icons stay at half");
+
+        var plate = new GlassPlate(28, slim: false); var frame = new WebWidgetFrame();
+        frame.ShowPage(new WebWidgetDescriptor("probe", "Apple Music", "https://scout-probe.invalid/", "music"), null); frame.ShowState(WebPageState.Opening);
+        var body = new Grid { Margin = new Thickness(12), Children = { plate, frame } }; body.Resources.MergedDictionaries.Add(ThemePalette.Glass);
+        plate.Show(null, LiquidBrushes.CreateFrost(true), 1);
+        var window = Page(body, 380, 420); Pump(100);
+        Draw(window, "common-18-focused");
+        plate.Presence = GlassPresence.Focused(focus.Value); frame.ContentStrength = focus.Content; Pump(100);
+        Draw(window, "common-19-unfocused");
+        var rim = plate.Children.OfType<GlassRim>().Single(); var shadow = plate.Children.OfType<ContactShadow>().Single();
+        Check(rim.Light == GlassPresence.Unfocused.Light && shadow.Presence == GlassPresence.Unfocused.Shadow, "focus: the edge and the shadow go down with the glass");
+        Check(frame.Handle.Opacity == 0.5 && frame.Opacity == 1, "focus: the header goes to half, and the page keeps its strength");
+        window.Close();
+    }
+
+    static void NoticeOverDocument()
+    {
+        var notice = Piece<Grid>("ToastHost"); var names = (Grid)notice.Tag; names.Children.Clear();
+        MainWindow.DressNotice((Border)names.FindName("ToastSurface"), (GlassRim)names.FindName("ToastRim"), (System.Windows.Shapes.Path)names.FindName("ToastIcon"), (Button)names.FindName("ToastButton"), MainWindow.NoticeKind.Done, false);
+        ((TextBlock)names.FindName("Toast")).Text = UiText.Get(UiStrings.ClipboardFileCopied);
+        // The same columns and rows as the panel.
+        var panel = new Grid { Margin = new Thickness(10, 9, 10, 7) };
+        panel.ColumnDefinitions.Add(new()); panel.ColumnDefinitions.Add(new() { Width = new GridLength(MainWindow.BesideShare, GridUnitType.Star) });
+        panel.RowDefinitions.Add(new()); panel.RowDefinitions.Add(new() { Height = new GridLength(38) });
+        var document = new Border { Background = Brushes.White, Margin = new Thickness(0, 0, 6, 0) }; Grid.SetColumn(document, 1);
+        panel.Children.Add(document); panel.Children.Add(notice);
+        var window = Page(panel, 730, 420);
+        Rect Place(FrameworkElement piece) => piece.TransformToAncestor(panel).TransformBounds(new Rect(piece.RenderSize));
+        MainWindow.PutNotice(notice, MainWindow.NoticeSpot.List); Pump(100);
+        Draw(window, "common-15-notice-beside");
+        Check(!Place(notice).IntersectsWith(Place(document)) && Place(notice).Left >= 0, "notices: with a document at the side, the notice stays over the list");
+        Grid.SetColumn(document, 0); Grid.SetColumnSpan(document, 2);
+        MainWindow.PutNotice(notice, MainWindow.NoticeSpot.Footer); Pump(100);
+        Draw(window, "common-16-notice-footer");
+        Check(Place(notice).Top >= Place(document).Bottom - 2 && Place(notice).Bottom <= panel.ActualHeight + 2, "notices: with a page over all the panel, the notice takes the place of the footer");
+        MainWindow.PutNotice(notice, MainWindow.NoticeSpot.Panel); Pump(100);
+        Check(Grid.GetColumnSpan(notice) == 2 && Grid.GetRowSpan(notice) == 1 && notice.MaxWidth == 560, "notices: and then it goes back to its place");
+        window.Close();
     }
 
     static void Buttons()
@@ -988,6 +1299,8 @@ internal static class Program
         Check(first[13].ActualHeight > 40, "buttons: they grow with the text");
         window.Close();
         foreach (var tall in Tall) Console.WriteLine("HEIGHT " + tall);
+        foreach (var small in Small) Console.WriteLine("SMALL TEXT " + small);
+        Check(Small.Count == 0 && textsSeen > 300, $"text: none of the {textsSeen} lines that were drawn is under 12");
         foreach (var square in Square) Console.WriteLine("NOT A CAPSULE " + square);
         Check(Square.Count == 0 && buttonsSeen > 100, $"buttons: all the {buttonsSeen} buttons that were drawn are capsules");
     }
@@ -996,7 +1309,7 @@ internal static class Program
     static void Draw(FrameworkElement content, string name, double halo = 0)
     {
         if (text > 1) { name += $"-{text * 100:0}"; content.UpdateLayout(); LookForCuts(content, name); }
-        LookAtButtons(content, name);
+        LookAtButtons(content, name); LookAtText(content, name);
         var size = new Rect(0, 0, content.ActualWidth + 2 * halo, content.ActualHeight + 2 * halo);
         var behind = new DrawingVisual();
         using (var dc = behind.RenderOpen())
@@ -1009,6 +1322,9 @@ internal static class Program
         var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(Renders, name + ".png")); encoder.Save(file);
     }
+
+    /// <summary>These pages read the disk in the background: a busy machine takes longer than the usual pause.</summary>
+    static void PumpUntil(Func<bool> ready) { for (int i = 0; i < 40 && !ready(); i++) Pump(250); }
 
     static void Check(bool ok, string message) { if (text > 1) return; if (!ok) throw new Exception(message); checks++; Console.WriteLine("PASS " + message); }
 }

@@ -101,6 +101,7 @@ public partial class MainWindow
     {
         if(windowDragging==dragging)return;
         windowDragging=dragging;
+        HoldTints();
         if(dragging)BarGlow.Cancel();
         else if(queryBusy&&!exiting)BarGlow.SetSearching(true);
     }
@@ -109,6 +110,7 @@ public partial class MainWindow
     void OnGlassStateChanged(object? sender,EventArgs e)
     {
         widgetsPanel?.FollowCapture();
+        FollowPages();
         // With battery saver or a remote desktop nothing behind Scout can be read, and the glass alone would not protect the text.
         if(liquidBackdrop is {} backdrop&&lastLiquidRefractionSnapshot is {} last&&last.Unread!=backdrop.CannotRead)ApplyLiquidRefractionState();
     }
@@ -206,6 +208,7 @@ public partial class MainWindow
             islandsTicking=true;
             islandsFused=Fusion.Prepare();
             islandClock.Reset();
+            HoldTints();
             CompositionTarget.Rendering+=OnIslandTick;
             IslandsGrid.LayoutUpdated+=OnIslandLayout;
         }
@@ -216,6 +219,7 @@ public partial class MainWindow
     {
         if(!islandsTicking)return;
         islandsTicking=false;
+        HoldTints();
         CompositionTarget.Rendering-=OnIslandTick;
         IslandsGrid.LayoutUpdated-=OnIslandLayout;
         ownGlass=1.0;

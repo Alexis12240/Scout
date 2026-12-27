@@ -127,6 +127,7 @@ public partial class NowPlayingBar : UserControl
         OpenSource?.Invoke();
     }
     internal void ShowEdge(double opacity)=>Rim.Show(opacity);
+    internal GlassRim Edge=>Rim;
     internal GlassLayers Glass=>field??=new(BackdropLens,GlassTint,Rim,ContactShadowLayer){Sides=GlassLayers.CapsuleSides};
 
     public void SetExpanded(bool expanded)
@@ -205,6 +206,20 @@ public partial class NowPlayingBar : UserControl
     /// <summary>Opacity of the island's own glass; zero while the fusion draws it.</summary>
     internal void SetGlassOpacity(double opacity) => GlassStack.Opacity = opacity;
 
+    /// <summary>The page of Scout behind the music. Windows only knows that a browser is playing.</summary>
+    internal (string AppId, string Name)? Page
+    {
+        get;
+        set
+        {
+            if (field == value)
+                return;
+            field = value;
+            if (mediaService is not null)
+                ApplyMediaSnapshot(mediaService.CurrentSnapshot);
+        }
+    }
+
     /// <summary>Applies a <see cref="NowPlayingSnapshot"/> to the pill UI. Safe to call from any thread.</summary>
     public void ApplyMediaSnapshot(NowPlayingSnapshot snapshot)
     {
@@ -215,6 +230,9 @@ public partial class NowPlayingBar : UserControl
                 Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => ApplyMediaSnapshot(snapshot)));
             return;
         }
+
+        if (Page is { } page && snapshot.IsAvailable && snapshot.SourceAppId == page.AppId)
+            snapshot = snapshot with { SourceDisplayName = page.Name };
 
         // When its application closes, the last song stays here in pause; there is nothing left to control.
         if (snapshot is { IsAvailable: true, HasTrackMetadata: true })

@@ -6,7 +6,7 @@ name: Pruebas completas
 # ya está en el traspaso y sus arreglos están en la unión.
 on:
   push:
-    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final, feature/cristal-dictado, feature/cristal-menos-trabajo, feature/cristal-primer-arranque, feature/cristal-ultimo-paso ]
+    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final, feature/cristal-sin-congelarse, feature/cristal-sin-congelarse-2, feature/cristal-version-2 ]
   workflow_dispatch:
 
 permissions:
@@ -100,6 +100,10 @@ jobs:
         if: always()
         timeout-minutes: 6
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --web-pages
+      - name: The window does not freeze
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --window-freeze
       - name: First run
         if: always()
         timeout-minutes: 6
@@ -108,6 +112,18 @@ jobs:
         if: always()
         timeout-minutes: 6
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --voice-orders
+      - name: Notices without the panel
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --quiet-notices
+      - name: Upload the notices
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: notices
+          path: tests/Scout.Startup.Checks/bin/Release/**/notice-*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload the row of a song
         if: always()
         uses: actions/upload-artifact@v4

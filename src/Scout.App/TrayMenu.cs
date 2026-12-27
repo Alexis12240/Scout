@@ -19,7 +19,7 @@ public partial class MainWindow
     internal static MenuItem TrayRowItem(string label,bool main=false)
     {
         var row=new MenuItem{MinHeight=TrayRow,Padding=new Thickness(12,0,12,0),
-            Header=new TextBlock{Text=label,FontSize=14,FontWeight=main?FontWeights.Medium:FontWeights.Normal,VerticalAlignment=VerticalAlignment.Center}.UseTheme(TextBlock.ForegroundProperty,"Ink")};
+            Header=new TextBlock{Text=label,FontSize=14.5,FontWeight=main?FontWeights.Medium:FontWeights.Normal,VerticalAlignment=VerticalAlignment.Center}.UseTheme(TextBlock.ForegroundProperty,"Ink")};
         row.Loaded+=(_,_)=>{if(row.Template?.FindName("MenuChrome",row) is Border chrome)chrome.CornerRadius=new CornerRadius(TrayPopup.Corner-TrayPopup.Edge);};
         return row;
     }

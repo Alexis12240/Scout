@@ -15,14 +15,15 @@ namespace Scout;
 
 /// <summary>A web page in a small window of glass beside the bar. The page itself is opaque: the browser paints it in a
 /// window that follows this one.</summary>
-internal sealed class WebWidgetWindow : Window
+internal sealed partial class WebWidgetWindow : Window
 {
     const double Radius=28,Seed=44,Room=12,GripSize=10;
-    const double Stiffness=320,Damping=26.7,CloseSeconds=0.16,ContentFrom=0.6;
+    const double ContentFrom=0.6;
 
     readonly Grid body=new(){Margin=new Thickness(Room),UseLayoutRounding=true,SnapsToDevicePixels=true};
     readonly GlassPlate glass=new(Radius,slim:false){VerticalAlignment=VerticalAlignment.Top};
     readonly WebWidgetFrame frame=new();
+    readonly FocusFade focus=new();
     readonly WebWidgetState sizes;
     readonly PageIcons icons;
     readonly Func<Size,double,(Point Corner,bool FromRight)> place;
@@ -30,6 +31,8 @@ internal sealed class WebWidgetWindow : Window
     IslandFrameClock frames;
     double growth,speed,closing=-1,closingFrom;
     bool ticking,gone,fromRight,moved;
+    bool fading;
+    int turn;
 
     internal WebWidgetDescriptor Page{get;}
     internal bool Pinned{get;private set;}
@@ -55,7 +58,7 @@ internal sealed class WebWidgetWindow : Window
     internal event Action<bool>? Refused;
     bool signingIn;
     /// <summary>It was opened to sign in, and has not been able to yet.</summary>
-    internal bool SigningIn{get=>signingIn;set{signingIn=value;ShowState();}}
+    internal bool SigningIn{get=>signingIn;set{signingIn=value;if(value)Enter(null);ShowState();}}
 
     /// <param name="place">Corner on the screen, in pixels, for a size in pixels and a scale.</param>
     internal WebWidgetWindow(WebWidgetDescriptor page,string profile,PageIcons icons,WebWidgetState sizes,Func<Size,double,(Point,bool)> place)
@@ -76,17 +79,22 @@ internal sealed class WebWidgetWindow : Window
         frame.ShowPage(page,icons.Find(page));
 
         glass.Unsettled+=StartTicking;
+        focus.Unsettled+=StartTicking;focus.Jumped+=ShowFocus;
         frame.CloseRequested+=()=>Leave();
         frame.ExpandRequested+=()=>ExpandRequested?.Invoke();
         frame.RetryRequested+=()=>{if(this.page?.State==WebPageState.Refused)Refused?.Invoke(false);this.page?.Retry();};
+        // With nothing before it, back is the welcome.
+        frame.BackRequested+=()=>{if(this.page?.Back()!=true)ShowWelcome();};
+        frame.ForwardRequested+=()=>{if(welcoming)Enter(null);else this.page?.Forward();};
         frame.RefusalRequested+=()=>this.page?.Refuse();
         frame.OutsideRequested+=()=>{MainWindow.OpenOutside(page);Leave();};
         frame.PinRequested+=()=>{Pinned=!Pinned;frame.ShowPinned(Pinned);};
         frame.Handle.MouseLeftButtonDown+=(_,e)=>
         {
             if(e.ButtonState!=MouseButtonState.Pressed||closing>=0)return;
-            moved=true;
-            DragMove();
+            moved=true;Taken();
+            glass.Held=true;
+            try{DragMove();}finally{glass.Held=false;}
         };
         frame.Slot.SizeChanged+=(_,_)=>FitPage();
         LocationChanged+=(_,_)=>{FitPage();glass.Moved();};
@@ -99,11 +107,12 @@ internal sealed class WebWidgetWindow : Window
         SourceInitialized+=(_,_)=>
         {
             var made=new WebWidgetPage(page,asked,icons,Handle){Holder=this};
-            this.page=made;
+            this.page=made;WatchTouch(made.Handle);
             made.StateChanged+=state=>{if(state==WebPageState.Refused)Refused?.Invoke(true);ShowState();};
             made.AccountSeen+=session=>{if(session&&signingIn)SigningIn=false;AccountSeen?.Invoke(session);};
             made.IconChanged+=()=>frame.ShowPage(page,icons.Find(page));
             made.EscapePressed+=()=>Leave();
+            made.HistoryChanged+=frame.ShowHistory;
             made.Unloaded+=Finish;
             made.NewsChanged+=announce=>NewsChanged?.Invoke(announce);
         };
@@ -131,10 +140,13 @@ internal sealed class WebWidgetWindow : Window
     {
         if(gone)return;
         bool visible=IsVisible;
-        closing=-1;
-        if(!visible){growth=ScoutMotion.Enabled?0:1;speed=0;}
+        closing=-1;fading=false;turn++;
+        body.BeginAnimation(OpacityProperty,!visible&&Motion.Level==MotionLevel.Reduced?Motion.FadeFloating(1,0):null);
+        if(!visible){growth=ScoutMotion.Enabled?0:1;speed=0;focus.Watch(true);ShowFocus();}
         Prepare();
-        sizes.MarkOpened(Page.Id);
+        if(!visible)ChooseWelcome(address);
+        else if(welcoming&&address is not null){ShowGlass(live,material,edge);Activate();Enter(address);return;}
+        if(!welcoming)sizes.MarkOpened(Page.Id);
         ShowGlass(live,material,edge);
         Pose(growth);
         if(!visible&&!moved)Follow();
@@ -142,6 +154,7 @@ internal sealed class WebWidgetWindow : Window
         // Only now does the window have the scale of its screen.
         if(!visible&&!moved)Follow();
         Activate();
+        if(welcoming){FocusWelcome();if(growth!=1)StartTicking();else Landed();return;}
         page!.Wake();
         if(address is not null)page.Go(address);
         else if(page.State is WebPageState.Offline or WebPageState.Failed or WebPageState.Refused)page.Retry();else page.Start().Observe("web-widget");
@@ -156,6 +169,15 @@ internal sealed class WebWidgetWindow : Window
         if(page is not null)live.Follow(page.Handle);
     }
 
+    internal IntPtr PageHandle=>page?.Handle??IntPtr.Zero;
+
+    internal void FollowCapture(LiquidBackdropCapture reading)
+    {
+        if(gone||Handle==IntPtr.Zero)return;
+        reading.Follow(Handle);
+        if(page is not null)reading.Follow(page.Handle);
+    }
+
     void Landed(){ShowState();page?.Focus();}
 
     void ShowState()
@@ -163,7 +185,7 @@ internal sealed class WebWidgetWindow : Window
         if(gone||page is null)return;
         frame.ShowState(page.State);
         frame.ShowSignIn(signingIn&&page.State==WebPageState.Ready);
-        if(page.State==WebPageState.Ready&&growth==1&&closing<0&&IsVisible){FitPage();page.Show();}
+        if(!welcoming&&page.State==WebPageState.Ready&&growth==1&&closing<0&&IsVisible){FitPage();page.Show();}
         else page.Hide(sleep:false);
     }
 
@@ -174,7 +196,17 @@ internal sealed class WebWidgetWindow : Window
         if(!atOnce&&closing>=0)return;
         signingIn=false;
         page?.Hide(sleep:true);
-        if(atOnce||!ScoutMotion.Enabled){Away();return;}
+        if(atOnce||Motion.Level==MotionLevel.None){Away();return;}
+        if(!Motion.Enabled)
+        {
+            closing=0;fading=true;
+            int mine=++turn;
+            var fade=Motion.FadeFloating(0);
+            // Opened again in the meantime, it stays.
+            fade.Completed+=(_,_)=>{if(mine==turn&&!gone)Away();};
+            body.BeginAnimation(OpacityProperty,fade);
+            return;
+        }
         closing=0;closingFrom=Math.Clamp(growth,0,1);
         StartTicking();
     }
@@ -182,8 +214,11 @@ internal sealed class WebWidgetWindow : Window
     void Away()
     {
         StopTicking();
-        closing=-1;growth=0;
+        closing=-1;growth=0;fading=false;turn++;
+        body.BeginAnimation(OpacityProperty,null);
         glass.Detach();
+        focus.Watch(false);
+        ForgetAside();
         Hide();
         Slept?.Invoke();
     }
@@ -196,7 +231,7 @@ internal sealed class WebWidgetWindow : Window
         if(gone)return;
         gone=true;
         NetworkChange.NetworkAvailabilityChanged-=OnNetwork;
-        StopTicking();glass.Detach();
+        StopTicking();StopGliding();glass.Detach();focus.Watch(false);
         page?.Dispose();
         Finished?.Invoke();
     }
@@ -224,9 +259,11 @@ internal sealed class WebWidgetWindow : Window
         double dt=frames.Advance(e);
         if(dt<=0)return;
         glass.Advance(dt);
+        if(!focus.Settled){focus.Advance(dt);ShowFocus();}
+        if(fading){if(glass.Settled&&focus.Settled)StopTicking();return;}
         if(closing>=0)
         {
-            closing+=dt/CloseSeconds;
+            closing+=dt/Motion.FloatLeaveSeconds;
             if(closing>=1){Away();return;}
             growth=closingFrom*(1-closing*closing);
         }
@@ -236,25 +273,29 @@ internal sealed class WebWidgetWindow : Window
             for(double left=dt;left>0;left-=0.004)
             {
                 double step=Math.Min(left,0.004);
-                speed+=(Stiffness*(1-growth)-Damping*speed)*step;
+                speed+=(Spring.Floating.Stiffness*(1-growth)-Spring.Floating.Damping*speed)*step;
                 growth+=speed*step;
             }
             if(Math.Abs(1-growth)<0.0008&&Math.Abs(speed)<0.02){growth=1;speed=0;Pose(1);glass.Moved();Landed();return;}
         }
-        else if(glass.Settled){StopTicking();return;}
+        else if(glass.Settled&&focus.Settled){StopTicking();return;}
         Pose(growth);
         glass.Moved();
     }
 
+    void ShowFocus(){glass.Presence=GlassPresence.Focused(focus.Value);frame.ContentStrength=focus.Content;}
+
     /// <summary>From a drop beside the bar to the whole window. The overshoot stays inside the room of the shadow.</summary>
     void Pose(double t)
     {
+        // It always leaves as the drop beside the bar.
+        if(closing>=0)growsFrom=new(Seed,Seed);
         double width=Math.Max(Seed,Width-Room*2),height=Math.Max(Seed,Height-Room*2),round=Math.Clamp(t,0,1);
-        glass.Width=Math.Min(width+Room/2,Seed+(width-Seed)*t);
-        glass.Height=Math.Min(height+Room/2,Seed+(height-Seed)*t);
+        glass.Width=Math.Min(width+Room/2,growsFrom.Width+(width-growsFrom.Width)*t);
+        glass.Height=Math.Min(height+Room/2,growsFrom.Height+(height-growsFrom.Height)*t);
         glass.HorizontalAlignment=fromRight?HorizontalAlignment.Right:HorizontalAlignment.Left;
         glass.Margin=new Thickness(fromRight?-Room/2:0,0,fromRight?0:-Room/2,-Room/2);
-        glass.Radius=Seed/2+(Radius-Seed/2)*round;
+        glass.Radius=growsFrom.Width>Seed?Radius:Seed/2+(Radius-Seed/2)*round;
         frame.Opacity=Math.Clamp((t-ContentFrom)/(1-ContentFrom),0,1);
         frame.IsHitTestVisible=frame.Opacity>0.5&&closing<0;
     }
@@ -278,6 +319,8 @@ internal sealed class WebWidgetWindow : Window
         page.Place((int)Math.Round(from.X),(int)Math.Round(from.Y),(int)Math.Round(to.X-from.X),(int)Math.Round(to.Y-from.Y));
     }
 
+    readonly List<Thumb> grips=[];
+
     void AddGrip(HorizontalAlignment across,VerticalAlignment down,Cursor cursor,int x,int y)
     {
         var grip=new Thumb
@@ -290,10 +333,11 @@ internal sealed class WebWidgetWindow : Window
             if(growth!=1||closing>=0)return;
             var area=System.Windows.Forms.Screen.FromHandle(Handle).WorkingArea;
             double scale=VisualTreeHelper.GetDpi(this).DpiScaleX;
-            if(x==1)Width=Math.Clamp(Width+e.HorizontalChange,WebWidgetState.LeastWidth+Room*2,Math.Max(WebWidgetState.LeastWidth,area.Width/scale)+Room*2);
+            if(x==1)Width=Math.Clamp(Width+e.HorizontalChange,WebWidgetState.LeastWidthOf(Page.Id)+Room*2,Math.Max(WebWidgetState.LeastWidthOf(Page.Id),area.Width/scale)+Room*2);
             if(y==1)Height=Math.Clamp(Height+e.VerticalChange,WebWidgetState.LeastHeight+Room*2,Math.Max(WebWidgetState.LeastHeight,area.Height/scale)+Room*2);
         };
         grip.DragCompleted+=(_,_)=>sizes.Keep(Page.Id,Width-Room*2,Height-Room*2);
+        grips.Add(grip);
         body.Children.Add(grip);
     }
 

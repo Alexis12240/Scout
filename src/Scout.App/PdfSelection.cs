@@ -19,7 +19,7 @@ public partial class PreviewView
     (int Page,int Glyph)? selectionAnchor,selectionHead;
     bool selectingPdf,pdfSelectionReady;
     readonly System.Windows.Threading.DispatcherTimer pdfSelectionScroll=new(){Interval=TimeSpan.FromMilliseconds(50)};
-    internal Action<string> PdfClipboardWrite=Clipboard.SetText;
+    internal Func<string,Task> PdfClipboardWrite=text=>SharedClipboard.SetText(text);
     void InitializePdfSelection()
     {
         if(pdfSelectionReady)return;pdfSelectionReady=true;
@@ -150,9 +150,9 @@ public partial class PreviewView
                 return selected.ToString();
             },cancellation.Token);
             if(cancellation.IsCancellationRequested||generation!=pdfGeneration)return;
-            if(File.GetLastWriteTimeUtc(path).Ticks!=stamp)throw new IOException(UiText.Get(UiStrings.PdfChanged));
+            if(await PdfStampOf(path)!=stamp)throw new IOException(UiText.Get(UiStrings.PdfChanged));
             if(result.Length==0){Note.Text=UiText.Get(UiStrings.PdfNoSelectableText);return;}
-            PdfClipboardWrite(result);Note.Text=UiText.Get(UiStrings.PdfCopied);
+            await PdfClipboardWrite(result);Note.Text=UiText.Get(UiStrings.PdfCopied);
         }
         catch(OperationCanceledException){}
         catch(Exception error){Note.Text=UiText.Get(UiStrings.PdfCopyFailed)+" "+error.Message;}

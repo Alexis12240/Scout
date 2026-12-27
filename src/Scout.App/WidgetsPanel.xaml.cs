@@ -15,7 +15,7 @@ public partial class WidgetsPanel : Popup
     internal const double Gap=LiquidIslandMotion.Gap,PanelWidth=400;
     const double RestRadius=30,SeedRadius=16,SeedSize=44,SeedTop=15;
     // The panel overshoots about 3 % and is still after some 400 ms. It leaves faster, without a bounce.
-    const double Stiffness=320,Damping=26.7,CloseSeconds=0.16,ContentFrom=0.6;
+    const double ContentFrom=0.6;
 
     readonly MainWindow owner;
     readonly LiquidLegibility legibility;
@@ -24,6 +24,8 @@ public partial class WidgetsPanel : Popup
     readonly Func<ScoutTask?> task;
     readonly ScoutTimer timer;
     readonly Func<bool> timed;
+    readonly GlassLayers layers;
+    readonly FocusFade focus=new();
     LiquidBackdropCapture? backdrop;
     IslandFrameClock frames;
     double growth,speed,closing=-1,closingFrom;
@@ -40,7 +42,9 @@ public partial class WidgetsPanel : Popup
         // The bar is black at the top with either theme, and so is this.
         Resources.MergedDictionaries.Add(ThemePalette.Glass);
         PlacementTarget=owner;CustomPopupPlacementCallback=Place;
-        legibility=new(Tint,Shadow);
+        legibility=new(Tint,Shadow,rim:Rim);
+        layers=new(Lens);
+        focus.Unsettled+=()=>{if(closing<0)StartTicking();};focus.Jumped+=ShowFocus;
         LensMask.SizeChanged+=(_,_)=>ClipLens();
         Contents.SizeChanged+=(_,_)=>{if(!ticking)Pose(growth);};
         clock.Tick+=(_,_)=>Refresh();
@@ -60,10 +64,11 @@ public partial class WidgetsPanel : Popup
         Scroller.MaxHeight=Math.Max(SeedSize*4,screen.Height/VisualTreeHelper.GetDpi(owner).DpiScaleY-2*Body.Margin.Top);
         Contents.Measure(new Size(PanelWidth,double.PositiveInfinity));
         growth=ScoutMotion.Enabled?0:1;speed=0;closing=-1;
-        Pose(growth);
+        focus.Watch(true);ShowFocus();
         IsOpen=true;
         clock.Start();
         if(growth<1)StartTicking();
+        else if(Motion.Level==MotionLevel.Reduced)Body.BeginAnimation(UIElement.OpacityProperty,Motion.FadeFloating(1,0));
     }
 
     /// <summary>The same material as the bar over its whole height; the tint goes up where the desktop is too bright for the text.</summary>
@@ -71,7 +76,7 @@ public partial class WidgetsPanel : Popup
     {
         Tint.Background=tint;
         Tint.BorderBrush=LiquidBrushes.CreateGlassBorder();
-        Tint.BorderThickness=new Thickness(LiquidBrushes.IsHighContrast?1:0);
+        Tint.BorderThickness=new Thickness(LiquidBrushes.IsHighContrast?2:0);
         Rim.Flat=frosted;Rim.Show(edge);
         var muted=ThemePalette.OnGlass("Muted") is SolidColorBrush brush?(Color)brush.GetAnimationBaseValue(SolidColorBrush.ColorProperty):Colors.Gray;
         legibility.SetBaseline(frosted||LiquidBrushes.IsHighContrast?null:tint,true,muted);
@@ -79,7 +84,7 @@ public partial class WidgetsPanel : Popup
         {
             backdrop?.DetachSurface(Lens);
             backdrop=live;
-            backdrop?.AttachSurface(Lens);
+            backdrop?.AttachSurface(layers);
         }
         Lens.Visibility=live is null?Visibility.Collapsed:Visibility.Visible;
     }
@@ -87,15 +92,24 @@ public partial class WidgetsPanel : Popup
     internal void Leave(bool atOnce=false)
     {
         if(!IsOpen)return;
-        if(atOnce||!ScoutMotion.Enabled){Finish();return;}
+        if(atOnce||Motion.Level==MotionLevel.None){Finish();return;}
         if(closing>=0)return;
+        if(!Motion.Enabled)
+        {
+            closing=0;StopTicking();
+            Contents.IsHitTestVisible=false;
+            var fade=Motion.FadeFloating(0);
+            fade.Completed+=(_,_)=>{if(closing>=0)Finish();};
+            Body.BeginAnimation(UIElement.OpacityProperty,fade);
+            return;
+        }
         closing=0;closingFrom=Math.Clamp(growth,0,1);
         StartTicking();
     }
 
     void Finish()
     {
-        StopTicking();clock.Stop();closing=-1;
+        StopTicking();clock.Stop();closing=-1;focus.Watch(false);
         backdrop?.DetachSurface(Lens);backdrop=null;
         IsOpen=false;
         Finished?.Invoke();
@@ -118,9 +132,10 @@ public partial class WidgetsPanel : Popup
     {
         double dt=frames.Advance(e);
         if(dt<=0)return;
+        if(!focus.Settled){focus.Advance(dt);ShowFocus();}
         if(closing>=0)
         {
-            closing+=dt/CloseSeconds;
+            closing+=dt/Motion.FloatLeaveSeconds;
             if(closing>=1){Finish();return;}
             growth=closingFrom*(1-closing*closing);
         }
@@ -130,13 +145,21 @@ public partial class WidgetsPanel : Popup
             for(double left=dt;left>0;left-=0.004)
             {
                 double step=Math.Min(left,0.004);
-                speed+=(Stiffness*(1-growth)-Damping*speed)*step;
+                speed+=(Spring.Floating.Stiffness*(1-growth)-Spring.Floating.Damping*speed)*step;
                 growth+=speed*step;
             }
-            if(Math.Abs(1-growth)<0.0008&&Math.Abs(speed)<0.02){growth=1;StopTicking();}
+            if(Math.Abs(1-growth)<0.0008&&Math.Abs(speed)<0.02){growth=1;speed=0;if(focus.Settled)StopTicking();}
         }
         Pose(growth);
         backdrop?.UpdateCrops();
+    }
+
+    /// <summary>With another application in use, the glass and what it holds step back like the bar does.</summary>
+    void ShowFocus()
+    {
+        var presence=GlassPresence.Focused(focus.Value);
+        layers.Presence=presence;Rim.Light=presence.Light;Shadow.Presence=presence.Shadow;
+        Pose(growth);
     }
 
     /// <summary>From a drop beside the bar to the whole panel.</summary>
@@ -155,8 +178,9 @@ public partial class WidgetsPanel : Popup
             Shadow.InvalidateVisual();Rim.InvalidateVisual();
             ClipLens();
         }
-        Contents.Opacity=Math.Clamp((t-ContentFrom)/(1-ContentFrom),0,1);
-        Contents.IsHitTestVisible=Contents.Opacity>0.5&&closing<0;
+        double seen=Math.Clamp((t-ContentFrom)/(1-ContentFrom),0,1);
+        Contents.Opacity=seen*focus.Content;
+        Contents.IsHitTestVisible=seen>0.5&&closing<0;
     }
 
     void ClipLens()
@@ -187,25 +211,15 @@ public partial class WidgetsPanel : Popup
         var bar=owner.BarBounds;
         var origin=owner.PointToScreen(new Point());
         var area=System.Windows.Forms.Screen.FromPoint(new((int)(origin.X+target.Width/2),(int)(origin.Y+bar.Top*scale))).WorkingArea;
-        double top=(bar.Top-margin)*scale,right=(bar.Right+Gap-margin)*scale,left=(bar.Left-Gap-margin)*scale-popup.Width;
         double inside=margin*scale;
-        double x;
-        bool before=toTheLeft;
-        toTheLeft=false;
-        if(origin.X+right+inside+popup.Width<=area.Right)x=right;
-        else if(origin.X+left+inside>=area.Left){x=left;toTheLeft=true;}
-        else
-        {
-            // No room at either side: under the bar, against its right end.
-            x=(bar.Right-margin)*scale-popup.Width;top=(bar.Bottom+Gap-margin)*scale;toTheLeft=true;
-        }
-        if(before!=toTheLeft)Glass.HorizontalAlignment=toTheLeft?HorizontalAlignment.Right:HorizontalAlignment.Left;
-        double bottom=origin.Y+top+inside+popup.Height;
-        if(bottom>area.Bottom)top-=bottom-area.Bottom;
-        return [new(new Point(x,top),PopupPrimaryAxis.None)];
+        var onScreen=new Rect(origin.X+bar.X*scale,origin.Y+bar.Y*scale,bar.Width*scale,bar.Height*scale);
+        var (corner,fromRight)=BesideBar.Place(onScreen,popup,new Rect(area.Left,area.Top,area.Width,area.Height),Gap*scale,owner.PinnedPages());
+        if(fromRight!=toTheLeft){toTheLeft=fromRight;Glass.HorizontalAlignment=toTheLeft?HorizontalAlignment.Right:HorizontalAlignment.Left;}
+        return [new(new Point(corner.X-origin.X-inside,corner.Y-origin.Y-inside),PopupPrimaryAxis.None)];
     }
 
     internal void Observe(Border lens,BackdropSample sample){if(ReferenceEquals(lens,Lens))legibility.Observe(sample);}
     internal bool Settled=>legibility.Settled;
+    internal void HoldTint(bool held)=>legibility.Held=held;
     internal void AdvanceLegibility(double elapsed,bool animate)=>legibility.Advance(elapsed,animate);
 }
