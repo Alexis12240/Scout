@@ -21,9 +21,13 @@ internal static partial class Program
     static async Task RunEntranceChecks(MainWindow window)
     {
         // A server without a screen comes with the animations of Windows off.
-        if(!SystemParameters.ClientAreaAnimation&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")AllowAnimations(0x1043,0,1,0);
-        await Started(window);
+        if(!SystemParameters.ClientAreaAnimation&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")AllowAnimations(0x1043,0,1,2);
+        // Every fault is told at once: the pictures of what comes after one also help to understand it.
+        var faults=new List<string>();
+        void Check(bool right,string what){if(right)Program.Check(true,what);else{faults.Add(what);Console.WriteLine("FAIL "+what);}}
         var box=(TextBox)Get(window,"QueryBox")!;box.Clear();
+        if(!window.IsVisible)Call(window,"ShowScout");
+        await Started(window);
         var settings=(ScoutSettings)Get(window,"settings")!;var stage=(FrameworkElement)Get(window,"Stage")!;var surface=(FrameworkElement)Get(window,"Surface")!;
         var strip=(NowPlayingBar)Get(window,"NowPlayingStrip")!;var button=(FrameworkElement)Get(window,"NowPlayingToggleButton")!;var cover=(FrameworkElement)Get(window,"CoverTravel")!;
         var bars=(PlayingBars)Get(window,"PlayingBars")!;var mascot=(FrameworkElement)Get(window,"WindowDragHandle")!;var art=(FrameworkElement)strip.FindName("ArtFrame");
@@ -133,5 +137,6 @@ internal static partial class Program
         Call(window,"LeaveScout");for(int i=0;i<50&&window.IsVisible;i++)await Task.Delay(20);
         Check(!window.IsVisible&&surface.Clip is null,"entrance: without animations it only fades");
         Call(window,"ShowScout");Whole("without animations");
+        if(faults.Count>0)throw new Exception($"{faults.Count} faults: "+string.Join(" · ",faults));
     }
 }
