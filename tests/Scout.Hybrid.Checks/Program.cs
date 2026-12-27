@@ -964,17 +964,44 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
             $"DigUp calibration: non-code query prefers PDF over .cs: {q}");
     }
 
-    // 8. All-caps acronym / proper noun in filename ("cfe.pdf" on "recibo de luz CFE marzo")
-    //    keeps full name weight instead of being downgraded as a generic stray word.
+    // 8. Proper nouns / distinctive filenames win regardless of casing ("cfe", "CFE", "Telmex", "Hinojosa")
     var cfePdf = H(@"C:\docs\cfe.pdf", "comprobante de servicio electrico");
     var gasPdf = H(@"C:\docs\recibo gas.pdf", "recibo de servicio domestico");
-    var cfeFused = HybridSearch.Fuse(
-        "recibo de luz CFE marzo",
-        lexical: [gasPdf, cfePdf],
-        names: [cfePdf, gasPdf],
-        semantic: [new(cfePdf, 0.65f), new(gasPdf, 0.65f)]);
-    Check(cfeFused[0].Hit.Path == cfePdf.Path,
-        "DigUp calibration: all-caps acronym filename (cfe.pdf) keeps full name weight over generic word match (recibo gas.pdf)");
+    foreach (string q in new[] { "recibo de luz CFE marzo", "recibo de luz cfe marzo" })
+    {
+        var cfeFused = HybridSearch.Fuse(
+            q,
+            lexical: [gasPdf, cfePdf],
+            names: [cfePdf, gasPdf],
+            semantic: [new(cfePdf, 0.65f), new(gasPdf, 0.65f)]);
+        Check(cfeFused[0].Hit.Path == cfePdf.Path,
+            $"DigUp calibration: distinctive stem filename (cfe.pdf) wins regardless of casing: {q}");
+    }
+
+    var telmexPdf = H(@"C:\docs\telmex.pdf", "estado de cuenta internet");
+    var aguaPdf = H(@"C:\docs\factura agua.pdf", "factura servicio municipal");
+    var telmexFused = HybridSearch.Fuse(
+        "factura telmex febrero",
+        lexical: [aguaPdf, telmexPdf],
+        names: [telmexPdf, aguaPdf],
+        semantic: [new(telmexPdf, 0.65f), new(aguaPdf, 0.65f)]);
+    Check(telmexFused[0].Hit.Path == telmexPdf.Path,
+        "DigUp calibration: lowercase proper-noun filename (telmex.pdf) beats generic word match (factura agua.pdf)");
+
+    // 9. 2-word conceptual query ("enfriar motor") with 8 saturated distractors repeating "motor" at 0.68 vs 0.88 semantic doc
+    var eightMotorDistractors = Enumerable.Range(1, 8)
+        .Select(i => H($@"C:\docs\motor_nota_{i}.txt", $"nota breve sobre motor numero {i}"))
+        .ToArray();
+    var coolingDoc = H(@"C:\docs\disipacion_termica_radiador.pdf", "reduccion de temperatura por ventilacion forzada");
+    var twoWordSemList = new List<SemanticHit> { new(coolingDoc, 0.88f) };
+    twoWordSemList.AddRange(eightMotorDistractors.Select(d => new SemanticHit(d, 0.68f)));
+    var twoWordFused = HybridSearch.Fuse(
+        "enfriar motor",
+        lexical: eightMotorDistractors,
+        names: eightMotorDistractors,
+        semantic: twoWordSemList);
+    Check(twoWordFused.Count == 9 && twoWordFused[0].Hit.Path == coolingDoc.Path,
+        "DigUp calibration: 2-word conceptual query ('enfriar motor') ranks 0.88 semantic doc #1 over 8 saturated 'motor' distractors");
 }
 
 Console.WriteLine($"{checks}/{checks} checks passed");
