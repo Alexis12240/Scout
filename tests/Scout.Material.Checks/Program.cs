@@ -391,10 +391,10 @@ internal static class Program
   {
    Scout.ThemePalette.Apply(resources,mode,"ShellCyan",new(false,false));window.SetMaterial(true,opacity);
    DwmGetWindowAttribute(hwnd,38,out var backdrop,4);
-   var color=window.Surface.Background is LinearGradientBrush black?black.GradientStops[^1].Color:((SolidColorBrush)window.Surface.Background).Color;
+   var color=((SolidColorBrush)window.Surface.Background).Color;
    if(backdrop==3)throw new Exception("Windows pone su material detrás de una pieza que dibuja su propia curva.");
    // Nothing blurs what is behind, so it stays readable whatever the transparency setting says.
-   bool follows=mode=="Oscuro"?color.A==230&&color.R==30:color.A==246&&color.R==250;
+   bool follows=color.A==246&&color.R==(mode=="Oscuro"?24:250);
    if(!follows)throw new Exception("El material no sigue el tema actual al cambiar sin cerrar ventana.");
    if(Rim(window).Visibility!=(mode=="Oscuro"?Visibility.Visible:Visibility.Collapsed))throw new Exception("La orilla de luz es solo de lo oscuro.");
    window.Surface.Width=420;window.Surface.Height=180;window.Surface.Measure(new Size(420,180));window.Surface.Arrange(new Rect(0,0,420,180));window.Surface.UpdateLayout();
@@ -426,7 +426,9 @@ internal static class Program
   // Interior points away from labels/borders: no WPF overlay in the first 22 px.
   int Seen(int y)=>pixels[(y*420+30)*4+3];
   if(pixels[3]!=0||pixels[(179*420+419)*4+3]!=0)throw new Exception(name+": la esquina no es curva.");
-  if(Scout.ThemePalette.IsDark)
+  // The menu of the tray is the grey of the other menus; a dialog is black that opens.
+  if(Scout.ThemePalette.IsDark&&window is Scout.TrayPopup&&window.Surface.Background is not SolidColorBrush{Color:{R:24}})throw new Exception(name+": no es el gris de los menús.");
+  if(Scout.ThemePalette.IsDark&&window is not Scout.TrayPopup)
   {
    if(window.Surface.Background is not LinearGradientBrush black||black.GradientStops[0].Color.A!=242)throw new Exception(name+": falta el negro en degradado.");
    if(Math.Abs(Seen(10)-black.GradientStops[0].Color.A)>1||Seen(50)>Seen(10)||Seen(150)>=Seen(50)||Seen(150)<229)throw new Exception($"{name}: el negro no se abre hacia abajo ({Seen(10)}, {Seen(50)}, {Seen(150)}).");

@@ -21,6 +21,8 @@ internal static class ThemePalette
     internal static bool Plain {get;private set;}
     /// <summary>That color, for what is dark whatever the theme says.</summary>
     internal static readonly Color PlainColor=Color.FromRgb(0x20,0x20,0x24);
+    /// <summary>What was found and what needs a look, in every document and every notice. The words over it are <see cref="OverAmber"/>.</summary>
+    internal static readonly Color Amber=Color.FromRgb(0xFF,0xB9,0x28),OverAmber=Color.FromRgb(0x14,0x14,0x1B);
     internal static void SetPlain(ResourceDictionary resources,bool plain)
     {
         if(Plain==plain)return;
@@ -126,6 +128,9 @@ internal static class ThemePalette
         Set("BorderBrush","#687080","#858E9B");Set("ControlTrackBrush","#687080","#858E9B");
         Set("PreviewCanvasBrush","#16171B","#E7EAF0");Set("IconSurfaceBrush","#343842","#E1E6EF");
         Set("WarningBrush","#FFD294","#85510A");
+        Put(resources,"AmberBrush",Amber);Put(resources,"OverAmberBrush",OverAmber);
+        // A button over a document: the page is content, so the button has no lens and is dark enough over white paper.
+        Put(resources,"OverDocumentBrush",HighContrast?SystemColors.WindowColor:Color.FromArgb(189,0,0,0));
         if(HighContrast)
         {
             foreach(var key in new[]{"SurfaceBrush","RaisedBrush","PreviewCanvasBrush","IconSurfaceBrush"})Put(resources,key,SystemColors.WindowColor);

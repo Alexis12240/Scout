@@ -37,7 +37,7 @@
   </Grid>
   <Border x:Name="PageBack" Grid.Row="1" CornerRadius="18" Background="#191A1D">
    <StackPanel x:Name="Message" VerticalAlignment="Center" Margin="24">
-    <Path x:Name="Warning" Data="{StaticResource WarningGlyph}" Width="32" Height="28" Stretch="Uniform" Fill="#FFB020" Margin="0,0,0,14"/>
+    <Path x:Name="Warning" Data="{StaticResource WarningGlyph}" Width="32" Height="28" Stretch="Uniform" Fill="{DynamicResource AmberBrush}" Margin="0,0,0,14"/>
     <TextBlock x:Name="MessageTitle" FontSize="15" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap"/>
     <TextBlock x:Name="MessageDetail" FontSize="12.5" Margin="0,4,0,0" Foreground="{DynamicResource Muted}" TextAlignment="Center" TextWrapping="Wrap"/>
     <Button x:Name="Outside" Style="{StaticResource PrimaryButton}" Margin="0,16,0,0" HorizontalAlignment="Center" Visibility="Collapsed"/>

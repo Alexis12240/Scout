@@ -28,7 +28,7 @@ public partial class VideoStage : UserControl
     const double Near = 8;
 
     static readonly TimeSpan FadeTime = TimeSpan.FromMilliseconds(200);
-    static readonly Brush Amber = Frozen(Color.FromRgb(0xFF, 0xB9, 0x28));
+    static readonly Brush Amber = Frozen(ThemePalette.Amber);
 
     readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromMilliseconds(100) };
     readonly DispatcherTimer rest = new() { Interval = TimeSpan.FromSeconds(2) };

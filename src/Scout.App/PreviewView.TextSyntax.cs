@@ -179,7 +179,7 @@ public partial class PreviewView
     static readonly Brush MatchBrush = Amber(0x59), CurrentMatchBrush = Amber(0xD9), MatchLineBrush = Amber(0x14);
     static Brush Amber(byte alpha)
     {
-        var brush = new SolidColorBrush(Color.FromArgb(alpha, 0xFF, 0xB9, 0x28));
+        var brush = new SolidColorBrush(Color.FromArgb(alpha, ThemePalette.Amber.R, ThemePalette.Amber.G, ThemePalette.Amber.B));
         brush.Freeze();
         return brush;
     }
