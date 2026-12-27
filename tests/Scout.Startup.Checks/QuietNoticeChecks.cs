@@ -27,7 +27,7 @@ internal static partial class Program
         }
         async Task Search(string text){box.Text=text;((DispatcherTimer)Get(window,"searchTimer")!).Stop();await ((Task)Call(window,"RefreshResults",false)!).WaitAsync(TimeSpan.FromSeconds(20));await Settle();}
 
-        string Now()=>$"compact {Get(window,"compact")}, panel {panel.IsVisible} {panel.ActualHeight:0}, notice {host.IsVisible} {(host.IsVisible?Place(host):default):0}, window {window.Top:0} {window.Height:0}, loaded {window.IsLoaded}, text '{box.Text}'";
+        string Now()=>$"compact {Get(window,"compact")}, panel {panel.IsVisible} {panel.ActualHeight:0}, notice {host.IsVisible} {(host.IsVisible?Place(host):default):0}, window {window.Top:0} {window.Height:0}, loaded {window.IsLoaded}, text '{box.Text}', page {Get(window,"internalPageOpen")} '{((TextBlock)Get(window,"PageTitle")!).Text}', web {Get(window,"webVisible")}, preview {Get(window,"previewOpen")}, menu {Get(window,"actionPanelOpen")}, suggestions {Get(window,"showSuggestions")}, mode {Get(window,"mode")}, compact mode {((ScoutSettings)Get(window,"settings")!).CompactLauncher}";
         // Just shown, the window has not finished loading and does not change its layout yet.
         await Settle();
         box.Clear();Call(window,"HideNotice");await Settle(600);
