@@ -26,6 +26,7 @@ internal sealed class WebWidgetPage : IDisposable
     DateTime used=DateTime.UtcNow;
     bool announces,looking;
     CoreWebView2Controller? controller;
+    PageFitter? fitter;
     Task? starting;
     bool shown,awake,disposed,played;
     /// <summary>Where it was asked to go, until it gets there: a failure on the way tries this again, not the first page.</summary>
@@ -39,6 +40,8 @@ internal sealed class WebWidgetPage : IDisposable
     /// <summary>The window it is seen in, to ask on top of it.</summary>
     internal System.Windows.Window? Holder { get; init; }
     internal event Action? IconChanged,EscapePressed,Unloaded;
+    /// <summary>Whether there is something to go back to, and forward to.</summary>
+    internal event Action<bool,bool>? HistoryChanged;
 
     internal WebPageState State{get;private set;}=WebPageState.Opening;
     internal IntPtr Handle=>host.Handle;
@@ -141,13 +144,25 @@ internal sealed class WebWidgetPage : IDisposable
         };
         core.SourceChanged+=(_,_)=>{if(WebSession.IsRefusal(core.Source))Set(WebPageState.Refused);};
         PagePermission.Watch(core,()=>disposed||!awake?null:Holder);
+        var fits=new PageFitter(core,()=>made.Bounds.Width/made.RasterizationScale,()=>made.ZoomFactor,zoom=>made.ZoomFactor=zoom,()=>shown&&!disposed);
+        fitter=fits;
+        made.ZoomFactorChanged+=(_,_)=>fits.Zoomed();
+        made.RasterizationScaleChanged+=(_,_)=>fits.Placed();
+        core.HistoryChanged+=(_,_)=>Tolerate(()=>HistoryChanged?.Invoke(core.CanGoBack,core.CanGoForward));
         core.NewWindowRequested+=(_,e)=>
         {
             // A sign-in opens a small window with a size and has to answer to this page, so it stays inside the browser.
-            // Any other link goes to the user's own browser instead of taking the place of the page.
+            // Any other link opens apart instead of taking the place of the page, which would cut the music: in Scout when it is
+            // of the same service, and in the user's own browser when it is not.
             if(e.WindowFeatures.HasSize)return;
+            var way=PageLinks.For(page.Id,e.Uri,e.IsUserInitiated);
+            if(way==PageLinks.Way.InScout)
+            {
+                new BrowserPopupWindow(shown?Holder:null,"Scout · "+page.Title){Topmost=true}.AttachNewWindow(core.Environment,e);
+                return;
+            }
             e.Handled=true;
-            if(!Queries.IsWeb(e.Uri)||!e.IsUserInitiated)return;
+            if(way!=PageLinks.Way.Outside)return;
             try{Launcher.Open(e.Uri);}
             catch(Exception error) when(error is System.ComponentModel.Win32Exception or IOException or InvalidOperationException){FailureLog.RecordTolerated(error,"web-widget-link");}
         };
@@ -293,7 +308,12 @@ internal sealed class WebWidgetPage : IDisposable
     {
         if(controller is null||!GetClientRect(host.Handle,out var area))return;
         var bounds=new Rectangle(0,0,area.Right,area.Bottom);
-        Tolerate(()=>{if(controller.Bounds!=bounds)controller.Bounds=bounds;});
+        Tolerate(()=>
+        {
+            // Both at once, or it would be seen cut for a moment.
+            if(controller.Bounds!=bounds)controller.SetBoundsAndZoomFactor(bounds,fitter?.Wanted(bounds.Width/controller.RasterizationScale)??1);
+        });
+        fitter?.Placed();
     }
 
     internal void Show()
@@ -312,6 +332,18 @@ internal sealed class WebWidgetPage : IDisposable
         News.Seen();Quote=null;NewsChanged?.Invoke(false);
         Tolerate(()=>{if(controller is not null)controller.IsVisible=true;});
     }
+
+    /// <summary>Whether it was asked to load and has not closed since.</summary>
+    internal bool Started=>starting is not null;
+
+    /// <summary>False when there is nothing before.</summary>
+    internal bool Back()
+    {
+        bool there=false;
+        Tolerate(()=>{if(controller?.CoreWebView2 is not {CanGoBack:true} core)return;core.GoBack();there=true;});
+        return there;
+    }
+    internal void Forward()=>Tolerate(()=>{if(controller?.CoreWebView2 is {CanGoForward:true} core)core.GoForward();});
 
     internal void Focus()=>Tolerate(()=>{if(shown)controller?.MoveFocus(CoreWebView2MoveFocusReason.Programmatic);});
 
@@ -377,7 +409,7 @@ internal sealed class WebWidgetPage : IDisposable
     internal CoreWebView2? Core=>controller?.CoreWebView2;
     internal CoreWebView2? Player=>played?controller?.CoreWebView2:null;
 
-    bool Playing
+    internal bool Playing
     {
         get
         {
@@ -403,7 +435,8 @@ internal sealed class WebWidgetPage : IDisposable
 
     void Close()
     {
-        var closing=controller;controller=null;starting=null;
+        var closing=controller;controller=null;starting=null;fitter=null;
+        HistoryChanged?.Invoke(false,false);
         try{closing?.Close();}catch(Exception error) when(error is COMException or InvalidOperationException){}
     }
 

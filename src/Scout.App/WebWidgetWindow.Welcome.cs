@@ -1,0 +1,136 @@
+using System;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Scout.Core;
+using Scout.Glass;
+namespace Scout;
+
+/// <summary>A page of music starts with something of Scout: the page comes, and only then is loaded, when it is asked for.</summary>
+internal sealed partial class WebWidgetWindow
+{
+    const double WelcomeWidth=400;
+    MusicWelcome? welcome;
+    bool welcoming;
+    /// <summary>What the glass grows from; the drop beside the bar, or the welcome when the page takes its place.</summary>
+    Size growsFrom=new(Seed,Seed);
+
+    /// <summary>Gives the window its welcome. Only the pages of music have one.</summary>
+    internal void UseWelcome(Func<(SystemMediaWidgetService? Player,Func<Task<bool>> Ask)> music)
+    {
+        if(welcome is not null||MusicPlaces.Of(Page).Count==0)return;
+        listen=music;
+        welcome=new MusicWelcome{ReadCover=NowPlayingBar.DecodeArt};
+        welcome.ShowPage(Page);
+        welcome.Ordered+=Order;
+        welcome.Chosen+=address=>Enter(address);
+        welcome.Resized+=()=>{if(!welcoming)return;FitWelcome();if(IsVisible&&closing<0)Settle();};
+        welcome.SongOpened+=()=>Enter(null);
+        frame.Welcome=welcome;
+        frame.HomeRequested+=ShowWelcome;
+        IsVisibleChanged+=(_,_)=>Listen();
+    }
+    Func<(SystemMediaWidgetService? Player,Func<Task<bool>> Ask)>? listen;
+
+    SystemMediaWidgetService? player;
+    Func<Task<bool>>? askPage;
+
+    // Out of sight it does not listen: every change of song would draw a cover nobody sees.
+    void Listen()
+    {
+        if(player is not null)player.SnapshotChanged-=Hear;
+        player=null;
+        if(welcome is null||!welcoming||!IsVisible||listen?.Invoke() is not {} music)return;
+        welcome.PagePlays=page?.Playing==true;
+        (player,askPage)=music;
+        if(player is not null)player.SnapshotChanged+=Hear;
+        welcome.ShowTrack(player?.CurrentSnapshot??NowPlayingSnapshot.Empty);
+    }
+
+    void Hear(NowPlayingSnapshot next)
+    {
+        if(Dispatcher.HasShutdownStarted)return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background,()=>
+        {
+            if(gone||player is null||welcome is null)return;
+            welcome.PagePlays=page?.Playing==true;
+            welcome.ShowTrack(next);
+        });
+    }
+
+    /// <summary>The same orders as the music island.</summary>
+    void Order(MusicWelcome.Order order,Button button)
+    {
+        IconBend.Tap(button);
+        if(player is {} media)Ask().Observe("music-welcome");
+
+        async Task Ask()
+        {
+            bool done=await Task.Run(()=>order switch{MusicWelcome.Order.Previous=>media.TryPreviousAsync(),MusicWelcome.Order.Next=>media.TryNextAsync(),_=>media.TryTogglePlayPauseAsync()});
+            // Some pages leave without answer what Windows asks of them; then the page itself is asked.
+            if(!done&&order==MusicWelcome.Order.Play&&askPage is {} ask)await ask();
+        }
+    }
+
+    /// <summary>With the page already there it opens as it was left; to sign in, or with somewhere to go, the page is wanted at once.</summary>
+    void ChooseWelcome(string? address)
+    {
+        growsFrom=new(Seed,Seed);
+        bool wanted=welcome is not null&&address is null&&!signingIn&&(welcoming||page?.Started!=true);
+        SetWelcoming(wanted);
+        if(wanted)FitWelcome();else FitPageSize();
+    }
+
+    void SetWelcoming(bool on)
+    {
+        welcoming=on;
+        frame.ShowWelcome(on,left:page?.Started==true);
+        foreach(var grip in grips)grip.Visibility=on?Visibility.Collapsed:Visibility.Visible;
+        Listen();
+    }
+
+    void FitWelcome()
+    {
+        Width=WelcomeWidth+Room*2;
+        Height=frame.HeightWithWelcome(WelcomeWidth)+Room*2;
+    }
+
+    void FitPageSize()
+    {
+        var size=sizes.SizeOf(Page.Id);
+        Width=size.Width+Room*2;Height=size.Height+Room*2;
+    }
+
+    /// <summary>Back to the welcome. The page stays behind as it is, and its music goes on.</summary>
+    internal void ShowWelcome()
+    {
+        if(gone||welcome is null||welcoming||closing>=0||!IsVisible)return;
+        SetWelcoming(true);
+        ShowState();
+        FitWelcome();
+        Settle();
+        welcome.FocusSearch();
+    }
+
+    /// <summary>From the welcome to the page.</summary>
+    /// <param name="address">Null to find it as it was left.</param>
+    void Enter(string? address)
+    {
+        if(gone||!welcoming||closing>=0||page is null)return;
+        var before=new Size(Width-Room*2,Height-Room*2);
+        SetWelcoming(false);
+        sizes.MarkOpened(Page.Id);
+        if(ScoutMotion.Enabled){growsFrom=before;growth=0;speed=0;}else growth=1;
+        FitPageSize();
+        Settle();
+        page.Wake();
+        if(address is not null)page.Go(address);
+        else if(page.State is WebPageState.Offline or WebPageState.Failed or WebPageState.Refused)page.Retry();
+        else page.Start().Observe("web-widget");
+        if(growth!=1)StartTicking();else Landed();
+    }
+
+    // Another size needs another place, unless the user chose it.
+    void Settle(){Pose(growth);if(!moved)Follow();}
+}
