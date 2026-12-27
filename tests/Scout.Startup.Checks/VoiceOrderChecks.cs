@@ -14,6 +14,9 @@ internal static partial class Program
     static async Task RunVoiceOrderChecks(MainWindow window)
     {
         if(!window.IsVisible)Call(window,"ShowScout");
+        // The window goes on loading after it is shown; until it ends, it can still say something.
+        for(var limit=DateTime.UtcNow.AddSeconds(60);!((DispatcherTimer)Get(window,"updateTimer")!).IsEnabled;await Task.Delay(50))if(DateTime.UtcNow>limit)throw new TimeoutException("the window never finished starting");
+        await window.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ContextIdle);
         var box=(TextBox)Get(window,"QueryBox")!;var notice=(TextBlock)Get(window,"Toast")!;var host=(FrameworkElement)Get(window,"ToastHost")!;var undo=(Button)Get(window,"ToastButton")!;
         var engine=new VoiceIntentEngine();
         async Task Say(string phrase)
@@ -71,7 +74,7 @@ internal static partial class Program
         Call(window,"HideNotice");box.Clear();
         await Hear(DictationState.Listening,"");
         var hint=(TextBlock)Get(window,"Placeholder")!;
-        Check(hint.Text==UiText.Get(UiStrings.VoiceListening)&&hint.IsVisible&&host.Visibility!=Visibility.Visible,"voice: the empty bar says it is listening, without a notice");
+        Check(hint.Text==UiText.Get(UiStrings.VoiceListening)&&hint.IsVisible&&host.Visibility!=Visibility.Visible,$"voice: the empty bar says it is listening, without a notice ('{hint.Text}', seen {hint.IsVisible}, page {Get(window,"internalPageOpen")}, notice {host.Visibility} '{notice.Text}')");
         await Hear(DictationState.Listening,"presupuesto");await Hear(DictationState.Listening,"presupuesto anual");
         await Hear(DictationState.Cancelled,"");Check(hint.Text==UiText.Get(UiStrings.SearchPlaceholder),"voice: afterwards the bar invites to search again");
         Check(box.Text=="presupuesto anual","voice: the words are written in the bar while speaking");

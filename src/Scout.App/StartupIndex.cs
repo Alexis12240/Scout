@@ -87,7 +87,9 @@ public partial class MainWindow
             }
             ApplyTimerCadence();updateTimer.Start();RequestAutomaticSemantics();RunAutomaticSemantics().Observe("startup-semantics");
             PreWarmSemanticSearchAsync().Observe("startup-semantic-prewarm");
-            if((ntfsRuntime.Snapshot.State is NtfsRuntimeState.AuthorizationRequired or NtfsRuntimeState.ComponentMissing or NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted) && IsVisible&&!exiting&&QueryBox.Text.Length==0)ShowNtfsSettings();
+            // It is said, and Status opens only if the user asks for it.
+            if(LauncherSurface.NtfsNeedsAttention(ntfsRuntime.Snapshot.State)&&IsVisible&&!exiting&&!internalPageOpen&&QueryBox.Text.Length==0)
+                NotifyOffer(UiText.Get(UiStrings.DiskNotReady),UiStrings.UpdateSee,ShowNtfsSettings);
         }
     }
     async Task MigrateStorageDomainsAtStartupAsync()

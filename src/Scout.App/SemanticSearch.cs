@@ -542,7 +542,9 @@ public partial class MainWindow
                 Progress=p=>RecordSemanticProgress(()=>semanticProgressiveWaiting=p.TextContinuing),
                 Coalescer=coalescer
             },token);
-            if(epochCommitter is not null)await epochCommitter.FlushAsync(token).ConfigureAwait(false);
+            // Back to the window's thread: what follows tells the user how the pass ended. Left on a pool
+            // thread, the notice threw, and a finished pass was recorded as failed and its model unloaded.
+            if(epochCommitter is not null)await epochCommitter.FlushAsync(token);
             semanticJobReport=await Task.Run(graph.Report,token);
             semanticDeferred+=passResult.Blocked;semanticDone+=passResult.Blocked;
             if(mediaPreparationPending)RetryAutomaticSemantics();

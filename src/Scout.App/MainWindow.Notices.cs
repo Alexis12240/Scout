@@ -27,6 +27,8 @@ public partial class MainWindow
     void NotifyDone(string message,Action? undo=null)=>ShowNotice(message,NoticeKind.Done,undo);
     /// <summary>It could not be done. With <paramref name="retry"/>, it can be tried again from here.</summary>
     void NotifyFailure(string message,Action? retry=null)=>ShowNotice(message,NoticeKind.Failed,retry);
+    /// <summary>Something to know, with a button that leads to where it is solved.</summary>
+    void NotifyOffer(string message,UiString label,Action open)=>ShowNotice(message,NoticeKind.Plain,open,label);
 
     void PrepareNotices()
     {
@@ -42,12 +44,13 @@ public partial class MainWindow
         };
     }
 
-    void ShowNotice(string message,NoticeKind kind,Action? action)
+    void ShowNotice(string message,NoticeKind kind,Action? action,UiString? label=null)
     {
         if(exiting)return;
         bool entering=ToastHost.Visibility!=Visibility.Visible;
         Toast.Text=message;
         DressNotice(ToastSurface,ToastRim,ToastIcon,ToastButton,kind,action is not null);
+        if(label is not null)ToastButton.Content=UiText.Get(label);
         noticeAction=action;
         ToastHost.Visibility=Visibility.Visible;
         UpdateLauncherLayout();
