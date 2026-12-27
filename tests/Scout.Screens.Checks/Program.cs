@@ -953,7 +953,8 @@ internal static class Program
         Check(Foot() == 158 && legibility.Settled, "tint held: nothing that goes by behind it changes it");
         legibility.Held = false;
         Check(!legibility.Settled, "tint held: let go, it has to answer to where it stopped");
-        legibility.Advance(0.02, true); byte half = Foot(); legibility.Advance(1, false);
+        // The glass is already dark enough for a grey desktop, so the tint only starts to rise when it is nearly white.
+        legibility.Advance(0.11, true); byte half = Foot(); legibility.Advance(1, false);
         Check(half > 158 && half < Foot() && Foot() > 175, $"tint held: it gets there little by little (158, {half}, {Foot()})");
         legibility.Held = true; legibility.Held = false;
         Check(legibility.Settled, "tint held: with nothing new behind it, letting go changes nothing");
