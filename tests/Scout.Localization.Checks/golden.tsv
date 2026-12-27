@@ -1267,12 +1267,12 @@ K	Group.Learning	es-MX	Lo que aprende de ti
 K	Group.Learning	en-US	What it learns from you
 K	Group.Libraries	es-MX	Contenido · bibliotecas
 K	Group.Libraries	en-US	Content · libraries
-K	Group.ProgramFiles	es-MX	Archivos de programas
-K	Group.ProgramFiles	en-US	Program files
 K	Group.Opening	es-MX	Abrir Scout
 K	Group.Opening	en-US	Opening Scout
 K	Group.Pinned	es-MX	Fijados
 K	Group.Pinned	en-US	Pinned
+K	Group.ProgramFiles	es-MX	Archivos de programas
+K	Group.ProgramFiles	en-US	Program files
 K	Group.Scout	es-MX	En tu equipo
 K	Group.Scout	en-US	On your PC
 K	Group.Suggestions	es-MX	Sugerencias
@@ -1563,6 +1563,8 @@ K	Menu.Widgets	es-MX	Widgets
 K	Menu.Widgets	en-US	Widgets
 K	Mode.All	es-MX	Todo
 K	Mode.All	en-US	All
+K	Mode.AllFiles	es-MX	Todos los archivos
+K	Mode.AllFiles	en-US	All files
 K	Mode.Apps	es-MX	Apps
 K	Mode.Apps	en-US	Apps
 K	Mode.Favorites	es-MX	Favoritos
@@ -1571,14 +1573,12 @@ K	Mode.Files	es-MX	Archivos
 K	Mode.Files	en-US	Files
 K	Mode.Photos	es-MX	Fotos
 K	Mode.Photos	en-US	Photos
-K	Mode.Videos	es-MX	Videos
-K	Mode.Videos	en-US	Videos
-K	Mode.AllFiles	es-MX	Todos los archivos
-K	Mode.AllFiles	en-US	All files
 K	Mode.Semantic	es-MX	Semántica
 K	Mode.Semantic	en-US	Semantic
 K	Mode.System	es-MX	Sistema
 K	Mode.System	en-US	System
+K	Mode.Videos	es-MX	Videos
+K	Mode.Videos	en-US	Videos
 K	Mode.Web	es-MX	Internet
 K	Mode.Web	en-US	Internet
 K	Models.ActiveNow	es-MX	Activo
@@ -1839,6 +1839,8 @@ K	Phase.UpdatingBatchContent	es-MX	Actualizando contenido del lote
 K	Phase.UpdatingBatchContent	en-US	Updating batch content
 K	Phase.UpdatingContent	es-MX	Actualizando contenido
 K	Phase.UpdatingContent	en-US	Updating content
+K	Photos.SeeAll	es-MX	Ver todas
+K	Photos.SeeAll	en-US	See all
 K	Presentation.0	es-MX	Automático desactivado en Preferencias
 K	Presentation.0	en-US	Automatic indexing disabled in Preferences
 K	Presentation.1	es-MX	Automático detenido por ti · usa Indexar / reanudar
@@ -2567,8 +2569,6 @@ K	Search.Mode	es-MX	Tipo de búsqueda
 K	Search.Mode	en-US	Search mode
 K	Search.ModeHint	es-MX	Cambia con Tab
 K	Search.ModeHint	en-US	Change with Tab
-K	Photos.SeeAll	es-MX	Ver todas
-K	Photos.SeeAll	en-US	See all
 K	Search.Placeholder	es-MX	Busca apps, archivos o comandos…
 K	Search.Placeholder	en-US	Search apps, files or commands…
 K	Search.Project	es-MX	Proyecto
