@@ -39,6 +39,9 @@ public partial class MascotWizardView : UserControl
     /// <summary>Raised when the user requests to launch the 3-sample "Hey Scout" voice enrollment view.</summary>
     public event Action? RequestVoiceEnrollment;
 
+    /// <summary>Raised when another step is shown, counted from zero.</summary>
+    internal event Action<int>? StepChanged;
+
     /// <summary>Raised whenever a setting is modified inside the wizard so the host can persist and apply it.</summary>
     public event Action? SettingsChanged;
 
@@ -463,20 +466,26 @@ public partial class MascotWizardView : UserControl
         SettingsChanged?.Invoke();
     }
 
+    /// <summary>Shows a step, counted from zero.</summary>
+    internal void GoTo(int step)
+    {
+        currentStep = Math.Clamp(step, 0, TotalSteps - 1);
+        UpdateStepVisuals(triggerMascot: IsLoaded);
+        StepChanged?.Invoke(currentStep);
+    }
+
     void OnBackClick(object sender, RoutedEventArgs e)
     {
         if (currentStep <= 0)
             return;
-        currentStep--;
-        UpdateStepVisuals(triggerMascot: true);
+        GoTo(currentStep - 1);
     }
 
     void OnNextClick(object sender, RoutedEventArgs e)
     {
         if (currentStep < TotalSteps - 1)
         {
-            currentStep++;
-            UpdateStepVisuals(triggerMascot: true);
+            GoTo(currentStep + 1);
             return;
         }
 
