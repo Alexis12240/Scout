@@ -952,14 +952,22 @@ public sealed partial class SemanticStore : IDisposable
         long documents,metadata;
         using(var row=command.ExecuteReader()){row.Read();documents=row.GetInt64(0);metadata=row.GetInt64(1);}
         double documentCountMs=timing.Elapsed.TotalMilliseconds;timing.Restart();
-        // Count only matching-dimension chunks for the requested profile.
-        command.CommandText="SELECT count(*) FROM semantic_documents d JOIN semantic_chunks c ON c.path COLLATE NOCASE=d.path WHERE d.profile=$profile AND length(c.vector)=$bytes";
+        // Every chunk of the profile, counted in the indexes alone: checking each vector's length here read the
+        // whole table once just to reserve memory, and the read below checks it anyway. Only a budget
+        // excess or a vector of another dimension needs the exact number.
+        command.CommandText="SELECT count(*) FROM semantic_documents d JOIN semantic_chunks c ON c.path COLLATE NOCASE=d.path WHERE d.profile=$profile";
         command.Parameters.AddWithValue("$bytes",checked(dimension*4));
         long count=Convert.ToInt64(command.ExecuteScalar());
+        long SnapshotBytes()=>checked(count*(dimension*4L+8)+metadata+((count+BlockRows-1)/BlockRows)*256+dimension*4L+4096);
+        if(SnapshotBytes()>searchCacheBudget)
+        {
+            command.CommandText+=" AND length(c.vector)=$bytes";
+            count=Convert.ToInt64(command.ExecuteScalar());
+        }
         double vectorCountMs=timing.Elapsed.TotalMilliseconds;timing.Restart();
         // Includes dense payload, both integer arrays, document strings/objects,
         // temporary path dictionary, block arrays and conservative headroom.
-        long bytes=checked(count*(dimension*4L+8)+metadata+((count+BlockRows-1)/BlockRows)*256+dimension*4L+4096);
+        long bytes=SnapshotBytes();
         if(bytes>searchCacheBudget||count>int.MaxValue||documents>int.MaxValue)
         {
             probe=new(identity,revision,isPreRevision,documents,count);

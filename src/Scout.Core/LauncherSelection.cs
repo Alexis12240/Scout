@@ -386,7 +386,7 @@ public static class LauncherSelection
                     continue;
                 }
                 bool obscureUnrequested = !queryMentionsExt && DocumentNameRanking.IsObscureExtension(document.Title);
-                bool goesLast = document.Kind == HitKinds.File && FileUse.GoesLast(document.Title, document.Path, trimmed, askedFor);
+                bool goesLast = document.Kind == HitKinds.File && FileUse.GoesLast(document.Title, document.Path, document.Project.Split(" · ")[0], trimmed, askedFor);
                 if ((obscureUnrequested || goesLast) && normalizedQuery.Length < 4)
                 {
                     continue;

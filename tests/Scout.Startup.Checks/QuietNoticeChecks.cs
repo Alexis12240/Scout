@@ -75,7 +75,9 @@ internal static partial class Program
 
         await Search("zzqqxxwwkkjj");await Settle(900);Picture("nothing"); // The document at the side takes a moment to leave.
         var empty=(FrameworkElement)Get(window,"EmptyState")!;
-        Check(empty.IsVisible&&panel.ActualHeight<full*0.6&&Place(empty).Bottom<=Place(panel).Bottom,$"nothing found: the panel is as tall as what it says ({full:0} to {panel.ActualHeight:0}, sentence {empty.IsVisible}, document {((FrameworkElement)Get(window,"PreviewHost")!).IsVisible}, nothing {Get(window,"foundNothing")}, height {Get(window,"panelTarget")}) · {Now()}");
+        // From the last row to the footer: with the filters in sight the panel is taller, and it still ends where its content does.
+        double Spare(){var list=(ListBox)Get(window,"Results")!;var last=list.Items.Count>0?list.ItemContainerGenerator.ContainerFromIndex(list.Items.Count-1) as FrameworkElement:null;return Place(panel).Bottom-((Border)Get(window,"ResultsSurface")!).Padding.Bottom-((RowDefinition)Get(window,"FooterRow")!).ActualHeight-Place(last??empty).Bottom;}
+        Check(empty.IsVisible&&panel.ActualHeight<full-100&&Math.Abs(Spare())<=16&&Place(empty).Bottom<=Place(panel).Bottom,$"nothing found: the panel is as tall as what it says ({full:0} to {panel.ActualHeight:0}, spare {Spare():0}, sentence {empty.IsVisible}, document {((FrameworkElement)Get(window,"PreviewHost")!).IsVisible}, nothing {Get(window,"foundNothing")}, height {Get(window,"panelTarget")}) · {Now()}");
         Call(window,"Notify","Aviso");await Settle();
         Check(Place(host).Top>=Place(panel).Bottom+8&&Whole(),$"nothing found: a notice does not cover what it says · {Now()}");
         Call(window,"HideNotice");
