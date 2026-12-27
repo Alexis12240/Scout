@@ -76,6 +76,36 @@ internal static partial class Program
         catch(Exception error){Console.Error.WriteLine(error);return 1;}
     }
 
+    /// <summary>What Windows gives and what Scout makes of it, side by side: --microphone-sound folder recording.wav</summary>
+    static int RunMicrophoneSound(string[] command)
+    {
+        try{Task.Run(()=>MicrophoneSound(command[1],command[2])).GetAwaiter().GetResult();return 0;}
+        catch(Exception error){Console.Error.WriteLine(error);return 1;}
+    }
+
+    static async Task MicrophoneSound(string home,string wave)
+    {
+        double seconds=ReadWave(wave).Length/16000d;
+        async Task Play(){using var player=new System.Media.SoundPlayer(wave);player.Play();await Task.Delay(TimeSpan.FromSeconds(seconds+1));}
+        foreach(var (name,speechCategory) in new[]{("windows",false),("windows-speech",true),("windows-again",false)})
+        {
+            var plain=new List<byte>();
+            using var raw=new NAudio.CoreAudioApi.WasapiCapture();
+            if(speechCategory)Console.WriteLine($"speech category accepted: {WasapiSpeechCategoryHelper.TryConfigureSpeechCategory(raw)}");
+            Console.WriteLine($"{name}: {raw.WaveFormat}");
+            raw.DataAvailable+=(_,e)=>{lock(plain)plain.AddRange(e.Buffer.AsSpan(0,e.BytesRecorded).ToArray());};
+            raw.StartRecording();await Play();raw.StopRecording();
+            lock(plain)SaveWave(Path.Combine(home,name+".wav"),PcmAudioResampler.ResampleFloat32BytesTo16kMono(plain.ToArray(),raw.WaveFormat.SampleRate,raw.WaveFormat.Channels));
+        }
+        foreach(bool clean in new[]{true,false})
+        {
+            using var enhancer=clean?new FastDpdfNetEnhancer(new SpeechEnhancerOptions(Enabled:true)):null;
+            using var alone=new AudioCaptureService(enhancer);
+            alone.Start(null,60);await Play();
+            SaveWave(Path.Combine(home,clean?"scout.wav":"scout-plain.wav"),alone.StopAndDrain());
+        }
+    }
+
     static async Task MicrophoneChecks(string scout,string home,string wave)
     {
         ScoutSettings.ConfigureDataDirectory(Path.Combine(home,"microphone"));
@@ -87,24 +117,6 @@ internal static partial class Program
         dictation.AudioLevelChanged+=level=>loudest=Math.Max(loudest,level);
         dictation.EventRaised+=e=>{live|=e is {State:DictationState.Listening,Text.Length:>0};Console.WriteLine($"{clock.Elapsed.TotalSeconds,6:0.0}s {e.State} {e.ErrorCode} {e.Text}");};
         double seconds=ReadWave(wave).Length/16000d;
-        // The sound by itself, before any words: as Windows gives it and as Scout prepares it.
-        var plain=new List<byte>();
-        using(var raw=new NAudio.CoreAudioApi.WasapiCapture())
-        {
-            Console.WriteLine($"Format: {raw.WaveFormat}");
-            raw.DataAvailable+=(_,e)=>{lock(plain)plain.AddRange(e.Buffer.AsSpan(0,e.BytesRecorded).ToArray());};
-            raw.StartRecording();
-            using(var player=new System.Media.SoundPlayer(wave)){player.Play();await Task.Delay(TimeSpan.FromSeconds(seconds+1));}
-            raw.StopRecording();
-            lock(plain)SaveWave(Path.Combine(home,"windows.wav"),PcmAudioResampler.ResampleFloat32BytesTo16kMono(plain.ToArray(),raw.WaveFormat.SampleRate,raw.WaveFormat.Channels));
-        }
-        using(var alone=new AudioCaptureService(enhancer))
-        {
-            alone.Start(null,60);
-            using(var player=new System.Media.SoundPlayer(wave)){player.Play();await Task.Delay(TimeSpan.FromSeconds(seconds+1));}
-            var heard=alone.StopAndDrain();Console.WriteLine($"Scout heard {heard.Length/16000d:0.00}s");
-            SaveWave(Path.Combine(home,"scout.wav"),heard);
-        }
         for(int round=1;round<=2;round++)
         {
             live=false;loudest=0;

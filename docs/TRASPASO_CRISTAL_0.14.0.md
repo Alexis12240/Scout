@@ -157,7 +157,7 @@ Alexis lo probó y no escribía nada. Quiere que el texto salga en la barra mien
 - **Texto en vivo:** las pasadas parciales (`TranscribePartial`) analizan solo lo dicho y no 30 segundos. La pasada final sigue completa.
 - **Termina solo** tras 1.8 s de pausa, o a los 6 s si no oyó ninguna voz. Los umbrales están sin calibrar con una voz real.
 - El registro guarda cuánto tardan el motor (`engine-ready`) y las primeras palabras (`first-words`).
-- **Pruebas:** el trabajo `dictation` de `integration.yml` usa whisper.cpp b5454 y el modelo base de verdad, con una grabación pública. Primero directa y después por un micrófono de Windows, con un cable de sonido virtual.
+- **Pruebas:** `dictation.yml` usa whisper.cpp b5454 y el modelo base de verdad, con una grabación pública. Primero directa y después por un micrófono de Windows, con un cable de sonido virtual.
 - **Sin probar:** la gráfica, el modelo grande y un micrófono y una voz reales.
 
 ## Dónde está todo
