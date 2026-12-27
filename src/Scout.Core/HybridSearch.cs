@@ -404,9 +404,11 @@ public static partial class HybridSearch
                 }
                 if (!queryMentionsExt && DocumentNameRanking.IsCodeFile(candidate.Hit.Title))
                 {
+                    // The user's own file that has every word asked for is an answer, whatever its extension.
+                    bool answers = evidenceTerms.Length >= 2 && ContainsAllTerms(candidate.GetEvidenceWords(), evidenceTerms);
                     candidate.Score = queryTargetsCode
                         ? candidate.Score + 0.006
-                        : Math.Max(0.0, candidate.Score - 0.009);
+                        : answers ? candidate.Score : Math.Max(0.0, candidate.Score - 0.009);
                 }
             }
 
