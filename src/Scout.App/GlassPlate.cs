@@ -1,0 +1,90 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Scout.Glass;
+namespace Scout;
+
+/// <summary>The glass under a small window of its own: shadow, live desktop, tint and edge, all with the same corner.</summary>
+internal sealed class GlassPlate : Grid
+{
+    readonly ContactShadow shadow=new();
+    readonly Grid mask=new();
+    readonly Border lens=new(){Visibility=Visibility.Collapsed},tint=new();
+    readonly GlassRim rim=new();
+    readonly LiquidLegibility legibility;
+    LiquidBackdropCapture? backdrop;
+    double radius;
+
+    /// <summary>The tint has to change; <see cref="Advance"/> takes it there.</summary>
+    internal event Action? Unsettled;
+    internal bool Settled=>legibility.Settled;
+
+    /// <param name="slim">A thin piece, like a capsule, casts about half the shadow of a panel.</param>
+    internal GlassPlate(double radius,bool slim)
+    {
+        IsHitTestVisible=false;
+        mask.Children.Add(lens);
+        Children.Add(shadow);Children.Add(mask);Children.Add(tint);Children.Add(rim);
+        legibility=new(tint,shadow,slim:slim);
+        mask.SizeChanged+=(_,_)=>ClipLens();
+        Radius=radius;
+    }
+
+    internal double Radius
+    {
+        get=>radius;
+        set
+        {
+            if(radius==value)return;
+            radius=value;
+            lens.CornerRadius=tint.CornerRadius=new CornerRadius(value);
+            shadow.Radius=rim.Radius=value;
+            shadow.InvalidateVisual();rim.InvalidateVisual();
+            ClipLens();
+        }
+    }
+
+    /// <summary>With no live desktop to read, <paramref name="material"/> has to be solid enough by itself.</summary>
+    internal void Show(LiquidBackdropCapture? live,Brush material,double edge)
+    {
+        tint.Background=material;
+        tint.BorderBrush=LiquidBrushes.CreateGlassBorder();
+        tint.BorderThickness=new Thickness(LiquidBrushes.IsHighContrast?1:0);
+        rim.Flat=live is null;rim.Show(edge);
+        var muted=ThemePalette.OnGlass("Muted") is SolidColorBrush brush?(Color)brush.GetAnimationBaseValue(SolidColorBrush.ColorProperty):Colors.Gray;
+        legibility.SetBaseline(live is null||LiquidBrushes.IsHighContrast?null:material,true,muted);
+        if(!ReferenceEquals(backdrop,live))
+        {
+            Detach();
+            backdrop=live;
+            if(live is not null){live.AttachSurface(lens);live.BackdropSampled+=OnSampled;}
+        }
+        lens.Visibility=live is null?Visibility.Collapsed:Visibility.Visible;
+    }
+
+    internal void Detach()
+    {
+        if(backdrop is null)return;
+        backdrop.BackdropSampled-=OnSampled;
+        backdrop.DetachSurface(lens);
+        backdrop=null;
+    }
+
+    internal void Advance(double elapsed){if(!legibility.Settled)legibility.Advance(elapsed,ScoutMotion.Enabled);}
+    internal void Moved()=>backdrop?.UpdateCrops();
+
+    void OnSampled(Border sampled,BackdropSample sample)
+    {
+        if(!ReferenceEquals(sampled,lens))return;
+        legibility.Observe(sample);
+        if(!legibility.Settled)Unsettled?.Invoke();
+    }
+
+    void ClipLens()
+    {
+        var clip=new RectangleGeometry(new Rect(mask.RenderSize),radius,radius);
+        clip.Freeze();
+        mask.Clip=clip;
+    }
+}

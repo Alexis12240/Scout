@@ -35,10 +35,10 @@ public partial class MainWindow
                 // Text just became available: start the meaning pass now rather
                 // than on the next maintenance tick.
                 RequestAutomaticSemantics();
-                _ = RunAutomaticSemantics();
+                RunAutomaticSemantics().Observe("extraction-semantics");
                 if (!exiting)
                 {
-                    await RefreshIndexedResults();
+                    if (IsVisible) await RefreshIndexedResults();
                     UpdateStatus();
                 }
                 // While there is anything left to read, keep the lane going turn
@@ -55,6 +55,11 @@ public partial class MainWindow
             }
         }
         catch (BackgroundMaintenanceScopeChangedException) { }
+        catch (BackendResourceBudgetException)
+        {
+            // Transient coordinator/persistence budget deferral: back off cleanly without recording a failure.
+            extractionIdleBackoff.RecordEmptyOrFailure();
+        }
         catch (OperationCanceledException) when (ntfsAccessLifetime.IsCancellationRequested || catalogConfigurationChanging) { }
         catch (IOException ex)
         {

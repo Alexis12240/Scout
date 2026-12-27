@@ -126,7 +126,7 @@ public sealed partial class DurableWorkGraph
     {
         var db = new SqliteConnection(connection);
         db.Open();
-        Execute(db, "PRAGMA synchronous=NORMAL;");
+        Execute(db, "PRAGMA synchronous=NORMAL; PRAGMA mmap_size=67108864; PRAGMA temp_store=MEMORY;");
         SqlitePlannerStatistics.RefreshDue(db);
         return db;
     }
@@ -284,6 +284,95 @@ public sealed partial class DurableWorkGraph
             tx.Commit();
         });
         Changes.Touch(source);
+    }
+
+    internal void RegisterAndObserveExtraction(
+        string source,
+        IndexedDocument document,
+        string profile,
+        IReadOnlyList<(string Stage, string[] Dependencies, WorkScheduleOptions Options)> stages,
+        bool materialized,
+        string observeId,
+        string extractId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(source);
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentException.ThrowIfNullOrWhiteSpace(profile);
+        ArgumentNullException.ThrowIfNull(stages);
+        foreach (var stage in stages)
+            ValidateScheduleOptions(stage.Options);
+        RetryBusy(() =>
+        {
+            using var db = Open();
+            using var tx = db.BeginTransaction();
+            BindCore(db, source, document, profile);
+            long now = Now;
+            foreach (var stage in stages)
+            {
+                string id = EnqueueCore(db, source, stage.Stage, stage.Dependencies);
+                ScheduleCore(db, now, id, stage.Options);
+            }
+            Execute(db, """
+                INSERT INTO work_outbox VALUES($obs,'catalog-revision-observed',$now)
+                ON CONFLICT(node) DO UPDATE SET receipt=excluded.receipt,confirmed=excluded.confirmed;
+                UPDATE work_node SET state='completed',owner=NULL,lease_until=0,error=NULL,updated_ms=$now
+                WHERE id=$obs AND state!='completed';
+                """, ("$obs", observeId), ("$now", now));
+            if (!materialized)
+            {
+                using var checkRunning = db.CreateCommand();
+                checkRunning.CommandText = "WITH RECURSIVE affected(id) AS (SELECT $id UNION SELECT e.node FROM work_edge e JOIN affected a ON e.dependency=a.id) SELECT count(*) FROM work_node WHERE id IN affected AND state='running' AND lease_until>=$now";
+                checkRunning.Parameters.AddWithValue("$id", extractId);
+                checkRunning.Parameters.AddWithValue("$now", now);
+                if (Convert.ToInt32(checkRunning.ExecuteScalar()) == 0)
+                {
+                    int changed = Execute(db, """
+                        WITH RECURSIVE affected(id) AS (SELECT $id UNION SELECT e.node FROM work_edge e JOIN affected a ON e.dependency=a.id)
+                        UPDATE work_node SET state='ready',owner=NULL,retry_at=0,attempts=0 WHERE id IN affected AND state='completed';
+                        """, ("$id", extractId));
+                    if (changed > 0)
+                    {
+                        Execute(db, """
+                            WITH RECURSIVE affected(id) AS (SELECT $id UNION SELECT e.node FROM work_edge e JOIN affected a ON e.dependency=a.id)
+                            UPDATE work_schedule SET queued_at=$now WHERE node IN affected;
+                            WITH RECURSIVE affected(id) AS (SELECT $id UNION SELECT e.node FROM work_edge e JOIN affected a ON e.dependency=a.id)
+                            DELETE FROM work_outbox WHERE node IN affected;
+                            """, ("$id", extractId), ("$now", now));
+                    }
+                }
+            }
+            tx.Commit();
+        });
+        Changes.Touch(source);
+    }
+
+    internal void CompleteAndPublish(WorkLease lease, string publishNodeId, string receipt, Func<bool> current)
+    {
+        RetryBusy(() =>
+        {
+            using var db = Open();
+            using var tx = db.BeginTransaction();
+            Fence(db, lease);
+            long now = Now;
+            if (!current())
+            {
+                Execute(db, "UPDATE work_node SET state='obsolete',owner=NULL,lease_until=0,updated_ms=$now WHERE id=$id", ("$id", lease.Id), ("$now", now));
+                ReleaseUnusedOwner(db, lease.Owner);
+                tx.Commit();
+                Changes.Touch(lease.Id);
+                throw new SemanticSourceChangedException("Revisión obsoleta al confirmar trabajo.");
+            }
+            Execute(db, """
+                INSERT INTO work_outbox VALUES($id,$receipt,$now) ON CONFLICT(node) DO UPDATE SET receipt=excluded.receipt,confirmed=excluded.confirmed;
+                UPDATE work_node SET state='completed',owner=NULL,lease_until=0,error=NULL,updated_ms=$now WHERE id=$id;
+                INSERT INTO work_outbox VALUES($pub,$receipt,$now) ON CONFLICT(node) DO UPDATE SET receipt=excluded.receipt,confirmed=excluded.confirmed;
+                UPDATE work_node SET state='completed',owner=NULL,lease_until=0,error=NULL,updated_ms=$now WHERE id=$pub;
+                """, ("$id", lease.Id), ("$pub", publishNodeId), ("$receipt", receipt), ("$now", now));
+            ReleaseUnusedOwner(db, lease.Owner);
+            tx.Commit();
+        });
+        Changes.Touch(lease.Id);
+        MaybeRunPeriodicMaintenance();
     }
     public WorkLease? Claim(string id)
     {

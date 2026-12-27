@@ -12,7 +12,8 @@ namespace Scout.Glass;
 /// <summary>
 /// Light on the rim of the search bar. A pulse under the caret answers each key, and the lower edge fills with the work
 /// done while an answer is prepared. A search whose length is not known has no light: the mascot already shows it. Hidden
-/// and without a clock while nothing happens.
+/// and without a clock while nothing happens. Where nothing may move the edge only stays lit while the answer comes, and
+/// over the solid material that takes the place of the glass it is a plain line.
 /// </summary>
 public sealed class LiquidGlow : Border
 {
@@ -22,16 +23,35 @@ public sealed class LiquidGlow : Border
     /// <summary>While a step takes long the light breathes, so it never looks frozen; past the limit it goes out.</summary>
     const double BreathSeconds = 1.6, BreathDepth = 0.22, LongestStepSeconds = 8.0;
 
+    /// <summary>Strength of the light that stays still.</summary>
+    const double StillStrength = 0.35;
+
+    enum Look { None, Line, Still, Full }
+
+    readonly DispatcherTimer giveUp = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(LongestStepSeconds) };
     readonly DispatcherTimer searchDelay = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(SearchDelayMs) };
     LiquidGlowEffect? effect;
     IslandFrameClock clock;
-    bool ticking, searching, onBattery, wasLit;
+    bool ticking, searching, still, onBattery, wasLit;
     double caret, pulse, stepSeconds, pending, answer, filled;
     double? progress;
     int frames, late, slowRuns;
 
-    /// <summary>Asked before lighting up: the owner says no while its glass is off or it is being dragged.</summary>
+    /// <summary>Asked before lighting up: the owner says no while it is being dragged.</summary>
     internal Func<bool>? Allowed { get; set; }
+
+    /// <summary>False while a solid material takes the place of the glass.</summary>
+    internal Func<bool>? OnGlass { get; set; }
+
+    /// <summary>How much of its light the edge has to give up for this one, 0 to 1. The light of the bar never grows: it moves.</summary>
+    internal event Action<double>? Lit;
+    double lit;
+    void Tell(double value)
+    {
+        if (lit == value) return;
+        lit = value;
+        Lit?.Invoke(value);
+    }
 
     public LiquidGlow()
     {
@@ -40,6 +60,7 @@ public sealed class LiquidGlow : Border
         Visibility = Visibility.Collapsed;
         Background = Brushes.Black; // only gives the effect something to run over
         searchDelay.Tick += (_, _) => { searchDelay.Stop(); BeginSearch(); };
+        giveUp.Tick += (_, _) => HideStill();
         Unloaded += (_, _) => Cancel();
     }
 
@@ -47,7 +68,7 @@ public sealed class LiquidGlow : Border
     public void Key(double x)
     {
         caret = x;
-        if (!CanLight()) return;
+        if (CanLight() != Look.Full) return;
         pulse = Math.Min(1.0, pulse * 0.6 + 0.72);
         Wake();
     }
@@ -61,9 +82,10 @@ public sealed class LiquidGlow : Border
             wasLit = false;
             searchDelay.Start();
         }
+        else if (still) HideStill();
         else if (answer > 0.0)
         {
-            if (CanLight()) Wake();
+            if (CanLight() == Look.Full) Wake();
             else Cancel();
         }
     }
@@ -77,7 +99,7 @@ public sealed class LiquidGlow : Border
             if (progress == value) return;
             progress = value;
             stepSeconds = 0.0;
-            if (searching) Wake();
+            if (searching) Show(CanLight());
         }
     }
 
@@ -95,35 +117,79 @@ public sealed class LiquidGlow : Border
         searchDelay.Stop();
         searching = false;
         pulse = answer = filled = 0.0;
+        HideStill();
         Sleep();
+        Tell(0.0);
         Visibility = Visibility.Collapsed;
     }
 
     void BeginSearch()
     {
-        if (progress is null || !CanLight()) return;
-        searching = wasLit = true;
+        var look = progress is null ? Look.None : CanLight();
+        if (look == Look.None) return;
+        searching = true;
         stepSeconds = filled = 0.0;
-        Wake();
+        wasLit = look == Look.Full;
+        Show(look);
+    }
+
+    void Show(Look look)
+    {
+        if (look == Look.Full) Wake();
+        else if (look != Look.None) ShowStill(look == Look.Line);
+    }
+
+    void ShowStill(bool line)
+    {
+        Sleep();
+        effect ??= LiquidGlowEffect.TryCreate();
+        still = true;
+        line |= effect is null;
+        Effect = line ? null : effect;
+        Background = line ? null : Brushes.Black;
+        BorderThickness = new Thickness(0, 0, 0, line ? 2 : 0);
+        BorderBrush = line ? new SolidColorBrush(LiquidBrushes.GetAccentColor()) : null;
+        // Filled past the end: the tip says that something advances, and here nothing does.
+        effect?.Configure(ActualSizeOfBar(), CornerRadius.TopLeft, 0.0, 0.0, StillStrength, 1.2, LiquidBrushes.GetAccentColor());
+        Visibility = Visibility.Visible;
+        Tell(1.0);
+        giveUp.Stop();
+        giveUp.Start();
+    }
+
+    void HideStill()
+    {
+        giveUp.Stop();
+        if (!still) return;
+        still = false;
+        Background = Brushes.Black;
+        BorderThickness = default;
+        BorderBrush = null;
+        Visibility = Visibility.Collapsed;
+        Tell(0.0);
     }
 
     // While collapsed the element has no size of its own; it always covers its parent.
     Size ActualSizeOfBar() => Parent is FrameworkElement parent ? parent.RenderSize : RenderSize;
 
-    bool CanLight()
+    Look CanLight()
     {
-        if (slowRuns >= 3 || !LiquidSpring.MotionEnabled || SystemParameters.IsRemoteSession || Allowed?.Invoke() == false
+        // The state is always said in words too, so here there may be nothing at all.
+        if (Motion.Level == MotionLevel.None || SystemParameters.IsRemoteSession || Allowed?.Invoke() == false
             || Parent is not FrameworkElement { IsVisible: true })
-            return false;
-        if (!GetSystemPowerStatus(out var power)) return true;
-        onBattery = power.Line == 0;
-        return power.Saver == 0;
+            return Look.None;
+        bool known = GetSystemPowerStatus(out var power);
+        onBattery = known && power.Line == 0;
+        if (known && power.Saver != 0) return Look.Still;
+        if (OnGlass?.Invoke() == false) return Look.Line;
+        return slowRuns >= 3 || !Motion.Enabled ? Look.Still : Look.Full;
     }
 
     void Wake()
     {
         effect ??= LiquidGlowEffect.TryCreate();
         if (effect is null) return;
+        HideStill();
         if (!ReferenceEquals(Effect, effect)) Effect = effect;
         Visibility = Visibility.Visible;
         if (ticking) return;
@@ -147,7 +213,7 @@ public sealed class LiquidGlow : Border
     {
         double dt = clock.Advance(e);
         if (dt == 0.0) return;
-        if (!IsVisible || Allowed?.Invoke() == false) { Cancel(); return; }
+        if (!IsVisible || Allowed?.Invoke() == false || OnGlass?.Invoke() == false) { Cancel(); return; }
         frames++;
         if (dt > 0.025) late++;
         pending += dt;
@@ -169,6 +235,7 @@ public sealed class LiquidGlow : Border
         effect!.Configure(ActualSizeOfBar(), CornerRadius.TopLeft, caret, pulse * (1.0 - answer), answer * breath, filled,
             LiquidBrushes.GetAccentColor());
 
+        Tell(Math.Max(pulse, answer));
         if (pulse == 0.0 && answer == 0.0) { Sleep(); Visibility = Visibility.Collapsed; }
     }
 

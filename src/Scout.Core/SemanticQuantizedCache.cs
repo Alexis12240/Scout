@@ -105,7 +105,29 @@ internal sealed class SemanticQuantizedCache
 
         float scale = maxAbs / 127.0f;
         float invScale = 127.0f / maxAbs;
-        for (int j = 0; j < source.Length; j++)
+        int j = 0;
+        if (Vector.IsHardwareAccelerated && source.Length >= Vector<float>.Count)
+        {
+            int vecCount = Vector<float>.Count;
+            var invVec = new Vector<float>(invScale);
+            var halfPos = new Vector<float>(0.5f);
+            var halfNeg = new Vector<float>(-0.5f);
+            var zero = Vector<float>.Zero;
+            var minClamp = new Vector<float>(-127.0f);
+            var maxClamp = new Vector<float>(127.0f);
+            for (; j <= source.Length - vecCount; j += vecCount)
+            {
+                var scaled = new Vector<float>(source.Slice(j)) * invVec;
+                var clamped = Vector.Min(maxClamp, Vector.Max(minClamp, scaled));
+                var bias = Vector.ConditionalSelect(Vector.GreaterThanOrEqual(clamped, zero), halfPos, halfNeg);
+                var rounded = Vector.ConvertToInt32(clamped + bias);
+                for (int lane = 0; lane < vecCount; lane++)
+                {
+                    destination[j + lane] = (sbyte)Math.Clamp(rounded[lane], -127, 127);
+                }
+            }
+        }
+        for (; j < source.Length; j++)
         {
             int q = (int)MathF.Round(source[j] * invScale);
             destination[j] = (sbyte)Math.Clamp(q, -127, 127);

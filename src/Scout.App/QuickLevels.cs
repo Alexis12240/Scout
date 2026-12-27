@@ -1,4 +1,6 @@
 using System;
+using System.Globalization;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -78,6 +80,8 @@ internal struct QuickLevelToggleState
 public partial class MainWindow
 {
     bool brightnessMode, paintingLevel, writingLevel;
+    /// <summary>Windows has answered. Until then nothing can be said to be unavailable.</summary>
+    bool levelRead;
     int? typedLevel;
     (bool brightness, int? value, bool? setMute)? pendingLevel;
     int levelRequest;
@@ -102,6 +106,7 @@ public partial class MainWindow
             return;
         }
         bool wasVisible = LevelPanel.Visibility == Visibility.Visible;
+        if (!wasVisible || brightnessMode != light) levelRead = false;
         brightnessMode = light;
         if (parts.Length > 1)
         {
@@ -109,7 +114,6 @@ public partial class MainWindow
             if (parts.Length == i + 1 && int.TryParse(parts[i], out var pct) && pct >= 0 && pct <= 100) typedLevel = pct;
         }
         LevelPanel.Visibility = Visibility.Visible;
-        LevelIcon.Content = brightnessMode ? "\uE706" : "\uE767";
         AutomationProperties.SetName(LevelSlider, LevelName);
         var cached = hardwareSliderService?.CurrentLevels ?? HardwareLevelsSnapshot.Unavailable;
         PaintLevel(cached);
@@ -123,7 +127,9 @@ public partial class MainWindow
         if (request != levelRequest || exiting || writingLevel) return;
         var snapshot = await service.RefreshAsync(includeBrightness);
         if (request != levelRequest || exiting || writingLevel) return;
-        if (snapshot == lastPaintedLevels) return;
+        bool first = !levelRead;
+        levelRead = true;
+        if (snapshot == lastPaintedLevels && !first) return;
         await Dispatcher.InvokeAsync(() =>
         {
             if (request == levelRequest && !exiting && !writingLevel && LevelPanel.IsVisible && !LevelSlider.IsMouseCaptureWithin)
@@ -155,7 +161,8 @@ public partial class MainWindow
         {
             LevelSlider.IsEnabled = LevelIcon.IsEnabled = LevelPresets.IsEnabled = available;
             LevelSlider.Value = displayValue;
-            LevelIcon.Opacity = available && isZeroOrMuted ? 0.55 : 1.0;
+            DressLevel(displayValue, isMuted, isZeroOrMuted && available);
+            ShowLevelAvailable(available || !levelRead);
             LevelTitle.Text = LevelName + (isMuted ? (EnglishLevels ? " · Muted" : " · Silenciado") : "");
             LevelReadout.Text = available ? $"{displayValue} %" : "—";
             string iconAction = brightnessMode
@@ -167,10 +174,35 @@ public partial class MainWindow
                     : (EnglishLevels ? "Mute volume" : "Silenciar volumen"));
             LevelIcon.ToolTip = iconAction;
             AutomationProperties.SetName(LevelIcon, iconAction);
-            LevelHint.Text = !available ? (EnglishLevels ? "Unavailable on this device" : "No disponible en este dispositivo") :
-                typedLevel is int n ? (EnglishLevels ? $"Enter to set {n}%" : $"Enter para aplicar {n} %") : "";
+            LevelHint.Text = available && typedLevel is int n ? (EnglishLevels ? $"Enter to set {n}%" : $"Enter para aplicar {n} %") : "";
         }
         finally { paintingLevel = false; }
+    }
+
+    /// <summary>The icon tells the level by itself, and the button of the current level is lighter.</summary>
+    void DressLevel(int value, bool muted, bool off)
+    {
+        LevelIcon.SetResourceReference(ContentProperty, LevelIconKey(brightnessMode, value, muted));
+        LevelIcon.Opacity = off ? 0.55 : 1.0;
+        foreach (var preset in LevelPresets.Children.OfType<Button>())
+            preset.SetResourceReference(BackgroundProperty, !muted && preset.Tag as string == value.ToString(CultureInfo.InvariantCulture) ? "ButtonCurrentFill" : "ButtonFill");
+    }
+
+    internal static string LevelIconKey(bool brightness, int value, bool muted) =>
+        brightness ? "BrightnessMaterialIcon"
+        : muted ? "VolumeMuteMaterialIcon"
+        : value <= 0 ? "VolumeZeroMaterialIcon"
+        : value <= 50 ? "VolumeLowMaterialIcon"
+        : "VolumeMaterialIcon";
+
+    /// <summary>Many external screens do not let Windows change their brightness: a sentence, not a slider that does nothing.</summary>
+    void ShowLevelAvailable(bool available)
+    {
+        LevelSlider.Visibility = LevelReadout.Visibility = LevelMore.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        LevelUnavailable.Visibility = available ? Visibility.Collapsed : Visibility.Visible;
+        LevelUnavailable.Text = brightnessMode
+            ? (EnglishLevels ? "This screen does not let Windows change its brightness. Use its own buttons." : "Esta pantalla no deja que Windows cambie su brillo. Usa sus botones.")
+            : (EnglishLevels ? "Windows does not see any sound output." : "Windows no encuentra ninguna salida de sonido.");
     }
 
     void LevelPreset_Click(object sender, RoutedEventArgs e)
@@ -220,7 +252,7 @@ public partial class MainWindow
             LevelSlider.Value = displayValue;
             LevelReadout.Text = $"{displayValue} %";
             LevelTitle.Text = LevelName + (muted ? (EnglishLevels ? " · Muted" : " · Silenciado") : "");
-            LevelIcon.Opacity = (muted || dimmed || displayValue <= 0) ? 0.55 : 1.0;
+            DressLevel(displayValue, muted, muted || dimmed || displayValue <= 0);
         }
         finally { paintingLevel = false; }
     }
@@ -239,7 +271,7 @@ public partial class MainWindow
         pendingLevel = (brightnessMode, clamped, setMute);
         levelRequest++;
         LevelReadout.Text = $"{clamped} %";
-        LevelIcon.Opacity = clamped <= 0 ? 0.55 : 1.0;
+        DressLevel(clamped, muted: false, off: clamped <= 0);
         if (!brightnessMode && clamped > 0) LevelTitle.Text = LevelName;
         if (!writingLevel) WriteLevelAsync(hardwareSliderService).Observe("quick-level-write");
     }
@@ -271,7 +303,16 @@ public partial class MainWindow
                 {
                     ok = await service.TrySetVolumePercentAsync(target.value ?? 0);
                 }
-                if (!ok && target.brightness == brightnessMode) Notify(EnglishLevels ? "Could not change the level" : "No se pudo cambiar el nivel");
+                if (!ok && target.brightness == brightnessMode)
+                {
+                    // Only the last level asked for is worth trying again.
+                    Action? retry = pendingLevel is null ? () =>
+                    {
+                        pendingLevel = target;
+                        if (!writingLevel) WriteLevelAsync(service).Observe("quick-level-write");
+                    } : null;
+                    NotifyFailure(EnglishLevels ? "Could not change the level" : "No se pudo cambiar el nivel", retry);
+                }
             }
         }
         finally

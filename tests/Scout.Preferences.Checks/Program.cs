@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using System.Xml.Linq;
 using Scout;
 using Scout.Core;
+namespace Scout{/* The launcher is not in this program; the glass only asks it whether it is moving. */sealed class MainWindow:Window{internal bool IslandsInMotion=>false;}}
 internal static class Program
 {
     [STAThread] static void Main()
@@ -37,13 +38,13 @@ internal static class Program
         Layout(host,730,550);
         var entryRows=((System.Collections.IEnumerable)typeof(PreferencesWindow).GetField("entries",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.GetValue(page)!).Cast<object>().Select(e=>(FrameworkElement)e.GetType().GetField("Item3")!.GetValue(e)!).ToArray();
         IEnumerable<DependencyObject> WalkAll()=>Walk(content).Concat(entryRows.SelectMany(Walk)).Distinct();
-        var controls=WalkAll().OfType<Control>().ToArray();
+        var controls=WalkAll().OfType<Control>().ToArray();var rows=WalkAll().OfType<Scout.Glass.LiquidSegments>().ToArray();
         Button FindNavButton(string label)=>controls.OfType<Button>().Single(b=>b.Content is StackPanel&&AutomationProperties.GetName(b)==label);
-        Check(controls.OfType<Button>().Where(b=>b.Content is StackPanel sp&&sp.Children.Count==2&&sp.Children[1] is TextBlock&&AutomationProperties.GetAcceleratorKey(b)!="Esc").All(b=>((StackPanel)b.Content).Children[0] is Viewbox),"Preferences sidebar buttons use unified Material Symbols icons instead of Segoe MDL2 glyphs");
+        Check(controls.OfType<Button>().Where(b=>b.Content is StackPanel sp&&sp.Children.Count==2&&sp.Children[1] is TextBlock&&AutomationProperties.GetAcceleratorKey(b)!="Esc").All(b=>((StackPanel)b.Content).Children[0] is Viewbox||((StackPanel)b.Content).Children[0] is Grid marks&&marks.Children.Count==2&&marks.Children.OfType<Viewbox>().Count()==2),"Preferences sidebar buttons use unified Material Symbols icons instead of Segoe MDL2 glyphs");
         Check(page.Backend=="LlamaCpp"&&page.NativeDevice=="Integrada"&&page.NativeRuntimePath==settings.SemanticNativeRuntimePath&&page.NativeModelPath==settings.SemanticNativeModelPath,"Appearance editing preserves native backend, device and artifact paths");
         var backendChoice=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Motor");
-        page.SetEngineBusy(true);Check(backendChoice.IsEnabled&&backendChoice.ToolTip?.ToString()?.Contains("guardar este cambio ahora")==true,"Active semantic work permits saving a backend choice for later tasks");Check(controls.OfType<ComboBox>().Where(c=>AutomationProperties.GetName(c) is "Alcance del siguiente plan" or "Procesamiento").All(c=>c.IsEnabled),"Scope and processing stay editable while semantic work is active");page.SetEngineBusy(false);
-        var referenceChoice=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Dispositivo FP32");
+        page.SetEngineBusy(true);Check(backendChoice.IsEnabled&&backendChoice.ToolTip?.ToString()?.Contains("guardar este cambio ahora")==true,"Active semantic work permits saving a backend choice for later tasks");Check(rows.Where(c=>AutomationProperties.GetName(c) is "Alcance del siguiente plan" or "Procesamiento").All(c=>c.IsEnabled),"Scope and processing stay editable while semantic work is active");page.SetEngineBusy(false);
+        var referenceChoice=rows.Single(c=>AutomationProperties.GetName(c)=="Dispositivo FP32");
         Check(((Border)((Grid)referenceChoice.Parent).Parent).Visibility==Visibility.Collapsed,"Native edition hides inactive FP32 control without changing its saved value");
         Check(!WalkAll().OfType<Expander>().Single().IsExpanded,"Custom engine paths are collapsed under advanced configuration");
         page.SetBackdropStatus(true,false,"fixture: rejected native material");
@@ -117,7 +118,7 @@ internal static class Program
         var output=Path.Combine(root,"docs/qa-local-9");Directory.CreateDirectory(output);
         font.SelectedItem="Inter";slider.Value=35;page.Flush();page.SetSaveStatus(true);Render(host,730,470,Path.Combine(output,"preferences-appearance.png"));Render(host,570,550,Path.Combine(output,"preferences-appearance-narrow.png"));
         var full=MakeHeader(host,root);Render(full,760,540,Path.Combine(output,"preferences-appearance-header.png"));Render(full,680,540,Path.Combine(output,"preferences-appearance-header-680.png"));
-        Check(controls.Where(c=>c is ComboBox or CheckBox or Slider).All(c=>!string.IsNullOrWhiteSpace(AutomationProperties.GetName(c))),"Preference controls have accessible names");
+        Check(rows.Length>=5&&controls.Concat<FrameworkElement>(rows).Where(c=>c is ComboBox or CheckBox or Slider or Scout.Glass.LiquidSegments).All(c=>!string.IsNullOrWhiteSpace(AutomationProperties.GetName(c))),"Preference controls have accessible names");
         page.Changed=()=>page.SetSaveStatus(false,"simulated final flush failure");slider.Value=36;
         Check(page.GoBack(),"Navigation keeps the editor visible when its final pending save fails");
         page.SetResolvedEnginePaths("missing-runtime","missing-model");
@@ -134,9 +135,9 @@ internal static class Program
         page.SetResolvedEnginePaths("","","fixture access denied");
         Check(WalkAll().OfType<TextBlock>().Any(t=>t.Text=="Motor pendiente: fixture access denied"),"Engine path resolution failure is shown in the interface language");
         page.Changed=null;
-        var theme=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Tema");
-        var language=controls.OfType<ComboBox>().Single(c=>AutomationProperties.GetName(c)=="Idioma de la interfaz");
-        theme.SelectedItem="Claro";language.SelectedItem="English (US)";
+        var theme=rows.Single(c=>AutomationProperties.GetName(c)=="Tema");
+        var language=rows.Single(c=>AutomationProperties.GetName(c)=="Idioma de la interfaz");
+        theme.SelectedKey="Claro";language.SelectedKey="English (US)";
         page.SaveTo(settings,value=>value.Save(isolated));
         Check(ScoutSettings.Load(isolated).ThemeMode=="Claro"&&ScoutSettings.Load(isolated).UILanguage=="en-US","Theme and chosen interface language persist through the real preference controls");
         Check(page.SemanticMode=="Máximo rendimiento"&&page.Scope=="Documentos","Translated presentation preserves canonical engine option values");
@@ -147,7 +148,7 @@ internal static class Program
         host.SetResourceReference(Panel.BackgroundProperty,"SurfaceBrush");UiText.Configure("en-US");page.RefreshLanguage();
         Layout(host,730,550);Pump(20);
         Check(WalkAll().OfType<TextBlock>().Any(t=>t.Text=="Theme")&&Walk(content).OfType<Button>().Any(b=>AutomationProperties.GetName(b)=="Appearance"),"Open preferences update translated labels without replacing control values");
-        Check(VisualLabels(theme).Contains("Light")&&theme.SelectedItem as string=="Claro","Selected theme displays English while its stored value stays canonical");
+        Check(VisualLabels(theme).Contains("Light")&&theme.SelectedKey=="Claro","Selected theme displays English while its stored value stays canonical");
         filter.Text="theme";Layout(host,730,550);Check(((Border)((Grid)theme.Parent).Parent).Visibility==Visibility.Visible,"English settings search finds the theme control");
         // A Scout setting command types its title into the filter in the interface language; the row must still match.
         var hiddenRows=(HashSet<FrameworkElement>)typeof(PreferencesWindow).GetField("hiddenRows",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.GetValue(page)!;
@@ -185,7 +186,7 @@ internal static class Program
         foreach(var halo in markup.Descendants().Where(e=>e.Name.LocalName=="ActivityHalo").ToList())halo.Remove();
         foreach(var imageSource in markup.Descendants(w+"Image").Attributes("Source").ToList())imageSource.Remove();
         foreach(var attr in markup.DescendantsAndSelf().Attributes().Where(a=>a.Name.LocalName is "MouseLeftButtonDown" or "TextChanged" or "Click" or "SelectionChanged").ToList())attr.Remove();
-        var header=(Grid)XamlReader.Parse(markup.ToString());((Image)header.FindName("BrandMascot")).Source=BrandArt.Vector("ShellViolet");((Grid)header.FindName("SearchHeader")).Visibility=Visibility.Collapsed;((DockPanel)header.FindName("PageHeader")).Visibility=Visibility.Visible;((TextBlock)header.FindName("PageTitle")).Text="Apariencia";((ComboBox)header.FindName("ModeChoice")).Visibility=Visibility.Collapsed;((ColumnDefinition)header.FindName("ModeColumn")).Width=new GridLength(0);
+        var header=(Grid)XamlReader.Parse(markup.ToString());((Image)header.FindName("BrandMascot")).Source=BrandArt.Vector("ShellViolet");((Grid)header.FindName("SearchHeader")).Visibility=Visibility.Collapsed;((DockPanel)header.FindName("PageHeader")).Visibility=Visibility.Visible;((TextBlock)header.FindName("PageTitle")).Text="Apariencia";((ColumnDefinition)header.FindName("ModeColumn")).Width=new GridLength(0);
         content.Width=double.NaN;content.Height=double.NaN;var grid=new Grid();grid.RowDefinitions.Add(new(){Height=new GridLength(60)});grid.RowDefinitions.Add(new());grid.Children.Add(header);var body=new Border{Padding=new Thickness(12,4,12,12),Child=content};Grid.SetRow(body,1);grid.Children.Add(body);
         var frame=new Border{BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(9),Child=grid};frame.SetResourceReference(Border.BackgroundProperty,"SurfaceBrush");frame.SetResourceReference(Border.BorderBrushProperty,"BorderBrush");frame.SetResourceReference(TextBlock.ForegroundProperty,"Ink");frame.SetResourceReference(TextBlock.FontFamilyProperty,"UiFont");return frame;
     }

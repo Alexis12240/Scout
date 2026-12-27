@@ -24,7 +24,7 @@ static class PersistenceChecks
         using(var source=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read))
         {
             var type=typeof(PersistenceCoordinator).Assembly.GetType("Scout.Core.PreparedExtraction")!;
-            using var prepared=(IDisposable)type.GetMethod("Create",BindingFlags.Static|BindingFlags.NonPublic)!.Invoke(null,[revision,ContentReader.Capture().Read(file),source])!;
+            using var prepared=(IDisposable)type.GetMethod("Create",BindingFlags.Static|BindingFlags.NonPublic)!.Invoke(null,[revision,ContentReader.Capture().Read(file),source,null,"local-user"])!;
             await using var persistence=new PersistenceCoordinator(store);
             var task=(Task<ExtractionCommitResult>)typeof(PersistenceCoordinator).GetMethod("CommitAsync",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(persistence,[prepared,CancellationToken.None])!;
             var deferred=await task;

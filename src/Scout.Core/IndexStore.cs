@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Scout.Core;
 public sealed partial class IndexStore
 {
-    [GeneratedRegex(@"^\.[\p{L}\p{N}]{1,12}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\.[\p{L}\p{N}_+\-#]{1,32}(?:\.[\p{L}\p{N}_+\-#]{1,16})*$", RegexOptions.CultureInvariant)]
     private static partial Regex ExtensionQueryRegex();
 
     sealed record CachedPdfTextStore(string Path, PdfPageTextStore Store);
@@ -156,7 +156,18 @@ public sealed partial class IndexStore
         using var db=Open();
         MigrateSchema(db);
     }
-    SqliteConnection Open() { var db = new SqliteConnection(connectionString); db.Open(); SqlitePlannerStatistics.RefreshDue(db); return db; }
+    SqliteConnection Open()
+    {
+        var db = new SqliteConnection(connectionString);
+        db.Open();
+        using (var pragma = db.CreateCommand())
+        {
+            pragma.CommandText = "PRAGMA mmap_size=67108864; PRAGMA temp_store=MEMORY;";
+            pragma.ExecuteNonQuery();
+        }
+        SqlitePlannerStatistics.RefreshDue(db);
+        return db;
+    }
     public IReadOnlyList<CatalogEntry> CatalogEntries()
     {
         using var db=Open();using var c=db.CreateCommand();
@@ -166,8 +177,6 @@ public sealed partial class IndexStore
     }
     public Task<ContentIdentityResult> VerifyContentAsync(string path,string securityScope,long maxBytes,CancellationToken token=default)
         =>VerifyContentAsync(path,securityScope,maxBytes,token,false);
-    internal ContentIdentityResult TryCommitPrecomputedContent(IndexedDocument doc, ContentIdentity.Verified verified, string securityScope, CancellationToken token = default)
-        => TryCommitPrecomputedContentForExtraction(doc, verified, securityScope, token).Result;
 
     internal (ContentIdentityResult Result, string? ReplacementRevisionId, int UpdatedEpoch, long UpdatedBodyStamp) TryCommitPrecomputedContentForExtraction(
         IndexedDocument doc, ContentIdentity.Verified verified, string securityScope, CancellationToken token = default)
@@ -180,9 +189,6 @@ public sealed partial class IndexStore
         }
         return CommitVerifiedContentCore(doc.Path, securityScope, doc.RevisionEpoch, verified, token);
     }
-
-    internal Task<ContentIdentityResult> VerifyContentFromExtractionAsync(IndexedDocument doc, FileStream openSource, string securityScope, long maxBytes, CancellationToken token = default)
-        => VerifyContentForExtractionAsync(doc, openSource, securityScope, maxBytes, doc.RevisionEpoch, token).ContinueWith(static t => t.GetAwaiter().GetResult().Result, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
     internal Task<(ContentIdentityResult Result, string? ReplacementRevisionId, int UpdatedEpoch, long UpdatedBodyStamp)> VerifyContentForExtractionAsync(
         IndexedDocument doc, FileStream openSource, string securityScope, long maxBytes, long currentBodyStamp, CancellationToken token = default)
@@ -284,16 +290,81 @@ public sealed partial class IndexStore
 
         if(limit>0&&entries.Length>0)
         {
+            // Unified single-pass scan over NameIndexCache: avoids scanning entries twice,
+            // repeating root/filter checks, and hashing every path into 'seen' during Pass 2.
+            // For large catalogs (>= 8,192 files), partition across cores with thread-local buffers.
             var pass1=new List<(NameIndexCache.NameEntry Entry,int Score)>();
-            for(int i=0;i<entries.Length;i++)
+            var pass2=new List<(NameIndexCache.NameEntry Entry,int Score)>();
+            bool singleNonPhraseToken = queryTokens.Count == 1 && !queryTokens[0].IsPhrase;
+            if (entries.Length >= 8192)
             {
-                if((i&255)==0)token.ThrowIfCancellationRequested();
-                ref readonly var entry=ref entries[i];
-                if(root is not null&&!StringComparer.Ordinal.Equals(root,entry.Root))continue;
-                if(filter is not null&&!filter.Matches(entry.Path,entry.Stamp,entry.Bytes))continue;
-                if(NameIndexCache.MatchesAllTokens(entry.NormalizedName,queryTokens))
+                const int ChunkSize = 2048;
+                int chunkCount = (entries.Length + ChunkSize - 1) / ChunkSize;
+                var mergeGate = new object();
+                Parallel.For(
+                    0,
+                    chunkCount,
+                    new ParallelOptions { CancellationToken = token },
+                    () => (P1: new List<(NameIndexCache.NameEntry Entry, int Score)>(), P2: new List<(NameIndexCache.NameEntry Entry, int Score)>()),
+                    (chunkIdx, _, local) =>
+                    {
+                        int start = chunkIdx * ChunkSize;
+                        int end = Math.Min(entries.Length, start + ChunkSize);
+                        for (int i = start; i < end; i++)
+                        {
+                            if ((i & 255) == 0) token.ThrowIfCancellationRequested();
+                            ref readonly var entry = ref entries[i];
+                            if (root is not null && !StringComparer.Ordinal.Equals(root, entry.Root)) continue;
+                            if (filter is not null && !filter.Matches(entry.Path, entry.Stamp, entry.Bytes)) continue;
+                            if (NameIndexCache.MatchesAllTokens(entry.NormalizedName, queryTokens))
+                            {
+                                local.P1.Add((entry, DocumentNameRanking.Score(entry.Name, normalizedQuery)));
+                            }
+                            else if (entry.NormalizedDirectory.Length > 0)
+                            {
+                                bool dirMatch = singleNonPhraseToken
+                                    ? NameIndexCache.MatchesAllTokens(entry.NormalizedDirectory, queryTokens)
+                                    : NameIndexCache.MatchesNameOrDirectory(entry.NormalizedName, entry.NormalizedDirectory, queryTokens);
+                                if (dirMatch)
+                                {
+                                    local.P2.Add((entry, DocumentNameRanking.Score(entry.Name, normalizedQuery)));
+                                }
+                            }
+                        }
+                        return local;
+                    },
+                    local =>
+                    {
+                        if (local.P1.Count == 0 && local.P2.Count == 0) return;
+                        lock (mergeGate)
+                        {
+                            if (local.P1.Count > 0) pass1.AddRange(local.P1);
+                            if (local.P2.Count > 0) pass2.AddRange(local.P2);
+                        }
+                    });
+            }
+            else
+            {
+                for(int i=0;i<entries.Length;i++)
                 {
-                    pass1.Add((entry,DocumentNameRanking.Score(entry.Name,normalizedQuery)));
+                    if((i&255)==0)token.ThrowIfCancellationRequested();
+                    ref readonly var entry=ref entries[i];
+                    if(root is not null&&!StringComparer.Ordinal.Equals(root,entry.Root))continue;
+                    if(filter is not null&&!filter.Matches(entry.Path,entry.Stamp,entry.Bytes))continue;
+                    if(NameIndexCache.MatchesAllTokens(entry.NormalizedName,queryTokens))
+                    {
+                        pass1.Add((entry,DocumentNameRanking.Score(entry.Name,normalizedQuery)));
+                    }
+                    else if(entry.NormalizedDirectory.Length>0)
+                    {
+                        bool dirMatch = singleNonPhraseToken
+                            ? NameIndexCache.MatchesAllTokens(entry.NormalizedDirectory, queryTokens)
+                            : NameIndexCache.MatchesNameOrDirectory(entry.NormalizedName, entry.NormalizedDirectory, queryTokens);
+                        if(dirMatch)
+                        {
+                            pass2.Add((entry,DocumentNameRanking.Score(entry.Name,normalizedQuery)));
+                        }
+                    }
                 }
             }
             pass1.Sort(static (a,b)=>
@@ -328,7 +399,10 @@ public sealed partial class IndexStore
                     {
                         continue;
                     }
-                    var hit = new Hit(entry.Name, entry.Path, System.IO.Path.GetFileName(entry.Root), "", HitKinds.File);
+                    var hit = new Hit(entry.Name, entry.Path, System.IO.Path.GetFileName(entry.Root), "", HitKinds.File)
+                    {
+                        StampUtcTicks = entry.Stamp
+                    };
                     if (isExact || families.Add(family)) hits.Add(hit);
                     else if (repeated.Count < limit) repeated.Add(hit);
                 }
@@ -336,21 +410,8 @@ public sealed partial class IndexStore
 
             AdmitRanked(pass1, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
 
-            if(hits.Count<limit)
+            if(hits.Count<limit&&pass2.Count>0)
             {
-                var pass2=new List<(NameIndexCache.NameEntry Entry,int Score)>();
-                for(int i=0;i<entries.Length;i++)
-                {
-                    if((i&255)==0)token.ThrowIfCancellationRequested();
-                    ref readonly var entry=ref entries[i];
-                    if(seen.Contains(entry.Path))continue;
-                    if(root is not null&&!StringComparer.Ordinal.Equals(root,entry.Root))continue;
-                    if(filter is not null&&!filter.Matches(entry.Path,entry.Stamp,entry.Bytes))continue;
-                    if(NameIndexCache.MatchesNameOrDirectory(entry.NormalizedName,entry.NormalizedDirectory,queryTokens))
-                    {
-                        pass2.Add((entry,DocumentNameRanking.Score(entry.Name,normalizedQuery)));
-                    }
-                }
                 pass2.Sort(static (a,b)=>
                 {
                     int cmp=b.Score.CompareTo(a.Score);
@@ -360,7 +421,113 @@ public sealed partial class IndexStore
                 });
                 AdmitRanked(pass2, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
             }
+            // Pass 3 (zero-hit typo recovery): only runs when normal exact/prefix passes found nothing
+            // and at least one query token has >= 5 characters, adding 0 ns overhead to normal searches.
+            if (hits.Count == 0 && repeated.Count == 0 && queryTokens.Count > 0)
+            {
+                var typoTokens = new List<string>(queryTokens.Count);
+                bool hasEligibleTypoToken = false;
+                for (int t = 0; t < queryTokens.Count; t++)
+                {
+                    if (!queryTokens[t].IsPhrase && queryTokens[t].SinglePrefix.Length > 0)
+                    {
+                        typoTokens.Add(queryTokens[t].SinglePrefix);
+                        if (queryTokens[t].SinglePrefix.Length >= Ranking.MinTypoTermLength)
+                        {
+                            hasEligibleTypoToken = true;
+                        }
+                    }
+                }
+                if (hasEligibleTypoToken && typoTokens.Count == queryTokens.Count)
+                {
+                    var pass3 = new List<(NameIndexCache.NameEntry Entry, int Score)>();
+                    for (int i = 0; i < entries.Length; i++)
+                    {
+                        if ((i & 255) == 0) token.ThrowIfCancellationRequested();
+                        ref readonly var entry = ref entries[i];
+                        if (seen.Contains(entry.Path)) continue;
+                        if (root is not null && !StringComparer.Ordinal.Equals(root, entry.Root)) continue;
+                        if (filter is not null && !filter.Matches(entry.Path, entry.Stamp, entry.Bytes)) continue;
+                        if (Ranking.MatchesAllTokensWithTypoTolerance(entry.NormalizedName, typoTokens))
+                        {
+                            pass3.Add((entry, 200 - Math.Min(entry.Name.Length, 100)));
+                        }
+                    }
+                    if (pass3.Count > 0)
+                    {
+                        pass3.Sort(static (a, b) =>
+                        {
+                            int cmp = b.Score.CompareTo(a.Score);
+                            if (cmp != 0) return cmp;
+                            cmp = NameIndexCache.CompareAsciiNoCase(a.Entry.Name, b.Entry.Name);
+                            return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.Entry.Path, b.Entry.Path);
+                        });
+                        AdmitRanked(pass3, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
+                    }
+                }
+                else if (queryTokens.Count == 1 && !queryTokens[0].IsPhrase && queryTokens[0].SinglePrefix.Length is >= 2 and <= 8)
+                {
+                    // Pass 3b (zero-hit Raycast/Spotlight-style acronym/camelCase-initials recovery, e.g. "cms" -> computeMotorSpeed.cs)
+                    string qPrefix = queryTokens[0].SinglePrefix;
+                    var pass3b = new List<(NameIndexCache.NameEntry Entry, int Score)>();
+                    for (int i = 0; i < entries.Length; i++)
+                    {
+                        if ((i & 255) == 0) token.ThrowIfCancellationRequested();
+                        ref readonly var entry = ref entries[i];
+                        if (seen.Contains(entry.Path)) continue;
+                        if (root is not null && !StringComparer.Ordinal.Equals(root, entry.Root)) continue;
+                        if (filter is not null && !filter.Matches(entry.Path, entry.Stamp, entry.Bytes)) continue;
+                        if (Ranking.MatchesInitialism(entry.Name, qPrefix))
+                        {
+                            pass3b.Add((entry, 180 - Math.Min(entry.Name.Length, 100)));
+                        }
+                    }
+                    if (pass3b.Count > 0)
+                    {
+                        pass3b.Sort(static (a, b) =>
+                        {
+                            int cmp = b.Score.CompareTo(a.Score);
+                            if (cmp != 0) return cmp;
+                            cmp = NameIndexCache.CompareAsciiNoCase(a.Entry.Name, b.Entry.Name);
+                            return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.Entry.Path, b.Entry.Path);
+                        });
+                        AdmitRanked(pass3b, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
+                    }
+                }
+            }
             hits.AddRange(repeated.Take(limit-hits.Count));
+            // Zero-hit ambient-date fallback (e.g. "notas de ayer" when no file literally contains "ayer"):
+            // retry name search with the topic sans ambient date phrase; HybridSearch boosts matching dates via SoftHints.
+            if (hits.Count == 0
+                && filter?.SoftHints.AmbientDateStrippedText is { Length: > 0 } ambientTopic
+                && !string.Equals(ambientTopic, text, StringComparison.OrdinalIgnoreCase))
+            {
+                return SearchNames(ambientTopic, root, token, filter with { SoftHints = filter.SoftHints with { AmbientDateStrippedText = null } }, limit);
+            }
+            // Zero-hit bilingual ES/EN fallback for single-concept name queries (e.g. "factura" -> "invoice", "presupuesto" -> "budget").
+            if (hits.Count == 0 && !inBilingualNameFallback && queryTokens.Count == 1 && !queryTokens[0].IsPhrase)
+            {
+                var synonyms = SearchQuery.BilingualSynonyms(queryTokens[0].SinglePrefix);
+                if (synonyms.Count > 0)
+                {
+                    inBilingualNameFallback = true;
+                    try
+                    {
+                        for (int s = 0; s < synonyms.Count && hits.Count == 0; s++)
+                        {
+                            var synHits = SearchNames(synonyms[s], root, token, filter, limit);
+                            if (synHits.Count > 0)
+                            {
+                                return synHits;
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        inBilingualNameFallback = false;
+                    }
+                }
+            }
         }
 
         if(foldersAvailable)
@@ -407,6 +574,7 @@ public sealed partial class IndexStore
         return created.Store;
     }
 
+    [ThreadStatic] static bool inBilingualNameFallback;
     internal static bool IsExtensionQuery(string text) => ExtensionQueryRegex().IsMatch(text.Trim());
 
     static bool CanHaveContentMediaEvidence(string path) =>
@@ -446,7 +614,7 @@ public sealed partial class IndexStore
             // budget is full. A SQL LIMIT before ACL would starve valid results;
             // a filesystem UDF in WHERE checks every matching row before sort.
             command.CommandText = """
-                SELECT f.name,f.path,f.root,f.id
+                SELECT f.name,f.path,f.root,f.id,f.stamp
                 FROM search JOIN files f ON f.id=search.rowid
                 WHERE f.body_stamp=f.stamp AND search MATCH $query AND ($root IS NULL OR f.root=$root) AND scout_filter(f.path,f.stamp,f.bytes)=1
                 ORDER BY bm25(search,0.0,0.0,1.0),f.path
@@ -465,8 +633,8 @@ public sealed partial class IndexStore
             // were discarded before it saw them. Keep repeated paths eligible.
             int budget = limit - hits.Count;
             var families = hits.Select(h => DocumentNameRanking.Family(h.Title)).ToHashSet(StringComparer.Ordinal);
-            var selected = new List<(string Name, string Path, string Root, long Id)>();
-            var repeated = new List<(string Name, string Path, string Root, long Id)>();
+            var selected = new List<(string Name, string Path, string Root, long Id, long Stamp)>();
+            var repeated = new List<(string Name, string Path, string Root, long Id, long Stamp)>();
             while (selected.Count < budget && reader.Read())
             {
                 token.ThrowIfCancellationRequested();
@@ -477,7 +645,7 @@ public sealed partial class IndexStore
                     continue;
                 }
 
-                var row = (Name: reader.GetString(0), Path: path, Root: candidateRoot, Id: reader.GetInt64(3));
+                var row = (Name: reader.GetString(0), Path: path, Root: candidateRoot, Id: reader.GetInt64(3), Stamp: reader.GetInt64(4));
                 if (families.Add(DocumentNameRanking.Family(row.Name)))
                 {
                     selected.Add(row);
@@ -501,71 +669,85 @@ public sealed partial class IndexStore
                     hits.Add(new(row.Name, row.Path, System.IO.Path.GetFileName(row.Root), preview, HitKinds.File)
                     {
                         PhraseMatch = exact,
-                        Media = CanHaveContentMediaEvidence(row.Path) ? ReadContentMediaEvidence(db, row.Id, text, token) : null
+                        Media = CanHaveContentMediaEvidence(row.Path) ? ReadContentMediaEvidence(db, row.Id, text, token) : null,
+                        StampUtcTicks = row.Stamp
                     });
                 }
             }
         }
+        // Each source gets its own admission budget. When PDF/transcript sidecars exist on disk,
+        // scan media.sqlite in parallel with catalog.sqlite phrase retrieval using an independent
+        // pooled catalog connection so SQLite WAL readers overlap without sharing a connection.
+        var pdfStore = GetReadOnlyPdfTextStore();
+        string transcriptPath = ResolveTranscriptPath();
+        var transcriptStore = GetReadOnlyTranscriptStore(transcriptPath);
+
+        Task<List<Hit>>? mediaTask = (pdfStore is not null || transcriptStore is not null)
+            ? Task.Run(() =>
+            {
+                using var mediaDb = Open();
+                var localPages = pdfStore is not null
+                    ? pdfStore.Search(text, root, d => filter?.Matches(d) != false && IsMediaCurrent(mediaDb, d), token, limit)
+                    : new List<Hit>();
+                if (transcriptStore is not null)
+                {
+                    using var lookup = mediaDb.CreateCommand();
+                    lookup.CommandText = """
+                        SELECT f.name, f.root, f.stamp, f.bytes, f.content_epoch, i.native_id, i.created, v.native_serial
+                        FROM files f
+                        LEFT JOIN catalog_location l ON l.path = f.path
+                        LEFT JOIN catalog_instance i ON i.id = l.file_id
+                        LEFT JOIN catalog_volume v ON v.id = i.volume_id
+                        WHERE f.path = $path AND ($root IS NULL OR f.root = $root)
+                        """;
+                    lookup.Parameters.Add("$path", SqliteType.Text);
+                    lookup.Parameters.AddWithValue("$root", (object?)root ?? DBNull.Value);
+                    IndexedDocument? EligibleSpeech(string path)
+                    {
+                        if (filter?.Matches(path) == false)
+                        {
+                            return null;
+                        }
+
+                        lookup.Parameters["$path"].Value = path;
+                        using var row = lookup.ExecuteReader();
+                        if (!row.Read())
+                        {
+                            return null;
+                        }
+
+                        string docRoot = row.GetString(1);
+                        if (!CanAccessPath(path, docRoot))
+                        {
+                            return null;
+                        }
+
+                        long stamp = row.GetInt64(2);
+                        long bytes = row.GetInt64(3);
+                        var document = new IndexedDocument(path, row.GetString(0), docRoot, stamp, bytes, RevisionEpoch: row.GetInt32(4));
+                        if (filter?.Matches(document) == false)
+                        {
+                            return null;
+                        }
+
+                        string? nativeId = row.IsDBNull(5) ? null : row.GetString(5);
+                        long created = nativeId is null ? 0 : row.GetInt64(6);
+                        string? nativeSerial = nativeId is null || row.IsDBNull(7) ? null : row.GetString(7);
+                        return IsObservedFileCurrent(path, stamp, bytes, nativeId, created, nativeSerial) ? document : null;
+                    }
+                    var speech = transcriptStore.Search(text, EligibleSpeech, token, limit);
+                    localPages = ContentCandidateFusion.Merge(localPages, speech, limit);
+                }
+                return localPages;
+            }, token)
+            : null;
+
         if (phrase is not null)
         {
             Read(phrase, true);
         }
 
-        // Each source gets its own admission budget. Body matches must not
-        // consume the page channel before cross-source ranking sees its head.
-        var pages = GetReadOnlyPdfTextStore() is { } pdfStore
-            ? pdfStore.Search(text, root, d => filter?.Matches(d) != false && IsMediaCurrent(db, d), token, limit)
-            : new List<Hit>();
-        string transcriptPath = ResolveTranscriptPath();
-        if (GetReadOnlyTranscriptStore(transcriptPath) is { } transcriptStore)
-        {
-            using var lookup = db.CreateCommand();
-            lookup.CommandText = """
-                SELECT f.name, f.root, f.stamp, f.bytes, f.content_epoch, i.native_id, i.created, v.native_serial
-                FROM files f
-                LEFT JOIN catalog_location l ON l.path = f.path
-                LEFT JOIN catalog_instance i ON i.id = l.file_id
-                LEFT JOIN catalog_volume v ON v.id = i.volume_id
-                WHERE f.path = $path AND ($root IS NULL OR f.root = $root)
-                """;
-            lookup.Parameters.Add("$path", SqliteType.Text);
-            lookup.Parameters.AddWithValue("$root", (object?)root ?? DBNull.Value);
-            IndexedDocument? EligibleSpeech(string path)
-            {
-                if (filter?.Matches(path) == false)
-                {
-                    return null;
-                }
-
-                lookup.Parameters["$path"].Value = path;
-                using var row = lookup.ExecuteReader();
-                if (!row.Read())
-                {
-                    return null;
-                }
-
-                string docRoot = row.GetString(1);
-                if (!CanAccessPath(path, docRoot))
-                {
-                    return null;
-                }
-
-                long stamp = row.GetInt64(2);
-                long bytes = row.GetInt64(3);
-                var document = new IndexedDocument(path, row.GetString(0), docRoot, stamp, bytes, RevisionEpoch: row.GetInt32(4));
-                if (filter?.Matches(document) == false)
-                {
-                    return null;
-                }
-
-                string? nativeId = row.IsDBNull(5) ? null : row.GetString(5);
-                long created = nativeId is null ? 0 : row.GetInt64(6);
-                string? nativeSerial = nativeId is null || row.IsDBNull(7) ? null : row.GetString(7);
-                return IsObservedFileCurrent(path, stamp, bytes, nativeId, created, nativeSerial) ? document : null;
-            }
-            var speech = transcriptStore.Search(text, EligibleSpeech, token, limit);
-            pages = ContentCandidateFusion.Merge(pages, speech, limit);
-        }
+        var pages = mediaTask is not null ? mediaTask.GetAwaiter().GetResult() : new List<Hit>();
 
         var initial = ContentCandidateFusion.Merge(hits, pages.Where(h => h.PhraseMatch).ToArray(), limit);
         if (initial.Count > 0)
@@ -577,6 +759,15 @@ public sealed partial class IndexStore
         {
             Read("body : (" + query + ")", false);
         }
+        // Relaxed BM25 coverage fallback for long natural queries (>= 3 terms) when strict AND returned 0 hits.
+        if (hits.Count == 0 && pages.Count == 0 && limit > 0)
+        {
+            string? relaxed = ContentCandidateFusion.BuildRelaxedFtsOrQuery(query);
+            if (relaxed is not null)
+            {
+                Read("body : (" + relaxed + ")", false);
+            }
+        }
         return ContentCandidateFusion.Merge(hits, pages, limit);
     }
     List<Hit> SearchExtension(string extension,string? root,CancellationToken token,SearchQuery? filter=null,int limit=100)
@@ -584,6 +775,7 @@ public sealed partial class IndexStore
         token.ThrowIfCancellationRequested();
         if(limit<=0)return [];
         string extLower=extension.ToLowerInvariant();
+        bool compoundExtension=extLower.Length>1&&extLower.IndexOf('.',1)>0;
         using var db=Open();
         var snapshot=nameIndexCache.EnsureCurrent(db,DatabasePath,readOnly,Interlocked.Read(ref catalogMetadataRevision),token);
         var entries=snapshot.Entries;
@@ -592,10 +784,20 @@ public sealed partial class IndexStore
         {
             if((i&255)==0)token.ThrowIfCancellationRequested();
             ref readonly var entry=ref entries[i];
-            if(!entry.Extension.StartsWith(extLower,StringComparison.Ordinal))continue;
+            bool exact;
+            if(compoundExtension)
+            {
+                if(!entry.Name.EndsWith(extLower,StringComparison.OrdinalIgnoreCase))continue;
+                exact=true;
+            }
+            else
+            {
+                if(!entry.Extension.StartsWith(extLower,StringComparison.Ordinal))continue;
+                exact=string.Equals(entry.Extension,extLower,StringComparison.Ordinal);
+            }
             if(root is not null&&!StringComparer.Ordinal.Equals(root,entry.Root))continue;
             if(filter is not null&&!filter.Matches(entry.Path,entry.Stamp,entry.Bytes))continue;
-            matches.Add((i,string.Equals(entry.Extension,extLower,StringComparison.Ordinal)));
+            matches.Add((i,exact));
         }
         bool sortNewestFirst=extLower.Length==0&&filter is not null&&(filter.HasDateFilters||filter.RecentOnly);
         matches.Sort((a,b)=>

@@ -16,7 +16,7 @@ public partial class MainWindow
         panel.FileTitle.Text=UiText.Get(UiStrings.StatusTileFilesTitle);
         long fileCompleted=fileNames>0?Math.Clamp(fileNames-filePending,0,fileNames):0;
         panel.FileRing.Fraction=fileNames>0?Ratio(fileCompleted,fileNames):-1;
-        panel.FileRing.IsDimmed=paused;
+        panel.FileRing.IsDimmed=paused;panel.FileRing.IsPaused=paused&&filePending>0;
         // The headline names what the ring measures (contents read). A sweep for
         // changes is separate work with its own percentage on the detail line.
         panel.FileHeadline.Text=UiText.Get(
@@ -74,6 +74,7 @@ public partial class MainWindow
         // The model can only index text that has been read; say so instead of
         // showing a full ring that looks finished.
         if(settings.SemanticEnabled&&filePending>0)semanticLines.Add(UiText.Get(UiStrings.StatusTileFilesToRead,filePending));
+        panel.SemanticRing.IsPaused=settings.SemanticEnabled&&semanticBusy&&semanticPaused;
         panel.SemanticRing.IsActive=settings.SemanticEnabled&&semanticBusy&&!semanticPaused;
         panel.SemanticDetail.Text=string.Join("\n",semanticLines);
 
@@ -100,8 +101,31 @@ public partial class MainWindow
             if(!documentsOnly&&timeline>=0)mediaLines.Add(UiText.Get(UiStrings.StatusTileAudioVideo,StatusRing.Percent(timeline)));
             if(documentsOnly)mediaLines.Add(UiText.Get(UiStrings.StatusTileMediaScopeDocuments));
         }
+        panel.MediaRing.IsPaused=mediaProcessing&&semanticPaused;
         panel.MediaRing.IsActive=mediaProcessing&&!semanticPaused;
         panel.MediaDetail.Text=string.Join("\n",mediaLines);
+
+        // Each card carries what can be done with it now.
+        static void Offer(System.Windows.Controls.Button button,UiString? label,bool enabled=true)
+        {
+            button.Visibility=label is null?System.Windows.Visibility.Collapsed:System.Windows.Visibility.Visible;button.IsEnabled=enabled;
+            if(label is not null&&!Equals(button.Content,UiText.Get(label)))button.Content=UiText.Get(label);
+        }
+        Offer(panel.FileAction,UiStrings.StatusUpdateFiles,!indexingBusy&&!applyingFileChanges);
+        Offer(panel.SemanticAction,!settings.SemanticEnabled?null:semanticBusy?(semanticPaused?UiStrings.Resume:UiStrings.Pause):
+            scopedDocuments is null?UiStrings.VerifyEngine:UiStrings.StatusAnalyze,!queryBusy&&!checkingSemanticProfile);
+        // Media goes in the same task as the documents, so pausing one pauses the other.
+        Offer(panel.MediaAction,mediaProcessing&&semanticBusy?(semanticPaused?UiStrings.Resume:UiStrings.Pause):null);
+
+        var download=updateDownload;bool updating=download is not null&&download.Step!=UpdateStep.Offered;
+        panel.UpdateCard.Visibility=updating?System.Windows.Visibility.Visible:System.Windows.Visibility.Collapsed;
+        if(updating)
+        {
+            var (title,note)=UpdaterWindow.Describe(download!);
+            panel.UpdateHeadline.Text=title;panel.UpdateDetail.Text=note;panel.UpdateAction.Content=UiText.Get(UiStrings.UpdateSee);
+            panel.UpdateRing.Fraction=download!.Step==UpdateStep.Verifying?-1:download.Step==UpdateStep.Ready?1:download.Share;
+            panel.UpdateRing.IsActive=download.Step is UpdateStep.Downloading or UpdateStep.Verifying;panel.UpdateRing.IsDimmed=download.Step==UpdateStep.Failed;
+        }
 
         string device=semanticWorker?.DeviceDescription is {Length:>0} description?description:UiText.Get(UiStrings.NoActiveProcess);
         panel.EngineLine.Text=UiText.Get(UiStrings.StatusTileEngine,device,UiText.Display(SemanticModes.Normalize(settings.SemanticMode),SemanticModes.Label))+

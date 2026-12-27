@@ -1,0 +1,99 @@
+<UserControl x:Class="Scout.VideoStage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:glass="clr-namespace:Scout.Glass" Focusable="True" FocusVisualStyle="{x:Null}">
+ <UserControl.Resources>
+  <DataTemplate x:Key="Glyph"><Viewbox Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="{Binding}" Fill="White" IsHitTestVisible="False"/></Canvas></Viewbox></DataTemplate>
+  <!-- A round control of clear glass. Its padding is the room around the icon. -->
+  <Style x:Key="OverVideo" TargetType="Button">
+   <Setter Property="ContentTemplate" Value="{StaticResource Glyph}"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="Margin" Value="0"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Grid Background="Transparent">
+     <glass:VideoGlass/>
+     <Ellipse x:Name="Light" Fill="White" Opacity="0" IsHitTestVisible="False"/>
+     <ContentPresenter Margin="{TemplateBinding Padding}"/>
+     <Ellipse x:Name="Focus" Stroke="White" StrokeThickness="2" Margin="-3" Visibility="Collapsed" IsHitTestVisible="False"/>
+    </Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Light" Property="Opacity" Value="0.10"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Light" Property="Opacity" Value="0.22"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Focus" Property="Visibility" Value="Visible"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <!-- White, never the accent: over a picture with colours the controls keep a single tone. The pointer is handled by the whole capsule. -->
+  <Style x:Key="Timeline" TargetType="Slider">
+   <Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="Margin" Value="0"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
+    <Grid Background="Transparent">
+     <Border Height="5" CornerRadius="2.5" Background="#4DFFFFFF" VerticalAlignment="Center"/>
+     <Track x:Name="PART_Track" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value}">
+      <Track.DecreaseRepeatButton><RepeatButton Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Height="5" Margin="0,0,-7,0" Background="White" CornerRadius="2.5"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+      <Track.Thumb><Thumb Width="14" Height="14" Focusable="False"><Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Fill="White"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+      <Track.IncreaseRepeatButton><RepeatButton Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>
+     </Track>
+     <Border x:Name="Focus" BorderBrush="White" BorderThickness="2" CornerRadius="11" Height="22" Margin="-6,0" Visibility="Collapsed"/>
+    </Grid>
+    <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Focus" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </UserControl.Resources>
+ <Grid x:Name="Root" Background="Black">
+  <!-- What the glass bends: the picture and its dark layer, together. -->
+  <Grid x:Name="Scene">
+   <Border x:Name="Cover" Background="#1C1C1E" Visibility="Collapsed">
+    <StackPanel VerticalAlignment="Top" HorizontalAlignment="Center">
+     <Image x:Name="CoverArt" Stretch="Uniform"/>
+     <Viewbox x:Name="CoverIcon" Width="96" Height="96"><Canvas Width="24" Height="24"><Path x:Name="CoverShape" Fill="#8CFFFFFF"/></Canvas></Viewbox>
+     <TextBlock x:Name="CoverNote" Text="{DynamicResource Ui.Video.SoundOnly}" Visibility="Collapsed" Foreground="#C7FFFFFF" FontSize="13" Margin="0,8,0,0" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
+    </StackPanel>
+   </Border>
+   <MediaElement x:Name="Film" LoadedBehavior="Manual" UnloadedBehavior="Manual" ScrubbingEnabled="True" IsMuted="True" Volume="0.4" Stretch="Uniform" MediaOpened="Film_Opened" MediaEnded="Film_Ended" MediaFailed="Film_Failed"/>
+   <Grid x:Name="Opening" Visibility="Collapsed" ClipToBounds="True"><Image x:Name="Poster" Stretch="Uniform"><Image.Effect><BlurEffect Radius="18"/></Image.Effect></Image></Grid>
+   <Rectangle x:Name="Dim" Fill="Black" Opacity="0" IsHitTestVisible="False"/>
+  </Grid>
+  <StackPanel x:Name="Waiting" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
+   <Path x:Name="Turning" Width="34" Height="34" Data="M17,2 A15,15 0 1 1 2,17" Stroke="White" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin="0.5,0.5"><Path.RenderTransform><RotateTransform/></Path.RenderTransform></Path>
+   <TextBlock Text="{DynamicResource Ui.Video.Opening}" Foreground="White" FontSize="13" Margin="0,14,0,0" HorizontalAlignment="Center"/>
+  </StackPanel>
+  <!-- While the controls are away, a line says how far it is. -->
+  <Grid x:Name="Trace" Height="3" VerticalAlignment="Bottom" Margin="12" IsHitTestVisible="False" Opacity="0">
+   <Border Background="#4DFFFFFF" CornerRadius="1.5"/><Border x:Name="TraceDone" Background="White" CornerRadius="1.5" HorizontalAlignment="Left" Width="0"/>
+  </Grid>
+  <Grid x:Name="Controls" Visibility="Collapsed" glass:VideoGlass.Scene="{Binding ElementName=Scene}">
+   <StackPanel x:Name="Middle" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,50">
+    <Button x:Name="BackButton" Style="{StaticResource OverVideo}" Content="{DynamicResource Replay10MaterialIcon}" ToolTip="{DynamicResource Ui.Video.Back}" AutomationProperties.Name="{DynamicResource Ui.Video.Back}" Click="Back_Click"/>
+    <Button x:Name="PlayButton" Style="{StaticResource OverVideo}" Click="Play_Click"/>
+    <Button x:Name="ForwardButton" Style="{StaticResource OverVideo}" Content="{DynamicResource Forward10MaterialIcon}" ToolTip="{DynamicResource Ui.Video.Forward}" AutomationProperties.Name="{DynamicResource Ui.Video.Forward}" Click="Forward_Click"/>
+   </StackPanel>
+   <Grid x:Name="Below" VerticalAlignment="Bottom" Margin="14">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <Button x:Name="MuteButton" Style="{StaticResource OverVideo}" Margin="0,0,10,0" Click="Mute_Click"/>
+    <Grid x:Name="Capsule" Grid.Column="1" Background="Transparent" MouseLeftButtonDown="Capsule_Down" MouseMove="Capsule_Moved" MouseLeftButtonUp="Capsule_Up" MouseLeave="Capsule_Left" LostMouseCapture="Capsule_Lost">
+     <glass:VideoGlass Tint="0.36"/>
+     <Grid Margin="16,0">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBlock x:Name="Elapsed" Text="0:00" VerticalAlignment="Center" TextAlignment="Right" FontSize="13" FontWeight="Medium" Foreground="White" Typography.NumeralAlignment="Tabular"/>
+      <Slider x:Name="Seek" Grid.Column="1" Style="{StaticResource Timeline}" Margin="12,0" VerticalAlignment="Center" SmallChange="5" LargeChange="10" IsHitTestVisible="False" ValueChanged="Seek_Changed" AutomationProperties.Name="{DynamicResource Ui.Extra.37}"/>
+      <Canvas x:Name="Marks" Grid.Column="1" Margin="12,0" IsHitTestVisible="False" SizeChanged="Marks_Resized"/>
+      <TextBlock x:Name="Total" Grid.Column="2" Text="0:00" VerticalAlignment="Center" FontSize="13" FontWeight="Medium" Foreground="White" Typography.NumeralAlignment="Tabular"/>
+     </Grid>
+    </Grid>
+    <Button x:Name="FullButton" Grid.Column="2" Style="{StaticResource OverVideo}" Margin="10,0,0,0" Click="Full_Click"/>
+   </Grid>
+   <!-- What was said at the moment under the pointer. -->
+   <Grid x:Name="Said" Visibility="Hidden" Height="34" HorizontalAlignment="Left" VerticalAlignment="Bottom" IsHitTestVisible="False">
+    <glass:VideoGlass Tint="0.36"/>
+    <StackPanel Orientation="Horizontal" Margin="12,0,16,0" VerticalAlignment="Center">
+     <ContentControl Content="{DynamicResource FindInPageMaterialIcon}" ContentTemplate="{StaticResource Glyph}" Width="18" Height="18" Focusable="False"/>
+     <TextBlock x:Name="SaidText" Margin="8,0,0,0" MaxWidth="320" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13" FontWeight="Medium" Foreground="White" AutomationProperties.LiveSetting="Polite"/>
+    </StackPanel>
+   </Grid>
+  </Grid>
+  <Border x:Name="Failure" Background="#1C1C1E" Visibility="Collapsed">
+   <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="24">
+    <Viewbox Width="44" Height="44" Margin="0,0,0,16"><Canvas Width="24" Height="24"><Path Data="{DynamicResource VideoMaterialIcon}" Fill="#B8FFFFFF"/></Canvas></Viewbox>
+    <TextBlock Text="{DynamicResource Ui.Video.CannotPlay}" Foreground="White" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
+    <TextBlock x:Name="FailureDetail" Text="{DynamicResource Ui.Video.CannotPlayWhy}" Foreground="#C7FFFFFF" FontSize="13" Margin="0,6,0,16" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="360"/>
+    <Button x:Name="OutsideButton" Content="{DynamicResource Ui.Video.OpenOutside}" Style="{DynamicResource PrimaryButton}" HorizontalAlignment="Center" Click="Outside_Click"/>
+   </StackPanel>
+  </Border>
+ </Grid>
+</UserControl>

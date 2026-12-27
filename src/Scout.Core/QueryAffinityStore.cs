@@ -34,7 +34,7 @@ public sealed partial class QueryAffinityStore
         if(this.retention<TimeSpan.FromHours(1)||this.retention>TimeSpan.FromDays(365))throw new ArgumentOutOfRangeException(nameof(retention));
         this.capacity=capacity;this.clock=clock??TimeProvider.System;
         path=Path.GetFullPath(path);Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        connection=new SqliteConnectionStringBuilder{DataSource=path,Pooling=false,DefaultTimeout=2}.ToString();
+        connection=new SqliteConnectionStringBuilder{DataSource=path,Pooling=true,DefaultTimeout=2}.ToString();
         using var db=Open();DerivedRetention.EnableIncrementalAutoVacuumOnFreshDatabase(db);using var c=db.CreateCommand();
         c.CommandText="PRAGMA journal_mode;";
         if(!string.Equals(c.ExecuteScalar() as string,"wal",StringComparison.OrdinalIgnoreCase))

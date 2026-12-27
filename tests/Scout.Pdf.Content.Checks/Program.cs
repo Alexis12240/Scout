@@ -52,6 +52,13 @@ try
     var evidence=PdfEvidence.Locate(file,"un error visible","un error",CancellationToken.None);
     if(evidence.Page!=1||evidence.Boxes.Count==0)throw new Exception("Existing glyph-based evidence cannot locate reconstructed phrase.");
     Console.WriteLine("PASS existing PDF evidence still maps spaced content to actual page/glyph boxes.");
+    var searched=PdfEvidence.SearchPages(file,2,CancellationToken.None).ToArray();
+    if(!searched.Select(p=>p.Number).SequenceEqual([2,1]))throw new Exception("The search did not start at the page of the result and go round.");
+    int phrase=searched[1].Text.IndexOf("un error visible",StringComparison.Ordinal);
+    if(phrase<0||!searched[1].Text.Contains("segunda linea"))throw new Exception("Searchable text lost the separation between positioned words: "+searched[1].Text);
+    var marked=searched[1].Boxes(phrase,16);
+    if(marked.Count!=1||marked[0].X is <.08 or >.09||marked[0].Y is <.15 or >.17||marked[0].Width is <.1 or >.25)throw new Exception("The place of a found phrase is wrong: "+string.Join(";",marked));
+    Console.WriteLine("PASS every page can be searched from the one of the result, and a phrase has one box on its line.");
     PdfHighlightChecks.Run(root,(ok,name)=>{if(!ok)throw new Exception(name);Console.WriteLine("PASS "+name);});
     var pageOnly=PdfEvidence.Locate(file,"","edge",CancellationToken.None,2);
     if(pageOnly.Page!=2||pageOnly.Boxes.Count!=0)throw new Exception("Unlocated semantic evidence lost its known page or invented highlights.");

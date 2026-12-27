@@ -53,35 +53,118 @@ public sealed class PersistenceCoordinator : IAsyncDisposable
 
     async Task RunAsync()
     {
-        await foreach (var request in requests.Reader.ReadAllAsync().ConfigureAwait(false))
+        var batch = new List<Request>(8);
+        await foreach (var first in requests.Reader.ReadAllAsync().ConfigureAwait(false))
         {
-            ExtractionCommitResult? result = null; Exception? failure = null; bool wasCancelled = false;
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(request.Token, lifetime.Token);
-            lock (gate) active++;
-            using var health=store.Health.Begin(ScoutComponent.PersistenceBody);
-            try { linked.Token.ThrowIfCancellationRequested(); result = await store.PublishExtractionAsync(request.Extraction, linked.Token).ConfigureAwait(false); }
-            catch (OperationCanceledException error) when (linked.IsCancellationRequested) { failure = error; wasCancelled = true; }
-            catch (Exception error) { failure = error; }
-            finally
+            batch.Clear();
+            batch.Add(first);
+            while (batch.Count < 8 && requests.Reader.TryRead(out var extra))
             {
+                batch.Add(extra);
+            }
+
+            if (batch.Count == 1)
+            {
+                await ProcessSingleAsync(first).ConfigureAwait(false);
+                continue;
+            }
+
+            await ProcessBatchAsync(batch).ConfigureAwait(false);
+        }
+        await cancellationSent.Task.ConfigureAwait(false);
+        lifetime.Dispose();
+    }
+
+    async Task ProcessSingleAsync(Request request)
+    {
+        ExtractionCommitResult? result = null; Exception? failure = null; bool wasCancelled = false;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(request.Token, lifetime.Token);
+        lock (gate) active++;
+        using var health = store.Health.Begin(ScoutComponent.PersistenceBody);
+        try { linked.Token.ThrowIfCancellationRequested(); result = await store.PublishExtractionAsync(request.Extraction, linked.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException error) when (linked.IsCancellationRequested) { failure = error; wasCancelled = true; }
+        catch (Exception error) { failure = error; }
+        finally
+        {
+            lock (gate)
+            {
+                pending--; active--; bytes -= request.Extraction.PayloadBytes;
+                if (wasCancelled) cancelled++;
+                else if (failure is not null) { failed++; failureClass = failure.GetType().Name; }
+                else completed++;
+            }
+            if (wasCancelled) health.Cancel();
+            else if (failure is not null) health.Fail(failure);
+            else if (result?.State == ExtractionCommitState.Published) health.Succeed();
+            else health.Defer();
+            if (wasCancelled) request.Result.TrySetCanceled(request.Token.IsCancellationRequested ? request.Token : new CancellationToken(true));
+            else if (failure is not null) request.Result.TrySetException(failure);
+            else request.Result.TrySetResult(result!);
+        }
+    }
+
+    async Task ProcessBatchAsync(List<Request> batch)
+    {
+        var runnable = new List<Request>(batch.Count);
+        foreach (var req in batch)
+        {
+            if (req.Token.IsCancellationRequested || lifetime.IsCancellationRequested)
+            {
+                lock (gate) active++;
+                using var cancelledHealth = store.Health.Begin(ScoutComponent.PersistenceBody);
+                lock (gate) { pending--; active--; bytes -= req.Extraction.PayloadBytes; cancelled++; }
+                cancelledHealth.Cancel();
+                req.Result.TrySetCanceled(req.Token.IsCancellationRequested ? req.Token : new CancellationToken(true));
+            }
+            else
+            {
+                runnable.Add(req);
+            }
+        }
+        if (runnable.Count == 0) return;
+        if (runnable.Count == 1)
+        {
+            await ProcessSingleAsync(runnable[0]).ConfigureAwait(false);
+            return;
+        }
+
+        ExtractionCommitResult[]? results = null;
+        Exception? failure = null;
+        bool wasCancelled = false;
+        lock (gate) active += runnable.Count;
+        using var health = store.Health.Begin(ScoutComponent.PersistenceBody);
+        try
+        {
+            lifetime.Token.ThrowIfCancellationRequested();
+            var extractions = runnable.Select(r => r.Extraction).ToArray();
+            results = await store.PublishExtractionBatchAsync(extractions, lifetime.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException error) when (lifetime.IsCancellationRequested) { failure = error; wasCancelled = true; }
+        catch (Exception error) { failure = error; }
+        finally
+        {
+            bool anyPublished = false;
+            for (int i = 0; i < runnable.Count; i++)
+            {
+                var req = runnable[i];
+                var res = results is not null ? results[i] : null;
+                if (res?.State == ExtractionCommitState.Published) anyPublished = true;
                 lock (gate)
                 {
-                    pending--; active--; bytes -= request.Extraction.PayloadBytes;
+                    pending--; active--; bytes -= req.Extraction.PayloadBytes;
                     if (wasCancelled) cancelled++;
                     else if (failure is not null) { failed++; failureClass = failure.GetType().Name; }
                     else completed++;
                 }
-                if(wasCancelled)health.Cancel();
-                else if(failure is not null)health.Fail(failure);
-                else if(result?.State==ExtractionCommitState.Published)health.Succeed();
-                else health.Defer();
-                if (wasCancelled) request.Result.TrySetCanceled(request.Token.IsCancellationRequested ? request.Token : new CancellationToken(true));
-                else if (failure is not null) request.Result.TrySetException(failure);
-                else request.Result.TrySetResult(result!);
+                if (wasCancelled) req.Result.TrySetCanceled(req.Token.IsCancellationRequested ? req.Token : new CancellationToken(true));
+                else if (failure is not null) req.Result.TrySetException(failure);
+                else req.Result.TrySetResult(res!);
             }
+            if (wasCancelled) health.Cancel();
+            else if (failure is not null) health.Fail(failure);
+            else if (anyPublished) health.Succeed();
+            else health.Defer();
         }
-        await cancellationSent.Task.ConfigureAwait(false);
-        lifetime.Dispose();
     }
 
     public ValueTask DisposeAsync()
@@ -108,15 +191,17 @@ internal sealed class PreparedExtraction : IDisposable
     internal ExtractionRevision Revision { get; }
     internal ContentExtraction Content { get; }
     internal FileStream? Source { get; }
+    internal ContentIdentity.Verified? VerifiedContent { get; }
+    internal string SecurityScope { get; }
     internal string UnitsJson { get; }
     internal string MediaJson { get; }
     internal long PayloadBytes { get; }
-    PreparedExtraction(ExtractionRevision revision, ContentExtraction content, FileStream? source, string units, string media)
+    PreparedExtraction(ExtractionRevision revision, ContentExtraction content, FileStream? source, ContentIdentity.Verified? verifiedContent, string securityScope, string units, string media)
     {
-        Revision = revision; Content = content; Source = source; UnitsJson = units; MediaJson = media;
+        Revision = revision; Content = content; Source = source; VerifiedContent = verifiedContent; SecurityScope = securityScope; UnitsJson = units; MediaJson = media;
         PayloadBytes = checked(2L * (content.Text.Length + units.Length + media.Length));
     }
-    internal static PreparedExtraction Create(ExtractionRevision revision, ContentExtraction content, FileStream? source)
+    internal static PreparedExtraction Create(ExtractionRevision revision, ContentExtraction content, FileStream? source, ContentIdentity.Verified? verifiedContent = null, string securityScope = "local-user")
     {
         if (content is null || content.Text is null || content.Text.Length > ContentReader.MaxTextChars || content.BodyVersion < 0
             || string.IsNullOrWhiteSpace(content.ExtractorProfile) || content.ExtractorProfile.Length > 4096 || content.Reason is null
@@ -131,7 +216,7 @@ internal sealed class PreparedExtraction : IDisposable
                 throw new InvalidDataException("Evidencia de extracción inválida.");
         string units = JsonSerializer.Serialize(captured.Units), media = JsonSerializer.Serialize(captured.Media ?? []);
         if (units.Length + (long)media.Length > 16L * 1024 * 1024) throw new InvalidDataException("Manifiesto de extracción excesivo.");
-        return new(revision, captured, source, units, media);
+        return new(revision, captured, source, verifiedContent, securityScope, units, media);
     }
     // The caller owns the source handle and retains it through the commit. Keeping
     // the result's lifetime explicit avoids making persistence own a producer file.

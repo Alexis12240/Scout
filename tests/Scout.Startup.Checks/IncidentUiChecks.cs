@@ -36,7 +36,7 @@ internal static partial class Program
         await Search("zzincidente_sin_coincidencia_9f2aa11");
         Check(Hits(window).Any(h=>h.Kind=="Web"),"empty local query preserves web action");
         Check(((FrameworkElement)Get(window,"EmptyState")!).Visibility==Visibility.Visible,"web fallback does not suppress empty local explanation");
-        Check(((TextBlock)Get(window,"EmptyStateTitle")!).Text=="No se encontraron coincidencias locales","finished query has explicit local-empty title");
+        Check(((TextBlock)Get(window,"EmptyStateTitle")!).Text.Contains("zzincidente_sin_coincidencia_9f2aa11"),"finished query has explicit local-empty title");
         Check(((TextBlock)Get(window,"EmptyStateDetail")!).Text.Contains("pendiente"),"empty result acknowledges pending content work");
         Check(!((TextBlock)Get(window,"Status")!).Text.Contains("Comprobando"),"routine background progress does not dominate search footer");
         Set(window,"indexingBusy",false);

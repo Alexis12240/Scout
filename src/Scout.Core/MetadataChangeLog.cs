@@ -39,6 +39,7 @@ internal static class MetadataChangeLog
     // An outer UPSERT's conflict policy can override INSERT OR REPLACE inside a
     // trigger. Delete the reused ring slot explicitly before inserting, in the
     // same transaction. Existing generations and receipts survive this migration.
+    internal const string CatalogSlotReuse="DELETE FROM catalog_metadata_changes WHERE slot=";
     static string Append(string generation,string changes,string path,string old)
         =>$"UPDATE {generation} SET revision=revision+1; DELETE FROM {changes} WHERE slot=(SELECT revision % {Capacity} FROM {generation}); INSERT INTO {changes} SELECT revision % {Capacity},revision,{path},{old} FROM {generation};";
     static void EnsureTrigger(SqliteCommand command,string name,string definition)
