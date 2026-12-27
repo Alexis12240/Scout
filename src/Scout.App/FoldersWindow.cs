@@ -43,7 +43,7 @@ internal sealed class FoldersWindow : InternalPageWindow
             ((System.Collections.Specialized.INotifyCollectionChanged)folders.Items).CollectionChanged+=(_,_)=>Count();Count();
             return new DockPanel{Children={note,empty,folders}};
         }
-        var tabs=new TabControl().UseTheme(Control.ForegroundProperty,"Ink");
+        var tabs=PageSegments.Create();
         tabs.Items.Add(new TabItem{Header=UiText.Get(UiStrings.FoldersSearch),Content=Page(list,UiStrings.SelectOnlyFoldersYou,UiStrings.PageNoFolders)});
         tabs.Items.Add(new TabItem{Header=UiText.Get(UiStrings.ExcludedFolders),Content=Page(excluded,UiStrings.PageExclusionHint,UiStrings.PageNoExclusions)});tabs.SelectedIndex=0;panel.Children.Add(tabs);
         var add=new Button{Content=UiText.Get(UiStrings.AddFolder),Margin=new Thickness(0)};DockPanel.SetDock(add,Dock.Left);foot.Children.Add(add);

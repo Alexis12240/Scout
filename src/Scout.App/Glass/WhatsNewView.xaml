@@ -7,86 +7,15 @@
              MaxWidth="660"
              UseLayoutRounding="True"
              SnapsToDevicePixels="True">
-    <Grid x:Name="CardRoot" MaxWidth="660" MinWidth="420">
-        <!-- Liquid Glass Card Chrome -->
-        <Border x:Name="CardBackdrop" Visibility="Collapsed" CornerRadius="16" BorderThickness="1"/>
-        <Border x:Name="CardRelief" Visibility="Collapsed" CornerRadius="16" IsHitTestVisible="False"/>
-        <Border x:Name="CardPolish" Visibility="Collapsed" CornerRadius="16" IsHitTestVisible="False"/>
-        <Border x:Name="CardShine" Visibility="Collapsed" CornerRadius="16" IsHitTestVisible="False"/>
-
-        <StackPanel Margin="22,14,22,12">
-            <!-- Header: Mascot + Version Badge + Title -->
-            <DockPanel LastChildFill="True">
-                <Button x:Name="CloseButton" Visibility="Collapsed"
-                        DockPanel.Dock="Right"
-                        VerticalAlignment="Top"
-                        Style="{DynamicResource IconButton}"
-                        Width="30"
-                        Height="30"
-                        Content="{DynamicResource CloseIcon}"
-                        ToolTip="Cerrar"
-                        AutomationProperties.Name="Cerrar novedades"
-                        Click="OnDismissClick"/>
-
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Grid Width="60" Height="60" Margin="0,0,14,0">
-                        <Ellipse Visibility="Collapsed" Width="58"
-                                 Height="58"
-                                 Fill="{DynamicResource AccentSoft}"
-                                 Stroke="{DynamicResource Accent}"
-                                 StrokeThickness="1.2"
-                                 Opacity="0.6"
-                                 IsHitTestVisible="False"/>
-                        <scout:MascotView x:Name="Mascot"
-                                          Width="42"
-                                          Height="42"
-                                          HorizontalAlignment="Center"
-                                          VerticalAlignment="Center"/>
-                    </Grid>
-                    <StackPanel VerticalAlignment="Center" MaxWidth="485">
-                        <Border Visibility="Collapsed" x:Name="VersionBadge"
-                                HorizontalAlignment="Left"
-                                CornerRadius="16"
-                                Padding="8,2"
-                                Margin="0,0,0,4"
-                                Background="{DynamicResource AccentSoft}"
-                                BorderBrush="{DynamicResource Accent}"
-                                BorderThickness="1">
-                            <TextBlock x:Name="VersionBadgeText"
-                                       Text="0.14.0"
-                                       FontSize="11"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource Ink}"/>
-                        </Border>
-                        <TextBlock x:Name="TitleText"
-                                   Text="Novedades de Scout 0.14.0"
-                                   FontSize="17"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource Ink}"
-                                   TextWrapping="Wrap"/>
-                        <TextBlock x:Name="SummaryText"
-                                   Text=""
-                                   FontSize="12"
-                                   Foreground="{DynamicResource Muted}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,2,0,0"/>
-                    </StackPanel>
-                </StackPanel>
-            </DockPanel>
-
-            <!-- Scrollable Categorized Changelog Body -->
-            <Grid Margin="0,12,0,14">
-                <StackPanel x:Name="SectionsHost"/>
-            </Grid>
-
-            <!-- Footer Action -->
-            <DockPanel LastChildFill="False">
-                <Button x:Name="ContinueButton"
-                        DockPanel.Dock="Right"
-                        Style="{DynamicResource LargePrimaryButton}"
-                        Content="Continuar"
-                        Click="OnDismissClick"/>
-            </DockPanel>
-        </StackPanel>
-    </Grid>
+    <StackPanel MinWidth="420" Margin="8">
+        <DockPanel Margin="8,0,8,16">
+            <scout:MascotView x:Name="Mascot" DockPanel.Dock="Left" Width="48" Height="48" Margin="0,0,16,0" VerticalAlignment="Center"/>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock x:Name="TitleText" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" TextWrapping="Wrap"/>
+                <TextBlock x:Name="SummaryText" FontSize="13" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            </StackPanel>
+        </DockPanel>
+        <StackPanel x:Name="SectionsHost"/>
+        <Button x:Name="ContinueButton" HorizontalAlignment="Right" Margin="0,16,0,0" Style="{DynamicResource LargePrimaryButton}" Click="OnDismissClick"/>
+    </StackPanel>
 </UserControl>

@@ -51,7 +51,7 @@ internal static partial class Program
             Check(!router.CanRenew(k=>k==0x5B),"capture never renews while a physical Windows modifier is down");
             Check(router.CanRenew(_=>false),"lost key-up state can recover at a verified physical key-up boundary without waiting for mouse inactivity");
             router.Reset();router.Process(0x41,true);Check(!router.CanRenew(k=>k==0x41),"renewal preserves a held ordinary key and its chord state");
-            Call(window,"ShowDiagnostics");var host=(Border)Get(window,"InternalPageHost")!;var status=((Panel)host.Child).Children.OfType<Scout.StatusView>().Single();
+            Call(window,"ShowDiagnostics");var host=(Border)Get(window,"InternalPageHost")!;var status=LanguageWalk(host.Child).OfType<Scout.StatusView>().Single();
             Check(status.Technical.Text.Length==0&&!status.TechnicalDetails.IsExpanded,"status does not assemble a technical report while its details are collapsed");
             bool responsive=false;await window.Dispatcher.InvokeAsync(()=>responsive=true,System.Windows.Threading.DispatcherPriority.Input);Check(responsive,"status sampling admits dispatcher input while persistent state is sampled");
             status.TechnicalDetails.IsExpanded=true;await Task.Delay(1200);

@@ -141,9 +141,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     // Stored OCR language for automatic selection.
     const string AutomaticOcrLanguage="";
     readonly Dictionary<FrameworkElement,UiString> accessibleNames=new();
-    readonly Func<FrameworkElement>? storageFactory;
     readonly HashSet<FrameworkElement> hiddenRows=new();
-    FrameworkElement? storageContent;
     Expander? advancedEngine;
     string resolvedRuntime="",resolvedModel="";
     string? resolvedError;
@@ -152,10 +150,13 @@ internal sealed class PreferencesWindow : InternalPageWindow
     Action? updateMascot;
     ShortcutEditor? shortcutEditor;
     PreferenceSection section;bool pending,lastSaveSucceeded=true;
-    internal PreferencesWindow(ScoutSettings settings,PreferenceSection initialSection=PreferenceSection.General,string[]? ocrLanguages=null,Func<FrameworkElement>? storageContentFactory=null)
+    internal PreferencesWindow(ScoutSettings settings,PreferenceSection initialSection=PreferenceSection.General,string[]? ocrLanguages=null,Func<FrameworkElement>? storageContentFactory=null,Func<FrameworkElement>? statusContentFactory=null)
     {
         EnsureGlobalLiquidThumbHandlers();
-        storageFactory=storageContentFactory;
+        // Reading the disk or what Scout is doing costs something, so these two are built when someone goes to see them.
+        lateSections[PreferenceSection.Status]=new("estado diagnostico diagnosticos progreso indice tarea tareas scout status diagnostics progress index task",statusContentFactory??(()=>Missing(UiStrings.StatusPage)));
+        lateSections[PreferenceSection.Storage]=new("almacenamiento storage disco disk scout espacio space",storageContentFactory??(()=>Missing(UiStrings.TrayStorage)));
+        static FrameworkElement Missing(UiString name)=>new TextBlock{Text=UiText.Get(name),Margin=new Thickness(0,16,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Ink");
         // Snapshot all sections before creating controls. An edit must never
         // overwrite another section with an uninitialized field's default.
         Modifiers=settings.HotkeyModifiers;VirtualKey=settings.HotkeyKey;
@@ -280,9 +281,9 @@ internal sealed class PreferencesWindow : InternalPageWindow
         };
         Row(PreferenceSection.Shortcuts,UiStrings.SettingsKeyBridge,UiStrings.SettingsKeyBridgeHint,"\uE782",keyBridgeButton,"tecla windows auxiliar keybridge elevado uac");
         Toggle(PreferenceSection.General,UiStrings.SettingsStartup,UiStrings.SettingsStartupHint,"\uE72D",Startup,value=>Startup=value);
-        var ntfs=new Button{Content=UiText.Get(UiStrings.SettingsConfigure),MinWidth=112};
+        var ntfs=new Button{Content=UiText.Get(UiStrings.UpdateSee),MinWidth=112};
         ntfs.Click+=(_,_)=>{Flush();OpenNtfs?.Invoke();};
-        Row(PreferenceSection.Search,UiStrings.SettingsNtfs,UiStrings.SettingsNtfsHintBrief,"material:folder",ntfs,"MFT USN permisos disco");
+        Row(PreferenceSection.Search,UiStrings.SettingsNtfs,UiStrings.SettingsNtfsHintBrief,"material:folder",ntfs,"MFT USN NTFS núcleo indexación permisos disco");
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsCompact,UiStrings.SettingsCompactHint,"material:compact",Compact,value=>Compact=value);
         Toggle(PreferenceSection.Search,UiStrings.SettingsFavorites,UiStrings.SettingsFavoritesHintBrief,"material:star",AutoFavorites,value=>AutoFavorites=value);
         Toggle(PreferenceSection.Search,UiStrings.SettingsLearning,UiStrings.SettingsLearningHintBrief,"material:star",QueryLearning,value=>QueryLearning=value);
@@ -423,6 +424,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             var iconName=pair.Key switch
             {
                 PreferenceSection.General=>"settings",
+                PreferenceSection.Status=>"info",
                 PreferenceSection.Shortcuts=>"keyboard",
                 PreferenceSection.Search=>"search",
                 PreferenceSection.Semantic=>"sparkles",
@@ -447,7 +449,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         UiText.Bind(backLabel,TextBlock.TextProperty,UiStrings.WindowBack);UiText.Bind(back,AutomationProperties.NameProperty,UiStrings.WindowBack);UiText.Bind(done,ContentControl.ContentProperty,UiStrings.SettingsDone);
         UiText.Bind(retrySave,ContentControl.ContentProperty,UiStrings.SettingsRetry);UiText.Bind(empty,TextBlock.TextProperty,UiStrings.SettingsEmpty);
         UiText.Bind(hint,TextBlock.TextProperty,UiStrings.SettingsFilter);UiText.Bind(saveStatus,TextBlock.TextProperty,UiStrings.SettingsAutoSave);
-        UiText.Bind(ntfs,ContentControl.ContentProperty,UiStrings.SettingsConfigure);UiText.Bind((TextBlock)((Panel)forgetQueries.Content).Children[1],TextBlock.TextProperty,UiStrings.SettingsForget);UiText.Bind(updates,ContentControl.ContentProperty,UiStrings.UpdatesCheck);
+        UiText.Bind(ntfs,ContentControl.ContentProperty,UiStrings.UpdateSee);UiText.Bind((TextBlock)((Panel)forgetQueries.Content).Children[1],TextBlock.TextProperty,UiStrings.SettingsForget);UiText.Bind(updates,ContentControl.ContentProperty,UiStrings.UpdatesCheck);
         UiText.Bind(mascotWizard,ContentControl.ContentProperty,UiStrings.SettingsMascotWizardOpen);UiText.Bind(whatsNew,ContentControl.ContentProperty,UiStrings.SettingsWhatsNewOpen);
     }
     const double SectionsWidth=200;
@@ -675,13 +677,15 @@ internal sealed class PreferencesWindow : InternalPageWindow
         return choice;
     }
     ScrollViewer? contentViewer;
+    sealed record LateSection(string Search,Func<FrameworkElement> Create);
+    readonly Dictionary<PreferenceSection,LateSection> lateSections=new();
+    void BuildLate(PreferenceSection value)
+    {
+        if(lateSections.Remove(value,out var late))entries.Add((value,late.Search,late.Create()));
+    }
     void SelectSection(PreferenceSection value,bool notify=true)
     {
-        if(value==PreferenceSection.Storage&&storageContent is null)
-        {
-            storageContent=storageFactory?.Invoke()??new TextBlock{Text=UiText.Get(UiStrings.TrayStorage),Margin=new Thickness(0,16,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Ink");
-            entries.Add((PreferenceSection.Storage,"almacenamiento storage disco disk scout espacio space",storageContent));
-        }
+        BuildLate(value);
         section=value;Title="Scout · "+UiText.Get(PreferenceSections.Label(value));MarkSection();
         ApplyFilter();if(notify)SectionChanged?.Invoke(value);
     }
@@ -745,6 +749,8 @@ internal sealed class PreferencesWindow : InternalPageWindow
     void ApplyFilter()
     {
         var tokens=Ranking.Normalize(filter.Text.Trim()).Split(' ',StringSplitOptions.RemoveEmptyEntries);int count=0;
+        // A word or most of it, so the first letters do not set these two to work.
+        if(tokens.Any(token=>token.Length>3))foreach(var late in lateSections.Where(late=>tokens.All(late.Value.Search.Contains)).ToList())BuildLate(late.Key);
         var visibleRows=new List<(PreferenceSection Section,FrameworkElement Row)>();
         foreach(var entry in entries)
         {

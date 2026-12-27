@@ -3,35 +3,14 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 using Scout.Core;
 
 namespace Scout.Glass;
 
-/// <summary>
-/// Post-update Liquid Glass "What's New" card (<c>MaxWidth="520"</c>, <c>CornerRadius="16"</c>)
-/// displaying a categorized <see cref="ReleaseNotesDocument"/> alongside <see cref="MascotView"/>.
-/// </summary>
+/// <summary>What changed in this version: one card for each kind of change, said in plain words.</summary>
 public partial class WhatsNewView : UserControl
 {
-    static readonly SolidColorBrush NewPillBackground = Freeze(Color.FromArgb(44, 66, 156, 255));
-    static readonly SolidColorBrush NewPillBorder = Freeze(Color.FromArgb(140, 66, 156, 255));
-    static readonly SolidColorBrush NewDotBrush = Freeze(Color.FromRgb(66, 156, 255));
-
-    static readonly SolidColorBrush ImprovedPillBackground = Freeze(Color.FromArgb(44, 46, 204, 148));
-    static readonly SolidColorBrush ImprovedPillBorder = Freeze(Color.FromArgb(140, 46, 204, 148));
-    static readonly SolidColorBrush ImprovedDotBrush = Freeze(Color.FromRgb(46, 204, 148));
-
-    static readonly SolidColorBrush FixedPillBackground = Freeze(Color.FromArgb(44, 245, 166, 35));
-    static readonly SolidColorBrush FixedPillBorder = Freeze(Color.FromArgb(140, 245, 166, 35));
-    static readonly SolidColorBrush FixedDotBrush = Freeze(Color.FromRgb(245, 166, 35));
-
-    static readonly SolidColorBrush OtherPillBackground = Freeze(Color.FromArgb(44, 168, 132, 255));
-    static readonly SolidColorBrush OtherPillBorder = Freeze(Color.FromArgb(140, 168, 132, 255));
-    static readonly SolidColorBrush OtherDotBrush = Freeze(Color.FromRgb(168, 132, 255));
-
     static readonly ReleaseNoteCategory[] CategoryOrder =
     [
         ReleaseNoteCategory.New,
@@ -44,10 +23,7 @@ public partial class WhatsNewView : UserControl
     string language = "es-MX";
     bool themeSubscribed;
 
-    IDisposable? reliefAttachment;
-    IDisposable? shineAttachment;
-
-    /// <summary>Raised when the user dismisses the "What's New" card.</summary>
+    /// <summary>Raised when the user dismisses the page.</summary>
     public event Action? Dismissed;
 
     public WhatsNewView()
@@ -82,16 +58,11 @@ public partial class WhatsNewView : UserControl
         document = releaseNotes;
         language = ScoutLocalization.NormalizeLanguage(string.IsNullOrWhiteSpace(uiLanguage) ? ScoutLocalization.CurrentLanguage : uiLanguage);
 
-        bool en = language == "en-US";
-        VersionBadgeText.Text = string.IsNullOrWhiteSpace(releaseNotes.Version)
-            ? ReleaseNotesCatalog.CurrentBuiltInVersion
-            : releaseNotes.Version;
         TitleText.Text = releaseNotes.Title;
         SummaryText.Text = releaseNotes.Summary;
         SummaryText.Visibility = string.IsNullOrWhiteSpace(releaseNotes.Summary) ? Visibility.Collapsed : Visibility.Visible;
 
-        ContinueButton.Content = en ? "Continue" : "Continuar";
-        CloseButton.ToolTip = en ? "Close" : "Cerrar";
+        ContinueButton.Content = ScoutLocalization.Text(UiStrings.AboutDone, language);
 
         RenderSections();
     }
@@ -103,15 +74,6 @@ public partial class WhatsNewView : UserControl
             Mascot.SetColor(brandColor);
     }
 
-    /// <summary>Refreshes Liquid Glass chrome brushes and High Contrast accents.</summary>
-    public void RefreshTheme()
-    {
-        CardBackdrop.Background = LiquidBrushes.CreatePanelTint();
-        CardBackdrop.BorderBrush = LiquidBrushes.CreateGlassBorder();
-        CardPolish.Background = LiquidBrushes.CreatePolish();
-        RenderSections();
-    }
-
     void OnLoaded(object sender, RoutedEventArgs e)
     {
         if (!themeSubscribed)
@@ -120,19 +82,11 @@ public partial class WhatsNewView : UserControl
             themeSubscribed = true;
         }
 
-        RefreshTheme();
-        reliefAttachment ??= LiquidRelief.Attach(CardRelief, cornerRadius: 16.0, opacity: 0.70);
-        shineAttachment ??= LiquidBrushes.AttachCursorShine(CardRoot, CardShine);
         Mascot.Greet();
     }
 
     void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        reliefAttachment?.Dispose();
-        reliefAttachment = null;
-        shineAttachment?.Dispose();
-        shineAttachment = null;
-
         if (themeSubscribed)
         {
             ThemePalette.Changed -= OnThemeChanged;
@@ -144,7 +98,7 @@ public partial class WhatsNewView : UserControl
     {
         if (Dispatcher.HasShutdownStarted)
             return;
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(RefreshTheme));
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(RenderSections));
     }
 
     void RenderSections()
@@ -153,91 +107,34 @@ public partial class WhatsNewView : UserControl
         if (document is null)
             return;
 
-        bool highContrast = SystemParameters.HighContrast;
-
         foreach (ReleaseNoteCategory category in CategoryOrder)
         {
             List<ReleaseNoteEntry> items = document.Entries.Where(entry => entry.Category == category).ToList();
             if (items.Count == 0)
                 continue;
 
-            var sectionPanel = new StackPanel
-            {
-                Margin = new Thickness(0, SectionsHost.Children.Count == 0 ? 0 : 12, 0, 0)
-            };
-
-            var heading = new TextBlock
-            {
-                Text = ReleaseNotesCatalog.CategoryLabel(category,language),
-                FontSize = 14,
-                FontWeight = FontWeights.SemiBold,
-                Margin=new Thickness(0,0,0,6)
-            };
-            heading.SetResourceReference(TextBlock.ForegroundProperty,"Ink");
-            sectionPanel.Children.Add(heading);
-
-            // Entries list
-            var (_, _, dotBrush) = GetCategoryBrushes(category);
+            var section = new StackPanel();
+            var heading = new TextBlock { Text = ReleaseNotesCatalog.CategoryLabel(category, language), FontSize = 14.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center }.UseTheme(TextBlock.ForegroundProperty, "Ink");
+            var icon = UiIcons.CreateMaterialIcon(CategoryIcon(category), 20); icon.Margin = new Thickness(0, 0, 10, 0);
+            section.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, heading } });
             foreach (ReleaseNoteEntry entry in items)
-            {
-                var row = new Grid { Margin = new Thickness(2, 0, 4, 6) };
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-                var dot = new Ellipse
-                {
-                    Width = 5.5,
-                    Height = 5.5,
-                    VerticalAlignment = VerticalAlignment.Top,
-                    HorizontalAlignment = HorizontalAlignment.Left,
-                    Margin = new Thickness(1, 6, 0, 0)
-                };
-                if (highContrast)
-                    dot.SetResourceReference(Shape.FillProperty, "Accent");
-                else
-                    dot.Fill = dotBrush;
-
-                var text = new TextBlock
-                {
-                    Text = entry.Text,
-                    FontSize = 12.5,
-                    TextWrapping = TextWrapping.Wrap,
-                    LineHeight = 18
-                };
-                text.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
-
-                Grid.SetColumn(dot, 0);
-                Grid.SetColumn(text, 1);
-                row.Children.Add(dot);
-                row.Children.Add(text);
-                sectionPanel.Children.Add(row);
-            }
-
-            SectionsHost.Children.Add(sectionPanel);
+                section.Children.Add(new TextBlock { Text = entry.Text, FontSize = 13, LineHeight = 19, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(30, 8, 0, 0) }.UseTheme(TextBlock.ForegroundProperty, "Ink"));
+            SectionsHost.Children.Add(new Border { CornerRadius = new CornerRadius(13), Padding = new Thickness(16, 14, 16, 16), Margin = new Thickness(0, SectionsHost.Children.Count == 0 ? 0 : 8, 0, 0), Child = section }.UseTheme(Border.BackgroundProperty, "GlassControlFill"));
         }
         if(fullNotes is {} details&&details.Version==document.Version)
         {
-            var text=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,12,6),
-                Text=string.Join("\n\n",details.Entries.Select(e=>e.Text))};
-            text.SetResourceReference(TextBlock.ForegroundProperty,"Ink");
-            SectionsHost.Children.Add(new Expander{Header=language=="en-US"?"Technical details":"Detalles técnicos",Content=text,Margin=new Thickness(0,9,0,0)});
+            var text = new TextBlock { Text = string.Join("\n\n", details.Entries.Select(e => e.Text)), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) }.UseTheme(TextBlock.ForegroundProperty, "Muted");
+            SectionsHost.Children.Add(new Expander { Header = ScoutLocalization.Text(UiStrings.TechnicalDetails, language), Content = text, IsExpanded = false, Margin = new Thickness(0, 12, 0, 0) }.UseTheme(Control.ForegroundProperty, "Ink"));
         }
     }
 
-    static (SolidColorBrush Background, SolidColorBrush Border, SolidColorBrush Dot) GetCategoryBrushes(ReleaseNoteCategory category) => category switch
+    static string CategoryIcon(ReleaseNoteCategory category) => category switch
     {
-        ReleaseNoteCategory.New => (NewPillBackground, NewPillBorder, NewDotBrush),
-        ReleaseNoteCategory.Improved => (ImprovedPillBackground, ImprovedPillBorder, ImprovedDotBrush),
-        ReleaseNoteCategory.Fixed => (FixedPillBackground, FixedPillBorder, FixedDotBrush),
-        _ => (OtherPillBackground, OtherPillBorder, OtherDotBrush)
+        ReleaseNoteCategory.New => "AddMaterialIcon",
+        ReleaseNoteCategory.Improved => "ArrowUpMaterialIcon",
+        ReleaseNoteCategory.Fixed => "RefreshMaterialIcon",
+        _ => "InfoMaterialIcon"
     };
-
-    static SolidColorBrush Freeze(Color color)
-    {
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        return brush;
-    }
 
     void OnDismissClick(object sender, RoutedEventArgs e)
     {

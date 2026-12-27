@@ -103,57 +103,34 @@ public partial class MainWindow
     void ShowReleaseUpdates()=>ShowReleaseUpdatesCore(false);
     void ShowReleaseUpdatesCore(bool checkNow)
     {
-        var panel=new StackPanel{Margin=new Thickness(20)};
-        var state=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,18)};
-        var check=new Button{Content=UiText.Get(UiStrings.UpdatesCheck),HorizontalAlignment=HorizontalAlignment.Left,MinWidth=160};
-        var open=new Button{Content=UiText.Get(UiStrings.UpdatesOpenRelease),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,12,0,0),Visibility=Visibility.Collapsed};
-        var install=new Button{Content=UiText.Get(UiStrings.UpdatesInstall),HorizontalAlignment=HorizontalAlignment.Left,MinWidth=160,Margin=new Thickness(0,12,0,0),Visibility=Visibility.Collapsed};install.SetResourceReference(FrameworkElement.StyleProperty,"PrimaryButton");
-        var detail=new TextBlock{Text=UiText.Get(UiStrings.UpdatesPolicy),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,22,0,0)};detail.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
-        panel.Children.Add(state);panel.Children.Add(check);panel.Children.Add(install);panel.Children.Add(open);panel.Children.Add(detail);
+        var page=new UpdatesPage(CurrentAppVersion());var check=page.Check;
         ScoutUpdateRelease? current=null;ScoutUpdateSource? currentSource=null;
+        // The window of the download can be closed meanwhile; this page still says how it goes.
         void Render(ScoutUpdateSnapshot? snapshot)
         {
             current=snapshot?.Release;currentSource=snapshot?.Source??releaseSource;
-            open.Visibility=current is null?Visibility.Collapsed:Visibility.Visible;
-            install.Visibility=current is not null&&snapshot?.State==ScoutUpdateState.Available&&currentSource is not null?Visibility.Visible:Visibility.Collapsed;
-            state.Text=snapshot?.State switch
-            {
-                ScoutUpdateState.SourceNotConfigured=>UiText.Get(UiStrings.UpdatesUnconfigured),
-                ScoutUpdateState.Checking=>UiText.Get(UiStrings.UpdatesChecking),
-                ScoutUpdateState.UpToDate=>UiText.Get(UiStrings.UpdatesLatest),
-                ScoutUpdateState.Available=>UiText.Get(UiStrings.UpdatesAvailable,current!.Version),
-                ScoutUpdateState.Failed=>UiText.Get(UiStrings.UpdatesFailed),
-                _=>UiText.Get(UiStrings.UpdatesReady)
-            };
-            // The window can be closed meanwhile; this page still says how it goes.
-            if(updateDownload is {} running&&current?.OfferId==running.Release.OfferId)state.Text=running.Step switch
-            {
-                UpdateStep.Downloading=>UiText.Get(UiStrings.UpdaterDownloadingTitle,running.Release.Version)+"\n"+UpdaterWindow.Progress(running),
-                UpdateStep.Verifying=>UiText.Get(UiStrings.UpdaterVerifying),
-                UpdateStep.Ready=>UiText.Get(UiStrings.UpdaterReadyTitle)+". "+UiText.Get(UiStrings.UpdaterReadySubtitle),
-                _=>state.Text
-            };
+            page.Show(snapshot,updateDownload,currentSource is not null);
         }
         void Follow()=>Render(releaseChecker?.Snapshot);
         UpdateDownload? followed=null;
         void Watch(){if(followed==updateDownload)return;if(followed is not null)followed.Changed-=Follow;followed=updateDownload;if(followed is not null)followed.Changed+=Follow;}
-        panel.Loaded+=(_,_)=>{Watch();Follow();};
-        panel.Unloaded+=(_,_)=>{if(followed is not null)followed.Changed-=Follow;followed=null;};
+        page.Loaded+=(_,_)=>{Watch();Follow();};
+        page.Unloaded+=(_,_)=>{if(followed is not null)followed.Changed-=Follow;followed=null;};
         check.Click+=async(_,_)=>
         {
-            check.IsEnabled=false;state.Text=UiText.Get(UiStrings.UpdatesChecking);
+            check.IsEnabled=false;page.Card.Say(UiText.Get(UiStrings.UpdatesChecking),"",working:true);
             try{Render(await CheckReleaseUpdates(true));}
-            catch(Exception error){FailureLog.RecordTolerated(error,"updates-manual");state.Text=UiText.Get(UiStrings.UpdatesFailed);}
+            catch(Exception error){FailureLog.RecordTolerated(error,"updates-manual");page.Card.Say(UiText.Get(UiStrings.UpdatesCouldNot),UiText.Get(UiStrings.UpdatesCouldNotWhy),quiet:true);}
             finally{check.IsEnabled=true;}
         };
         // Reading a public release page is a user action. No installer download
         // or execution is authorized by the notification or this button.
-        open.Click+=(_,_)=>{if(current is {} offer)try{Launcher.Open(offer.ReleasePage.AbsoluteUri);}catch(Exception error){state.Text=UiText.Get(UiStrings.UpdatesOpenFailed)+" "+error.Message;}};
+        page.Notes.Click+=(_,_)=>{if(current is {} offer)try{Launcher.Open(offer.ReleasePage.AbsoluteUri);}catch(Exception error){FailureLog.RecordTolerated(error,"updates-notes");Notify(UiText.Get(UiStrings.UpdatesOpenFailed));}};
         // The user's choice opens the updater; it downloads and verifies first and
         // asks again ("Restart and update") before anything is installed.
-        install.Click+=(_,_)=>{if(current is {} offer&&currentSource is {} origin){OpenUpdater(offer,origin);Watch();}};
+        page.Install.Click+=(_,_)=>{if(current is {} offer&&currentSource is {} origin){OpenUpdater(offer,origin);Watch();}};
         Render(releaseChecker?.Snapshot);
-        ShowInternalPage(UiText.Get(UiStrings.UpdatesTitle),new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+        ShowInternalPage(UiText.Get(UiStrings.UpdatesTitle),page);
         if(checkNow)check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 }
