@@ -28,10 +28,13 @@ internal sealed class PdfPageItem : INotifyPropertyChanged
     double width,height;BitmapSource? image,thumbnail;string? error;
     public double Width {get=>width;set{width=value;Changed(nameof(Width));}}
     public double Height {get=>height;set{height=value;Changed(nameof(Height));}}
-    public BitmapSource? Image {get=>image;set{if(ReferenceEquals(image,value))return;image=value;Changed(nameof(Image));Changed(nameof(Failed));}}
+    public BitmapSource? Image {get=>image;set{if(ReferenceEquals(image,value))return;image=value;Changed(nameof(Image));Changed(nameof(Waiting));Changed(nameof(Failed));}}
     public BitmapSource? Thumbnail {get=>thumbnail;set{if(ReferenceEquals(thumbnail,value))return;thumbnail=value;Changed(nameof(Thumbnail));}}
-    public string? Error {get=>error;set{if(error==value)return;error=value;Changed(nameof(Error));Changed(nameof(Failed));}}
+    public string? Error {get=>error;set{if(error==value)return;error=value;Changed(nameof(Error));Changed(nameof(Waiting));Changed(nameof(Failed));}}
     // A page that is still coming is only its white paper, at its size.
+    bool waiting;
+    /// <summary>It is taking long enough to be noticed. Without a sign, its paper would be taken for an empty page.</summary>
+    public bool Waiting {get=>waiting&&image is null&&error is null;set{if(waiting==value)return;waiting=value;Changed(nameof(Waiting));}}
     public bool Failed=>Image is null&&Error is not null;
     public string LoadingLabel=>UiText.Get(UiStrings.PageCouldNotLoad,Number);
     public IReadOnlyList<PdfHighlight> Highlights {get;set;}=Array.Empty<PdfHighlight>();
@@ -360,9 +363,11 @@ public partial class PreviewView
                     item.Image=cached;item.RenderWidth=renderWidth;item.Error=null;ShowPdfMatches(item);
                     return;
                 }
+                var asked=PdfBitmap(index,renderWidth);
+                NoticeWait(item,asked).Observe("pdf-wait");
                 try
                 {
-                    var bitmap=await PdfBitmap(index,renderWidth);
+                    var bitmap=await asked;
                     if(cancellation.IsCancellationRequested||generation!=pdfGeneration)return;
                     item.Image=bitmap;item.RenderWidth=renderWidth;item.Error=null;ShowPdfMatches(item);
                 }
@@ -399,6 +404,14 @@ public partial class PreviewView
             // Scroll, thumbnail and size requests received during awaits must never be lost.
             if(pdfRenderQueue.Complete(revision)&&!suspended&&!cancellation.IsCancellationRequested&&pdfItems.Count>0&&!pdfRenderTimer.IsEnabled)pdfRenderTimer.Start();
         }
+    }
+    static async Task NoticeWait(PdfPageItem page,Task drawing)
+    {
+        if(page.Image is not null||await Task.WhenAny(drawing,Task.Delay(150))==drawing)return;
+        page.Waiting=true;
+        // Its failure belongs to who asked for the page.
+        try{await drawing;}catch(Exception){}
+        page.Waiting=false;
     }
     int[] VisiblePdfPages(ListBox list)
     {
