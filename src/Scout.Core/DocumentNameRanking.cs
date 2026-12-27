@@ -121,6 +121,99 @@ public static partial class DocumentNameRanking
         ".ini", ".cfg", ".reg", ".manifest", ".mum", ".man", ".rll", ".efi", ".rom"
     };
 
+    static readonly HashSet<string> GeneratedLockFiles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "cargo.lock",
+        "composer.lock", "poetry.lock", "pipfile.lock", "packages.lock.json"
+    };
+
+    static readonly string[] GeneratedSuffixes =
+    [
+        ".g.cs", ".g.i.cs", ".designer.cs", ".generated.cs",
+        ".min.js", ".min.css", ".js.map", ".css.map"
+    ];
+
+    static readonly string[] GeneratedPathSegments =
+    [
+        "\\obj\\", "\\bin\\", "\\node_modules\\", "\\.git\\",
+        "\\target\\", "\\__pycache__\\", "\\.evaluation\\"
+    ];
+
+    static readonly HashSet<string> SourceCodeExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".cs", ".fs", ".vb", ".py", ".rs", ".ts", ".tsx", ".js", ".jsx",
+        ".cpp", ".cc", ".cxx", ".c", ".h", ".hpp", ".ino",
+        ".java", ".go", ".kt", ".swift", ".rb", ".php",
+        ".sql", ".sh", ".ps1", ".bat", ".cmd",
+        ".xaml", ".csproj", ".fsproj", ".vbproj", ".sln", ".slnx",
+        ".cmake", ".yaml", ".yml", ".toml", ".json"
+    };
+
+    static readonly HashSet<string> CodeQueryTerms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "code", "codigo", "código", "funcion", "función", "function", "metodo", "método", "method",
+        "clase", "class", "struct", "interface", "script", "arduino", "python", "rust", "csharp",
+        "shader", "hlsl", "glsl", "sql", "regex", "bug", "error", "stack", "exception", "api",
+        "commit", "github", "git", "xaml", "json", "xml", "yaml", "toml", "docker", "cmake",
+        "makefile", "compiler", "compilador", "kernel", "simd", "avx2", "dll", "exe", "csproj"
+    };
+
+    /// <summary>Returns true when the file is a generated artifact, lockfile, minified bundle,
+    /// or sits inside a build/vendored directory that should not outrank real user documents
+    /// unless explicitly requested.</summary>
+    public static bool IsGeneratedNoise(string title, string path)
+    {
+        if (!string.IsNullOrWhiteSpace(title))
+        {
+            if (GeneratedLockFiles.Contains(title)) return true;
+            foreach (string suffix in GeneratedSuffixes)
+                if (title.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                    return true;
+        }
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            string norm = path.Replace('/', '\\');
+            foreach (string seg in GeneratedPathSegments)
+                if (norm.Contains(seg, StringComparison.OrdinalIgnoreCase))
+                    return true;
+        }
+        return false;
+    }
+
+    /// <summary>Returns true when the filename uses a source-code or build-configuration extension.</summary>
+    public static bool IsCodeFile(string title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return false;
+        string ext = Path.GetExtension(title);
+        return ext.Length > 1 && SourceCodeExtensions.Contains(ext);
+    }
+
+    /// <summary>Returns true when the user's query appears to target source code, identifiers,
+    /// or developer artifacts (e.g. "code:", "código", "función", "python", camelCase/snake_case).</summary>
+    public static bool QueryTargetsCode(string query)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return false;
+        if (QueryMentionsExtension(query)) return true;
+        if (query.Contains("code:", StringComparison.OrdinalIgnoreCase)
+            || query.Contains("c#", StringComparison.OrdinalIgnoreCase)
+            || query.Contains("c++", StringComparison.OrdinalIgnoreCase)
+            || query.Contains('_', StringComparison.Ordinal))
+        {
+            return true;
+        }
+        // Detect camelCase identifier tokens (e.g. "SearchCoordinator", "HybridSearch").
+        for (int i = 1; i < query.Length; i++)
+        {
+            if (char.IsLower(query[i - 1]) && char.IsUpper(query[i]))
+                return true;
+        }
+        foreach (string token in Ranking.Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (CodeQueryTerms.Contains(token)) return true;
+        }
+        return false;
+    }
+
     /// <summary>Returns true when the filename uses an internal, system, or artifact
     /// extension that users rarely intend to open unless they type the extension explicitly.</summary>
     public static bool IsObscureExtension(string title)
