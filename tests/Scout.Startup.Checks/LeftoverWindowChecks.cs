@@ -14,11 +14,12 @@ internal static partial class Program
         var limit=TimeSpan.FromSeconds(30);
         var folder=Directory.CreateTempSubdirectory("scout-leftover-");
         File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<title>Prueba</title><body style='background:#fff'><button>Uno</button><button>Dos</button>");
-        var glass=(Scout.Glass.LiquidBackdropCapture)Get(window,"liquidBackdrop")!;
-        bool on=glass.IsEnabled;
         var failures=new List<string>();
         using var before=Desktop();
-        window.Show();glass.SetEnabled(true);
+        window.Show();await Task.Delay(500);
+        var glass=(Scout.Glass.LiquidBackdropCapture)Get(window,"liquidBackdrop")!;
+        bool on=glass.IsEnabled;
+        glass.SetEnabled(true);
         var one=Make("left-one",400,520);var two=Make("left-two",520,560);
         try
         {
