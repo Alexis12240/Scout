@@ -12,8 +12,10 @@ internal sealed record GlassHandOver(Rect Glass,double Radius,ImageSource Conten
     internal static ImageSource Picture(FrameworkElement element,double scale)
     {
         var size=element.RenderSize;
+        // A brush counts from where the element is in its parent.
+        var at=new Rect((Point)VisualTreeHelper.GetOffset(element),size);
         var drawing=new DrawingVisual();
-        using(var to=drawing.RenderOpen())to.DrawRectangle(new VisualBrush(element){ViewboxUnits=BrushMappingMode.Absolute,Viewbox=new Rect(size)},null,new Rect(size));
+        using(var to=drawing.RenderOpen())to.DrawRectangle(new VisualBrush(element){ViewboxUnits=BrushMappingMode.Absolute,Viewbox=at},null,new Rect(size));
         var picture=new RenderTargetBitmap((int)System.Math.Ceiling(size.Width*scale),(int)System.Math.Ceiling(size.Height*scale),96*scale,96*scale,PixelFormats.Pbgra32);
         picture.Render(drawing);picture.Freeze();
         return picture;
