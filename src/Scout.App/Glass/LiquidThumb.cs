@@ -89,7 +89,8 @@ public sealed class LiquidThumb : IDisposable
         if (attached)
             return;
         attached = true;
-        var loaded = new RoutedEventHandler((sender, _) =>
+        // Loaded does not reach a class unless the element itself listens to it; every one that is seen gets a size.
+        var sized = new SizeChangedEventHandler((sender, _) =>
         {
             var control = (Control)sender;
             if (LiquidBrushes.IsHighContrast || DependencyPropertyHelper.GetValueSource(control, IsEnabledProperty).BaseValueSource != BaseValueSource.Default)
@@ -98,8 +99,8 @@ public sealed class LiquidThumb : IDisposable
             if (FindGlassImage(control) is not null)
                 SetIsEnabled(control, true);
         });
-        EventManager.RegisterClassHandler(typeof(CheckBox), FrameworkElement.LoadedEvent, loaded);
-        EventManager.RegisterClassHandler(typeof(Slider), FrameworkElement.LoadedEvent, loaded);
+        EventManager.RegisterClassHandler(typeof(CheckBox), FrameworkElement.SizeChangedEvent, sized);
+        EventManager.RegisterClassHandler(typeof(Slider), FrameworkElement.SizeChangedEvent, sized);
     }
 
     static void OnIsEnabledChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
