@@ -669,7 +669,7 @@ public partial class MainWindow
             int stagesDone=0;
             void Stage(string name){semanticQueryStages[name]=stageWatch.Elapsed.TotalMilliseconds;stageWatch.Restart();stagesDone++;if(BarGlow.Progress is not null)BarGlow.Progress=stagesDone/9.0;}
             var querySession=await ReadyWorker(token);
-            var info=await querySession.Info(token);Stage("engine_ready");
+            var info=await querySession.InfoForQuery(token);Stage("engine_ready");
             var profile=info.Profile;var vectorStore=await SessionVectorsAsync(querySession);
             int ipcMarker=profile.IndexOf("|ipc-b11671-",StringComparison.Ordinal);
             string? legacyProfile=ipcMarker>=0?profile[..ipcMarker]:null;
