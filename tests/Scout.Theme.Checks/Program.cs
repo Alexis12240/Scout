@@ -98,7 +98,6 @@ internal static class Program
   RenderButtons();
   RenderResults();
   RenderEdges();
-  PageLook.Run();
   PlaceBesideBar();
   RenderWidgets();
   PageIconChecks.Run();
