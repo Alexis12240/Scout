@@ -229,6 +229,7 @@ public partial class MainWindow
         IslandsGrid.LayoutUpdated-=OnIslandLayout;
         ownGlass=1.0;
         Fusion.Hide();
+        if(panelLegibility is not null)panelLegibility.Joined=false;
         BarGlass.Opacity=ResultsGlass.Opacity=ResultsShadow.Opacity=1.0;
         NowPlayingStrip?.SetGlassOpacity(1.0);
         liquidBackdrop?.UpdateCrops();
@@ -322,6 +323,7 @@ public partial class MainWindow
             }
         }
         double own=islandsFused?ownGlass:1.0;
+        if(panelLegibility is not null)panelLegibility.Joined=panelMoving&&islandsFused;
         BarGlass.Opacity=own;
         NowPlayingStrip.SetGlassOpacity(playerMoving?islandsFused?0.0:player.Content:own);
         ResultsGlass.Opacity=ResultsShadow.Opacity=panelMoving?islandsFused?0.0:panel.Content:own;

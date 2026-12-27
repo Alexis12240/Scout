@@ -16,6 +16,7 @@ public partial class MainWindow
         barLegibility=new(BarTint,BarShadow,BlackGlass.BarTextBottom,slim:true,rim:BarRim);
         panelLegibility=new(ResultsTint,ResultsShadow,rim:ResultsRim);
         if(NowPlayingStrip is not null)playerLegibility=new(NowPlayingStrip.GlassTint,NowPlayingStrip.ContactShadowLayer,slim:true,rim:NowPlayingStrip.Edge);
+        panelLegibility.Unsettled+=StartLegibility;
         backdrop.BackdropSampled+=OnBackdropSampled;
         TintedFill.Placed+=RefreshTintedButtons;
     }

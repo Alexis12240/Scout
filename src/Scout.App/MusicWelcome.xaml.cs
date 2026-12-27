@@ -88,7 +88,7 @@ public partial class MusicWelcome : UserControl
 
     internal void ShowTrack(NowPlayingSnapshot next)
     {
-        line=TrackLine.Follow(line,track,next,Environment.TickCount64);
+        line=TrackLine.Follow(line,track,next,Environment.TickCount64,DateTimeOffset.UtcNow);
         track=next;
         bool was=Now.Visibility==Visibility.Visible;
         // With nothing to say it is not there, and the window is shorter.
