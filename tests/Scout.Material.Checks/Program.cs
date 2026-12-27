@@ -31,6 +31,8 @@ internal static class Program
     if(app.Resources[key] is not Freezable glassBrush||!glassBrush.IsFrozen)
      throw new Exception($"{mode}: '{key}' debe estar congelado (IsFrozen == true) para evitar sobrecarga de composición.");
    }
+   // Una tarjeta es la misma en toda la aplicación: blanco al 7 % sobre el cristal, que es oscuro también en el tema claro.
+   if(Scout.ThemePalette.OnGlass("GlassControlFill") is not SolidColorBrush{Color:{A:18,R:255,G:255,B:255}})throw new Exception(mode+": las tarjetas deben ser de blanco al 7 %.");
    byte expectedAlpha=246;
    var dialog=Scout.ConfirmDialog.Create(owner,new("¿Salir de Scout?","","Salir"));
    Check(dialog,"confirmación "+mode,expectedAlpha);
