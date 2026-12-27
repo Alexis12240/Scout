@@ -69,6 +69,7 @@
     <Project Path="tests/Scout.PdfTextCoordinator.Checks/Scout.PdfTextCoordinator.Checks.csproj" />
     <Project Path="tests/Scout.Pipeline.Checks/Scout.Pipeline.Checks.csproj" />
     <Project Path="tests/Scout.Preferences.Checks/Scout.Preferences.Checks.csproj" />
+    <Project Path="tests/Scout.Preview.Checks/Scout.Preview.Checks.csproj" />
     <Project Path="tests/Scout.Proof.Checks/Scout.Proof.Checks.csproj" />
     <Project Path="tests/Scout.Quality.Checks/Scout.Quality.Checks.csproj" />
     <Project Path="tests/Scout.QueryAffinity.Checks/Scout.QueryAffinity.Checks.csproj" />
