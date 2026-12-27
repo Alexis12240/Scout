@@ -271,7 +271,16 @@ public partial class MainWindow
                 {
                     ok = await service.TrySetVolumePercentAsync(target.value ?? 0);
                 }
-                if (!ok && target.brightness == brightnessMode) Notify(EnglishLevels ? "Could not change the level" : "No se pudo cambiar el nivel");
+                if (!ok && target.brightness == brightnessMode)
+                {
+                    // Only the last level asked for is worth trying again.
+                    Action? retry = pendingLevel is null ? () =>
+                    {
+                        pendingLevel = target;
+                        if (!writingLevel) WriteLevelAsync(service).Observe("quick-level-write");
+                    } : null;
+                    NotifyFailure(EnglishLevels ? "Could not change the level" : "No se pudo cambiar el nivel", retry);
+                }
             }
         }
         finally

@@ -30,6 +30,8 @@ internal static class Program
         Updater();
         Settings();
         Dialogs();
+        Failures();
+        Filters();
         FavoritesAndFolders();
         Status();
         Storage();
@@ -37,6 +39,7 @@ internal static class Program
         Pages();
         Tray();
         BrowserRow();
+        Notices();
         Console.WriteLine($"{checks} screen checks passed.");
         Environment.Exit(0);
     }
@@ -99,6 +102,12 @@ internal static class Program
         page.ApplyGlassStyle(Brushes.Transparent);
         Offscreen(window); Pump(400);
         Draw(window, "settings-1-appearance");
+        var glass = Tree(window).OfType<CheckBox>().Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == UiText.Get(UiStrings.SettingsTransparency));
+        int sliders() => Tree(window).OfType<Slider>().Count(slider => slider.IsVisible);
+        Check(sliders() == 3, "settings: with glass, its three sliders are at hand");
+        glass.IsChecked = false; Pump(120);
+        Check(sliders() == 0, "settings: without glass its sliders leave"); Draw(window, "settings-1-solid");
+        glass.IsChecked = true; Pump(120); Check(sliders() == 3, "settings: they come back as they were");
         double[] Ends() => Tree(content).OfType<Control>().Where(c => c is CheckBox or ComboBox && c.IsVisible).Select(c => Math.Round(c.TranslatePoint(new Point(c.ActualWidth - (c is CheckBox ? 4 : 0), 0), content).X)).Distinct().ToArray();
         Check(Ends().Length == 1, "settings: every control ends on the same line: " + string.Join(", ", Ends()));
         var tint = Tree(content).OfType<Slider>().Single(c => c.Name == "BackdropTint");
@@ -145,6 +154,39 @@ internal static class Program
         var shades = ConfirmDialog.Shade.Over(owner);
         Check(shades.Count == 1, "dialog: what waits behind is darkened"); foreach (var shade in shades) shade.Remove();
         owner.Close();
+    }
+
+    static void Filters()
+    {
+        Check(SearchFilters.Step(SearchModes.All, false) == SearchModes.Apps && SearchFilters.Step(SearchModes.Files, false) == SearchModes.Web, "filters: Tab walks them in order");
+        Check(SearchFilters.Step(SearchModes.Web, false) is null && SearchFilters.Step(SearchModes.All, true) is null, "filters: past either end Tab goes on as usual");
+        var row = SearchFilters.Create(); SearchFilters.Name(row); row.SelectedKey = SearchModes.Files; row.Margin = new Thickness(16); row.HorizontalAlignment = HorizontalAlignment.Left;
+        var window = new Window { Width = 520, Height = 96, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Content = new Border { Child = row } }; window.SetResourceReference(Control.FontFamilyProperty, "UiFont");
+        Offscreen(window); Pump(600);
+        Check(row.SelectedIndex == 2 && Tree(row).OfType<TextBlock>().Count() == SearchFilters.All.Length, "filters: one selector with the chosen part marked");
+        Draw(window, "filters"); window.Close();
+    }
+
+    static void Failures()
+    {
+        foreach (var language in new[] { "es-MX", "en-US" })
+        {
+            Exception Caught(Action run) { try { run(); } catch (Exception error) { return error; } throw new Exception("nothing failed"); }
+            string missing = Path.Combine(Path.GetTempPath(), "screens-" + Guid.NewGuid().ToString("N") + ".txt");
+            Check(PlainError.Reason(Caught(() => File.ReadAllText(missing))) == UiStrings.ErrorMissing, "errors: a file that left says so");
+            using (var busy = File.Create(missing)) Check(PlainError.Reason(Caught(() => File.ReadAllText(missing))) == UiStrings.ErrorInUse, "errors: a busy file says who has it");
+            File.Delete(missing);
+            Check(PlainError.Reason(Caught(() => int.Parse("x"))) == UiStrings.ErrorUnknown, "errors: what .NET says in English is not shown");
+            Check(PlainError.Text(Caught(() => throw new InvalidOperationException("Texto de Scout")), language) == "Texto de Scout", "errors: Scout's own sentence stays");
+            var window = FailureWindow.Create(null, ScoutLocalization.Text(UiStrings.AppStartupFailedTitle, language), ScoutLocalization.Text(UiStrings.ErrorInUse, language), "IOException (0x80070020)", language);
+            Offscreen(window); Pump(100);
+            var buttons = Tree(window).OfType<Button>().ToArray();
+            Check(buttons.Length == 2 && buttons[0].IsDefault && buttons[0].IsCancel, "errors: one main button, Enter and Esc close");
+            if (language == "es-MX") Draw(window, "failure-1");
+            buttons[1].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(60);
+            Check(Tree(window).OfType<TextBox>().Single().IsVisible, "errors: the technical part opens in place");
+            if (language == "es-MX") Draw(window, "failure-2-technical"); window.Close();
+        }
     }
 
     static StatusView SampleStatus()
@@ -330,6 +372,50 @@ internal static class Program
         var buttons = Tree(panel).OfType<Button>().ToArray();
         Check(address.Text == "es.wikipedia.org" && buttons.Length == 3 && buttons.All(b => b.ActualWidth == b.ActualHeight && b.ActualWidth >= 32 && System.Windows.Automation.AutomationProperties.GetName(b).Length > 0), "browser: back, reload and open outside, and only the domain between them");
         Check(WebAddress.IsSecure("https://a.mx") && !WebAddress.IsSecure("http://a.mx") && !WebAddress.IsSecure("") && WebAddress.Domain("https://pаypal.com/x").StartsWith("xn--"), "browser: the lock is only for https, and a lookalike domain shows itself");
+        window.Close();
+    }
+
+    /// <summary>A named piece of the main window, read from its file: opening MainWindow would start the whole app.</summary>
+    static T Piece<T>(string name) where T : FrameworkElement
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml", w = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        var markup = XDocument.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/Scout.App/MainWindow.xaml"))).Descendants().Single(e => (string?)e.Attribute(x + "Name") == name);
+        foreach (var piece in markup.DescendantsAndSelf().Where(e => e.Name.NamespaceName == "clr-namespace:Scout.Glass").ToList()) piece.Name = XName.Get(piece.Name.LocalName, "clr-namespace:Scout.Glass;assembly=Scout");
+        var root = new XElement(w + "Grid", new XAttribute(XNamespace.Xmlns + "x", x.NamespaceName), markup);
+        root.Elements().Single().SetAttributeValue("Visibility", null);
+        foreach (var handler in root.Descendants().Attributes().Where(a => a.Name.LocalName is "Click" or "KeyDown" or "ValueChanged").ToList()) handler.Remove();
+        var grid = (Grid)System.Windows.Markup.XamlReader.Parse(root.ToString());
+        var result = (T)grid.Children[0];
+        // The names belong to the grid that was read, so it stays as the parent.
+        result.Tag = grid;
+        return result;
+    }
+
+    static void Notices()
+    {
+        var shown = new StackPanel();
+        (string Text, MainWindow.NoticeKind Kind, bool Offers)[] cases =
+        [
+            (UiText.Get(UiStrings.ClipboardPathCopied), MainWindow.NoticeKind.Done, true),
+            ("No se pudo cambiar el nivel", MainWindow.NoticeKind.Failed, true),
+            (UiText.Get(UiStrings.PauseIndexingWaitFinish), MainWindow.NoticeKind.Plain, false)
+        ];
+        foreach (var (text, kind, offers) in cases)
+        {
+            var notice = Piece<Grid>("ToastHost"); var names = (Grid)notice.Tag;
+            var button = (Button)names.FindName("ToastButton"); var icon = (System.Windows.Shapes.Path)names.FindName("ToastIcon");
+            ((TextBlock)names.FindName("Toast")).Text = text;
+            MainWindow.DressNotice((Border)names.FindName("ToastSurface"), (GlassRim)names.FindName("ToastRim"), icon, button, kind, offers);
+            shown.Children.Add(names);
+        }
+        var window = Page(shown, 620, 260); Draw(window, "common-1-notices");
+        foreach (var (index, one) in cases.Index())
+        {
+            var names = (Grid)shown.Children[index]; var button = (Button)names.FindName("ToastButton"); var text = (TextBlock)names.FindName("Toast");
+            Check(button.IsVisible == one.Offers && (!one.Offers || Equals(button.Content, one.Kind == MainWindow.NoticeKind.Failed ? "Reintentar" : "Deshacer")), "notices: undo after what was done and retry after what failed: " + one.Text);
+            Check(((SolidColorBrush)text.Foreground).Color == ((SolidColorBrush)ThemePalette.OnGlass("Ink")!).Color, "notices: the text is never red");
+            Check((((SolidColorBrush)((System.Windows.Shapes.Path)names.FindName("ToastIcon")).Fill).Color == ((SolidColorBrush)ThemePalette.OnGlass("DangerIcon")!).Color) == (one.Kind == MainWindow.NoticeKind.Failed), "notices: only a failure has a red icon");
+        }
         window.Close();
     }
 

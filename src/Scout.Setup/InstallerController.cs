@@ -461,10 +461,11 @@ internal sealed class InstallerController:IDisposable
         pose.Launch();
         if(StartScout())window.Close();
     }
+    void Failed(UiString title,Exception error){string language=english?"en-US":"es-MX";FailureWindow.Show(window,ScoutLocalization.Text(title,language),error,language);}
     bool StartScout()
     {
         try{var start=new ProcessStartInfo(Path.Combine(destination,"Scout.exe")){UseShellExecute=true,WorkingDirectory=destination};if(ntfsAttempted)start.ArgumentList.Add("--ntfs-preparation-attempted");Process.Start(start)?.Dispose();return true;}
-        catch(Exception error){MessageBox.Show(error.Message,"Scout",MessageBoxButton.OK,MessageBoxImage.Error);return false;}
+        catch(Exception error){Failed(UiStrings.SetupOpenScoutFailed,error);return false;}
     }
     void ShowDetails()
     {
@@ -475,7 +476,7 @@ internal sealed class InstallerController:IDisposable
             if(notice.Site is string site)action=CardAction(UiStrings.SetupOpenSite,()=>
             {
                 try{Process.Start(new ProcessStartInfo(site){UseShellExecute=true})?.Dispose();}
-                catch(Exception error){MessageBox.Show(error.Message,"Scout");}
+                catch(Exception error){Failed(UiStrings.SetupOpenSiteFailed,error);}
             });
             else if(notice.Kind is not SetupNoticeKind.Other)action=CardAction(UiStrings.SettingsRetry,()=>operation=RetryNtfsAsync());
             Get<StackPanel>("DetailsList").Children.Add(NoticeCard(notice,action));

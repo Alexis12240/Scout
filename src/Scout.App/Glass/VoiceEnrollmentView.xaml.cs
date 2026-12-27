@@ -816,10 +816,10 @@ public partial class VoiceEnrollmentView : UserControl
     static string MapRejectionReason(string? code) => code switch
     {
         "zero_mic_signal" => UiText.Get(UiStrings.VoiceStudioZeroSignalWarning),
-        "utterance_too_short" or "audio_too_short" or "speech_too_short" => "La muestra fue muy corta. Intenta decir la frase completa con claridad.",
-        "insufficient_speech_activity" or "audio_too_quiet" or "no_speech_detected" => "No se detectó suficiente voz. Habla con naturalidad cerca del micrófono o revisa su volumen en Windows.",
-        "enrollment_sample_limit_reached" => "Ya alcanzaste el máximo de muestras. Pulsa Guardar perfil o Reintentar.",
-        _ => "No se pudo validar la muestra. Intenta grabarla de nuevo."
+        "utterance_too_short" or "audio_too_short" or "speech_too_short" => UiText.Get(UiStrings.VoiceSampleShort),
+        "insufficient_speech_activity" or "audio_too_quiet" or "no_speech_detected" => UiText.Get(UiStrings.VoiceSampleQuiet),
+        "enrollment_sample_limit_reached" => UiText.Get(UiStrings.VoiceSampleLimit),
+        _ => UiText.Get(UiStrings.VoiceSampleFailed)
     };
 
     static string MapCaptureError(string? code) => code switch

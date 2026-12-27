@@ -11,7 +11,7 @@ public partial class MainWindow
     async Task ShowPendingFiles()
     {
         if(!await EnsureIndexReady())return;
-        var page=new PendingFilesPage(path=>{try{Launcher.Reveal(path);}catch(Exception error){FailureLog.RecordTolerated(error,"pending-reveal");Notify(UiText.Get(UiStrings.ResultGone));}});
+        var page=new PendingFilesPage(path=>{try{Launcher.Reveal(path);}catch(Exception error){FailureLog.RecordTolerated(error,"pending-reveal");NotifyFailure(UiText.Get(UiStrings.ResultGone));}});
         ShowInternalPage(UiText.Get(UiStrings.PendingFiles),page);
         // It is opened from Status, so going back returns there.
         internalPageBack=()=>{ShowDiagnostics();return true;};

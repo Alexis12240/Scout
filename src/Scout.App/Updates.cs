@@ -125,7 +125,7 @@ public partial class MainWindow
         };
         // Reading a public release page is a user action. No installer download
         // or execution is authorized by the notification or this button.
-        page.Notes.Click+=(_,_)=>{if(current is {} offer)try{Launcher.Open(offer.ReleasePage.AbsoluteUri);}catch(Exception error){FailureLog.RecordTolerated(error,"updates-notes");Notify(UiText.Get(UiStrings.UpdatesOpenFailed));}};
+        page.Notes.Click+=(_,_)=>{if(current is {} offer)try{Launcher.Open(offer.ReleasePage.AbsoluteUri);}catch(Exception error){FailureLog.RecordTolerated(error,"updates-notes");NotifyFailure(UiText.Get(UiStrings.UpdatesOpenFailed));}};
         // The user's choice opens the updater; it downloads and verifies first and
         // asks again ("Restart and update") before anything is installed.
         page.Install.Click+=(_,_)=>{if(current is {} offer&&currentSource is {} origin){OpenUpdater(offer,origin);Watch();}};

@@ -47,11 +47,11 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1972 (`es-MX` / `en-US`)  
-- `Scout.App`: 1556 claves
+**Total de claves sincronizadas:** 2041 (`es-MX` / `en-US`)  
+- `Scout.App`: 1623 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
-- `Scout.Setup`: 122 claves
+- `Scout.Setup`: 124 claves
 
 | Clave | Ámbito | Campo C# | `es-MX` | `en-US` |
 |---|---|---|---|---|
@@ -62,6 +62,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Window.BackHint` | `Scout.App` | `WindowBackHint` | Volver · Escape | Back · Escape |
 | `Window.Back` | `Scout.App` | `WindowBack` | Volver | Back |
 | `Search.Mode` | `Scout.App` | `SearchMode` | Tipo de búsqueda | Search mode |
+| `Search.Filter` | `Scout.App` | `SearchFilter` | Filtrar | Filter |
 | `Mode.All` | `Scout.App` | `ModeAll` | Todo | All |
 | `Mode.Favorites` | `Scout.App` | `ModeFavorites` | Favoritos | Favorites |
 | `Mode.Apps` | `Scout.App` | `ModeApps` | Apps | Apps |
@@ -1413,6 +1414,71 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `App.DataDirectoryMissingArg` | `Scout.App` | `AppDataDirectoryMissingArg` | Falta la carpeta para --data-directory. | Missing folder for --data-directory. |
 | `App.DataDirectoryTitle` | `Scout.App` | `AppDataDirectoryTitle` | Carpeta de datos de Scout | Scout data folder |
 | `App.StartupFailedTitle` | `Scout.App` | `AppStartupFailedTitle` | Scout no pudo iniciar | Scout could not start |
+| `Wizard.SearchAbsent` | `Scout.App` | `WizardSearchAbsent` | Windows Search (WSearch) no está instalado. No hay riesgo de indexación duplicada. | Windows Search (WSearch) is not installed. No duplicate indexing detected. |
+| `Wizard.SearchActive` | `Scout.App` | `WizardSearchActive` | Windows Search (WSearch) está activo y puede indexar en paralelo con Scout. Puedes desactivarlo opcionalmente (reversible, requiere UAC). | Windows Search (WSearch) is active and may index in parallel with Scout. You can optionally disable it (reversible, requires UAC). |
+| `Wizard.SearchTurnOff` | `Scout.App` | `WizardSearchTurnOff` | Desactivar Windows Search (UAC) | Disable Windows Search (UAC) |
+| `Wizard.SearchOff` | `Scout.App` | `WizardSearchOff` | Windows Search (WSearch) está desactivado y detenido. Scout indexa sin competir con WSearch. | Windows Search (WSearch) is disabled and stopped. Scout indexes without competing with WSearch. |
+| `Wizard.SearchTurnOn` | `Scout.App` | `WizardSearchTurnOn` | Restaurar Windows Search (UAC) | Restore Windows Search (UAC) |
+| `Wizard.SearchManual` | `Scout.App` | `WizardSearchManual` | Windows Search (WSearch) está detenido en modo Manual. Sin riesgo automático de indexación duplicada. | Windows Search (WSearch) is stopped and set to Manual. No automatic duplicate indexing risk. |
+| `Wizard.VoiceKnown` | `Scout.App` | `WizardVoiceKnown` | Perfil de voz configurado (3 muestras). Puedes reentrenarlo cuando quieras. | Voice profile enrolled (3 samples). You can re-train at any time. |
+| `Wizard.VoiceUnknown` | `Scout.App` | `WizardVoiceUnknown` | Sin entrenar todavía. Nunca se guarda audio crudo. | Not trained yet. Raw audio is never stored. |
+| `Wizard.ThemeSystem` | `Scout.App` | `WizardThemeSystem` | Sistema (automático) | System (automatic) |
+| `Wizard.ThemeLight` | `Scout.App` | `WizardThemeLight` | Claro | Light |
+| `Wizard.ThemeDark` | `Scout.App` | `WizardThemeDark` | Oscuro | Dark |
+| `Wizard.LanguageAuto` | `Scout.App` | `WizardLanguageAuto` | Detección automática | Automatic detection |
+| `Wizard.LanguageSpanish` | `Scout.App` | `WizardLanguageSpanish` | Español (es) | Spanish (es) |
+| `Wizard.LanguageEnglish` | `Scout.App` | `WizardLanguageEnglish` | Inglés (en) | English (en) |
+| `Wizard.Back` | `Scout.App` | `WizardBack` | Atrás | Back |
+| `Wizard.ThemeLabel` | `Scout.App` | `WizardThemeLabel` | Tema visual | Visual theme |
+| `Wizard.Glass` | `Scout.App` | `WizardGlass` | Refracción óptica Liquid Glass (opcional) | Liquid Glass optical refraction (optional) |
+| `Wizard.GlassNote` | `Scout.App` | `WizardGlassNote` | Activada por defecto. Scout captura localmente el fondo detrás de la ventana para calcular la refracción óptica en tiempo real; ninguna imagen sale de tu equipo. | On by default. Scout locally captures the desktop backdrop behind the window for real-time refraction; no images ever leave your PC. |
+| `Wizard.ShortcutNote` | `Scout.App` | `WizardShortcutNote` | Puedes cambiar el atajo en cualquier momento desde Preferencias. | You can customize your shortcut anytime in Preferences. |
+| `Wizard.SearchHeader` | `Scout.App` | `WizardSearchHeader` | Coexistencia con Windows Search (WSearch) | Windows Search (WSearch) coexistence |
+| `Wizard.VoiceLanguage` | `Scout.App` | `WizardVoiceLanguage` | Idioma de dictado y voz | Voice & dictation language |
+| `Wizard.Noise` | `Scout.App` | `WizardNoise` | Supresión de ruido local (fast-dpdfnet) | Local noise suppression (fast-dpdfnet) |
+| `Wizard.Wake` | `Scout.App` | `WizardWake` | Activar detección de voz «Hey Scout» | Enable "Hey Scout" wake word |
+| `Wizard.WakeProfile` | `Scout.App` | `WizardWakeProfile` | Perfil de voz «Hey Scout» | "Hey Scout" voice profile |
+| `Wizard.WakeRecord` | `Scout.App` | `WizardWakeRecord` | Entrenar (3 muestras) | Train (3 samples) |
+| `Wizard.Media` | `Scout.App` | `WizardMedia` | Now Playing y controles rápidos | Now Playing & quick sliders |
+| `Wizard.MediaNote` | `Scout.App` | `WizardMediaNote` | Controla tu música activa (SMTC), volumen y brillo directamente desde la barra de Scout. | Control active media (SMTC), system volume, and screen brightness directly from Scout. |
+| `Wizard.WebWidgets` | `Scout.App` | `WizardWebWidgets` | Widgets web opcionales (opt-in) | Optional Web Widgets (opt-in) |
+| `Wizard.WebWidgetsNote` | `Scout.App` | `WizardWebWidgetsNote` | Se descargan automáticamente tras inactividad para mantener Scout ligero. | Automatically unloaded when idle to keep Scout lightweight. |
+| `Wizard.Finish` | `Scout.App` | `WizardFinish` | Finalizar | Finish |
+| `Wizard.Next` | `Scout.App` | `WizardNext` | Siguiente | Next |
+| `Wizard.Skip` | `Scout.App` | `WizardSkip` | Omitir | Skip |
+| `Wizard.Step` | `Scout.App` | `WizardStep` | PASO {0} DE {1} | STEP {0} OF {1} |
+| `Wizard.TitleWelcome` | `Scout.App` | `WizardTitleWelcome` | Bienvenido a Scout | Welcome to Scout |
+| `Wizard.NoteWelcome` | `Scout.App` | `WizardNoteWelcome` | Personaliza apariencia, atajos, voz y widgets en menos de un minuto. | Personalize appearance, shortcuts, voice, and widgets in under a minute. |
+| `Wizard.TitleOpen` | `Scout.App` | `WizardTitleOpen` | Activación y sistema | Activation & System |
+| `Wizard.NoteOpen` | `Scout.App` | `WizardNoteOpen` | Elige un atajo global cómodo y revisa la coexistencia con Windows Search. | Pick a comfortable global shortcut and review Windows Search coexistence. |
+| `Wizard.TitleVoice` | `Scout.App` | `WizardTitleVoice` | Voz y «Hey Scout» | Voice & "Hey Scout" |
+| `Wizard.NoteVoice` | `Scout.App` | `WizardNoteVoice` | Configura dictado local, supresión de ruido y activación por voz en 3 muestras. | Configure local dictation, noise suppression, and optional 3-sample wake word. |
+| `Wizard.TitleReady` | `Scout.App` | `WizardTitleReady` | Widgets y listo | Widgets & Ready |
+| `Wizard.NoteReady` | `Scout.App` | `WizardNoteReady` | Elige widgets web opcionales y empieza a usar Scout. | Choose optional Web Widgets and start searching with Scout. |
+| `Voice.Sample.Short` | `Scout.App` | `VoiceSampleShort` | Fue muy corta. Di la frase completa. | It was too short. Say the whole phrase. |
+| `Voice.Sample.Quiet` | `Scout.App` | `VoiceSampleQuiet` | Casi no se oyó. Acércate al micrófono o sube su volumen en Windows. | It was barely heard. Move closer to the microphone or raise its volume in Windows. |
+| `Voice.Sample.Limit` | `Scout.App` | `VoiceSampleLimit` | Ya no hacen falta más. Guarda tu voz o empieza de nuevo. | No more are needed. Save your voice or start over. |
+| `Voice.Sample.Failed` | `Scout.App` | `VoiceSampleFailed` | No salió bien. Grábala otra vez. | That did not work. Record it again. |
+| `NowPlaying.System` | `Scout.App` | `NowPlayingSystem` | Audio del equipo | PC audio |
+| `Error.Missing` | `Scout.App` | `ErrorMissing` | Ya no está donde estaba. Puede que se haya movido o borrado. | It is no longer where it was. It may have been moved or deleted. |
+| `Error.NoPermission` | `Scout.App` | `ErrorNoPermission` | Windows no dio permiso. | Windows did not allow it. |
+| `Error.NoApp` | `Scout.App` | `ErrorNoApp` | Ningún programa de este equipo lo abre. | No program on this PC opens it. |
+| `Error.Cancelled` | `Scout.App` | `ErrorCancelled` | Se canceló. | It was cancelled. |
+| `Error.InUse` | `Scout.App` | `ErrorInUse` | Otro programa lo está usando. Ciérralo y vuelve a intentar. | Another program is using it. Close it and try again. |
+| `Error.DiskFull` | `Scout.App` | `ErrorDiskFull` | No queda espacio en el disco. | The disk is full. |
+| `Error.NoConnection` | `Scout.App` | `ErrorNoConnection` | No hay conexión. | There is no connection. |
+| `Error.TooSlow` | `Scout.App` | `ErrorTooSlow` | Tardó demasiado. Vuelve a intentar. | It took too long. Try again. |
+| `Error.Unknown` | `Scout.App` | `ErrorUnknown` | Algo falló. Vuelve a intentar. | Something went wrong. Try again. |
+| `App.ExitFailedTitle` | `Scout.App` | `AppExitFailedTitle` | Scout no pudo cerrarse bien | Scout could not close properly |
+| `Setup.OpenScoutFailed` | `Scout.Setup` | `SetupOpenScoutFailed` | No se pudo abrir Scout | Scout could not be opened |
+| `Setup.OpenSiteFailed` | `Scout.Setup` | `SetupOpenSiteFailed` | No se pudo abrir la página | The page could not be opened |
+| `Preview.ImageTooHeavy` | `Scout.App` | `PreviewImageTooHeavy` | La imagen pesa más de 40 MB y no se muestra aquí. | The image is over 40 MB and is not shown here. |
+| `Preview.ImageBroken` | `Scout.App` | `PreviewImageBroken` | La imagen está dañada o no se puede leer. | The image is damaged or cannot be read. |
+| `Error.SystemKey` | `Scout.App` | `ErrorSystemKey` | Windows no aceptó la tecla. | Windows did not accept the key. |
+| `Error.HookRefused` | `Scout.App` | `ErrorHookRefused` | Windows no permitió usar este atajo. Elige otro o abre Scout desde la bandeja. | Windows did not allow this shortcut. Choose another or open Scout from the tray. |
+| `Error.NotHtml` | `Scout.App` | `ErrorNotHtml` | Este archivo no es una página web. | This file is not a web page. |
+| `Error.Dictation` | `Scout.App` | `ErrorDictation` | No se pudo terminar el dictado. {0} | Dictation could not finish. {0} |
+| `Error.Browser` | `Scout.App` | `ErrorBrowser` | No se pudo abrir la página dentro de Scout. {0} | The page could not be opened inside Scout. {0} |
 | `Launcher.Compact.Querying` | `Scout.App` | `CompactStatusQuerying` | Consultando | Searching |
 | `Launcher.Compact.UpdatingFiles` | `Scout.App` | `CompactStatusUpdatingFiles` | Actualizando archivos | Updating files |
 | `Launcher.Compact.SemanticPaused` | `Scout.App` | `CompactStatusSemanticPaused` | Semántica pausada | Semantic paused |
@@ -2027,4 +2093,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Cleanup.Nothing` | `Scout.App` | `CleanupNothing` | No hay nada que quitar. | There is nothing to remove. |
 | `Cleanup.FoundOne` | `Scout.App` | `CleanupFoundOne` | 1 archivo, {0} | 1 file, {0} |
 | `Cleanup.Found` | `Scout.App` | `CleanupFound` | {0} archivos, {1} en total | {0} files, {1} in total |
+| `Favorite.Removed` | `Scout.App` | `FavoriteRemoved` | Quitado de favoritos. | Removed from favorites. |
+| `Suggestion.Hidden` | `Scout.App` | `SuggestionHidden` | Scout ya no lo sugiere. | Scout no longer suggests it. |
+| `Undo.Failed` | `Scout.App` | `UndoFailed` | No se pudo deshacer. | It could not be undone. |
 <!-- END_TRANSLATION_INDEX -->

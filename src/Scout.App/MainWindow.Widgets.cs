@@ -35,6 +35,7 @@ public partial class MainWindow
             var widgets=panel.Widgets;
             var pages=WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets);
             pageIcons.Load(pages);
+            AskPageIcons().Observe("web-widget-icons");
             widgets.ShowShortcuts(pages,pageIcons.Find);
             ShowNews(widgets);
             widgets.WebOpened+=page=>{panel.Leave();OpenWebWindow(page).Observe("web-widget");};
@@ -104,7 +105,7 @@ public partial class MainWindow
     /// <summary>The reader goes to the saved page by itself.</summary>
     async Task OpenReading(ReadingItem item)
     {
-        if(!await EnsureIndexReady()||!await Task.Run(()=>store.CanAccessPath(item.Path))){Notify(UiText.Get(UiStrings.FileNoLongerAvailable));return;}
+        if(!await EnsureIndexReady()||!await Task.Run(()=>store.CanAccessPath(item.Path))){NotifyFailure(UiText.Get(UiStrings.FileNoLongerAvailable));return;}
         if(exiting||!IsVisible)return;
         if(internalPageOpen)CloseInternalPage();
         if(webVisible)ReturnToLauncher();

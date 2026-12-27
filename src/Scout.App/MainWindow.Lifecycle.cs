@@ -68,7 +68,7 @@ public partial class MainWindow
             yield return new(UiStrings.TrayCancelSemantic,"StopIcon",StopSemanticIndexing);
         }
         if(!semanticBusy&&!queryBusy&&semanticWorker is not null)
-            yield return new(UiStrings.TrayReleaseModel,"MemoryIcon",()=>{ReleaseWorker();Notify(UiText.Get(UiStrings.ModelReleased));});
+            yield return new(UiStrings.TrayReleaseModel,"MemoryIcon",()=>{ReleaseWorker();NotifyDone(UiText.Get(UiStrings.ModelReleased));});
     }
 }
 
@@ -248,7 +248,7 @@ public partial class MainWindow
         // ShowScout() has already moved the window to the preferred monitor, so
         // restoring there would send it back to the saved one.
         startedHidden=true;ArmBackgroundBootGrace();RestoreWindow();
-        ModeChoice.SelectedIndex=0;UpdateRoots();
+        EnsureMode();UpdateRoots();
         return ManualInitialization?Task.CompletedTask:StartInitializationOnce();
     }
 }

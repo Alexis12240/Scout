@@ -379,7 +379,7 @@ public partial class PreviewView : UserControl, IDisposable
             if (!cancellation.IsCancellationRequested)
             {
                 // Windows explains an image it cannot read in its own technical words.
-                ShowNothing(UiStrings.PreviewFailed, ex is NotSupportedException or FileFormatException or System.Runtime.InteropServices.COMException ? UiText.Get(UiStrings.VideoCannotPlayWhy) : string.IsNullOrWhiteSpace(ex.Message) ? $"{ex.GetType().Name} (0x{ex.HResult:X8})" : ex.Message);
+                ShowNothing(UiStrings.PreviewFailed, ex is NotSupportedException or FileFormatException or System.Runtime.InteropServices.COMException ? UiText.Get(UiStrings.VideoCannotPlayWhy) : PlainError.Text(ex, UiText.Language));
             }
         }
     }

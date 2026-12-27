@@ -181,7 +181,7 @@ public partial class NowPlayingBar : UserControl
         isPlaying = snapshot.IsPlaying;
         string title = !string.IsNullOrWhiteSpace(snapshot.Title)
             ? snapshot.Title
-            : (!string.IsNullOrWhiteSpace(snapshot.SourceDisplayName) ? snapshot.SourceDisplayName : "Audio del sistema");
+            : (!string.IsNullOrWhiteSpace(snapshot.SourceDisplayName) ? snapshot.SourceDisplayName : UiText.Get(UiStrings.NowPlayingSystem));
         string artist = !string.IsNullOrWhiteSpace(snapshot.Artist)
             ? snapshot.Artist
             : (isPlaying ? "Reproduciendo" : (snapshot.IsAvailable ? snapshot.SourceDisplayName : "Windows"));

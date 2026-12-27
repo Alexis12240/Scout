@@ -141,7 +141,7 @@ public partial class PreviewView
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             if (token.IsCancellationRequested) return;
-            Note.Text = error.Message;
+            Note.Text = PlainError.Text(error, UiText.Language);
         }
         finally { htmlChanging = false; }
     }

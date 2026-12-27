@@ -36,7 +36,7 @@ public partial class MainWindow
         if(countdownOffers.TryGetValue(item,out var asked)&&StartCountdown(asked.Time,asked.Name))
         {
             QueryBox.Clear();
-            Notify(TimerWords.Offer(asked.Time,EnglishLevels)+(EnglishLevels?", running":", en marcha"));
+            NotifyDone(TimerWords.Offer(asked.Time,EnglishLevels)+(EnglishLevels?", running":", en marcha"));
         }
         return true;
     }

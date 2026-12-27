@@ -51,6 +51,8 @@ K	App.DataDirectoryTitle	es-MX	Carpeta de datos de Scout
 K	App.DataDirectoryTitle	en-US	Scout data folder
 K	App.ExitFailed	es-MX	No se pudo completar el cierre: {0}
 K	App.ExitFailed	en-US	Could not finish closing: {0}
+K	App.ExitFailedTitle	es-MX	Scout no pudo cerrarse bien
+K	App.ExitFailedTitle	en-US	Scout could not close properly
 K	App.StartupFailedTitle	es-MX	Scout no pudo iniciar
 K	App.StartupFailedTitle	en-US	Scout could not start
 K	AppPreview.PowerShell	es-MX	PowerShell moderno · carpeta personal
@@ -881,6 +883,34 @@ K	Engine.PowerPending	es-MX	Pendiente
 K	Engine.PowerPending	en-US	Pending
 K	Engine.PythonNotApplicable	es-MX	No aplica al motor nativo
 K	Engine.PythonNotApplicable	en-US	Not applicable to the native engine
+K	Error.Browser	es-MX	No se pudo abrir la página dentro de Scout. {0}
+K	Error.Browser	en-US	The page could not be opened inside Scout. {0}
+K	Error.Cancelled	es-MX	Se canceló.
+K	Error.Cancelled	en-US	It was cancelled.
+K	Error.Dictation	es-MX	No se pudo terminar el dictado. {0}
+K	Error.Dictation	en-US	Dictation could not finish. {0}
+K	Error.DiskFull	es-MX	No queda espacio en el disco.
+K	Error.DiskFull	en-US	The disk is full.
+K	Error.HookRefused	es-MX	Windows no permitió usar este atajo. Elige otro o abre Scout desde la bandeja.
+K	Error.HookRefused	en-US	Windows did not allow this shortcut. Choose another or open Scout from the tray.
+K	Error.InUse	es-MX	Otro programa lo está usando. Ciérralo y vuelve a intentar.
+K	Error.InUse	en-US	Another program is using it. Close it and try again.
+K	Error.Missing	es-MX	Ya no está donde estaba. Puede que se haya movido o borrado.
+K	Error.Missing	en-US	It is no longer where it was. It may have been moved or deleted.
+K	Error.NoApp	es-MX	Ningún programa de este equipo lo abre.
+K	Error.NoApp	en-US	No program on this PC opens it.
+K	Error.NoConnection	es-MX	No hay conexión.
+K	Error.NoConnection	en-US	There is no connection.
+K	Error.NoPermission	es-MX	Windows no dio permiso.
+K	Error.NoPermission	en-US	Windows did not allow it.
+K	Error.NotHtml	es-MX	Este archivo no es una página web.
+K	Error.NotHtml	en-US	This file is not a web page.
+K	Error.SystemKey	es-MX	Windows no aceptó la tecla.
+K	Error.SystemKey	en-US	Windows did not accept the key.
+K	Error.TooSlow	es-MX	Tardó demasiado. Vuelve a intentar.
+K	Error.TooSlow	en-US	It took too long. Try again.
+K	Error.Unknown	es-MX	Algo falló. Vuelve a intentar.
+K	Error.Unknown	en-US	Something went wrong. Try again.
 K	Extra.1	es-MX	Comprobando archivos y contenido
 K	Extra.1	en-US	Checking files and content
 K	Extra.10	es-MX	Índice guardado disponible
@@ -1011,6 +1041,8 @@ K	Extra.8	es-MX	Sin tareas activas · los índices guardados siguen disponibles
 K	Extra.8	en-US	No active tasks · saved indexes remain available
 K	Extra.9	es-MX	Reintento semántico programado: {0:HH:mm:ss}
 K	Extra.9	en-US	Semantic retry scheduled: {0:HH:mm:ss}
+K	Favorite.Removed	es-MX	Quitado de favoritos.
+K	Favorite.Removed	en-US	Removed from favorites.
 K	FileStatus.Binary	es-MX	Por dentro no es texto. Lo encuentras por su nombre.
 K	FileStatus.Binary	en-US	It is not text inside. You can find it by its name.
 K	FileStatus.ByName	es-MX	Lo encuentras por su nombre.
@@ -1573,6 +1605,8 @@ K	NowPlaying.Previous	es-MX	Pista anterior
 K	NowPlaying.Previous	en-US	Previous track
 K	NowPlaying.ShortcutHint	es-MX	F4 · Reproduciendo ahora
 K	NowPlaying.ShortcutHint	en-US	F4 · Now Playing
+K	NowPlaying.System	es-MX	Audio del equipo
+K	NowPlaying.System	en-US	PC audio
 K	NowPlaying.Title	es-MX	Reproduciendo ahora
 K	NowPlaying.Title	en-US	Now Playing
 K	NowPlaying.Toggle	es-MX	Mostrar u ocultar Reproduciendo ahora (F4)
@@ -1823,6 +1857,10 @@ K	Preview.FolderOutside	es-MX	Scout no busca en esta carpeta, por eso no enseña
 K	Preview.FolderOutside	en-US	Scout does not search this folder, so its contents are not shown.
 K	Preview.HideSidebar	es-MX	Ocultar panel
 K	Preview.HideSidebar	en-US	Hide panel
+K	Preview.ImageBroken	es-MX	La imagen está dañada o no se puede leer.
+K	Preview.ImageBroken	en-US	The image is damaged or cannot be read.
+K	Preview.ImageTooHeavy	es-MX	La imagen pesa más de 40 MB y no se muestra aquí.
+K	Preview.ImageTooHeavy	en-US	The image is over 40 MB and is not shown here.
 K	Preview.Items	es-MX	{0:N0} elementos
 K	Preview.Items	en-US	{0:N0} items
 K	Preview.JumpToMatch	es-MX	Ir a coincidencia
@@ -2365,6 +2403,8 @@ K	Search.ExecutableKind	es-MX	Ejecutable
 K	Search.ExecutableKind	en-US	Executable
 K	Search.Failed	es-MX	No se pudo completar la búsqueda. Inténtalo de nuevo.
 K	Search.Failed	en-US	Search could not be completed. Please try again.
+K	Search.Filter	es-MX	Filtrar
+K	Search.Filter	en-US	Filter
 K	Search.Google	es-MX	Buscar «{0}» en Google
 K	Search.Google	en-US	Search Google for “{0}”
 K	Search.LoadingMore	es-MX	Cargando más resultados…
@@ -3005,6 +3045,10 @@ K	Setup.Integration.StartupErrorTitle	es-MX	Scout Setup no pudo iniciar
 K	Setup.Integration.StartupErrorTitle	en-US	Scout Setup could not start
 K	Setup.Integration.StartupPending	es-MX	Inicio automático pendiente: 
 K	Setup.Integration.StartupPending	en-US	Startup pending: 
+K	Setup.OpenScoutFailed	es-MX	No se pudo abrir Scout
+K	Setup.OpenScoutFailed	en-US	Scout could not be opened
+K	Setup.OpenSiteFailed	es-MX	No se pudo abrir la página
+K	Setup.OpenSiteFailed	en-US	The page could not be opened
 K	Setup.Uninstaller.CheckingFiles	es-MX	Comprobando archivos
 K	Setup.Uninstaller.CheckingFiles	en-US	Checking files
 K	Setup.Uninstaller.ClosingScout	es-MX	Cerrando Scout
@@ -3373,6 +3417,8 @@ K	Storage.UnreportedSize	es-MX	Tamaño no reportado por Windows
 K	Storage.UnreportedSize	en-US	Size not reported by Windows
 K	Storage.UsedAndFree	es-MX	{0} usados · {1} libres
 K	Storage.UsedAndFree	en-US	{0} used · {1} free
+K	Suggestion.Hidden	es-MX	Scout ya no lo sugiere.
+K	Suggestion.Hidden	en-US	Scout no longer suggests it.
 K	Surface.0	es-MX	Configuración avanzada del motor
 K	Surface.0	en-US	Advanced engine configuration
 K	Surface.1	es-MX	Motor local instalado. Las rutas personalizadas están en la configuración avanzada.
@@ -3731,6 +3777,8 @@ K	Tray.Update	es-MX	Actualizar índice
 K	Tray.Update	en-US	Update index
 K	Tray.Updating	es-MX	Actualizando índice…
 K	Tray.Updating	en-US	Updating index…
+K	Undo.Failed	es-MX	No se pudo deshacer.
+K	Undo.Failed	en-US	It could not be undone.
 K	Update.See	es-MX	Ver
 K	Update.See	en-US	View
 K	Updater.Apply	es-MX	Reiniciar
@@ -3881,6 +3929,14 @@ K	Voice.ErrorMicUnavailable	es-MX	No se encontró un micrófono activo disponibl
 K	Voice.ErrorMicUnavailable	en-US	No active microphone is available.
 K	Voice.ErrorRuntimeUnavailable	es-MX	El motor local de voz (Whisper) no está disponible.
 K	Voice.ErrorRuntimeUnavailable	en-US	The local speech engine (Whisper) is not available.
+K	Voice.Sample.Failed	es-MX	No salió bien. Grábala otra vez.
+K	Voice.Sample.Failed	en-US	That did not work. Record it again.
+K	Voice.Sample.Limit	es-MX	Ya no hacen falta más. Guarda tu voz o empieza de nuevo.
+K	Voice.Sample.Limit	en-US	No more are needed. Save your voice or start over.
+K	Voice.Sample.Quiet	es-MX	Casi no se oyó. Acércate al micrófono o sube su volumen en Windows.
+K	Voice.Sample.Quiet	en-US	It was barely heard. Move closer to the microphone or raise its volume in Windows.
+K	Voice.Sample.Short	es-MX	Fue muy corta. Di la frase completa.
+K	Voice.Sample.Short	en-US	It was too short. Say the whole phrase.
 K	Voice.StudioAllCaptured	es-MX	¡Perfil completo al 100 %! Pulsa Guardar perfil para activar «Hey Scout».
 K	Voice.StudioAllCaptured	en-US	Profile 100% complete! Press Save profile to enable "Hey Scout".
 K	Voice.StudioListening	es-MX	Escuchando… di {0} ({1}).
@@ -3941,8 +3997,90 @@ K	Window.Restore	es-MX	Restaurar
 K	Window.Restore	en-US	Restore
 K	Window.SettingsOpenedHint	es-MX	Scout: página abierta. Windows no expuso un control único para resaltar.
 K	Window.SettingsOpenedHint	en-US	Scout: page opened. Windows did not expose a unique control to highlight.
+K	Wizard.Back	es-MX	Atrás
+K	Wizard.Back	en-US	Back
+K	Wizard.Finish	es-MX	Finalizar
+K	Wizard.Finish	en-US	Finish
+K	Wizard.Glass	es-MX	Refracción óptica Liquid Glass (opcional)
+K	Wizard.Glass	en-US	Liquid Glass optical refraction (optional)
+K	Wizard.GlassNote	es-MX	Activada por defecto. Scout captura localmente el fondo detrás de la ventana para calcular la refracción óptica en tiempo real; ninguna imagen sale de tu equipo.
+K	Wizard.GlassNote	en-US	On by default. Scout locally captures the desktop backdrop behind the window for real-time refraction; no images ever leave your PC.
+K	Wizard.LanguageAuto	es-MX	Detección automática
+K	Wizard.LanguageAuto	en-US	Automatic detection
+K	Wizard.LanguageEnglish	es-MX	Inglés (en)
+K	Wizard.LanguageEnglish	en-US	English (en)
+K	Wizard.LanguageSpanish	es-MX	Español (es)
+K	Wizard.LanguageSpanish	en-US	Spanish (es)
+K	Wizard.Media	es-MX	Now Playing y controles rápidos
+K	Wizard.Media	en-US	Now Playing & quick sliders
+K	Wizard.MediaNote	es-MX	Controla tu música activa (SMTC), volumen y brillo directamente desde la barra de Scout.
+K	Wizard.MediaNote	en-US	Control active media (SMTC), system volume, and screen brightness directly from Scout.
+K	Wizard.Next	es-MX	Siguiente
+K	Wizard.Next	en-US	Next
+K	Wizard.Noise	es-MX	Supresión de ruido local (fast-dpdfnet)
+K	Wizard.Noise	en-US	Local noise suppression (fast-dpdfnet)
+K	Wizard.NoteOpen	es-MX	Elige un atajo global cómodo y revisa la coexistencia con Windows Search.
+K	Wizard.NoteOpen	en-US	Pick a comfortable global shortcut and review Windows Search coexistence.
+K	Wizard.NoteReady	es-MX	Elige widgets web opcionales y empieza a usar Scout.
+K	Wizard.NoteReady	en-US	Choose optional Web Widgets and start searching with Scout.
+K	Wizard.NoteVoice	es-MX	Configura dictado local, supresión de ruido y activación por voz en 3 muestras.
+K	Wizard.NoteVoice	en-US	Configure local dictation, noise suppression, and optional 3-sample wake word.
+K	Wizard.NoteWelcome	es-MX	Personaliza apariencia, atajos, voz y widgets en menos de un minuto.
+K	Wizard.NoteWelcome	en-US	Personalize appearance, shortcuts, voice, and widgets in under a minute.
+K	Wizard.SearchAbsent	es-MX	Windows Search (WSearch) no está instalado. No hay riesgo de indexación duplicada.
+K	Wizard.SearchAbsent	en-US	Windows Search (WSearch) is not installed. No duplicate indexing detected.
+K	Wizard.SearchActive	es-MX	Windows Search (WSearch) está activo y puede indexar en paralelo con Scout. Puedes desactivarlo opcionalmente (reversible, requiere UAC).
+K	Wizard.SearchActive	en-US	Windows Search (WSearch) is active and may index in parallel with Scout. You can optionally disable it (reversible, requires UAC).
+K	Wizard.SearchHeader	es-MX	Coexistencia con Windows Search (WSearch)
+K	Wizard.SearchHeader	en-US	Windows Search (WSearch) coexistence
+K	Wizard.SearchManual	es-MX	Windows Search (WSearch) está detenido en modo Manual. Sin riesgo automático de indexación duplicada.
+K	Wizard.SearchManual	en-US	Windows Search (WSearch) is stopped and set to Manual. No automatic duplicate indexing risk.
+K	Wizard.SearchOff	es-MX	Windows Search (WSearch) está desactivado y detenido. Scout indexa sin competir con WSearch.
+K	Wizard.SearchOff	en-US	Windows Search (WSearch) is disabled and stopped. Scout indexes without competing with WSearch.
+K	Wizard.SearchTurnOff	es-MX	Desactivar Windows Search (UAC)
+K	Wizard.SearchTurnOff	en-US	Disable Windows Search (UAC)
+K	Wizard.SearchTurnOn	es-MX	Restaurar Windows Search (UAC)
+K	Wizard.SearchTurnOn	en-US	Restore Windows Search (UAC)
+K	Wizard.ShortcutNote	es-MX	Puedes cambiar el atajo en cualquier momento desde Preferencias.
+K	Wizard.ShortcutNote	en-US	You can customize your shortcut anytime in Preferences.
+K	Wizard.Skip	es-MX	Omitir
+K	Wizard.Skip	en-US	Skip
+K	Wizard.Step	es-MX	PASO {0} DE {1}
+K	Wizard.Step	en-US	STEP {0} OF {1}
+K	Wizard.ThemeDark	es-MX	Oscuro
+K	Wizard.ThemeDark	en-US	Dark
+K	Wizard.ThemeLabel	es-MX	Tema visual
+K	Wizard.ThemeLabel	en-US	Visual theme
+K	Wizard.ThemeLight	es-MX	Claro
+K	Wizard.ThemeLight	en-US	Light
+K	Wizard.ThemeSystem	es-MX	Sistema (automático)
+K	Wizard.ThemeSystem	en-US	System (automatic)
 K	Wizard.Title	es-MX	Asistente de Scout
 K	Wizard.Title	en-US	Scout setup wizard
+K	Wizard.TitleOpen	es-MX	Activación y sistema
+K	Wizard.TitleOpen	en-US	Activation & System
+K	Wizard.TitleReady	es-MX	Widgets y listo
+K	Wizard.TitleReady	en-US	Widgets & Ready
+K	Wizard.TitleVoice	es-MX	Voz y «Hey Scout»
+K	Wizard.TitleVoice	en-US	Voice & "Hey Scout"
+K	Wizard.TitleWelcome	es-MX	Bienvenido a Scout
+K	Wizard.TitleWelcome	en-US	Welcome to Scout
+K	Wizard.VoiceKnown	es-MX	Perfil de voz configurado (3 muestras). Puedes reentrenarlo cuando quieras.
+K	Wizard.VoiceKnown	en-US	Voice profile enrolled (3 samples). You can re-train at any time.
+K	Wizard.VoiceLanguage	es-MX	Idioma de dictado y voz
+K	Wizard.VoiceLanguage	en-US	Voice & dictation language
+K	Wizard.VoiceUnknown	es-MX	Sin entrenar todavía. Nunca se guarda audio crudo.
+K	Wizard.VoiceUnknown	en-US	Not trained yet. Raw audio is never stored.
+K	Wizard.Wake	es-MX	Activar detección de voz «Hey Scout»
+K	Wizard.Wake	en-US	Enable "Hey Scout" wake word
+K	Wizard.WakeProfile	es-MX	Perfil de voz «Hey Scout»
+K	Wizard.WakeProfile	en-US	"Hey Scout" voice profile
+K	Wizard.WakeRecord	es-MX	Entrenar (3 muestras)
+K	Wizard.WakeRecord	en-US	Train (3 samples)
+K	Wizard.WebWidgets	es-MX	Widgets web opcionales (opt-in)
+K	Wizard.WebWidgets	en-US	Optional Web Widgets (opt-in)
+K	Wizard.WebWidgetsNote	es-MX	Se descargan automáticamente tras inactividad para mantener Scout ligero.
+K	Wizard.WebWidgetsNote	en-US	Automatically unloaded when idle to keep Scout lightweight.
 L	\n\nExcluidas de la comprobación: 	es-MX	\n\nExcluidas de la comprobación: 
 L	\n\nExcluidas de la comprobación: 	en-US	\n\nExcluded from checking: 
 L	\n\nMULTIMEDIA Y TEXTO APLAZADOS\n	es-MX	\n\nMULTIMEDIA Y TEXTO APLAZADOS\n

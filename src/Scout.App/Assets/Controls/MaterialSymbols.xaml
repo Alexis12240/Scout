@@ -56,6 +56,8 @@
  <!-- The preview: search inside the document, slides and player. -->
  <Geometry x:Key="MoreHorizMaterialIcon">M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z</Geometry>
  <Geometry x:Key="ViewSidebarMaterialIcon">M16,20H2V4h14V20z M18,8h4V4h-4V8z M18,20h4v-4h-4V20z M18,14h4v-4h-4V14z</Geometry>
+ <Geometry x:Key="CheckMaterialIcon">M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z</Geometry>
+ <Geometry x:Key="ErrorMaterialIcon">M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z</Geometry>
  <Geometry x:Key="AddMaterialIcon">M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z</Geometry>
  <Geometry x:Key="RemoveMaterialIcon">M19 13H5v-2h14v2z</Geometry>
  <Geometry x:Key="FindInPageMaterialIcon">M20 19.59V8l-6-6H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c.45 0 .85-.15 1.19-.4l-4.43-4.43c-.8.52-1.74.83-2.76.83-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5c0 1.02-.31 1.96-.83 2.75L20 19.59zM9 13c0 1.66 1.34 3 3 3s3-1.34 3-3-1.34-3-3-3-3 1.34-3 3z</Geometry>

@@ -226,21 +226,21 @@ internal sealed class PreferencesWindow : InternalPageWindow
         var updates=new Button{Content=UiText.Get(UiStrings.UpdatesCheck),MinWidth=150};updates.Click+=(_,_)=>{Flush();OpenUpdates?.Invoke();};Row(PreferenceSection.Updates,UiStrings.UpdatesCheck,UiStrings.UpdatesCheckHint,"material:changelog",updates);
         var mascotWizard=new Button{Content=UiText.Get(UiStrings.SettingsMascotWizardOpen),MinWidth=150};mascotWizard.Click+=(_,_)=>{Flush();OpenMascotWizard?.Invoke();};Row(PreferenceSection.General,UiStrings.SettingsMascotWizard,UiStrings.SettingsMascotWizardHint,"material:wizard",mascotWizard,"asistente configuracion mascota onboarding wizard setup");
         var whatsNew=new Button{Content=UiText.Get(UiStrings.SettingsWhatsNewOpen),MinWidth=150};whatsNew.Click+=(_,_)=>{Flush();OpenWhatsNew?.Invoke();};Row(PreferenceSection.Updates,UiStrings.SettingsWhatsNew,UiStrings.SettingsWhatsNewHint,"material:changelog",whatsNew,"novedades version cambios release notes whats new");
-        Toggle(PreferenceSection.Appearance,UiStrings.SettingsTransparency,UiStrings.SettingsTransparencyHintBrief,"material:layers",Backdrop,value=>Backdrop=value,backdropFeedback);
+        Toggle(PreferenceSection.Appearance,UiStrings.SettingsTransparency,UiStrings.SettingsTransparencyHintBrief,"material:layers",Backdrop,value=>{Backdrop=value;ShowGlassRows();ApplyFilter();},backdropFeedback);
         var tint=new Slider{Name="BackdropTint",Minimum=TintStops[0].Value,Maximum=TintStops[^1].Value,Value=Math.Clamp(Tint,TintStops[0].Value,TintStops[^1].Value),TickFrequency=1,IsSnapToTickEnabled=true,VerticalAlignment=VerticalAlignment.Center};tint.SetResourceReference(StyleProperty,"ModernSlider");tint.Margin=OnTheTitleLine;EnableLiquidThumb(tint);
-        Row(PreferenceSection.Appearance,UiStrings.SettingsTint,UiStrings.SettingsTintHintBrief,"material:brightness",TintPanel(tint),"cristal opacidad fondo oscurecimiento");AutomationProperties.SetName(tint,UiText.Get(UiStrings.SettingsTintAccessible));accessibleNames[tint]=UiStrings.SettingsTintAccessible;
+        glassRows[0]=Row(PreferenceSection.Appearance,UiStrings.SettingsTint,UiStrings.SettingsTintHintBrief,"material:brightness",TintPanel(tint),"cristal opacidad fondo oscurecimiento");AutomationProperties.SetName(tint,UiText.Get(UiStrings.SettingsTintAccessible));accessibleNames[tint]=UiStrings.SettingsTintAccessible;
         tint.ValueChanged+=(_,_)=>{Tint=(int)tint.Value;MarkChanged(true);};
         var glassPanel=new StackPanel{Width=300};
-        var glassSlider=new Slider{Name="LiquidGlassIntensity",Minimum=0,Maximum=100,Value=LiquidGlassIntensity,TickFrequency=5,IsSnapToTickEnabled=true,VerticalAlignment=VerticalAlignment.Center};glassSlider.SetResourceReference(StyleProperty,"ModernSlider");glassSlider.Margin=OnTheTitleLine;EnableLiquidThumb(glassSlider);glassPanel.Children.Add(glassSlider);
-        var glassValueLabel=new TextBlock{FontSize=12,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,2,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted");
-        void UpdateGlassIntensityLabel(){int pct=Math.Clamp(LiquidGlassIntensity,0,100);glassValueLabel.Text=UiText.Get(pct>=15?UiStrings.SettingsLiquidGlassIntensityValue:UiStrings.SettingsGlassIntensityValue,pct);}
+        var glassSlider=new Slider{Name="LiquidGlassIntensity",Minimum=0,Maximum=100,Value=LiquidGlassIntensity,TickFrequency=5,IsSnapToTickEnabled=true,VerticalAlignment=VerticalAlignment.Center};glassSlider.SetResourceReference(StyleProperty,"ModernSlider");glassSlider.Margin=OnTheTitleLine;EnableLiquidThumb(glassSlider);
+        var glassValueLabel=new TextBlock();
+        void UpdateGlassIntensityLabel(){int pct=Math.Clamp(LiquidGlassIntensity,0,100);glassValueLabel.Text=$"{pct} %";}
         refreshGlassIntensityLabel=UpdateGlassIntensityLabel;
         UpdateGlassIntensityLabel();
-        glassPanel.Children.Add(glassValueLabel);
+        glassPanel.Children.Add(WithValue(glassSlider,glassValueLabel));
         var glassCaptureNote=new TextBlock{FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted");
         UiText.Bind(glassCaptureNote,TextBlock.TextProperty,UiStrings.SettingsLiquidRefractionCaptureNote);
         glassPanel.Children.Add(glassCaptureNote);
-        Row(PreferenceSection.Appearance,UiStrings.SettingsGlassIntensity,UiStrings.SettingsGlassIntensityHint,"material:sparkles",glassPanel,"cristal liquido esmerilado frosted liquid glass refraction refraccion");
+        glassRows[1]=Row(PreferenceSection.Appearance,UiStrings.SettingsGlassIntensity,UiStrings.SettingsGlassIntensityHint,"material:sparkles",glassPanel,"cristal liquido esmerilado frosted liquid glass refraction refraccion");
         AutomationProperties.SetName(glassSlider,UiText.Get(UiStrings.SettingsGlassIntensity));accessibleNames[glassSlider]=UiStrings.SettingsGlassIntensity;
         glassSlider.ValueChanged+=(_,_)=>{FrostFromDesktop=LiquidRefraction||FrostFromDesktop;LiquidGlassIntensity=(int)Math.Round(glassSlider.Value);LiquidRefraction=LiquidGlassIntensity>=15;UpdateGlassIntensityLabel();MarkChanged(true);};
         GlassRelief=Math.Clamp(settings.GlassRelief,0,100);
@@ -249,10 +249,9 @@ internal sealed class PreferencesWindow : InternalPageWindow
         EnableLiquidThumb(edge);
         AutomationProperties.SetName(edge,UiText.Get(UiStrings.GlassRelief));
         accessibleNames[edge]=UiStrings.GlassRelief;
-        var edgePanel=new StackPanel{Width=300};
-        var edgeValue=new TextBlock{Text=$"{GlassRelief} %",FontSize=12,HorizontalAlignment=HorizontalAlignment.Right}.UseTheme(TextBlock.ForegroundProperty,"Muted");
-        edgePanel.Children.Add(edge);edgePanel.Children.Add(edgeValue);
-        Row(PreferenceSection.Appearance,UiStrings.GlassRelief,UiStrings.GlassReliefHint,"material:layers",edgePanel,"relieve bordes glass depth");
+                var edgeValue=new TextBlock{Text=$"{GlassRelief} %"};
+        var edgePanel=WithValue(edge,edgeValue);
+        glassRows[2]=Row(PreferenceSection.Appearance,UiStrings.GlassRelief,UiStrings.GlassReliefHint,"material:layers",edgePanel,"relieve bordes glass depth");ShowGlassRows();
         edge.ValueChanged+=(_,_)=>{GlassRelief=(int)Math.Round(edge.Value);edgeValue.Text=$"{GlassRelief} %";MarkChanged(true);};
         Choice(PreferenceSection.Appearance,UiStrings.SettingsFont,UiStrings.SettingsFontHint,"Aa",new[]{"Google Sans","Inter","Segoe UI","Arial"},Typeface,value=>Typeface=value);
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsMotion,UiStrings.SettingsMotionHint,"material:play",Animations,value=>Animations=value);
@@ -458,6 +457,16 @@ internal sealed class PreferencesWindow : InternalPageWindow
     static readonly (int Value,UiString Name)[] TintStops=[(30,UiStrings.TintClear),(RecommendedTint,UiStrings.TintNormal),(85,UiStrings.TintDeep)];
     // The rail starts under the first letter of the title: the slider keeps 8 at each side of it.
     static readonly Thickness OnTheTitleLine=new(-8,0,-8,0);
+    // What the glass is like only matters while there is glass. The values stay as they were for when it comes back.
+    readonly FrameworkElement[] glassRows=new FrameworkElement[3];
+    void ShowGlassRows(){foreach(var row in glassRows)if(row is not null){if(Backdrop)hiddenRows.Remove(row);else hiddenRows.Add(row);}}
+    // The value goes to the right of its slider, with digits of one width so it does not dance.
+    static Grid WithValue(Slider slider,TextBlock value)
+    {
+        var panel=new Grid();panel.ColumnDefinitions.Add(new());panel.ColumnDefinitions.Add(new(){Width=new GridLength(112)});panel.Children.Add(slider);
+        value.FontSize=12.5;value.HorizontalAlignment=HorizontalAlignment.Right;value.VerticalAlignment=VerticalAlignment.Center;value.UseTheme(TextBlock.ForegroundProperty,"Muted");
+        System.Windows.Documents.Typography.SetNumeralAlignment(value,FontNumeralAlignment.Tabular);Grid.SetColumn(value,1);panel.Children.Add(value);return panel;
+    }
     static FrameworkElement TintPanel(Slider slider)
     {
         const double thumb=32;

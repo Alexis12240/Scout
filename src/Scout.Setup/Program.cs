@@ -75,7 +75,7 @@ internal static class Program
         catch(Exception error)
         {
             string lang=Scout.Core.ScoutLocalization.SystemLanguage();
-            MessageBox.Show(Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupStartupErrorPrefix,lang)+error.Message,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupInstallerWindowTitle,lang),MessageBoxButton.OK,MessageBoxImage.Error);return 1;
+            FailureWindow.Show(null,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupStartupErrorPrefix,lang).Trim().TrimEnd('.'),error,lang);return 1;
         }
         finally
         {
@@ -83,7 +83,7 @@ internal static class Program
             catch(Exception error)
             {
                 string lang=Scout.Core.ScoutLocalization.SystemLanguage();
-                MessageBox.Show(Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupCleanupFontsFailed,lang)+error.Message,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupCleanupPendingTitle,lang),MessageBoxButton.OK,MessageBoxImage.Warning);
+                FailureWindow.Show(null,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupCleanupPendingTitle,lang),Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupCleanupFontsFailed,lang).Trim(),PlainError.Technical(error),lang);
             }
         }
     }
