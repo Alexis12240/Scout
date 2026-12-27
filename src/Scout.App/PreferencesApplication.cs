@@ -62,7 +62,7 @@ public partial class MainWindow
 
     // The protected helper answers to a single copy of Scout, the one in its owner.json.
     static bool IsKeyBridgeInstalledForCurrentApp()=>string.Equals(KeyBridgeClient(),Path.Combine(Path.GetFullPath(AppContext.BaseDirectory),"Scout.exe"),StringComparison.OrdinalIgnoreCase);
-    internal static bool IsKeyBridgeInstalledForAnotherCopy()=>KeyBridgeClient() is not null&&!IsKeyBridgeInstalledForCurrentApp();
+    static bool IsKeyBridgeInstalledForAnotherCopy()=>KeyBridgeClient() is not null&&!IsKeyBridgeInstalledForCurrentApp();
     static string? KeyBridgeClient()
     {
         try

@@ -68,6 +68,8 @@ internal sealed class PreferencesWindow : InternalPageWindow
     }
     Action? refreshWindowsSearchUi;
     internal Func<bool>? IsKeyBridgeInstalled { get; set; }
+    /// <summary>The helper is set up, but for another copy of Scout.</summary>
+    internal Func<bool>? IsKeyBridgeElsewhere { get; set; }
     internal Func<(bool Connected,string Text)>? CalendarStatus { get; set; }
     /// <summary>Gives back what went wrong, or null.</summary>
     internal Func<string,Task<string?>>? ConnectCalendar { get; set; }
@@ -273,7 +275,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             bool installed=IsKeyBridgeInstalled?.Invoke()==true;
             bool available=installed||CanPrepareKeyBridge?.Invoke()==true;
             keyBridgeButton.IsEnabled=available&&ToggleKeyBridge is not null;
-            bool elsewhere=!installed&&MainWindow.IsKeyBridgeInstalledForAnotherCopy();
+            bool elsewhere=!installed&&IsKeyBridgeElsewhere?.Invoke()==true;
             keyBridgeElsewhere.Visibility=elsewhere?Visibility.Visible:Visibility.Collapsed;
             keyBridgeButton.Content=UiText.Get(installed?UiStrings.SettingsKeyBridgeRemove:!available?UiStrings.SettingsKeyBridgeUnavailable:elsewhere?UiStrings.SettingsKeyBridgeMove:UiStrings.SettingsKeyBridgePrepare);
         }
