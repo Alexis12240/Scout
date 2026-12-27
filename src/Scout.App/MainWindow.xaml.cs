@@ -485,7 +485,7 @@ public partial class MainWindow : Window
             SetHotkeyCapture(false);
         });
     }
-    void Hide_Click(object sender,RoutedEventArgs e)=>Hide();
+    void Hide_Click(object sender,RoutedEventArgs e)=>LeaveScout();
     void UpdateRoots()
     {RootFilter.Items.Clear();RootFilter.Items.Add(UiText.Get(UiStrings.SearchAllFolders));foreach(var root in settings.Roots)RootFilter.Items.Add(root);RootFilter.SelectedIndex=0;}
     void SearchHeader_MouseDown(object sender,MouseButtonEventArgs e){QueryBox.Focus();Keyboard.Focus(QueryBox);e.Handled=true;}
@@ -1186,7 +1186,7 @@ public partial class MainWindow : Window
             if(e.Key==Key.F4&&Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;ToggleNowPlaying();return;}
             if(e.Key==Key.Escape&&widgetsPanel is {Leaving:false} widgets){e.Handled=true;widgets.Leave();return;}
             if(e.Key==Key.Escape&&!previewOpen&&!webVisible&&LeaveFilters()){e.Handled=true;return;}
-            if(e.Key==Key.Escape){e.Handled=true;if(previewOpen){BackFromPreview();return;}if(!webVisible&&LeaveBesideKeyboard())return;if(webVisible)ReturnToLauncher();else if(settings.CompactLauncher&&(QueryBox.Text.Length>0||showSuggestions)){QueryBox.Clear();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();}else Hide();return;}
+            if(e.Key==Key.Escape){e.Handled=true;if(previewOpen){BackFromPreview();return;}if(!webVisible&&LeaveBesideKeyboard())return;if(webVisible)ReturnToLauncher();else if(settings.CompactLauncher&&(QueryBox.Text.Length>0||showSuggestions)){QueryBox.Clear();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();}else LeaveScout();return;}
             if(previewOpen)return;
             if((e.Key==Key.Space&&Keyboard.Modifiers==ModifierKeys.Control)||(e.Key==Key.Space&&Results.IsKeyboardFocusWithin)){e.Handled=true;EnsureMediaExtractionConfigured();await ShowPreview();return;}
             if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.K){e.Handled=true;ShowActions();return;}
