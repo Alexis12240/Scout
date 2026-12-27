@@ -174,7 +174,7 @@ public partial class MainWindow
         if(!exiting&&!clearingIdleSearchCaches&&!semanticBusy&&!queryBusy&&resultRefresh.ForegroundSearches==0&&backgroundSearchReads==0
             &&!checkingSemanticProfile&&DateTime.UtcNow-cacheUse>cacheIdleWindow)
         {
-            clearingIdleSearchCaches=true;var clearedFor=cacheUse;
+            clearingIdleSearchCaches=true;var clearedFor=cacheUse;bool hiddenAtClear=!IsVisible;
             var stores=legacySearchStores.Values.Concat(semanticStore is null?Array.Empty<SemanticStore>():new[]{semanticStore}).Distinct().ToArray();
             // Clear UI-owned references only at admission. A query may start while
             // the worker waits for a search gate, and its new state must survive.
@@ -186,9 +186,18 @@ public partial class MainWindow
                     foreach(var cached in stores){cached.ClearSearchCache();cached.ClearConnectionPool();}
                     ClearResidentMultimodalSearchCache();
                     Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-                    System.Runtime.GCSettings.LargeObjectHeapCompactionMode=System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
-                    GC.Collect(GC.MaxGeneration,GCCollectionMode.Forced,blocking:true,compacting:true);
-                    TrimProcessWorkingSet();
+                    if(hiddenAtClear)
+                    {
+                        // Compact LOH and trim OS working set only while Scout is hidden so
+                        // visible animations or WebView2 playback never hitch.
+                        System.Runtime.GCSettings.LargeObjectHeapCompactionMode=System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+                        GC.Collect(GC.MaxGeneration,GCCollectionMode.Forced,blocking:true,compacting:true);
+                        TrimProcessWorkingSet();
+                    }
+                    else
+                    {
+                        GC.Collect(GC.MaxGeneration,GCCollectionMode.Optimized,blocking:false);
+                    }
                 }));
                 idleCachesClearedFor=clearedFor;
             }
