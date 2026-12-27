@@ -157,12 +157,17 @@ internal static partial class Program
         }
         if(Get(window,"browserOverlay") is Scout.Glass.HwndOverlayWindow page&&Get(window,"liquidBackdrop") is Scout.Glass.LiquidBackdropCapture glass)
         {
-            Console.WriteLine($"  glass: {(glass.IsSuspended?"suspended, "+glass.SuspendReason:"live")}, window {Affinity(window)}, page {Affinity(page)}");
+            // The checks start with the glass off; without it there would be nothing to leave the page out of.
+            bool on=glass.IsEnabled;
+            glass.SetEnabled(true);
+            Console.WriteLine($"  glass: {(glass.IsSuspended?"suspended, "+glass.SuspendReason+" "+glass.LastError:"live")}, window {Affinity(window)}, page {Affinity(page)}");
+            Check(!glass.IsSuspended&&Affinity(window)!=0,"the glass reads the desktop here, without Scout in it");
             Check(Affinity(page)==Affinity(window),"the page in the large panel is out of the glass just like Scout");
             glass.ToggleSnipping();
             Check(Affinity(window)==0&&Affinity(page)==0,"both are in sight for a screenshot");
             glass.ToggleSnipping();
-            Check(Affinity(page)==Affinity(window),"and out again after it");
+            Check(Affinity(window)!=0&&Affinity(page)==Affinity(window),"and out again after it");
+            glass.SetEnabled(on);
         }
         else Console.WriteLine("  no separate window for the page here: nothing to compare");
 
