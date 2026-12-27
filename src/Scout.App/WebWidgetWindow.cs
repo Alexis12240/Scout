@@ -99,6 +99,8 @@ internal sealed partial class WebWidgetWindow : Window
         frame.Slot.SizeChanged+=(_,_)=>FitPage();
         LocationChanged+=(_,_)=>{FitPage();glass.Moved();};
         SizeChanged+=(_,_)=>{if(!ticking)Pose(growth);};
+        // Windows can minimize it with the rest of the desktop; its browser goes with it and comes back to the same place.
+        StateChanged+=(_,_)=>Dispatcher.BeginInvoke(ShowState);
         DpiChanged+=(_,_)=>Dispatcher.BeginInvoke(FitPage);
         PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){e.Handled=true;Leave();}};
         SourceInitialized+=(_,_)=>SetWindowLongPtr(Handle,ExtendedStyle,GetWindowLongPtr(Handle,ExtendedStyle)|ToolWindow);
@@ -148,6 +150,7 @@ internal sealed partial class WebWidgetWindow : Window
         if(!visible)ChooseWelcome(address);
         else if(welcoming&&address is not null){ShowGlass(live,material,edge);Activate();Enter(address);return;}
         if(!welcoming)sizes.MarkOpened(Page.Id);
+        if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;
         ShowGlass(live,material,edge);
         Pose(growth);
         if(!visible&&!moved)Follow();
@@ -186,7 +189,7 @@ internal sealed partial class WebWidgetWindow : Window
         if(gone||page is null)return;
         frame.ShowState(page.State);
         frame.ShowSignIn(signingIn&&page.State==WebPageState.Ready);
-        if(!welcoming&&page.State==WebPageState.Ready&&growth==1&&closing<0&&IsVisible){FitPage();page.Show();}
+        if(!welcoming&&page.State==WebPageState.Ready&&growth==1&&closing<0&&IsVisible&&WindowState!=WindowState.Minimized){FitPage();page.Show();}
         else page.Hide(sleep:false);
     }
 
@@ -314,7 +317,7 @@ internal sealed partial class WebWidgetWindow : Window
 
     void FitPage()
     {
-        if(gone||page is null||!IsVisible||PresentationSource.FromVisual(frame.Slot) is null)return;
+        if(gone||page is null||!IsVisible||WindowState==WindowState.Minimized||PresentationSource.FromVisual(frame.Slot) is null)return;
         var from=frame.Slot.PointToScreen(new Point());
         var to=frame.Slot.PointToScreen(new Point(frame.Slot.ActualWidth,frame.Slot.ActualHeight));
         page.Place((int)Math.Round(from.X),(int)Math.Round(from.Y),(int)Math.Round(to.X-from.X),(int)Math.Round(to.Y-from.Y));

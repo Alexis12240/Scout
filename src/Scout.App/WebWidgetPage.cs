@@ -86,7 +86,11 @@ internal sealed partial class WebWidgetPage : IDisposable
         {
             int round=2;
             _=DwmSetWindowAttribute(host.Handle,33,ref round,sizeof(int));
+            // The edge is the glass; the line of Windows would be all that is left to see of an empty window.
+            int none=-2;
+            _=DwmSetWindowAttribute(host.Handle,34,ref none,sizeof(int));
         }
+        host.AddHook(StayAway);
         idle.Tick+=(_,_)=>Settle();
         nap.Tick+=(_,_)=>Look().Observe("web-widget-nap");
         // Signing in may happen in another window, without this page moving on.
@@ -329,6 +333,20 @@ internal sealed partial class WebWidgetPage : IDisposable
         fitter?.Placed();
     }
 
+    /// <summary>Only Scout puts it on screen: Windows also brings back the windows of another one, when it was minimized and is restored,
+    /// and it would be there empty, over everything and taking the clicks.</summary>
+    IntPtr StayAway(IntPtr window,int message,IntPtr how,IntPtr data,ref bool handled)
+    {
+        if(shown)return IntPtr.Zero;
+        if(message==ShowMessage&&how!=IntPtr.Zero)handled=true;
+        else if(message==PlaceMessage)
+        {
+            uint flags=(uint)Marshal.ReadInt32(data,PlaceFlags);
+            if((flags&ShowIt)!=0)Marshal.WriteInt32(data,PlaceFlags,(int)(flags&~ShowIt));
+        }
+        return IntPtr.Zero;
+    }
+
     internal void Show()
     {
         if(disposed||shown)return;
@@ -486,7 +504,10 @@ internal sealed partial class WebWidgetPage : IDisposable
     static void Tolerate(Action ask){try{ask();}catch(Exception error) when(error is COMException or InvalidOperationException or ObjectDisposedException){}}
 
     const int Popup=unchecked((int)0x80000000),ClipChildren=0x02000000,ToolWindow=0x80,AlwaysOnTop=8,ShowQuietly=4,Hidden=0;
-    const uint NoZOrder=4,NoActivate=0x10;
+    const uint NoZOrder=4,NoActivate=0x10,ShowIt=0x40;
+    const int ShowMessage=0x18,PlaceMessage=0x46;
+    /// <summary>Where the flags are in what Windows says about a new place: after two handles and four numbers.</summary>
+    static readonly int PlaceFlags=IntPtr.Size*2+sizeof(int)*4;
     [StructLayout(LayoutKind.Sequential)]struct Area{public int Left,Top,Right,Bottom;}
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int width,int height,uint flags);
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll")]static extern bool GetClientRect(IntPtr window,out Area area);
