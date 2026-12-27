@@ -43,7 +43,11 @@ internal static class SharedWebEnvironment
             // Cap Chromium renderer processes to keep RAM bounded while enabling
             // smooth HTML5/YouTube/music widget playback inside the embedded browser.
             var options = new CoreWebView2EnvironmentOptions(
-                additionalBrowserArguments: "--renderer-process-limit=2 --autoplay-policy=no-user-gesture-required");
+                additionalBrowserArguments: "--renderer-process-limit=2 --autoplay-policy=no-user-gesture-required")
+            {
+                // A thin line over the page only while it moves, like the lists of Scout. It is the browser's own; the page is not touched.
+                ScrollBarStyle=CoreWebView2ScrollbarStyle.FluentOverlay
+            };
             return await CoreWebView2Environment.CreateAsync(null, normalizedProfileDirectory, options).ConfigureAwait(false);
         }
         catch
