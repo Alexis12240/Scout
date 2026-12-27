@@ -72,6 +72,7 @@ public partial class MainWindow
             await MigrateStorageDomainsAtStartupAsync();if(exiting)return;
             await ConvertLegacyStorageAsync();if(exiting)return;
             await PrepareNtfsRuntimeAtStartup();if(exiting)return;
+            SweepTemporaryLeftovers();
             bool journalSessionInitialized=false;
             try{await InitializeChangeJournalAsync();journalSessionInitialized=true;}catch{System.Threading.Interlocked.Exchange(ref dirty,1);}
             if(exiting)return;

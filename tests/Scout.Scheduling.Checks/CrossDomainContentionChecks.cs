@@ -37,6 +37,27 @@ static class CrossDomainContentionChecks
             using(var command=db.CreateCommand()){command.CommandText="SELECT route||':'||burst FROM work_dispatch_lane WHERE id=1";check((string?)command.ExecuteScalar()=="3:2","next grant observes committed burst history before releasing the selected turn");}
             (await other).Dispose();(await same.WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
         }
+        // The change pump takes a metadata turn every five seconds, all day.
+        int budgets=0;
+        await using(var idle=new CrossDomainDispatcher(graph,()=>{budgets++;return Budget();}))
+        {
+            async Task Turn(WorkDispatchRoute route){(await idle.EnterAsync(Work("idle-"+route,route))).Dispose();}
+            string? Lane(){using var command=db.CreateCommand();command.CommandText="SELECT route||':'||burst FROM work_dispatch_lane WHERE id=1";return (string?)command.ExecuteScalar();}
+            // Changes only when another connection has written to the file.
+            long Written(){using var command=db.CreateCommand();command.CommandText="PRAGMA data_version";return (long)command.ExecuteScalar()!;}
+            string settled=(int)WorkDispatchRoute.Metadata+":2";
+            for(int i=0;i<3;i++)await Turn(WorkDispatchRoute.Metadata);
+            for(int i=0;i<100&&Lane()!=settled;i++)await Task.Delay(20);
+            check(Lane()==settled,"repeated metadata turns settle at the longest burst");
+            long written=Written();
+            for(int i=0;i<10;i++)await Turn(WorkDispatchRoute.Metadata);
+            await Task.Delay(100);
+            check(Written()==written&&budgets==0,"further metadata turns write nothing to the disk and never ask about the GPU");
+            await Turn(WorkDispatchRoute.Catalog);
+            string changed=(int)WorkDispatchRoute.Catalog+":1";
+            for(int i=0;i<100&&Lane()!=changed;i++)await Task.Delay(20);
+            check(Lane()==changed&&budgets>0,"another route is still recorded and still budgeted");
+        }
         var closing=new CrossDomainDispatcher(graph,Budget);
         var last=await closing.EnterAsync(Work("last",WorkDispatchRoute.Catalog));
         using(var tx=db.BeginTransaction())
