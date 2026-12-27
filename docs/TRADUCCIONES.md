@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 1743 (`es-MX` / `en-US`)  
-- `Scout.App`: 1289 claves
+**Total de claves sincronizadas:** 1767 (`es-MX` / `en-US`)  
+- `Scout.App`: 1313 claves
 - `Scout.Core`: 328 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1658,6 +1658,30 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Preview.SheetCount` | `Scout.App` | `PreviewSheetCount` | {0} hojas | {0} sheets |
 | `Preview.SheetRowLabel` | `Scout.App` | `PreviewSheetRowLabel` | Fila {0} | Row {0} |
 | `Preview.SheetEmpty` | `Scout.App` | `PreviewSheetEmpty` | Hoja sin celdas con datos. | Sheet has no data cells. |
+| `Video.Back` | `Scout.App` | `VideoBack` | Atrasar 10 segundos | Back 10 seconds |
+| `Video.Forward` | `Scout.App` | `VideoForward` | Adelantar 10 segundos | Forward 10 seconds |
+| `Video.Replay` | `Scout.App` | `VideoReplay` | Repetir | Replay |
+| `Video.FullScreen` | `Scout.App` | `VideoFullScreen` | Pantalla completa | Full screen |
+| `Video.LeaveFullScreen` | `Scout.App` | `VideoLeaveFullScreen` | Salir de pantalla completa | Leave full screen |
+| `Video.Opening` | `Scout.App` | `VideoOpening` | Abriendo… | Opening… |
+| `Video.CannotPlay` | `Scout.App` | `VideoCannotPlay` | Windows no puede abrir este archivo | Windows cannot open this file |
+| `Video.CannotPlayWhy` | `Scout.App` | `VideoCannotPlayWhy` | Puede que le falte un códec, por ejemplo HEVC, o que el archivo esté dañado. | A codec may be missing, for example HEVC, or the file may be damaged. |
+| `Video.SoundOnly` | `Scout.App` | `VideoSoundOnly` | Windows solo encontró sonido en este archivo | Windows only found sound in this file |
+| `Video.OpenOutside` | `Scout.App` | `VideoOpenOutside` | Abrir con otro programa | Open with another program |
+| `Preview.OnePage` | `Scout.App` | `PreviewOnePage` | 1 página | 1 page |
+| `Preview.Pages` | `Scout.App` | `PreviewPages` | {0} páginas | {0} pages |
+| `Preview.OneSheet` | `Scout.App` | `PreviewOneSheet` | 1 hoja | 1 sheet |
+| `Preview.Sheets` | `Scout.App` | `PreviewSheets` | {0} hojas | {0} sheets |
+| `Preview.OneSlide` | `Scout.App` | `PreviewOneSlide` | 1 diapositiva | 1 slide |
+| `Preview.Slides` | `Scout.App` | `PreviewSlides` | {0} diapositivas | {0} slides |
+| `Preview.OneLine` | `Scout.App` | `PreviewOneLine` | 1 línea | 1 line |
+| `Preview.Lines` | `Scout.App` | `PreviewLines` | {0} líneas | {0} lines |
+| `Preview.Fit` | `Scout.App` | `PreviewFit` | Ajustar | Fit |
+| `Preview.ActualSize` | `Scout.App` | `PreviewActualSize` | Tamaño real | Actual size |
+| `Preview.WrapLines` | `Scout.App` | `PreviewWrapLines` | Ajustar líneas | Wrap lines |
+| `Preview.None` | `Scout.App` | `PreviewNone` | Este formato no tiene vista previa | This format has no preview |
+| `Preview.NoneHint` | `Scout.App` | `PreviewNoneHint` | Ábrelo con su programa de siempre | Open it with its usual program |
+| `Preview.Failed` | `Scout.App` | `PreviewFailed` | No se pudo mostrar la vista previa | The preview could not be shown |
 | `Preview.FindInDocument` | `Scout.App` | `PreviewFindInDocument` | Buscar en el documento | Find in document |
 | `Preview.PreviousMatch` | `Scout.App` | `PreviewPreviousMatch` | Coincidencia anterior | Previous match |
 | `Preview.NextMatch` | `Scout.App` | `PreviewNextMatch` | Coincidencia siguiente | Next match |

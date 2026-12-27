@@ -119,12 +119,14 @@ public partial class PreviewView
         find.Step += StepMatch;
         find.TermChanged += SearchDocument;
         TextPanel.Children.Add(textTicks);
+        Grid.SetColumn(officeTicks, 1);
         OfficePanel.Children.Add(officeTicks);
         InitializePdfFind();
         // A long document is measured little by little, and each time its matches are somewhere else in the whole.
         Text.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
         {
             if (e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0) DrawTextTicks();
+            PlaceMatchBorder();
         }));
         PreviewKeyDown += Find_Key;
     }
@@ -162,7 +164,7 @@ public partial class PreviewView
     }
 
     void ShowTools() => ToolsRow.Visibility =
-        currentSurface == PreviewSurface.Pdf || searchAgain is not null && currentSurface is PreviewSurface.Text or PreviewSurface.Office ? Visibility.Visible : Visibility.Collapsed;
+        currentSurface is PreviewSurface.Pdf or PreviewSurface.Picture || searchAgain is not null && currentSurface is PreviewSurface.Text or PreviewSurface.Office ? Visibility.Visible : Visibility.Collapsed;
 
     // Looking for «.pdf» finds files, not words inside them.
     static string Looked(string query)
@@ -252,6 +254,7 @@ public partial class PreviewView
         else if (!string.IsNullOrWhiteSpace(section)) TextLineLabel.Text = UiText.Get(UiStrings.PillReasonSection, TruncateLabel(section, 48));
         ShowCount();
         DrawTextTicks();
+        PlaceMatchBorder();
     }
 
     void DrawTextTicks()

@@ -528,8 +528,8 @@ public sealed class LiquidThumb : IDisposable
         }
         else
         {
-            LiquidSpring.Integrate(ref pos, ref velocity, target, pressed ? 3200.0 : 630.0, pressed ? 95.0 : 39.0, dt);
-            LiquidSpring.Integrate(ref lift, ref liftVel, goalLift, 630.0, 37.0, dt);
+            LiquidSpring.Step(ref pos, ref velocity, target, pressed ? Spring.Response : Spring.Shape, dt);
+            LiquidSpring.Step(ref lift, ref liftVel, goalLift, Spring.Shape, dt);
             double rawFlow = Math.Clamp((target - lastTarget) * Range() / (dt * 710.0), -1.0, 1.0);
             flow += (rawFlow - flow) * (1.0 - Math.Exp(-dt * 24.0));
             stretch = Math.Abs(flow);

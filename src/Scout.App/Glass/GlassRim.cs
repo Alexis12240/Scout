@@ -5,18 +5,21 @@ using System.Windows.Media;
 namespace Scout.Glass;
 
 /// <summary>The edge of an island at rest: a dark line on its sides, light along the bottom and a faint line
-/// on top. The same formula as the edge in <see cref="LiquidFusionEffect"/>, drawn as strokes so it costs nothing until the
-/// size changes.</summary>
+/// on top. The same formula as the edge in <see cref="GlassShader"/>, drawn as strokes for the pieces without a lens
+/// and for when the desktop behind cannot be read.</summary>
 public sealed class GlassRim : FrameworkElement
 {
     // A Gaussian line of that width covers the same as a stroke this many times wider.
     const double Stroke = 1.7724539;
     const int Steps = 8;
 
+    /// <summary>Light on the upper edge of the bar, which is black there, and of the other islands.</summary>
+    internal const double BarTop = 0.18, PanelTop = 0.3;
+
     public double Radius { get; set; } = 19;
 
     /// <summary>Light on the upper edge. Fainter on the bar, which is black there, but enough to tell it from a black desktop.</summary>
-    public double Top { get; set; } = 0.18;
+    public double Top { get; set; } = BarTop;
 
     public GlassRim()
     {

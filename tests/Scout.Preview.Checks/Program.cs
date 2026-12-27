@@ -52,6 +52,8 @@ internal static class Program
                 Finder();
                 Neighbors();
                 await Documents(root);
+                await Tools(root);
+                await Player(root);
                 Console.WriteLine($"{checks} preview checks passed.");
             }
             catch (Exception error) { Console.Error.WriteLine(error); code = 1; }
@@ -169,7 +171,8 @@ internal static class Program
             Check(Count(find) == "3 de 6" && ((TextBox)view.FindName("PdfPageInput")).Text == "7", "PDF: the page number follows the match, " + ((TextBox)view.FindName("PdfPageInput")).Text);
             Check(items[6].Highlights.Any(h => h.Fill is ImageBrush), "PDF: the letters are kept under the amber");
             Click(view, "PdfSidebarButton");
-            await Task.Delay(900);
+            await Until(() => items[6].Thumbnail is not null, "PDF: the panel draws a small picture of the page being read");
+            await Task.Delay(600);
             Save((FrameworkElement)view.Parent, "PDF-panel");
             Click(view, "PdfSidebarButton");
             Call(view, "SetPdfZoom", 2d, null); await Task.Delay(400);
@@ -191,15 +194,188 @@ internal static class Program
         }, "Revisar la [bomba] antes de encender");
     }
 
+    static async Task Player(string root)
+    {
+        // The picture stands for a video, so the drawing does not depend on the codecs of this machine.
+        var stage = new VideoStage();
+        var window = new Window { Width = 860, Height = 560, WindowStyle = WindowStyle.None, Content = stage, Background = Brushes.Black, ShowActivated = false };
+        window.Show();
+        var picture = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0.4, 1) };
+        foreach (var (color, at) in new[] { (Colors.White, 0d), (Color.FromRgb(0xF6, 0xB0, 0x5C), 0.35), (Color.FromRgb(0x7A, 0x5C, 0x86), 0.7), (Color.FromRgb(0x1E, 0x2C, 0x3A), 1) })
+            picture.GradientStops.Add(new GradientStop(color, at));
+        ((Grid)stage.FindName("Scene")).Children.Insert(0, new System.Windows.Shapes.Rectangle { Fill = picture });
+        T Part<T>(string name) => (T)stage.FindName(name);
+        var seek = Part<Slider>("Seek");
+        stage.SetMoments([(1090, null), (31, "para empezar"), (761, "el sensor de gas"), (5000, "fuera")]);
+        stage.Ready(1160, true, true);
+        await Settle();
+        Check(Part<Canvas>("Marks").Children.Count == 3, "Video: only the moments inside the video are marked");
+        Check(stage.ControlsShown && Part<TextBlock>("Total").Text == "19:20", "Video: the controls are there when it opens");
+        stage.StepMoment(1); stage.StepMoment(1); await Settle();
+        Check(seek.Value == 761 && Part<TextBlock>("Elapsed").Text == "12:41" && Part<TextBlock>("SaidText").Text == "12:41  «el sensor de gas»", "Video: F3 goes to the next moment and says what was said");
+        Save(stage, "Video");
+        stage.StepMoment(1); stage.StepMoment(1);
+        Check(seek.Value == 31, "Video: after the last moment comes the first");
+        stage.StepMoment(-1);
+        Check(seek.Value == 1090, "Video: and the other way round, " + seek.Value);
+        Check(stage.Press(Key.J, ModifierKeys.None, null) && seek.Value == 1080 && stage.Press(Key.Right, ModifierKeys.None, null) && seek.Value == 1085, "Video: J goes back 10 seconds and the arrow forward 5");
+        Check(!stage.Press(Key.J, ModifierKeys.Control, null), "Video: keys with Ctrl are not of the player");
+        stage.Press(Key.K, ModifierKeys.None, null);
+        Check(stage.IsPlaying, "Video: K plays");
+        await Until(() => !stage.ControlsShown, "Video: after two seconds the controls go away");
+        await Task.Delay(300);
+        Check(Part<Grid>("Trace").Opacity == 1 && Part<System.Windows.Shapes.Rectangle>("Dim").Opacity == 0 && Part<Grid>("Controls").Opacity == 0, "Video: the picture gets its light back and a line stays below");
+        Save(stage, "Video-solo");
+        stage.Press(Key.K, ModifierKeys.None, null);
+        await Task.Delay(2600);
+        Check(!stage.IsPlaying && stage.ControlsShown, "Video: in pause the controls stay");
+        window.Width = 460; window.Height = 320; await Settle();
+        Check(Part<Button>("PlayButton").ActualWidth < 60 && Part<Button>("BackButton").IsVisible, "Video: in a narrow preview the buttons are smaller");
+        Save(stage, "Video-angosto");
+        window.Width = 340; await Settle();
+        Check(!Part<Button>("BackButton").IsVisible && Part<Button>("PlayButton").IsVisible, "Video: with very little room only play stays");
+        window.Width = 860; window.Height = 560;
+        ((Grid)stage.FindName("Scene")).Children.RemoveAt(0);
+        stage.Ready(200, false, false); await Settle();
+        Check(!Part<Button>("FullButton").IsVisible && !Part<Button>("MuteButton").IsVisible && Part<Border>("Cover").IsVisible, "Video: what the file does not have has no button");
+        stage.Ready(200, false, true); await Settle();
+        Save(stage, "Audio");
+        stage.Fail("0xC00D109B"); await Settle();
+        Check(Part<Border>("Failure").IsVisible && !Part<Grid>("Controls").IsVisible, "Video: a file that does not open says so, with a way out");
+        Save(stage, "Video-error");
+        stage.Close();
+        window.Close();
+
+        string sound = Path.Combine(root, "library", "nota.wav");
+        WriteSound(sound);
+        var store = new IndexStore(Path.Combine(root, "scout.db"));
+        store.ConfigureAccess([Path.Combine(root, "library")]);
+        await store.UpdatePathsAsync([sound], [Path.Combine(root, "library")]);
+        using var view = new PreviewView();
+        var host = new Window { Width = 860, Height = 640, Content = view, ShowActivated = false };
+        view.MaximizeRequested += () => host.WindowState = host.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        host.Show();
+        await view.Load(new Hit("nota.wav", sound, "", "", HitKinds.File), store);
+        var player = (VideoStage)view.FindName("Video");
+        await Task.Delay(1500);
+        // This machine may have no codecs at all, so it is only told.
+        Console.WriteLine("  a real sound " + (((Border)player.FindName("Failure")).IsVisible ? "does not open here" : player.IsPlaying && ((Slider)player.FindName("Seek")).Maximum > 0 ? "plays" : "is still opening"));
+        Check(player.IsVisible && !((TextBlock)view.FindName("Note")).IsVisible, "Video: the player takes the preview, without a technical note");
+        player.Ready(100, true, true);
+        Press(view, Key.F); await Settle();
+        Check(player.FullScreen && host.WindowState == WindowState.Maximized && !((DockPanel)view.FindName("HeaderRow")).IsVisible, "Video: F takes the whole screen");
+        view.PausePlayback(); await Settle();
+        Check(!player.FullScreen && host.WindowState == WindowState.Normal && ((DockPanel)view.FindName("HeaderRow")).IsVisible, "Video: leaving the preview gives the screen back");
+        host.Close();
+    }
+
+    static async Task Tools(string root)
+    {
+        string library = Path.Combine(root, "library");
+        string picture = Path.Combine(library, "logo.png"), plan = Path.Combine(library, "plano.dwg"), broken = Path.Combine(library, "foto.png");
+        WritePicture(picture);
+        File.WriteAllText(plan, "AC1032");
+        File.WriteAllText(broken, "no es una imagen");
+        var store = new IndexStore(Path.Combine(root, "scout.db"));
+        store.ConfigureAccess([library]);
+        await store.UpdatePathsAsync([picture, plan, broken], [library]);
+
+        async Task Open(string name, string save, Func<PreviewView, Task> look)
+        {
+            using var view = new PreviewView();
+            var host = Host(view);
+            await view.Load(new Hit(name, Path.Combine(library, name), "", "", HitKinds.File), store);
+            await Settle();
+            await look(view);
+            Save((FrameworkElement)view.Parent, save);
+            host.Close();
+        }
+        static string Fact(PreviewView view) => ((TextBlock)view.FindName("Fact")).Text;
+        static bool Seen(PreviewView view, string name) => ((UIElement)view.FindName(name)).IsVisible;
+
+        await Open("logo.png", "Imagen", async view =>
+        {
+            Check(Fact(view) == "2000 × 900" && Seen(view, "PictureTools") && !Seen(view, "Note"), "Picture: its size is in the header and its tools in their row, " + Fact(view));
+            var surface = (Grid)view.FindName("PictureSurface");
+            var scroller = (ScrollViewer)view.FindName("PictureScroller");
+            Check(surface.ActualWidth <= scroller.ActualWidth + 1 && Math.Abs(surface.ActualWidth / surface.ActualHeight - 2000d / 900) < 0.02, "Picture: it is whole when it opens");
+            Click(view, "ActualSizeButton"); await Settle();
+            Check(Math.Abs(surface.ActualWidth * VisualTreeHelper.GetDpi(view).DpiScaleX - 2000) < 2 && scroller.ScrollableWidth > 0, "Picture: in its real size each point is a point");
+            Save((FrameworkElement)view.Parent, "Imagen-real");
+            Click(view, "FitButton"); await Settle();
+            Check(scroller.ScrollableWidth == 0, "Picture: and it fits again");
+        });
+        await Open("plano.dwg", "Sin-vista", view =>
+        {
+            Check(Seen(view, "Nothing") && Seen(view, "NothingActions") && !Seen(view, "ToolsRow"), "No preview: it says so and offers to open the file");
+            return Task.CompletedTask;
+        });
+        await Open("foto.png", "Danado", view =>
+        {
+            Check(Seen(view, "Nothing") && Seen(view, "NothingActions") && ((TextBlock)view.FindName("NothingDetail")).Text.Contains("dañado"), "A damaged file: there is an explanation and a way out");
+            return Task.CompletedTask;
+        });
+        await Open("Medidor.cs", "Codigo-sin-ajustar", async view =>
+        {
+            var text = (RichTextBox)view.FindName("Text");
+            Check(Fact(view) == "8 líneas" && Seen(view, "WrapButton"), "Code: the lines are counted in the header, " + Fact(view));
+            Click(view, "WrapButton"); await Settle();
+            Check(text.HorizontalScrollBarVisibility == ScrollBarVisibility.Auto && text.Document.PageWidth > 0, "Code: the lines can be left without wrapping");
+            Click(view, "WrapButton"); await Settle();
+            Check(text.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled, "Code: and wrapped again");
+        });
+        await Open("informe.docx", "Word-papel", view =>
+        {
+            Check(((Border)view.FindName("TextCardFrame")).Background is SolidColorBrush { Color: { R: 255, G: 255, B: 255 } } && !Seen(view, "WrapButton"), "Word: it is read on white paper");
+            Check(((RichTextBox)view.FindName("Text")).Document.Foreground is SolidColorBrush { Color.R: < 40 }, "Word: with dark ink");
+            return Task.CompletedTask;
+        });
+        await Open("avance.pptx", "PowerPoint-panel", view =>
+        {
+            Check(Fact(view) == "6 diapositivas" && Seen(view, "SlideThumbs") && ((ListBox)view.FindName("SlideThumbs")).Items.Count == 6, "PowerPoint: the slides are listed beside, " + Fact(view));
+            return Task.CompletedTask;
+        });
+        await Open("gastos.xlsx", "Excel-papel", view =>
+        {
+            Check(Fact(view) == "2 hojas" && !Seen(view, "SlideThumbs"), "Excel: the sheets are counted in the header, " + Fact(view));
+            return Task.CompletedTask;
+        });
+    }
+
+    static void WritePicture(string path)
+    {
+        var drawing = new DrawingVisual();
+        using (var dc = drawing.RenderOpen())
+        {
+            dc.DrawEllipse(Brushes.SteelBlue, null, new Point(700, 450), 380, 380);
+            dc.DrawRoundedRectangle(Brushes.DarkOrange, null, new Rect(1150, 200, 650, 500), 60, 60);
+        }
+        var bitmap = new RenderTargetBitmap(2000, 900, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(drawing);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = File.Create(path);
+        encoder.Save(file);
+    }
+
+    static void WriteSound(string path)
+    {
+        const int rate = 8000, seconds = 4;
+        using var file = new BinaryWriter(File.Create(path));
+        file.Write("RIFF"u8); file.Write(36 + rate * seconds * 2); file.Write("WAVEfmt "u8);
+        file.Write(16); file.Write((short)1); file.Write((short)1); file.Write(rate); file.Write(rate * 2); file.Write((short)2); file.Write((short)16);
+        file.Write("data"u8); file.Write(rate * seconds * 2);
+        file.Write(new byte[rate * seconds * 2]);
+    }
+
     static async Task Until(Func<bool> done, string message)
     {
         for (int i = 0; i < 150 && !done(); i++) await Task.Delay(100);
         Check(done(), message);
     }
 
-    static async Task With(IndexStore store, string path, string query, string name, Func<PreviewView, FindBar, Task> look, string excerpt = "")
+    static Window Host(PreviewView view)
     {
-        using var view = new PreviewView();
         var stage = new Border { Child = view, Background = new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x16)) };
         stage.Resources.MergedDictionaries.Add(ThemePalette.Glass);
         var window = new Window { Content = stage, Width = 860, Height = 640, WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false };
@@ -207,12 +383,19 @@ internal static class Program
         window.SetResourceReference(TextElement.ForegroundProperty, "Ink");
         ScrollEdge.SetSize(window, 24);
         window.Show();
+        return window;
+    }
+
+    static async Task With(IndexStore store, string path, string query, string name, Func<PreviewView, FindBar, Task> look, string excerpt = "")
+    {
+        using var view = new PreviewView();
+        var window = Host(view);
         await view.Load(new Hit(Path.GetFileName(path), path, "", excerpt, HitKinds.File), store, query);
         await Settle();
         var find = (FindBar)((ContentControl)view.FindName("FindHost")).Content;
         Check(find.IsVisible && find.Term == query, name + ": the search is in the tools with the word already written");
         try { await look(view, find); }
-        finally { Save(stage, name); }
+        finally { Save((FrameworkElement)view.Parent, name); }
         window.Close();
     }
 

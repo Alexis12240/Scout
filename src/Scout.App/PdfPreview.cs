@@ -141,6 +141,7 @@ public partial class PreviewView
         List<double> geometry=await ReadPdfGeometryAsync(hit.Path,cancellation.Token);
         foreach(double aspect in geometry)pdfItems.Add(new(){Number=pdfItems.Count+1,Aspect=aspect});
         PdfPages.ItemsSource=pdfItems;PdfThumbnails.ItemsSource=pdfItems;
+        ShowFact(Counted(pdfItems.Count,UiStrings.PreviewOnePage,UiStrings.PreviewPages));
         if(!pdfTimersReady)
         {
             pdfTimersReady=true;pdfRenderTimer.Tick+=async(_,_)=>{pdfRenderTimer.Stop();await RenderVisiblePdf();};

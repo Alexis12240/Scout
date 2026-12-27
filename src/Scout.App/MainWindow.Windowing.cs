@@ -28,6 +28,9 @@ public partial class MainWindow
     LiquidBackdropCapture? liquidBackdrop;
     bool glassLive;
     bool liquidGlassInitialized;
+    GlassLayers barGlass=>field??=new(LiquidBackdropLens,BarTint,BarRim,BarShadow){Blur=barBlur,Sides=GlassLayers.CapsuleSides};
+    GlassLayers panelGlass=>field??=new(ResultsBackdropLens,ResultsTint,ResultsRim,ResultsShadow);
+    GlassLayers playerGlass=>NowPlayingStrip.Glass;
 
     bool windowDragging;
 
@@ -40,6 +43,8 @@ public partial class MainWindow
         AttachRoundedClip(ResultsLensMask,LiquidIslandMotion.PanelCornerRadius);
 
         BarGlow.Allowed=()=>glassLive&&!windowDragging;
+        AttachTouch();
+        LiquidPress.LitByIsland=button=>TouchAllowed&&liquidBackdrop?.ActiveBackend==LiquidGlassBackend.GpuShader&&Stage.IsAncestorOf(button);
         LiquidPress.Register();
         TintedFill.Register();
 
@@ -52,9 +57,9 @@ public partial class MainWindow
             liquidBackdrop.SceneChanged+=OnGlassSceneChanged;
             liquidBackdrop.StateChanged+=OnGlassStateChanged;
             AttachLegibility(liquidBackdrop);
-            liquidBackdrop.AttachSurface(LiquidBackdropLens,isPrimary:true);
-            if(ResultsBackdropLens is not null)liquidBackdrop.AttachSurface(ResultsBackdropLens,isPrimary:false);
-            if(NowPlayingStrip?.BackdropLensBorder is {} npLens)liquidBackdrop.AttachSurface(npLens,isPrimary:false);
+            liquidBackdrop.AttachSurface(barGlass,isPrimary:true);
+            liquidBackdrop.AttachSurface(panelGlass);
+            liquidBackdrop.AttachSurface(playerGlass);
         }
 
         if(WindowDragHandle is not null)
@@ -118,6 +123,7 @@ public partial class MainWindow
         {
             playerMoving=false;
             FitCompactHeight();
+            if(NowPlayingStrip.IsExpanded)Motion.Reveal(NowPlayingStrip);
             liquidBackdrop?.UpdateCrops();
             return;
         }
@@ -141,7 +147,7 @@ public partial class MainWindow
     {
         if(ResultsIsland is null||exiting)return;
         resultsCollapseCompleted=null;
-        if(!LiquidSpring.MotionEnabled){StopResultsIslandReveal();return;}
+        if(!LiquidSpring.MotionEnabled){StopResultsIslandReveal();Motion.Reveal(ResultsIsland);return;}
         if(!panelMoving)panelProgress=panelClosing=0.0;
         panelMoving=panelOpening=true;
         StartIslandMotion();
@@ -282,8 +288,8 @@ public partial class MainWindow
         ResultsGlass.Opacity=ResultsShadow.Opacity=panelMoving?islandsFused?0.0:panel.Content:own;
         if(islandsFused)
         {
-            Fusion.SetTints(BarTint.Background,NowPlayingStrip.GlassTint.Background,ResultsTint.Background);
-            Fusion.Render(liquidBackdrop,bar,player,panel,barBlur,LiquidBackdropCapture.PanelBlur,BarRim.Opacity,BarShadow.Strength);
+            Fusion.Render(liquidBackdrop,new GlassFrame(new(bar,barGlass.Material),new(player,playerGlass.Material),new(panel,panelGlass.Material),
+                liquidBackdrop?.Optics??default));
         }
         liquidBackdrop?.UpdateCrops();
     }

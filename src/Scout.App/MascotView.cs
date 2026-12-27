@@ -9,67 +9,9 @@ using System.Windows.Threading;
 namespace Scout;
 internal static class ScoutMotion
 {
-    internal readonly record struct SpringToken(double Stiffness,double Damping,int DurationMs,double DampingRatio);
-
-    internal const int StaggerStepMs=18;
-    internal const int MaxStaggerMs=90;
-    internal const int RapidTypingWindowMs=250;
-
-    internal static readonly TimeSpan OpticalEnterDuration=TimeSpan.FromMilliseconds(120);
-    internal static readonly TimeSpan OpticalExitDuration=TimeSpan.FromMilliseconds(90);
-    internal static readonly TimeSpan ReducedMotionCrossfadeMax=TimeSpan.FromMilliseconds(80);
-
-    internal static readonly SpringToken Snappy=new(685.39,47.12,240,0.90);
-    internal static readonly SpringToken SnappyExit=new(1218.47,69.81,180,1.00);
-    internal static readonly SpringToken Smooth=new(341.51,35.48,340,0.96);
-    internal static readonly SpringToken SmoothExit=new(607.13,49.28,255,1.00);
-    internal static readonly SpringToken Fluid=new(246.74,25.13,400,0.80);
-    internal static readonly SpringToken FluidExit=new(438.65,39.79,300,0.95);
-    internal static readonly SpringToken Micro=new(2014.21,85.27,140,0.95);
-    internal static readonly SpringToken MicroExit=new(3580.81,119.68,105,1.00);
-
-    internal static bool Enabled=>SystemParameters.ClientAreaAnimation&&!SystemParameters.HighContrast&&Application.Current?.TryFindResource("UseAnimations") is not false;
-
-    internal static int ComputeStaggerMs(int index,bool isRapidTyping)
-    {
-        if(!Enabled||isRapidTyping||index<=0)return 0;
-        return Math.Min(MaxStaggerMs,index*StaggerStepMs);
-    }
-
-    internal static IEasingFunction DecelerateEase()=>new CubicEase{EasingMode=EasingMode.EaseOut};
-    internal static IEasingFunction AccelerateEase()=>new CubicEase{EasingMode=EasingMode.EaseIn};
-
-    internal static DoubleAnimation OpticalEnter(double from,double to)=>new(from,to,OpticalEnterDuration)
-        {EasingFunction=DecelerateEase(),FillBehavior=FillBehavior.Stop};
-    internal static DoubleAnimation OpticalExit(double from,double to)=>new(from,to,OpticalExitDuration)
-        {EasingFunction=AccelerateEase(),FillBehavior=FillBehavior.Stop};
-
-    internal static void Arrive(FrameworkElement stage)
-    {
-        if(!Enabled){stage.RenderTransform=Transform.Identity;return;}
-        var scale=new ScaleTransform(1,1);
-        var move=new TranslateTransform();
-        stage.RenderTransformOrigin=new Point(.5,0);
-        stage.RenderTransform=new TransformGroup{Children={scale,move}};
-        DoubleAnimation Ease(double from,double to)=>new(from,to,TimeSpan.FromMilliseconds(145))
-            {EasingFunction=DecelerateEase(),FillBehavior=FillBehavior.Stop};
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty,Ease(.977,1));
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty,Ease(.977,1));
-        move.BeginAnimation(TranslateTransform.YProperty,Ease(4,0));
-    }
-    internal static void Reveal(UIElement element)=>Reveal(element,0,false);
-    internal static void Reveal(UIElement element,int staggerIndex,bool isRapidTyping)
-    {
-        if(!Enabled)return;
-        var begin=TimeSpan.FromMilliseconds(ComputeStaggerMs(staggerIndex,isRapidTyping));
-        var duration=TimeSpan.FromMilliseconds(150);
-        element.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,OpticalEnterDuration){BeginTime=begin,EasingFunction=DecelerateEase(),FillBehavior=FillBehavior.Stop});
-        if(element is FrameworkElement frame)
-        {
-            var move=new TranslateTransform();frame.RenderTransform=move;
-            move.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(5,0,duration){BeginTime=begin,EasingFunction=DecelerateEase(),FillBehavior=FillBehavior.Stop});
-        }
-    }
+    internal static bool Enabled=>Glass.Motion.Enabled;
+    internal static void Arrive(FrameworkElement stage)=>Glass.Motion.Arrive(stage);
+    internal static void Reveal(UIElement element)=>Glass.Motion.Reveal(element);
 }
 public sealed class MascotView : FrameworkElement
 {

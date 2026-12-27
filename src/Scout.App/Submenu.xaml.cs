@@ -20,7 +20,6 @@ public partial class Submenu : Popup
     const double ArrowRoom=40;
     /// <summary>From the top of the window to the first row.</summary>
     const double FirstRow=12+5+1.5;
-    const double OpenSeconds=0.12,CloseSeconds=0.08;
 
     FrameworkElement? menu,row;
     bool toTheLeft;
@@ -48,23 +47,23 @@ public partial class Submenu : Popup
         // Another target makes an open popup find its place again.
         PlacementTarget=row;
         IsOpen=true;
-        if(!ScoutMotion.Enabled){Body.BeginAnimation(OpacityProperty,null);Body.Opacity=1;return;}
-        var time=TimeSpan.FromSeconds(OpenSeconds);
+        Body.RenderTransform=Transform.Identity;
+        if(Motion.Level==MotionLevel.None){Body.BeginAnimation(OpacityProperty,null);Body.Opacity=1;return;}
+        Body.BeginAnimation(OpacityProperty,Motion.Fade(1,0));
+        if(!Motion.Enabled)return;
         var grow=new ScaleTransform(1,1);
         Body.RenderTransform=grow;
         Body.RenderTransformOrigin=new Point(toTheLeft?1:0,0);
-        var ease=new QuadraticEase{EasingMode=EasingMode.EaseOut};
         foreach(var axis in new[]{ScaleTransform.ScaleXProperty,ScaleTransform.ScaleYProperty})
-            grow.BeginAnimation(axis,new DoubleAnimation(0.96,1,time){EasingFunction=ease});
-        Body.BeginAnimation(OpacityProperty,new DoubleAnimation(0,1,time){EasingFunction=ease});
+            grow.BeginAnimation(axis,Motion.To(1,Spring.Response,0.96));
     }
 
     internal void Close(bool atOnce)
     {
         if(!IsOpen)return;
         int mine=++turn;
-        if(atOnce||!ScoutMotion.Enabled){IsOpen=false;return;}
-        var fade=new DoubleAnimation(0,TimeSpan.FromSeconds(CloseSeconds));
+        if(atOnce||Motion.Level==MotionLevel.None){IsOpen=false;return;}
+        var fade=Motion.Fade(0);
         fade.Completed+=(_,_)=>{if(mine==turn)IsOpen=false;};
         Body.BeginAnimation(OpacityProperty,fade);
     }
