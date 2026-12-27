@@ -156,8 +156,11 @@ internal sealed partial class WebWidgetPage : IDisposable
                 or CoreWebView2WebErrorStatus.ConnectionAborted or CoreWebView2WebErrorStatus.ConnectionReset?WebPageState.Offline:WebPageState.Failed);
         };
         core.DOMContentLoaded+=(_,_)=>Arrive(core);
+        // Back to a page that has to load again, it would be seen empty.
+        core.NavigationStarting+=(_,_)=>{if(stepping){stepping=false;if(State==WebPageState.Ready)Set(WebPageState.Opening);}};
         core.SourceChanged+=(_,e)=>
         {
+            if(!e.IsNewDocument)stepping=false;
             if(WebSession.IsRefusal(core.Source))Set(WebPageState.Refused);
             // Another place of the page that is already there: nothing else will arrive.
             else if(!e.IsNewDocument&&!arrived)Arrive(core);
@@ -299,12 +302,14 @@ internal sealed partial class WebWidgetPage : IDisposable
         wanted=address;
         // Still starting, it goes there by itself as soon as it can.
         if(starting is {IsCompleted:false})return;
-        Retry();
+        if(State==WebPageState.Ready&&controller?.CoreWebView2 is {} core&&PageStep.SameSite(core.Source,address))Step(core,address).Observe("web-widget-step");
+        else Retry();
     }
 
     internal void Retry()
     {
         if(disposed)return;
+        steps++;
         if(controller?.CoreWebView2 is not {} core){starting=null;Start().Observe("web-widget");return;}
         Set(WebPageState.Opening);
         try{core.Navigate(wanted??page.Url);}
@@ -378,10 +383,10 @@ internal sealed partial class WebWidgetPage : IDisposable
     internal bool Back()
     {
         bool there=false;
-        Tolerate(()=>{if(controller?.CoreWebView2 is not {CanGoBack:true} core)return;core.GoBack();there=true;});
+        Tolerate(()=>{if(controller?.CoreWebView2 is not {CanGoBack:true} core)return;stepping=true;core.GoBack();there=true;});
         return there;
     }
-    internal void Forward()=>Tolerate(()=>{if(controller?.CoreWebView2 is {CanGoForward:true} core)core.GoForward();});
+    internal void Forward()=>Tolerate(()=>{if(controller?.CoreWebView2 is {CanGoForward:true} core){stepping=true;core.GoForward();}});
 
     internal void Focus()=>Tolerate(()=>{if(shown)controller?.MoveFocus(CoreWebView2MoveFocusReason.Programmatic);});
 
