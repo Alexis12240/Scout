@@ -12,7 +12,7 @@ internal enum WebPageState{Opening,Ready,Offline,Failed,Refused}
 /// <summary>The glass around a web page: its icon, its name and three buttons; and what it says while there is no page to show.</summary>
 public partial class WebWidgetFrame : UserControl
 {
-    internal event Action? PinRequested,ExpandRequested,CloseRequested,RetryRequested,RefusalRequested,OutsideRequested;
+    internal event Action? BackRequested,ForwardRequested,PinRequested,ExpandRequested,CloseRequested,RetryRequested,RefusalRequested,OutsideRequested;
 
     static readonly Brush PinnedFill=Frozen(Color.FromArgb(0x70,255,255,255));
     static SolidColorBrush Frozen(Color color){var brush=new SolidColorBrush(color);brush.Freeze();return brush;}
@@ -24,6 +24,10 @@ public partial class WebWidgetFrame : UserControl
         Label(Expand,English?"Open in the large panel":"Ampliar al panel grande");
         Label(CloseButton,English?"Close":"Cerrar");
         Retry.Content=English?"Retry":"Reintentar";
+        Label(Back,English?"Back":"Atrás");
+        Label(Forward,English?"Forward":"Adelante");
+        Back.Click+=(_,_)=>BackRequested?.Invoke();
+        Forward.Click+=(_,_)=>ForwardRequested?.Invoke();
         Pin.Click+=(_,_)=>PinRequested?.Invoke();
         Expand.Click+=(_,_)=>ExpandRequested?.Invoke();
         CloseButton.Click+=(_,_)=>CloseRequested?.Invoke();
@@ -48,6 +52,13 @@ public partial class WebWidgetFrame : UserControl
         Drawing.Data=(Geometry)Resources[page.IconKey switch{"message-circle"=>"ChatGlyph","calendar"=>"CalendarGlyph",_=>"MusicGlyph"}];
         Own.Source=icon;
         Drawing.Visibility=icon is null?Visibility.Visible:Visibility.Collapsed;
+    }
+
+    internal void ShowHistory(bool back,bool forward)
+    {
+        // The first one stays while there is somewhere to go, so the other does not change place under the pointer.
+        Back.Visibility=back||forward?Visibility.Visible:Visibility.Collapsed;Back.IsEnabled=back;
+        Forward.Visibility=forward?Visibility.Visible:Visibility.Collapsed;
     }
 
     internal void ShowPinned(bool pinned)

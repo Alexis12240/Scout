@@ -144,6 +144,8 @@ Pruebas que ya fallaban en el back-end solo, y su causa:
 - `Actions`: era un fallo de Scout. «oscurecimiento» ya no encontraba su ajuste.
 - `Health`, `Core01` y `KeyBridge`: las pruebas se habían quedado atrás de cambios hechos a propósito (un argumento nuevo, «buscar» no se busca, un cuadro de video se abre en su propio instante, el número de versión, que ahora se lee del repositorio).
 
+**Páginas a su medida** (rama `feature/cristal-ventanitas-web`): `PageFit` sabe el ancho que pide cada página y `PageFitter` la reduce con el zoom del navegador, hasta 60 %; la usan la ventanita y el panel grande. Medido sin sesión: WhatsApp pide 580 y Spotify 800; Apple Music y YouTube Music caben en 370. Lo demás se aprende al abrir la página. No se toca nada de la página, porque las condiciones de los cuatro servicios lo prohíben. La ventanita lleva atrás y adelante cuando hay a dónde ir; un enlace que pide otra ventana se abre en Scout si es del mismo servicio y en el navegador del usuario si no (`PageLinks`). Falta verlo en Windows y con cuentas: el ancho de WhatsApp con chats y de los calendarios no está medido.
+
 Una página del navegador o de una ventanita pregunta antes de leer lo copiado o mandar avisos (`PagePermission`). La respuesta se guarda con la sesión. Se ve y se cambia en Ajustes, Widgets, «Permisos de las páginas» (`PermissionLines`, rama `feature/cristal-permisos`): la lista es de Scout (`PagePermissions`, en `WebProfile/permissions.json`) y el navegador recibe cada cambio en cuanto haya una página abierta, antes de cargarla. Los avisos de un acceso web encendido los decide su propio interruptor y no salen en la lista.
 
 ## Dónde está todo
