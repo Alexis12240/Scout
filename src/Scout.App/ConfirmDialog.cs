@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -15,23 +16,25 @@ namespace Scout;
 /// <param name="Action">What the button does, by its name. «Confirmar» says nothing.</param>
 /// <param name="Destroys">It deletes something: the button goes in red with its icon and Enter does not press it.</param>
 /// <param name="Commands">Text to be read letter by letter, such as the commands Windows is going to run.</param>
-/// <param name="Refuse">What the other button says when «Cancelar» does not answer the question.</param>
+/// <param name="Refuse">What the other button says when «Cancelar» does not answer the question. Empty, there is nothing to answer and
+/// no other button.</param>
 internal sealed record Question(string Title,string After,string Action,bool Destroys=false,string? Commands=null,string? Refuse=null);
 
 internal static class ConfirmDialog
 {
     const double Edge=20;
     static readonly HashSet<Window> activeOwners=[];
-    internal static bool Ask(Window owner,Question question)
+    internal static bool Ask(Window owner,Question question,Func<FrameworkElement>? field=null)
     {
         if(!activeOwners.Add(owner))return false;
         var shades=Shade.Over(owner);
-        try{return Create(owner,question).ShowDialog()==true;}
+        try{return Create(owner,question,field?.Invoke()).ShowDialog()==true;}
         finally{foreach(var shade in shades)shade.Remove();activeOwners.Remove(owner);}
     }
     // Separate construction allows layout and native-composition verification
     // without presenting a modal dialog or executing the requested action.
-    internal static MaterialWindow Create(Window owner,Question question)
+    /// <param name="field">Where the user writes the answer, under the question.</param>
+    internal static MaterialWindow Create(Window owner,Question question,FrameworkElement? field=null)
     {
         var dialog=new MaterialWindow{Owner=owner,Title=question.Title,Width=420,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,Style=(Style)Application.Current.FindResource("ScoutWindow")};
         Glass.TextScale.Fit(dialog,dialog.Surface);dialog.Width+=2*MaterialWindow.Halo;
@@ -44,6 +47,7 @@ internal static class ConfirmDialog
         AutomationProperties.SetHeadingLevel(title,AutomationHeadingLevel.Level1);panel.Children.Add(title);
         if(question.After.Length>0)panel.Children.Add(new TextBlock{Text=question.After,TextWrapping=TextWrapping.Wrap,FontSize=14.5,LineHeight=20,Margin=new Thickness(0,8,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted"));
         if(question.Commands is {Length:>0} commands)panel.Children.Add(new Border{CornerRadius=new CornerRadius(8),Padding=new Thickness(12,8,12,8),Margin=new Thickness(0,12,0,0),Child=new TextBlock{Text=commands,TextWrapping=TextWrapping.Wrap,FontSize=12,FontFamily=new FontFamily("Cascadia Mono, Consolas")}.UseTheme(TextBlock.ForegroundProperty,"Ink")}.UseTheme(Border.BackgroundProperty,"GlassControlFill"));
+        if(field is not null)panel.Children.Add(field);
         var row=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,28,0,0)};panel.Children.Add(row);
         var cancel=new Button{Content=question.Refuse??UiText.Get(UiStrings.Cancel),IsCancel=true,MinWidth=90,Margin=new Thickness(0,0,8,0)};cancel.SetResourceReference(FrameworkElement.StyleProperty,"LargeButton");
         var accept=new Button{Content=question.Destroys?ButtonContent.WithTrash(question.Action,"DangerInk"):question.Action,MinWidth=90,Margin=new Thickness(0)};accept.SetResourceReference(FrameworkElement.StyleProperty,question.Destroys?"LargeDestroyButton":"LargePrimaryButton");
@@ -51,7 +55,10 @@ internal static class ConfirmDialog
         // Space still presses it for whoever gets there with Tab.
         if(question.Destroys)accept.PreviewKeyDown+=(_,e)=>{if(e.Key is Key.Enter)e.Handled=true;};
         row.Children.Add(cancel);row.Children.Add(accept);accept.Click+=(_,_)=>dialog.DialogResult=true;
-        dialog.Loaded+=(_,_)=>cancel.Focus();return dialog;
+        bool only=question.Refuse is "";
+        if(only)cancel.Visibility=Visibility.Collapsed;
+        if(only||field is not null)accept.IsDefault=true;
+        dialog.Loaded+=(_,_)=>(field??(only?accept:cancel)).Focus();return dialog;
     }
 
     /// <summary>Darkens what the dialog leaves waiting. In the main window only its pieces of glass, so no box shows between them.</summary>
