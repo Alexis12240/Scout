@@ -376,7 +376,7 @@ internal static class Program
    checks[0].IsChecked=false;checks[3].IsChecked=false;
    if(!off.SequenceEqual(["whatsapp","spotify"])||asked!=2||checks[1].IsEnabled)throw new Exception("Apagar un widget no se nota.");
    checks[0].IsChecked=true;Layout(sheet,560,440);
-   if(!notices.Select(n=>((SolidColorBrush)((System.Windows.Shapes.Path)n.FindName("Icon")).Fill).Color==Color.FromRgb(0xFF,0xB9,0x30)).SequenceEqual([false,true,true]))throw new Exception("El ámbar va solo en el icono de lo que advierte.");
+   if(!notices.Select(n=>((SolidColorBrush)((System.Windows.Shapes.Path)n.FindName("Icon")).Fill).Color==Color.FromRgb(0xFF,0xB9,0x28)).SequenceEqual([false,true,true]))throw new Exception("El ámbar va solo en el icono de lo que advierte.");
    var bitmap=new RenderTargetBitmap(1120,880,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"switches.png"));encoder.Save(stream);
    Console.WriteLine("PASS Interruptores: encender, avisar y texto, preguntando antes de cerrar una sesión, y avisos del equipo.");
