@@ -230,6 +230,16 @@ Decisión de Alexis: la barra sale de una cápsula y vuelve a ella, aunque el te
 - **La portada** (`CoverPath.cs`) baja con la gota y luego cruza hasta su lugar; nunca se ve dos veces.
 - **Prueba**: `Scout.Startup.Checks -- --entrance` abre y cierra la ventana real de las cuatro formas y deja dibujos.
 
+## Fluidez de las ventanitas (27 de diciembre): en `feature/cristal-fluidez`, sin unir y sin verse en la laptop
+
+- **Causa común de la pérdida de cuadros, leída en el código y no medida en la laptop:** las ventanitas web, los avisos y el panel de widgets eran ventanas por capas, y Windows las volvía a leer de la tarjeta gráfica en cada cuadro. Todas comparten el hilo de dibujo con la barra. Ahora usan `PerPixelAlpha`, como la barra. Sin tarjeta gráfica siguen por capas.
+- **Lo que cuesta:** la orilla de 12 px donde va la sombra de esas ventanas ya no deja pasar los clics, como en la barra.
+- **Portada y página:** `WebWidgetWindow.Turn.cs`. El cristal va de un tamaño al otro con `Spring.Shape`, también de regreso y si se cambia de idea a la mitad; lo que se va se apaga en 90 ms y lo que llega entra detrás.
+- **La página con su cristal:** al abrir y cerrar, `WebWidgetPage.Crop` recorta su ventana sin que la página se vuelva a acomodar. Al crecer usa el lugar del cuadro anterior, porque el navegador se mueve antes que el cristal.
+- **La luz de una pulsación** se va con su botón (`LiquidPress`), y las secciones de Ajustes entran con `Motion.Reveal`.
+- **Prueba:** `Scout.Startup.Checks -- --web-pages`, al final; deja las tiras `turn-*.png` en el artefacto `page-turn`.
+- **En propuesta:** que el panel de widgets se convierta en la página al tocar un servicio.
+
 ## Dónde está todo
 
 | Rama | Qué es |
