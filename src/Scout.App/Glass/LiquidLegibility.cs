@@ -18,7 +18,7 @@ public sealed class LiquidLegibility
     // Mean level of the desktop under which it counts as black, and the one from which it no longer does.
     const double BlackBelow = 20.0, BlackUntil = 26.0;
 
-    static readonly Dictionary<(Brush Base, long Steps, Color Text, double TextBottom), Brush> cache = [];
+    static readonly Dictionary<(Brush Base, long Steps, Color Text, double TextBottom, bool Cards), Brush> cache = [];
 
     readonly Border tint;
     readonly ContactShadow? shadow;
@@ -34,7 +34,7 @@ public sealed class LiquidLegibility
     readonly double[] levels, targetLevels;
     double busy, targetBusy, boost = 1.0, targetBoost = 1.0;
     long holdUntil;
-    bool held;
+    bool held, cards;
     BackdropSample? waiting;
 
     /// <param name="slim">The bar and the player are thin pieces and cast about half the shadow of a panel.</param>
@@ -65,6 +65,18 @@ public sealed class LiquidLegibility
             if (held || waiting is not { } last) return;
             waiting = null;
             Observe(last);
+        }
+    }
+
+    /// <summary>The text is on cards, as in the settings, and they are lighter than the glass.</summary>
+    public bool Cards
+    {
+        get => cards;
+        set
+        {
+            if (cards == value) return;
+            cards = value;
+            if (sampled && baseline is not null) Show();
         }
     }
 
@@ -193,11 +205,11 @@ public sealed class LiquidLegibility
             shownLevels[i] = Math.Clamp(step * LevelStep, 0.0, 255.0);
         }
         int busyStep = (int)Math.Round(busy * BusySteps);
-        var key = ((Brush)source, steps, text, textBottom);
+        var key = ((Brush)source, steps, text, textBottom, cards);
         if (!cache.TryGetValue(key, out var brush))
         {
             if (cache.Count > 512) cache.Clear();
-            brush = slim ? GlassContrast.Adapt(source, dark, text, shownLevels[0], textBottom) : GlassContrast.Adapt(source, dark, text, shownLevels);
+            brush = slim ? GlassContrast.Adapt(source, dark, text, shownLevels[0], textBottom) : GlassContrast.Adapt(source, dark, text, shownLevels, cards);
             cache[key] = brush;
         }
         if (!ReferenceEquals(tint.Background, brush)) tint.Background = brush;

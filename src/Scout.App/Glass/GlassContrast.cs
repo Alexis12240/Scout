@@ -79,6 +79,9 @@ public readonly record struct BackdropSample(double Darkest, double Brightest, d
 /// <summary>How much tint a piece of glass needs for its text to stay at 4.5:1 over a given background.</summary>
 internal static class GlassContrast
 {
+    /// <summary>Brightest level under a card of the settings: with the card over it, it is still dark enough for small text.</summary>
+    internal const double UnderCards = 59.0;
+
     /// <param name="textBottom">Where the text ends, from the top. Below it the glass stays as clear as it was designed.</param>
     internal static LinearGradientBrush Adapt(LinearGradientBrush source, bool dark, Color text, double backdrop, double textBottom = 1.0)
     {
@@ -98,9 +101,11 @@ internal static class GlassContrast
     /// <summary>The same for a tall piece: each strip closes as much as what is behind it asks for, and where nothing does the glass
     /// stays as open as it was designed.</summary>
     /// <param name="strips">Level behind each strip, from the top, all of the same height.</param>
-    internal static LinearGradientBrush Adapt(LinearGradientBrush source, bool dark, Color text, ReadOnlySpan<double> strips)
+    /// <param name="cards">The text is on cards, which are a little lighter than the glass.</param>
+    internal static LinearGradientBrush Adapt(LinearGradientBrush source, bool dark, Color text, ReadOnlySpan<double> strips, bool cards = false)
     {
         double limit = BackgroundLimit(text, dark);
+        if (cards && dark) limit = Math.Min(limit, UnderCards);
         var offsets = new System.Collections.Generic.SortedSet<double>();
         foreach (var stop in source.GradientStops) offsets.Add(Math.Clamp(stop.Offset, 0.0, 1.0));
         // What is behind one strip can go on into the next one as far as the first line read there. Up to that point both count, and

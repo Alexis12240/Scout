@@ -188,6 +188,7 @@ internal static class Program
    for(int i=0;i<pixels.Length;i++)pixels[i]=i/240 is >=30 and <41?0xFFFFFF:0;Marshal.Copy(pixels,0,memory,pixels.Length);
    var strips=Scout.Glass.BackdropSample.Read(memory,240*4,240,60,0,0,240,60)?.Strips??throw new Exception("Sin lectura por franjas.");
    if(strips.Length!=6||strips.Where((s,i)=>s.Brightest>250!=(i==3)).Any())throw new Exception($"Franjas mal leídas: {string.Join(", ",strips)}.");
+   CheckCards();
    CheckStrips(strips.Select(s=>s.Brightest).ToArray(),y=>y is >=0.5 and <41/60.0?255:0);
    if(Scout.Glass.BackdropSample.Read(memory,240*4,240,60,-5000,0,-4000,60) is not null)throw new Exception("Fuera de la escena no debe haber muestra.");
   }
@@ -212,6 +213,19 @@ internal static class Program
   if(Scout.Glass.GlassRamp.Sample(adapted,1).A!=Scout.Glass.GlassRamp.Sample(source,1).A||Scout.Glass.GlassRamp.Sample(adapted,0.4).A>Scout.Glass.GlassRamp.Sample(source,0.4).A+1)
    throw new Exception("Una ventana blanca en una franja no debe cerrar las demás.");
   if(Scout.Glass.GlassRamp.Sample(adapted,0.6).A<=Scout.Glass.GlassRamp.Sample(source,0.6).A)throw new Exception("La franja con blanco detrás debe cerrarse.");
+ }
+ // En Ajustes el texto va sobre tarjetas: con blanco puro detrás, la tarjeta ya puesta sigue dejando leer el texto chico.
+ static void CheckCards()
+ {
+  var text=Color.FromRgb(0xB4,0xB7,0xC2);
+  var adapted=Scout.Glass.GlassContrast.Adapt(Scout.Glass.BlackGlass.Panel(30),true,text,new double[]{255,255,255,255,255,255},cards:true);
+  for(int i=0;i<=100;i++)
+  {
+   double under=255*(1-Scout.Glass.GlassRamp.Sample(adapted,i/100.0).A/255.0),card=under+(255-under)*18/255;
+   byte level=(byte)Math.Round(card);
+   double contrast=Scout.AccentTheme.Contrast(text,Color.FromRgb(level,level,level));
+   if(contrast<4.45)throw new Exception($"El texto de una tarjeta no se lee sobre blanco: {contrast:0.00}.");
+  }
  }
  static void CheckBackdropCopy()
  {
