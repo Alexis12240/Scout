@@ -76,6 +76,10 @@ static class BestMatchRowChecks
         var timed=Create().Apply([offer,app,doc],SearchModes.All,"visual studio code");
         check(timed.Count==3&&timed.Count(r=>r.Group==ResultGroups.BestMatch)==1&&ReferenceEquals(timed[0],offer),"best match: the offer of a timer keeps the tall row to itself");
 
+        var song=new CommandSpec(MusicOrder.Command,"Visual Studio Code",CommandCategories.Utilities,"MusicNoteIcon","");
+        var asked=new Row(new(song.Title,"cmd:"+song.Id,song.Category,"",HitKinds.Command),ResultGroups.BestMatch,song);
+        check(Create().Apply([asked,app,doc],SearchModes.All,"visual studio code").Count(r=>r.Group==ResultGroups.BestMatch)==1,"best match: a song that was asked for keeps the tall row to itself");
+
         var settled=Create();
         settled.Apply([doc],SearchModes.All,"visual studio code");
         check(settled.Apply([doc,app],SearchModes.All,"visual studio code",moved:true).Count==2,"best match: once the selection moved, a late winner is not put on top");

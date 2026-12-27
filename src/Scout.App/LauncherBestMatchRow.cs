@@ -42,8 +42,8 @@ internal sealed class LauncherBestMatchRow<T> where T:class
             last=null;
             return rows;
         }
-        // A time was typed: starting the timer already is the best answer, and there is only one.
-        if(rows.Any(row=>shape.Group(row)==ResultGroups.BestMatch&&shape.Command(row)?.Id==TimerText.Command))
+        // A time or a song was asked for: that already is the best answer, and there is only one.
+        if(rows.Any(row=>shape.Group(row)==ResultGroups.BestMatch&&shape.Command(row)?.Id is TimerText.Command or MusicOrder.Command))
         {
             last=null;
             return rows;
