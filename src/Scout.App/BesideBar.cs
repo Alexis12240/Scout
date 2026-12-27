@@ -8,6 +8,14 @@ namespace Scout;
 /// user pinned keeps its place, so whatever opens later looks for the next free one.</summary>
 internal static class BesideBar
 {
+    /// <summary>Only at the sides of the bar, where nothing else is; null without room.</summary>
+    internal static Point? Side(Rect bar,Size size,Rect area,double gap,IReadOnlyCollection<Rect> taken)
+    {
+        var (corner,_)=Place(bar,size,area,gap,taken);
+        var at=new Rect(corner,size);
+        return at.Left>=bar.Right||at.Right<=bar.Left?taken.Any(other=>Covers(at,other))?null:corner:null;
+    }
+
     /// <summary>All in the same measure. FromRight tells that it grows from its right edge.</summary>
     /// <param name="taken">What is already there and does not move.</param>
     internal static (Point Corner,bool FromRight) Place(Rect bar,Size size,Rect area,double gap,IReadOnlyCollection<Rect> taken)
@@ -31,5 +39,5 @@ internal static class BesideBar
     }
 
     /// <summary>Windows that only touch do not cover each other.</summary>
-    static bool Covers(Rect one,Rect other)=>Math.Min(one.Right,other.Right)-Math.Max(one.Left,other.Left)>1&&Math.Min(one.Bottom,other.Bottom)-Math.Max(one.Top,other.Top)>1;
+    internal static bool Covers(Rect one,Rect other)=>Math.Min(one.Right,other.Right)-Math.Max(one.Left,other.Left)>1&&Math.Min(one.Bottom,other.Bottom)-Math.Max(one.Top,other.Top)>1;
 }

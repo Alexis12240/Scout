@@ -266,6 +266,11 @@ internal static class Program
    var held=new Rect(Scout.BesideBar.Place(narrow,new(340,400),small,gap,[]).Corner,new Size(340,400));
    var free=Scout.BesideBar.Place(narrow,new(340,400),small,gap,[held]);
    if(free.Corner!=new Point(285,held.Y)||free.FromRight)throw new Exception("Debajo de la barra caben dos chicas, una a cada lado.");
+   {
+    // Pinned over the results it goes to the free side; with both taken, or without room, there is none.
+    var bar=new Rect(413,40,710,74);Rect right=new(1135,40,400,520),left=new(1,40,400,520);
+    if(Scout.BesideBar.Side(bar,page,laptop,gap,[])!=right.TopLeft||Scout.BesideBar.Side(bar,page,laptop,gap,[right])!=left.TopLeft||Scout.BesideBar.Side(bar,page,laptop,gap,[right,left]) is not null||Scout.BesideBar.Side(narrow,page,small,gap,[]) is not null)throw new Exception("La ventanita anclada no se hace a un lado como debe.");
+   }
    Console.WriteLine("PASS Junto a la barra: lo que se abre no tapa una ventanita anclada mientras haya otro lugar.");
   }
   // The fifth icon with one page and with two, what the capsule says, and the news inside the widgets.

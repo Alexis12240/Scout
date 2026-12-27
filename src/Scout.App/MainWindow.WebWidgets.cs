@@ -110,6 +110,7 @@ public partial class MainWindow
     {
         if(webWidgetsWatched)return;
         webWidgetsWatched=true;
+        WatchPinnedPages();
         IsVisibleChanged+=(_,_)=>
         {
             if(!IsVisible)foreach(var window in webWidgets.Values.Where(window=>!window.Pinned).ToArray())window.Leave(atOnce:true);

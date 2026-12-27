@@ -15,7 +15,7 @@ namespace Scout;
 
 /// <summary>A web page in a small window of glass beside the bar. The page itself is opaque: the browser paints it in a
 /// window that follows this one.</summary>
-internal sealed class WebWidgetWindow : Window
+internal sealed partial class WebWidgetWindow : Window
 {
     const double Radius=28,Seed=44,Room=12,GripSize=10;
     const double Stiffness=320,Damping=26.7,CloseSeconds=0.16,ContentFrom=0.6;
@@ -44,8 +44,6 @@ internal sealed class WebWidgetWindow : Window
     internal event Action<bool>? NewsChanged;
     internal bool Leaving=>closing>=0;
     internal IntPtr Handle=>new WindowInteropHelper(this).Handle;
-    /// <summary>The glass without the room of its shadow, on the screen and in pixels.</summary>
-    internal Rect GlassBounds=>PresentationSource.FromVisual(this) is null?Rect.Empty:new(PointToScreen(new Point(Room,Room)),PointToScreen(new Point(Width-Room,Height-Room)));
 
     /// <summary>Out of sight, with the page asleep: it can be opened again as it was.</summary>
     internal event Action? Slept;
@@ -87,7 +85,7 @@ internal sealed class WebWidgetWindow : Window
         frame.Handle.MouseLeftButtonDown+=(_,e)=>
         {
             if(e.ButtonState!=MouseButtonState.Pressed||closing>=0)return;
-            moved=true;
+            moved=true;Taken();
             DragMove();
         };
         frame.Slot.SizeChanged+=(_,_)=>FitPage();
@@ -101,7 +99,7 @@ internal sealed class WebWidgetWindow : Window
         SourceInitialized+=(_,_)=>
         {
             var made=new WebWidgetPage(page,asked,icons,Handle){Holder=this};
-            this.page=made;
+            this.page=made;WatchTouch(made.Handle);
             made.StateChanged+=state=>{if(state==WebPageState.Refused)Refused?.Invoke(true);ShowState();};
             made.AccountSeen+=session=>{if(session&&signingIn)SigningIn=false;AccountSeen?.Invoke(session);};
             made.IconChanged+=()=>frame.ShowPage(page,icons.Find(page));
@@ -186,6 +184,7 @@ internal sealed class WebWidgetWindow : Window
         StopTicking();
         closing=-1;growth=0;
         glass.Detach();
+        ForgetAside();
         Hide();
         Slept?.Invoke();
     }
@@ -198,7 +197,7 @@ internal sealed class WebWidgetWindow : Window
         if(gone)return;
         gone=true;
         NetworkChange.NetworkAvailabilityChanged-=OnNetwork;
-        StopTicking();glass.Detach();
+        StopTicking();StopGliding();glass.Detach();
         page?.Dispose();
         Finished?.Invoke();
     }
