@@ -66,12 +66,12 @@ public partial class MainWindow
     }
 
     /// <summary>Only a cover that the button shows, or gave, can travel. Otherwise the island brings its own.</summary>
+    bool CoverCanTravel=>coverTravels||NowPlayingStrip.Cover is not null&&!barMoving&&!LiquidBrushes.IsHighContrast
+        &&NowPlayingToggleButton.IsVisible&&(NowPlayingStrip.IsExpanded?PlayingBars.CoverHere:PlayingBars.Playing);
     void BeginCoverTravel()
     {
         if(coverTravels)return;
-        coverTravels=NowPlayingStrip.Cover is not null&&!barMoving&&!LiquidBrushes.IsHighContrast
-            &&NowPlayingToggleButton.IsVisible&&(NowPlayingStrip.IsExpanded?PlayingBars.CoverHere:PlayingBars.Playing);
-        if(!coverTravels)return;
+        coverTravels=true;
         NowPlayingStrip.CoverIsAway=true;
         CoverTravel.Visibility=Visibility.Visible;
     }
@@ -99,7 +99,8 @@ public partial class MainWindow
         // The button shrinks towards its right end, so the place of the cover is counted from there.
         var end=NowPlayingToggleButton.TranslatePoint(new Point(NowPlayingToggleButton.ActualWidth,NowPlayingToggleButton.ActualHeight*0.5),IslandsGrid);
         var from=new Point(end.X-PlayingBars.Wide+PlayingBars.CoverCentre.X,end.Y);
-        var to=new Point(island.X+NowPlayingBar.CoverCentre,island.Y+island.Height*0.5);
+        var rest=NowPlayingStrip.CoverCentre;
+        var to=new Point(island.X+rest.X,island.Y+rest.Y);
         var (centre,size)=CoverPath.At(along,from,PlayingBars.CoverSize,to,NowPlayingBar.CoverSize);
         double scale=size/NowPlayingBar.CoverSize;
         coverPlace.Matrix=new Matrix(scale,0,0,scale,centre.X-size*0.5,centre.Y-size*0.5);

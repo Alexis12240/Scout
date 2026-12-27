@@ -140,11 +140,13 @@ public partial class MainWindow
             liquidBackdrop?.UpdateCrops();
             return;
         }
-        BeginCoverTravel();
+        bool coverGoes=CoverCanTravel;
         playerMoving=true;
         playerProgress=NowPlayingStrip.ExpandProgress;
         if(playerProgress is <=0.001 or >=1.0)playerClosing=NowPlayingStrip.IsExpanded?0.0:1.0;
         FitCompactHeight();
+        // The window paints itself as it grows: the cover leaves its button only once it can be placed.
+        if(coverGoes)BeginCoverTravel();
         StartIslandMotion();
     }
 
