@@ -1389,6 +1389,8 @@ public partial class MainWindow : Window
         };
         core.IsDocumentPlayingAudioChanged+=(_,_)=>
         {
+            // The next song has started: the silence between the two must not put the page to sleep later.
+            if(core.IsDocumentPlayingAudio)webIdleTeardownTimer.Stop();
             if(!exiting&&(!webVisible||!IsVisible||!ReferenceEquals(browser,createdBrowser))&&!core.IsDocumentPlayingAudio)
             {
                 SuspendBrowserAndScheduleTeardown(immediateSuspend:false);

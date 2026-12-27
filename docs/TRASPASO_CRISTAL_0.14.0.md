@@ -160,6 +160,13 @@ Alexis lo probó y no escribía nada. Quiere que el texto salga en la barra mien
 - El registro guarda cuánto tardan el motor (`engine-ready`) y las primeras palabras (`first-words`).
 - **Pruebas:** el trabajo `dictation` de `integration.yml` usa whisper.cpp b5454 y el modelo base de verdad, con una grabación pública. Primero directa y después por un micrófono de Windows, con un cable de sonido virtual.
 - **Sin probar:** la gráfica, el modelo grande y un micrófono y una voz reales.
+### Las páginas web por detrás (rama `feature/cristal-paginas-agiles`, sin verse en la laptop)
+
+- **Rendimiento:** la página del panel grande se leía como parte del escritorio, y cada cuadro suyo obligaba a leer, desenfocar y dibujar todo el cristal. Ahora `MainWindow.FollowPages` deja fuera, con la misma regla que la ventana principal (F8 incluido), la página del panel grande, las ventanitas, la ventana de inicio de sesión y la vista previa HTML. Además `DesktopFrameStream` compara sin copiar, y lo que queda a más de 60 DIP hacia adentro de una página, que ningún cristal enseña, lo mira diez veces por segundo. La orilla sigue en cada cuadro. Falta medirlo en la laptop.
+- **Música:** una ventanita se dormía en cuanto se escondía en silencio y podía cerrarse entre dos canciones. Ahora espera 3 minutos de silencio para dormir y 15 para cerrarse (`WebNap.Quiet`). En el panel grande, la canción siguiente cancela la espera.
+- **Avisos:** Scout solo oye los avisos que lanza la propia página. Los que la página le pide a su service worker se lanzan ahora desde la página (`WebNap.NoticeScript`). Los que nacen dentro del service worker siguen sin llegar; en ese caso queda la cuenta del título. Otro mensaje de una conversación ya contada también avisa.
+- **WhatsApp sigue conectado** con Scout oculto, con la memoria al mínimo que permite el navegador, en vez de despertar cada 2 o 5 minutos. Con ahorro de batería o sin red vuelve a dormir. Google Calendar y Outlook siguen despertando cada tanto. Falta medir su memoria.
+- Pruebas: `Widgets` (tiempos y cuenta) y `Scout.Startup.Checks --web-pages` (captura, avisos y sueño, con páginas inventadas).
 
 ## Dónde está todo
 

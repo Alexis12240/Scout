@@ -20,6 +20,10 @@ public sealed unsafe class DesktopFrameStream : IDisposable
     const int IdleWaitMs = 33;
     const int HotWaitMs = 3;
     const int RetryMs = 500;
+    const int InsideMs = 100;
+
+    /// <summary>How far under a page the glass around it still reaches, in DIPs: what the lens bends plus its blur.</summary>
+    const double PageShore = 60.0;
 
     static readonly Guid IidFactory1 = new("770aae78-f26f-4dba-a829-253c83d1b387");
     static readonly Guid IidOutput1 = new("00cddea8-939b-4b83-a340-a685226666cc");
@@ -101,6 +105,8 @@ public sealed unsafe class DesktopFrameStream : IDisposable
     Drawing.Rectangle softArea;
     long frontSequence;
 
+    IntPtr[] pages = [];
+
     // Worker-thread state.
     Turn? serving;
     IntPtr device, context, duplication, desktopTexture, stagingTexture;
@@ -108,6 +114,8 @@ public sealed unsafe class DesktopFrameStream : IDisposable
     int stagingWidth, stagingHeight;
     bool desktopValid;
     long retryAt;
+    long insideAt;
+    bool insideOwed;
     byte[] metadata = [];
     LiquidBackdropCapture.NativeDibBuffer? gdi;
 
@@ -150,6 +158,10 @@ public sealed unsafe class DesktopFrameStream : IDisposable
         }) { IsBackground = true, Name = "scout-glass", Priority = ThreadPriority.AboveNormal };
         worker.Start();
     }
+
+    /// <summary>Windows of Scout that hold a web page. They are opaque and out of the picture, but Windows reports their area
+    /// as changed with every frame of the page.</summary>
+    internal IntPtr[] Pages { get => Volatile.Read(ref pages); set => Volatile.Write(ref pages, value); }
 
     /// <summary>Stops delivering and releases the GPU duplication.</summary>
     public void Stop()
@@ -223,7 +235,7 @@ public sealed unsafe class DesktopFrameStream : IDisposable
                     continue;
                 }
 
-                bool changed = region != delivered;
+                bool changed = region != delivered || insideOwed && Stopwatch.GetTimestamp() >= insideAt;
                 int wait = changed && desktopValid ? 0 : hot ? HotWaitMs : IdleWaitMs;
                 if (!Acquire(wait, region, ref changed))
                 {
@@ -410,6 +422,58 @@ public sealed unsafe class DesktopFrameStream : IDisposable
         return false;
     }
 
+    /// <summary>The part of a page so far from its edge that no glass shows what is behind it.</summary>
+    internal static Drawing.Rectangle Inside(Drawing.Rectangle page, double scale)
+    {
+        int shore = (int)Math.Ceiling(PageShore * scale);
+        return page.Width <= 2 * shore || page.Height <= 2 * shore ? Drawing.Rectangle.Empty : Drawing.Rectangle.Inflate(page, -shore, -shore);
+    }
+
+    Drawing.Rectangle Hidden(Drawing.Rectangle visible)
+    {
+        var largest = Drawing.Rectangle.Empty;
+        foreach (IntPtr page in Pages)
+        {
+            if (!IsWindowVisible(page) || !GetWindowRect(page, out var rect))
+                continue;
+            var inside = Drawing.Rectangle.Intersect(visible,
+                Inside(Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom), GetDpiForWindow(page) / 96.0));
+            if ((long)inside.Width * inside.Height > (long)largest.Width * largest.Height)
+                largest = inside;
+        }
+        return largest;
+    }
+
+    /// <summary>Whether two pictures of the same size match, without looking inside <paramref name="skip"/>.</summary>
+    internal static bool Same(ReadOnlySpan<int> one, int oneStride, ReadOnlySpan<int> other, int otherStride, int width, int height, Drawing.Rectangle skip)
+    {
+        for (int row = 0; row < height; row++)
+        {
+            var a = one.Slice(row * oneStride, width);
+            var b = other.Slice(row * otherStride, width);
+            bool same = row >= skip.Top && row < skip.Bottom
+                ? a[..skip.Left].SequenceEqual(b[..skip.Left]) && a[skip.Right..].SequenceEqual(b[skip.Right..])
+                : a.SequenceEqual(b);
+            if (!same)
+                return false;
+        }
+        return true;
+    }
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool IsWindowVisible(IntPtr window);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool GetWindowRect(IntPtr window, out NativeRect rect);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("user32.dll")]
+    static extern uint GetDpiForWindow(IntPtr window);
+
     int[] BackBuffer(Drawing.Rectangle region)
     {
         int length = region.Width * region.Height;
@@ -463,17 +527,35 @@ public sealed unsafe class DesktopFrameStream : IDisposable
         Mapped mapped;
         if (((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, int, uint, Mapped*, int>)Slot(context, 14))(context, stagingTexture, 0, 1, 0, &mapped) < 0)
             return false;
+        int x = visible.X - region.X, y = visible.Y - region.Y;
+        long now = Stopwatch.GetTimestamp();
+        // Windows reports the area of an excluded window as changed whenever that window redraws. Without this check
+        // every frame Scout draws would bring another identical one and it would never come to rest. It is compared where
+        // it is, before copying anything: a page with a video asks for it on every one of its frames.
+        if (!moved && front.Length == region.Width * region.Height)
+        {
+            var skip = now < insideAt ? Hidden(visible) : Drawing.Rectangle.Empty;
+            if (!skip.IsEmpty)
+                skip.Offset(-visible.X, -visible.Y);
+            int pitch = (int)(mapped.RowPitch / sizeof(int));
+            if (Same(new ReadOnlySpan<int>((void*)mapped.Data, pitch * (visible.Height - 1) + visible.Width), pitch,
+                front.AsSpan(y * region.Width + x), region.Width, visible.Width, visible.Height, skip))
+            {
+                ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, void>)Slot(context, 15))(context, stagingTexture, 0);
+                insideOwed = !skip.IsEmpty;
+                if (skip.IsEmpty)
+                    insideAt = now + Stopwatch.Frequency * InsideMs / 1000;
+                return false;
+            }
+        }
+        insideOwed = false;
+        insideAt = now + Stopwatch.Frequency * InsideMs / 1000;
         int[] target = BackBuffer(region);
         if (visible != region)
             Array.Clear(target);
-        int x = visible.X - region.X, y = visible.Y - region.Y;
         for (int row = 0; row < visible.Height; row++)
             new ReadOnlySpan<int>((byte*)mapped.Data + row * mapped.RowPitch, visible.Width).CopyTo(target.AsSpan((y + row) * region.Width + x));
         ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, void>)Slot(context, 15))(context, stagingTexture, 0);
-        // Windows reports the area of an excluded window as changed whenever that window redraws. Without this check
-        // every frame Scout draws would bring another identical one and it would never come to rest.
-        if (!moved && target.AsSpan().SequenceEqual(front))
-            return false;
         Publish(region);
         return true;
     }

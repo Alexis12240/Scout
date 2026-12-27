@@ -156,6 +156,15 @@ internal sealed partial class WebWidgetWindow : Window
         if(page is not null)live.Follow(page.Handle);
     }
 
+    internal IntPtr PageHandle=>page?.Handle??IntPtr.Zero;
+
+    internal void FollowCapture(LiquidBackdropCapture reading)
+    {
+        if(gone||Handle==IntPtr.Zero)return;
+        reading.Follow(Handle);
+        if(page is not null)reading.Follow(page.Handle);
+    }
+
     void Landed(){ShowState();page?.Focus();}
 
     void ShowState()
