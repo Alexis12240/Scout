@@ -469,20 +469,23 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     {
         var sizes = new WebWidgetState(file);
         Check(sizes.SizeOf("apple-music-web") == new WebWidgetState.Size(400, 520), "A page opens at 400 by 520 the first time");
-        Check(sizes.SizeOf("spotify-web") == new WebWidgetState.Size(560, 560) && sizes.SizeOf("whatsapp-web") == new WebWidgetState.Size(520, 560), "The pages made for a wide window open wider");
+        Check(sizes.SizeOf("spotify-web") == new WebWidgetState.Size(640, 620) && sizes.SizeOf("whatsapp-web") == new WebWidgetState.Size(640, 620), "The pages made for a wide window open wider");
         Directory.CreateDirectory(folder); File.WriteAllText(file, "{\"spotify-web\":{\"Width\":400,\"Height\":520}}");
-        Check(new WebWidgetState(file) is var old && old.Opened("spotify-web") && old.SizeOf("spotify-web").Width == 560, "The old first size, that nobody chose, does not stay");
+        Check(new WebWidgetState(file) is var old && old.Opened("spotify-web") && old.SizeOf("spotify-web").Width == 640, "The old first size, that nobody chose, does not stay");
         sizes.Keep("spotify-web", 512.4, 700); sizes.Keep("whatsapp-web", 10, double.NaN);
         var again = new WebWidgetState(file);
         Check(again.SizeOf("SPOTIFY-WEB") == new WebWidgetState.Size(512, 700), "Each page remembers its size");
-        Check(again.SizeOf("whatsapp-web") == new WebWidgetState.Size(378, 560), "A size that makes no sense is corrected");
+        Check(again.SizeOf("whatsapp-web") == new WebWidgetState.Size(378, 620), "A size that makes no sense is corrected");
         Check(WebWidgetState.LeastWidthOf("spotify-web") == 510 && WebWidgetState.LeastWidthOf("whatsapp-web") == 378 && WebWidgetState.LeastWidthOf("youtube-music") == 320, "No window gets so narrow that its page is cut");
         Check(again.SizeOf("google-calendar") == new WebWidgetState.Size(400, 520), "The size of one page does not reach the others");
         Check(!sizes.Opened("google-calendar") && sizes.Opened("spotify-web"), "It knows which pages have been opened");
         sizes.MarkOpened("google-calendar"); sizes.MarkOpened("spotify-web");
         Check(sizes.Opened("google-calendar") && sizes.SizeOf("spotify-web").Width == 512, "Opening a page again does not lose its size");
         File.WriteAllText(file, "{ broken");
-        Check(new WebWidgetState(file).SizeOf("spotify-web") == new WebWidgetState.Size(560, 560), "A damaged file goes back to the first size");
+        File.WriteAllText(file, "{\"whatsapp-web\":{\"Width\":520,\"Height\":560},\"spotify-web\":{\"Width\":700,\"Height\":600}}");
+        Check(new WebWidgetState(file) is var older && older.SizeOf("whatsapp-web") == new WebWidgetState.Size(640, 620) && older.SizeOf("spotify-web") == new WebWidgetState.Size(700, 600), "The first size of before grows, and one chosen by hand stays");
+        File.WriteAllText(file, "{");
+        Check(new WebWidgetState(file).SizeOf("spotify-web") == new WebWidgetState.Size(640, 620), "A damaged file goes back to the first size");
     }
     finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
 }
@@ -492,13 +495,16 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     // When a page that arrived can be used: [things to use, something says it loads, pieces, asked for].
     static int Looks(params int[][] seen) { var calm = new PageCalm(); for (int at = 0; at < seen.Length; at++) if (calm.Look(seen[at])) return at + 1; return 0; }
     static int[][] Same(int times, params int[] page) => Enumerable.Repeat(page, times).ToArray();
-    Check(Looks(Same(40, 0, 0, 12, 4)) == 0, "A page with nothing to use yet is not ready");
-    Check(Looks(Same(40, 2, 1, 60, 4)) == 0, "Nor one that says it is still loading");
-    Check(Looks(Same(9, 3, 0, 60, 4)) == 4, "A small page, like a sign-in, is ready as soon as it is still");
-    Check(Looks(Same(9, 20, 1, 900, 80)) == 4, "Something that turns in a page full of things does not hold it");
-    Check(Looks([.. Enumerable.Range(1, 6).Select(n => new[] { 5, 0, n * 100, n * 10 }), .. Same(9, 5, 0, 700, 70)]) == 10, "While it grows it is not ready");
-    Check(PageCalm.Read("[3,0,60,4]") is [3, 0, 60, 4] && PageCalm.Read("null") is null && PageCalm.Read("\"x\"") is null && PageCalm.Read("[1]") is null, "Whatever a page answers is read with care");
-    Check(PageCalm.Missing([-1, 0, 0, 0]) && !PageCalm.Missing([0, 0, 0, 0]), "The notice of the browser is not an empty page");
+    Check(Looks(Same(40, 0, 0, 12, 4, 0)) == 0, "A page with nothing to use yet is not ready");
+    Check(Looks(Same(40, 2, 1, 60, 4, 6)) == 0, "Nor one that says it is still loading");
+    Check(Looks(Same(9, 3, 0, 60, 4, 6)) == 4, "A small page, like a sign-in, is ready as soon as it is still");
+    Check(Looks(Same(9, 20, 1, 900, 80, 20)) == 4, "Something that turns in a page full of things does not hold it");
+    Check(Looks([.. Enumerable.Range(1, 6).Select(n => new[] { 5, 0, n * 100, n * 10, 6 }), .. Same(9, 5, 0, 700, 70, 6)]) == 10, "While it grows it is not ready");
+    Check(PageCalm.Read("[3,0,60,4,7]") is [3, 0, 60, 4, 7] && PageCalm.Read("null") is null && PageCalm.Read("\"x\"") is null && PageCalm.Read("[1]") is null, "Whatever a page answers is read with care");
+    Check(PageCalm.Missing([-1, 0, 0, 0, 0]) && !PageCalm.Missing([0, 0, 0, 0, 0]), "The notice of the browser is not an empty page");
+    Check(Looks(Same(12, 9, 0, 700, 70, 1)) == 0 && Looks(Same(40, 9, 0, 700, 70, 1)) == 17, "A frame with nothing in the middle waits longer, though not for ever");
+    Check(Looks([.. Enumerable.Range(1, 9).Select(n => new[] { 20, 0, n * 900, n * 40, 24 })]) == 4, "A page plainly drawn is ready even if it never stops loading");
+    Check(PageStep.SameSite("https://music.apple.com/mx/home", "https://music.apple.com/library") && !PageStep.SameSite("https://accounts.google.com/", "https://music.youtube.com/") && !PageStep.SameSite(null, "https://music.apple.com/"), "Only inside the same site is a link of the page looked for");
     var fit = new PageFit();
     fit.Visit("https://open.spotify.com/search/x");
     Check(Math.Abs(fit.Zoom(530) - 530 / 800.0) < 1e-9 && fit.Zoom(800) == 1 && fit.Zoom(1200) == 1, "A wide page shrinks to fit, and grows back with its place");
@@ -512,6 +518,11 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(!fit.Learn(null) && !fit.Learn("null") && !fit.Learn("{}") && !fit.Learn("[370,370]") && !fit.Learn("[90000,370]"), "An answer that makes no sense changes nothing");
     Check(fit.Learn("[500,370]") && Math.Abs(fit.Zoom(370) - 0.74) < 1e-9, "It learns the width a page asks for");
     fit.Visit("https://www.google.com/"); fit.Visit("https://calendar.google.com/"); Check(Math.Abs(fit.Zoom(370) - 0.74) < 1e-9, "And remembers it on the way back");
+
+    var wish = new SizeWish();
+    Check(wish.Fit(900, 700) == 700 && wish.Of(700) == 900, "A small screen cuts a window without changing the size that the user chose");
+    Check(wish.Fit(700, 1000) == 900 && wish.Of(900) == 900, "And with room it goes back to it");
+    wish.Fit(900, 700); Check(wish.Of(640) == 640, "A size chosen by hand afterwards is the one that counts");
 
     Check(PageLinks.For("spotify-web", "https://www.spotify.com/account", true) == PageLinks.Way.InScout, "A link of the same service stays in Scout, where its session is");
     Check(PageLinks.For("apple-music-web", "about:blank", true) == PageLinks.Way.InScout && PageLinks.For("apple-music-web", "", true) == PageLinks.Way.InScout, "A window that opens empty is not lost");

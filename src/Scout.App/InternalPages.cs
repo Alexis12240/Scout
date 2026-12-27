@@ -25,7 +25,7 @@ public partial class MainWindow
         actionPanelBounds=new Rect(Left,Top,Width,Height);
         actionPanelWasCompact=compact;actionPanelOpen=true;UpdateLauncherLayout();
         panel.UseOverlaySurface(!actionPanelWasCompact);
-        if(actionPanelWasCompact){PausePreviewUpdates();HidePreviewCard();}else CoverBeside(true);
+        if(actionPanelWasCompact){PausePreviewUpdates();HidePreviewCard();}else CoverPages(true);
         // With a selection card open, the panel takes the card's whole column: a shorter
         // popover would leave a slice of the card (a white page) showing above it.
         bool overCard=!actionPanelWasCompact&&PreviewHost.Visibility==Visibility.Visible&&Grid.GetColumn(PreviewHost)==1&&PreviewColumn.ActualWidth>0;
@@ -55,7 +55,7 @@ public partial class MainWindow
         // The panel is already closed for the launcher; what may stay is only its shape going back into the button.
         if(actionPanelWasCompact||!IsActive||!panel.FoldAway(()=>ActionHost.Children.Remove(panel)))ActionHost.Children.Remove(panel);
         if(actionPanelWasCompact){StopResultsIslandReveal();Width=actionPanelBounds.Width;Height=actionPanelBounds.Height;Left=actionPanelBounds.Left;Top=actionPanelBounds.Top;}
-        actionPanelOpen=false;actionPanelWasCompact=false;UpdateLauncherLayout();CoverBeside(false);
+        actionPanelOpen=false;actionPanelWasCompact=false;UpdateLauncherLayout();CoverPages(false);
     }
     void PageBack_Click(object sender,RoutedEventArgs e)=>BackInternalPage();
     bool internalPageOpen;
@@ -72,6 +72,7 @@ public partial class MainWindow
         // existing preferences editor. This also flushes/closes that editor.
         ShowInternalPage(UiText.Get(UiStrings.AboutTitle),page);
     }
+    const double PageHeight=620;
     double? previousPageHeight,previousPageWidth;
     internal void ShowInternalPage(string title,UIElement content,Action? closed=null)
     {
@@ -80,12 +81,10 @@ public partial class MainWindow
         if(panelLegibility is not null)panelLegibility.Cards=true;
         searchTimer.Stop();InvalidateSearch();queryCancellation?.Cancel();
         UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;
-        if(activePreferences!=null||content is ScrollViewer {Content:Glass.MascotWizardView or Glass.WhatsNewView or Glass.VoiceEnrollmentView})
-        {
-            previousPageHeight=Height;
-            Height=Math.Clamp(Math.Max(Height,content is ScrollViewer {Content:Glass.VoiceEnrollmentView}?510:620),MinHeight,Math.Max(MinHeight,CurrentWorkArea().Height-24));
-            ClampWindow();
-        }
+        // Every page has the same room: Scout does not change size from one to another.
+        previousPageHeight=Height;
+        Height=Math.Clamp(Math.Max(Height,PageHeight),MinHeight,Math.Max(MinHeight,CurrentWorkArea().Height-24));
+        ClampWindow();
         // With large text a page needs more room than the results.
         if(Glass.TextScale.IsLarge)
         {
