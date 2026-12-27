@@ -45,6 +45,8 @@ public partial class WebWidgetFrame : UserControl
     WebWidgetDescriptor? shown;
 
     internal FrameworkElement Handle=>Header;
+    /// <summary>What is around the page. The page itself is what the user looks at, so it never fades.</summary>
+    internal double ContentStrength{set=>Header.Opacity=SignInRow.Opacity=value;}
     internal FrameworkElement Slot=>PageSlot;
 
     internal void ShowPage(WebWidgetDescriptor page,BitmapSource? icon)

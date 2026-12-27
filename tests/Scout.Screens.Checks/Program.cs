@@ -49,7 +49,7 @@ internal static class Program
         BrowserRow();
         Notices();
         NoticeOverDocument();
-        NoticeWithoutScout();
+        NoticeWithoutScout(); WithoutFocus();
         Menus();
         DropDown();
         Levels();
@@ -1230,6 +1230,29 @@ internal static class Program
         window.Leave(atOnce: true);
         var plain = new Window { Width = 200, Height = 100 }; DialogTheme.Paint(plain, false, BlackGlass.DesignedTint);
         Check(plain.Background is not null && plain.Background != Brushes.Transparent, "windows: the others keep their material");
+    }
+
+    /// <summary>A pinned page while another application is in use: its glass and its header step back, the page does not.</summary>
+    static void WithoutFocus()
+    {
+        var focus = new FocusFade(); int asked = 0; focus.Unsettled += () => asked++;
+        focus.Aim(1); Check(asked == 0 && focus.Settled && focus.Content == 1, "focus: a piece opens with all of its light");
+        focus.Aim(0); focus.Advance(FocusFade.Seconds / 2);
+        Check(asked == 1 && !focus.Settled && Math.Abs(focus.Value - 0.5) < 0.01, "focus: it goes down little by little");
+        focus.Advance(1); Check(focus.Settled && focus.Value == 0 && focus.Content == 0.5, "focus: text and icons stay at half");
+
+        var plate = new GlassPlate(28, slim: false); var frame = new WebWidgetFrame();
+        frame.ShowPage(new WebWidgetDescriptor("probe", "Apple Music", "https://scout-probe.invalid/", "music"), null); frame.ShowState(WebPageState.Opening);
+        var body = new Grid { Margin = new Thickness(12), Children = { plate, frame } }; body.Resources.MergedDictionaries.Add(ThemePalette.Glass);
+        plate.Show(null, LiquidBrushes.CreateFrost(true), 1);
+        var window = Page(body, 380, 420); Pump(100);
+        Draw(window, "common-18-focused");
+        plate.Presence = GlassPresence.Focused(focus.Value); frame.ContentStrength = focus.Content; Pump(100);
+        Draw(window, "common-19-unfocused");
+        var rim = plate.Children.OfType<GlassRim>().Single(); var shadow = plate.Children.OfType<ContactShadow>().Single();
+        Check(rim.Light == GlassPresence.Unfocused.Light && shadow.Presence == GlassPresence.Unfocused.Shadow, "focus: the edge and the shadow go down with the glass");
+        Check(frame.Handle.Opacity == 0.5 && frame.Opacity == 1, "focus: the header goes to half, and the page keeps its strength");
+        window.Close();
     }
 
     static void NoticeOverDocument()

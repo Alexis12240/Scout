@@ -39,7 +39,7 @@ public partial class PreviewView
     // About 30 MB in memory. A longer document is read again for each word.
     const int MaxKeptLetters = 1_500_000;
 
-    static readonly Brush MatchOnPaper = Frozen(0x59, 0xFF, 0xB9, 0x28), CurrentWhileLoading = Frozen(0x99, 0xFF, 0xB9, 0x28), CurrentLine = Frozen(0xFF, 0x9A, 0x67, 0x00);
+    static readonly Brush MatchOnPaper = Frozen(0x59, ThemePalette.Amber.R, ThemePalette.Amber.G, ThemePalette.Amber.B), CurrentWhileLoading = Frozen(0x99, ThemePalette.Amber.R, ThemePalette.Amber.G, ThemePalette.Amber.B), CurrentLine = Frozen(0xFF, 0x9A, 0x67, 0x00);
 
     static Brush Frozen(byte a, byte r, byte g, byte b)
     {

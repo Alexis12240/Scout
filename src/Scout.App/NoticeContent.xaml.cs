@@ -30,7 +30,8 @@ public partial class NoticeContent : UserControl
     internal void Show(Notice notice)
     {
         Icon.Data=(Geometry)Resources[notice.Icon];
-        if(notice.Warns)Icon.Fill=(Brush)Resources["WarningFill"];else Icon.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,"Ink");
+        // The colour goes in the icon, never in the letters.
+        Icon.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,notice.Warns?"AmberBrush":"Ink");
         Own.Source=notice.Own;
         Icon.Visibility=notice.Own is null?Visibility.Visible:Visibility.Collapsed;
         Title.Text=notice.Title;

@@ -23,6 +23,7 @@ internal sealed partial class WebWidgetWindow : Window
     readonly Grid body=new(){Margin=new Thickness(Room),UseLayoutRounding=true,SnapsToDevicePixels=true};
     readonly GlassPlate glass=new(Radius,slim:false){VerticalAlignment=VerticalAlignment.Top};
     readonly WebWidgetFrame frame=new();
+    readonly FocusFade focus=new();
     readonly WebWidgetState sizes;
     readonly PageIcons icons;
     readonly Func<Size,double,(Point Corner,bool FromRight)> place;
@@ -78,6 +79,7 @@ internal sealed partial class WebWidgetWindow : Window
         frame.ShowPage(page,icons.Find(page));
 
         glass.Unsettled+=StartTicking;
+        focus.Unsettled+=StartTicking;focus.Jumped+=ShowFocus;
         frame.CloseRequested+=()=>Leave();
         frame.ExpandRequested+=()=>ExpandRequested?.Invoke();
         frame.RetryRequested+=()=>{if(this.page?.State==WebPageState.Refused)Refused?.Invoke(false);this.page?.Retry();};
@@ -141,7 +143,7 @@ internal sealed partial class WebWidgetWindow : Window
         bool visible=IsVisible;
         closing=-1;fading=false;turn++;
         body.BeginAnimation(OpacityProperty,!visible&&Motion.Level==MotionLevel.Reduced?Motion.FadeFloating(1,0):null);
-        if(!visible){growth=ScoutMotion.Enabled?0:1;speed=0;}
+        if(!visible){growth=ScoutMotion.Enabled?0:1;speed=0;focus.Watch(true);ShowFocus();}
         Prepare();
         if(!visible)ChooseWelcome(address);
         else if(welcoming&&address is not null){ShowGlass(live,material,edge);Activate();Enter(address);return;}
@@ -216,6 +218,7 @@ internal sealed partial class WebWidgetWindow : Window
         closing=-1;growth=0;fading=false;turn++;
         body.BeginAnimation(OpacityProperty,null);
         glass.Detach();
+        focus.Watch(false);
         ForgetAside();
         Hide();
         Slept?.Invoke();
@@ -229,7 +232,7 @@ internal sealed partial class WebWidgetWindow : Window
         if(gone)return;
         gone=true;
         NetworkChange.NetworkAvailabilityChanged-=OnNetwork;
-        StopTicking();StopGliding();glass.Detach();
+        StopTicking();StopGliding();glass.Detach();focus.Watch(false);
         page?.Dispose();
         Finished?.Invoke();
     }
@@ -257,7 +260,8 @@ internal sealed partial class WebWidgetWindow : Window
         double dt=frames.Advance(e);
         if(dt<=0)return;
         glass.Advance(dt);
-        if(fading){if(glass.Settled)StopTicking();return;}
+        if(!focus.Settled){focus.Advance(dt);ShowFocus();}
+        if(fading){if(glass.Settled&&focus.Settled)StopTicking();return;}
         if(closing>=0)
         {
             closing+=dt/Motion.FloatLeaveSeconds;
@@ -275,10 +279,12 @@ internal sealed partial class WebWidgetWindow : Window
             }
             if(Math.Abs(1-growth)<0.0008&&Math.Abs(speed)<0.02){growth=1;speed=0;Pose(1);glass.Moved();Landed();return;}
         }
-        else if(glass.Settled){StopTicking();return;}
+        else if(glass.Settled&&focus.Settled){StopTicking();return;}
         Pose(growth);
         glass.Moved();
     }
+
+    void ShowFocus(){glass.Presence=GlassPresence.Focused(focus.Value);frame.ContentStrength=focus.Content;}
 
     /// <summary>From a drop beside the bar to the whole window. The overshoot stays inside the room of the shadow.</summary>
     void Pose(double t)
