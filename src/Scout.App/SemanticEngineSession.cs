@@ -115,6 +115,27 @@ internal sealed class SemanticEngineSession : IDisposable, IAsyncDisposable
         var info=await coordinator.ProfileAsync(token).ConfigureAwait(false);
         return new(info.Id,info.Dimension);
     }
+    readonly object interactiveStartGate=new();
+    Task<SemanticEngineInfo>? interactiveStart;
+    /// <summary>Info for a typed query. Loading the model takes seconds and every keystroke cancels the
+    /// previous query: the caller stops waiting, but the start goes on and the next query joins it.
+    /// Retiring the session still cancels the start.</summary>
+    internal Task<SemanticEngineInfo> InfoForQuery(CancellationToken token)
+    {
+        if(token.IsCancellationRequested)return Task.FromCanceled<SemanticEngineInfo>(token);
+        Task<SemanticEngineInfo> start;
+        lock(interactiveStartGate)
+        {
+            if(interactiveStart is null||interactiveStart.IsCompleted)
+            {
+                interactiveStart=Info(CancellationToken.None);
+                // Every caller may have left by the time it fails; the next query starts again and reports it.
+                _=interactiveStart.ContinueWith(t=>_=t.Exception,CancellationToken.None,TaskContinuationOptions.OnlyOnFaulted,TaskScheduler.Default);
+            }
+            start=interactiveStart;
+        }
+        return start.WaitAsync(token);
+    }
     internal Task<float[][]> Embed(string[] texts,string kind,CancellationToken token)
     {
         if(kind is not ("document" or "query" or "similarity" or "code")||(kind is "similarity" or "code")&&!Options.Native)
