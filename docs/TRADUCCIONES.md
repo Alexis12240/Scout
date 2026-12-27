@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2146 (`es-MX` / `en-US`)  
-- `Scout.App`: 1728 claves
+**Total de claves sincronizadas:** 2151 (`es-MX` / `en-US`)  
+- `Scout.App`: 1733 claves
 - `Scout.Core`: 292 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1847,7 +1847,12 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Voice.Transcribing` | `Scout.App` | `VoiceTranscribing` | Transcribiendo dictado… | Transcribing dictation… |
 | `Voice.ErrorMicDenied` | `Scout.App` | `VoiceErrorMicDenied` | Sin permiso para usar el micrófono. Revisa la privacidad de Windows. | No permission to use the microphone. Check Windows privacy settings. |
 | `Voice.ErrorMicUnavailable` | `Scout.App` | `VoiceErrorMicUnavailable` | No se encontró un micrófono activo disponible. | No active microphone is available. |
-| `Voice.ErrorRuntimeUnavailable` | `Scout.App` | `VoiceErrorRuntimeUnavailable` | El motor local de voz (Whisper) no está disponible. | The local speech engine (Whisper) is not available. |
+| `Voice.ErrorRuntimeUnavailable` | `Scout.App` | `VoiceErrorRuntimeUnavailable` | Falta el motor de voz: la carpeta «runtime» tiene que estar junto a Scout. | The speech engine is missing: the "runtime" folder must be next to Scout. |
+| `Voice.Preparing` | `Scout.App` | `VoicePreparing` | Te escucho, preparando la voz… | Listening, getting the voice ready… |
+| `Voice.Listening` | `Scout.App` | `VoiceListening` | Te escucho… | Listening… |
+| `Voice.NoSpeech` | `Scout.App` | `VoiceNoSpeech` | No entendí ninguna palabra. Prueba más cerca del micrófono. | No words were understood. Try closer to the microphone. |
+| `Voice.NoAudio` | `Scout.App` | `VoiceNoAudio` | No llega sonido de «{0}». Elige otro micrófono en Ajustes, Voz. | No sound is coming from "{0}". Choose another microphone in Settings, Voice. |
+| `Voice.ErrorRuntimeDamaged` | `Scout.App` | `VoiceErrorRuntimeDamaged` | El motor de voz está incompleto o dañado. Vuelve a copiar la carpeta «runtime» junto a Scout. | The speech engine is incomplete or damaged. Copy the "runtime" folder next to Scout again. |
 | `Voice.ErrorGeneric` | `Scout.App` | `VoiceErrorGeneric` | No se pudo completar el dictado ({0}). | Dictation could not be completed ({0}). |
 | `Voice.EnrollmentTitle` | `Scout.App` | `VoiceEnrollmentTitle` | Configurar «Hey Scout» | Set up "Hey Scout" |
 | `Voice.EnrollmentSaved` | `Scout.App` | `VoiceEnrollmentSaved` | Perfil de voz «Hey Scout» guardado. | "Hey Scout" voice profile saved. |
