@@ -2476,13 +2476,6 @@ public partial class MainWindow : Window
         nowPlayingUserForced=false;
         UpdateNowPlayingStripVisibility();
     }
-    internal void OpenPlayingSource()
-    {
-        var track=mediaWidgetService?.CurrentSnapshot;
-        if(track is not {IsAvailable:true})return;
-        if(!RunningApps.FocusMedia(track))
-            NotifyFailure(EnglishLevels?"Couldn't find the player window":"No se encontró la ventana del reproductor");
-    }
     void UpdateNowPlayingStripVisibility()
     {
         if(NowPlayingStrip is null)return;
@@ -2492,6 +2485,7 @@ public partial class MainWindow : Window
         bool playing=snap?.IsPlaying==true;
         bool changed=mediaKey!=key||playing!=mediaWasPlaying;
         if(!hasMedia||changed)nowPlayingUserHidden=false;
+        if(changed&&hasMedia)NamePlayingPage(snap!).Observe("now-playing-page");
         mediaKey=key;
         mediaWasPlaying=playing;
         if(changed||!hasMedia)mediaIdle.Stop();
