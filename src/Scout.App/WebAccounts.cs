@@ -13,10 +13,10 @@ internal enum WebAccount{None,Opened,In,Refused}
 /// <param name="opened">Whether the user has ever opened the page here.</param>
 internal sealed class WebAccounts(string file,Func<string,bool> opened)
 {
-    sealed record Kept(List<string>? In,List<string>? Refused,bool Offered);
+    sealed record Kept(List<string>? In,List<string>? Refused);
 
     readonly Dictionary<string,WebAccount> known=new(StringComparer.OrdinalIgnoreCase);
-    bool read,offered;
+    bool read;
 
     internal event Action? Changed;
 
@@ -27,9 +27,6 @@ internal sealed class WebAccounts(string file,Func<string,bool> opened)
         // Where a session leaves no trace that can be trusted, only what is certain is said.
         return !WebSession.Tells(page)&&opened(page)?WebAccount.Opened:WebAccount.None;
     }
-
-    /// <summary>The invitation to sign in is made once.</summary>
-    internal bool Offered{get{Read();return offered;}set{Read();if(offered==value)return;offered=value;Write();}}
 
     /// <summary>The page has just loaded, with its session or without it.</summary>
     internal void Saw(string page,bool session)
@@ -61,13 +58,12 @@ internal sealed class WebAccounts(string file,Func<string,bool> opened)
         catch(Exception error) when(error is IOException or UnauthorizedAccessException or JsonException){}
         foreach(string page in kept?.In??[])if(WebWidgetCatalog.FindById(page) is not null)known[page]=WebAccount.In;
         foreach(string page in kept?.Refused??[])if(WebWidgetCatalog.FindById(page) is not null)known[page]=WebAccount.Refused;
-        offered=kept?.Offered==true;
     }
 
     void Write()
     {
         List<string> Those(WebAccount state)=>[..known.Where(one=>one.Value==state).Select(one=>one.Key)];
-        try{Directory.CreateDirectory(Path.GetDirectoryName(file)!);File.WriteAllText(file,JsonSerializer.Serialize(new Kept(Those(WebAccount.In),Those(WebAccount.Refused),offered)));}
+        try{Directory.CreateDirectory(Path.GetDirectoryName(file)!);File.WriteAllText(file,JsonSerializer.Serialize(new Kept(Those(WebAccount.In),Those(WebAccount.Refused))));}
         catch(Exception error) when(error is IOException or UnauthorizedAccessException){}
     }
 
