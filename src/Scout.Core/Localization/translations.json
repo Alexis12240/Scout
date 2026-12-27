@@ -1798,6 +1798,48 @@
       "en-US": "Interface animations and transitions."
     },
     {
+      "key": "Settings.Entrance",
+      "field": "SettingsEntrance",
+      "scope": "Scout.App",
+      "es-MX": "Al abrir y cerrar Scout",
+      "en-US": "When Scout opens and closes"
+    },
+    {
+      "key": "Settings.EntranceHint",
+      "field": "SettingsEntranceHint",
+      "scope": "Scout.App",
+      "es-MX": "Cómo aparece y se va la barra.",
+      "en-US": "How the bar comes and goes."
+    },
+    {
+      "key": "Entrance.Capsule",
+      "field": "EntranceCapsule",
+      "scope": "Scout.App",
+      "es-MX": "Cápsula",
+      "en-US": "Capsule"
+    },
+    {
+      "key": "Entrance.Gather",
+      "field": "EntranceGather",
+      "scope": "Scout.App",
+      "es-MX": "Se recoge",
+      "en-US": "Gathers"
+    },
+    {
+      "key": "Entrance.Fade",
+      "field": "EntranceFade",
+      "scope": "Scout.App",
+      "es-MX": "Se apaga",
+      "en-US": "Fades"
+    },
+    {
+      "key": "Entrance.None",
+      "field": "EntranceNone",
+      "scope": "Scout.App",
+      "es-MX": "De golpe",
+      "en-US": "At once"
+    },
+    {
       "key": "Settings.MonitorHint",
       "field": "SettingsMonitorHint",
       "scope": "Scout.App",

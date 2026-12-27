@@ -977,6 +977,14 @@ K	Engine.PowerPending	es-MX	Pendiente
 K	Engine.PowerPending	en-US	Pending
 K	Engine.PythonNotApplicable	es-MX	No aplica al motor nativo
 K	Engine.PythonNotApplicable	en-US	Not applicable to the native engine
+K	Entrance.Capsule	es-MX	Cápsula
+K	Entrance.Capsule	en-US	Capsule
+K	Entrance.Fade	es-MX	Se apaga
+K	Entrance.Fade	en-US	Fades
+K	Entrance.Gather	es-MX	Se recoge
+K	Entrance.Gather	en-US	Gathers
+K	Entrance.None	es-MX	De golpe
+K	Entrance.None	en-US	At once
 K	Error.Browser	es-MX	No se pudo abrir la página dentro de Scout. {0}
 K	Error.Browser	en-US	The page could not be opened inside Scout. {0}
 K	Error.Cancelled	es-MX	Se canceló.
@@ -2711,6 +2719,10 @@ K	Settings.EnginePending	es-MX	Motor pendiente: {0}
 K	Settings.EnginePending	en-US	Engine pending: {0}
 K	Settings.EngineRuntimeLabel	es-MX	Ejecutable
 K	Settings.EngineRuntimeLabel	en-US	Executable
+K	Settings.Entrance	es-MX	Al abrir y cerrar Scout
+K	Settings.Entrance	en-US	When Scout opens and closes
+K	Settings.EntranceHint	es-MX	Cómo aparece y se va la barra.
+K	Settings.EntranceHint	en-US	How the bar comes and goes.
 K	Settings.FP32	es-MX	Dispositivo FP32
 K	Settings.FP32	en-US	FP32 device
 K	Settings.FP32Hint	es-MX	Sólo para PyTorch FP32. Con llama.cpp usa Dispositivo del motor nativo. En FP32, Auto usa NVIDIA con corriente y CPU en batería; CUDA fuerza NVIDIA.
@@ -6418,6 +6430,13 @@ C	scout-pref-ejecutable-nativo	Category	en-US	Scout
 C	scout-pref-ejecutable-nativo	Detail	es-MX	Abrir este ajuste de Scout.
 C	scout-pref-ejecutable-nativo	Detail	en-US	Open this Scout setting.
 C	scout-pref-ejecutable-nativo	Aliases	*	scout Ejecutable nativo Native executable   Native executable · Scout
+C	scout-pref-entrada	Title	es-MX	Al abrir y cerrar Scout · Scout
+C	scout-pref-entrada	Title	en-US	When Scout opens and closes · Scout
+C	scout-pref-entrada	Category	es-MX	Scout
+C	scout-pref-entrada	Category	en-US	Scout
+C	scout-pref-entrada	Detail	es-MX	Abrir este ajuste de Scout.
+C	scout-pref-entrada	Detail	en-US	Open this Scout setting.
+C	scout-pref-entrada	Aliases	*	scout Al abrir y cerrar Scout When Scout opens and closes abrir cerrar capsula entrada salida desvanecer open close capsule fade  When Scout opens and closes · Scout
 C	scout-pref-favoritos-automaticos	Title	es-MX	Favoritos automáticos · Scout
 C	scout-pref-favoritos-automaticos	Title	en-US	Automatic favorites · Scout
 C	scout-pref-favoritos-automaticos	Category	es-MX	Scout
@@ -7303,34 +7322,35 @@ C	windows-terminal	Aliases	*	windows terminal wt wt.exe terminal windows abrir o
 P	0	scout-pref-ejecutable-nativo
 P	1	scout-pref-modelo-nativo
 P	2	scout-pref-movimiento
-P	3	scout-pref-oscurecimiento
-P	4	scout-pref-tema
-P	5	scout-pref-tipografia
-P	6	scout-pref-transparencia
-P	7	scout-pref-actualizaciones
-P	8	scout-pref-atajo-alternativo
-P	9	scout-pref-barra-compacta
-P	10	scout-pref-buscar-actualizaciones
-P	11	scout-pref-desplazamiento-suavizado
-P	12	scout-pref-favoritos-automaticos
-P	13	scout-pref-iconos-de-controles
-P	14	scout-pref-idioma-de-la-interfaz
-P	15	scout-pref-inicio-automatico
-P	16	scout-pref-monitor-de-apertura
-P	17	scout-pref-nucleo-de-indexacion-ntfs
-P	18	scout-pref-preferencias-de-busqueda-locales
-P	19	scout-pref-recordar-mis-elecciones-de-busqueda
-P	20	scout-pref-tecla-windows
-P	21	scout-pref-color-de-scout
-P	22	scout-pref-mascota-de-scout
-P	23	scout-pref-alcance-del-siguiente-plan
-P	24	scout-pref-busqueda-por-significado
-P	25	scout-pref-contenido-multimedia
-P	26	scout-pref-dispositivo-del-motor-nativo
-P	27	scout-pref-idioma-del-texto-en-imagenes
-P	28	scout-pref-leer-texto-de-imagenes
-P	29	scout-pref-motor
-P	30	scout-pref-ocr-selectivo-de-paginas-pdf
-P	31	scout-pref-procesamiento
-P	32	scout-pref-rutas-efectivas-del-motor
-P	33	scout-pref-transcribir-audio
+P	3	scout-pref-entrada
+P	4	scout-pref-oscurecimiento
+P	5	scout-pref-tema
+P	6	scout-pref-tipografia
+P	7	scout-pref-transparencia
+P	8	scout-pref-actualizaciones
+P	9	scout-pref-atajo-alternativo
+P	10	scout-pref-barra-compacta
+P	11	scout-pref-buscar-actualizaciones
+P	12	scout-pref-desplazamiento-suavizado
+P	13	scout-pref-favoritos-automaticos
+P	14	scout-pref-iconos-de-controles
+P	15	scout-pref-idioma-de-la-interfaz
+P	16	scout-pref-inicio-automatico
+P	17	scout-pref-monitor-de-apertura
+P	18	scout-pref-nucleo-de-indexacion-ntfs
+P	19	scout-pref-preferencias-de-busqueda-locales
+P	20	scout-pref-recordar-mis-elecciones-de-busqueda
+P	21	scout-pref-tecla-windows
+P	22	scout-pref-color-de-scout
+P	23	scout-pref-mascota-de-scout
+P	24	scout-pref-alcance-del-siguiente-plan
+P	25	scout-pref-busqueda-por-significado
+P	26	scout-pref-contenido-multimedia
+P	27	scout-pref-dispositivo-del-motor-nativo
+P	28	scout-pref-idioma-del-texto-en-imagenes
+P	29	scout-pref-leer-texto-de-imagenes
+P	30	scout-pref-motor
+P	31	scout-pref-ocr-selectivo-de-paginas-pdf
+P	32	scout-pref-procesamiento
+P	33	scout-pref-rutas-efectivas-del-motor
+P	34	scout-pref-transcribir-audio

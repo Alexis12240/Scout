@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Scout.Core;
 using Scout.Glass;
 namespace Scout;
 
@@ -12,7 +13,7 @@ public partial class MainWindow
     const double FocusSeconds=0.20;
     IslandFrameClock presenceClock;
     readonly ScaleTransform arriveScale=new(1,1);
-    bool presenceTicking,arriving,arriveSeen;
+    bool presenceTicking,arriving,arriveSeen,arriveGathered;
     double arriveSeconds,focus=1.0,focusTarget=1.0,barLit;
 
     void AttachPresence()
@@ -38,7 +39,10 @@ public partial class MainWindow
     void Arrive()
     {
         focus=focusTarget=1.0;
-        arriving=Motion.Enabled;
+        string mode=Entrance();
+        arriving=Motion.Enabled&&mode!=EntranceModes.None;
+        arriveGathered=mode==EntranceModes.Gather;
+        if(mode==EntranceModes.Capsule)OpenCapsule();
         arriveSeen=false;
         arriveSeconds=0.0;
         ShowPresence();
@@ -48,6 +52,7 @@ public partial class MainWindow
     /// <summary>Whoever is already writing is not made to wait.</summary>
     void FinishArrival()
     {
+        if(barMoving&&!barLeaving)FinishBar();
         if(!arriving)return;
         arriving=false;
         ShowPresence();
@@ -87,7 +92,7 @@ public partial class MainWindow
         {
             if(arriveSeen)arriveSeconds+=dt;
             arriveSeen=true;
-            arriving=arriveSeconds<GlassPresence.ArriveSeconds;
+            arriving=arriveSeconds<(arriveGathered?Spring.Shape.Settle:GlassPresence.ArriveSeconds);
         }
         double step=dt/FocusSeconds,left=focusTarget-focus;
         focus=Math.Abs(left)<=step?focusTarget:focus+Math.Sign(left)*step;
@@ -97,6 +102,8 @@ public partial class MainWindow
 
     void ShowPresence()
     {
+        // What goes away does not dim on its way because another application already has the focus.
+        if(leaving!=0)return;
         double arrived=arriving?GlassPresence.Arrived(arriveSeconds):1.0;
         var presence=GlassPresence.Arriving(arrived)*GlassPresence.Focused(focus);
         barGlass.Presence=presence with{Light=presence.Light*(1.0-(1.0-GlassPresence.EdgeBesideLight)*barLit)};
@@ -104,7 +111,7 @@ public partial class MainWindow
 
         // It grows from the middle of the bar, which neither rises nor falls.
         arriveScale.CenterX=Stage.ActualWidth*0.5;arriveScale.CenterY=CompactBarHeight*0.5;
-        double scale=0.985+0.015*arrived;
+        double scale=!arriving||barMoving?1.0:arriveGathered?GatheredScale+(1.0-GatheredScale)*Spring.Shape.At(arriveSeconds):0.985+0.015*arrived;
         bool scaled=arriveScale.ScaleX!=scale;
         arriveScale.ScaleX=arriveScale.ScaleY=scale;
         var transform=arriving?arriveScale:Transform.Identity;

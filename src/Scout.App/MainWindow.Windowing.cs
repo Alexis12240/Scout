@@ -134,10 +134,13 @@ public partial class MainWindow
         if(!LiquidSpring.MotionEnabled)
         {
             playerMoving=false;
+            EndCoverTravel();
+            UpdatePlayingBars();
             FitCompactHeight();
             liquidBackdrop?.UpdateCrops();
             return;
         }
+        BeginCoverTravel();
         playerMoving=true;
         playerProgress=NowPlayingStrip.ExpandProgress;
         if(playerProgress is <=0.001 or >=1.0)playerClosing=NowPlayingStrip.IsExpanded?0.0:1.0;
@@ -239,39 +242,47 @@ public partial class MainWindow
         // Nobody can see a hidden window move: finish at once so its layout is right when it returns.
         if(exiting||!IsVisible||!LiquidSpring.MotionEnabled)dt=10.0;
         const double changeOfMind=0.12;
-        playerClosing=LiquidSpring.Sat(playerClosing+(NowPlayingStrip?.IsExpanded==true?-dt:dt)/changeOfMind);
+        if(!MoveBar(dt))return;
+        bool playerOut=NowPlayingStrip?.IsExpanded==true&&!barLeaving,held=BarHoldsDrops;
+        playerClosing=LiquidSpring.Sat(playerClosing+(playerOut?-dt:dt)/changeOfMind);
         panelClosing=LiquidSpring.Sat(panelClosing+(panelOpening?-dt:dt)/changeOfMind);
-        if(playerMoving&&NowPlayingStrip is {} strip)
+        if(playerMoving&&!held&&NowPlayingStrip is {} strip)
         {
-            double t=LiquidSpring.Sat(strip.ExpandProgress+(strip.IsExpanded?dt/LiquidIslandMotion.PlayerOpenSeconds:-dt/LiquidIslandMotion.PlayerCloseSeconds));
-            if(t==(strip.IsExpanded?1.0:0.0))
+            double t=LiquidSpring.Sat(strip.ExpandProgress+(playerOut?dt/LiquidIslandMotion.PlayerOpenSeconds:-dt/(barLeaving?CapsuleMotion.SwallowSeconds:LiquidIslandMotion.PlayerCloseSeconds)));
+            // Taken in by the bar that goes away, it stays out of sight without closing.
+            if(!barLeaving&&t==(playerOut?1.0:0.0))
             {
                 playerMoving=false;
                 strip.ShowProgress(t,IslandPose.None,0.0);
+                EndCoverTravel();
+                UpdatePlayingBars();
                 FitCompactHeight();
             }
-            else playerProgress=t;
+            else playerProgress=Math.Max(t,0.0001);
         }
-        if(panelMoving)
+        if(panelMoving&&!held)
         {
-            panelProgress=LiquidSpring.Sat(panelProgress+(panelOpening?dt/LiquidIslandMotion.PanelOpenSeconds:-dt/LiquidIslandMotion.PanelCloseSeconds));
-            if(panelProgress==(panelOpening?1.0:0.0))
+            panelProgress=LiquidSpring.Sat(panelProgress+(panelOpening?dt/LiquidIslandMotion.PanelOpenSeconds:-dt/(barLeaving?CapsuleMotion.SwallowSeconds:LiquidIslandMotion.PanelCloseSeconds)));
+            if(barLeaving)panelProgress=Math.Max(panelProgress,0.0001);
+            else if(panelProgress==(panelOpening?1.0:0.0))
             {
                 var done=resultsCollapseCompleted;
                 StopResultsIslandReveal();
                 done?.Invoke();
             }
         }
-        ownGlass=LiquidSpring.Sat(ownGlass+(playerMoving||panelMoving?-dt/0.05:dt/0.12));
-        if(!playerMoving&&!panelMoving&&ownGlass>=1.0){DrawIslands();StopIslandMotion();return;}
+        ownGlass=LiquidSpring.Sat(ownGlass+(playerMoving||panelMoving||barMoving?-dt/0.05:dt/0.12));
+        if(!playerMoving&&!panelMoving&&!barMoving&&ownGlass>=1.0){DrawIslands();StopIslandMotion();return;}
         DrawIslands();
     }
 
     void DrawIslands()
     {
         if(!islandsTicking||BarIsland is null||NowPlayingStrip is null||BarIsland.ActualWidth<2)return;
-        double width=BarIsland.ActualWidth,upperBottom=BarIsland.ActualHeight,upperWidth=width;
-        var bar=IslandPose.Rest(new Rect(0,0,width,upperBottom),LiquidIslandMotion.BarCornerRadius);
+        double width=BarIsland.ActualWidth,upperBottom=BarIsland.ActualHeight;
+        if(barMoving)ShowBar();
+        var bar=IslandPose.Rest(BarBox,LiquidIslandMotion.BarCornerRadius);
+        double upperWidth=bar.Box.Width;
         var player=IslandPose.None;
         double push=0.0;
         if(NowPlayingStrip.Visibility==Visibility.Visible)
@@ -280,6 +291,7 @@ public partial class MainWindow
             player=playerMoving?LiquidIslandMotion.Player(Math.Max(0.0001,playerProgress),rest,playerClosing):IslandPose.Rest(rest,LiquidIslandMotion.PlayerCornerRadius);
             if(playerMoving)
             {
+                ShowCoverTravel(rest);
                 NowPlayingStrip.ShowProgress(Math.Clamp(playerProgress,0.0001,0.9999),player,rest.Top);
                 // The player pushes the results down on its way out and lets them rise again on its way in.
                 push=Math.Clamp(player.Box.Bottom-rest.Bottom,-(NowPlayingBar.BarHeight+NowPlayingBar.IslandGap),NowPlayingBar.IslandGap);

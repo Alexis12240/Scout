@@ -89,6 +89,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     ComboBox? referenceDeviceChoice;
     bool restoringEngine;
     internal bool Smooth,Semantic,Backdrop,LiquidRefraction,WakeWordEnabled,SpeechEnhancerEnabled,UseWindowsKey,Startup,Compact,AutoFavorites,Animations,QueryLearning;
+    internal string Entrance=EntranceModes.Capsule;
     internal string SpeechLanguage,MicrophoneId;
     internal List<string> EnabledWebWidgets,EnabledOwnWidgets,QuietWidgets,QuotingWidgets;
     /// <summary>Asked before a page is turned off, with the pages that are on.</summary>
@@ -172,7 +173,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         EnabledWebWidgets=[..settings.EnabledWebWidgets];EnabledOwnWidgets=[..settings.EnabledOwnWidgets];QuietWidgets=[..settings.QuietWidgets];QuotingWidgets=[..settings.QuotingWidgets];
         hasVoiceProfile=!string.IsNullOrWhiteSpace(settings.WakeWordProfileJson);
         UseWindowsKey=settings.UseWindowsKey;
-        Startup=settings.StartWithWindows;Compact=settings.CompactLauncher;AutoFavorites=settings.AutomaticFavorites;QueryLearning=settings.QueryLearningEnabled;Animations=settings.UseAnimations;Tint=settings.BackdropTint;
+        Startup=settings.StartWithWindows;Compact=settings.CompactLauncher;AutoFavorites=settings.AutomaticFavorites;QueryLearning=settings.QueryLearningEnabled;Animations=settings.UseAnimations;Entrance=EntranceModes.Normalize(settings.Entrance);Tint=settings.BackdropTint;
         section=initialSection;
         Style=(Style)Application.Current.FindResource("ScoutWindow");Title="Scout · "+UiText.Get(PreferenceSections.Label(section));Width=760;Height=620;MinWidth=600;MinHeight=420;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         this.UseTheme(Control.ForegroundProperty,"Ink");
@@ -259,6 +260,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         edge.ValueChanged+=(_,_)=>{GlassRelief=(int)Math.Round(edge.Value);edgeValue.Text=$"{GlassRelief} %";MarkChanged(true);};
         Choice(PreferenceSection.Appearance,UiStrings.SettingsFont,UiStrings.SettingsFontHint,"Aa",new[]{"Google Sans","Inter","Segoe UI","Arial"},Typeface,value=>Typeface=value);
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsMotion,UiStrings.SettingsMotionHint,"material:play",Animations,value=>Animations=value);
+        Choice(PreferenceSection.Appearance,UiStrings.SettingsEntrance,UiStrings.SettingsEntranceHint,"material:layers",EntranceModes.All,Entrance,value=>Entrance=value,EntranceModes.Label,"capsula entrada salida animacion capsule open close");
         Choice(PreferenceSection.General,UiStrings.SettingsMonitor,UiStrings.SettingsMonitorHint,"\uE7F4",new[]{MonitorModes.Cursor,MonitorModes.Primary,MonitorModes.Previous},MonitorMode,value=>MonitorMode=value,MonitorModes.Label);
         shortcutEditor=new ShortcutEditor();
         shortcutEditor.SetValue(Modifiers,VirtualKey);
@@ -641,7 +643,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     [
         (UiStrings.GroupScout,[UiStrings.SettingsLanguage,UiStrings.SettingsMonitor,UiStrings.SettingsStartup]),
         (UiStrings.GroupGlass,[UiStrings.SettingsGlassPreview,UiStrings.SettingsTransparency,UiStrings.SettingsTint,UiStrings.SettingsGlassIntensity,UiStrings.GlassRelief]),
-        (UiStrings.GroupColorMotion,[UiStrings.SettingsTheme,UiStrings.SettingsColor,UiStrings.SettingsMotion,UiStrings.SettingsScroll]),
+        (UiStrings.GroupColorMotion,[UiStrings.SettingsTheme,UiStrings.SettingsColor,UiStrings.SettingsMotion,UiStrings.SettingsEntrance,UiStrings.SettingsScroll]),
         (UiStrings.GroupTextIcons,[UiStrings.SettingsFont,UiStrings.SettingsIcons,UiStrings.SettingsCompact]),
         (UiStrings.GroupLearning,[UiStrings.SettingsFavorites,UiStrings.SettingsLearning,UiStrings.SettingsLocalSearch]),
         (UiStrings.GroupFiles,[UiStrings.SettingsNtfs,UiStrings.SettingsWindowsSearch]),
@@ -963,7 +965,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     void CopyTo(ScoutSettings settings)
     {
         settings.HotkeyModifiers=Modifiers;settings.HotkeyKey=VirtualKey;
-        settings.Typeface=Typeface;settings.SmoothScrolling=Smooth;settings.UseAnimations=Animations;settings.ThemeMode=SelectedTheme;settings.UILanguage=UILanguage;settings.UpdateCheckMode=UpdateMode;settings.UpdateChannel=UpdateChannels.Normalize(UpdateChannel);
+        settings.Typeface=Typeface;settings.SmoothScrolling=Smooth;settings.UseAnimations=Animations;settings.Entrance=Entrance;settings.ThemeMode=SelectedTheme;settings.UILanguage=UILanguage;settings.UpdateCheckMode=UpdateMode;settings.UpdateChannel=UpdateChannels.Normalize(UpdateChannel);
         settings.UseWindowsKey=UseWindowsKey;settings.StartWithWindows=Startup;
         settings.SemanticMode=SemanticMode;settings.MonitorMode=MonitorMode;
         settings.SemanticScope=Scope;settings.SemanticDevice=Device;

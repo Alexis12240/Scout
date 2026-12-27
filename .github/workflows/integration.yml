@@ -6,7 +6,7 @@ name: Pruebas completas
 # ya está en el traspaso y sus arreglos están en la unión.
 on:
   push:
-    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final, feature/cristal-sin-congelarse, feature/cristal-sin-congelarse-2, feature/cristal-version-2 ]
+    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final, feature/cristal-sin-congelarse, feature/cristal-sin-congelarse-2, feature/cristal-version-2, feature/cristal-capsula ]
   workflow_dispatch:
 
 permissions:
@@ -116,6 +116,18 @@ jobs:
         if: always()
         timeout-minutes: 6
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --quiet-notices
+      - name: Coming, going and the music button
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --entrance
+      - name: Upload the capsule and the music button
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: entrance
+          path: tests/Scout.Startup.Checks/bin/Release/**/entrance-*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload the notices
         if: always()
         uses: actions/upload-artifact@v4

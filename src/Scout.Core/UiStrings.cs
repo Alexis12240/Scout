@@ -262,6 +262,12 @@ public static partial class UiStrings
     public static readonly UiString UpdatesReadyNotice=S("Updates.ReadyNotice","Scout {0} ya se descargó. Abre el aviso para instalarla cuando quieras.","Scout {0} is downloaded. Open this notice to install it whenever you like.");
     public static readonly UiString SettingsMotion=S("Settings.Motion","Movimiento","Motion");
     public static readonly UiString SettingsMotionHint=S("Settings.MotionHint","Animaciones y transiciones de la interfaz.","Interface animations and transitions.");
+    public static readonly UiString SettingsEntrance=S("Settings.Entrance","Al abrir y cerrar Scout","When Scout opens and closes");
+    public static readonly UiString SettingsEntranceHint=S("Settings.EntranceHint","Cómo aparece y se va la barra.","How the bar comes and goes.");
+    public static readonly UiString EntranceCapsule=S("Entrance.Capsule","Cápsula","Capsule");
+    public static readonly UiString EntranceGather=S("Entrance.Gather","Se recoge","Gathers");
+    public static readonly UiString EntranceFade=S("Entrance.Fade","Se apaga","Fades");
+    public static readonly UiString EntranceNone=S("Entrance.None","De golpe","At once");
     public static readonly UiString SettingsMonitorHint=S("Settings.MonitorHint","Dónde aparece Scout al abrirlo.","Where Scout appears when opened.");
     public static readonly UiString SettingsWindowsKey=S("Settings.WindowsKey","Tecla Windows","Windows key");
     public static readonly UiString SettingsWindowsKeyHint=S("Settings.WindowsKeyHint","Usar Windows sola para mostrar Scout.","Press the Windows key alone to show Scout.");
