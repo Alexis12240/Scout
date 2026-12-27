@@ -188,10 +188,18 @@ internal static partial class Program
             await Play(spotify);
             Check(await Until(()=>Says(apple,"song.paused"))&&await Says(spotify,"!song.paused"),"one music: and back again");
             Check(await Says(apple,"!cover.paused"),"one music: the silent cover is left alone");
-            await Play(apple);
-            Check(await Until(async()=>await Says(spotify,"song.paused")!=await Says(apple,"song.paused")),"one music: changing in a hurry also leaves only one");
-            await Task.Delay(500);
-            Check(await Says(spotify,"song.paused")!=await Says(apple,"song.paused"),"one music: and it stays that way");
+            // From one to the other before the browser has said that the one before stopped.
+            for(int turn=0;turn<6;turn++)
+            {
+                var (now,before)=turn%2==0?(apple,spotify):(spotify,apple);
+                var since=System.Diagnostics.Stopwatch.StartNew();
+                await Play(now);
+                Check(await Until(()=>Says(before,"song.paused"))&&since.ElapsedMilliseconds<2000,$"one music: changing in a hurry also stops the one before at once ({turn+1}, {since.ElapsedMilliseconds} ms)");
+                await Task.Delay(200);
+                Check(await Says(now,"!song.paused&&song.volume===0.8"),"one music: and the one that was asked for goes on");
+            }
+            await Task.Delay(5000);
+            Check(await Says(spotify,"!song.paused&&song.volume===0.8")&&await Says(apple,"song.paused"),"one music: and it stays that way");
         }
         finally
         {
