@@ -118,7 +118,7 @@ public static class DictationWorker
                     return 0;
                 }
 
-                if (frame.Value.Kind != DictationMessageKind.Transcribe)
+                if (frame.Value.Kind is not (DictationMessageKind.Transcribe or DictationMessageKind.TranscribePartial))
                 {
                     await TryWriteErrorAsync(output, "unsupported_operation", CancellationToken.None).ConfigureAwait(false);
                     continue;
@@ -131,7 +131,7 @@ public static class DictationWorker
                     samples = decodedSamples;
                     string transcript = samples.Length == 0
                         ? string.Empty
-                        : (whisper.Transcribe(samples, language, threads, init.VadModelPath, init.InitialPrompt) ?? string.Empty).Trim();
+                        : (whisper.Transcribe(samples, language, threads, init.VadModelPath, init.InitialPrompt, partial: frame.Value.Kind == DictationMessageKind.TranscribePartial) ?? string.Empty).Trim();
                     byte[] payload = DictationFraming.EncodeTranscript(transcript);
                     await DictationFraming.WriteFrameAsync(output, DictationMessageKind.Transcript, payload, DictationFraming.MaxResponseFrameBytes, CancellationToken.None).ConfigureAwait(false);
                 }
