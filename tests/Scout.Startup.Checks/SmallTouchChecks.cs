@@ -52,6 +52,8 @@ internal static partial class Program
             string[] Opened()=>[..Rows().Where(row=>row.Group==ResultGroups.Opened).Select(row=>row.Hit.Path)];
             Check(Opened().SequenceEqual([kept,folder]),"opened: with nothing written, what was opened last goes first and what is gone is left out: "+string.Join(", ",Opened()));
             Check(Rows().FirstOrDefault()?.Group==ResultGroups.Opened,"opened: on top of the list");
+            string when=UiText.Get(UiStrings.OpenedMinutes,3);
+            Check(Rows()[0].Subtitle.EndsWith(when,StringComparison.Ordinal)&&!Rows()[0].Subtitle.Contains('\\'),"opened: it says its folder and how long ago: "+Rows()[0].Subtitle);
             await Task.Delay(300);Picture("opened");
             await (Task)Call(window,"ClearOpened")!;
             var saved=ScoutSettings.Load();
@@ -66,7 +68,13 @@ internal static partial class Program
             await Search("scoutprobe");filters.Selected=SearchModes.Photos;await Search("scoutprobe");
             bool offered=await When(()=>there.IsVisible);
             Check(offered,"elsewhere: with no photos, it says where there are results: "+((TextBlock)Get(window,"EmptyStateTitle")!).Text);
-            await Task.Delay(200);Picture("elsewhere");
+            // The same search is repeated by itself: what was already said does not blink.
+            bool blinked=false;void Look(object? s,EventArgs e)=>blinked|=!there.IsVisible;
+            CompositionTarget.Rendering+=Look;
+            try{for(int i=0;i<3;i++){await ((Task)Call(window,"RefreshResults",false)!).WaitAsync(TimeSpan.FromSeconds(20));await Task.Delay(80);}}
+            finally{CompositionTarget.Rendering-=Look;}
+            Check(!blinked,"elsewhere: and it stays while the same is searched again");
+            Picture("elsewhere");
             if(offered)
             {
                 Press(there);

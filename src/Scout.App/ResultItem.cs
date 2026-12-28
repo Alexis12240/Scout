@@ -197,7 +197,7 @@ internal sealed partial class ResultItem : System.ComponentModel.INotifyProperty
     public ResultItem(Hit hit,string group,CommandSpec? command=null)
     {
         Hit=hit;Group=group;Command=command;
-        subtitle=command?.Category==CommandCategories.Scout?"Scout · "+command.Detail:command?.Category ?? (hit.Kind is HitKinds.File or HitKinds.Folder ? hit.Path : hit.Kind==HitKinds.Web ? "Google" : "");
+        subtitle=command?.Category==CommandCategories.Scout?"Scout · "+command.Detail:command?.Category ?? (group==ResultGroups.Opened ? hit.Project : hit.Kind is HitKinds.File or HitKinds.Folder ? hit.Path : hit.Kind==HitKinds.Web ? "Google" : "");
         if(hit.Media is not null)
         {
             subtitle=ResultText.MediaSubtitle(hit);

@@ -19,17 +19,18 @@ public partial class MainWindow
     Elsewhere? elsewhere;
 
     /// <summary>Says where the results are and offers to go there. The first time it only starts to look.</summary>
-    bool ShowElsewhere(bool nothing,string query)
+    /// <param name="settled">The search has ended. The same one is repeated by itself now and then, and what was already said stays meanwhile.</param>
+    bool ShowElsewhere(bool nothing,bool settled,string query)
     {
-        if(!nothing||mode is SearchModes.All or SearchModes.Web or SearchModes.System or SearchModes.Semantic)
+        var asked=(query,mode,RootFilter.SelectedIndex>0?RootFilter.SelectedItem as string:null);
+        if(!nothing||!settled&&(elsewhere is null||elsewhereFor!=asked)||mode is SearchModes.All or SearchModes.Web or SearchModes.System or SearchModes.Semantic)
         {
-            if(elsewhereFor is not null){elsewhereSearch?.Cancel();elsewhereSearch=null;elsewhereFor=null;elsewhere=null;}
+            if(elsewhereFor is not null&&(!nothing||elsewhereFor!=asked)){elsewhereSearch?.Cancel();elsewhereSearch=null;elsewhereFor=null;elsewhere=null;}
             EmptyElsewhereButton.Visibility=Visibility.Collapsed;EmptyStateDetail.Visibility=Visibility.Visible;
             return false;
         }
         string here=ElsewhereName(mode);
         EmptyStateTitle.Text=UiText.Get(UiStrings.EmptyInFilter,here);
-        var asked=(query,mode,RootFilter.SelectedIndex>0?RootFilter.SelectedItem as string:null);
         if(elsewhereFor!=asked)
         {
             elsewhereSearch?.Cancel();

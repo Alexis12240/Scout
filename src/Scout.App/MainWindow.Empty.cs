@@ -49,7 +49,7 @@ public partial class MainWindow
                 .Concat(apps.Select(app=>app.Title))
                 .Concat(CommandCatalog.All.Select(command=>command.Title)));
         }
-        bool elsewhere=ShowElsewhere(nothing&&finished&&complete,query);
+        bool elsewhere=ShowElsewhere(nothing&&query.Length>0,finished&&complete,query);
         bool offers=nothing&&finished&&emptyMeant is not null&&!elsewhere;
         EmptyMeantButton.Visibility=offers?Visibility.Visible:Visibility.Collapsed;
         if(offers)EmptyMeantButton.Content=UiText.Get(UiStrings.EmptyMeant,emptyMeant!);
