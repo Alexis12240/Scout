@@ -292,6 +292,15 @@ Decisión de Alexis: la barra sale de una cápsula y vuelve a ella, aunque el te
 - **Prueba:** `Scout.Startup.Checks -- --smoothness`. `feature/cristal-medir-fluidez` es solo para medir: no se une.
 - **Falta:** verlo en la laptop, con cristal real y a 144 Hz. De un documento de Word largo ya solo se dibujan las hojas cercanas.
 
+## La vista previa al entrar y salir (28 de diciembre): en `feature/cristal-previa-fluida`, sin verse en la laptop
+
+- **Pedido:** al pulsar Tabulador la vista del documento tardaba y perdía cuadros, y también al quitarse. Pasaba con Word, PDF y carpetas.
+- **Causa, medida en Windows (servidor sin gráfica):** la lista se acomodaba de nuevo en cada cuadro del movimiento (de 10 a 19 veces), y el documento se construía y se dibujaba a mitad de camino. Un Word leído como texto paraba la ventana hasta 454 ms al entrar y 214 ms al salir: WPF acomoda un `FlowDocument` largo unos 200 ms de una vez.
+- **Ahora:** `PlaceBeside(waits)` acomoda el documento sin que se vea, hasta 160 ms; `MoveBeside` cambia el ancho de la lista una sola vez y solo desplaza 32 y desvanece lo ya dibujado. Al salir, el documento se va entero y después la lista toma su lugar. Si se vuelve a pedir a medio camino, regresa el mismo desde donde iba.
+- **También:** `TakeView` tiene una vista ya construida para el siguiente documento; `RevealLaidOut` acomoda lo que crece antes de moverlo, al ver en grande y al volver; con el lado vacío la espera baja de 180 a 90 ms; el Word sin estilos y el de LibreOffice se dibujan primero alrededor de donde se abren (`RenderWordDocumentAsync`, con `DrawRest`).
+- **Medido después, en el mismo servidor:** la peor pausa mientras se mueve va de 16 a 54 ms y la lista se acomoda una vez. No se comprobó con cristal real ni a 144 Hz.
+- **Prueba:** `--smoothness`, en `SmoothSideChecks.cs`.
+
 ## Lo elegido del manual de Apple (28 de diciembre): en `feature/cristal-manual-apple`, sin unir y sin verse en la laptop
 
 - **Orilla de las listas** (`ScrollEdge.cs`, `ScrollSoftness.cs`, `ScrollEdge.ps`): la franja de 24 se desenfoca hasta 4.8 en la pura orilla mientras se disuelve, con la misma curva y en un solo paso de dibujo. El efecto va en el panel que rodea al contenido, porque puesto en el contenido dibujaría también todo lo que está fuera de la vista. Es ps_2_0 para que las pruebas, que dibujan sin tarjeta de video, también lo enseñen. Sin tarjeta queda la máscara de antes, y los campos de una línea y las tiras que van de lado la conservan siempre.

@@ -49,6 +49,7 @@ internal static partial class Program
             for(int i=0;i<40;i++)File.WriteAllText(Path.Combine(library,$"smoothprobe{i:D2}.txt"),string.Join("\n",Enumerable.Range(0,200).Select(n=>$"smoothprobe line {n} of {i}")));
             string big=Path.Combine(library,"longprobe.json");
             File.WriteAllText(big,"[\n"+string.Join(",\n",Enumerable.Range(0,1900).Select(n=>$"  {{ \"id\": {n}, \"kind\": \"{(n%5==0?"longprobe":"other")}\", \"note\": \"line number {n}\" }}"))+"\n]");
+            WriteSideDocuments(library);
             await store.IndexMetadataAsync([library],null,CancellationToken.None);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256,CancellationToken.None)>0){}
             var query=(TextBox)Get(window,"QueryBox")!;var list=(ListBox)Get(window,"Results")!;
             var side=(FrameworkElement)Get(window,"PreviewHost")!;var column=(ColumnDefinition)Get(window,"PreviewColumn")!;
@@ -58,9 +59,6 @@ internal static partial class Program
             window.Width=Math.Max(window.Width,760);await Task.Delay(100);
             Check(ForegroundUse.Active,"smooth: background work knows that the window is in use");
 
-            var widths=new List<double>();
-            void Watch(object? s,EventArgs e){if(widths.Count==0||Math.Abs(widths[^1]-column.ActualWidth)>.5)widths.Add(column.ActualWidth);}
-            CompositionTarget.Rendering+=Watch;
             await Part("type",async()=>
             {
                 foreach(string text in new[]{"s","smo","smooth","smoothprobe"}){query.Text=text;query.CaretIndex=text.Length;await Task.Delay(90);}
@@ -68,12 +66,9 @@ internal static partial class Program
                 list.SelectedItem=list.Items.OfType<Scout.ResultItem>().First(item=>item.Hit.Kind=="Archivo");
                 await Until(()=>Document() is not null,"the document at the side");await Task.Delay(700);
             });
-            CompositionTarget.Rendering-=Watch;
             await Until(()=>Math.Abs(column.ActualWidth/((FrameworkElement)side.Parent).ActualWidth-.45)<.005,"the side open");
             double room=((FrameworkElement)side.Parent).ActualWidth;
-            Console.WriteLine("INFO smooth side widths "+string.Join(" ",widths.Select(w=>w.ToString("F0"))));
             Check(Math.Abs(column.ActualWidth/room-.45)<.01,"smooth: the document ends with 45 % of the panel");
-            Check(widths.Count(w=>w>2&&w<column.ActualWidth-2)>=2,"smooth: the list gives its room little by little");
             await Until(()=>double.IsNaN(side.Width),"the side at rest");
             Check(double.IsNaN(side.Width)&&side.HorizontalAlignment==HorizontalAlignment.Stretch,"smooth: and the side follows the panel again afterwards");
 
@@ -124,6 +119,8 @@ internal static partial class Program
             Page()!.ScrollToVerticalOffset(Page()!.ExtentHeight/2);await Task.Delay(200);
             Check(Page()!.Document.Blocks.Count==1902&&Middle()!=reading,"smooth: made big it is whole");
             Call(window,"BackFromPreview");await Until(()=>!(bool)Get(window,"previewOpen")!,"back from the long file");
+
+            await RunSmoothSideChecks(window,Check,Part,Until);
 
             var frames=(Scout.FrameLog)Get(window,"Frames")!;
             // Nobody touches the keyboard here, so Scout itself stops looking.
