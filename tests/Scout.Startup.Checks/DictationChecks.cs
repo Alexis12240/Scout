@@ -131,6 +131,8 @@ internal static partial class Program
             var events=0;using(var both=new DictationController(tap=>new RecordedMicrophone(tap,()=>voice[..48000]),Assets,scout){Careful=careful})
             {
                 both.EventRaised+=e=>{if(e is {State:DictationState.Listening,Text.Length:>0})Interlocked.Increment(ref events);};
+                // As when the bar opens: the live engine is loaded first. Cold, its first words can take these same 3.3 s.
+                await both.WarmUpAsync(new(LiveLanguage:"es"));
                 await both.StartListeningAsync(new(LiveLanguage:"es"));await Task.Delay(3300);
                 clock.Restart();var final=await both.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
                 Console.WriteLine($"careful hearing: final text {clock.Elapsed.TotalSeconds:0.00}s after stopping «{final?.Text}»");
