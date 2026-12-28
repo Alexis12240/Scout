@@ -102,7 +102,9 @@ internal static partial class Program
             Check(Math.Abs(column.ActualWidth/room-.45)<.01&&((FrameworkElement)Get(window,"LauncherPanel")!).Opacity==1,"smooth: back from the big document everything is in its place");
 
             var frames=(Scout.FrameLog)Get(window,"Frames")!;
-            frames.Follow(true);await Task.Delay(1500);frames.Follow(false);
+            // Nobody touches the keyboard here, so Scout itself stops looking.
+            for(int i=0;i<40;i++){frames.Follow(true);await Task.Delay(50);}
+            frames.Follow(false);
             string report=frames.Report();Console.WriteLine("INFO smooth report "+report.Replace("\n"," | "));
             Check(report.Contains("results",StringComparison.Ordinal)&&!report.Contains("smoothprobe",StringComparison.Ordinal)&&!report.Contains('\\'),"smooth: the report counts the frames by what was on screen, without words or paths");
             await Part("close",async()=>{window.Hide();await Task.Delay(300);});

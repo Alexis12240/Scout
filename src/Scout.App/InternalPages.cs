@@ -92,7 +92,7 @@ public partial class MainWindow
             Width=Math.Clamp(Width*Glass.TextScale.Row,MinWidth,Math.Max(MinWidth,CurrentWorkArea().Width-24));
             ClampWindow();
         }
-        pagePreviewVisibility=PreviewHost.Visibility;pageBrowserVisibility=BrowserPanel.Visibility;pagePreviewWidth=previewOpen||PreviewHost.Visibility!=Visibility.Visible?new GridLength(0):new GridLength(BesideShare,GridUnitType.Star);PausePreviewUpdates();HidePreviewCard();BrowserPanel.Visibility=Visibility.Collapsed;
+        pagePreviewVisibility=PreviewHost.Visibility;pageBrowserVisibility=BrowserPanel.Visibility;pagePreviewWidth=PreviewColumn.Width;PausePreviewUpdates();HidePreviewCard();BrowserPanel.Visibility=Visibility.Collapsed;
         var root=new DockPanel{Margin=new Thickness(12,4,12,12)};
         SearchHeader.Visibility=Visibility.Collapsed;QueryBox.IsEnabled=false;
         PageTitle.Text=title;PageHeader.Visibility=Visibility.Visible;
@@ -111,7 +111,7 @@ public partial class MainWindow
     {
         if(!internalPageOpen)return;
         foreach(var scroll in pageScrollers)scroll.Dispose();pageScrollers.Clear();
-        internalPageOpen=false;if(panelLegibility is not null)panelLegibility.Cards=false;internalPageBack=null;PageHeader.Visibility=Visibility.Collapsed;SearchHeader.Visibility=Visibility.Visible;QueryBox.IsEnabled=true;PageTitle.Text="";PreviewHost.Visibility=pagePreviewVisibility;SettleBeside();PreviewColumn.Width=pagePreviewWidth;BrowserPanel.Visibility=pageBrowserVisibility;InternalPageHost.Visibility=Visibility.Collapsed;InternalPageHost.Child=null;
+        internalPageOpen=false;if(panelLegibility is not null)panelLegibility.Cards=false;internalPageBack=null;PageHeader.Visibility=Visibility.Collapsed;SearchHeader.Visibility=Visibility.Visible;QueryBox.IsEnabled=true;PageTitle.Text="";PreviewHost.Visibility=pagePreviewVisibility;PreviewColumn.Width=pagePreviewWidth;BrowserPanel.Visibility=pageBrowserVisibility;InternalPageHost.Visibility=Visibility.Collapsed;InternalPageHost.Child=null;
         if(previousPageHeight is double previous){previousPageHeight=null;Height=previous;ClampWindow();}
         if(previousPageWidth is double wide){previousPageWidth=null;Width=wide;ClampWindow();}
         var closed=internalPageClosed;internalPageClosed=null;closed?.Invoke();
