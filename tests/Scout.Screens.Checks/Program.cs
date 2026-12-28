@@ -38,11 +38,15 @@ internal static class Program
         {
             Check(Motion.Enabled, "touches: Windows lets things move in this session");
             TouchChecks.Run(Check, Page, Pump, Draw);
+            // And once more for whoever has the animations off.
+            app.Resources["UseAnimations"] = false;
+            Check(!Motion.Enabled, "touches: with the animations of Scout off nothing moves");
+            TouchChecks.Run(Check, Page, Pump, Draw);
             Console.WriteLine($"{checks} touch checks passed.");
             Environment.Exit(0);
         }
+        // The touches go on their own, with --touches: they need the animations on, and this run has a time limit.
         MotionChecks.Run(Check);
-        TouchChecks.Run(Check, Page, Pump, Draw);
         Veil();
         Icons();
         Updater();
@@ -609,7 +613,8 @@ internal static class Program
 
         var wizard = new MascotWizardView(); wizard.LoadSettings(new ScoutSettings(), "es-MX"); window = Page(Scrolled(wizard), 720, 520);
         // The first time, its main phrase arrives one letter at a time.
-        Pump(1600); Check(((TextBlock)wizard.FindName("StepTitleText")).Opacity == 1, "wizard: its phrase ends whole"); Draw(window, "wizard-1");
+        if (Motion.Enabled) Pump(1600);
+        Check(((TextBlock)wizard.FindName("StepTitleText")).Opacity == 1, "wizard: its phrase ends whole"); Draw(window, "wizard-1");
         var back = (Button)wizard.FindName("BackButton"); Check(!back.IsVisible, "wizard: the first step has nothing to go back to");
         for (int step = 2; step <= 4; step++) { Click((Button)wizard.FindName("NextButton")); Pump(300); Draw(window, "wizard-" + step); Check(back.IsVisible && ((Border)wizard.FindName("StepPill" + step)).Width == 22, "wizard: the long dot is step " + step);
             Check(Tree(wizard).OfType<CheckBox>().Where(one => one.IsVisible).All(one => ((Image)one.Template.FindName("PART_Glass", one)).Source is not null), "wizard: its switches have the same knob as the settings, in step " + step); }
@@ -617,12 +622,30 @@ internal static class Program
         Check(next.TranslatePoint(new Point(0, next.ActualHeight), window).Y < window.ActualHeight, "wizard: the last step fits without scrolling");
         window.Close();
 
+        // After an update: hello, three things and one main button. A version without its own three says only hello.
+        bool started = false, wanted = false;
+        var hello = new UpdateGreeting("0.14.0", "es-MX"); hello.Started += () => started = true; hello.EverythingWanted += () => wanted = true;
+        window = Page(PageCard.Page(hello), 720, 560); Pump(1200); Draw(window, "greeting-update");
+        Check(hello.Title.Opacity == 1 && hello.News.Children.Count == 3 && Tree(hello).OfType<TextBlock>().All(t => t.FontSize >= 12), "greeting: its phrase ends whole, over three things to try and nothing under 12");
+        Check(hello.Start.TranslatePoint(new Point(0, hello.Start.ActualHeight), window).Y < window.ActualHeight, "greeting: it fits without scrolling");
+        Click(hello.Everything); Click(hello.Start); Check(wanted && started, "greeting: both buttons answer"); window.Close();
+        hello = new UpdateGreeting("0.14.7-rc.1+abc", "es-MX"); window = Page(PageCard.Page(hello), 720, 560); Pump(1200); Draw(window, "greeting-only-hello");
+        Check(hello.News.Children.Count == 0 && Tree(hello).OfType<TextBlock>().Any(t => t.Text.Contains("0.14.7.") && !t.Text.Contains("rc")), "greeting: another version says only hello, with its number"); window.Close();
+
         var news = new WhatsNewView(); news.LoadForVersion("0.14.0", null, "es-MX"); window = Page(new ScrollViewer { Content = news, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 720, 760); Draw(window, "news");
         Check(Tree(news).OfType<TextBlock>().All(t => t.FontSize >= 12) && Tree(news).OfType<Button>().Count(b => b.IsVisible && b.Content is string) == 1, "news: nothing under 12 and one way to go on");
         window.Close();
 
-        var about = AboutPage.Build("ShellViolet", "0.14.0", () => { }, () => { }); window = Page(about, 700, 560); Draw(window, "about-1");
-        Tree(about).OfType<Expander>().Single().IsExpanded = true; Pump(300); Draw(window, "about-2-licenses"); window.Close();
+        bool asked = false; var about = AboutPage.Build("ShellViolet", "0.14.0", () => { }, () => asked = true, () => { }); window = Page(about, 700, 560); Draw(window, "about-1");
+        Click(Tree(about).OfType<Button>().Single(one => Equals(one.Content, UiText.Get(UiStrings.LegalTitle)))); Check(asked, "about: it leads to the terms, the privacy and the licenses"); window.Close();
+        // The same three texts as the installer, one at a time.
+        var legal = (TabControl)LegalPage.Build(); window = Page(legal, 700, 560);
+        for (int page = 0; page < LegalText.Pages.Length; page++)
+        {
+            legal.SelectedIndex = page; Pump(400); Draw(window, "legal-" + (page + 1));
+            Check(LegalText.Pages[page].Parts.All(part => Tree(legal).OfType<TextBlock>().Any(one => one.IsVisible && one.Text == UiText.Get(part.Text))), "legal: page " + (page + 1) + " shows all its text");
+        }
+        Check(System.IO.Directory.Exists(LegalPage.LicensesFolder) && System.IO.Directory.GetFiles(LegalPage.LicensesFolder).Length > 20, "legal: the full texts travel with Scout"); window.Close();
     }
 
     // The invitation after the wizard, and the same accounts in Settings.

@@ -77,6 +77,7 @@
     <Grid x:Name="SheetGridHost" Grid.ColumnSpan="2" Visibility="Collapsed"/>
    </Grid>
    <Border x:Name="ShellSurface" Visibility="Collapsed" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"><Grid><Grid x:Name="ShellHost"/><TextBlock x:Name="ShellLoadingText" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="12.5" TextWrapping="Wrap" Margin="16"/></Grid></Border>
+   <Grid x:Name="PaperHost" Visibility="Collapsed" Background="{DynamicResource PreviewCanvasBrush}"/>
    <Grid x:Name="HtmlHost" Visibility="Collapsed"/>
    <ScrollViewer x:Name="PictureScroller" Visibility="Collapsed" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled">
     <!-- The squares hug the picture, so they are only seen where it lets them through. -->

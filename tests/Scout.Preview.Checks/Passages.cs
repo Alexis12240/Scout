@@ -107,7 +107,7 @@ internal static partial class Program
                 finally { Save((FrameworkElement)view.Parent, $"Pasaje-{Path.GetFileNameWithoutExtension(file)}-{how}"); window.Close(); }
             }
         }
-        Task<bool> Reads(PreviewView view, FindBar find) => Task.FromResult(InSight((RichTextBox)view.FindName("Text"), "sensor de presion"));
+        Task<bool> Reads(PreviewView view, FindBar find) => Task.FromResult(Board(view) is null ? InSight((RichTextBox)view.FindName("Text"), "sensor de presion") : Placed(view, "sensor de presion"));
 
         foreach (string file in new[] { "notas.txt", "guia.md", "rutina.py", "seguido.txt", "informe.docx", "tesis.docx", "sencillo.docx" }) await Both(file, Reads);
         await Both("curso.pptx", (view, _) => Task.FromResult((string)((Button)view.FindName("SlideLabel")).Content == "Diapositiva 14 de 18"));
@@ -151,6 +151,7 @@ internal static partial class Program
                 await view.Load(new Hit(file, File_(file), "", "", HitKinds.File), store, "");
                 await Until(() => file.EndsWith(".pdf") ? ((ListBox)view.FindName("PdfPages")).Items.OfType<PdfPageItem>().FirstOrDefault()?.Image is { } image && Inked(image)
                     : file.EndsWith("x") && file[^4] is 'x' or 'p' ? Visuals((Grid)view.FindName("OfficePanel")).OfType<TextBlock>().Any(t => t.IsVisible && t.Text.Length > 0) || Visuals((Grid)view.FindName("OfficePanel")).OfType<SheetBoard>().Any()
+                    : Board(view) is { } board ? board.Paper.Pieces.Any(p => p.Text.Contains(Decoy)) && board.Drawn.Contains(0)
                     : new TextRange(((RichTextBox)view.FindName("Text")).Document.ContentStart, ((RichTextBox)view.FindName("Text")).Document.ContentEnd).Text.Contains(Decoy), $"Passage: {file} can be read while another program has it open");
                 window.Close();
             });

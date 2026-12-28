@@ -59,6 +59,7 @@ Cinco ramas apiladas. La primera sale de `feature/cristal-musica`; la del video 
 | 73 | `feature/cristal-al-seleccionar` | Sale de `feature/cristal-todo-junto`. Al seleccionar un archivo o una carpeta se ve el documento al lado de la lista, sin ficha ni botones repetidos, y abajo dónde está lo buscado (`PaintPlace`). Espacio lo amplía y Esc lo regresa. Los videos esperan quietos. Sin sitio para 320 px, la lista usa todo el ancho | Nada |
 | 104 | `feature/cristal-video-controles` | Los controles del video se van a los 2 segundos aunque el puntero quede sobre un botón, y se reintenta si algo lo impide. `ScreenReader` dice si hay un lector de pantalla | Verlo con un video real |
 | Sin PR | `feature/cristal-elegir-resultado` | Sale de `e954f4b`. Cada documento se abre donde dice el resultado: `PassageLocator` busca el pasaje por parejas de palabras en PDF, Word, Excel, PowerPoint, texto, código y HTML. Se leen los archivos que otro programa tiene abiertos (`SharedFile`). La página de un PDF no espera al lector de fondo y enseña una señal si tarda. La foto pulsada se ve en grande en Scout. Enter en una carpeta la enseña en Scout, primero lo que coincide con la búsqueda | Lo que coincide dentro de una carpeta no incluye la búsqueda por significado |
+| Sin PR | `feature/cristal-office-real` | Sale de `d0d1b0d`. Word, PowerPoint y Excel ya se dibujan dentro de la ventana de Scout: ahí se usaba siempre el texto de respaldo porque el dibujo solo se pedía en ventanas sin transparencia (`LoadDrawnOfficeAsync`). Word se enseña en hojas completas, una debajo de otra: `WordPages` acomoda cada página sin saber nada de WPF, `WordFonts` le da las medidas de las letras y `WordBoard` dibuja solo las hojas cercanas, con búsqueda, selección y copiado | Verlo con documentos reales. No están: notas al pie en su página, marcas de agua, degradados en las formas de Word ni escritura de derecha a izquierda. `.doc`, `.odt`, `.ppt` y `.xls` siguen en texto |
 
 Alexis autorizó cambiar `PdfPreview.cs`, `PdfEvidence.cs`, `PdfSelection.cs`, `PdfSelectionOcr.cs`, `PdfGestures.cs` y `HtmlPreview.cs`. La suite `Preview` abre la vista previa real con archivos inventados y deja sus dibujos en `interface-renders`; el video se prueba con una imagen en su lugar.
 
@@ -149,6 +150,7 @@ Rama `feature/cristal-forma`, encima de `feature/cristal-pedir-musica`. Alexis e
   - **De la barra a la isla** (rama `feature/cristal-cancion-desde-barra`, opción A de Alexis): sin decir dónde, debajo de la fila alta salen en «También en» las otras páginas de música encendidas. La ventanita abierta por una orden, escrita o dicha, se cierra sola cuando la canción empieza y queda la isla (`LeaveOncePlaying`; `SongWait.cs` distingue la canción nueva de la anterior). Solo una vez por orden; si está anclada, si la isla no tiene qué enseñar o si pasan cinco minutos, se queda abierta. Si la página estaba en el panel grande sin verse, pasa a la ventanita.
   - **Una música a la vez** (rama `feature/cristal-un-servicio-a-la-vez`): cuando una página de música empieza a sonar (ventanita o panel grande), la que sonaba baja en 450 ms y se pausa (`MainWindow.OneMusic.cs`, `SongFade.cs`); su volumen propio vuelve a donde estaba. Se le piden al navegador todos los reproductores de la página, porque varios sitios los tienen fuera del documento. Las aplicaciones instaladas de música (Spotify, Apple Music, iTunes) solo se pausan, sin fundido; si es la aplicación la que empieza, la página sí baja. Un video en el navegador del usuario o una nota de voz no cuentan. Probado en Windows con páginas inventadas; falta con cuentas reales y con aplicaciones instaladas.
   - **Órdenes escritas de los widgets** (rama `feature/cristal-ordenes-escritas`): lo que hacen los widgets y la música se pide en la barra o de voz y sale como primera fila (`WidgetOrders.cs` entiende, `MainWindow.WidgetOrders.cs` hace). Pausa, reanudar, siguiente, anterior, widgets, WhatsApp y las demás páginas, temporizador en marcha, lo copiado, seguir leyendo, agenda, equipo y tareas. Solo cuenta si toda la frase lo dice. Lo que se llame igual queda debajo; sin música o con la página apagada, un archivo o una aplicación con ese nombre exacto va primero. Una página encendida va antes que la aplicación instalada con el mismo nombre. Antes, «pausa» llevaba a pausar el índice y las páginas no salían en el buscador.
+  - **Pausa y reproducción** (rama `feature/cristal-pausa-y-play`): la fila «Reproducir / pausar» mandaba la tecla de Windows con Scout delante y se perdía siempre; la isla y las órdenes daban por hecho lo que Windows solo había pasado a la página. Ahora todo entra por `MainWindow.Playback.cs`: pide a Windows, mira en la página si de verdad paró o siguió (`PagePlayers.cs`) y, si no, se lo pide a la página. Si nada responde, se dice. «paus» ya ofrece pausar mientras suena algo.
   - Pruebas: `Scout.Startup.Checks --voice-orders` da las órdenes en la ventana real; `Screens` dibuja la línea y el texto gris. Falta oírlo con un micrófono y una canción de verdad.
 
 Pruebas: `.github/workflows/integration.yml` corre todas las suites sobre la unión y sobre el back-end solo, para saber de dónde viene cada fallo. `Scout.Startup.Checks --web-pages` prueba sesión y música sin internet.
@@ -287,7 +289,7 @@ Decisión de Alexis: la barra sale de una cápsula y vuelve a ella, aunque el te
 - **`SpringRun`:** un valor que conserva su velocidad al cambiar de destino a la mitad. Lo usan el alto del panel, el lugar del documento y los botones al pulsar. `WebWidgetWindow.TurnTo` y el cierre del menú líquido todavía empiezan desde parado.
 - **Informe de Estado, «Fluidez»:** cuadros por segundo, cuadros tarde y el peor, según lo que había en pantalla y lo que estaba en marcha. Solo mira mientras se usa la ventana y no guarda textos ni rutas.
 - **Prueba:** `Scout.Startup.Checks -- --smoothness`. `feature/cristal-medir-fluidez` es solo para medir: no se une.
-- **Falta:** verlo en la laptop, con cristal real y a 144 Hz. Un documento de Word largo todavía se dibuja de una vez.
+- **Falta:** verlo en la laptop, con cristal real y a 144 Hz. De un documento de Word largo ya solo se dibujan las hojas cercanas.
 
 ## Lo elegido del manual de Apple (28 de diciembre): en `feature/cristal-manual-apple`, sin unir y sin verse en la laptop
 
@@ -324,11 +326,27 @@ Sale de `feature/cristal-version-2`. Alexis eligió estas catorce. La portada vi
 - **Las preguntas** nacen del botón que las pide y regresan a él (`QuestionBirth.cs`). Lo de atrás solo se oscurece cuando no hay regreso. Pedidas con el teclado o un menú, se abren al centro.
 - **Iconos y palomita:** `IconSwap` cruza un icono con el siguiente; `CheckTrace` dibuja la palomita.
 - **Botones:** si el dedo se sale 12 px se apagan, y al volver se encienden (`LiquidPress`).
-- **Temporizador:** se puede lanzar; llega al lado al que va, sin cambiar de pantalla.
+- **Temporizador:** movido despacio se queda justo donde se suelta (junto a una orilla se pega a ella). Lanzado va a una de las cuatro esquinas o al medio de una orilla: la más cercana a donde iba, con la proyección del manual (velocidad por 0.5 s). El manual lo pegaba siempre a una orilla; Alexis lo cambió el 28 de diciembre. Al lanzarlo nunca cambia de pantalla (`TimerPlace`, `TimerAcross` en los ajustes).
 - **Micrófono:** dos anillos siguen el nivel real de la voz (`Glass/MicRings.cs`).
 - **Bienvenida:** la primera vez, el título entra letra por letra en menos de un segundo (`Glass/LetterReveal.cs`).
+- **Términos, privacidad y licencias:** los textos están en `src/Shared/LegalText.cs` y los enseñan el instalador (enlace junto a «Instalar», sin otra pantalla) y «Acerca de». Dicen lo que hace el código: si algo cambia dónde se guardan o envían datos, se cambia ahí. Las licencias completas viajan en la carpeta `licenses`.
+- **Después de actualizar:** un saludo corto (`Glass/UpdateGreeting.cs`), una vez por versión, con tres cosas que probar; no repite el asistente ni pide cuentas. Las tres de cada versión se ponen en `worthTrying`; sin ellas solo saluda. La versión ya vista es `LastSeenVersion`, así que dos compilaciones de prueba con el mismo número no saludan dos veces.
 
 Todo respeta «Animaciones» apagadas. Se prueba con `Scout.Screens.Checks` y `Scout.Startup.Checks -- --small-touches`.
+
+## Órdenes dichas de otra manera (28 de diciembre): en `feature/cristal-ordenes-voz`, sin unir y sin verse en la laptop
+
+Alexis dictó «Sube el brillo al cien por ciento»: se escribió bien y se buscó como archivo. Las reglas solo conocían los números en cifras y una forma de cada verbo.
+
+- `OrderText.Plain` deja cada orden en su forma simple antes de mirar las reglas: «¿puedes abrir…?», «quiero que subas…», «por favor». Lo que no empieza por el verbo de una orden queda igual y se busca.
+- `SpokenLevel` lee el nivel de una frase entera: cifras, palabras, «a la mitad», «al máximo», «un veinte por ciento más» y los finales que el dictado pierde («al máxi»). Sustituye a la regla que tomaba cualquier «volumen 3» por una orden: «Manga volumen 3» ya es una búsqueda.
+- `DictationText.FixAppNames` compara también cómo suenan los nombres y si se oyeron en dos palabras: «anti gravity», «antigraviti», «guasap». Si la aplicación no está, un aviso lo dice y las palabras quedan como búsqueda.
+- Los nombres que se dicen en inglés se comparan sin quien los hace («Chrome» y «Google Chrome») y con lo que el motor suele escribir en su lugar. El verbo mal oído («a ver WhatsApp», «Abrecrom») solo cuenta si detrás va una aplicación instalada o una de las páginas de los widgets.
+- Con 26 nombres: de 192 órdenes en las voces con las que se ajustó, y en otras 192 de tres voces que no se usaron para ajustar, se abre la que se pidió en más de la mitad y nunca otra. Dar a Kroko la lista de nombres no lo mejora.
+- `WarmUpAsync` carga el motor en vivo un momento después de abrir la barra si se dictó en los últimos siete días; se suelta a los cinco minutos sin usarse.
+- El dictado termina a los 0,7 s de silencio si lo dicho ya es una orden completa, a los 1,2 s si puede seguir («abre Word» con WordPad instalado, «sube el brillo») y a los 1,8 s en lo demás (`VoiceOrders.Pause`).
+- Medido con `LiveRecognizer` y tres voces sintéticas en español que dicen 32 frases: de 90 órdenes se cumplían 38 y ahora 71; ninguna hizo otra cosa. Falta la voz de Alexis.
+- TinyASR (Telegram) medido con las mismas grabaciones: palabras mal en órdenes 9 %, con ruido 14 %, con película 22 %; Kroko 3, 4 y 11 %. Usa unos 110 MB frente a 280 y su licencia es GPL 3. No se cambia.
 
 ## Dónde está todo
 

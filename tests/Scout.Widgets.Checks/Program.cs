@@ -409,7 +409,7 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
         Check(!TimerText.Asks(text), $"«{text}» does not open the timer");
     void Said(string text, int seconds, string? name = null) =>
         Check(TimerText.Ordered(text) is { } read && read.Time == TimeSpan.FromSeconds(seconds) && read.Name == name, $"«{text}» said is a timer");
-    Said("Pon un temporizador de 10 minutos.", 600); Said("¿Ponme un temporizador de diez minutos?", 600); Said("Temporizador de media hora", 1800); Said("pon un temporizador de una hora y media", 5400);
+    Said("Pon un temporizador de 10 minutos.", 600); Said("¿Puedes poner un temporizador de cinco minutos, por favor?", 300); Said("Quiero que pongas un temporizador de diez minutos", 600); Said("¿Ponme un temporizador de diez minutos?", 600); Said("Temporizador de media hora", 1800); Said("pon un temporizador de una hora y media", 5400);
     Said("Avísame en veinticinco minutos.", 1500); Said("avísame dentro de una hora", 3600); Said("pon un temporizador de cinco minutos para la pasta", 300, "la pasta"); Said("Set a timer for twenty five minutes.", 1500); Said("remind me in half an hour", 1800);
     foreach (var text in new[] { "25 min", "pon música", "avísame", "avísame cuando llegue", "abre el temporizador" })
         Check(TimerText.Ordered(text) is null && !TimerText.Asks(text), $"«{text}» said is another order");
@@ -628,13 +628,13 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
 // The tone of the timer and its place on the screen
 {
     var fresh = new ScoutSettings();
-    Check(fresh is { TimerTone: TimerTones.Wood, TimerOnScreen: true, TimerLeft: false, TimerHeight: 0.75 }, "The timer starts on screen, at the right and with the wooden tone");
+    Check(fresh is { TimerTone: TimerTones.Wood, TimerOnScreen: true, TimerLeft: false, TimerAcross: null, TimerHeight: 0.75 }, "The timer starts on screen, at the right and with the wooden tone");
     Check(TimerTones.All.Length == 7 && TimerTones.All.All(tone => TimerTones.Label(tone) is not null && TimerTones.Normalize(tone) == tone) && TimerTones.Normalize("bell") == TimerTones.Wood && TimerTones.Normalize(null) == TimerTones.Wood, "Every tone has a name, and an unknown one is the usual");
     string folder = Path.Combine(Path.GetTempPath(), "scout-tone-" + Guid.NewGuid().ToString("N"));
-    var kept = ScoutSettings.Load(folder); kept.TimerTone = TimerTones.Harp; kept.TimerToneFile = "a.mp3"; kept.TimerLeft = true; kept.TimerHeight = 0.2; kept.TimerOnScreen = false; kept.Save(folder);
-    Check(ScoutSettings.Load(folder) is { TimerTone: TimerTones.Harp, TimerToneFile: "a.mp3", TimerLeft: true, TimerHeight: 0.2, TimerOnScreen: false }, "What the user chose is remembered");
-    kept.TimerTone = "gone"; kept.TimerHeight = 7; kept.Save(folder);
-    Check(ScoutSettings.Load(folder) is { TimerTone: TimerTones.Wood, TimerHeight: 1 }, "A setting that makes no sense does not break it");
+    var kept = ScoutSettings.Load(folder); kept.TimerTone = TimerTones.Harp; kept.TimerToneFile = "a.mp3"; kept.TimerLeft = true; kept.TimerAcross = 0.3; kept.TimerHeight = 0.2; kept.TimerOnScreen = false; kept.Save(folder);
+    Check(ScoutSettings.Load(folder) is { TimerTone: TimerTones.Harp, TimerToneFile: "a.mp3", TimerLeft: true, TimerAcross: 0.3, TimerHeight: 0.2, TimerOnScreen: false }, "What the user chose is remembered");
+    kept.TimerTone = "gone"; kept.TimerHeight = 7; kept.TimerAcross = -2; kept.Save(folder);
+    Check(ScoutSettings.Load(folder) is { TimerTone: TimerTones.Wood, TimerHeight: 1, TimerAcross: 0 }, "A setting that makes no sense does not break it");
     Directory.Delete(folder, true);
 }
 

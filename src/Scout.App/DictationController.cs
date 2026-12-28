@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading;
@@ -642,15 +643,36 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         return steps;
     }
 
+    /// <summary>Loads the live engine before the microphone is opened, so the first words are written as they are said. The
+    /// others weigh too much to be waiting.</summary>
+    public async Task WarmUpAsync(DictationOptions options)
+    {
+        if (disposed || IsCrashCooldownActive || gate.IsActive)
+        {
+            return;
+        }
+
+        await Task.Run(async () =>
+        {
+            DictationWorkerInit? assets;
+            try { assets = assetResolver(options); }
+            catch { return; }
+            if (assets?.Live is not null && !gate.IsActive)
+            {
+                await WarmWorkerAsync(options with { IdleTimeout = LiveIdleTimeout(options) }, lifetime.Token, ahead: true).ConfigureAwait(false);
+            }
+        }).ConfigureAwait(false);
+    }
+
     /// <summary>Starts the engine ahead of the first words. Returns the error code when it cannot start.</summary>
-    async Task<string?> WarmWorkerAsync(DictationOptions options, CancellationToken token)
+    async Task<string?> WarmWorkerAsync(DictationOptions options, CancellationToken token, bool ahead = false)
     {
         try
         {
             await workerGate.WaitAsync(token).ConfigureAwait(false);
             try
             {
-                appTitles = ReadCachedAppTitles(ScoutSettings.DataDirectory);
+                appTitles = [.. ReadCachedAppTitles(ScoutSettings.DataDirectory), .. WebWidgetCatalog.Presets.Select(page => page.Title.Replace(" Web", ""))];
                 if (workerProcess is { HasExited: false }
                     && assetResolver(gpuFailed ? options with { UseGpu = false } : options) is { } wanted && ModelOf(wanted) != workerModel)
                 {
@@ -668,7 +690,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                 }
 
                 ResetIdleTimer(options.EffectiveIdleTimeout);
-                RecordTiming("engine-ready");
+                if (!ahead) RecordTiming("engine-ready");
                 return null;
             }
             finally

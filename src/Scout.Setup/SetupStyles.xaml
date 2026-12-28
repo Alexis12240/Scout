@@ -142,6 +142,20 @@
     </ControlTemplate></Setter.Value></Setter>
   </Style>
 
+  <!-- Una de varias páginas del mismo panel. -->
+  <Style x:Key="Tab" TargetType="RadioButton">
+    <Setter Property="Cursor" Value="Hand" /><Setter Property="FontSize" Value="14" /><Setter Property="MinHeight" Value="34" />
+    <Setter Property="Foreground" Value="{DynamicResource DetailBrush}" /><Setter Property="Margin" Value="0,0,4,0" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource FocusInCard}" />
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+      <setup:Capsule x:Name="Surface" Background="Transparent"><ContentPresenter Margin="14,6" HorizontalAlignment="Center" VerticalAlignment="Center" /></setup:Capsule>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource QuietHover}" /></Trigger>
+        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource NeutralFill}" /><Setter Property="Foreground" Value="{DynamicResource TitleBrush}" /></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+
   <Style x:Key="ChromeButton" TargetType="Button">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />

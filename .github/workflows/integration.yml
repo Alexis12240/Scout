@@ -6,7 +6,7 @@ name: Pruebas completas
 # ya está en el traspaso y sus arreglos están en la unión.
 on:
   push:
-    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final, feature/cristal-sin-congelarse, feature/cristal-sin-congelarse-2, feature/cristal-version-2, feature/cristal-capsula, feature/cristal-significado-mas, feature/cristal-un-servicio-a-la-vez, feature/cristal-fluidez, feature/cristal-flujos-y-escalas, feature/cristal-temporizador-pantalla, feature/cristal-aviso-con-resultados-2, feature/cristal-ordenes-escritas, feature/cristal-capitulos, feature/cristal-ideas-apple, feature/cristal-atajos ]
+    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final, feature/cristal-sin-congelarse, feature/cristal-sin-congelarse-2, feature/cristal-version-2, feature/cristal-capsula, feature/cristal-significado-mas, feature/cristal-un-servicio-a-la-vez, feature/cristal-fluidez, feature/cristal-flujos-y-escalas, feature/cristal-temporizador-pantalla, feature/cristal-aviso-con-resultados-2, feature/cristal-ordenes-escritas, feature/cristal-capitulos, feature/cristal-ideas-apple, feature/cristal-temporizador-abajo, feature/cristal-atajos ]
   workflow_dispatch:
 
 permissions:
@@ -60,7 +60,7 @@ jobs:
           $all = Get-ChildItem tests -Directory -Filter 'Scout.*.Checks' | Sort-Object Name
           $failed = @()
           for ($i = [int]'${{ matrix.part }}'; $i -lt $all.Count; $i += 4) {
-            dotnet run --project tools/Scout.ChecksRunner -c Release --no-build -- --include-desktop --no-build --timeout-seconds 180 --filter ('?' + $all[$i].Name.Substring(1)) --log-directory ".evaluation/checks/$($all[$i].Name)"
+            dotnet run --project tools/Scout.ChecksRunner -c Release --no-build -- --include-desktop --no-build --timeout-seconds 300 --filter ('?' + $all[$i].Name.Substring(1)) --log-directory ".evaluation/checks/$($all[$i].Name)"
             if ($LASTEXITCODE -ne 0) { $failed += $all[$i].Name }
           }
           if ($failed) { throw "Fallaron: $($failed -join ', ')" }

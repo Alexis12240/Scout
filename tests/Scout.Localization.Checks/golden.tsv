@@ -1,14 +1,8 @@
 # Scout localization golden snapshot (UTF-8, LF; \\ \t \n \r escaped). Regenerate only for reviewed text changes; es-MX rows never change.
-K	About.Credits	es-MX	Scout: licencia Apache 2.0.\nIconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).\nLetra: Google Sans e Inter (SIL OFL 1.1).\nPiezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).\nLos modelos que descargas conservan su propia licencia.
-K	About.Credits	en-US	Scout: Apache License 2.0.\nIcons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).\nTypefaces: Google Sans and Inter (SIL OFL 1.1).\nParts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).\nThe models you download keep their own license.
 K	About.Description	es-MX	Lanzador y búsqueda local para Windows.\n\nArchivos, aplicaciones y acciones en un mismo buscador.\nBúsqueda por significado con EmbeddingGemma 2 opcional.\n\nVersión {0} · desarrollo sin firma de editor.
 K	About.Description	en-US	Launcher and local search for Windows.\n\nFiles, applications and actions in one search box.\nOptional semantic search with EmbeddingGemma 2.\n\nVersion {0} · development build without publisher signing.
 K	About.Done	es-MX	Listo
 K	About.Done	en-US	Done
-K	About.LicenseTexts	es-MX	Ver los textos completos
-K	About.LicenseTexts	en-US	See the full texts
-K	About.Licenses	es-MX	Licencias
-K	About.Licenses	en-US	Licenses
 K	About.Summary	es-MX	Archivos, apps y acciones en un solo buscador para Windows.
 K	About.Summary	en-US	Files, apps and actions in one search box for Windows.
 K	About.Title	es-MX	Acerca de Scout
@@ -1265,6 +1259,26 @@ K	Frames.None	es-MX	Fluidez: todavía sin datos
 K	Frames.None	en-US	Smoothness: no data yet
 K	Frames.Title	es-MX	Fluidez: pantalla a {0} Hz · hilo de la ventana al {1} %
 K	Frames.Title	en-US	Smoothness: {0} Hz screen · window thread at {1} %
+K	Greeting.0140.Look	es-MX	Fotos y documentos sin salir
+K	Greeting.0140.Look	en-US	Photos and documents without leaving
+K	Greeting.0140.LookNote	es-MX	Filtra los resultados y míralos aquí mismo.
+K	Greeting.0140.LookNote	en-US	Filter the results and look at them right here.
+K	Greeting.0140.Voice	es-MX	Habla en vez de escribir
+K	Greeting.0140.Voice	en-US	Speak instead of typing
+K	Greeting.0140.VoiceNote	es-MX	Toca el micrófono y di qué quieres buscar.
+K	Greeting.0140.VoiceNote	en-US	Press the microphone and say what to search for.
+K	Greeting.0140.Widgets	es-MX	Widgets a un toque
+K	Greeting.0140.Widgets	en-US	Widgets one click away
+K	Greeting.0140.WidgetsNote	es-MX	WhatsApp, tu música y tu calendario se abren dentro de Scout.
+K	Greeting.0140.WidgetsNote	en-US	WhatsApp, your music and your calendar open inside Scout.
+K	Greeting.Everything	es-MX	Ver todo lo nuevo
+K	Greeting.Everything	en-US	See everything new
+K	Greeting.Start	es-MX	Empezar
+K	Greeting.Start	en-US	Start
+K	Greeting.Title	es-MX	Hola de nuevo
+K	Greeting.Title	en-US	Hello again
+K	Greeting.Version	es-MX	Scout se actualizó a la versión {0}. Tus ajustes y cuentas siguen igual.
+K	Greeting.Version	en-US	Scout was updated to version {0}. Your settings and accounts are as you left them.
 K	Group.AlsoIn	es-MX	También en
 K	Group.AlsoIn	en-US	Also on
 K	Group.Analysis	es-MX	Qué analiza
@@ -1463,6 +1477,86 @@ K	Legacy.NtfsMenu	es-MX	Indexación rápida NTFS…
 K	Legacy.NtfsMenu	en-US	Fast NTFS indexing…
 K	Legacy.NtfsTitle	es-MX	Núcleo de indexación NTFS
 K	Legacy.NtfsTitle	en-US	NTFS indexing core
+K	Legal.Agree	es-MX	Al instalar aceptas los {0}. Lee también la {1} y las {2}.
+K	Legal.Agree	en-US	By installing you accept the {0}. See also {1} and {2}.
+K	Legal.AgreeLicenses	es-MX	licencias
+K	Legal.AgreeLicenses	en-US	licenses
+K	Legal.AgreePrivacy	es-MX	privacidad
+K	Legal.AgreePrivacy	en-US	privacy
+K	Legal.AgreeTerms	es-MX	términos
+K	Legal.AgreeTerms	en-US	terms
+K	Legal.Licenses	es-MX	Licencias
+K	Legal.Licenses	en-US	Licenses
+K	Legal.LicensesLook	es-MX	Letra e iconos
+K	Legal.LicensesLook	en-US	Typefaces and icons
+K	Legal.LicensesLookText	es-MX	Google Sans e Inter (SIL OFL 1.1). Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).
+K	Legal.LicensesLookText	en-US	Google Sans and Inter (SIL OFL 1.1). Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).
+K	Legal.LicensesModels	es-MX	Modelos
+K	Legal.LicensesModels	en-US	Models
+K	Legal.LicensesModelsText	es-MX	EmbeddingGemma 2 de Google (Apache 2.0) y Whisper de OpenAI (MIT). Los que descargues después conservan su propia licencia.
+K	Legal.LicensesModelsText	en-US	Google EmbeddingGemma 2 (Apache 2.0) and OpenAI Whisper (MIT). The ones you download later keep their own license.
+K	Legal.LicensesParts	es-MX	Piezas
+K	Legal.LicensesParts	en-US	Parts
+K	Legal.LicensesPartsText	es-MX	.NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD y DigUp (MIT). SQLitePCLRaw, PdfPig y sherpa-onnx (Apache 2.0). PDFium (BSD y Apache 2.0). SQLite (dominio público). WebView2 (Microsoft).
+K	Legal.LicensesPartsText	en-US	.NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD and DigUp (MIT). SQLitePCLRaw, PdfPig and sherpa-onnx (Apache 2.0). PDFium (BSD and Apache 2.0). SQLite (public domain). WebView2 (Microsoft).
+K	Legal.LicensesScout	es-MX	El programa
+K	Legal.LicensesScout	en-US	The program
+K	Legal.LicensesScoutText	es-MX	Scout, licencia Apache 2.0. © 2026 Alexis Pérez.
+K	Legal.LicensesScoutText	en-US	Scout, Apache License 2.0. © 2026 Alexis Pérez.
+K	Legal.LicensesTools	es-MX	Programas aparte
+K	Legal.LicensesTools	en-US	Separate programs
+K	Legal.LicensesToolsText	es-MX	FFmpeg (GPL 3.0), para leer audio y video, y Poppler (GPL 2.0 o posterior), para leer PDF. Su código está en ffmpeg.org y poppler.freedesktop.org.
+K	Legal.LicensesToolsText	en-US	FFmpeg (GPL 3.0), to read audio and video, and Poppler (GPL 2.0 or later), to read PDFs. Their source code is at ffmpeg.org and poppler.freedesktop.org.
+K	Legal.Privacy	es-MX	Privacidad
+K	Legal.Privacy	en-US	Privacy
+K	Legal.PrivacyErase	es-MX	Cómo borrarlo
+K	Legal.PrivacyErase	en-US	How to erase it
+K	Legal.PrivacyEraseText	es-MX	Al desinstalar puedes elegir que se borren también tus datos de Scout.
+K	Legal.PrivacyEraseText	en-US	When you uninstall you can choose to erase your Scout data too.
+K	Legal.PrivacyInternet	es-MX	Cuándo usa internet
+K	Legal.PrivacyInternet	en-US	When it uses the internet
+K	Legal.PrivacyInternetText	es-MX	Para buscar actualizaciones, bajar modelos y piezas de GitHub y Hugging Face, leer el calendario que conectes y mostrar las páginas que enciendas. Si buscas en internet, tu búsqueda va a Google. Esos sitios ven tu dirección de internet. El aviso de actualizaciones se apaga en Ajustes.
+K	Legal.PrivacyInternetText	en-US	To look for updates, download models and parts from GitHub and Hugging Face, read the calendar you connect and show the pages you turn on. If you search the web, your search goes to Google. Those sites see your internet address. Update notices can be turned off in Settings.
+K	Legal.PrivacyLocal	es-MX	Lo tuyo se queda en tu PC
+K	Legal.PrivacyLocal	en-US	What is yours stays on your PC
+K	Legal.PrivacyLocalText	es-MX	Scout no tiene cuentas ni servidores propios, y no envía estadísticas a su autor. El índice de tus archivos, tus ajustes y lo último que abriste se guardan en tu usuario de Windows.
+K	Legal.PrivacyLocalText	en-US	Scout has no accounts or servers of its own, and sends no statistics to its author. The index of your files, your settings and what you opened last are kept in your Windows user.
+K	Legal.PrivacyScreen	es-MX	Pantalla, teclado y lo que copias
+K	Legal.PrivacyScreen	en-US	Screen, keyboard and what you copy
+K	Legal.PrivacyScreenText	es-MX	Para dibujar el cristal, Scout mira la pantalla detrás de su ventana y no la guarda. Del teclado solo busca tus atajos. «Lo último que copiaste» viene apagado; si lo enciendes, se olvida al cerrar Scout.
+K	Legal.PrivacyScreenText	en-US	To draw the glass, Scout looks at the screen behind its window and does not keep it. From the keyboard it only looks for your shortcuts. “Last copied” starts off; if you turn it on, it is forgotten when Scout closes.
+K	Legal.PrivacyVoice	es-MX	Tu voz
+K	Legal.PrivacyVoice	en-US	Your voice
+K	Legal.PrivacyVoiceText	es-MX	El dictado y «Hey Scout» funcionan en tu PC, sin enviar audio a internet. Las grabaciones no se conservan. Si entrenas «Hey Scout», tu perfil de voz se guarda en la carpeta de Scout.
+K	Legal.PrivacyVoiceText	en-US	Dictation and “Hey Scout” run on your PC and send no audio to the internet. Recordings are not kept. If you train “Hey Scout”, your voice profile is kept in the Scout folder.
+K	Legal.PrivacyWeb	es-MX	Páginas dentro de Scout
+K	Legal.PrivacyWeb	en-US	Pages inside Scout
+K	Legal.PrivacyWebText	es-MX	Las muestra WebView2, de Microsoft. Incluye Microsoft Defender SmartScreen, que recopila información tuya y la envía a Microsoft según su declaración de privacidad: aka.ms/privacy. WebView2 también envía a Microsoft datos de diagnóstico. Tus sesiones y las contraseñas que decidas guardar quedan en tu PC.
+K	Legal.PrivacyWebText	en-US	They are shown by Microsoft WebView2. It includes Microsoft Defender SmartScreen, which collects and sends your information to Microsoft as described in its privacy statement: aka.ms/privacy. WebView2 also sends diagnostic data to Microsoft. Your sessions and any passwords you choose to save stay on your PC.
+K	Legal.Terms	es-MX	Términos
+K	Legal.Terms	en-US	Terms
+K	Legal.TermsActions	es-MX	Lo que le pides
+K	Legal.TermsActions	en-US	What you ask it to do
+K	Legal.TermsActionsText	es-MX	Scout puede abrir y mover archivos, enviarlos a la papelera y cambiar ajustes de Windows cuando se lo pides. Revisa lo que dice antes de confirmar.
+K	Legal.TermsActionsText	en-US	Scout can open and move files, send them to the recycle bin and change Windows settings when you ask. Read what it says before you confirm.
+K	Legal.TermsOthers	es-MX	Servicios de otras empresas
+K	Legal.TermsOthers	en-US	Services of other companies
+K	Legal.TermsOthersText	es-MX	WhatsApp, Spotify, Apple Music, Google y las demás páginas tienen sus propias condiciones. Scout solo las muestra: no las representa ni responde por ellas.
+K	Legal.TermsOthersText	en-US	WhatsApp, Spotify, Apple Music, Google and the other pages have their own terms. Scout only shows them: it does not represent them or answer for them.
+K	Legal.TermsWarranty	es-MX	Sin garantía
+K	Legal.TermsWarranty	en-US	No warranty
+K	Legal.TermsWarrantyText	es-MX	Scout se entrega tal como está. Hasta donde la ley lo permite, su autor no responde por daños ni por datos perdidos. Guarda una copia de lo que te importa.
+K	Legal.TermsWarrantyText	en-US	Scout is provided as is. As far as the law allows, its author is not liable for damages or lost data. Keep a copy of what matters to you.
+K	Legal.TermsWhat	es-MX	Qué es Scout
+K	Legal.TermsWhat	en-US	What Scout is
+K	Legal.TermsWhatText	es-MX	Scout busca y abre lo que tienes en tu PC. Es gratis y de código abierto, con licencia Apache 2.0: puedes usarlo, copiarlo y cambiarlo. Si algo de aquí choca con esa licencia, vale la licencia.
+K	Legal.TermsWhatText	en-US	Scout finds and opens what is on your PC. It is free and open source under the Apache 2.0 license: you may use it, copy it and change it. If anything here conflicts with that license, the license applies.
+K	Legal.Texts	es-MX	Ver los textos completos
+K	Legal.Texts	en-US	See the full texts
+K	Legal.TextsFailed	es-MX	No se pudo abrir la carpeta de licencias
+K	Legal.TextsFailed	en-US	The licenses folder could not be opened
+K	Legal.Title	es-MX	Términos, privacidad y licencias
+K	Legal.Title	en-US	Terms, privacy and licenses
 K	Media.AsrEnginesUnavailable	es-MX	Motores de transcripción no disponibles: {0}
 K	Media.AsrEnginesUnavailable	en-US	Transcription engines unavailable: {0}
 K	Media.AtInstant	es-MX	 · instante {0} s
@@ -3081,8 +3175,8 @@ K	Settings.ThemeHint	es-MX	Elige claro, oscuro o el tema de Windows. La barra y 
 K	Settings.ThemeHint	en-US	Choose light, dark, or the Windows theme. The bar and results are always dark.
 K	Settings.TimerOnScreen	es-MX	Temporizador en pantalla
 K	Settings.TimerOnScreen	en-US	Timer on screen
-K	Settings.TimerOnScreenHint	es-MX	Mientras corre queda a la vista, también con Scout escondido. Arrástralo a la orilla que quieras. Se esconde cuando algo ocupa toda la pantalla.
-K	Settings.TimerOnScreenHint	en-US	While it runs it stays in sight, also with Scout hidden. Drag it to the side you like. It hides when something fills the whole screen.
+K	Settings.TimerOnScreenHint	es-MX	Mientras corre queda a la vista, también con Scout escondido. Muévelo y se queda donde lo sueltes, o lánzalo a una esquina o a media orilla. Se esconde cuando algo ocupa toda la pantalla.
+K	Settings.TimerOnScreenHint	en-US	While it runs it stays in sight, also with Scout hidden. Move it and it stays where you let it go, or throw it to a corner or the middle of a side. It hides when something fills the whole screen.
 K	Settings.TimerTone	es-MX	Tono del temporizador
 K	Settings.TimerTone	en-US	Timer tone
 K	Settings.TimerToneFile	es-MX	Tu sonido
@@ -4349,6 +4443,8 @@ K	Voice.Muted	es-MX	Sonido silenciado
 K	Voice.Muted	en-US	Sound muted
 K	Voice.Next	es-MX	Siguiente canción
 K	Voice.Next	en-US	Next song
+K	Voice.NoApplication	es-MX	No encontré «{0}» entre tus aplicaciones
+K	Voice.NoApplication	en-US	«{0}» is not among your applications
 K	Voice.NoAudio	es-MX	No llega sonido de «{0}». Elige otro micrófono en Ajustes, Voz.
 K	Voice.NoAudio	en-US	No sound is coming from "{0}". Choose another microphone in Settings, Voice.
 K	Voice.NoBrightness	es-MX	No se pudo cambiar el brillo
