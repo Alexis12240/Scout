@@ -320,6 +320,11 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     var laptop = new MachineState("C", 1, 2, 0.41, TimeSpan.FromMinutes(130));
     Check(OwnWidgets.Battery(laptop, false) == "41 % · 2 h 10 min", "Battery shows its percentage and the time left when Windows knows it");
     Check(OwnWidgets.Battery(laptop with { Left = null }, false) == "41 %", "Otherwise only the percentage");
+    var steady = new SteadyTime(); var minute = new DateTime(2026, 12, 28, 2, 0, 0, DateTimeKind.Utc);
+    TimeSpan? After(params int[] readings) { foreach (int left in readings) { minute = minute.AddMinutes(1); steady.Hear(TimeSpan.FromMinutes(left), minute); } return steady.Left(minute); }
+    Check(After(606) is null && After(75, 80, 78) is null, "A time that jumps from ten hours to one is not said");
+    Check(After(77, 76, 75, 74, 73, 73, 72, 72, 71, 70) == TimeSpan.FromMinutes(75), "Once it has held for a while it is, without false precision");
+    steady.Hear(null, minute); Check(steady.Left(minute) is null && After(75, 75) is null, "Plugged in and out again, it starts over");
     Check(new MachineState("C", 1, 4).FreeShare == 0.25 && new MachineState("C", 0, 0).FreeShare == 0, "The drive bar shows what is free, as its text says");
     Check(OwnWidgets.Battery(laptop with { Charging = true }, false) == "41 %, cargando", "And says that it is charging");
 }
@@ -647,6 +652,9 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     texts.Heard("  \n", 11);
     texts.Heard(new string('x', CopiedTexts.Longest + 1), 12);
     Check(changes == 0 && texts.Items.Count == 5, "The same text, blanks and very long texts change nothing");
+    texts.Heard("f \r\n", 13);
+    Check(texts.Items.SequenceEqual(["f \r\n", "d", "e", "c", "b"]), "The same words with another space or line at the end are the same text");
+    texts.Heard("f", 14); texts.Heard("d", 15); changes = 0;
     texts.PutBack(20, 23);
     texts.Heard("c", 21);
     texts.Heard("c", 23);
