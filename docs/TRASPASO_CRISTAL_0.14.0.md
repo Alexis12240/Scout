@@ -313,7 +313,7 @@ Sale de `feature/cristal-manual-apple`. Cierra lo que la revisión del manual co
 
 ## Catorce ideas del manual de Apple (28 de diciembre): en `feature/cristal-ideas-apple`, sin unir y sin verse en la laptop
 
-Sale de `feature/cristal-version-2`. Alexis eligió estas catorce; la portada viva sobre cristal no entra así como estaba.
+Sale de `feature/cristal-version-2`. Alexis eligió estas catorce. La portada viva queda descartada: la isla de música se queda como está.
 
 - **Sin resultados.** Con un filtro puesto y nada en él, dice dónde sí hay y lleva ahí con un botón (`MainWindow.Elsewhere.cs`).
 - **Abierto hace poco.** Los últimos cinco archivos y carpetas van arriba al bajar con la barra vacía. «Borrar todo» los olvida también en el disco y se puede deshacer; se apaga en Ajustes (`MainWindow.Opened.cs`).
