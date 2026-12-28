@@ -242,6 +242,7 @@ public partial class MainWindow
     {
         double dt=islandClock.Advance(e);
         if(dt==0)return;
+        Scout.Core.ForegroundUse.NoteMovement();
         // Nobody can see a hidden window move: finish at once so its layout is right when it returns.
         if(exiting||!IsVisible||!LiquidSpring.MotionEnabled)dt=10.0;
         const double changeOfMind=0.12;

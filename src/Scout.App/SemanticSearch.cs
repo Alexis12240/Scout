@@ -318,9 +318,11 @@ public partial class MainWindow
     {
         var resources=semanticResources;
         bool blockedTooLong=false;
-        var waitWatch=Stopwatch.StartNew();
+        // It counts from the first look: the time that Scout is in use is not one of being stuck.
+        Stopwatch? waitWatch=null;
         if(await Task.Run(()=>IndexActivityGate.WaitAsync(() =>
         {
+            waitWatch??=Stopwatch.StartNew();
             var activity=CaptureIndexActivity();
             if(!activity.CanExecute&&!blockedTooLong&&waitWatch.Elapsed>TimeSpan.FromSeconds(20))
             {

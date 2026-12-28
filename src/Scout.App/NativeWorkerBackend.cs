@@ -117,6 +117,7 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
             int initialCpu = interactiveQuery ? 100 : ResolveTargetCpuPercent();
             job = new ProcessResourceJob(CommitBudgetBytes, initialCpu); job.Assign(process);
             LastSyncedCpuPercent = initialCpu;
+            WorkerPriority.Yield(process);
             diagnostics = Drain(process.StandardError);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token); deadline.CancelAfter(options.StartupTimeout);
             // The files are checked here while the worker process boots, so the next start does not read them again.
