@@ -1688,6 +1688,7 @@ public partial class MainWindow : Window
             float current=Volatile.Read(ref pendingDictationLevel);
             double boosted=Math.Clamp(Math.Sqrt(current)*1.15,0.0,1.0);
             DictateButton.Opacity=0.72+0.28*boosted;
+            (micRings??=Glass.MicRings.Around(DictateButton)).Hear(boosted);
             if(LiquidSpring.MotionEnabled)
             {
                 if(DictateButton.RenderTransform is not System.Windows.Media.ScaleTransform scale)
@@ -1705,6 +1706,7 @@ public partial class MainWindow : Window
     void ResetDictateButtonLevelVisual()
     {
         if(DictateButton is null)return;
+        micRings?.Rest();
         DictateButton.ClearValue(UIElement.OpacityProperty);
         if(DictateButton.RenderTransform is System.Windows.Media.ScaleTransform scale)
         {
@@ -1713,6 +1715,7 @@ public partial class MainWindow : Window
         }
     }
     bool dictateShownActive;
+    Glass.MicRings? micRings;
     /// <summary>What dictation is doing goes in the empty bar, where the words will be, and not in a notice.</summary>
     void ApplyDictationHint(DictationState state)
     {
