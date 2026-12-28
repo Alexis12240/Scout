@@ -12,6 +12,7 @@ internal sealed class ResultGroupComparer : IComparer
         ResultGroups.BestMatch=>-2,
         ResultGroups.AlsoIn=>-1,
         ResultGroups.Web=>question?-1:90,
+        ResultGroups.Opened=>0,
         ResultGroups.Scout=>home?4:0,
         ResultGroups.Favorites or ResultGroups.Pinned=>1,
         ResultGroups.AutomaticFavorites or ResultGroups.Frequent=>2,

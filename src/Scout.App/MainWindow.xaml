@@ -134,7 +134,13 @@
         <GroupStyle>
          <GroupStyle.HeaderTemplate>
           <DataTemplate>
-           <TextBlock Text="{Binding Name,Converter={StaticResource Ui.ResultGroupConverter}}" Foreground="{DynamicResource Muted}" FontSize="12.5" Height="30" Padding="0,9,0,0" Margin="16,0,0,0"/>
+           <DockPanel>
+            <Button x:Name="ClearOpened" DockPanel.Dock="Right" Content="{DynamicResource Ui.Opened.Clear}" Style="{StaticResource QuietButton}" Visibility="Collapsed" MinHeight="28" FontSize="12.5" Padding="12,0" Margin="0,0,6,0" VerticalAlignment="Center" Click="ClearOpened_Click"/>
+            <TextBlock Text="{Binding Name,Converter={StaticResource Ui.ResultGroupConverter}}" Foreground="{DynamicResource Muted}" FontSize="12.5" Height="30" Padding="0,9,0,0" Margin="16,0,0,0"/>
+           </DockPanel>
+           <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Name}" Value="Abierto hace poco"><Setter TargetName="ClearOpened" Property="Visibility" Value="Visible"/></DataTrigger>
+           </DataTemplate.Triggers>
           </DataTemplate>
          </GroupStyle.HeaderTemplate>
         </GroupStyle>
@@ -302,7 +308,10 @@
         <Button x:Name="EmptyMeantButton" Style="{StaticResource SecondaryButton}" Visibility="Collapsed" Click="EmptyMeant_Click" Margin="0,2"/>
        </WrapPanel>
        <TextBlock x:Name="EmptyStateDetail" Text="{DynamicResource Ui.Empty.Hint}" Foreground="{DynamicResource Muted}" FontSize="12.5" Margin="0,4,0,0" TextWrapping="Wrap"/>
-       <Button x:Name="EmptyWebButton" Content="{DynamicResource Ui.Search.Web}" Click="EmptyWeb_Click" HorizontalAlignment="Left" Margin="0,14,0,0"/>
+       <WrapPanel Margin="0,8,0,0">
+        <Button x:Name="EmptyElsewhereButton" Style="{StaticResource PrimaryButton}" Visibility="Collapsed" Click="EmptyElsewhere_Click" Margin="0,6,8,0"/>
+        <Button x:Name="EmptyWebButton" Content="{DynamicResource Ui.Search.Web}" Click="EmptyWeb_Click" Margin="0,6,0,0"/>
+       </WrapPanel>
       </StackPanel>
      </Grid>
      <Grid Grid.Row="0" Grid.Column="1" x:Name="PreviewHost" Visibility="Collapsed" Margin="0,0,6,0"/>

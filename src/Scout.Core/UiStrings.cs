@@ -2185,7 +2185,7 @@ public static partial class UiStrings
     public static readonly UiString NowPlayingSeek=S("NowPlaying.Seek","Avance de la canción","Song position");
     public static readonly UiString NowPlayingTimeOf=S("NowPlaying.TimeOf","{0} de {1}","{0} of {1}");
     public static readonly UiString NowPlayingSeekRefused=S("NowPlaying.SeekRefused","Esta aplicación no dejó mover la canción.","This app did not let the song be moved.");
-    public static readonly UiString SearchCompletion=S("Search.Completion","Flecha derecha para completar: {0}","Right arrow to complete: {0}");
+    public static readonly UiString SearchCompletion=S("Search.Completion","Tabulador o flecha derecha para completar: {0}","Tab or right arrow to complete: {0}");
     public static readonly UiString VoiceVolume=S("Voice.Volume","Volumen al {0} %","Volume at {0}%");
     public static readonly UiString VoiceBrightness=S("Voice.Brightness","Brillo al {0} %","Brightness at {0}%");
     public static readonly UiString VoiceNoVolume=S("Voice.NoVolume","No se pudo cambiar el volumen","Could not change the volume");
@@ -2207,4 +2207,22 @@ public static partial class UiStrings
     public static readonly UiString PageStay=S("Page.Stay","Quedarme","Stay");
     public static readonly UiString PageSays=S("Page.Says","{0} dice","{0} says");
     public static readonly UiString PageAccept=S("Page.Accept","Aceptar","OK");
+    public static readonly UiString EmptyInFilter=S("Empty.InFilter","Nada en {0}.","Nothing in {0}.");
+    public static readonly UiString EmptyElsewhere=S("Empty.Elsewhere","Hay {0} en {1}.","There are {0} in {1}.");
+    public static readonly UiString EmptyElsewhereOne=S("Empty.ElsewhereOne","Hay 1 en {0}.","There is 1 in {0}.");
+    public static readonly UiString EmptyElsewhereMany=S("Empty.ElsewhereMany","Hay más de {0} en {1}.","There are more than {0} in {1}.");
+    public static readonly UiString EmptySeeThem=S("Empty.SeeThem","Ver los {0}","See all {0}");
+    public static readonly UiString EmptySeeIt=S("Empty.SeeIt","Verlo","See it");
+    public static readonly UiString EmptySeeMany=S("Empty.SeeMany","Verlos","See them");
+    public static readonly UiString GroupOpened=S("Group.Opened","Lo último que abriste","Last opened");
+    public static readonly UiString GroupMostUsed=S("Group.MostUsed","Lo que más usas","Most used");
+    public static readonly UiString OpenedNow=S("Opened.Now","hace un momento","just now");
+    public static readonly UiString OpenedMinutes=S("Opened.Minutes","hace {0} min","{0} min ago");
+    public static readonly UiString OpenedHours=S("Opened.Hours","hace {0} h","{0} h ago");
+    public static readonly UiString OpenedYesterday=S("Opened.Yesterday","ayer","yesterday");
+    public static readonly UiString OpenedDays=S("Opened.Days","hace {0} días","{0} days ago");
+    public static readonly UiString OpenedClear=S("Opened.Clear","Borrar todo","Clear all");
+    public static readonly UiString OpenedCleared=S("Opened.Cleared","Lista borrada","List cleared");
+    public static readonly UiString SettingsOpened=S("Settings.Opened","Lo último que abriste","Last opened");
+    public static readonly UiString SettingsOpenedHint=S("Settings.Opened.Hint","Aparece al bajar con la flecha sin escribir nada. Se guarda solo en este equipo.","Shows when you press the Down arrow without typing. It stays on this computer.");
 }

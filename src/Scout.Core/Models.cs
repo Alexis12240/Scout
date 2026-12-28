@@ -36,6 +36,7 @@ public sealed class ScoutSettings
     public string SemanticNativeRuntimePath { get; set; } = "";
     public string SemanticNativeModelPath { get; set; } = "";
     public bool AutomaticFavorites { get; set; } = true;
+    public bool ShowLastOpened { get; set; } = true;
     public List<UsageItem> UsageHistory { get; set; } = [];
     public List<string> HiddenSuggestions { get; set; } = [];
     public string MonitorMode { get; set; } = MonitorModes.Cursor;

@@ -951,8 +951,16 @@ K	Edit.Paste	es-MX	Pegar
 K	Edit.Paste	en-US	Paste
 K	Edit.SelectAll	es-MX	Seleccionar todo
 K	Edit.SelectAll	en-US	Select all
+K	Empty.Elsewhere	es-MX	Hay {0} en {1}.
+K	Empty.Elsewhere	en-US	There are {0} in {1}.
+K	Empty.ElsewhereMany	es-MX	Hay más de {0} en {1}.
+K	Empty.ElsewhereMany	en-US	There are more than {0} in {1}.
+K	Empty.ElsewhereOne	es-MX	Hay 1 en {0}.
+K	Empty.ElsewhereOne	en-US	There is 1 in {0}.
 K	Empty.Hint	es-MX	Prueba otro término o busca en Internet.
 K	Empty.Hint	en-US	Try another term or search the web.
+K	Empty.InFilter	es-MX	Nada en {0}.
+K	Empty.InFilter	en-US	Nothing in {0}.
 K	Empty.IndexHint	es-MX	El índice local aún no está disponible. Puedes buscar en Internet.
 K	Empty.IndexHint	en-US	The local index is not available yet. You can search the web.
 K	Empty.IndexHint.Brief	es-MX	Puedes buscar en Internet mientras se prepara.
@@ -971,6 +979,12 @@ K	Empty.ScopeHint	es-MX	Prueba otro término, revisa las carpetas incluidas en E
 K	Empty.ScopeHint	en-US	Try another term, review included folders in Status, or search the web.
 K	Empty.Searching	es-MX	Buscando coincidencias locales…
 K	Empty.Searching	en-US	Searching for local matches…
+K	Empty.SeeIt	es-MX	Verlo
+K	Empty.SeeIt	en-US	See it
+K	Empty.SeeMany	es-MX	Verlos
+K	Empty.SeeMany	en-US	See them
+K	Empty.SeeThem	es-MX	Ver los {0}
+K	Empty.SeeThem	en-US	See all {0}
 K	Empty.Title	es-MX	No se encontraron coincidencias locales
 K	Empty.Title	en-US	No local matches found
 K	Engine.PowerPending	es-MX	Pendiente
@@ -1283,6 +1297,10 @@ K	Group.Learning	es-MX	Lo que aprende de ti
 K	Group.Learning	en-US	What it learns from you
 K	Group.Libraries	es-MX	Contenido · bibliotecas
 K	Group.Libraries	en-US	Content · libraries
+K	Group.MostUsed	es-MX	Lo que más usas
+K	Group.MostUsed	en-US	Most used
+K	Group.Opened	es-MX	Lo último que abriste
+K	Group.Opened	en-US	Last opened
 K	Group.Opening	es-MX	Abrir Scout
 K	Group.Opening	en-US	Opening Scout
 K	Group.Pinned	es-MX	Fijados
@@ -1747,6 +1765,20 @@ K	NowPlaying.Title	es-MX	Reproduciendo ahora
 K	NowPlaying.Title	en-US	Now Playing
 K	NowPlaying.Toggle	es-MX	Mostrar u ocultar Reproduciendo ahora (F4)
 K	NowPlaying.Toggle	en-US	Show or hide Now Playing (F4)
+K	Opened.Clear	es-MX	Borrar todo
+K	Opened.Clear	en-US	Clear all
+K	Opened.Cleared	es-MX	Lista borrada
+K	Opened.Cleared	en-US	List cleared
+K	Opened.Days	es-MX	hace {0} días
+K	Opened.Days	en-US	{0} days ago
+K	Opened.Hours	es-MX	hace {0} h
+K	Opened.Hours	en-US	{0} h ago
+K	Opened.Minutes	es-MX	hace {0} min
+K	Opened.Minutes	en-US	{0} min ago
+K	Opened.Now	es-MX	hace un momento
+K	Opened.Now	en-US	just now
+K	Opened.Yesterday	es-MX	ayer
+K	Opened.Yesterday	en-US	yesterday
 K	Page.Accept	es-MX	Aceptar
 K	Page.Accept	en-US	OK
 K	Page.Add	es-MX	Añadir
@@ -2593,8 +2625,8 @@ K	Search.Accessible	es-MX	Buscar apps, archivos o comandos
 K	Search.Accessible	en-US	Search apps, files or commands
 K	Search.AllFolders	es-MX	Todas las carpetas
 K	Search.AllFolders	en-US	All folders
-K	Search.Completion	es-MX	Flecha derecha para completar: {0}
-K	Search.Completion	en-US	Right arrow to complete: {0}
+K	Search.Completion	es-MX	Tabulador o flecha derecha para completar: {0}
+K	Search.Completion	en-US	Tab or right arrow to complete: {0}
 K	Search.ExecutableFile	es-MX	Archivo ejecutable · {0}
 K	Search.ExecutableFile	en-US	Executable file · {0}
 K	Search.ExecutableKind	es-MX	Ejecutable
@@ -2929,6 +2961,10 @@ K	Settings.OcrLanguageHint	es-MX	Usar un idioma ya instalado en Windows.
 K	Settings.OcrLanguageHint	en-US	Use a language already installed in Windows.
 K	Settings.OcrMissing	es-MX	No hay idiomas OCR instalados en Windows.
 K	Settings.OcrMissing	en-US	No OCR languages are installed in Windows.
+K	Settings.Opened	es-MX	Lo último que abriste
+K	Settings.Opened	en-US	Last opened
+K	Settings.Opened.Hint	es-MX	Aparece al bajar con la flecha sin escribir nada. Se guarda solo en este equipo.
+K	Settings.Opened.Hint	en-US	Shows when you press the Down arrow without typing. It stays on this computer.
 K	Settings.Options	es-MX	Opciones de Scout
 K	Settings.Options	en-US	Scout options
 K	Settings.OwnWidgets	es-MX	Widgets de Scout
@@ -6557,6 +6593,13 @@ C	scout-pref-leer-texto-de-imagenes	Category	en-US	Scout
 C	scout-pref-leer-texto-de-imagenes	Detail	es-MX	Abrir este ajuste de Scout.
 C	scout-pref-leer-texto-de-imagenes	Detail	en-US	Open this Scout setting.
 C	scout-pref-leer-texto-de-imagenes	Aliases	*	scout Leer texto de imágenes Read image text ocr reconocer imagenes  Read image text · Scout
+C	scout-pref-lo-ultimo-que-abriste	Title	es-MX	Lo último que abriste · Scout
+C	scout-pref-lo-ultimo-que-abriste	Title	en-US	Last opened · Scout
+C	scout-pref-lo-ultimo-que-abriste	Category	es-MX	Scout
+C	scout-pref-lo-ultimo-que-abriste	Category	en-US	Scout
+C	scout-pref-lo-ultimo-que-abriste	Detail	es-MX	Abrir este ajuste de Scout.
+C	scout-pref-lo-ultimo-que-abriste	Detail	en-US	Open this Scout setting.
+C	scout-pref-lo-ultimo-que-abriste	Aliases	*	scout Lo último que abriste Last opened recientes ultimos archivos abiertos historial recent files history  Last opened · Scout
 C	scout-pref-mascota-de-scout	Title	es-MX	Mascota de Scout · Scout
 C	scout-pref-mascota-de-scout	Title	en-US	Scout mascot · Scout
 C	scout-pref-mascota-de-scout	Category	es-MX	Scout
@@ -7440,3 +7483,4 @@ P	32	scout-pref-ocr-selectivo-de-paginas-pdf
 P	33	scout-pref-procesamiento
 P	34	scout-pref-rutas-efectivas-del-motor
 P	35	scout-pref-transcribir-audio
+P	36	scout-pref-lo-ultimo-que-abriste

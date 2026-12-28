@@ -9,7 +9,7 @@ using Scout.Core;
 namespace Scout.Glass;
 
 /// <summary>
-/// The rest of the word in gray, on the same line as what is being typed. The Right arrow takes it;
+/// The rest of the word in gray, on the same line as what is being typed. Tab and the Right arrow take it;
 /// typing on ignores it. It only shows where the arrow has nothing else to do: with the caret at the end.
 /// </summary>
 sealed class QueryCompletion : StackPanel
@@ -28,7 +28,7 @@ sealed class QueryCompletion : StackPanel
         IsHitTestVisible = false; Visibility = Visibility.Collapsed;
         ghost.SetResourceReference(TextBlock.FontFamilyProperty, "UiFont");
         ghost.SetResourceReference(TextBlock.ForegroundProperty, "PlaceholderBrush");
-        var arrow = new TextBlock { Text = "→", FontSize = 12 };
+        var arrow = new TextBlock { Text = "Tab", FontSize = 11 };
         arrow.SetResourceReference(TextBlock.ForegroundProperty, "PlaceholderBrush");
         key.Child = arrow; key.SetResourceReference(StyleProperty, "KeyChip");
         Children.Add(ghost); Children.Add(key);
@@ -38,7 +38,7 @@ sealed class QueryCompletion : StackPanel
         box.PreviewKeyDown += (_, e) => { if (e.Key == Key.Right && Keyboard.Modifiers == ModifierKeys.None && Take()) e.Handled = true; };
     }
 
-    /// <summary>What the arrow would write now.</summary>
+    /// <summary>What Tab or the arrow would write now.</summary>
     public string Offered => Visibility == Visibility.Visible ? ghost.Text : "";
 
     /// <summary>More names arrived. What is already offered stays: it must not change under the finger.</summary>

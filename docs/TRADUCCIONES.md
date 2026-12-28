@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2201 (`es-MX` / `en-US`)  
-- `Scout.App`: 1782 claves
+**Total de claves sincronizadas:** 2219 (`es-MX` / `en-US`)  
+- `Scout.App`: 1800 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -2234,7 +2234,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `NowPlaying.Seek` | `Scout.App` | `NowPlayingSeek` | Avance de la canción | Song position |
 | `NowPlaying.TimeOf` | `Scout.App` | `NowPlayingTimeOf` | {0} de {1} | {0} of {1} |
 | `NowPlaying.SeekRefused` | `Scout.App` | `NowPlayingSeekRefused` | Esta aplicación no dejó mover la canción. | This app did not let the song be moved. |
-| `Search.Completion` | `Scout.App` | `SearchCompletion` | Flecha derecha para completar: {0} | Right arrow to complete: {0} |
+| `Search.Completion` | `Scout.App` | `SearchCompletion` | Tabulador o flecha derecha para completar: {0} | Tab or right arrow to complete: {0} |
 | `Voice.Volume` | `Scout.App` | `VoiceVolume` | Volumen al {0} % | Volume at {0}% |
 | `Voice.Brightness` | `Scout.App` | `VoiceBrightness` | Brillo al {0} % | Brightness at {0}% |
 | `Voice.NoVolume` | `Scout.App` | `VoiceNoVolume` | No se pudo cambiar el volumen | Could not change the volume |
@@ -2256,4 +2256,22 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Page.Stay` | `Scout.App` | `PageStay` | Quedarme | Stay |
 | `Page.Says` | `Scout.App` | `PageSays` | {0} dice | {0} says |
 | `Page.Accept` | `Scout.App` | `PageAccept` | Aceptar | OK |
+| `Empty.InFilter` | `Scout.App` | `EmptyInFilter` | Nada en {0}. | Nothing in {0}. |
+| `Empty.Elsewhere` | `Scout.App` | `EmptyElsewhere` | Hay {0} en {1}. | There are {0} in {1}. |
+| `Empty.ElsewhereOne` | `Scout.App` | `EmptyElsewhereOne` | Hay 1 en {0}. | There is 1 in {0}. |
+| `Empty.ElsewhereMany` | `Scout.App` | `EmptyElsewhereMany` | Hay más de {0} en {1}. | There are more than {0} in {1}. |
+| `Empty.SeeThem` | `Scout.App` | `EmptySeeThem` | Ver los {0} | See all {0} |
+| `Empty.SeeIt` | `Scout.App` | `EmptySeeIt` | Verlo | See it |
+| `Empty.SeeMany` | `Scout.App` | `EmptySeeMany` | Verlos | See them |
+| `Group.Opened` | `Scout.App` | `GroupOpened` | Lo último que abriste | Last opened |
+| `Group.MostUsed` | `Scout.App` | `GroupMostUsed` | Lo que más usas | Most used |
+| `Opened.Now` | `Scout.App` | `OpenedNow` | hace un momento | just now |
+| `Opened.Minutes` | `Scout.App` | `OpenedMinutes` | hace {0} min | {0} min ago |
+| `Opened.Hours` | `Scout.App` | `OpenedHours` | hace {0} h | {0} h ago |
+| `Opened.Yesterday` | `Scout.App` | `OpenedYesterday` | ayer | yesterday |
+| `Opened.Days` | `Scout.App` | `OpenedDays` | hace {0} días | {0} days ago |
+| `Opened.Clear` | `Scout.App` | `OpenedClear` | Borrar todo | Clear all |
+| `Opened.Cleared` | `Scout.App` | `OpenedCleared` | Lista borrada | List cleared |
+| `Settings.Opened` | `Scout.App` | `SettingsOpened` | Lo último que abriste | Last opened |
+| `Settings.Opened.Hint` | `Scout.App` | `SettingsOpenedHint` | Aparece al bajar con la flecha sin escribir nada. Se guarda solo en este equipo. | Shows when you press the Down arrow without typing. It stays on this computer. |
 <!-- END_TRANSLATION_INDEX -->

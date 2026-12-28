@@ -49,7 +49,8 @@ public partial class MainWindow
                 .Concat(apps.Select(app=>app.Title))
                 .Concat(CommandCatalog.All.Select(command=>command.Title)));
         }
-        bool offers=nothing&&finished&&emptyMeant is not null;
+        bool elsewhere=ShowElsewhere(nothing&&finished&&complete,query);
+        bool offers=nothing&&finished&&emptyMeant is not null&&!elsewhere;
         EmptyMeantButton.Visibility=offers?Visibility.Visible:Visibility.Collapsed;
         if(offers)EmptyMeantButton.Content=UiText.Get(UiStrings.EmptyMeant,emptyMeant!);
         // Halfway through a search it stays as it was, so it does not open and close with every key.

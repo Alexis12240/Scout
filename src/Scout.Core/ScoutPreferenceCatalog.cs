@@ -45,6 +45,7 @@ public static class ScoutPreferenceCatalog
         new("scout-pref-procesamiento",PreferenceSection.Semantic,UiStrings.SettingsProcessing),
         new("scout-pref-rutas-efectivas-del-motor",PreferenceSection.Semantic,UiStrings.SettingsPaths),
         new("scout-pref-transcribir-audio",PreferenceSection.Semantic,UiStrings.SettingsAudio,"transcripcion voz audio"),
+        new("scout-pref-lo-ultimo-que-abriste",PreferenceSection.Search,UiStrings.SettingsOpened,"recientes ultimos archivos abiertos historial recent files history"),
     };
     public static ScoutPreferenceTarget? Find(string id)=>All.FirstOrDefault(entry=>entry.Id==id);
     public static int Score(CommandSpec command,string query,int uses)

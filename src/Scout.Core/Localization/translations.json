@@ -15262,8 +15262,8 @@
       "key": "Search.Completion",
       "field": "SearchCompletion",
       "scope": "Scout.App",
-      "es-MX": "Flecha derecha para completar: {0}",
-      "en-US": "Right arrow to complete: {0}"
+      "es-MX": "Tabulador o flecha derecha para completar: {0}",
+      "en-US": "Tab or right arrow to complete: {0}"
     },
     {
       "key": "Voice.Volume",
@@ -15411,6 +15411,132 @@
       "scope": "Scout.App",
       "es-MX": "Aceptar",
       "en-US": "OK"
+    },
+    {
+      "key": "Empty.InFilter",
+      "field": "EmptyInFilter",
+      "scope": "Scout.App",
+      "es-MX": "Nada en {0}.",
+      "en-US": "Nothing in {0}."
+    },
+    {
+      "key": "Empty.Elsewhere",
+      "field": "EmptyElsewhere",
+      "scope": "Scout.App",
+      "es-MX": "Hay {0} en {1}.",
+      "en-US": "There are {0} in {1}."
+    },
+    {
+      "key": "Empty.ElsewhereOne",
+      "field": "EmptyElsewhereOne",
+      "scope": "Scout.App",
+      "es-MX": "Hay 1 en {0}.",
+      "en-US": "There is 1 in {0}."
+    },
+    {
+      "key": "Empty.ElsewhereMany",
+      "field": "EmptyElsewhereMany",
+      "scope": "Scout.App",
+      "es-MX": "Hay más de {0} en {1}.",
+      "en-US": "There are more than {0} in {1}."
+    },
+    {
+      "key": "Empty.SeeThem",
+      "field": "EmptySeeThem",
+      "scope": "Scout.App",
+      "es-MX": "Ver los {0}",
+      "en-US": "See all {0}"
+    },
+    {
+      "key": "Empty.SeeIt",
+      "field": "EmptySeeIt",
+      "scope": "Scout.App",
+      "es-MX": "Verlo",
+      "en-US": "See it"
+    },
+    {
+      "key": "Empty.SeeMany",
+      "field": "EmptySeeMany",
+      "scope": "Scout.App",
+      "es-MX": "Verlos",
+      "en-US": "See them"
+    },
+    {
+      "key": "Group.Opened",
+      "field": "GroupOpened",
+      "scope": "Scout.App",
+      "es-MX": "Lo último que abriste",
+      "en-US": "Last opened"
+    },
+    {
+      "key": "Group.MostUsed",
+      "field": "GroupMostUsed",
+      "scope": "Scout.App",
+      "es-MX": "Lo que más usas",
+      "en-US": "Most used"
+    },
+    {
+      "key": "Opened.Now",
+      "field": "OpenedNow",
+      "scope": "Scout.App",
+      "es-MX": "hace un momento",
+      "en-US": "just now"
+    },
+    {
+      "key": "Opened.Minutes",
+      "field": "OpenedMinutes",
+      "scope": "Scout.App",
+      "es-MX": "hace {0} min",
+      "en-US": "{0} min ago"
+    },
+    {
+      "key": "Opened.Hours",
+      "field": "OpenedHours",
+      "scope": "Scout.App",
+      "es-MX": "hace {0} h",
+      "en-US": "{0} h ago"
+    },
+    {
+      "key": "Opened.Yesterday",
+      "field": "OpenedYesterday",
+      "scope": "Scout.App",
+      "es-MX": "ayer",
+      "en-US": "yesterday"
+    },
+    {
+      "key": "Opened.Days",
+      "field": "OpenedDays",
+      "scope": "Scout.App",
+      "es-MX": "hace {0} días",
+      "en-US": "{0} days ago"
+    },
+    {
+      "key": "Opened.Clear",
+      "field": "OpenedClear",
+      "scope": "Scout.App",
+      "es-MX": "Borrar todo",
+      "en-US": "Clear all"
+    },
+    {
+      "key": "Opened.Cleared",
+      "field": "OpenedCleared",
+      "scope": "Scout.App",
+      "es-MX": "Lista borrada",
+      "en-US": "List cleared"
+    },
+    {
+      "key": "Settings.Opened",
+      "field": "SettingsOpened",
+      "scope": "Scout.App",
+      "es-MX": "Lo último que abriste",
+      "en-US": "Last opened"
+    },
+    {
+      "key": "Settings.Opened.Hint",
+      "field": "SettingsOpenedHint",
+      "scope": "Scout.App",
+      "es-MX": "Aparece al bajar con la flecha sin escribir nada. Se guarda solo en este equipo.",
+      "en-US": "Shows when you press the Down arrow without typing. It stays on this computer."
     }
   ]
 }

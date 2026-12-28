@@ -639,6 +639,7 @@ internal static class UiIcons
         "scout-pref-busqueda-por-significado" => "SparklesIcon",
         "scout-pref-leer-texto-de-imagenes" or "scout-pref-ocr-selectivo-de-paginas-pdf" or "scout-pref-contenido-multimedia" => "ImageIcon",
         "scout-pref-transcribir-audio" => "MicIcon",
+        "scout-pref-lo-ultimo-que-abriste" => "FolderIcon",
         "scout-pref-motor" or "scout-pref-procesamiento" or "scout-pref-rutas-efectivas-del-motor" => "CpuIcon",
         _ => "SettingsIcon"
     };

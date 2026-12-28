@@ -3,7 +3,8 @@ using System.Windows.Input;
 using Scout.Core;
 namespace Scout;
 
-// The kinds of result are in sight with every search. Tab walks them without leaving the search box.
+// The kinds of result are in sight with every search. Tab walks them without leaving the search box,
+// unless there is a word to finish: that comes first.
 public partial class MainWindow
 {
     readonly SearchFilters filters=new();
