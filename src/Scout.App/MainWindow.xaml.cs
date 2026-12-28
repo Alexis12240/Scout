@@ -2148,13 +2148,13 @@ public partial class MainWindow : Window
         }
         return typeof(MainWindow).Assembly.GetName().Version?.ToString(3)??ReleaseNotesCatalog.CurrentBuiltInVersion;
     }
-    void HandleFirstInteractiveOpen()
+    internal void HandleFirstInteractiveOpen()
     {
         if(interactiveWelcomeChecked||exiting)return;
         interactiveWelcomeChecked=true;
         string currentVersion=CurrentAppVersion();
         if(string.IsNullOrEmpty(currentVersion))return;
-        if(ReleaseNotesCatalog.ShouldShowWhatsNew(settings.LastSeenVersion,currentVersion))
+        if(ReleaseNotesCatalog.ShouldShowWhatsNew(settings.LastSeenVersion,currentVersion)||AnotherBuildOf(currentVersion))
         {
             if(!internalPageOpen)ShowWhatsNew();
             return;
@@ -2162,7 +2162,7 @@ public partial class MainWindow : Window
         if(ResumeFirstRun())return;
         if(!settings.OnboardingCompleted&&string.IsNullOrWhiteSpace(settings.LastSeenVersion))
         {
-            settings.LastSeenVersion=currentVersion;
+            settings.LastSeenVersion=currentVersion;RememberBuild();
             try{settings.Save();}
             catch(Exception ex){FailureLog.RecordTolerated(ex,"first-open-version");}
             if(!ManualInitialization&&!App.SuppressAutomaticStartup&&!internalPageOpen)ShowMascotWizard();

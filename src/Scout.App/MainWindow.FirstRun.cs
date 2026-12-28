@@ -82,8 +82,35 @@ public partial class MainWindow
         internalPageBack=()=>{CloseInternalPage(false);ShowWhatsNew();return true;};
     }
 
+    static string GreetedBuild=>Path.Combine(ScoutSettings.DataDirectory,"greeted-build");
+
+    /// <summary>The exact build, which tells apart two downloads of the same version; empty when it was built without it.</summary>
+    static string CurrentBuild()
+    {
+        string info=System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(MainWindow).Assembly)?.InformationalVersion??"";
+        int plus=info.IndexOf('+');
+        return plus<0?"":info[(plus+1)..].Trim();
+    }
+
+    /// <summary>The trial downloads of a version share its number: each one greets once too. A first time left halfway goes
+    /// before.</summary>
+    bool AnotherBuildOf(string version)
+    {
+        if(!string.Equals(settings.LastSeenVersion,version,StringComparison.OrdinalIgnoreCase)||FirstRunStep() is not null)return false;
+        string build=CurrentBuild();
+        try{return build.Length>0&&(!File.Exists(GreetedBuild)||File.ReadAllText(GreetedBuild).Trim()!=build);}
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException){return false;}
+    }
+
+    static void RememberBuild()
+    {
+        try{Directory.CreateDirectory(ScoutSettings.DataDirectory);File.WriteAllText(GreetedBuild,CurrentBuild());}
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException){FailureLog.RecordTolerated(error,"greeted-build");}
+    }
+
     void MarkVersionSeen(string version)
     {
+        RememberBuild();
         if(string.IsNullOrEmpty(version)||string.Equals(settings.LastSeenVersion,version,StringComparison.OrdinalIgnoreCase))return;
         settings.LastSeenVersion=version;
         try{settings.Save();}
