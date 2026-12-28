@@ -3025,8 +3025,8 @@ K	Settings.TimerToneFileHint	es-MX	Una canción o un sonido de tu equipo. Si lo 
 K	Settings.TimerToneFileHint	en-US	A song or a sound on your computer. If you move or delete it, Wood plays.
 K	Settings.TimerToneFiles	es-MX	Sonidos|*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac
 K	Settings.TimerToneFiles	en-US	Sounds|*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac
-K	Settings.TimerToneHint	es-MX	Al elegir uno, suena. Cuando se acaba el tiempo se repite hasta que respondas, un minuto como máximo.
-K	Settings.TimerToneHint	en-US	Choosing one plays it. When the time is up it repeats until you answer, for a minute at most.
+K	Settings.TimerToneHint	es-MX	Suena al elegirlo. Al final se repite hasta que respondas, un minuto como máximo.
+K	Settings.TimerToneHint	en-US	It plays when you choose it. At the end it repeats until you answer, for a minute at most.
 K	Settings.TimerToneListen	es-MX	Escuchar
 K	Settings.TimerToneListen	en-US	Listen
 K	Settings.TimerTonePick	es-MX	Elegir archivo…

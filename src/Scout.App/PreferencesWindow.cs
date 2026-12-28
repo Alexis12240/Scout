@@ -743,7 +743,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     }
     ComboBox Choice(PreferenceSection group,UiString title,UiString detail,string icon,string[] options,string value,Action<string> assign,Func<string,UiString?>? label=null,string aliases="",Func<string,string?>? displayText=null,Button? beside=null)
     {
-        var choice=new ComboBox{MinWidth=190,MaxWidth=235*Glass.TextScale.Current,VerticalContentAlignment=VerticalAlignment.Center};
+        var choice=new ComboBox{MinWidth=beside is null?190:140,MaxWidth=235*Glass.TextScale.Current,VerticalContentAlignment=VerticalAlignment.Center};
         if(title==UiStrings.SettingsColor)colorChoice=choice;
         choice.ItemTemplate=ChoiceLabelTemplate(label,choice==colorChoice,displayText);choiceLabels[choice]=label;choiceDisplayTexts[choice]=displayText;
         foreach(var option in options)choice.Items.Add(option);if(!choice.Items.Contains(value))choice.Items.Add(value);choice.SelectedItem=value;
