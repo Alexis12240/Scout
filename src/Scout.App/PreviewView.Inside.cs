@@ -38,9 +38,9 @@ public partial class PreviewView
             if (FolderItems.SelectedItem is not PlaceEntry chosen) return;
             ChosenEntry = chosen.Path;
             if (!ShowsInside) return;
+            // With the arrows held down only the one where they stop is read, and the first one waits for the folder to be on screen.
             insideTimer.Stop();
-            // The first one is seen at once; with the arrows held down only the one where they stop.
-            if (inside is null) ShowInsideAsync().Observe("folder-document"); else insideTimer.Start();
+            insideTimer.Start();
         };
     }
 
@@ -59,7 +59,7 @@ public partial class PreviewView
         InsideHost.Visibility = shows ? Visibility.Visible : Visibility.Collapsed;
         if (!shows) { CloseInside(); return; }
         if (FolderItems.SelectedItem is null) ChooseEntry();
-        else if (inside is null) ShowInsideAsync().Observe("folder-document");
+        else if (inside is null) insideTimer.Start();
     }
 
     /// <summary>The one that was being seen, or the first.</summary>
