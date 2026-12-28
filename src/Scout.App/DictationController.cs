@@ -367,7 +367,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             transcript = DictationText.FixAppNames(transcript, appTitles);
             if (await careful.ConfigureAwait(false) is { } heardAgain)
             {
-                transcript = SecondHearing.Choose(transcript, DictationText.FixAppNames(heardAgain, appTitles), text => VoiceOrders.Understood(text, appTitles) || MusicOrder.Parse(DictationText.ForSearch(text))?.Page is not null);
+                transcript = SecondHearing.Choose(transcript, DictationText.FixAppNames(heardAgain, appTitles), Understood);
                 RecordTiming("heard-again", finalClock.ElapsedMilliseconds, Careful.Device);
             }
 
@@ -412,6 +412,12 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                 CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(pcm.AsSpan()));
             }
         }
+    }
+
+    bool Understood(string text)
+    {
+        string plain = DictationText.ForSearch(text);
+        return VoiceOrders.Understood(plain, appTitles) || WidgetOrders.Parse(plain) is { Whole: true } || MusicOrder.Parse(plain)?.Page is not null;
     }
 
     /// <summary>Immediately cancels active listening or transcription (Escape, hide, exit),
