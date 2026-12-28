@@ -41,7 +41,8 @@ internal static partial class Program
             var list = (ListBox)view.FindName("FolderItems");
             var rows = list.Items.OfType<PreviewView.PlaceEntry>().ToList();
             Check(string.Join("|", rows.Select(r => r.Name)) == "presupuesto.xlsx|Fotos|informe final.docx|avance.pptx|medidor.pdf|notas.txt|Vacía", "Folder: the last that changed goes first and what is hidden is left out, " + string.Join("|", rows.Select(r => r.Name)));
-            Check(((TextBlock)view.FindName("Fact")).Text == "7 elementos" && rows[1] is { Folder: true, Detail: "" } && rows[0].Detail.Length > 0, "Folder: it says how many there are and how big the files are");
+            Check(((TextBlock)view.FindName("Fact")).Text == "7 elementos" && rows[1] is { Folder: true, Detail: "" }, "Folder: it says how many there are");
+            await Inside(view, list, names, project);
             list.SelectedIndex = 2;
             list.UpdateLayout();
             Send(list, Key.Enter);
@@ -104,6 +105,28 @@ internal static partial class Program
         Check(PreviewView.ReadApp(Path.Combine(Environment.SystemDirectory, "cmd.exe")).Version == "", "Application: a program that starts others does not lend its version");
         Check(PreviewView.ReadApp(@"shell:AppsFolder\No.Existe_0000000000000!App") is { Version: "", OnDisk: false }, "Application: one of Windows without a file still opens its card");
         Check(PreviewView.ShortVersion("10, 0, 2, 5") == "10.0.2.5" && PreviewView.ShortVersion("2.4.1+a1b2c3") == "2.4.1" && PreviewView.ShortVersion("0.0.0.0") == "" && PreviewView.ShortVersion(null) == "", "Application: only the number of the version is shown");
+    }
+
+    /// <summary>What is chosen in the folder is seen beside its list, without opening it in its program.</summary>
+    static async Task Inside(PreviewView view, ListBox list, string[] names, string project)
+    {
+        string Shown() => ((TextBlock?)view.Inside?.FindName("Heading"))?.ToolTip as string ?? "";
+        async Task Wait(Func<bool> done, string what) { for (int i = 0; i < 80 && !done(); i++) await Task.Delay(50); Check(done(), what + ", " + Path.GetFileName(Shown())); await Settle(); }
+        var side = (Grid)view.FindName("InsideHost");
+        await Wait(() => list.SelectedIndex == 0 && Shown() == Path.Combine(project, names[0]) && side.IsVisible, "Folder: it opens with its first file seen beside the list");
+        Check(view.Inside is { Beside: true } && side.ActualWidth >= 300 && list.ActualWidth > side.ActualWidth, $"Folder: with the same parts as the results, {list.ActualWidth:0} and {side.ActualWidth:0}");
+        // Going down with the arrow held: only the one where it stops is read.
+        for (int i = 1; i < list.Items.Count; i++) list.SelectedIndex = i;
+        Check(Shown() == Path.Combine(project, names[0]), "Folder: the rows that are only passed over are not read");
+        await Wait(() => ((PreviewView.PlaceEntry)list.SelectedItem).Path == Shown() && side.Children.OfType<PreviewView>().Count() == 1, "Folder: the document follows the chosen row, and the one before it goes");
+        // A folder that is inside shows what it has too.
+        list.SelectedIndex = 1;
+        await Wait(() => Shown() == Path.Combine(project, "Fotos"), "Folder: and one that is inside is seen as well");
+        var narrow = view.Width;
+        view.Width = 560; await Settle();
+        Check(!side.IsVisible && view.Inside is null && list.Items.OfType<PreviewView.PlaceEntry>().First().Detail.Length > 0 && ((PreviewView.PlaceEntry)list.SelectedItem).Name == "Fotos", "Folder: in a narrow window the list has all the room, with the size of each file, and the same row chosen");
+        view.Width = narrow; await Settle();
+        await Wait(() => side.IsVisible && Shown() == Path.Combine(project, "Fotos"), "Folder: and with room again the document comes back");
     }
 
     static async Task See(IndexStore store, string path, string kind, string name, Func<PreviewView, Task> look, string query = "")

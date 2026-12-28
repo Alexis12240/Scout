@@ -552,8 +552,11 @@ public partial class PreviewView
         var all = doc.Blocks.ToList();
         var opens = start >= 0 && start < matchAnchors.Count ? matchAnchors[start].Paragraph : primaryMatchParagraph;
         int middle = opens is null ? 0 : Math.Max(0, all.FindIndex(block => ReferenceEquals(block, opens) || opens.ContentStart.CompareTo(block.ContentStart) >= 0 && opens.ContentStart.CompareTo(block.ContentEnd) <= 0));
-        var pieces = all.Select((block, i) => new TextLine(i + 1, "", [], [], 1)).ToList();
-        int first = Math.Max(0, middle - FirstRows / 3), last = Math.Min(all.Count - 1, first + FirstRows);
+        var letters = written.ToDictionary(w => (Block)w.Drawn, w => w.Text.Length);
+        var pieces = all.Select((block, i) => new TextLine(i + 1, "", [], [], block is Table table ? table.RowGroups.Sum(group => group.Rows.Count) : 1 + letters.GetValueOrDefault(block) / 45)).ToList();
+        int first = middle, last = middle;
+        for (int rows = 0; first > 0 && rows < FirstRows / 3; rows += pieces[first].Rows) first--;
+        for (int rows = 0; last < all.Count - 1 && rows < FirstRows; rows += pieces[last].Rows) last++;
         for (int i = all.Count - 1; i > last; i--) doc.Blocks.Remove(all[i]);
         for (int i = 0; i < first; i++) doc.Blocks.Remove(all[i]);
         Text.Document = doc;
