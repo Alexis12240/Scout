@@ -31,7 +31,7 @@ internal static partial class Program
         internal (double Began,double Ended,int Frames,double Worst,double Back) Tell()
         {
             int first=-1,end=-1;double back=0;
-            for(int i=1;i<frames.Count;i++)if(Math.Abs(frames[i].Left-frames[i-1].Left)>.4||Math.Abs(frames[i].Opacity-frames[i-1].Opacity)>.01||frames[i].Seen!=frames[i-1].Seen){if(first<0)first=i;end=i;}
+            for(int i=1;i<frames.Count;i++)if((frames[i].Seen||frames[i-1].Seen)&&(Math.Abs(frames[i].Left-frames[i-1].Left)>.4||Math.Abs(frames[i].Opacity-frames[i-1].Opacity)>.01||frames[i].Seen!=frames[i-1].Seen)){if(first<0)first=i;end=i;}
             if(first<0)return (0,0,0,0,0);
             double worst=0;for(int i=first;i<=end;i++)worst=Math.Max(worst,frames[i].At-frames[i-1].At);
             // Coming, it only goes one way; so does going.
@@ -84,7 +84,8 @@ internal static partial class Program
     {
         var query=(TextBox)Get(window,"QueryBox")!;var list=(ListBox)Get(window,"Results")!;
         var side=(FrameworkElement)Get(window,"PreviewHost")!;var column=(ColumnDefinition)Get(window,"PreviewColumn")!;
-        bool Loaded()=>((Panel)side).Children.OfType<Scout.PreviewView>().LastOrDefault() is {Opacity:>0} view&&((FrameworkElement)view.FindName("LoadingShape")).Visibility!=Visibility.Visible&&Get(view,"currentSurface")!.ToString() is not "Nothing";
+        bool There()=>(bool)Get(window,"BesideIsOpen")!&&side.IsVisible&&side.Opacity==1;
+        bool Loaded()=>There()&&((Panel)side).Children.OfType<Scout.PreviewView>().LastOrDefault() is {Opacity:>0} view&&((FrameworkElement)view.FindName("LoadingShape")).Visibility!=Visibility.Visible&&Get(view,"currentSurface")!.ToString() is not "Nothing";
         bool Gone()=>!side.IsVisible&&column.ActualWidth<1;
         foreach(string kind in new[]{"text","folder","word","plain","pdf","word"})
         {
@@ -112,6 +113,13 @@ internal static partial class Program
                 Check(way.Layouts<=2,$"smooth: the {kind} goes without laying the list out again in each frame ({way.Layouts} times)");
             }
         }
+        // It is asked for again while it leaves: the same one comes back from where it was.
+        query.Text="cobaltword";Call(window,"ChooseFilter",SearchModes.All);await Until(Loaded,"the document before it is called back");await Task.Delay(300);
+        var held=((Panel)side).Children.OfType<Scout.PreviewView>().Single();
+        Call(window,"MoveBeside",false);await Task.Delay(60);
+        double least=side.Opacity;bool leaving=(bool)Get(window,"besideLeaves")!;
+        await (Task)Call(window,"ShowSelectionCard")!;await Until(There,"the document that was called back");
+        Check(ReferenceEquals(((Panel)side).Children.OfType<Scout.PreviewView>().Single(),held)&&!(bool)Get(window,"besideLeaves")!,$"smooth: called back half way, the same document returns (was leaving {leaving}, at {least:F2})");
         // Tab pressed several times in a row, faster than anything can come in.
         query.Text="cobaltword";Call(window,"ChooseFilter",SearchModes.All);await Until(()=>side.IsVisible&&Loaded(),"the document before going through the filters");await Task.Delay(500);
         using(var way=new SideWatch(side,list))
