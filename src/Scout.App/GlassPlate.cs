@@ -20,6 +20,7 @@ internal sealed class GlassPlate : Grid
     /// <summary>The tint has to change; <see cref="Advance"/> takes it there.</summary>
     internal event Action? Unsettled;
     internal bool Settled=>legibility.Settled;
+    internal Border Layer=>tint;
     /// <summary>The tint waits while the window travels.</summary>
     internal bool Held{set{legibility.Held=value;if(!legibility.Settled)Unsettled?.Invoke();}}
 

@@ -78,6 +78,8 @@ public static class Motion
         return fade;
     }
 
+    internal static DoubleAnimation Blend(double value) => new() { To = value, Duration = BlendTime };
+
     internal static ColorAnimation Blend(Color from, Color to) =>
         new() { From = from, To = to, Duration = BlendTime, FillBehavior = FillBehavior.Stop };
 

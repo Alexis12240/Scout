@@ -19,6 +19,7 @@ internal sealed class TimerCapsule : Window
 
     readonly Func<Size,double,(Point Corner,bool Left)> place;
     readonly GlassPlate glass=new(TimerCapsuleContent.CapsuleHeight/2,slim:true);
+    internal Border GlassLayer=>glass.Layer;
     readonly Grid body=new(){Margin=new Thickness(Room),Height=TimerCapsuleContent.CapsuleHeight};
     readonly DispatcherTimer touch=new(){Interval=Touched};
     IslandFrameClock frames;

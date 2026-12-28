@@ -20,6 +20,7 @@ public partial class NoticeWindow : Window
 
     readonly Func<double,Point> place;
     readonly GlassPlate glass=new(CapsuleHeight/2,slim:true){HorizontalAlignment=HorizontalAlignment.Right};
+    internal Border GlassLayer=>glass.Layer;
     readonly DispatcherTimer leaving=new(){Interval=Reading};
     IslandFrameClock frames;
     Notice notice;

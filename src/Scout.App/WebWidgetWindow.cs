@@ -23,6 +23,7 @@ internal sealed partial class WebWidgetWindow : Window
 
     readonly Grid body=new(){Margin=new Thickness(Room),UseLayoutRounding=true,SnapsToDevicePixels=true};
     readonly GlassPlate glass=new(Radius,slim:false){VerticalAlignment=VerticalAlignment.Top};
+    internal Border GlassLayer=>glass.Layer;
     readonly WebWidgetFrame frame=new();
     /// <summary>The light of a pressed button is drawn in it, so it fades with the frame.</summary>
     readonly AdornerDecorator pane=new();

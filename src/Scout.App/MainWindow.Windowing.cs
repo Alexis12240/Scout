@@ -407,16 +407,18 @@ public partial class MainWindow
             transparency,
             unread);
         if(!force&&lastLiquidRefractionSnapshot==snapshot)return;
-        lastLiquidRefractionSnapshot=snapshot;
+        var look=choice.Look(highContrast,transparency,unread);
 
         LiquidBrushes.ActiveBackdropTint=tint;
         // "Transparency" off: no glass anywhere, only a plain and opaque background.
         bool plain=!settings.UseBackdrop;
         ThemePalette.SetPlain(System.Windows.Application.Current.Resources,plain);
+        bool wait=BlendGlass(look,()=>LiquidBrushes.CreateFrost(isDark));
+        lastLiquidRefractionSnapshot=snapshot;
+        if(wait)return;
         var barTint=LiquidBrushes.CreateBarGlass(tint);
         var panelTint=LiquidBrushes.CreatePanelGlass(tint);
         var glassBorder=LiquidBrushes.CreateGlassBorder();
-        var look=choice.Look(highContrast,transparency,unread);
         var borderThickness=look.Border;
 
         // With Windows' "Transparency effects" off, and wherever the desktop cannot be read, an almost solid black takes its place.

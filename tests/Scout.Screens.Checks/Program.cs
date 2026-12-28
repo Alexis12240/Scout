@@ -32,6 +32,7 @@ internal static class Program
         ThemePalette.Apply(app.Resources, "Oscuro", "ShellViolet", new(false, false));
         UiIcons.PreferMaterial = true;
         MotionChecks.Run(Check);
+        Veil();
         Icons();
         Updater();
         Settings();
@@ -807,6 +808,23 @@ internal static class Program
         Check(popup.IsOpen && surface.Clip is null && surface.IsVisible, "drop-down: asked for again while it closes, it is all there");
         combo.SelectedIndex = 0; combo.IsDropDownOpen = false; Pump(250);
         Check(!popup.IsOpen && surface.Opacity == 1 && ((UIElement)surface.Parent).Opacity == 1, "drop-down: after a choice it fades in its place");
+        window.Close();
+    }
+
+    // What covers the glass when transparency is turned off, and uncovers it when it comes back.
+    static void Veil()
+    {
+        var host = new Grid { Width = 200, Height = 74 }; var tint = new Border { CornerRadius = new CornerRadius(37), Background = Brushes.Transparent }; host.Children.Add(tint);
+        var window = Page(host, 260, 120);
+        int gone = 0; var veil = GlassVeil.Over(tint, new SolidColorBrush(ThemePalette.PlainColor), 1)!;
+        double Seen() => host.Children.Contains(veil) ? veil.Opacity : -1;
+        Check(host.Children.IndexOf(veil) == 1 && Seen() == 0, "solid: it starts unseen, right over the tint");
+        veil.Come(() => gone++); for (int i = 0; i < 100 && Seen() == 0; i++) Pump(5); double half = Seen();
+        Check(half is > 0 and < 1 && gone == 0, $"solid: it blends little by little ({half:F2})");
+        veil.Lift(); Pump(30); Check(Seen() is > -1 and < 1 && gone == 0, "solid: it can change its mind half way"); Pump(330);
+        Check(Seen() == -1 && gone == 0 && host.Children.Count == 1, "solid: and leaves nothing behind");
+        veil = GlassVeil.Over(tint, Brushes.Black, 1)!; veil.Come(() => { gone++; veil.Drop(); }); Pump(350);
+        Check(gone == 1 && host.Children.Count == 1, "solid: once it covers the glass, the glass can go");
         window.Close();
     }
 
