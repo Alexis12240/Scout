@@ -1555,7 +1555,8 @@ public partial class MainWindow : Window
         if(dictation is null)return Task.CompletedTask;
         var options=new DictationOptions(
             Language:string.IsNullOrWhiteSpace(settings.SpeechLanguage)?"auto":settings.SpeechLanguage,
-            DeviceId:string.IsNullOrWhiteSpace(settings.MicrophoneId)?null:settings.MicrophoneId);
+            DeviceId:string.IsNullOrWhiteSpace(settings.MicrophoneId)?null:settings.MicrophoneId,
+            LiveLanguage:UiText.Language[..2]);
         wakeDictation=fromWakeWord;
         wakeEndRequested=0;wakeNoiseFloor=1f;voiceSeen=false;
         wakeStartTick=wakeLastVoiceTick=Environment.TickCount64;

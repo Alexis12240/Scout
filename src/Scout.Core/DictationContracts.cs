@@ -26,7 +26,8 @@ public sealed record DictationOptions(
     bool UseGpu = true,
     int GpuDevice = DictationOptions.AutoGpuDevice,
     int Threads = 4,
-    string? InitialPrompt = null)
+    string? InitialPrompt = null,
+    string? LiveLanguage = null)
 {
     /// <summary>Let the worker choose, preferring a discrete GPU. Vulkan lists integrated GPUs first on many
     /// laptops, where large Whisper models run ~20x slower.</summary>
@@ -40,6 +41,16 @@ public sealed record DictationOptions(
 
     public int EffectiveThreads =>
         Math.Clamp(Threads <= 0 ? 4 : Threads, 1, Math.Max(1, Environment.ProcessorCount));
+
+    /// <summary>The language for the live text. Whisper guesses "auto" with a whole extra pass over 30 s of sound, and a
+    /// second or two of voice is too little to guess right: Scout's own language is assumed until the final pass.</summary>
+    public string NormalizedLiveLanguage()
+    {
+        string language = NormalizedLanguage();
+        return language == "auto" && !string.IsNullOrWhiteSpace(LiveLanguage)
+            ? (this with { Language = LiveLanguage }).NormalizedLanguage()
+            : language;
+    }
 
     public string NormalizedLanguage()
     {
@@ -655,7 +666,8 @@ public sealed record DictationWorkerInit(
     int GpuDevice,
     int Threads,
     int IdleTimeoutSeconds,
-    string? InitialPrompt = null);
+    string? InitialPrompt = null,
+    bool RequireGpu = false);
 
 /// <summary>Bounded length-prefixed binary framing for dictation worker IPC.</summary>
 public static class DictationFraming

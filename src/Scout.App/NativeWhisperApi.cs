@@ -38,7 +38,7 @@ internal sealed class NativeWhisperApi : IDisposable
 
     internal bool UsingGpu { get; }
 
-    internal NativeWhisperApi(string whisperDllPath, string modelPath, bool useGpu, int gpuDevice)
+    internal NativeWhisperApi(string whisperDllPath, string modelPath, bool useGpu, int gpuDevice, bool requireGpu = false)
     {
         if (!Environment.Is64BitProcess)
         {
@@ -64,6 +64,13 @@ internal sealed class NativeWhisperApi : IDisposable
 
         VerifyAbiLayout();
 
+        // Without a graphics card whisper.cpp goes on with the processor and says nothing.
+        useGpu = useGpu && CountGpus() != 0;
+        if (requireGpu && !useGpu)
+        {
+            throw new InvalidOperationException("whisper_init_failed");
+        }
+
         var ctxParams = contextDefaultParams();
         ctxParams.UseGpu = useGpu ? (byte)1 : (byte)0;
         ctxParams.FlashAttn = 1;
@@ -76,7 +83,7 @@ internal sealed class NativeWhisperApi : IDisposable
             return;
         }
 
-        if (useGpu)
+        if (useGpu && !requireGpu)
         {
             // Automatic safe fallback to CPU if Vulkan/GPU init fails on this machine.
             ctxParams = contextDefaultParams();
@@ -122,6 +129,8 @@ internal sealed class NativeWhisperApi : IDisposable
             // Whisper always encodes 30 s (1500 steps of 20 ms). Live text only needs what has been said,
             // with room to spare: below about 10 s it starts to invent words.
             fullParams.AudioContext = Math.Clamp((pcm16kMono.Length / 320) + 128, 512, 1500);
+            // A doubtful piece is not worth up to five more tries: the next one arrives in a moment.
+            fullParams.TemperatureIncrement = 0f;
         }
 
         IntPtr languagePtr = IntPtr.Zero;
@@ -223,6 +232,30 @@ internal sealed class NativeWhisperApi : IDisposable
         }
     }
 
+    /// <summary>Adapters whisper.cpp can use; -1 when this build cannot tell.</summary>
+    static int CountGpus()
+    {
+        var count = TryGetExport<GgmlDevCountDelegate>(ggmlModule, "ggml_backend_dev_count");
+        var get = TryGetExport<GgmlDevGetDelegate>(ggmlModule, "ggml_backend_dev_get");
+        var type = TryGetExport<GgmlDevTypeDelegate>(baseModule, "ggml_backend_dev_type");
+        if (count is null || get is null || type is null)
+        {
+            return -1;
+        }
+
+        int found = 0;
+        for (nuint i = 0; i < count(); i++)
+        {
+            IntPtr device = get(i);
+            if (device != IntPtr.Zero && type(device) is 1 or 2)
+            {
+                found++;
+            }
+        }
+
+        return found;
+    }
+
     /// <summary>First discrete adapter, as an index in whisper.cpp's own GPU numbering; 0 if there is none.
     /// That numbering includes integrated GPUs, which ggml reports as a separate device type.</summary>
     static int FindPreferredGpu()
@@ -269,7 +302,8 @@ internal sealed class NativeWhisperApi : IDisposable
             || !string.Equals(defaultLang, "en", StringComparison.Ordinal)
             || !float.IsFinite(full.NoSpeechThreshold)
             || full.NoSpeechThreshold < 0.1f
-            || full.NoSpeechThreshold > 0.99f)
+            || full.NoSpeechThreshold > 0.99f
+            || full.TemperatureIncrement is not (> 0.19f and < 0.21f))
         {
             throw new InvalidDataException("whisper_abi_mismatch");
         }
@@ -428,6 +462,7 @@ internal sealed class NativeWhisperApi : IDisposable
         [FieldOffset(112)] public byte DetectLanguage;
         [FieldOffset(113)] public byte SuppressBlank;
         [FieldOffset(114)] public byte SuppressNst;
+        [FieldOffset(128)] public float TemperatureIncrement;
         [FieldOffset(140)] public float NoSpeechThreshold;
         [FieldOffset(268)] public byte Vad;
         [FieldOffset(272)] public IntPtr VadModelPath;

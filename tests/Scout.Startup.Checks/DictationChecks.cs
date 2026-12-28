@@ -227,6 +227,14 @@ internal static partial class Program
             Check((await processor.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60)))?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true,"dictation: when the graphics card fails, the processor writes it");
         }
 
+        // A model made for the graphics card never runs on the processor, where it takes more than a minute.
+        DictationWorkerInit? NeedsCard(DictationOptions options)=>Assets(options)! with{RequireGpu=options.UseGpu};
+        using(var processor=new DictationController(tap=>new RecordedMicrophone(tap,()=>recording),NeedsCard,scout))
+        {
+            await processor.StartListeningAsync(new());await Task.Delay(TimeSpan.FromSeconds(speech.Length/16000d+.5));
+            Check((await processor.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60)))?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true,"dictation: without a graphics card, the model for the processor writes it");
+        }
+
         // The engine leaves by itself when it is not used.
         using(var brief=new DictationController(tap=>new RecordedMicrophone(tap,()=>recording),options=>Assets(options)! with{IdleTimeoutSeconds=15},scout))
         {
