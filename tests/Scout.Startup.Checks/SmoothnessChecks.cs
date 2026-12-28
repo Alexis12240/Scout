@@ -49,6 +49,7 @@ internal static partial class Program
             for(int i=0;i<40;i++)File.WriteAllText(Path.Combine(library,$"smoothprobe{i:D2}.txt"),string.Join("\n",Enumerable.Range(0,200).Select(n=>$"smoothprobe line {n} of {i}")));
             string big=Path.Combine(library,"longprobe.json");
             File.WriteAllText(big,"[\n"+string.Join(",\n",Enumerable.Range(0,1900).Select(n=>$"  {{ \"id\": {n}, \"kind\": \"{(n%5==0?"longprobe":"other")}\", \"note\": \"line number {n}\" }}"))+"\n]");
+            WriteSideDocuments(library);
             await store.IndexMetadataAsync([library],null,CancellationToken.None);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256,CancellationToken.None)>0){}
             var query=(TextBox)Get(window,"QueryBox")!;var list=(ListBox)Get(window,"Results")!;
             var side=(FrameworkElement)Get(window,"PreviewHost")!;var column=(ColumnDefinition)Get(window,"PreviewColumn")!;
@@ -124,6 +125,8 @@ internal static partial class Program
             Page()!.ScrollToVerticalOffset(Page()!.ExtentHeight/2);await Task.Delay(200);
             Check(Page()!.Document.Blocks.Count==1902&&Middle()!=reading,"smooth: made big it is whole");
             Call(window,"BackFromPreview");await Until(()=>!(bool)Get(window,"previewOpen")!,"back from the long file");
+
+            await RunSmoothSideChecks(window,Check,Part,Until);
 
             var frames=(Scout.FrameLog)Get(window,"Frames")!;
             // Nobody touches the keyboard here, so Scout itself stops looking.
