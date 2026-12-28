@@ -206,7 +206,7 @@ public partial class PreviewView
     {
         // While another search is being drawn its matches are not all there yet.
         if (currentSurface == PreviewSurface.Pdf) { JumpToPdfMatch(Neighbor(CurrentPdfMatchIndex, by, pdfMatches.Count)); return; }
-        if (!searchDone.IsCompleted) return;
+        if (!searchDone.IsCompleted || currentSurface == PreviewSurface.Text && WordIsPartial) return;
         if (currentSurface == PreviewSurface.Html) StepInPage(by);
         else if (currentSurface == PreviewSurface.Paper) JumpToPaperMatch(Neighbor(currentPaperMatch, by, paperMatches.Count));
         else if (currentSurface == PreviewSurface.Text) JumpToTextMatch(Neighbor(currentMatchIndex, by, matchAnchors.Count));
@@ -264,6 +264,9 @@ public partial class PreviewView
         PlaceMatchBorder();
     }
 
+    /// <summary>A Word document that is read as text and of which only a part is drawn yet.</summary>
+    bool WordIsPartial => textBarIsWordDocument && !restOfText.IsCompleted;
+
     void DrawTextTicks()
     {
         if (drawingTicks) return;
@@ -274,6 +277,7 @@ public partial class PreviewView
             int turn = ++ticksTurn;
             if (cancellation.IsCancellationRequested || searchAgain is null || currentSurface != PreviewSurface.Text || !searchDone.IsCompleted) return;
             if (ShownText is { } text) { DrawTextTicks(text); return; }
+            if (WordIsPartial) { textTicks.Clear(); return; }
             double height = Text.ExtentHeight;
             // A document that fits whole has nothing to look for further down.
             if (matchAnchors.Count == 0 || height <= Text.ViewportHeight) { textTicks.Clear(); return; }

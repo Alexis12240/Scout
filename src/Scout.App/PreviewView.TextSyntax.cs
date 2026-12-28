@@ -555,7 +555,7 @@ public partial class PreviewView
 
     void AskForMoreText() => restAsked?.TrySetResult();
 
-    async Task DrawRest(DrawnText text, int first, int last, bool cutBelow, Func<TextLine, List<(Paragraph, MatchMark, int, string?)>, Paragraph> draw, CancellationToken token)
+    async Task DrawRest(DrawnText text, int first, int last, bool cutBelow, Func<TextLine, List<(Paragraph, MatchMark, int, string?)>, Block> draw, CancellationToken token)
     {
         using var both = CancellationTokenSource.CreateLinkedTokenSource(token, cancellation.Token);
         var stop = both.Token;
