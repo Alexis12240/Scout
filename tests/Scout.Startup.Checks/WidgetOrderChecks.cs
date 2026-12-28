@@ -31,6 +31,8 @@ internal static partial class Program
             if((bool)Get(window,"internalPageOpen")!)Call(window,"CloseInternalPage",true);
             Call(window,"HideNotice");
             box.Text=text;box.CaretIndex=text.Length;
+            // The search that typing starts would cut this one short.
+            ((System.Windows.Threading.DispatcherTimer)Get(window,"searchTimer")!).Stop();
             await ((Task)Call(window,"RefreshResults",false)!).WaitAsync(limit);
             return (ResultItem?)list.SelectedItem??throw new InvalidOperationException("nothing is chosen for "+text+": "+Seen());
         }
@@ -55,7 +57,7 @@ internal static partial class Program
             {
                 var row=await Type(text);
                 Check(row is {IsBest:true,Title:"Widgets"},$"orders: «{text}» offers the widgets first ({Seen()})");
-                if(text=="widgets"){Check(Rows().Any(one=>one.Hit.Kind==HitKinds.File&&one.Title=="widgets.cs"),"orders: and the files with that name are still there");await Task.Delay(300);DrawRow(list,"order-widgets.png");}
+                if(text=="widgets"){Check(Rows().Any(one=>one.Hit.Kind==HitKinds.File&&one.Title=="widgets.cs"),"orders: and the files with that name are still there ("+Seen()+")");await Task.Delay(300);DrawRow(list,"order-widgets.png");}
                 await Enter();
                 Check(await Until(()=>Get(window,"widgetsPanel") is WidgetsPanel {IsOpen:true})&&box.Text.Length==0,$"orders: Enter opens them with «{text}»");
                 await ClosePanel();
