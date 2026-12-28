@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Automation;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Scout.Core;
 namespace Scout;
@@ -82,7 +84,10 @@ public partial class MainWindow
     bool brightnessMode, paintingLevel, writingLevel;
     /// <summary>Windows has answered. Until then nothing can be said to be unavailable.</summary>
     bool levelRead;
-    int? typedLevel;
+    LevelQuery? levelQuery;
+    int? typedLevel => levelQuery?.Value;
+    /// <summary>The control is the answer: no row is chosen until the user goes down to one.</summary>
+    bool levelLeads;
     (bool brightness, int? value, bool? setMute)? pendingLevel;
     int levelRequest;
     QuickLevelToggleState levelToggleState;
@@ -93,13 +98,9 @@ public partial class MainWindow
     void UpdateQuickLevel()
     {
         levelRequest++;
-        typedLevel = null;
-        var q = QueryBox.Text.Trim().ToLowerInvariant().TrimEnd('%').TrimEnd();
-        var parts = q.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        string term = parts.Length == 0 ? "" : parts[0];
-        bool volume = term.Length >= 2 && ("volumen".StartsWith(term, StringComparison.Ordinal) || "volume".StartsWith(term, StringComparison.Ordinal));
-        bool light = term.Length >= 2 && ("brillo".StartsWith(term, StringComparison.Ordinal) || "brightness".StartsWith(term, StringComparison.Ordinal));
-        if (!volume && !light)
+        levelQuery = LevelQuery.Parse(QueryBox.Text);
+        levelLeads = levelQuery is { Certain: true };
+        if (levelQuery is not { Brightness: var light })
         {
             if (LevelPanel.Visibility != Visibility.Collapsed)
                 LevelPanel.Visibility = Visibility.Collapsed;
@@ -108,11 +109,6 @@ public partial class MainWindow
         bool wasVisible = LevelPanel.Visibility == Visibility.Visible;
         if (!wasVisible || brightnessMode != light) levelRead = false;
         brightnessMode = light;
-        if (parts.Length > 1)
-        {
-            int i = parts[1] is "al" or "a" or "to" ? 2 : 1;
-            if (parts.Length == i + 1 && int.TryParse(parts[i], out var pct) && pct >= 0 && pct <= 100) typedLevel = pct;
-        }
         LevelPanel.Visibility = Visibility.Visible;
         AutomationProperties.SetName(LevelSlider, LevelName);
         var cached = hardwareSliderService?.CurrentLevels ?? HardwareLevelsSnapshot.Unavailable;
@@ -174,10 +170,45 @@ public partial class MainWindow
                     : (EnglishLevels ? "Mute volume" : "Silenciar volumen"));
             LevelIcon.ToolTip = iconAction;
             AutomationProperties.SetName(LevelIcon, iconAction);
-            LevelHint.Text = available && typedLevel is int n ? (EnglishLevels ? $"Enter to set {n}%" : $"Enter para aplicar {n} %") : "";
+            ShowLevelHint();
         }
         finally { paintingLevel = false; }
     }
+
+    /// <summary>What Enter does.</summary>
+    void ShowLevelHint() =>
+        LevelHint.Text = !LevelSlider.IsEnabled || LevelSlider.IsKeyboardFocusWithin ? ""
+            : typedLevel is int n ? (EnglishLevels ? $"Enter to set {n}%" : $"Enter para aplicar {n} %")
+            : levelLeads && !results.UserSelected ? (EnglishLevels ? "Enter to use the arrows" : "Enter para usar las flechas") : "";
+
+    /// <summary>With an application that starts the same, as «br» does in Brave, two letters are not enough to go before it.</summary>
+    bool LevelGoesFirst(IEnumerable<ResultItem> rows) => levelQuery is { } asked
+        && (asked.Certain || !rows.Any(row => row.Hit.Kind == HitKinds.App || row.Group == ResultGroups.Favorites));
+
+    /// <summary>The level that was written, or the keyboard on the slider. False when Enter is for the results.</summary>
+    bool AnswerWithLevel(bool repeated)
+    {
+        if (!LevelPanel.IsVisible || results.UserSelected) return false;
+        if (typedLevel is int level)
+        {
+            if (!repeated) QueueLevel(level);
+            return true;
+        }
+        if (!levelLeads) return false;
+        if (LevelSlider.IsEnabled && !repeated) LevelSlider.Focus();
+        return true;
+    }
+
+    /// <summary>Up and down belong to the results; the slider moves sideways. Enter and Esc go back to the words.</summary>
+    void LevelSlider_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Enter or Key.Escape or Key.Down or Key.Up)) return;
+        e.Handled = true;
+        QueryBox.Focus();
+        if (e.Key == Key.Down && Results.Items.Count > 0) Results.SelectedIndex = 0;
+    }
+
+    void LevelSlider_Focus(object sender, DependencyPropertyChangedEventArgs e) => ShowLevelHint();
 
     /// <summary>The icon tells the level by itself, and the button of the current level is lighter.</summary>
     void DressLevel(int value, bool muted, bool off)

@@ -668,7 +668,7 @@ internal static class Program
         foreach (var piece in markup.DescendantsAndSelf().Where(e => e.Name.NamespaceName == "clr-namespace:Scout.Glass").ToList()) piece.Name = XName.Get(piece.Name.LocalName, "clr-namespace:Scout.Glass;assembly=Scout");
         var root = new XElement(w + "Grid", new XAttribute(XNamespace.Xmlns + "x", x.NamespaceName), markup);
         root.Elements().Single().SetAttributeValue("Visibility", null);
-        foreach (var handler in root.Descendants().Attributes().Where(a => a.Name.LocalName is "Click" or "KeyDown" or "ValueChanged" or "MouseLeftButtonDown").ToList()) handler.Remove();
+        foreach (var handler in root.Descendants().Attributes().Where(a => a.Name.LocalName is "Click" or "KeyDown" or "PreviewKeyDown" or "IsKeyboardFocusWithinChanged" or "ValueChanged" or "MouseLeftButtonDown").ToList()) handler.Remove();
         var grid = (Grid)System.Windows.Markup.XamlReader.Parse(root.ToString());
         var result = (T)grid.Children[0];
         // The names belong to the grid that was read, so it stays as the parent.
@@ -793,14 +793,18 @@ internal static class Program
             LiquidThumb.SetIsEnabled(Find<Slider>("LevelSlider"), true);
             shown.Children.Add(names);
         }
-        var window = Page(shown, 740, 330); Pump(500); Draw(window, "common-6-levels");
+        var window = Page(shown, 740, 460); Pump(500); Draw(window, "common-6-levels");
         foreach (Grid names in shown.Children)
         {
             var slider = (Slider)names.FindName("LevelSlider"); var icon = (Button)names.FindName("LevelIcon");
-            Check(slider.ActualHeight == 32 && icon.ActualWidth == 36 && icon.ActualHeight == 36 && ((Image)slider.Template.FindName("PART_Glass", slider)).Width == 28, "levels: 32 to press on the slider, a thumb of 28 and an icon of 36");
-            double Middle(FrameworkElement e) => Math.Round(e.TranslatePoint(new Point(0, e.ActualHeight / 2), names).Y);
-            Check(new[] { "LevelTitle", "LevelReadout", "LevelIcon" }.All(name => Math.Abs(Middle((FrameworkElement)names.FindName(name)) - Middle(slider)) <= 1), "levels: icon, name, slider and number share one line");
+            var glass = (Image)slider.Template.FindName("PART_Glass", slider); var rail = (Border)slider.Template.FindName("Rail", slider);
+            Check(slider.ActualHeight == 44 && icon.ActualWidth == 40 && icon.ActualHeight == 36, "levels: 44 to press on the slider and an icon of 40 by 36");
+            Check(glass.ActualWidth == 32 && glass.ActualHeight == 22 && rail.ActualHeight == 5 && rail.Opacity == 0.6, "levels: a thumb of 32 by 22 on a thin, soft rail of 5");
+            double Middle(string name) { var e = (FrameworkElement)names.FindName(name); return Math.Round(e.TranslatePoint(new Point(0, e.ActualHeight / 2), names).Y); }
+            Check(Math.Abs(Middle("LevelTitle") - Middle("LevelReadout")) <= 1 && Math.Abs(Middle("LevelIcon") - Middle("LevelSlider")) <= 1 && Middle("LevelTitle") < Middle("LevelSlider") && Middle("LevelSlider") < Middle("LevelPresets"), "levels: name and number above, icon and slider in the middle, buttons below");
         }
+        var common = new Slider { Width = 200, Value = 5 }; var other = Page(common, 260, 60); Pump(50);
+        Check(((Image)common.Template.FindName("PART_Glass", common)).ActualWidth == 28 && ((Border)common.Template.FindName("Rail", common)).ActualHeight == 6, "levels: the other sliders keep their own size"); other.Close();
         Check(MainWindow.LevelIconKey(false, 0, false) == "VolumeZeroMaterialIcon" && MainWindow.LevelIconKey(false, 50, false) == "VolumeLowMaterialIcon" && MainWindow.LevelIconKey(false, 51, false) == "VolumeMaterialIcon", "levels: the icon tells the level by itself");
         window.Close();
     }
