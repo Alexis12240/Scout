@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2320 (`es-MX` / `en-US`)  
-- `Scout.App`: 1901 claves
+**Total de claves sincronizadas:** 2322 (`es-MX` / `en-US`)  
+- `Scout.App`: 1903 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -2031,6 +2031,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.MicrophoneDefault` | `Scout.App` | `SettingsMicrophoneDefault` | Predeterminado del sistema | System default |
 | `Settings.TalkPlace` | `Scout.App` | `SettingsTalkPlace` | Dónde te escucha | Where it listens |
 | `Settings.TalkPlaceHint` | `Scout.App` | `SettingsTalkPlaceHint` | Cuando le hablas sin tener Scout abierto. | When you talk to Scout without having it open. |
+| `Settings.LowerMusic` | `Scout.App` | `SettingsLowerMusic` | Bajar la música con otras aplicaciones | Lower the music for other apps |
+| `Settings.LowerMusicHint` | `Scout.App` | `SettingsLowerMusicHint` | Cuando usan el micrófono, como Chrome o una llamada. Si le hablas a Scout, baja siempre. | When they use the microphone, such as Chrome or a call. When you talk to Scout, it always goes down. |
 | `TalkPlace.Capsule` | `Scout.App` | `TalkPlaceCapsule` | Una pieza | One piece |
 | `TalkPlace.Edge` | `Scout.App` | `TalkPlaceEdge` | Se asoma | Peeks out |
 | `Voice.Opening` | `Scout.App` | `VoiceOpening` | Abriendo {0} | Opening {0} |

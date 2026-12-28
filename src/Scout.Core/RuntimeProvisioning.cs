@@ -110,11 +110,6 @@ public sealed class RuntimeProvisioner
         get { lock (gate) return IsCudaInstalled() ? new(RuntimeProvisionState.Ready, CudaTotalBytes, CudaTotalBytes, null) : cudaStatus; }
     }
 
-    public RuntimeProvisionSnapshot PdfiumStatus
-    {
-        get { lock (gate) return IsPdfiumInstalled() ? new(RuntimeProvisionState.Ready, pdfiumArchive.Bytes, pdfiumArchive.Bytes, null) : pdfiumStatus; }
-    }
-
     public long CudaTotalBytes => cudaServerArchive.Bytes + cudaToolkitArchive.Bytes;
 
     public bool IsCudaInstalled()

@@ -166,6 +166,7 @@ public partial class MainWindow : Window
                 {
                     InitializeMediaAndHardwareWidgets();
                     ConfigureWakeWordService();
+                    MicrophoneUsers.Watch(settings.LowerMusicForOthers);
                 }
             }));
             QueueColdStartPreWarm();
@@ -1874,26 +1875,6 @@ public partial class MainWindow : Window
             if(entered)wakeVerifyGate.Release();
         }
     }
-    async Task PrewarmWakeVerifierAsync(DictationOptions options)
-    {
-        await wakeVerifyGate.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            if(exiting)return;
-            var proc=await EnsureWakeVerifyWorkerLockedAsync(options).ConfigureAwait(false);
-            if(proc is null)return;
-            // The first inference compiles GPU shaders; pay for it now rather than on the first real phrase.
-            using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            try
-            {
-                await DictationFraming.WriteFrameAsync(proc.StandardInput.BaseStream,DictationMessageKind.Transcribe,
-                    DictationFraming.EncodeTranscribe(options.NormalizedLanguage(),new float[16000]),DictationFraming.MaxTranscribeFrameBytes,deadline.Token).ConfigureAwait(false);
-                await DictationFraming.ReadFrameAsync(proc.StandardOutput.BaseStream,DictationFraming.MaxResponseFrameBytes,deadline.Token).ConfigureAwait(false);
-            }
-            catch{StopWakeVerifyWorkerLocked();}
-        }
-        finally{wakeVerifyGate.Release();}
-    }
     async Task<System.Diagnostics.Process?> EnsureWakeVerifyWorkerLockedAsync(DictationOptions options)
     {
         // Loading has its own deadline: a phrase timeout must not kill a half-loaded worker, or it never gets warm.
@@ -2148,13 +2129,13 @@ public partial class MainWindow : Window
         }
         return typeof(MainWindow).Assembly.GetName().Version?.ToString(3)??ReleaseNotesCatalog.CurrentBuiltInVersion;
     }
-    void HandleFirstInteractiveOpen()
+    internal void HandleFirstInteractiveOpen()
     {
         if(interactiveWelcomeChecked||exiting)return;
         interactiveWelcomeChecked=true;
         string currentVersion=CurrentAppVersion();
         if(string.IsNullOrEmpty(currentVersion))return;
-        if(ReleaseNotesCatalog.ShouldShowWhatsNew(settings.LastSeenVersion,currentVersion))
+        if(ReleaseNotesCatalog.ShouldShowWhatsNew(settings.LastSeenVersion,currentVersion)||AnotherBuildOf(currentVersion))
         {
             if(!internalPageOpen)ShowWhatsNew();
             return;
@@ -2162,7 +2143,7 @@ public partial class MainWindow : Window
         if(ResumeFirstRun())return;
         if(!settings.OnboardingCompleted&&string.IsNullOrWhiteSpace(settings.LastSeenVersion))
         {
-            settings.LastSeenVersion=currentVersion;
+            settings.LastSeenVersion=currentVersion;RememberBuild();
             try{settings.Save();}
             catch(Exception ex){FailureLog.RecordTolerated(ex,"first-open-version");}
             if(!ManualInitialization&&!App.SuppressAutomaticStartup&&!internalPageOpen)ShowMascotWizard();
@@ -2369,6 +2350,7 @@ public partial class MainWindow : Window
             dictation.Dispose();
             dictation=null;
         }
+        MicrophoneUsers.Watch(false);
         OtherSounds.Music.Finish(TimeSpan.FromSeconds(1));
         dictationEnhancer?.Dispose();dictationEnhancer=null;
         if(wakeWordService is not null)

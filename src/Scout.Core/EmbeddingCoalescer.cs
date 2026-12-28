@@ -114,12 +114,8 @@ public sealed class EmbeddingCoalescer : IAsyncDisposable, IDisposable
 
     public int MaxBatchInputs { get; }
     public long MaxBatchBytes { get; }
-    public TimeSpan FlushDelay => flushDelay;
-    public int ActiveProducers { get { lock (gate) return activeProducers; } }
-    public int PausedProducers { get { lock (gate) return pausedProducers; } }
     public int WaitingProducers { get { lock (gate) return waitingProducers; } }
     public long BatchesDispatched => Interlocked.Read(ref batchesDispatched);
-    public long InputsDispatched => Interlocked.Read(ref inputsDispatched);
 
     /// <summary>Marks a text-unit producer as active for the lifetime of the returned scope.
     /// Continuous batching flushes partial batches immediately when every active producer is waiting.</summary>

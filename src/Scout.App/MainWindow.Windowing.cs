@@ -558,7 +558,6 @@ public partial class MainWindow
 {
     [DllImport("user32.dll",SetLastError=true)]static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int width,int height,uint flags);
     [DllImport("user32.dll",EntryPoint="DefWindowProcW")]static extern IntPtr FrameDefWindowProc(IntPtr window,int message,IntPtr wParam,IntPtr lParam);
-    void RefreshFrame(){if(!AllowsTransparency&&source is not null)SetWindowPos(source.Handle,IntPtr.Zero,0,0,0,0,0x0037);}
     // Layered AllowsTransparency=True windows have no DWM non-client frame; only non-layered
     // windows intercept WM_NCCALCSIZE / WM_NCACTIVATE / WM_NCHITTEST for custom DWM Acrylic.
     IntPtr FrameMessage(int message,IntPtr wParam,IntPtr lParam,ref bool handled)

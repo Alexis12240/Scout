@@ -359,6 +359,9 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Asks("reproduce La Llorona de natalia, la forcade", "La Llorona de Natalia Lafourcade", null);
     Asks("reproduce A Dios le pido", "A Dios le pido", null);
     Asks("reproduce Serena", "Serena", null);
+    Check(MusicOrder.Parse("busca Corazón en Spotify") is { Plays: false } && MusicOrder.Parse("abre Spotify y busca Corazón") is { Plays: false }, "«busca» only looks for it");
+    foreach (var text in new[] { "reproduce Corazón en Spotify", "pon a Shakira", "abre Spotify y pon Corazón", "reproduce Corazón", "Pon la cafeta Cuba en YouTube Music", "quiero escuchar Coldplay" })
+        Check(MusicOrder.Parse(text) is { Plays: true }, $"«{text}» asks for it to sound");
     foreach (var text in new[] { "", "con música de fondo", "se produce acero en México", "una factura en Spotify", "pon a cargar el celular", "toca pagar la luz", "pon música de Spotify", "reproduce el video de Shakira", "reproduce", "reproduce música", "reproduce la música", "reproduce la siguiente canción", "pon música", "pon la música en Spotify", "play", "play store", "pon Spotify", "abre Spotify",
         "pon el modo oscuro", "busca Noche de verano", "reproduce el video de la boda", "reproduce boda.mp4", "reproduce tacos en YouTube", "sube el volumen al 60", "presupuesto en Spotify" })
         Check(MusicOrder.Parse(text) is null, $"«{text}» does not ask for a song ({MusicOrder.Parse(text)})");
@@ -631,7 +634,7 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
 // The order of the cards
 {
     Check(OwnWidgets.Order([]).SequenceEqual(OwnWidgets.DefaultOrder), "Until the user changes it, the order is the usual one");
-    Check(OwnWidgets.Order(["machine", "gone", "timer", "machine"]).SequenceEqual(["agenda", "tasks", "machine", "open", "timer", "reading", "copied"]), "What was kept is respected, and new cards go after the one they follow");
+    Check(OwnWidgets.Order(["machine", "gone", "timer", "machine"]).SequenceEqual(["agenda", "tasks", "machine", "open", "timer", "notes", "reading", "copied"]), "What was kept is respected, and new cards go after the one they follow");
     Check(OwnWidgets.Arrange(["agenda", "tasks", "timer", "reading", "copied", "machine", "open"], ["machine", "timer", "copied", "open"]).SequenceEqual(["agenda", "tasks", "machine", "reading", "timer", "copied", "open"]), "The cards that are off do not move");
     string folder = Path.Combine(Path.GetTempPath(), "scout-order-" + Guid.NewGuid().ToString("N"));
     var kept = ScoutSettings.Load(folder); kept.WidgetOrder = ["open", "timer"]; kept.Save(folder);
@@ -892,6 +895,8 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(ScoutSettings.Load(folder).TalkPlace == TalkPlaces.Capsule, "Scout listens in one piece from the start");
     var kept = ScoutSettings.Load(folder); kept.TalkPlace = TalkPlaces.Edge; kept.Save(folder);
     Check(ScoutSettings.Load(folder).TalkPlace == TalkPlaces.Edge, "Peeking out of the edge is remembered");
+    Check(kept.LowerMusicForOthers, "The music goes down for other programs from the start"); kept.LowerMusicForOthers = false; kept.Save(folder);
+    Check(!ScoutSettings.Load(folder).LowerMusicForOthers, "Turned off, it is remembered");
     kept.TalkPlace = "gone"; kept.Save(folder);
     Check(TalkPlaces.Normalize(ScoutSettings.Load(folder).TalkPlace) == TalkPlaces.Capsule, "An unknown place is the usual one");
     Directory.Delete(folder, true);
@@ -905,6 +910,8 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     MusicDucking New(int before = 0) => new(() => playing.ToArray(), () => note, faults.Add) { Down = TimeSpan.FromMilliseconds(16), Up = TimeSpan.FromMilliseconds(16), Before = TimeSpan.FromMilliseconds(before) };
     static bool Near(float one, float other) => Math.Abs(one - other) < .01f;
     static bool Soon(Func<bool> ready) { for (int i = 0; i < 300 && !ready(); i++) Thread.Sleep(10); return ready(); }
+    // Read while it is written: the usual way of reading would not let the note be written, and what was in it would stay.
+    static string Read(string path) { using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); return new StreamReader(file).ReadToEnd(); }
     var ducking = New();
     ducking.Begin();
     Check(Soon(() => Near(music.Volume, .15f) && Near(web.Volume, .09f)) && quiet.Volume == .8f && File.Exists(note), "music: what is playing goes down, each from its own volume, and what is silent is not touched");
@@ -932,7 +939,7 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
 
     // It closes while it was low: Windows gives it that volume the next time.
     ducking.Begin(); Soon(() => Near(next.Volume, .15f) && Near(web.Volume, .09f)); playing.Remove(next); ducking.End();
-    Check(Soon(() => web.Volume == .6f) && Soon(() => File.Exists(note) && !File.ReadAllText(note).Contains("web")), "music: what is owed to a program that closed is not forgotten");
+    Check(Soon(() => web.Volume == .6f) && Soon(() => File.Exists(note) && !Read(note).Contains("web")), "music: what is owed to a program that closed is not forgotten");
     var back = new FakeSound("music#3", "music", .15f); playing.Add(back);
     ducking.Begin(); Thread.Sleep(150); Check(Near(back.Volume, .15f), "music: back again and low, it is not lowered twice");
     ducking.End(); Check(Soon(() => back.Volume == 1f && !File.Exists(note)), "music: and it gets what it had at first");
@@ -941,6 +948,37 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     var lost = New(); lost.Begin(); Soon(() => Near(back.Volume, .15f) && Near(web.Volume, .09f)); web.Volume = .5f;
     var after = New(); after.Recover();
     Check(back.Volume == 1f && web.Volume == .5f && !File.Exists(note), "music: the next Scout gives back what the one before could not");
+    // Another program uses the microphone, for long.
+    web.Volume = .6f; var call = new FakeSound("call#1", "call", .9f) { Talks = true }; playing.Add(call); int calm = call.Changes;
+    var long1 = New(); void Long(bool use) => long1.Others(use);
+    Long(true); Check(Soon(() => Near(back.Volume, .15f) && Near(web.Volume, .09f)) && call.Volume == .9f, "music: with another program at the microphone the music goes down, and the voice of the call does not");
+    var song = new FakeSound("song#1", "song", .5f); playing.Add(song); Long(true);
+    Check(Soon(() => Near(song.Volume, .075f)) && Near(back.Volume, .15f), "music: a song that begins during the call goes down too");
+    var following = new FakeSound("song#2", "song", song.Volume); playing[playing.IndexOf(song)] = following; Long(true); Thread.Sleep(60);
+    Check(Near(following.Volume, .075f), "music: and the next one of the same program is not lowered twice");
+    web.Volume = .3f; for (int i = 0; i < 5; i++) { Long(true); Thread.Sleep(20); }
+    Check(web.Volume == .3f, "music: turned up by hand during the call, it stays as it was left");
+    long1.Begin(); Thread.Sleep(40); long1.End(); Thread.Sleep(80);
+    Check(Near(back.Volume, .15f) && web.Volume == .3f, "music: Scout listening during the call does not bring it back up, nor touches what was moved");
+    back.Talks = true; Long(true); Check(Soon(() => back.Volume == 1f), "music: a program that joins the call gets its volume back");
+    Long(false); Check(Soon(() => !File.Exists(note)) && following.Volume == .5f && back.Volume == 1f && web.Volume == .3f && call.Changes == calm, "music: when they hang up it all comes back, and the call was never touched");
+    Long(true); Soon(() => Near(following.Volume, .075f)); long1.Finish(TimeSpan.FromSeconds(2)); Check(following.Volume == .5f && !File.Exists(note), "music: leaving Scout during a call gives it back too");
+    back.Talks = false; web.Volume = .6f; playing.Remove(call); playing.Remove(following);
+
+    // Which processes are the same program.
+    var tree = new Dictionary<int, (int, string)> { [10] = (4, "explorer.exe"), [20] = (10, "chrome.exe"), [21] = (20, "chrome.exe"), [22] = (20, "chrome.exe"), [30] = (10, "Scout.exe"), [31] = (30, "msedgewebview2.exe"), [32] = (31, "msedgewebview2.exe"),
+        [40] = (10, "ms-teams.exe"), [41] = (40, "msedgewebview2.exe"), [42] = (41, "msedgewebview2.exe"), [50] = (30, "Spotify.exe"), [60] = (61, "loop.exe"), [61] = (60, "loop.exe"), [70] = (999, "alone.exe") };
+    int Root(int id) => ProgramFamily.Root(id, one => tree.TryGetValue(one, out var found) ? found : null);
+    Check(Root(21) == 20 && Root(22) == 20 && Root(20) == 20, "microphone: a browser that records and plays from two processes is one program");
+    Check(Root(42) == 40 && Root(41) == 40 && Root(32) == 30, "microphone: the web pages of a program are that program");
+    Check(Root(50) == 50 && Root(70) == 70 && Root(12345) == 12345 && Root(60) is 60 or 61, "microphone: one opened from another is not the other, and nothing goes round for ever");
+    Check(ProgramFamily.AlwaysListens("nvidia broadcast.exe") && !ProgramFamily.AlwaysListens("chrome.exe") && !ProgramFamily.AlwaysListens(null), "microphone: what keeps it all day does not count");
+
+    // Somebody has the note open for a moment, as an antivirus does.
+    web.Volume = .6f; var busy = New(); busy.Begin(); Soon(() => Near(back.Volume, .15f) && Near(web.Volume, .09f));
+    var held = new FileStream(note, FileMode.Open, FileAccess.Read, FileShare.None); busy.End();
+    Soon(() => back.Volume == 1f && web.Volume == .6f); Thread.Sleep(30); held.Dispose();
+    Check(Soon(() => !File.Exists(note)) && faults.Count == 0, "music: a note that is held for a moment is still brought up to date"); web.Volume = .5f;
     File.WriteAllText(note, "{broken"); New().Recover(); Check(back.Volume == 1f && faults.Count == 1, "music: a damaged note is not a reason to fail");
     back.Broken = true; var hurt = New(); hurt.Begin(); Check(Soon(() => Near(web.Volume, .075f)), "music: a program that fails does not stop the others"); hurt.End(); Check(Soon(() => web.Volume == .5f), "music: nor keeps them low");
     Directory.Delete(folder, true);
@@ -1003,10 +1041,11 @@ sealed class QuickLevelToggleHarness
 
 sealed class FakeSound(string id, string program, float volume) : SoundSession
 {
-    public bool On = true, Broken; public int Changes;
+    public bool On = true, Broken, Talks; public int Changes;
     float volume = volume;
     public override string Id => id;
     public override string Program => program;
     public override bool Playing => On;
+    public override bool Speaking => Talks;
     public override float Volume { get => volume; set { if (Broken) throw new InvalidOperationException("closed"); volume = value; Changes++; } }
 }

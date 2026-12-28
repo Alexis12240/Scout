@@ -81,7 +81,7 @@ internal static partial class Program
             }
             finally{asks.Finish();}
 
-            // Large and back, in the place where it was.
+            // Large and back, with the page as it was; and from the large panel to a small window.
             var moves=Make("flow-moves");
             try
             {
@@ -90,16 +90,45 @@ internal static partial class Program
                 var page=Inside(moves);
                 await When(()=>(bool)Get(page,"shown")!);
                 var frame=(Scout.WebWidgetFrame)Get(moves,"frame")!;
-                ((Button)frame.FindName("Expand")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                var core=page.Core!;
+                bool Still()=>(bool)Get(moves,"AtRest")!;
+                void Press()=>((Button)frame.FindName("Expand")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                async Task<string> Mark()=>await core.ExecuteScriptAsync("String(window.scoutMark)+location.pathname");
+                bool InSight(){var area=System.Windows.Forms.Screen.FromHandle(moves.Handle).WorkingArea;var at=moves.GlassBounds;return at.Left>=area.Left-1&&at.Top>=area.Top-1&&at.Right<=area.Right+1&&at.Bottom<=area.Bottom+1;}
+                await When(Still);
+                // A page that loads again forgets this.
+                await core.ExecuteScriptAsync("window.scoutMark=7");
+                var chosen=((Scout.WebWidgetState)Get(window,"webWidgetSizes")!).SizeOf("flow-moves");
+                foreach(string place in new[]{"beside the bar","where the user left it"})
+                {
+                    if(place!="beside the bar"){Set(moves,"moved",true);Call(moves,"MoveTo",new Point(40,30));}
+                    var started=moves.GlassBounds;
+                    Press();await When(Still);
+                    var large=moves.GlassBounds;double wide=(await Widths(core))[1];
+                    Expect(large.Width>started.Width+100&&large.Height>=started.Height&&InSight(),$"made large {place}, it is the same window, whole on its screen ({started} to {large})");
+                    Expect(ReferenceEquals(core,page.Core)&&await Mark()=="\"7/other.html\"",$"the page did not load again ({await Mark()})");
+                    Press();await When(Still);
+                    Expect(moves.GlassBounds==started&&(await Widths(core))[1]<wide,$"back in its size and its place ({started}, {moves.GlassBounds})");
+                    Expect(ReferenceEquals(core,page.Core)&&await Mark()=="\"7/other.html\"",$"and the page did not load again either ({await Mark()})");
+                }
+                var after=((Scout.WebWidgetState)Get(window,"webWidgetSizes")!).SizeOf("flow-moves");
+                Expect(after.Width==chosen.Width&&after.Height==chosen.Height,"the size the user had chosen is still the same");
+                var rest=moves.GlassBounds;
+                Press();await When(Still);moves.Leave(atOnce:true);
+                moves.Open(null,Brushes.Black,0);await When(Still);
+                Expect(moves.GlassBounds==rest,$"closed while it was large, it opens small and in its place ({rest}, {moves.GlassBounds})");
+                string address=page.Core!.Source;
+                moves.Finish();
+                Call(window,"Navigate",address,"WebProfile","Prueba",false,"flow-moves");
                 var tabs=(Dictionary<string,WebView2>)Get(window,"webTabs")!;
                 string Large()=>tabs.TryGetValue("flow-moves",out var tab)?tab.CoreWebView2?.Source??"":"";
                 bool there=await Soon(()=>Task.FromResult(Large().Contains(".invalid/")));
-                Expect(there&&Large().EndsWith("/other.html"),$"made large, the page stays where it was ({Large()})");
+                Expect(there&&Large().EndsWith("/other.html"),$"the page is in the large panel ({Large()})");
                 Call(window,"ReturnToLauncher");
                 await ((Task)Call(window,"OpenWebWindow",moves.Page,null)!).WaitAsync(limit);
                 var back=(Scout.WebWidgetPage)Get(Make("flow-moves"),"page")!;
                 there=await Soon(()=>Task.FromResult(back.Core?.Source.Contains(".invalid/")==true));
-                Expect(there&&back.Core!.Source.EndsWith("/other.html"),$"and back in a small window too ({back.Core?.Source})");
+                Expect(there&&back.Core!.Source.EndsWith("/other.html"),$"and goes on where it was in a small window ({back.Core?.Source})");
             }
             finally{Call(window,"CloseLargeTab","flow-moves",true);Make("flow-moves").Finish();}
 

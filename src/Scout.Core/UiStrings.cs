@@ -1982,6 +1982,8 @@ public static partial class UiStrings
     public static readonly UiString SettingsMicrophoneDefault=S("Settings.MicrophoneDefault","Predeterminado del sistema","System default");
     public static readonly UiString SettingsTalkPlace=S("Settings.TalkPlace","Dónde te escucha","Where it listens");
     public static readonly UiString SettingsTalkPlaceHint=S("Settings.TalkPlaceHint","Cuando le hablas sin tener Scout abierto.","When you talk to Scout without having it open.");
+    public static readonly UiString SettingsLowerMusic=S("Settings.LowerMusic","Bajar la música con otras aplicaciones","Lower the music for other apps");
+    public static readonly UiString SettingsLowerMusicHint=S("Settings.LowerMusicHint","Cuando usan el micrófono, como Chrome o una llamada. Si le hablas a Scout, baja siempre.","When they use the microphone, such as Chrome or a call. When you talk to Scout, it always goes down.");
     public static readonly UiString TalkPlaceCapsule=S("TalkPlace.Capsule","Una pieza","One piece");
     public static readonly UiString TalkPlaceEdge=S("TalkPlace.Edge","Se asoma","Peeks out");
     public static readonly UiString VoiceOpening=S("Voice.Opening","Abriendo {0}","Opening {0}");

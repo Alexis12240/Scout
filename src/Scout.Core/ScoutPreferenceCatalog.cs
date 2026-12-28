@@ -14,6 +14,7 @@ public static class ScoutPreferenceCatalog
         new("scout-pref-movimiento",PreferenceSection.Appearance,UiStrings.SettingsMotion,"animacion animaciones mascota movimiento animations"),
         new("scout-pref-entrada",PreferenceSection.Appearance,UiStrings.SettingsEntrance,"abrir cerrar capsula entrada salida desvanecer open close capsule fade"),
         new("scout-pref-donde-escucha",PreferenceSection.Voice,UiStrings.SettingsTalkPlace,"voz hablar escucha hey scout capsula asoma orilla voice talk listen capsule edge"),
+        new("scout-pref-bajar-musica",PreferenceSection.Voice,UiStrings.SettingsLowerMusic,"musica volumen microfono llamada chrome bajar music volume microphone call lower"),
         new("scout-pref-rebote",PreferenceSection.Widgets,UiStrings.SettingsWidgetBounce,"rebote rebota animacion resorte bounce spring"),
         new("scout-pref-oscurecimiento",PreferenceSection.Appearance,UiStrings.SettingsTint,"oscurecimiento opacidad tinte opacity tint"),
         new("scout-pref-tema",PreferenceSection.Appearance,UiStrings.SettingsTheme),

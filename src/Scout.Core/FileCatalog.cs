@@ -85,37 +85,36 @@ internal static class FileCatalog
     }
 
     // Returns true only when an already catalogued path now names a different instance.
-    public static bool Observe(SqliteConnection db, SqliteTransaction tx, string path, string root, long stamp, long bytes, FileIdentity? native)
+    public static bool Observe(ReusedCommands commands, SqliteTransaction tx, string path, string root, long stamp, long bytes, FileIdentity? native)
     {
         var now = DateTime.UtcNow.Ticks;
         string? previous = null, revision = null; long oldStamp = -1, oldBytes = -1;
-        using (var c = Command(db,tx,"SELECT l.file_id,l.revision_id,r.stamp,r.bytes FROM catalog_location l JOIN catalog_revision r ON r.id=l.revision_id WHERE l.path=$p",("$p",path)))
-        using (var r = c.ExecuteReader()) if (r.Read()) { previous = r.GetString(0); revision = r.GetString(1); oldStamp=r.GetInt64(2);oldBytes=r.GetInt64(3); }
+        using (var r = commands.Get(tx,"SELECT l.file_id,l.revision_id,r.stamp,r.bytes FROM catalog_location l JOIN catalog_revision r ON r.id=l.revision_id WHERE l.path=$p",("$p",path)).ExecuteReader()) if (r.Read()) { previous = r.GetString(0); revision = r.GetString(1); oldStamp=r.GetInt64(2);oldBytes=r.GetInt64(3); }
         string file;
         if (native is null)
         {
             // A path fallback never merges two paths. No claim of rename or byte identity.
             file = previous ?? Guid.NewGuid().ToString("N");
-            using var c = Command(db,tx,"INSERT OR IGNORE INTO catalog_instance VALUES($f,NULL,NULL,0,'path_fallback')",("$f",file)); c.ExecuteNonQuery();
+            commands.Get(tx,"INSERT OR IGNORE INTO catalog_instance VALUES($f,NULL,NULL,0,'path_fallback')",("$f",file)).ExecuteNonQuery();
         }
         else
         {
-            using (var c = Command(db,tx,"INSERT OR IGNORE INTO catalog_volume VALUES($v,$s,$n)",("$v",Guid.NewGuid().ToString("N")),("$s",native.Volume),("$n",Guid.NewGuid().ToString("N")))) c.ExecuteNonQuery();
-            using (var c = Command(db,tx,"INSERT OR IGNORE INTO catalog_instance SELECT $f,id,$native,$created,'win32_file_id' FROM catalog_volume WHERE native_serial=$serial",
-                ("$f",Guid.NewGuid().ToString("N")),("$native",native.NativeId),("$created",native.Created),("$serial",native.Volume))) c.ExecuteNonQuery();
-            using var find = Command(db,tx,"SELECT i.id FROM catalog_instance i JOIN catalog_volume v ON v.id=i.volume_id WHERE v.native_serial=$s AND i.native_id=$n AND i.created=$c",("$s",native.Volume),("$n",native.NativeId),("$c",native.Created));
+            commands.Get(tx,"INSERT OR IGNORE INTO catalog_volume VALUES($v,$s,$n)",("$v",Guid.NewGuid().ToString("N")),("$s",native.Volume),("$n",Guid.NewGuid().ToString("N"))).ExecuteNonQuery();
+            commands.Get(tx,"INSERT OR IGNORE INTO catalog_instance SELECT $f,id,$native,$created,'win32_file_id' FROM catalog_volume WHERE native_serial=$serial",
+                ("$f",Guid.NewGuid().ToString("N")),("$native",native.NativeId),("$created",native.Created),("$serial",native.Volume)).ExecuteNonQuery();
+            var find = commands.Get(tx,"SELECT i.id FROM catalog_instance i JOIN catalog_volume v ON v.id=i.volume_id WHERE v.native_serial=$s AND i.native_id=$n AND i.created=$c",("$s",native.Volume),("$n",native.NativeId),("$c",native.Created));
             file = (string)find.ExecuteScalar()!;
         }
         var replaced = previous is not null && previous != file;
         if (revision is null || replaced || oldStamp != stamp || oldBytes != bytes)
         {
             // Reuse only a metadata revision of this physical instance, never inferred content.
-            using var find = Command(db,tx,"SELECT id FROM (SELECT id,stamp,bytes FROM catalog_revision WHERE file_id=$f ORDER BY observed_at DESC LIMIT 1) WHERE stamp=$s AND bytes=$b",("$f",file),("$s",stamp),("$b",bytes));
+            var find = commands.Get(tx,"SELECT id FROM (SELECT id,stamp,bytes FROM catalog_revision WHERE file_id=$f ORDER BY observed_at DESC LIMIT 1) WHERE stamp=$s AND bytes=$b",("$f",file),("$s",stamp),("$b",bytes));
             revision = find.ExecuteScalar() as string ?? Guid.NewGuid().ToString("N");
-            using var add = Command(db,tx,"INSERT OR IGNORE INTO catalog_revision VALUES($r,$f,$s,$b,$now,'metadata_only')",("$r",revision),("$f",file),("$s",stamp),("$b",bytes),("$now",now));add.ExecuteNonQuery();
+            commands.Get(tx,"INSERT OR IGNORE INTO catalog_revision VALUES($r,$f,$s,$b,$now,'metadata_only')",("$r",revision),("$f",file),("$s",stamp),("$b",bytes),("$now",now)).ExecuteNonQuery();
         }
-        using var update = Command(db,tx,"INSERT INTO catalog_location VALUES($p,$root,$f,$r,'available',$now) ON CONFLICT(path) DO UPDATE SET root=excluded.root,file_id=excluded.file_id,revision_id=excluded.revision_id,availability='available',observed_at=excluded.observed_at",
-            ("$p",path),("$root",root),("$f",file),("$r",revision),("$now",now)); update.ExecuteNonQuery();
+        commands.Get(tx,"INSERT INTO catalog_location VALUES($p,$root,$f,$r,'available',$now) ON CONFLICT(path) DO UPDATE SET root=excluded.root,file_id=excluded.file_id,revision_id=excluded.revision_id,availability='available',observed_at=excluded.observed_at",
+            ("$p",path),("$root",root),("$f",file),("$r",revision),("$now",now)).ExecuteNonQuery();
         return replaced;
     }
 

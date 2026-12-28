@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
 using Scout.Core;
@@ -14,6 +15,9 @@ internal static class OtherSounds
     internal static IReadOnlyList<SoundSession> Now()
     {
         var found=new List<SoundSession>();
+        var speaking=MicrophoneUsers.Now();
+        var programs=speaking.Count>0?new RunningPrograms():null;
+        var callers=speaking.Select(id=>programs!.Root(id)).ToHashSet();
         using var devices=new MMDeviceEnumerator();
         foreach(var device in devices.EnumerateAudioEndPoints(DataFlow.Render,DeviceState.Active))
         {
@@ -24,7 +28,7 @@ internal static class OtherSounds
                 {
                     var session=all[i];
                     if(session.IsSystemSoundsSession||session.GetProcessID==(uint)Environment.ProcessId||session.State==AudioSessionState.AudioSessionStateExpired)continue;
-                    found.Add(new Session(session));
+                    found.Add(new Session(session,programs is not null&&callers.Contains(programs.Root((int)session.GetProcessID))));
                 }
             }
             catch(Exception error){FailureLog.RecordTolerated(error,"other-sounds");} // A speaker that has just been unplugged.
@@ -32,11 +36,12 @@ internal static class OtherSounds
         return found;
     }
 
-    sealed class Session(AudioSessionControl control):SoundSession
+    sealed class Session(AudioSessionControl control,bool speaking):SoundSession
     {
         public override string Id{get;}=control.GetSessionInstanceIdentifier;
         public override string Program{get;}=control.GetSessionIdentifier;
         public override bool Playing=>control.State==AudioSessionState.AudioSessionStateActive;
+        public override bool Speaking=>speaking;
         public override float Volume{get=>control.SimpleAudioVolume.Volume;set=>control.SimpleAudioVolume.Volume=Math.Clamp(value,0f,1f);}
     }
 }

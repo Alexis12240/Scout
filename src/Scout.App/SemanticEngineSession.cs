@@ -47,7 +47,6 @@ internal sealed class SemanticEngineSession : IDisposable, IAsyncDisposable
     readonly InferenceCoordinator coordinator;
     readonly string dataDirectory;
     internal SemanticEngineOptions Options {get;}
-    internal string NormalizedMode=>SemanticModes.Normalize(Options.Mode);
     internal string? ActiveProfile=>coordinator.Profile?.Id;
     internal Task<string> ExpectedProfile=>adapter.ExpectedProfile;
     internal string ExpectedStorePath(string profile)=>Options.Native?NativeStorePath(dataDirectory,profile):Path.Combine(dataDirectory,"semantic.sqlite");

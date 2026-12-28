@@ -226,9 +226,6 @@ namespace Scout.Setup
         private readonly Dictionary<TextBlock, double> lines = new Dictionary<TextBlock, double>();
         private readonly Dictionary<Button, double> heights = new Dictionary<Button, double>();
         private readonly HashSet<DependencyObject> visited = new HashSet<DependencyObject>();
-        private static bool winRtProbed;
-        private static object uiSettings;
-        private static PropertyInfo uiScaleProperty;
         private double applied = -1;
 
         internal ScoutAccessibility(DependencyObject root) { Collect(root); }
@@ -256,24 +253,6 @@ namespace Scout.Setup
 
         internal static double ReadWindowsTextScale()
         {
-            try
-            {
-                // API pública de Windows Runtime, resuelta por reflexión para
-                // no exigir al usuario un SDK o paquete WinRT para compilar.
-                if (!winRtProbed)
-                {
-                    winRtProbed = true;
-                    Type type = Type.GetType(
-                        "Windows.UI.ViewManagement.UISettings, Windows, ContentType=WindowsRuntime", false);
-                    if (type != null) { uiSettings = Activator.CreateInstance(type); uiScaleProperty = type.GetProperty("TextScaleFactor"); }
-                }
-                if (uiSettings != null && uiScaleProperty != null)
-                {
-                    double factor = Convert.ToDouble(uiScaleProperty.GetValue(uiSettings, null), CultureInfo.InvariantCulture);
-                    if (factor >= 1.0 && factor <= 2.25) return factor;
-                }
-            }
-            catch { /* La proyección WinRT no siempre está disponible en Framework 4.x. */ }
             try
             {
                 // Compatibilidad: valor usado también por Windows Forms en

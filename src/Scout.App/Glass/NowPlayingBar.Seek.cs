@@ -29,6 +29,7 @@ public partial class NowPlayingBar
 
     /// <summary>Live radio has no line, and some applications do not let the song be moved.</summary>
     bool CanSeek => track.CanSeek && line.Visible;
+    internal bool LetsSeek => CanSeek;
     bool SeekShown => CanSeek && (seeking || SeekZone.IsMouseOver || SeekZone.IsKeyboardFocused);
 
     void PrepareSeek()

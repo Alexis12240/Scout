@@ -192,6 +192,14 @@ internal static partial class Program
         }
     }
 
+    /// <summary>A program that is in a call: it records and plays until it is closed.</summary>
+    static int HoldMicrophone(string wave)
+    {
+        using var microphone=new NAudio.CoreAudioApi.WasapiCapture();microphone.StartRecording();
+        using var voice=new System.Media.SoundPlayer(wave);voice.PlayLooping();
+        Thread.Sleep(TimeSpan.FromMinutes(2));return 0;
+    }
+
     /// <summary>With another program playing, the volume that Windows has for it goes down with the microphone open and comes back.</summary>
     static async Task MusicGoesDown(string wave)
     {
@@ -219,6 +227,30 @@ internal static partial class Program
             }
             OtherSounds.Music.Finish(TimeSpan.FromSeconds(2));
             Check(Is(.8f)&&!File.Exists(note),"music: and before Scout leaves");
+
+            // Another program at the microphone, that also plays, as in a call.
+            float low=.8f*MusicDucking.Left;
+            MicrophoneUsers.Watch(true);
+            using(var waiting=new NAudio.CoreAudioApi.WasapiCapture())
+            {
+                waiting.StartRecording();await Task.Delay(2500);
+                Check(Is(.8f),"music: Scout waiting for «Hey Scout» does not lower it");
+                waiting.StopRecording();
+            }
+            await Task.Delay(4000); // It is asleep again by now: what wakes it is the note of Windows.
+            using var call=Process.Start(new ProcessStartInfo(Environment.ProcessPath!,["--hold-microphone",wave]){UseShellExecute=false})!;
+            try
+            {
+                Check(await Reaches(()=>MicrophoneUsers.Now().Contains(call.Id)),"music: Windows says who uses the microphone");
+                var clock=Stopwatch.StartNew();
+                Check(await Reaches(()=>Is(low)),$"music: with another program at the microphone it goes down ({clock.ElapsedMilliseconds} ms after)");
+                SoundSession? Voice()=>OtherSounds.Now().FirstOrDefault(sound=>sound.Speaking&&sound.Playing);
+                Check(await Reaches(()=>Voice() is not null)&&Math.Abs(Voice()!.Volume-1)<.02f,"music: and the voice of the call does not");
+            }
+            finally{call.Kill(true);}
+            var after=Stopwatch.StartNew();
+            Check(await Reaches(()=>Is(.8f)&&!File.Exists(note)),$"music: it comes back when it leaves the microphone ({after.ElapsedMilliseconds} ms after)");
+            MicrophoneUsers.Watch(false);
         }
         finally{player.Kill(true);}
     }

@@ -27,7 +27,7 @@ internal static class RunningApps
     [return: MarshalAs(UnmanagedType.Bool)]
     static extern bool CloseHandle(IntPtr handle);
 
-    static string? TryReadExecutablePath(uint processId)
+    internal static string? TryReadExecutablePath(uint processId)
     {
         if (processId == 0)
         {

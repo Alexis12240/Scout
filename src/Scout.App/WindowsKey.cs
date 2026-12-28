@@ -2,7 +2,11 @@ using System;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+#if SCOUT_KEYBRIDGE
+using Scout.KeyBridge.Loop;
+#else
 using System.Windows.Threading;
+#endif
 using Scout.Core;
 namespace Scout;
 internal sealed class WindowsKey : IDisposable
@@ -14,8 +18,6 @@ internal sealed class WindowsKey : IDisposable
     [DllImport("user32.dll")]static extern IntPtr CallNextHookEx(IntPtr hook,int code,IntPtr message,IntPtr data);
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]static extern IntPtr GetModuleHandle(string? name);
     [DllImport("user32.dll")]static extern short GetAsyncKeyState(int key);
-    [StructLayout(LayoutKind.Sequential)]struct LastInput{public uint Size,Time;}
-    [DllImport("user32.dll")]static extern bool GetLastInputInfo(ref LastInput input);
     readonly Microsoft.Win32.SessionSwitchEventHandler sessionChanged;
     readonly Callback keyboard,mouse;readonly WindowsModifierRouter state=new();readonly object stateLock=new();readonly Action toggle;readonly Action<WindowsReplay> replay;IntPtr hook,mouseHook;
     [StructLayout(LayoutKind.Sequential)]struct MouseInfo{public int X,Y;public uint Data,Flags,Time;public UIntPtr Extra;}

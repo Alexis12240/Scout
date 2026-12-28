@@ -28,7 +28,7 @@ public partial class WidgetsContent
 
     (string Id,StackPanel Section,TextBlock Label,string Glyph)[] Arrangeable=>
     [
-        ("agenda",AgendaSection,AgendaLabel,"CalendarGlyph"),("tasks",TaskSection,TaskLabel,"TaskGlyph"),("timer",TimerSection,TimerLabel,"TimerGlyph"),
+        ("agenda",AgendaSection,AgendaLabel,"CalendarGlyph"),("tasks",TaskSection,TaskLabel,"TaskGlyph"),("timer",TimerSection,TimerLabel,"TimerGlyph"),("notes",NotesSection,NotesLabel,"NoteGlyph"),
         ("reading",ReadingSection,ReadingLabel,"BookmarkGlyph"),("copied",CopiedSection,CopiedLabel,"ClipboardGlyph"),("machine",MachineSection,MachineLabel,"ComputerGlyph"),
         ("open",OpenSection,OpenLabel,"OpenGlyph")
     ];

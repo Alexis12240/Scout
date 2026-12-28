@@ -11,6 +11,8 @@ on:
       - src/Scout.Core/SecondHearing.cs
       - src/Scout.App/NativeWhisperApi.cs
       - src/Scout.App/OtherSounds.cs
+      - src/Scout.App/MicrophoneUsers.cs
+      - src/Scout.Core/ProgramFamily.cs
       - src/Scout.Core/MusicDucking.cs
       - src/Scout.App/LiveRecognizer.cs
       - src/Scout.App/Scout.App.csproj

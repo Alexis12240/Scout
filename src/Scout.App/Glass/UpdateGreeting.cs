@@ -45,7 +45,7 @@ internal sealed class UpdateGreeting : UserControl
         Title.UseTheme(TextBlock.ForegroundProperty, "Ink"); version.UseTheme(TextBlock.ForegroundProperty, "Muted");
         Title.Text = ScoutLocalization.Text(UiStrings.GreetingTitle, language);
         version.Text = ScoutLocalization.Get(UiStrings.GreetingVersion, language, number);
-        AutomationProperties.SetHeadingLevel(Title, AutomationHeadingLevel.Level1);
+        AutomationProperties.SetHeadingLevel(Title, AutomationHeadingLevel.Level1); AutomationProperties.SetAutomationId(Start, "GreetingStart");
 
         Start.Content = ScoutLocalization.Text(UiStrings.GreetingStart, language); Start.SetResourceReference(StyleProperty, "LargePrimaryButton");
         Everything.Content = ScoutLocalization.Text(UiStrings.GreetingEverything, language); Everything.SetResourceReference(StyleProperty, "LargeButton");
