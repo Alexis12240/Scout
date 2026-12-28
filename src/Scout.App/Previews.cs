@@ -97,6 +97,9 @@ public partial class MainWindow
         previewOpen = true;
         // The one beside the list grows as it is, without reading the document again.
         bool grows = preview is { Beside: true } && string.Equals(previewPath, hit.Path, StringComparison.OrdinalIgnoreCase);
+        // Where its small photo is has to be asked before the list goes.
+        var small = SmallPhotoOf(hit.Path);
+        var from = small is { } photo ? On(photo.Tile.Frame, ResultsSurface.Child) : Rect.Empty;
         OpenPreviewPanel();
         if (preview is not null && (grows || previewSignature == signature))
         {
@@ -104,6 +107,7 @@ public partial class MainWindow
             preview.Opacity = 1;
             previewSignature = signature;
             HostPreview(preview, null);
+            if (!from.IsEmpty) GrowPhoto(small!.Value, from, preview);
             preview.ResumePlayback();
             preview.Focus();
             return;
@@ -111,6 +115,7 @@ public partial class MainWindow
         var view = NewPreview(hit, signature, open);
         HostPreview(view, null);
         view.Focus();
+        if (!from.IsEmpty) GrowPhoto(small!.Value, from, view);
         await view.Load(hit, store, SearchQuery.Parse(QueryBox.Text).Text);
     }
 
@@ -275,7 +280,8 @@ public partial class MainWindow
         previewSelectionTimer.Stop();
         previewCardCancellation?.Cancel();
         previewOpen = false;
-        if (StepBackBeside()) return;
+        var photoBack = PhotoLeaves();
+        if (StepBackBeside()) { photoBack?.Invoke(); return; }
         preview?.Dispose();
         preview = null;
         previewPath = previewSignature = null;
@@ -286,6 +292,7 @@ public partial class MainWindow
         Grid.SetColumnSpan(PreviewHost, 1);
         if (!webVisible) { LauncherPanel.Visibility = Visibility.Visible; ScoutMotion.Reveal(LauncherPanel); }
         UpdateLauncherLayout();
+        photoBack?.Invoke();
         QueryBox.Focus();
         if (IsVisible && !webVisible && !internalPageOpen) RefreshSelectionPreview();
     }

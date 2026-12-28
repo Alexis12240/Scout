@@ -26,6 +26,9 @@ public static class Motion
 
     static readonly Duration FloatingFadeTime = TimeSpan.FromMilliseconds(100);
 
+    /// <summary>A white sheet that comes into a dark panel: in the usual time it would be a flash.</summary>
+    static readonly Duration PaperTime = TimeSpan.FromMilliseconds(180);
+
     /// <summary>The light of what is pressed, once it is let go.</summary>
     static readonly TimeSpan LightTime = TimeSpan.FromMilliseconds(260);
 
@@ -95,6 +98,13 @@ public static class Motion
     /// <summary>What stands for the birth and the way out of a small window or a notice when nothing may move.</summary>
     internal static DoubleAnimation FadeFloating(double value, double? from = null) =>
         new() { From = from, To = value, Duration = FloatingFadeTime };
+
+    /// <summary>A white document appears. Nothing moves, so it is the same without animations.</summary>
+    internal static void Paper(UIElement sheet)
+    {
+        if (Level != MotionLevel.None)
+            sheet.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, PaperTime) { FillBehavior = FillBehavior.Stop });
+    }
 
     /// <summary>A notice grows out of the piece above it.</summary>
     internal static void Float(FrameworkElement element)

@@ -50,6 +50,9 @@ public partial class PreviewView
         }
     }
 
+    /// <summary>A white sheet, which in a dark panel comes in slower.</summary>
+    internal bool White => currentSurface == PreviewSurface.Pdf || currentSurface == PreviewSurface.Office || currentSurface == PreviewSurface.Text && shownPaper is not null;
+
     /// <summary>Beside the list, what the file is, to tell it from the others; big, how long the document is.</summary>
     void PaintFact()
     {

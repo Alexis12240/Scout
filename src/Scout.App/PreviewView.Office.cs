@@ -673,6 +673,7 @@ public partial class PreviewView
         ShowSurface(PreviewSurface.Office);
         SheetGridHost.Visibility = Visibility.Collapsed;
         SlidesScroller.Visibility = Visibility.Visible;
+        Glass.Motion.Paper(SlidesScroller);
         ShowFact(Counted(model.Slides.Count, UiStrings.PreviewOneSlide, UiStrings.PreviewSlides));
         int? preferredSlide = ParseSlideNumberHint(hit.Preview);
         if (preferredSlide is null)
