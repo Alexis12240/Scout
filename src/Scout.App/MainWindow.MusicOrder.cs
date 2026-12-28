@@ -74,7 +74,8 @@ public partial class MainWindow
         string? before=AddressOf(known);
         OpenWebWindow(page,address).Observe("music-order");
         songTurn++;
-        if(webWidget is {} window&&window.Page.Id==page.Id)LeaveOncePlaying(window,before);
+        // Asked for again where it already was, what sounds there is what was asked for.
+        if(webWidget is {} window&&window.Page.Id==page.Id)LeaveOncePlaying(window,asked.Plays&&before==address?null:before);
         if(asked.Plays)PlayFirst(page,asked.Song,songTurn).Observe("music-play");
     }
 
@@ -97,6 +98,8 @@ public partial class MainWindow
             // Closed before it sounded, it is no longer wanted.
             if(!small&&!InLargePanel(page))return;
             if((small?window!.Core:webTabs.GetValueOrDefault(page.Id)?.CoreWebView2) is not {} core)continue;
+            // Still going down because another music started: what it says of itself is about to change.
+            if(fading.Contains(core))continue;
             try
             {
                 if(to is null)
