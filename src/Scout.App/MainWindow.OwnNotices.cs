@@ -87,7 +87,7 @@ public partial class MainWindow
         if(indexingBusy){running.Add(TaskWatch.Files);if(filesBefore<0)filesBefore=indexCount;}
         foreach(var (id,job) in modelDownloads){running.Add(id);downloadsSeen[id]=job.Cancel;}
         foreach(string ended in taskWatch.Look(running))
-            if(Ended(ended) is {} news&&Tells("tasks")&&widgetsPanel is null)Say(news.Said,news.Act,waits:true);
+            if(Ended(ended) is {} news&&Tells("tasks")&&widgetsPanel is null)Say(news.Said,news.Act,waits:!news.Said.Warns);
         if(!indexingBusy)filesBefore=-1;
         foreach(string id in downloadsSeen.Keys.Where(id=>!modelDownloads.ContainsKey(id)).ToArray())downloadsSeen.Remove(id);
     }
