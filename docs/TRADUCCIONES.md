@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2177 (`es-MX` / `en-US`)  
-- `Scout.App`: 1758 claves
+**Total de claves sincronizadas:** 2194 (`es-MX` / `en-US`)  
+- `Scout.App`: 1775 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1914,6 +1914,23 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.CalendarFailed` | `Scout.App` | `SettingsCalendarFailed` | No se pudo cambiar. Inténtalo otra vez. | It could not be changed. Try again. |
 | `Settings.WidgetCopied` | `Scout.App` | `SettingsWidgetCopied` | Lo último que copiaste | Last things you copied |
 | `Settings.WidgetCopiedNote` | `Scout.App` | `SettingsWidgetCopiedNote` | Los últimos cinco textos viven solo en la memoria y se borran al cerrar Scout. Un programa puede marcar una contraseña para que nadie la guarde, y Scout respeta esa marca. No todos la ponen: una contraseña copiada a mano desde una nota sí aparecería. | The last five texts live only in memory and are gone when Scout closes. A program can mark a password so nobody keeps it, and Scout respects that mark. Not all of them do: a password copied by hand from a note would show up. |
+| `Tone.Wood` | `Scout.App` | `ToneWood` | Madera | Wood |
+| `Tone.Marimba` | `Scout.App` | `ToneMarimba` | Marimba | Marimba |
+| `Tone.Kalimba` | `Scout.App` | `ToneKalimba` | Kalimba | Kalimba |
+| `Tone.Harp` | `Scout.App` | `ToneHarp` | Arpa | Harp |
+| `Tone.Keys` | `Scout.App` | `ToneKeys` | Teclas | Keys |
+| `Tone.Own` | `Scout.App` | `ToneOwn` | Uno tuyo | Your own |
+| `Tone.Silence` | `Scout.App` | `ToneSilence` | Silencio | Silence |
+| `Settings.TimerOnScreen` | `Scout.App` | `SettingsTimerOnScreen` | Temporizador en pantalla | Timer on screen |
+| `Settings.TimerOnScreenHint` | `Scout.App` | `SettingsTimerOnScreenHint` | Mientras corre queda a la vista, también con Scout escondido. Arrástralo a la orilla que quieras. Se esconde cuando algo ocupa toda la pantalla. | While it runs it stays in sight, also with Scout hidden. Drag it to the side you like. It hides when something fills the whole screen. |
+| `Settings.TimerTone` | `Scout.App` | `SettingsTimerTone` | Tono del temporizador | Timer tone |
+| `Settings.TimerToneHint` | `Scout.App` | `SettingsTimerToneHint` | Suena al elegirlo. Al final se repite hasta que respondas, un minuto como máximo. | It plays when you choose it. At the end it repeats until you answer, for a minute at most. |
+| `Settings.TimerToneFile` | `Scout.App` | `SettingsTimerToneFile` | Tu sonido | Your sound |
+| `Settings.TimerToneFileHint` | `Scout.App` | `SettingsTimerToneFileHint` | Una canción o un sonido de tu equipo. Si lo mueves o lo borras, suena Madera. | A song or a sound on your computer. If you move or delete it, Wood plays. |
+| `Settings.TimerToneListen` | `Scout.App` | `SettingsTimerToneListen` | Escuchar | Listen |
+| `Settings.TimerTonePick` | `Scout.App` | `SettingsTimerTonePick` | Elegir archivo… | Choose a file… |
+| `Settings.TimerTonePickTitle` | `Scout.App` | `SettingsTimerTonePickTitle` | Elige un sonido | Choose a sound |
+| `Settings.TimerToneFiles` | `Scout.App` | `SettingsTimerToneFiles` | Sonidos\|*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac | Sounds\|*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac |
 | `Menu.Widgets` | `Scout.App` | `MenuWidgets` | Widgets | Widgets |
 | `Menu.WebWidgets` | `Scout.App` | `MenuWebWidgets` | Widgets web | Web widgets |
 | `Settings.MascotWizard` | `Scout.App` | `SettingsMascotWizard` | Asistente de configuración (Mascota) | Setup wizard (Mascot) |

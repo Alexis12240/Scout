@@ -20,7 +20,7 @@ internal enum ScoutTaskKind{Download,Meaning,Files}
 internal sealed record ScoutTask(ScoutTaskKind Kind,string Title,string Detail,double? Share,bool Paused=false,bool Failed=false,int Others=0);
 
 /// <param name="Battery">Null in a computer without one.</param>
-/// <param name="Left">Only when Windows has an estimate.</param>
+/// <param name="Left">Only when the estimate of Windows holds; see <see cref="SteadyTime"/>.</param>
 internal sealed record MachineState(string Drive,long Free,long Total,double? Battery=null,TimeSpan? Left=null,bool Charging=false)
 {
     /// <summary>What is left, like the battery: both bars empty in the same direction.</summary>
@@ -90,7 +90,7 @@ internal static class OwnWidgets
         return amount+(english?" free":" libres");
     }
 
-    /// <summary>The percentage, and the time left when Windows knows it.</summary>
+    /// <summary>The percentage, and the time left when there is one to trust.</summary>
     internal static string Battery(MachineState state,bool english)
     {
         string percent=$"{Math.Round((state.Battery??0)*100):0} %";
@@ -101,6 +101,41 @@ internal static class OwnWidgets
     internal static string Span(TimeSpan time)=>time.TotalHours>=1
         ?time.Minutes>0?$"{(int)time.TotalHours} h {time.Minutes} min":$"{(int)time.TotalHours} h"
         :$"{Math.Max(1,(int)Math.Round(time.TotalMinutes))} min";
+}
+
+/// <summary>The time Windows gives to the battery jumps from one hour to ten in minutes, as the work of the moment changes. It
+/// is only worth saying when it has held for a while.</summary>
+internal sealed class SteadyTime
+{
+    internal static readonly TimeSpan Remembers=TimeSpan.FromMinutes(10),Holds=TimeSpan.FromMinutes(3),Every=TimeSpan.FromSeconds(30);
+    const double Spread=1.4;
+    readonly List<(DateTime At,TimeSpan Left)> heard=[];
+
+    /// <param name="left">Null without an estimate or plugged in: what was known no longer counts.</param>
+    internal void Hear(TimeSpan? left,DateTime now)
+    {
+        lock(heard)
+        {
+            if(left is not {} time){heard.Clear();return;}
+            // After a sleep or a change of the hour it starts over.
+            if(heard.Count>0&&(now<heard[^1].At||now-heard[^1].At>Remembers))heard.Clear();
+            heard.RemoveAll(one=>now-one.At>Remembers);
+            if(heard.Count==0||now-heard[^1].At>=Every)heard.Add((now,time));
+        }
+    }
+
+    /// <summary>The middle one of the last readings, to five minutes; null while they do not agree.</summary>
+    internal TimeSpan? Left(DateTime now)
+    {
+        lock(heard)
+        {
+            if(heard.Count<4||heard[^1].At-heard[0].At<Holds||now-heard[^1].At>Remembers)return null;
+            var sorted=heard.Select(one=>one.Left).Order().ToArray();
+            if(sorted[^1]>sorted[0]*Spread)return null;
+            var middle=sorted[sorted.Length/2];
+            return middle<TimeSpan.FromMinutes(10)?middle:TimeSpan.FromMinutes(Math.Round(middle.TotalMinutes/5)*5);
+        }
+    }
 }
 
 /// <summary>Says once that something went low, and is silent until it recovers.</summary>

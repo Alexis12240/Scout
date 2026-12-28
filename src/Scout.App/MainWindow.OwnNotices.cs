@@ -57,7 +57,7 @@ public partial class MainWindow
         if(exiting||ownNotice is not null||ownNotices.Count==0||!Interruptible())return;
         var next=ownNotices.Dequeue();
         if(DateTime.UtcNow-next.At>StaysNews){SayNext();return;}
-        var window=new NoticeWindow(next.Said,scale=>NoticePlace(scale,(countdownNotice is null?0:1)+(newsNotice is null?0:1)));
+        var window=new NoticeWindow(next.Said,scale=>NoticePlace(scale,CountdownRows+(newsNotice is null?0:1)));
         ownNotice=window;
         window.Finished+=()=>{if(ReferenceEquals(ownNotice,window))ownNotice=null;RefreshSmallGlass();};
         window.Said.Dismissed+=()=>window.Leave();
@@ -109,8 +109,16 @@ public partial class MainWindow
 
     // --- The computer
 
+    readonly SteadyTime batteryTime=new();
+    void HearBattery()
+    {
+        var power=System.Windows.Forms.SystemInformation.PowerStatus;
+        batteryTime.Hear(power.PowerLineStatus!=System.Windows.Forms.PowerLineStatus.Online&&power.BatteryLifeRemaining>0?TimeSpan.FromSeconds(power.BatteryLifeRemaining):null,DateTime.UtcNow);
+    }
+
     void CheckBattery()
     {
+        HearBattery();
         var power=System.Windows.Forms.SystemInformation.PowerStatus;
         if((power.BatteryChargeStatus&System.Windows.Forms.BatteryChargeStatus.NoSystemBattery)!=0||power.BatteryLifePercent>1)return;
         double share=power.BatteryLifePercent;
@@ -118,7 +126,7 @@ public partial class MainWindow
         if(power.PowerLineStatus==System.Windows.Forms.PowerLineStatus.Online&&share<OwnWidgets.BatteryClears)return;
         if(!lowBattery.Update(share)||!Tells("machine"))return;
         bool english=EnglishLevels;
-        string left=power.BatteryLifeRemaining>0?OwnWidgets.About(TimeSpan.FromSeconds(power.BatteryLifeRemaining),english):english?"Plug it in soon":"Conéctala pronto";
+        string left=batteryTime.Left(DateTime.UtcNow) is {} time?OwnWidgets.About(time,english):english?"Plug it in soon":"Conéctala pronto";
         Say(new("WarningGlyph",english?$"{share*100:0} % battery left":$"Queda {share*100:0} % de batería",left,english?"Settings":"Ajustes",Warns:true),()=>OpenWindowsSettings("ms-settings:batterysaver"));
     }
 

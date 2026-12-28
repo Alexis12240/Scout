@@ -92,6 +92,10 @@ internal sealed class PreferencesWindow : InternalPageWindow
     internal string Entrance=EntranceModes.Capsule;
     internal string SpeechLanguage,MicrophoneId;
     internal List<string> EnabledWebWidgets,EnabledOwnWidgets,QuietWidgets,QuotingWidgets;
+    internal string TimerTone,TimerToneFile;
+    internal bool TimerOnScreen;
+    /// <summary>Plays a tone of the timer once.</summary>
+    internal Action<string,string>? TryTone { get; set; }
     /// <summary>Asked before a page is turned off, with the pages that are on.</summary>
     internal Func<string,IReadOnlyList<string>,bool>? MayTurnOffPage { get; set; }
     /// <summary>How the account of a web page is, its icon, and what its button does.</summary>
@@ -171,6 +175,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         FrostFromDesktop=settings.FrostFromDesktop;Smooth=settings.SmoothScrolling;Semantic=settings.SemanticEnabled;Backdrop=settings.UseBackdrop;LiquidRefraction=settings.LiquidRefraction;LiquidGlassIntensity=Math.Clamp(settings.LiquidGlassIntensity,0,100);if(LiquidGlassIntensity==0&&LiquidRefraction)LiquidGlassIntensity=65;LiquidRefraction=LiquidGlassIntensity>=15;
         WakeWordEnabled=settings.WakeWordEnabled;SpeechEnhancerEnabled=settings.SpeechEnhancerEnabled;SpeechLanguage=string.IsNullOrWhiteSpace(settings.SpeechLanguage)?"auto":settings.SpeechLanguage;MicrophoneId=settings.MicrophoneId??"";
         EnabledWebWidgets=[..settings.EnabledWebWidgets];EnabledOwnWidgets=[..settings.EnabledOwnWidgets];QuietWidgets=[..settings.QuietWidgets];QuotingWidgets=[..settings.QuotingWidgets];
+        TimerTone=TimerTones.Normalize(settings.TimerTone);TimerToneFile=settings.TimerToneFile??"";TimerOnScreen=settings.TimerOnScreen;
         hasVoiceProfile=!string.IsNullOrWhiteSpace(settings.WakeWordProfileJson);
         UseWindowsKey=settings.UseWindowsKey;
         Startup=settings.StartWithWindows;Compact=settings.CompactLauncher;AutoFavorites=settings.AutomaticFavorites;QueryLearning=settings.QueryLearningEnabled;Animations=settings.UseAnimations;Entrance=EntranceModes.Normalize(settings.Entrance);Tint=settings.BackdropTint;
@@ -546,6 +551,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             Own(UiStrings.SettingsWidgetMachine,"machine",true),
             Own(UiStrings.SettingsWidgetCopied,ScoutSettings.CopiedWidget,false)
         ])),"temporizador bateria disco portapapeles copiado cita timer battery drive clipboard",copiedNote);
+        AddTimerRows();
         AddCalendarRow();
         var pages=Lively(new WidgetSwitches([UiStrings.SettingsWidgetOn,UiStrings.SettingsWidgetTells,UiStrings.SettingsWidgetQuotes],
             [..WebWidgetCatalog.Presets.Select(page=>new WidgetLine(null,page.Title,On(EnabledWebWidgets,page.Id,()=>MayTurnOffPage?.Invoke(page.Id,EnabledWebWidgets)??true),
@@ -558,6 +564,48 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Row(PreferenceSection.Widgets,UiStrings.SettingsPermissions,UiStrings.SettingsPermissionsHint,"material:widgets",permissions,"permisos portapapeles copiar pegar avisos notificaciones paginas sitios clipboard notifications sites browser navegador");
     }
     static WidgetSwitches Lively(WidgetSwitches switches){foreach(var check in switches.Children.OfType<CheckBox>())EnableLiquidThumb(check);return switches;}
+    void AddTimerRows()
+    {
+        Toggle(PreferenceSection.Widgets,UiStrings.SettingsTimerOnScreen,UiStrings.SettingsTimerOnScreenHint,"material:timer",TimerOnScreen,value=>TimerOnScreen=value);
+        var listen=new Button{MinWidth=88,Margin=new Thickness(0,0,8,0),IsEnabled=TimerTone!=TimerTones.Silence};
+        UiText.Bind(listen,ContentControl.ContentProperty,UiStrings.SettingsTimerToneListen);
+        listen.Click+=(_,_)=>TryTone?.Invoke(TimerTone,TimerToneFile);
+        var name=new TextBlock{FontSize=12,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(0,3,0,0)};
+        ComboBox? tones=null;
+        bool returning=false;
+        tones=Choice(PreferenceSection.Widgets,UiStrings.SettingsTimerTone,UiStrings.SettingsTimerToneHint,"material:timer",TimerTones.All,TimerTone,value=>
+        {
+            if(returning)return;
+            string before=TimerTone;
+            if(value==TimerTones.Own&&TimerToneFile.Length==0&&!Pick())
+            {
+                returning=true;
+                try{tones!.SelectedItem=before;}finally{returning=false;}
+                return;
+            }
+            Take(value);
+        },TimerTones.Label,"alarma sonido temporizador campana alarm sound ringtone timer",beside:listen);
+        var pick=new Button{MinWidth=120};
+        UiText.Bind(pick,ContentControl.ContentProperty,UiStrings.SettingsTimerTonePick);
+        pick.Click+=(_,_)=>
+        {
+            if(!Pick())return;
+            if(TimerTone==TimerTones.Own){Take(TimerTones.Own);MarkChanged();}
+            else tones.SelectedItem=TimerTones.Own;
+        };
+        Row(PreferenceSection.Widgets,UiStrings.SettingsTimerToneFile,UiStrings.SettingsTimerToneFileHint,"material:timer",pick,"mp3 cancion archivo alarma song file",name);
+        ShowName();
+
+        void Take(string tone){TimerTone=tone;listen.IsEnabled=tone!=TimerTones.Silence;TryTone?.Invoke(tone,TimerToneFile);}
+        void ShowName(){name.Text=System.IO.Path.GetFileName(TimerToneFile);name.Visibility=name.Text.Length>0?Visibility.Visible:Visibility.Collapsed;}
+        bool Pick()
+        {
+            var dialog=new Microsoft.Win32.OpenFileDialog{Title=UiText.Get(UiStrings.SettingsTimerTonePickTitle),Filter=UiText.Get(UiStrings.SettingsTimerToneFiles),CheckFileExists=true};
+            if(dialog.ShowDialog(Window.GetWindow(this))!=true||dialog.FileName.Length==0)return false;
+            TimerToneFile=dialog.FileName;ShowName();
+            return true;
+        }
+    }
     void AddCalendarRow()
     {
         // Whoever has the link sees the calendar, so it is not written in the open either.
@@ -654,7 +702,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         (UiStrings.GroupDictation,[UiStrings.SettingsMicrophone,UiStrings.SettingsSpeechLanguage,UiStrings.SettingsSpeechEnhancer]),
         (UiStrings.GroupVersions,[UiStrings.UpdatesTitle,UiStrings.UpdatesChannelTitle,UiStrings.UpdatesCheck]),
         (UiStrings.GroupGettingToKnow,[UiStrings.SettingsMascotWizard,UiStrings.SettingsWhatsNew]),
-        (UiStrings.SettingsOwnWidgets,[UiStrings.SettingsOwnWidgets,UiStrings.SettingsWidgetAgenda]),
+        (UiStrings.SettingsOwnWidgets,[UiStrings.SettingsOwnWidgets,UiStrings.SettingsTimerOnScreen,UiStrings.SettingsTimerTone,UiStrings.SettingsTimerToneFile,UiStrings.SettingsWidgetAgenda]),
         (UiStrings.SettingsWebWidgets,[UiStrings.SettingsWebWidgets,UiStrings.SettingsPermissions])
     ];
     FrameworkElement Row(PreferenceSection group,UiString title,UiString detail,string icon,FrameworkElement control,string aliases="",TextBlock? extra=null)
@@ -693,14 +741,14 @@ internal sealed class PreferencesWindow : InternalPageWindow
         if(group==PreferenceSection.Semantic&&title!=UiStrings.SettingsMeaning)restoreMediaControls.Add(()=>check.IsChecked=
         title==UiStrings.SettingsOcr?Media.OcrEnabled:title==UiStrings.SettingsPdfOcr?Media.PdfSelectiveOcrEnabled:title==UiStrings.SettingsMedia?Media.NativeMultimodalEnabled:title==UiStrings.SettingsAudio?Media.AsrEnabled:check.IsChecked);
     }
-    ComboBox Choice(PreferenceSection group,UiString title,UiString detail,string icon,string[] options,string value,Action<string> assign,Func<string,UiString?>? label=null,string aliases="",Func<string,string?>? displayText=null)
+    ComboBox Choice(PreferenceSection group,UiString title,UiString detail,string icon,string[] options,string value,Action<string> assign,Func<string,UiString?>? label=null,string aliases="",Func<string,string?>? displayText=null,Button? beside=null)
     {
-        var choice=new ComboBox{MinWidth=190,MaxWidth=235*Glass.TextScale.Current,VerticalContentAlignment=VerticalAlignment.Center};
+        var choice=new ComboBox{MinWidth=beside is null?190:140,MaxWidth=235*Glass.TextScale.Current,VerticalContentAlignment=VerticalAlignment.Center};
         if(title==UiStrings.SettingsColor)colorChoice=choice;
         choice.ItemTemplate=ChoiceLabelTemplate(label,choice==colorChoice,displayText);choiceLabels[choice]=label;choiceDisplayTexts[choice]=displayText;
         foreach(var option in options)choice.Items.Add(option);if(!choice.Items.Contains(value))choice.Items.Add(value);choice.SelectedItem=value;
         choices.Add(choice);
-        Row(group,title,detail,icon,choice==colorChoice?Swatches(28):FewAndShort(choice)?ChoiceRow(choice):choice,aliases);choice.SelectionChanged+=(_,_)=>{assign((string)choice.SelectedItem);updateMascot?.Invoke();UpdateEngineAvailability();MarkChanged();};
+        Row(group,title,detail,icon,choice==colorChoice?Swatches(28):FewAndShort(choice)?ChoiceRow(choice):beside is null?choice:new WrapPanel{Children={beside,choice}},aliases);if(beside is not null){AutomationProperties.SetName(choice,UiText.Get(title));accessibleNames[choice]=title;}choice.SelectionChanged+=(_,_)=>{assign((string)choice.SelectedItem);updateMascot?.Invoke();UpdateEngineAvailability();MarkChanged();};
         if(title==UiStrings.SettingsImageLanguage)restoreMediaControls.Add(()=>choice.SelectedItem=Media.OcrLanguage);
         return choice;
     }
@@ -978,6 +1026,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         settings.GlassRelief=GlassRelief;settings.FrostFromDesktop=FrostFromDesktop;settings.BackdropTint=Tint;settings.UseBackdrop=Backdrop;settings.LiquidGlassIntensity=Math.Clamp(LiquidGlassIntensity,0,100);settings.LiquidRefraction=settings.LiquidGlassIntensity>=15;
         settings.WakeWordEnabled=WakeWordEnabled;settings.SpeechEnhancerEnabled=SpeechEnhancerEnabled;settings.SpeechLanguage=SpeechLanguage;settings.MicrophoneId=MicrophoneId;
         settings.EnabledWebWidgets=[..EnabledWebWidgets];settings.EnabledOwnWidgets=[..EnabledOwnWidgets];settings.QuietWidgets=[..QuietWidgets];settings.QuotingWidgets=[..QuotingWidgets];
+        settings.TimerTone=TimerTone;settings.TimerToneFile=TimerToneFile;settings.TimerOnScreen=TimerOnScreen;
         settings.IconPack=IconPack;
         settings.BrandShape="Scout";settings.BrandColor=BrandColor;settings.SemanticEnabled=Semantic;
     }

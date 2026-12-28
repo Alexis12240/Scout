@@ -149,10 +149,11 @@
     <Path Style="{StaticResource SectionIcon}" Margin="8,0,8,0" Data="{StaticResource ClipboardGlyph}"/>
     <TextBlock x:Name="CopiedLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/>
    </DockPanel>
-   <Border x:Name="CopiedEmpty" Style="{StaticResource Card}">
+   <!-- Without a card and small: inside one it looked like a text the user had copied. -->
+   <Border x:Name="CopiedEmpty" Margin="8,0,0,0">
     <DockPanel>
      <Button x:Name="CopiedTurnOn" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0" VerticalAlignment="Center" Click="CopiedTurnOn_Click"/>
-     <TextBlock x:Name="CopiedHint" FontSize="14.5" TextWrapping="Wrap" VerticalAlignment="Center"/>
+     <TextBlock x:Name="CopiedHint" Style="{StaticResource CardText}" Margin="0" TextWrapping="Wrap" VerticalAlignment="Center"/>
     </DockPanel>
    </Border>
    <StackPanel x:Name="CopiedRows"/>
