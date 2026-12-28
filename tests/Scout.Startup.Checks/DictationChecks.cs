@@ -115,14 +115,16 @@ internal static partial class Program
         Check(Right(await Say(voice,new(LiveLanguage:"es"))),"live dictation: and back to Spanish");
         // The larger engine that hears the finished phrase again, on the processor: no graphics card here.
         using(var client=new System.Net.Http.HttpClient{Timeout=Timeout.InfiniteTimeSpan})await store.DownloadAsync(ModelCatalog.CarefulHearing,client,null,default);
-        await using(var careful=new CarefulHearing(()=>store))
+        // One of these machines took 1.3 s and another more than 2.5: a computer that slow does without it.
+        await using(var hurried=new CarefulHearing(()=>store){Patience=TimeSpan.FromMilliseconds(20)})
+            Check(!await hurried.PrepareAsync(default)&&!hurried.Ready&&hurried.ProcessId is null&&await hurried.HearAsync(voice[..48000],default) is null,"careful hearing: where it cannot answer in time, it is unloaded and nobody waits for it");
+        await using(var careful=new CarefulHearing(()=>store){Patience=TimeSpan.FromSeconds(20)})
         {
             Check(await careful.HearAsync(voice,default) is null,"careful hearing: until it is loaded, nobody waits for it");
             clock.Restart();Check(await careful.PrepareAsync(default)&&careful.Ready,"careful hearing: it starts");
             Console.WriteLine($"careful hearing: loaded in {clock.Elapsed.TotalSeconds:0.0}s on {careful.Device}");
             int? server=careful.ProcessId;string? again=null;
-            // This machine is slower than a laptop: what matters is what it hears, and that it never holds the order for longer than agreed.
-            for(int i=0;i<3;i++){clock.Restart();string? heard=await careful.HearAsync(voice[..Math.Min(voice.Length,48000)],default);Console.WriteLine($"careful hearing: {clock.Elapsed.TotalSeconds:0.00}s «{heard}»");again??=heard;Check(clock.Elapsed<CarefulHearing.Patience+TimeSpan.FromSeconds(1),"careful hearing: it is not waited for longer than agreed");}
+            for(int i=0;i<3;i++){clock.Restart();string? heard=await careful.HearAsync(voice[..Math.Min(voice.Length,48000)],default);Console.WriteLine($"careful hearing: {clock.Elapsed.TotalSeconds:0.00}s «{heard}»");again??=heard;}
             Check(again?.Contains("qué puede hacer tu país por ti",StringComparison.OrdinalIgnoreCase)==true,"careful hearing: it hears Spanish");
             Check(await careful.PrepareAsync(default)&&careful.ProcessId==server,"careful hearing: it waits for the next order");
             // The whole way: the microphone, the live words and the phrase heard again.

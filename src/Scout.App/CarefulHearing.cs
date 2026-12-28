@@ -21,12 +21,14 @@ namespace Scout;
 internal sealed class CarefulHearing(Func<ModelStore> models, string? device = null) : IAsyncDisposable
 {
     /// <summary>After the person has stopped speaking, how much longer the order may take because of it.</summary>
-    internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(2.5);
+    internal TimeSpan Patience { get; init; } = TimeSpan.FromSeconds(2.5);
     const long MemoryLimitBytes = 6L * 1024 * 1024 * 1024;
-    const int Threads = 4, CpuPercent = 60, MostSeconds = 30, SampleRate = PcmAudioResampler.TargetSampleRate;
-    static readonly TimeSpan Unused = TimeSpan.FromMinutes(5), StartLimit = TimeSpan.FromSeconds(90), RestAfterFailure = TimeSpan.FromMinutes(2);
+    // It works for a second or two and somebody is waiting: the threads limit it, not a cap that would stop it halfway.
+    const int Threads = 4, CpuPercent = 100, MostSeconds = 30, SampleRate = PcmAudioResampler.TargetSampleRate;
+    static readonly TimeSpan Unused = TimeSpan.FromMinutes(5), StartLimit = TimeSpan.FromSeconds(90), RestAfterFailure = TimeSpan.FromMinutes(2), RestWhenSlow = TimeSpan.FromHours(6);
     static readonly HttpClient Client = new(new SocketsHttpHandler { UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
 
+    const string TooSlow = "careful_too_slow";
     readonly SemaphoreSlim gate = new(1, 1);
     readonly CancellationTokenSource lifetime = new();
     OwnedLlamaProcess? server;
@@ -85,7 +87,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
             await StopAsync().ConfigureAwait(false);
             if (!lifetime.IsCancellationRequested)
             {
-                restUntil = Environment.TickCount64 + (long)RestAfterFailure.TotalMilliseconds;
+                restUntil = Environment.TickCount64 + (long)(error.Message == TooSlow ? RestWhenSlow : RestAfterFailure).TotalMilliseconds;
                 _ = FailureLog.Record(error, "dictation", component: "dictation", stateTransition: "careful-start");
             }
 
@@ -196,7 +198,15 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
 
         // The graphics card prepares its programs on the first use: now, and not with the first phrase.
         await AskAsync(new float[SampleRate], StartLimit, token).ConfigureAwait(false);
+        // A computer that cannot answer in time would make every order wait for nothing: there, it is not used.
+        var clock = Stopwatch.StartNew();
+        await AskAsync(new float[3 * SampleRate], StartLimit, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
+        if (clock.Elapsed > Patience)
+        {
+            throw new TimeoutException(TooSlow);
+        }
+
         ready = true;
     }
 
