@@ -410,13 +410,14 @@ Alexis pidió buscar más cuellos de botella, aligerar, quitar lo que ya no se u
 
 ### Mapa de carpetas
 
-Se mueve todo de una vez, sin cambiar lo que hace, cuando estén unidas las ramas abiertas. Ensayado entero: compila igual.
+Hecho en `feature/cristal-carpetas`: solo se mueven archivos y se corrigen rutas. `App.xaml` se queda en la raíz, porque WPF lo busca ahí. Un archivo nuevo va en la carpeta de su parte, y una ruta a `Assets` desde un XAML empieza por `/`.
 
 | `Scout.App` | Qué lleva |
 |---|---|
 | `Glass` | El motor de cristal |
 | `Ventana` | La ventana principal: abrir, cerrar, tamaño |
-| `Busqueda` | La barra, los resultados y las órdenes |
+| `Busqueda` | La barra y los resultados |
+| `Ordenes` | Lo que se pide escrito o hablado |
 | `VistaPrevia`, con `Pdf` y `Office` | Ver un archivo dentro de Scout |
 | `Widgets` | Calendario, temporizador, copiado |
 | `Musica` | Canciones, volumen y brillo |
@@ -427,7 +428,7 @@ Se mueve todo de una vez, sin cambiar lo que hace, cuando estén unidas las rama
 | `Descargas` | Actualizaciones y modelos |
 | `Ajustes`, `Atajos`, `Avisos`, `Favoritos`, `Almacenamiento`, `Arranque`, `Piezas` | Lo que dice su nombre |
 
-`Scout.Core` usa los mismos nombres y añade `Trabajo` (turnos y reparto en segundo plano), `Documentos`, `Pdf`, `Multimedia`, `Indice/Ntfs`, `Ordenes`, `Textos` y `Sistema`.
+`Scout.Core` usa los mismos nombres y añade `Trabajo` (turnos y reparto en segundo plano), `Documentos`, `Pdf`, `Multimedia`, `Indice/Ntfs`, `Textos` y `Sistema`.
 
 ## Dónde está todo
 
