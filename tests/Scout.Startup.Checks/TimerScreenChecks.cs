@@ -23,6 +23,7 @@ internal static partial class Program
             using var file=File.Create(Path.Combine(AppContext.BaseDirectory,"timer-"+name+".png"));encoder.Save(file);
         }
         void Press(Button button)=>button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        if(!window.IsVisible)Call(window,"ShowScout");
         await Started(window);
         var settings=(ScoutSettings)Get(window,"settings")!;var countdown=(ScoutTimer)Get(window,"countdown")!;
         TimerCapsule? Capsule()=>(TimerCapsule?)Get(window,"timerCapsule");

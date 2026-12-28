@@ -18,8 +18,7 @@ internal sealed class TimerCapsuleContent : Grid
 
     internal Button Pause{get;}
     internal Button Remove{get;}
-    /// <summary>With hours it needs more room.</summary>
-    internal double Closed{get;private set;}=112;
+    internal double Closed{get;private set;}=104;
     internal double Open=>Closed+Buttons;
 
     internal TimerCapsuleContent()
@@ -57,7 +56,8 @@ internal sealed class TimerCapsuleContent : Grid
         english=inEnglish;
         string left=TimerWords.Clock(timer.Left);
         time.Text=left;
-        Closed=left.Length>5?134:112;
+        // The same air at both ends, also with hours and under ten minutes.
+        Closed=left.Length switch{>5=>126,5=>104,_=>94};
         actions.Margin=new Thickness(Closed-6,0,0,0);
         ring.Show(timer.Total>TimeSpan.Zero?timer.Left/timer.Total:0);
         ring.Opacity=time.Opacity=timer.Paused?0.6:1;
