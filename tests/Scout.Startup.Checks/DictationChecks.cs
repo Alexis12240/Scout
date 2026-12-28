@@ -19,6 +19,7 @@ internal static partial class Program
         public event Action<string>? DeviceInterrupted{add{}remove{}}
         public event Action<float>? AudioLevelChanged;
         public string? DeviceName=>"Grabación";
+        public bool Untreated{get;set;}
         public void Start(string? deviceId,int maxUtteranceSeconds)
         {
             Cancel();
@@ -33,7 +34,9 @@ internal static partial class Program
                     lock(sync)
                     {
                         if(stop.IsCancellationRequested)return;
-                        frontEnd.ProcessInPlace(piece);enhancer.ProcessInPlace(piece);heard.AddRange(piece);
+                        if(!Untreated)frontEnd.ProcessInPlace(piece);
+                        enhancer.ProcessInPlace(piece);heard.AddRange(piece);
+                        if(Untreated)frontEnd.ProcessInPlace(piece);
                     }
                     AudioLevelChanged?.Invoke(PcmAudioResampler.ComputeRms(piece));
                 }
@@ -68,6 +71,81 @@ internal static partial class Program
         catch(Exception error){Console.Error.WriteLine(error);return 1;}
     }
 
+    /// <summary>Live dictation in Spanish with the published Scout.exe, downloading its model as Settings does:
+    /// --dictation-live Scout.exe folder-that-holds-runtime spanish.wav english.wav</summary>
+    static int RunLiveDictationChecks(string[] command)
+    {
+        try{Task.Run(()=>LiveDictationChecks(command[1],command[2],command[3],command[4])).GetAwaiter().GetResult();Console.WriteLine($"PASS live dictation {checks}");return 0;}
+        catch(Exception error){Console.Error.WriteLine(error);return 1;}
+    }
+
+    static async Task LiveDictationChecks(string scout,string home,string spanish,string english)
+    {
+        ScoutSettings.ConfigureDataDirectory(Path.Combine(home,"live"));
+        // With an accent, like the folder of many people.
+        string models=Path.Combine(home,"modelos de José");
+        var store=new ModelStore(models);
+        using(var client=new System.Net.Http.HttpClient())await store.DownloadAsync(ModelCatalog.SpanishDictation,client,null,default);
+        Check(store.Installed(ModelCatalog.SpanishDictation),"live dictation: its model is downloaded and verified");
+        DictationWorkerInit? Assets(DictationOptions options)=>DictationController.ResolveSpeechAssets(options,appBase:home,localAppData:Path.Combine(home,"none"),modelsDirectory:models);
+        Check(Assets(new(LiveLanguage:"es"))?.Live is not null&&Assets(new(LiveLanguage:"en"))?.Live is null&&Assets(new("en",LiveLanguage:"es"))?.Live is null,"live dictation: only for Spanish");
+        float[] voice=ReadWave(spanish),other=ReadWave(english),recording=voice;
+        using var enhancer=new FastDpdfNetEnhancer(new SpeechEnhancerOptions(Enabled:true));
+        using var dictation=new DictationController(tap=>new RecordedMicrophone(tap,()=>recording),Assets,scout,speechEnhancer:enhancer);
+        var clock=Stopwatch.StartNew();var words=new List<(double At,string Text)>();
+        dictation.EventRaised+=e=>{lock(words)if(e is {State:DictationState.Listening,Text.Length:>0})words.Add((clock.Elapsed.TotalSeconds,e.Text));Console.WriteLine($"{clock.Elapsed.TotalSeconds,6:0.0}s {e.State} {e.ErrorCode} {e.Text}");};
+        async Task<DictationEvent?> Say(float[] audio,DictationOptions options)
+        {
+            recording=audio;lock(words)words.Clear();clock.Restart();
+            await dictation.StartListeningAsync(options);await Task.Delay(TimeSpan.FromSeconds(audio.Length/16000d+.3));
+            var before=clock.Elapsed;var final=await dictation.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
+            Console.WriteLine($"first words {(words.Count>0?words[0].At:-1):0.0}s, final text {(clock.Elapsed-before).TotalSeconds:0.00}s after stopping, {(dictation.WorkerProcessId is int id?Process.GetProcessById(id).PrivateMemorySize64>>20:0)} MB");
+            return final;
+        }
+        bool Right(DictationEvent? final)=>final?.Text.Contains("pregunta qué puedes hacer tú por tu país",StringComparison.OrdinalIgnoreCase)==true;
+        Check(Right(await Say(voice,new(LiveLanguage:"es"))),"live dictation: what was said is written");
+        int? first=dictation.WorkerProcessId;
+        Check(Right(await Say(voice,new(LiveLanguage:"es")))&&dictation.WorkerProcessId==first,"live dictation: the engine waits for the next order");
+        Check(words.Count>5&&words[0].At<3&&words[^1].At<voice.Length/16000d+.3,"live dictation: the words appear while they are spoken");
+        Check(Right(await Say([..voice.Select(sample=>sample*.05f)],new(LiveLanguage:"es"))),"live dictation: a quiet voice is written too");
+        Check((await Say(new float[32000],new(LiveLanguage:"es")))?.ErrorCode==DictationController.NoAudio,"live dictation: a microphone without sound is said");
+        var random=new Random(1);
+        Check((await Say([..Enumerable.Range(0,32000).Select(_=>(random.NextSingle()-.5f)*.002f)],new(LiveLanguage:"es")))?.ErrorCode==DictationController.NoSpeech,"live dictation: a quiet room writes nothing");
+        Check((await Say(other,new("en",LiveLanguage:"es")))?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true&&dictation.WorkerProcessId!=first,"live dictation: English is written by Whisper");
+        Check(Right(await Say(voice,new(LiveLanguage:"es"))),"live dictation: and back to Spanish");
+        // The larger engine that hears the finished phrase again, on the processor: no graphics card here.
+        using(var client=new System.Net.Http.HttpClient{Timeout=Timeout.InfiniteTimeSpan})await store.DownloadAsync(ModelCatalog.CarefulHearing,client,null,default);
+        // One of these machines took 1.3 s and another more than 2.5: a computer that slow does without it.
+        await using(var hurried=new CarefulHearing(()=>store){Patience=TimeSpan.FromMilliseconds(20)})
+            Check(!await hurried.PrepareAsync(default)&&!hurried.Ready&&hurried.ProcessId is null&&await hurried.HearAsync(voice[..48000],default) is null,"careful hearing: where it cannot answer in time, it is unloaded and nobody waits for it");
+        await using(var careful=new CarefulHearing(()=>store){Patience=TimeSpan.FromSeconds(20)})
+        {
+            Check(await careful.HearAsync(voice,default) is null,"careful hearing: until it is loaded, nobody waits for it");
+            clock.Restart();Check(await careful.PrepareAsync(default)&&careful.Ready,"careful hearing: it starts");
+            Console.WriteLine($"careful hearing: loaded in {clock.Elapsed.TotalSeconds:0.0}s on {careful.Device}");
+            int? server=careful.ProcessId;string? again=null;
+            for(int i=0;i<3;i++){clock.Restart();string? heard=await careful.HearAsync(voice[..Math.Min(voice.Length,48000)],default);Console.WriteLine($"careful hearing: {clock.Elapsed.TotalSeconds:0.00}s «{heard}»");again??=heard;}
+            Check(again?.Contains("qué puede hacer tu país por ti",StringComparison.OrdinalIgnoreCase)==true,"careful hearing: it hears Spanish");
+            Check(await careful.PrepareAsync(default)&&careful.ProcessId==server,"careful hearing: it waits for the next order");
+            // The whole way: the microphone, the live words and the phrase heard again.
+            var events=0;using(var both=new DictationController(tap=>new RecordedMicrophone(tap,()=>voice[..48000]),Assets,scout){Careful=careful})
+            {
+                both.EventRaised+=e=>{if(e is {State:DictationState.Listening,Text.Length:>0})Interlocked.Increment(ref events);};
+                await both.StartListeningAsync(new(LiveLanguage:"es"));await Task.Delay(3300);
+                clock.Restart();var final=await both.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
+                Console.WriteLine($"careful hearing: final text {clock.Elapsed.TotalSeconds:0.00}s after stopping «{final?.Text}»");
+                Check(events>0&&final?.Text.Contains("qué puede hacer tu país por ti",StringComparison.OrdinalIgnoreCase)==true,"careful hearing: the words appear live and the phrase ends right");
+                await careful.RemoveProgramsAsync();
+            }
+            Check(!careful.Ready&&!Directory.Exists(Path.Combine(models,ModelCatalog.CarefulHearing.Parts[1].Id)),"careful hearing: it can be removed");
+        }
+        store.Remove(ModelCatalog.CarefulHearing);
+        Check(Right(await Say(voice,new(LiveLanguage:"es"))),"careful hearing: without it, dictation goes on as before");
+        dictation.Dispose(); // It holds the files while it is loaded.
+        store.Remove(ModelCatalog.SpanishDictation.Parts[0]);
+        Check(Assets(new(LiveLanguage:"es")) is {Live:null},"live dictation: without its model, Whisper writes as before");
+    }
+
     /// <summary>The whole way with a microphone of Windows: --microphone Scout.exe folder recording.wav
     /// The recording is played in a virtual cable whose other end is the default microphone.</summary>
     static int RunMicrophoneChecks(string[] command)
@@ -85,6 +163,7 @@ internal static partial class Program
 
     static async Task MicrophoneSound(string home,string wave)
     {
+        ScoutSettings.ConfigureDataDirectory(Path.Combine(home,"datos"));
         double seconds=ReadWave(wave).Length/16000d;
         async Task Play(){using var player=new System.Media.SoundPlayer(wave);player.Play();await Task.Delay(TimeSpan.FromSeconds(seconds+1));}
         var original=Spectrum(ReadWave(wave));
@@ -103,6 +182,7 @@ internal static partial class Program
             alone.Start(null,60);await Play();
             Compare(clean?"scout":"scout-plain",alone.StopAndDrain(),.88);
         }
+        await MusicGoesDown(wave);
         void Compare(string name,float[] heard,double least)
         {
             SaveWave(Path.Combine(home,name+".wav"),heard);
@@ -110,6 +190,69 @@ internal static partial class Program
             Console.WriteLine($"{name}: {same:0.000}");
             Check(same>=least,$"microphone sound: {name} is the voice that was spoken");
         }
+    }
+
+    /// <summary>A program that is in a call: it records and plays until it is closed.</summary>
+    static int HoldMicrophone(string wave)
+    {
+        using var microphone=new NAudio.CoreAudioApi.WasapiCapture();microphone.StartRecording();
+        using var voice=new System.Media.SoundPlayer(wave);voice.PlayLooping();
+        Thread.Sleep(TimeSpan.FromMinutes(2));return 0;
+    }
+
+    /// <summary>With another program playing, the volume that Windows has for it goes down with the microphone open and comes back.</summary>
+    static async Task MusicGoesDown(string wave)
+    {
+        using var player=Process.Start(new ProcessStartInfo("powershell",["-NoProfile","-Command",$"$p=New-Object System.Media.SoundPlayer '{wave}';$p.PlayLooping();Start-Sleep 120"]){UseShellExecute=false})!;
+        try
+        {
+            SoundSession? Its()=>OtherSounds.Now().FirstOrDefault(sound=>sound.Playing&&sound.Id.Contains("powershell",StringComparison.OrdinalIgnoreCase));
+            async Task<bool> Reaches(Func<bool> ready){for(var end=DateTime.UtcNow.AddSeconds(20);!ready();await Task.Delay(50))if(DateTime.UtcNow>end)return false;return true;}
+            Check(await Reaches(()=>Its() is not null),"music: Windows says what another program plays");
+            string note=Path.Combine(ScoutSettings.DataDirectory,"music-volume.json");
+            Its()!.Volume=.8f;
+            bool Is(float volume)=>Its() is {} its&&Math.Abs(its.Volume-volume)<.02f;
+            Check(await Reaches(()=>Is(.8f)),"music: at its own volume");
+            using(var microphone=new AudioCaptureService())
+            {
+                var clock=Stopwatch.StartNew();
+                microphone.Start(null,60);
+                Check(await Reaches(()=>Is(.8f*MusicDucking.Left)),$"music: with the microphone open it goes down ({clock.ElapsedMilliseconds} ms)");
+                Check(File.Exists(note),"music: and what it had is written down");
+                microphone.StopAndDrain();
+                Check(await Reaches(()=>Is(.8f)&&!File.Exists(note)),"music: it comes back when it closes");
+                microphone.Start(null,60);await Reaches(()=>Is(.8f*MusicDucking.Left));microphone.Cancel();
+                Check(await Reaches(()=>Is(.8f)),"music: also when it is cancelled");
+                microphone.Start(null,60);await Reaches(()=>Is(.8f*MusicDucking.Left));
+            }
+            OtherSounds.Music.Finish(TimeSpan.FromSeconds(2));
+            Check(Is(.8f)&&!File.Exists(note),"music: and before Scout leaves");
+
+            // Another program at the microphone, that also plays, as in a call.
+            float low=.8f*MusicDucking.Left;
+            MicrophoneUsers.Watch(true);
+            using(var waiting=new NAudio.CoreAudioApi.WasapiCapture())
+            {
+                waiting.StartRecording();await Task.Delay(2500);
+                Check(Is(.8f),"music: Scout waiting for «Hey Scout» does not lower it");
+                waiting.StopRecording();
+            }
+            await Task.Delay(4000); // It is asleep again by now: what wakes it is the note of Windows.
+            using var call=Process.Start(new ProcessStartInfo(Environment.ProcessPath!,["--hold-microphone",wave]){UseShellExecute=false})!;
+            try
+            {
+                Check(await Reaches(()=>MicrophoneUsers.Now().Contains(call.Id)),"music: Windows says who uses the microphone");
+                var clock=Stopwatch.StartNew();
+                Check(await Reaches(()=>Is(low)),$"music: with another program at the microphone it goes down ({clock.ElapsedMilliseconds} ms after)");
+                SoundSession? Voice()=>OtherSounds.Now().FirstOrDefault(sound=>sound.Speaking&&sound.Playing);
+                Check(await Reaches(()=>Voice() is not null)&&Math.Abs(Voice()!.Volume-1)<.02f,"music: and the voice of the call does not");
+            }
+            finally{call.Kill(true);}
+            var after=Stopwatch.StartNew();
+            Check(await Reaches(()=>Is(.8f)&&!File.Exists(note)),$"music: it comes back when it leaves the microphone ({after.ElapsedMilliseconds} ms after)");
+            MicrophoneUsers.Watch(false);
+        }
+        finally{player.Kill(true);}
     }
 
     /// <summary>Loudness of each frequency every 10 ms.</summary>
@@ -206,6 +349,11 @@ internal static partial class Program
         Check(engine is not null&&dictation.WorkerProcessId==engine,"dictation: cancelling keeps the engine loaded");
         Check(final?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true,"dictation: after cancelling, the next one is written whole");
 
+        // In "auto" Scout expects its own language, and still takes the other one when that is what is spoken.
+        await dictation.StartListeningAsync(new(LiveLanguage:"es"));await Task.Delay(TimeSpan.FromSeconds(speech.Length/16000d+.5));
+        final=await dictation.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
+        Check(final?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true,"dictation: with Scout in Spanish, English is still written in English");
+
         async Task<DictationEvent?> Hear(float[] audio)
         {
             recording=audio;await dictation.StartListeningAsync(new());await Task.Delay(TimeSpan.FromSeconds(audio.Length/16000d+.3));
@@ -225,6 +373,14 @@ internal static partial class Program
         {
             await processor.StartListeningAsync(new());await Task.Delay(TimeSpan.FromSeconds(speech.Length/16000d+.5));
             Check((await processor.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60)))?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true,"dictation: when the graphics card fails, the processor writes it");
+        }
+
+        // A model made for the graphics card never runs on the processor, where it takes more than a minute.
+        DictationWorkerInit? NeedsCard(DictationOptions options)=>Assets(options)! with{RequireGpu=options.UseGpu};
+        using(var processor=new DictationController(tap=>new RecordedMicrophone(tap,()=>recording),NeedsCard,scout))
+        {
+            await processor.StartListeningAsync(new());await Task.Delay(TimeSpan.FromSeconds(speech.Length/16000d+.5));
+            Check((await processor.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60)))?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true,"dictation: without a graphics card, the model for the processor writes it");
         }
 
         // The engine leaves by itself when it is not used.

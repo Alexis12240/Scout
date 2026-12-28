@@ -96,6 +96,35 @@ internal static partial class Program
             await Until(() => Shown() is not null && Reading() == text);
             Check(Shown() is { Beside: true }, "Beside: and it is there when Scout comes back");
 
+            // What Office makes is drawn as it is in the window of Scout too, at the side and big, and not only its words.
+            string[] office = [Path.Combine(library, "Informe topacio.docx"), Path.Combine(library, "Avance topacio.pptx"), Path.Combine(library, "Tablero topacio.xlsx")];
+            WriteReport(office[0]); WriteShadows(office[1]); WriteBoard(office[2]);
+            await ((IndexStore)Get("store")!).UpdatePathsAsync(office, [library]);
+            window.QueryBox.Text = "topacio";
+            ((DispatcherTimer)Get("searchTimer")!).Stop();
+            await ((Task)typeof(MainWindow).GetMethod("RefreshResults", any)!.Invoke(window, [false])!).WaitAsync(TimeSpan.FromSeconds(20));
+            await Settle();
+            foreach (string file in office)
+            {
+                string kind = Path.GetExtension(file)[1..];
+                bool Drawn(PreviewView? view) => view is not null && kind switch
+                {
+                    "docx" => Board(view) is { IsVisible: true } board && board.Drawn.Any(),
+                    "pptx" => ((ListBox)view.FindName("SlidesScroller")).IsVisible && Visuals((ListBox)view.FindName("SlidesScroller")).OfType<Canvas>().Any(c => c.IsVisible && c.Width > 600),
+                    _ => Visuals((Grid)view.FindName("SheetGridHost")).OfType<SheetBoard>().Any(b => b.IsVisible)
+                };
+                window.Results.SelectedItem = window.Results.Items.OfType<ResultItem>().Single(r => r.Hit.Path == file);
+                await Until(() => Shown() is not null && Reading() == file && Drawn(Shown()));
+                Check(Shown() is { Beside: true } && Reading() == file && Drawn(Shown()), $"Beside: a {kind} is drawn as it is, not only its words");
+                await Task.Delay(700);
+                Save(window, "AlLado-" + kind);
+                await Ask("ShowPreview");
+                Check(Shown() is { Beside: false } && Drawn(Shown()), $"Beside: and big too, {kind}");
+                await Task.Delay(400);
+                Save(window, "Grande-" + kind);
+                await Ask("BackFromPreview");
+            }
+
             var film = new VideoStage();
             film.Open(new Uri(Path.Combine(library, "no.mp4")), TimeSpan.FromSeconds(2), [], play: false);
             Check(!film.IsPlaying, "Beside: a video waits still until it is asked for");

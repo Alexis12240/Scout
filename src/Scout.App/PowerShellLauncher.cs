@@ -33,9 +33,4 @@ internal static class PowerShellLauncher
         var shell=Launcher.OpenInfo(Modern()??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"WindowsPowerShell","v1.0","powershell.exe"));
         shell.WorkingDirectory=directory;Launcher.Start(shell)?.Dispose();
     }
-    internal static bool IsShell(string path)
-    {
-        var target=ShortcutMetadata.Read(path).Target;var file=Path.GetFileName(target);
-        return file.Equals("pwsh.exe",StringComparison.OrdinalIgnoreCase)||file.Equals("powershell.exe",StringComparison.OrdinalIgnoreCase)||file.Equals("wt.exe",StringComparison.OrdinalIgnoreCase);
-    }
 }

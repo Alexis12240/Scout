@@ -27,7 +27,7 @@ internal sealed class SlideSelection
     readonly Path wash = new() { Fill = Wash, IsHitTestVisible = false };
     (int Line, TextPointer At)? anchor, head;
 
-    internal static Action<string> Copied = text => Clipboard.SetDataObject(text, true);
+    internal static Action<string> Copied = text => SharedClipboard.SetText(text).Observe("copy");
 
     public SlideSelection(Canvas slide, Action<SlideSelection> taken)
     {
@@ -107,8 +107,7 @@ internal sealed class SlideSelection
     void Copy()
     {
         // Another program may have the clipboard open; what was chosen stays, to try again.
-        try { if (Text is { Length: > 0 } text) Copied(text); }
-        catch (ExternalException) { }
+        if (Text is { Length: > 0 } text) Copied(text);
     }
 
     void Take()

@@ -13,7 +13,6 @@ internal sealed record LocalHtmlDocument(string Path,string Folder,string Host,U
 {
     static readonly Regex ResourceReferenceRegex=new(@"<(?:link|script|img|source|video|audio)\b[^>]*?\b(?:href|src|poster)\s*=\s*[""']([^""']+)[""']",RegexOptions.IgnoreCase|RegexOptions.Compiled,TimeSpan.FromSeconds(1));
     internal static bool Supports(string path)=>System.IO.Path.GetExtension(path).ToLowerInvariant() is ".html" or ".htm";
-    internal static Task<LocalHtmlDocument> OpenAsync(string path,CancellationToken cancellationToken=default)=>Task.Run(()=>Open(path),cancellationToken);
     internal static LocalHtmlDocument Open(string path)
     {
         if(!Supports(path))throw new IOException(Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.ErrorNotHtml,Scout.Core.ScoutLocalization.CurrentLanguage));

@@ -31,11 +31,11 @@ public partial class MainWindow
         return true;
     }
 
-    /// <summary>The pages that may be behind the music, the one heard now first.</summary>
+    /// <summary>The pages that may be behind the music, the one heard now first, and then the last one that was.</summary>
     IReadOnlyList<CoreWebView2> Players()
     {
         var pages=webTabs.Values.Select(tab=>tab.CoreWebView2).Concat(webWidgets.Values.Select(window=>window.Player)).OfType<CoreWebView2>().ToArray();
-        return [..pages.OrderByDescending(Plays)];
+        return [..pages.OrderByDescending(Plays).ThenByDescending(page=>ReferenceEquals(page,lastMusic))];
     }
 
     /// <summary>A page asleep does not hear the media keys of Windows.</summary>
@@ -57,19 +57,14 @@ public partial class MainWindow
     /// <summary>Asks the pages themselves, one after another, until one has something to play or pause.</summary>
     internal async Task<bool> TryTogglePlayPauseWebTabAsync()
     {
-        const string script=
-            "(()=>{const ms=[...document.querySelectorAll('audio,video')].filter(m=>isFinite(m.duration)&&m.duration>0);"+
-            "const playing=ms.find(m=>!m.paused);if(playing){playing.pause();return true;}"+
-            "const paused=ms[0];if(!paused)return false;paused.play().catch(()=>{});return true;})()";
-        foreach(var page in Players())
+        foreach(var core in Players())
         {
             if(exiting)return false;
-            try
-            {
-                if(Wake(page))await Task.Delay(60);
-                if(await page.ExecuteScriptAsync(script)=="true")return true;
-            }
-            catch(Exception error) when(Gone(error)){}
+            if(Wake(core))await Task.Delay(60);
+            await using var page=await PlayersOf(core);
+            if(page is null)continue;
+            try{await page.Set(!await page.Playing());return true;}
+            catch(Exception error) when(PageSilent(error)){}
         }
         return false;
     }

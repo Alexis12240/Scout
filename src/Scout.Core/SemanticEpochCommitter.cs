@@ -85,7 +85,6 @@ public sealed class SemanticEpochCommitter : IAsyncDisposable
     }
 
     public long EpochsCommitted => Interlocked.Read(ref epochsCommitted);
-    public long DocumentsCommitted => Interlocked.Read(ref documentsCommitted);
 
     public void Enqueue(EpochEntry entry)
     {

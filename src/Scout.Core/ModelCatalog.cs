@@ -12,7 +12,12 @@ public enum ModelHardware { Any, Cpu, Gpu }
 /// downloaded on request from a pinned URL and accepted only with the pinned SHA-256.</summary>
 public sealed record CatalogModel(string Id, string Kind, string Name, string File, string? Url, string Sha256, long Bytes,
     ModelHardware Hardware, int Quality, bool Bundled, string License,
-    int NativeDimension = 0, string Quantization = "", bool SupportsMultimodal = false);
+    int NativeDimension = 0, string Quantization = "", bool SupportsMultimodal = false)
+{
+    /// <summary>The smaller files that come with it. They are downloaded, verified and removed together.</summary>
+    public IReadOnlyList<CatalogModel> Parts { get; init; } = [];
+    public long TotalBytes => Bytes + Parts.Sum(part => part.Bytes);
+}
 
 /// <summary>Validated header facts read directly from a local GGUF v2/v3 file without loading weights.</summary>
 public sealed record GgufModelInfo(
@@ -28,18 +33,55 @@ public sealed record GgufModelInfo(
 public static class ModelCatalog
 {
     public const string Speech = "speech";
+    /// <summary>Only for dictating: it writes while the person speaks, in one language, and does not transcribe files.</summary>
+    public const string Dictation = "dictation";
     public const string Embedding = "embedding";
     public const string Automatic = "auto";
     public const string BundledEmbeddingId = "embeddinggemma-2-q8_0";
-    public static string BundledEmbeddingSha256 => RuntimeLockCatalog.Model.Sha256;
 
     const string WhisperModels = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/";
     const string EmbeddingGemma2Models = "https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/bfcd298762cc34d0357ece5ebdd31791a3a374d8/";
     const string EmbeddingGemma300mModels = "https://huggingface.co/ggml-org/embeddinggemma-300M-GGUF/resolve/0f741b5a6585bd53aeb15cd1372c56f2a0f65e12/";
     const string NomicEmbedModels = "https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/0188c9bf409793f810680a5a431e7b899c46104c/";
 
+    const string KrokoSpanish = "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06/resolve/20cf7a4921613397841d31168796cade5b866585/";
+
+    static CatalogModel KrokoPart(string name, string sha256, long bytes) =>
+        new("kroko-es-" + name, Dictation, "Kroko", "kroko-es-" + name, KrokoSpanish + name, sha256, bytes, ModelHardware.Any, 1, false, "CC-BY-SA");
+
+    /// <summary>Dictation in Spanish. Its author offers it for free under CC-BY-SA; Scout does not include or copy it, it
+    /// is downloaded from where it is published when the person asks.</summary>
+    public static readonly CatalogModel SpanishDictation = KrokoPart("encoder.onnx", "2d9f5ef87d1a5257f8a6687e21501c56f3aa2fcbfcfab9364dcc4ce4e06ae81b", 154878102) with
+    {
+        Id = "kroko-es",
+        Parts =
+        [
+            KrokoPart("decoder.onnx", "d4ce176b94b25f7acc88717bc3f704fcf5d6e131aaac2e0cabab3885541181ee", 617488),
+            KrokoPart("joiner.onnx", "dae35df88d676e320fcdb99217328e66dcf722bf11b0f2459e14ddb5b982ded5", 336817),
+            KrokoPart("tokens.txt", "1be5e0a58e05d06d327df4c6b7b5e4f8aba01da6981eb016fcaceafc6a56680f", 6385),
+        ]
+    };
+
+    const string CohereTranscribe = "https://huggingface.co/ggml-org/cohere-transcribe-2.0-GGUF/resolve/b26fe47af11efd31155c56ae45299a56840fcfb8/";
+
+    /// <summary>Hears the whole phrase again once the person stops speaking (<see cref="SecondHearing"/>). Nearly all of it is
+    /// the part that listens, so that one is the main file. It needs a newer llama.cpp than the one that searches by meaning.</summary>
+    public static readonly CatalogModel CarefulHearing = new("cohere-transcribe-2.0", Dictation, "Cohere Transcribe 2.0", "mmproj-cohere-transcribe-2.0-Q8_0.gguf",
+        CohereTranscribe + "mmproj-cohere-transcribe-2.0-Q8_0.gguf", "0e454afa0be67a1bd0b9bd9ee04ddd3edaec613a0ba709d0ef9b067000b94a7a", 2105130240, ModelHardware.Any, 2, false, "Apache-2.0")
+    {
+        Parts =
+        [
+            new("cohere-transcribe-2.0-text", Dictation, "Cohere Transcribe 2.0", "cohere-transcribe-2.0-Q8_0.gguf", CohereTranscribe + "cohere-transcribe-2.0-Q8_0.gguf",
+                "5f116bff673ecc27741874ee67d1a21e81afac19ea6bdf0444a49d91dbf1077b", 160930880, ModelHardware.Any, 2, false, "Apache-2.0"),
+            new("llama-b13759", Dictation, "llama.cpp b13759", "llama-b13759-bin-win-vulkan-x64.zip", "https://github.com/ggml-org/llama.cpp/releases/download/b13759/llama-b13759-bin-win-vulkan-x64.zip",
+                "fd87831806e9cfb0287c46d0d923fd31fc040abbc57b0e3c72177a800963d8b8", 31213082, ModelHardware.Any, 2, false, "MIT"),
+        ]
+    };
+
     public static readonly IReadOnlyList<CatalogModel> All =
     [
+        SpanishDictation,
+        CarefulHearing,
         new("whisper-base", Speech, "Whisper base", RuntimeLockCatalog.SpeechModel.File, null,
             RuntimeLockCatalog.SpeechModel.Sha256, 147951465, ModelHardware.Any, 1, true, RuntimeLockCatalog.SpeechModel.License),
         new("whisper-small-q5_1", Speech, "Whisper small", "ggml-small-q5_1.bin", WhisperModels + "ggml-small-q5_1.bin",
@@ -393,6 +435,7 @@ public sealed class ModelStore(string directory)
     /// this exact file (length and write time); never re-hashes a model on every query.</summary>
     public bool Installed(CatalogModel model)
     {
+        if (!model.Parts.All(Installed)) return false;
         var file = new FileInfo(PathOf(model));
         if (!file.Exists || file.Length != model.Bytes) return false;
         try { return File.ReadAllText(Receipt(model)).Trim() == Stamp(model, file); }
@@ -404,6 +447,22 @@ public sealed class ModelStore(string directory)
     public long PartialBytes(CatalogModel model) { var partial = new FileInfo(Partial(model)); return partial.Exists ? partial.Length : 0; }
 
     public async Task DownloadAsync(CatalogModel model, HttpClient client, IProgress<(long Done, long Total)>? progress, CancellationToken token)
+    {
+        long before = 0;
+        foreach (var part in model.Parts)
+        {
+            if (!Installed(part)) await DownloadFileAsync(part, client, null, token).ConfigureAwait(false);
+            before += part.Bytes;
+        }
+        await DownloadFileAsync(model, client, progress is null || before == 0 ? progress : new Shifted(progress, before, model.TotalBytes), token).ConfigureAwait(false);
+    }
+
+    sealed class Shifted(IProgress<(long Done, long Total)> inner, long before, long total) : IProgress<(long Done, long Total)>
+    {
+        public void Report((long Done, long Total) value) => inner.Report((before + value.Done, total));
+    }
+
+    async Task DownloadFileAsync(CatalogModel model, HttpClient client, IProgress<(long Done, long Total)>? progress, CancellationToken token)
     {
         if (model.Url is null) throw new InvalidOperationException("El modelo se instala con Scout, no se descarga.");
         System.IO.Directory.CreateDirectory(Directory);
@@ -457,5 +516,6 @@ public sealed class ModelStore(string directory)
     {
         foreach (var path in new[] { PathOf(model), Partial(model), Receipt(model) })
             if (File.Exists(path)) File.Delete(path);
+        foreach (var part in model.Parts) Remove(part);
     }
 }

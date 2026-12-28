@@ -23,6 +23,13 @@ internal static class WindowMaterial
     [DllImport("dwmapi.dll")]static extern int DwmExtendFrameIntoClientArea(IntPtr window,ref Margins margins);
     [DllImport("dwmapi.dll")]static extern int DwmGetWindowAttribute(IntPtr window,int attribute,out int value,int size);
 
+    /// <summary>A cloaked window is laid out, drawn and composed as usual, but DWM does not put it on screen.</summary>
+    internal static bool Cloak(IntPtr window,bool cloaked)
+    {
+        int value=cloaked?1:0;
+        return DwmSetWindowAttribute(window,13,ref value,sizeof(int))==0;
+    }
+
     internal static void InvalidateSystemSettings()=>cachedTransparency=null;
 
     /// <summary>Windows' own "Transparency effects" switch.</summary>

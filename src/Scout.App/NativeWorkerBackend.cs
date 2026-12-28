@@ -21,7 +21,7 @@ internal interface INativeEmbeddingBackend : IEmbeddingBackend
     bool HasProjector { get; }
     Task<EmbeddingBatch> EmbedMediaAsync(byte[] bytes, NativeMediaKind kind, CancellationToken token);
 }
-internal sealed record NativeWorkerRequest(int Version, string Operation, LlamaBackendOptions? Options = null, string[]? Texts = null, byte[]? Media = null);
+internal sealed record NativeWorkerRequest(int Version, string Operation, LlamaBackendOptions? Options = null, string[]? Texts = null, byte[]? Media = null, LlamaVerifiedFile[]? Verified = null);
 internal sealed record NativeWorkerResponse(int Version, float[][]? Vectors = null, string? Error = null, LlamaDevice[]? Devices = null);
 
 /// <summary>Private inherited pipes, bounded frames, one request in flight. A cancelled
@@ -54,7 +54,6 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     TimeSpan startup; bool disposed;
     internal int LastBatchSize { get; private set; }
     internal int LastSyncedCpuPercent { get; private set; }
-    internal int? CurrentJobCpuPercent => job?.CurrentCpuPercent;
     public EmbeddingProfile Profile { get; }
     public int? ProcessId => process is { HasExited: false } ? process.Id : null;
     public long CommitBudgetBytes => LlamaRuntimeContracts.NativeMemoryBudget(HasProjector && options.Device != "none", LlamaRuntimeContracts.HasCudaBackend(options));
@@ -86,7 +85,8 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token); timeout.CancelAfter(limit);
         try
         {
-            await NativeWorkerProtocol.Write(process.StandardInput.BaseStream, new NativeWorkerRequest(1, "devices", options), timeout.Token).ConfigureAwait(false);
+            var verified = await LlamaRuntimeContracts.VerifyArtifacts(NativeWorkerProtocol.LoadedFiles("devices", options), timeout.Token).ConfigureAwait(false);
+            await NativeWorkerProtocol.Write(process.StandardInput.BaseStream, new NativeWorkerRequest(1, "devices", options, Verified: verified), timeout.Token).ConfigureAwait(false);
             var response = await NativeWorkerProtocol.Read<NativeWorkerResponse>(process.StandardOutput.BaseStream, timeout.Token).ConfigureAwait(false); Validate(response);
             return response.Devices ?? throw new InvalidDataException("Inventario nativo vacío.");
         }
@@ -116,9 +116,12 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
             int initialCpu = interactiveQuery ? 100 : ResolveTargetCpuPercent();
             job = new ProcessResourceJob(CommitBudgetBytes, initialCpu); job.Assign(process);
             LastSyncedCpuPercent = initialCpu;
+            WorkerPriority.Yield(process);
             diagnostics = Drain(process.StandardError);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token); deadline.CancelAfter(options.StartupTimeout);
-            await NativeWorkerProtocol.Write(process.StandardInput.BaseStream, new NativeWorkerRequest(1, "initialize", options), deadline.Token).ConfigureAwait(false);
+            // The files are checked here while the worker process boots, so the next start does not read them again.
+            var verified = await LlamaRuntimeContracts.VerifyArtifacts(NativeWorkerProtocol.LoadedFiles("initialize", options), deadline.Token).ConfigureAwait(false);
+            await NativeWorkerProtocol.Write(process.StandardInput.BaseStream, new NativeWorkerRequest(1, "initialize", options, Verified: verified), deadline.Token).ConfigureAwait(false);
             var response = await NativeWorkerProtocol.Read<NativeWorkerResponse>(process.StandardOutput.BaseStream, deadline.Token).ConfigureAwait(false);
             Validate(response); startup = watch.Elapsed;
         }
@@ -207,6 +210,26 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     }
     public async ValueTask DisposeAsync()
     { lifetime.Cancel(); await gate.WaitAsync().ConfigureAwait(false); try { disposed = true; Stop(); if (diagnostics is not null) await diagnostics.ConfigureAwait(false); } finally { gate.Release(); } }
+}
+
+/// <summary>Puts a worker behind the windows of the person, for the processor and for the graphics card. It takes the same
+/// share when nobody else wants it; with a frame waiting to be drawn, the frame goes first.</summary>
+internal static class WorkerPriority
+{
+    const int BelowNormal = 1; // D3DKMT_SCHEDULINGPRIORITYCLASS_BELOW_NORMAL
+
+    [DllImport("gdi32.dll", ExactSpelling = true)] static extern int D3DKMTSetProcessSchedulingPriorityClass(IntPtr process, int priority);
+
+    /// <summary>Best effort: without it the worker answers just the same.</summary>
+    internal static void Yield(Process process)
+    {
+        try
+        {
+            process.PriorityClass = ProcessPriorityClass.BelowNormal;
+            _ = D3DKMTSetProcessSchedulingPriorityClass(process.Handle, BelowNormal);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException or EntryPointNotFoundException) { }
+    }
 }
 
 internal static class NativeWorkerProtocol
@@ -418,15 +441,17 @@ internal static class NativeWorkerProtocol
         if (!args.Contains("--native-embedding-worker")) return null;
         try { return Task.Run(Run).GetAwaiter().GetResult(); } catch (Exception error) { Console.Error.WriteLine(error.GetType().Name + ": " + error.Message); return 3; }
     }
+    /// <summary>The libraries, and for a model start the weights, that the worker loads.</summary>
+    internal static IEnumerable<LlamaArtifact> LoadedFiles(string operation, LlamaBackendOptions options) =>
+        (operation == "devices" ? Array.Empty<LlamaArtifact>() : new[] { options.Model }).Concat(options.RuntimeDependencies).Concat(options.Projector is null ? Array.Empty<LlamaArtifact>() : [options.Projector]);
     static async Task<int> Run()
     {
         using var input = Console.OpenStandardInput(); using var output = Console.OpenStandardOutput();
         var init = await Read<NativeWorkerRequest>(input, CancellationToken.None);
         if (init.Version != 1 || init.Operation is not ("initialize" or "devices") || init.Options is null) return 2;
         var options = init.Options;
-        // Independently authenticate the libraries and weights immediately before loading.
-        foreach (var artifact in (init.Operation == "devices" ? Array.Empty<LlamaArtifact>() : new[] { options.Model }).Concat(options.RuntimeDependencies).Concat(options.Projector is null ? Array.Empty<LlamaArtifact>() : [options.Projector]))
-            await LlamaRuntimeContracts.VerifyArtifact(artifact, CancellationToken.None);
+        // Immediately before loading: any file that is no longer the one Scout checked is read and checked again here.
+        await LlamaRuntimeContracts.VerifyArtifacts(LoadedFiles(init.Operation, options), CancellationToken.None, init.Verified);
         if (init.Operation == "devices")
         {
             await Write(output, new NativeWorkerResponse(1, Devices: NativeLlamaApi.Devices(Path.GetDirectoryName(options.Server.Path)!)), CancellationToken.None); return 0;

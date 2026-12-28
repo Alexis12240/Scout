@@ -12,6 +12,7 @@ namespace Scout;
 internal sealed class NativeWhisperApi : IDisposable
 {
     const int SamplingGreedy = 0;
+    const int LayersOfSmall = 12;
 
     static readonly object InitLock = new();
     static IntPtr baseModule;
@@ -32,13 +33,21 @@ internal sealed class NativeWhisperApi : IDisposable
     readonly WhisperFullGetSegmentTextDelegate fullGetSegmentText;
     readonly WhisperFullGetSegmentNoSpeechProbDelegate? fullGetSegmentNoSpeechProb;
     readonly WhisperFreeDelegate freeContext;
+    readonly WhisperPcmToMelDelegate pcmToMel;
+    readonly WhisperLangAutoDetectDelegate detectLanguage;
+    readonly WhisperLangIdDelegate languageId;
+    readonly WhisperLangMaxIdDelegate maxLanguageId;
 
     IntPtr context;
     bool disposed;
 
     internal bool UsingGpu { get; }
 
-    internal NativeWhisperApi(string whisperDllPath, string modelPath, bool useGpu, int gpuDevice)
+    /// <summary>Base and small get the same words right with a short window, in a third of the time. The large ones
+    /// repeat themselves without end ("a, a, a, a…"): measured in Spanish, they need their 30 s.</summary>
+    readonly bool shortWindow;
+
+    internal NativeWhisperApi(string whisperDllPath, string modelPath, bool useGpu, int gpuDevice, bool requireGpu = false)
     {
         if (!Environment.Is64BitProcess)
         {
@@ -62,7 +71,20 @@ internal sealed class NativeWhisperApi : IDisposable
         fullGetSegmentNoSpeechProb = TryGetExport<WhisperFullGetSegmentNoSpeechProbDelegate>(module, "whisper_full_get_segment_no_speech_prob");
         freeContext = GetRequiredExport<WhisperFreeDelegate>(module, "whisper_free");
 
+        var audioLayers = GetRequiredExport<WhisperModelAudioLayersDelegate>(module, "whisper_model_n_audio_layer");
+        pcmToMel = GetRequiredExport<WhisperPcmToMelDelegate>(module, "whisper_pcm_to_mel");
+        detectLanguage = GetRequiredExport<WhisperLangAutoDetectDelegate>(module, "whisper_lang_auto_detect");
+        languageId = GetRequiredExport<WhisperLangIdDelegate>(module, "whisper_lang_id");
+        maxLanguageId = GetRequiredExport<WhisperLangMaxIdDelegate>(module, "whisper_lang_max_id");
+
         VerifyAbiLayout();
+
+        // Without a graphics card whisper.cpp goes on with the processor and says nothing.
+        useGpu = useGpu && CountGpus() != 0;
+        if (requireGpu && !useGpu)
+        {
+            throw new InvalidOperationException("whisper_init_failed");
+        }
 
         var ctxParams = contextDefaultParams();
         ctxParams.UseGpu = useGpu ? (byte)1 : (byte)0;
@@ -73,10 +95,11 @@ internal sealed class NativeWhisperApi : IDisposable
         if (context != IntPtr.Zero)
         {
             UsingGpu = useGpu;
+            shortWindow = audioLayers(context) <= LayersOfSmall;
             return;
         }
 
-        if (useGpu)
+        if (useGpu && !requireGpu)
         {
             // Automatic safe fallback to CPU if Vulkan/GPU init fails on this machine.
             ctxParams = contextDefaultParams();
@@ -87,6 +110,7 @@ internal sealed class NativeWhisperApi : IDisposable
             if (context != IntPtr.Zero)
             {
                 UsingGpu = false;
+                shortWindow = audioLayers(context) <= LayersOfSmall;
                 return;
             }
         }
@@ -117,11 +141,17 @@ internal sealed class NativeWhisperApi : IDisposable
         fullParams.SuppressBlank = 1;
         fullParams.SuppressNst = 1;
         fullParams.NoSpeechThreshold = 0.6f;
+        if (partial && shortWindow)
+        {
+            // Whisper always encodes 30 s (1500 steps of 20 ms). For live text what has been said is enough, with room
+            // to spare: below about 10 s it starts to invent words. The final text keeps it all: a quiet phrase needs it.
+            fullParams.AudioContext = Math.Clamp((pcm16kMono.Length / 320) + 128, 512, 1500);
+        }
+
         if (partial)
         {
-            // Whisper always encodes 30 s (1500 steps of 20 ms). Live text only needs what has been said,
-            // with room to spare: below about 10 s it starts to invent words.
-            fullParams.AudioContext = Math.Clamp((pcm16kMono.Length / 320) + 128, 512, 1500);
+            // A doubtful piece is not worth up to five more tries: the next one arrives in a moment.
+            fullParams.TemperatureIncrement = 0f;
         }
 
         IntPtr languagePtr = IntPtr.Zero;
@@ -131,6 +161,11 @@ internal sealed class NativeWhisperApi : IDisposable
         try
         {
             string effectiveLanguage = string.IsNullOrWhiteSpace(language) ? "auto" : language.Trim().ToLowerInvariant();
+            if (effectiveLanguage is "auto-es" or "auto-en")
+            {
+                effectiveLanguage = ChooseLanguage(pcm16kMono, effectiveLanguage[5..], fullParams.Threads);
+            }
+
             languagePtr = Marshal.StringToCoTaskMemUTF8(effectiveLanguage);
             fullParams.Language = languagePtr;
 
@@ -223,6 +258,44 @@ internal sealed class NativeWhisperApi : IDisposable
         }
     }
 
+    /// <summary>Spanish or English: the expected one, unless the other is clearly what is heard.</summary>
+    string ChooseLanguage(float[] pcm16kMono, string expected, int threads)
+    {
+        string other = expected == "es" ? "en" : "es";
+        var probabilities = new float[maxLanguageId() + 1];
+        int expectedId = languageId(expected), otherId = languageId(other);
+        return pcmToMel(context, pcm16kMono, pcm16kMono.Length, threads) == 0
+            && detectLanguage(context, 0, threads, probabilities) >= 0
+            && probabilities[otherId] > 0.5f
+            && probabilities[otherId] > probabilities[expectedId] * 2f
+                ? other
+                : expected;
+    }
+
+    /// <summary>Adapters whisper.cpp can use; -1 when this build cannot tell.</summary>
+    static int CountGpus()
+    {
+        var count = TryGetExport<GgmlDevCountDelegate>(ggmlModule, "ggml_backend_dev_count");
+        var get = TryGetExport<GgmlDevGetDelegate>(ggmlModule, "ggml_backend_dev_get");
+        var type = TryGetExport<GgmlDevTypeDelegate>(baseModule, "ggml_backend_dev_type");
+        if (count is null || get is null || type is null)
+        {
+            return -1;
+        }
+
+        int found = 0;
+        for (nuint i = 0; i < count(); i++)
+        {
+            IntPtr device = get(i);
+            if (device != IntPtr.Zero && type(device) is 1 or 2)
+            {
+                found++;
+            }
+        }
+
+        return found;
+    }
+
     /// <summary>First discrete adapter, as an index in whisper.cpp's own GPU numbering; 0 if there is none.
     /// That numbering includes integrated GPUs, which ggml reports as a separate device type.</summary>
     static int FindPreferredGpu()
@@ -269,7 +342,8 @@ internal sealed class NativeWhisperApi : IDisposable
             || !string.Equals(defaultLang, "en", StringComparison.Ordinal)
             || !float.IsFinite(full.NoSpeechThreshold)
             || full.NoSpeechThreshold < 0.1f
-            || full.NoSpeechThreshold > 0.99f)
+            || full.NoSpeechThreshold > 0.99f
+            || full.TemperatureIncrement is not (> 0.19f and < 0.21f))
         {
             throw new InvalidDataException("whisper_abi_mismatch");
         }
@@ -428,6 +502,7 @@ internal sealed class NativeWhisperApi : IDisposable
         [FieldOffset(112)] public byte DetectLanguage;
         [FieldOffset(113)] public byte SuppressBlank;
         [FieldOffset(114)] public byte SuppressNst;
+        [FieldOffset(128)] public float TemperatureIncrement;
         [FieldOffset(140)] public float NoSpeechThreshold;
         [FieldOffset(268)] public byte Vad;
         [FieldOffset(272)] public IntPtr VadModelPath;
@@ -462,6 +537,21 @@ internal sealed class NativeWhisperApi : IDisposable
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     delegate void WhisperFreeDelegate(IntPtr ctx);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    delegate int WhisperModelAudioLayersDelegate(IntPtr ctx);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    delegate int WhisperPcmToMelDelegate(IntPtr ctx, float[] samples, int nSamples, int nThreads);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    delegate int WhisperLangAutoDetectDelegate(IntPtr ctx, int offsetMs, int nThreads, [Out] float[] langProbs);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    delegate int WhisperLangIdDelegate([MarshalAs(UnmanagedType.LPUTF8Str)] string lang);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    delegate int WhisperLangMaxIdDelegate();
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     delegate int GgmlBackendScoreDelegate();

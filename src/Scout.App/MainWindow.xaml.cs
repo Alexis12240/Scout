@@ -31,7 +31,7 @@ public partial class MainWindow : Window
     readonly SearchCoordinator searchCoordinator;
     readonly ResultPublisher<ResultItem> results=new(new(h=>h.Hit.Path,h=>h.Group,h=>h.Hit.Kind,(a,b)=>a.Hit==b.Hit&&a.Group==b.Group&&a.Command==b.Command),
         query=>new(new(UiText.Get(UiStrings.SearchGoogle,query),Queries.Google(query),SearchModes.Web,"",HitKinds.Web),ResultGroups.Web));
-    readonly LauncherBestMatchRow<ResultItem> bestMatch=new(new(h=>h.Hit,h=>h.Group,h=>h.Command,(h,group)=>new ResultItem(h.Hit,group,h.Command),(cached,current)=>cached.SameState(current)));
+    readonly LauncherBestMatchRow<ResultItem> bestMatch=new(new(h=>h.Hit,h=>h.Group,h=>h.Command,(h,group)=>h.InGroup(group),(cached,current)=>cached.SameState(current)));
     ListCollectionView? visibleResultsView;
     readonly ResultRefreshScheduler resultRefresh=new();
     long previewCardBuilds,backdropApplications;
@@ -53,7 +53,6 @@ public partial class MainWindow : Window
     HwndSource? source;
     WindowTarget previous;
     WebView2? browser;
-    bool manualBrowserZoom;
     const int MaxLiveWebTabs = 3;
     readonly Dictionary<string, WebView2> webTabs = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, Task> webTabInits = new(StringComparer.OrdinalIgnoreCase);
@@ -68,9 +67,8 @@ public partial class MainWindow : Window
     DictationController? dictation;
     ISpeechEnhancer? dictationEnhancer;
     bool dictationEnhancerEnabled;
-    long lastDictationLevelTick;
     int dictationLevelQueued;
-    float pendingDictationLevel;
+    double dictationDecibels;
     VoiceEnrollmentView? activeVoiceEnrollmentView;
     WakeWordListenerService? wakeWordService;
     ISpeechEnhancer? wakeWordEnhancer;
@@ -80,12 +78,6 @@ public partial class MainWindow : Window
     SystemMediaWidgetService? mediaWidgetService;
     HardwareSliderService? hardwareSliderService;
     bool nowPlayingUserHidden,nowPlayingUserForced;
-    DispatcherTimer? nowPlayingWaveTimer;
-    System.Windows.Media.ScaleTransform[]? nowPlayingWaveScales;
-    readonly double[] nowPlayingWaveCurrent=[0.42,0.78,0.58,0.96,0.66,0.84,0.42];
-    static readonly double[] NowPlayingWaveIdle=[0.42,0.78,0.58,0.96,0.66,0.84,0.42];
-    static readonly double[] NowPlayingWaveEnvelope=[0.62,0.88,0.76,1.0,0.82,0.92,0.62];
-    double nowPlayingWavePhase;
     volatile bool windowVisible,statusDirtyWhileHidden;
     int backgroundStatusQueued;
     SmoothScroll? scroller;
@@ -115,7 +107,7 @@ public partial class MainWindow : Window
             // Avoid rebuilding an invisible list when the last character is deleted.
             if(compact&&string.IsNullOrWhiteSpace(QueryBox.Text))return;
             await RefreshResults();};
-        PrepareNotices();MenuMaterial.Attach();QuietScroll.Attach();
+        PrepareNotices();WatchShadows();IsVisibleChanged+=(_,_)=>{if(!IsVisible&&turningSolid)SolidArrived();};MenuMaterial.Attach();QuietScroll.Attach();
         PrepareFilters();PrepareCompletion();
         fileChangesTimer.Tick+=async(_,_)=>await ApplyFileChanges();
         webIdleTeardownTimer.Tick+=(_,_)=>TeardownIdleBrowser();
@@ -151,7 +143,7 @@ public partial class MainWindow : Window
             source=HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);source.AddHook(Hook);PerPixelAlpha.Attach(this,source);hotkeys.Attach(new WindowHotkeyRegistrar(source.Handle));
             QueueColdStartPreWarm();
             if(ManualInitialization){ApplyAppearance();return;}
-            hotkeys.RegisterPrimary(settings.HotkeyModifiers,settings.HotkeyKey);RegisterFavoriteKeys(settings.Favorites);ApplyWindowsKey();UpdateStatus();
+            hotkeys.RegisterPrimary(settings.HotkeyModifiers,settings.HotkeyKey);RegisterFavoriteKeys(settings.Favorites);ApplyShortcuts();ApplyWindowsKey();UpdateStatus();
             ApplyAppearance();
         };
         Loaded+=async(_,_)=>
@@ -163,8 +155,8 @@ public partial class MainWindow : Window
             EnsureMode();
             UpdateRoots();ApplyLauncherLayout(allowMotion:false);
             if(pendingSelectAllRevision!=0&&pendingSelectAllRevision==shortcutActivationRevision)SelectQueryTextForActivation(pendingSelectAllRevision);
-            else QueryBox.Focus();
-            if(Environment.GetCommandLineArgs().Contains("--background")&&!startupVisibilityRequested){if(!startedHidden)ArmBackgroundBootGrace();Hide();}
+            else if(!preparingHidden)QueryBox.Focus();
+            if(!preparingHidden&&Environment.GetCommandLineArgs().Contains("--background")&&!startupVisibilityRequested){if(!startedHidden)ArmBackgroundBootGrace();Hide();}
             StartUiStallMonitor();
             _ = Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(()=>
             {
@@ -174,6 +166,7 @@ public partial class MainWindow : Window
                 {
                     InitializeMediaAndHardwareWidgets();
                     ConfigureWakeWordService();
+                    MicrophoneUsers.Watch(settings.LowerMusicForOthers);
                 }
             }));
             QueueColdStartPreWarm();
@@ -184,7 +177,7 @@ public partial class MainWindow : Window
         };
         Activated+=(_,_)=>
         {
-            UpdateNowPlayingWaveAnimation();
+            UpdatePlayingBars();
             QueueBackdropRefresh();
             if(pendingSelectAllRevision!=0&&pendingSelectAllRevision==shortcutActivationRevision&&ScoutOwnsForeground)
             {
@@ -194,25 +187,26 @@ public partial class MainWindow : Window
         };
         Deactivated+=(_,_)=>
         {
-            StopNowPlayingWaveAnimation(snapToIdle:false);
+            // The window that takes the focus may also be one of Scout: it is known a moment later.
+            Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(UpdatePlayingBars));
             QueueBackdropRefresh();
         };
         IsEnabledChanged+=(_,_)=>QueueBackdropRefresh();
         IsVisibleChanged+=(_,_)=>
         {
-            windowVisible=IsVisible;
-            ApplyTimerCadence();
+            windowVisible=Scout.Core.ForegroundUse.Visible=IsVisible;
+            ApplyTimerCadence();FollowFrames();
             if(IsVisible)
             {
                 QueueBackdropRefresh();
                 if(statusDirtyWhileHidden)UpdateStatusNow();
                 if(webVisible)ResumeBrowserAndCancelTeardown();
-                UpdateNowPlayingWaveAnimation();
+                UpdatePlayingBars();
             }
             else
             {
                 CancelDictationSynchronously();
-                StopNowPlayingWaveAnimation(snapToIdle:true);
+                StopPlayingBars(rest:true);
                 pendingSelectAllRevision=0;actionPanel?.Close();widgetsPanel?.Leave(atOnce:true);if(previewOpen)ClosePreview();thumbnailCache=null;thumbnailPath=null;
                 SuspendBrowserAndScheduleTeardown();
             }
@@ -232,7 +226,7 @@ public partial class MainWindow : Window
     void ShowScout()
     {
         long showStarted=System.Diagnostics.Stopwatch.GetTimestamp();
-        CancelBackgroundBootGrace();
+        CancelBackgroundBootGrace();FinishHiddenPreparation();
         var target=Native.Capture();if(Native.ValidExternal(target))previous=target;
         long activation=++shortcutActivationRevision;
         startupVisibilityRequested=true;ShowActivated=true;
@@ -294,7 +288,7 @@ public partial class MainWindow : Window
         else searchTelemetry.RecordShowWindow(showSyncMs);
     }
     IntPtr Hook(IntPtr hwnd,int message,IntPtr wParam,IntPtr lParam,ref bool handled)
-    {if(localRegisteredShortcut?.Receive(message,wParam,lParam)==true){handled=true;return IntPtr.Zero;}var frame=FrameMessage(message,wParam,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){WindowMaterial.InvalidateSystemSettings();QueueSystemBackdropRefresh(force:message!=0x001A);}if(message==0x0312&&hotkeys.TryFavorite(wParam.ToInt32(),out var favorite)){CancelBackgroundBootGrace();ExecuteFavorite(favorite).Observe("favorite-hotkey");handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==HotkeyRegistrations.PrimaryId){ToggleFromShortcut(false);handled=true;}return IntPtr.Zero;}
+    {if(localRegisteredShortcut?.Receive(message,wParam,lParam)==true){handled=true;return IntPtr.Zero;}var frame=FrameMessage(message,wParam,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){WindowMaterial.InvalidateSystemSettings();QueueSystemBackdropRefresh(force:message!=0x001A);}if(message==0x0312&&wParam.ToInt32()==HotkeyRegistrations.EscapeId){CancelTalk();handled=true;return IntPtr.Zero;}if(message==0x0312&&hotkeys.TryFavorite(wParam.ToInt32(),out var favorite)){CancelBackgroundBootGrace();ExecuteFavorite(favorite).Observe("favorite-hotkey");handled=true;return IntPtr.Zero;}if(message==0x0312&&hotkeys.TryShortcut(wParam.ToInt32(),out var shortcut)){CancelBackgroundBootGrace();RunShortcut(shortcut).Observe("shortcut");handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==HotkeyRegistrations.PrimaryId){ToggleFromShortcut(false);handled=true;}return IntPtr.Zero;}
     Task? scoutExit;
     async void ExitScout()
     {
@@ -429,6 +423,7 @@ public partial class MainWindow : Window
             return;
         }
         finally{Results.InvalidateMeasure();}
+        if(rows==PreWarmRowCount)WarmPreview().Observe("cold-start-prewarm-preview");
         if(rows<PreWarmRowCount)_ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>PreWarmResultRows(rows+1)));
     }
     void ApplyTypeface()
@@ -471,6 +466,7 @@ public partial class MainWindow : Window
         dialog.ApplyWindowsSearchPlan=ApplyWindowsSearchPlanAsync;
         ConnectAgenda(dialog);
         dialog.IsKeyBridgeInstalled=IsKeyBridgeInstalledForCurrentApp;
+        dialog.IsKeyBridgeElsewhere=IsKeyBridgeInstalledForAnotherCopy;
         dialog.CanPrepareKeyBridge=CanPrepareKeyBridgeFromCurrentApp;
         dialog.ToggleKeyBridge=ToggleKeyBridgeOptInAsync;
         dialog.ForgetQueryPreferences=AskToForgetLearning;
@@ -485,7 +481,7 @@ public partial class MainWindow : Window
             SetHotkeyCapture(false);
         });
     }
-    void Hide_Click(object sender,RoutedEventArgs e)=>Hide();
+    void Hide_Click(object sender,RoutedEventArgs e)=>LeaveScout();
     void UpdateRoots()
     {RootFilter.Items.Clear();RootFilter.Items.Add(UiText.Get(UiStrings.SearchAllFolders));foreach(var root in settings.Roots)RootFilter.Items.Add(root);RootFilter.SelectedIndex=0;}
     void SearchHeader_MouseDown(object sender,MouseButtonEventArgs e){QueryBox.Focus();Keyboard.Focus(QueryBox);e.Handled=true;}
@@ -500,7 +496,7 @@ public partial class MainWindow : Window
         {
             ResetResultPages();
             if(Results is null)return;
-            mode=wanted;if(previewOpen)ClosePreview();
+            mode=wanted;ShowPhotoGrid(wanted==SearchModes.Photos);if(previewOpen)ClosePreview();
             if(webVisible)ReturnToLauncher();UpdateLauncherLayout();InvalidateSearch();await RefreshResults();QueryBox.Focus();
         }
         catch(Exception error){FailureLog.RecordTolerated(error,"mode-changed");NotifyFailure(PlainError.Text(error,UiText.Language));}
@@ -527,7 +523,7 @@ public partial class MainWindow : Window
         timingRun=searchTiming.BeginRun(Now());
         if(!background&&QueryBox.Text.Trim().Length>0)BrandMascot.SearchBegin(searchRevision,ExpandingCurrentResults);
         // Source selection lives in LauncherQueryPlan; this method builds the rows and runs the searches.
-        var plan=LauncherQueryPlan.Resolve(QueryBox.Text,mode);
+        var plan=LauncherQueryPlan.Resolve(levelQuery?.Text??QueryBox.Text,mode);
         var query=plan.Query;var selectedMode=plan.Mode;var queryPlan=plan.Filter;
         observe=plan.Observed;
         if(!background)
@@ -562,10 +558,14 @@ public partial class MainWindow : Window
             }
         }
         if(CreateQuickCalculationItem(plan.Calculation) is {} calculationItem)hits.Add(calculationItem);
-        if(CreateCountdownItem(QueryBox.Text) is {} countdownItem)hits.Add(countdownItem);
-        else if(CreateSongItem(QueryBox.Text) is {} songItem)hits.Add(songItem);
+        var widgetOrder=CreateWidgetOrderItem(QueryBox.Text);
+        if(widgetOrder is not null)hits.Add(widgetOrder);
+        else if(CreateCountdownItem(QueryBox.Text) is {} countdownItem)hits.Add(countdownItem);
+        else hits.AddRange(CreateSongItems(QueryBox.Text));
         if(plan.Favorites)
         {
+            if(query.Length==0&&selectedMode==SearchModes.All)hits.AddRange(await LastOpened());
+            if(!searchSession.IsCurrent)return;
             var matches=LauncherSelection.Favorites(settings.Favorites,query);
             hits.AddRange(matches.Select(FavoriteItem));
             hits.AddRange(LauncherSelection.Suggestions(SmartSuggestions(appsOnly:query.Length==0&&selectedMode==SearchModes.All),query).Select(u=>new ResultItem(new(u.Title,u.Target,u.Project,"",u.Kind),ResultGroups.Frequent)));
@@ -590,7 +590,7 @@ public partial class MainWindow : Window
             {
                 var selected=LauncherSelection.Commands(query,selectedMode,plan.SettingsQuery,
                     new(semanticBusy,semanticPaused,indexingBusy,paused,queryBusy,semanticWorker is not null,settings.SemanticMode),settings.UseCounts);
-                hits.AddRange(selected.Select(c=>
+                hits.AddRange(selected.Where(c=>levelQuery?.Covers(c.Id)!=true&&(WidgetOrders.Of(widgetOrder?.Command?.Id) is not {} order||!WidgetOrders.Covers(order,c.Id))).Select(c=>
                 {
                     var item=new ResultItem(new(c.Title,"cmd:"+c.Id,c.Category,c.Detail,HitKinds.Command),c.Category==CommandCategories.Scout?ResultGroups.Scout:selectedMode==SearchModes.System ? c.Category : ResultGroups.Commands,c);
                     if(item.IsScoutToggle)item.RefreshScoutToggleState(paused,settings.SemanticEnabled,semanticBusy,semanticPaused);
@@ -619,10 +619,11 @@ public partial class MainWindow : Window
                         return;
                     }
                     if(!searchSession.IsCurrent)return;
+                    bool programFilesAskedFor=FileUse.AskedFor(query);
                     void Documents(IEnumerable<Hit> documents)
                     {
                         hits.RemoveAll(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder&&(recentPaths is null||!recentPaths.Contains(h.Hit.Path)));
-                        hits.AddRange(documents.Where(h=>queryPlan.Matches(h.Path)&&(recentPaths is null||!recentPaths.Contains(h.Path))).Select(h=>new ResultItem(h with{Project=h.Project+" · "+Path.GetFileName(Path.GetDirectoryName(h.Path))},MediaQuery.WantsAudio(query)?h.Media?.Channel=="audio_native"?ResultGroups.AudioVideo:ResultGroups.TextMatches:ResultGroups.Documents)));
+                        hits.AddRange(documents.Where(h=>queryPlan.Matches(h.Path)&&(recentPaths is null||!recentPaths.Contains(h.Path))).Select(h=>new ResultItem(h with{Project=h.Project+" · "+Path.GetFileName(Path.GetDirectoryName(h.Path))},MediaQuery.WantsAudio(query)?h.Media?.Channel=="audio_native"?ResultGroups.AudioVideo:ResultGroups.TextMatches:h.Kind==HitKinds.File&&FileUse.GoesLast(h.Title,h.Path,h.Project,query,programFilesAskedFor)?ResultGroups.ProgramFiles:mode==SearchModes.Photos?ResultGroups.Photos:ResultGroups.Documents)));
                         if(hits.Any(h=>h.Hit.Kind is HitKinds.File or HitKinds.Folder))timingRun.LocalPublished(Now());
                     }
                     void Progress(SearchDocumentSnapshot snapshot)
@@ -697,9 +698,11 @@ public partial class MainWindow : Window
     {
         var previousSelection=Results.SelectedItem;
         var groupOrder=new ResultGroupComparer(home:query.Length==0);
-        IEnumerable<ResultItem> ranked=bestMatch.Apply(hits,selectedMode,query,results.UserSelected);
+        if(levelQuery is not null)levelLeads=LevelGoesFirst(hits);
+        IEnumerable<ResultItem> ranked=levelLeads?hits:bestMatch.Apply(hits,selectedMode,query,results.UserSelected);
         if(directPathItem is { } directHit)ranked=new[]{directHit}.Concat(ranked.Where(r=>r.Group!=ResultGroups.BestMatch));
-        var plan=results.Plan(ranked,new(selectedMode,RootFilter.SelectedIndex,query),Comparer<string>.Create((a,b)=>groupOrder.Compare(a,b)),previousSelection as ResultItem);
+        ranked=ShelvePhotos(ranked.ToList(),selectedMode,query);
+        var plan=results.Plan(ranked,new(SearchModes.FileType(mode) is null?selectedMode:mode,RootFilter.SelectedIndex,query),Comparer<string>.Create((a,b)=>groupOrder.Compare(a,b)),previousSelection as ResultItem);
         var queryKey=plan.Query.Key;bool queryChanged=plan.QueryChanged;
         var viewer=resultsScrollViewer??=SmoothScroll.Find<ScrollViewer>(Results);
         if(queryChanged){scroller?.Stop();viewer?.ScrollToTop();}
@@ -712,10 +715,10 @@ public partial class MainWindow : Window
             if(queryChanged)((PropertyGroupDescription)visibleResultsView.GroupDescriptions[0]).CustomSort=groupOrder;
             if(!ReferenceEquals(Results.ItemsSource,visibleResultsView))Results.ItemsSource=visibleResultsView;
             (changed,var selected)=results.Apply(plan);
-            Results.SelectedItem=selected;
+            Results.SelectedItem=levelLeads&&!results.UserSelected?null:selected;
         }
         BrandMascot.SearchPublished(searchRevision,plan.LocalCount,changed,complete);
-        UpdateMoreResults(plan.DocumentCount,complete);
+        UpdateMoreResults(plan.DocumentCount+photoShelf.Count,complete);
         if(queryChanged)
         {
             var publishedRevision=searchRevision;
@@ -728,11 +731,13 @@ public partial class MainWindow : Window
             var publishedRevision=searchRevision;
             Dispatcher.BeginInvoke(new Action(()=>{if(searchRevision==publishedRevision&&results.QueryKey==queryKey)viewer.ScrollToVerticalOffset(offset);}),DispatcherPriority.Loaded);
         }
-        EmptyState.Visibility=plan.NoLocal?Visibility.Visible:Visibility.Collapsed;
+        // With the level control in front there is an answer already.
+        bool nothing=plan.NoLocal&&!levelLeads;
+        EmptyState.Visibility=nothing?Visibility.Visible:Visibility.Collapsed;
         EmptyWebButton.Visibility=plan.HasWeb?Visibility.Collapsed:Visibility.Visible;
-        ShowEmptyState(plan.NoLocal,complete);
-        UpdateStatus();completion?.Refresh();
-        if(complete&&query.Length>0)AnnounceResults(plan.LocalCount);
+        ShowEmptyState(nothing,complete);
+        UpdateStatus();completion?.Refresh();if(LevelPanel.IsVisible)ShowLevelHint();
+        if(complete&&query.Length>0&&(plan.LocalCount>0||!levelLeads))AnnounceResults(plan.LocalCount);
     }
     void EmptyWeb_Click(object sender,RoutedEventArgs e)
     {
@@ -749,7 +754,7 @@ public partial class MainWindow : Window
         {
             lastOpenButtonLabel=label;
             var footer=new StackPanel{Orientation=Orientation.Horizontal};footer.Children.Add(new TextBlock{Text=label,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,0)});
-            footer.Children.Add(new Border{Style=(Style)FindResource("KeyChip"),Child=new TextBlock{Text="↵",FontSize=10}});OpenButton.Content=footer;
+            footer.Children.Add(new Border{Style=(Style)FindResource("KeyChip"),Child=new TextBlock{Text="↵",FontSize=12}});OpenButton.Content=footer;
         }
         OpenButton.IsEnabled=item is not null;ShowFooterEmphasis(item);UpdateStatus();RefreshSelectionPreview();
     }
@@ -806,7 +811,7 @@ public partial class MainWindow : Window
     // says when its current view can show refreshed results.
     Task RefreshIndexedResults()
     {
-        bool Eligible()=>!exiting&&IsVisible&&!compact&&!actionPanelOpen&&!internalPageOpen&&!webVisible&&!previewOpen&&(mode is SearchModes.All or SearchModes.Files);
+        bool Eligible()=>!exiting&&IsVisible&&!compact&&!actionPanelOpen&&!internalPageOpen&&!webVisible&&!previewOpen&&SearchModes.ShowsFiles(mode);
         bool CanRefresh()=>Eligible()&&resultRefresh.ForegroundSearches==0&&!queryBusy&&!searchTimer.IsEnabled;
         return resultRefresh.RefreshAsync(Eligible(),CanRefresh,()=>refreshCurrentDocuments,()=>RefreshResults(background:true),ex=>changeJournalError="Resultados pendientes: "+ex.Message);
     }
@@ -897,14 +902,14 @@ public partial class MainWindow : Window
         CancelBackgroundBootGrace();
         try
         {
-            if(TryStartCountdown(item)||TryLookForSong(item))return;
+            if(TryStartCountdown(item)||TryLookForSong(item)||await TryWidgetOrder(item))return;
             if(TryExecuteQuickCalculation(item))return;
             var selectionQuery=SearchQuery.Parse(QueryBox.Text.Trim()).Text;
             bool isDirectPath=directPathItem is not null&&string.Equals(directPathItem.Hit.Path,item.Hit.Path,StringComparison.OrdinalIgnoreCase);
             bool storeFileAllowed=false;
             if(item.Hit.Kind==HitKinds.Folder)
             {
-                bool allowed=await EnsureIndexReady()&&await Task.Run(()=>store.CanAccessDirectory(item.Hit.Path));
+                bool allowed=storeFileAllowed=await EnsureIndexReady()&&await Task.Run(()=>store.CanAccessDirectory(item.Hit.Path));
                 if(!allowed&&isDirectPath)allowed=await Task.Run(()=>DirectPathResolver.CanAccess(item.Hit.Path,true,settings.ExcludedFolders));
                 if(!allowed){NotifyFailure(UiText.Get(UiStrings.FolderNoLongerAvailableOutside));return;}
             }
@@ -929,12 +934,17 @@ public partial class MainWindow : Window
                 if(message is not null){Remember(item);if(command.Id.StartsWith("volume-")||command.Id=="mute"){foreach(var row in results.Visible.Where(r=>r.Command?.Id.StartsWith("volume-")==true||r.Command?.Id=="mute"))row.SetFeedback(message);DeliverAnswer(item);}else if(command.Id.StartsWith("brightness-")||QuickToggles.ReportsInRow(command.Id)){item.SetFeedback(message);DeliverAnswer(item);}else if(message.Length>0)Notify(message);else Hide();}
                 return;
             }
-            if(OpensInPreview(item.Hit)&&(!isDirectPath||storeFileAllowed)){EnsureMediaExtractionConfigured();await ShowPreview();Remember(item);if(previewOpen&&string.Equals(previewPath,item.Hit.Path,StringComparison.OrdinalIgnoreCase))await LearnQuerySelectionAsync(selectionQuery,item);return;}
+            if(OpensInPreview(item.Hit)&&(!isDirectPath||storeFileAllowed)){EnsureMediaExtractionConfigured();await SeeInScout(item);Remember(item);if(previewOpen&&string.Equals(previewPath,item.Hit.Path,StringComparison.OrdinalIgnoreCase))await LearnQuerySelectionAsync(selectionQuery,item);return;}
             BrandMascot.Launch();
             string? appTarget=item.Hit.Kind==HitKinds.App
                 ? (ShortcutMetadata.CachedTarget(item.Hit.Path) is {Length:>0} cachedTarget ? cachedTarget : await Task.Run(()=>ShortcutMetadata.Read(item.Hit.Path).Target))
                 : null;
-            if(item.Hit.Kind!=HitKinds.App || !RunningApps.TryMatch(runningApps,appTarget!,out var running) || !RunningApps.Activate(running))Launcher.Open(item.Hit.Path);Remember(item);await LearnQuerySelectionAsync(selectionQuery,item);HideAfterChoosing(item);
+            if(item.Hit.Kind!=HitKinds.App || !RunningApps.TryMatch(runningApps,appTarget!,out var running) || !RunningApps.Activate(running))
+            {
+                if(!await OpenAndLeave(item.Hit.Path,()=>{Launcher.Open(item.Hit.Path);return true;},item,()=>HideAfterChoosing(item)))return;
+                await LearnQuerySelectionAsync(selectionQuery,item);return;
+            }
+            Remember(item);await LearnQuerySelectionAsync(selectionQuery,item);HideAfterChoosing(item);
         }
         catch(Exception ex){NotifyFailure(PlainError.Text(ex,UiText.Language));}
     }
@@ -1031,15 +1041,15 @@ public partial class MainWindow : Window
         bool wasCompact=compact;
         var entries=new List<PanelAction>();
         // A result's own actions come first; Scout-wide actions stay reachable by filtering.
-        bool forResult=!wasCompact && !internalPageOpen && !webVisible && Results.SelectedItem is ResultItem;
-        if(forResult)entries.AddRange(ResultActions((ResultItem)Results.SelectedItem));
-        void Add(UiString title,UiString group,string icon,Action run,string shortcut="",bool always=false)=>entries.Add(new(UiText.Get(title),UiText.Get(group),icon,run,shortcut,null,forResult&&!always));
+        var inHand=!wasCompact && !internalPageOpen && !webVisible ? ResultInHand() : null;bool forResult=inHand is not null;
+        if(inHand is not null)entries.AddRange(ResultActions(inHand));
+        void Add(UiString title,UiString group,string icon,Action run,string shortcut="",bool always=false,bool destroys=false)=>entries.Add(new(UiText.Get(title),UiText.Get(group),icon,run,shortcut,null,forResult&&!always,Destroys:destroys));
         {
             if(settings.QueryLearningEnabled&&indexReady)
-            {var currentQuery=SearchQuery.Parse(QueryBox.Text.Trim()).Text;if(currentQuery.Length>0)Add(UiStrings.MenuForgetQuery,UiStrings.MenuPrivacy,"CloseIcon",async()=>await ForgetQueryPreferencesAsync(currentQuery),always:true);}
-            Add(UiStrings.KindSettings,UiStrings.MenuGeneral,"SettingsIcon",Preferences,"Ctrl+,");
+            {var currentQuery=SearchQuery.Parse(QueryBox.Text.Trim()).Text;if(currentQuery.Length>0)Add(UiStrings.MenuForgetQuery,UiStrings.MenuPrivacy,"TrashIcon",async()=>await ForgetQueryPreferencesAsync(currentQuery),always:true,destroys:true);}
+            Add(UiStrings.KindSettings,UiStrings.MenuGeneral,"SettingsIcon",Preferences,Said(ShortcutMap.Preferences));
             Add(UiStrings.TrayFavorites,UiStrings.MenuGeneral,"PinIcon",async()=>await ManageFavorites());
-            Add(UiStrings.MenuWidgets,UiStrings.MenuGeneral,"MusicIcon",()=>ToggleWidgets().Observe("widgets-open"),"Shift+F4");
+            Add(UiStrings.MenuWidgets,UiStrings.MenuGeneral,"WidgetDrawerIcon",()=>ToggleWidgets().Observe("widgets-open"),Said(ShortcutMap.Widgets));
             Add(UiStrings.MenuDiagnostics,UiStrings.MenuGeneral,"ActivityIcon",ShowDiagnostics);
             Add(UiStrings.MenuStorage,UiStrings.MenuGeneral,"MemoryIcon",()=>OpenPreferences(PreferenceSection.Storage));
             Add(UiStrings.SettingsWhatsNew,UiStrings.MenuGeneral,"InfoIcon",()=>ShowWhatsNew());
@@ -1052,10 +1062,10 @@ public partial class MainWindow : Window
             }
             Add(UiStrings.MenuCenter,UiStrings.MenuGeneral,"CenterIcon",()=>{WindowState=WindowState.Normal;var area=CurrentWorkArea();Width=Math.Min(Width,area.Width);Height=Math.Min(Height,area.Height);Left=area.Left+(area.Width-Width)/2;Top=area.Top+(area.Height-Height)/2;});
             Add(UiStrings.TrayFolders,UiStrings.MenuIndex,"FolderIcon",async()=>await ChooseFolders());
-            Add(UiStrings.MenuNtfs,UiStrings.MenuIndex,"FolderIcon",ShowNtfsSettings);
+            Add(UiStrings.MenuNtfs,UiStrings.MenuIndex,"HardDriveIcon",ShowNtfsSettings);
             if(!indexingBusy)Add(UiStrings.TrayUpdate,UiStrings.MenuIndex,"ReloadIcon",async()=>{paused=false;await IndexNow();});
             Add(paused ? UiStrings.MenuResume : UiStrings.MenuPause,UiStrings.MenuIndex,paused ? "PlayIcon" : "PauseIcon",async()=>{if(paused){paused=false;await IndexNow();}else{paused=true;indexing?.Cancel();UpdateStatus();}});
-            Add(UiStrings.MenuRefreshApps,UiStrings.MenuIndex,"ReloadIcon",async()=>{await RefreshApps(true);Notify(appDiscoveryError.Length==0?UiText.Get(UiStrings.ApplicationListRefreshed):UiText.Get(UiStrings.CouldNotRefresh)+appDiscoveryError);});
+            Add(UiStrings.MenuRefreshApps,UiStrings.MenuIndex,"AppWindowIcon",async()=>{await RefreshApps(true);Notify(appDiscoveryError.Length==0?UiText.Get(UiStrings.ApplicationListRefreshed):UiText.Get(UiStrings.CouldNotRefresh)+appDiscoveryError);});
             foreach(var control in SemanticControls())Add(control.Label,UiStrings.ModeSemantic,control.Icon,control.Run);
             Add(UiStrings.AboutTitle,UiStrings.KindApplication,"InfoIcon",ShowScoutInformation);
 
@@ -1065,7 +1075,7 @@ public partial class MainWindow : Window
         // Pinning follows the submenus under their line, without a heading for a single row.
         string personal=UiText.Get(UiStrings.MenuPersonalize);
         if(entries.Any(entry=>entry.Opens&&!entry.OnlyWhenSearching))entries=entries.Select(entry=>entry.Group==personal?entry with{Section=""}:entry).ToList();
-        var subject=forResult?(ResultItem)Results.SelectedItem:null;
+        var subject=inHand;
         actionPanel=new ActionPanel(wasCompact ? SettingsButton : ActionsButton,subject?.Title ?? UiText.Get(UiStrings.MenuActionsTitle),entries,wasCompact,
             subject is null?"":ResultLocation.Short(subject.Hit.Kind,subject.Hit.Path) is { Length: >0 } location?location:subject.Command is null?"":subject.Subtitle,subject?.Icon);
         if(!wasCompact&&ResultsIsland is {ActualHeight:>40})
@@ -1108,7 +1118,7 @@ public partial class MainWindow : Window
                 var source=System.Windows.Interop.Imaging.CreateBitmapSourceFromHBitmap(
                     hBitmap,IntPtr.Zero,Int32Rect.Empty,System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
                 source.Freeze();
-                Clipboard.SetImage(source);
+                await SharedClipboard.SetImage(source);
             }
             finally{DeleteGdiObject(hBitmap);}
             Notify(UiText.Language.StartsWith("en",StringComparison.OrdinalIgnoreCase)
@@ -1156,7 +1166,8 @@ public partial class MainWindow : Window
     {
         try
         {
-            if(Keyboard.FocusedElement is ShortcutEditor {Listening:true})return;
+            if(Keyboard.FocusedElement is ShortcutEditor {Listening:true} or ShortcutKeys {Listening:true})return;
+            WatchKeyHints(e);
             if(e.Key==Key.F8 && Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Control or ModifierKeys.Shift)
             {
                 e.Handled=true;
@@ -1167,22 +1178,27 @@ public partial class MainWindow : Window
                 return;
             }
             if(e.Key==Key.Escape&&activePreferences?.CloseOpenChoice()==true){e.Handled=true;return;}
-            if(e.Key==Key.F4&&Keyboard.Modifiers==ModifierKeys.Shift){e.Handled=true;if(!e.IsRepeat){actionPanel?.Close();await ToggleWidgets();}return;}
+            if(Pressed(e,ShortcutMap.Widgets)){e.Handled=true;if(!e.IsRepeat){actionPanel?.Close();await ToggleWidgets();}return;}
             if(actionPanel?.IsOpen==true)
             {
-                if(e.Key==Key.OemComma&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;actionPanel.Close();Preferences();}
+                if(Pressed(e,ShortcutMap.Preferences)){e.Handled=true;actionPanel.Close();Preferences();}
+                else if(Pressed(e,ShortcutMap.Actions)){e.Handled=true;actionPanel.Close();}
+                // Just opened, the menu may not have the keyboard yet, and the key would be lost.
+                else if(!actionPanel.IsKeyboardFocusWithin&&ResultGesture(e) is not null){actionPanel.Close();TryRunResultShortcut(e);}
                 return;
             }
             if(e.Key==Key.Escape&&IsDictationActive){e.Handled=true;CancelDictationSynchronously();return;}
             if(internalPageOpen){if(e.Key==Key.Escape){e.Handled=true;BackInternalPage();}return;}
-            if(e.Key==Key.OemComma&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;Preferences();return;}
-            if(e.Key==Key.F4&&Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;ToggleNowPlaying();return;}
+            if(Pressed(e,ShortcutMap.Preferences)){e.Handled=true;Preferences();return;}
+            if(Pressed(e,ShortcutMap.NowPlaying)){e.Handled=true;if(!e.IsRepeat)ToggleNowPlaying();return;}
+            if(TryOwnShortcut(e))return;
             if(e.Key==Key.Escape&&widgetsPanel is {Leaving:false} widgets){e.Handled=true;widgets.Leave();return;}
             if(e.Key==Key.Escape&&!previewOpen&&!webVisible&&LeaveFilters()){e.Handled=true;return;}
-            if(e.Key==Key.Escape){e.Handled=true;if(previewOpen){BackFromPreview();return;}if(!webVisible&&LeaveBesideKeyboard())return;if(webVisible)ReturnToLauncher();else if(settings.CompactLauncher&&(QueryBox.Text.Length>0||showSuggestions)){QueryBox.Clear();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();}else Hide();return;}
+            if(e.Key==Key.Escape){e.Handled=true;if(previewOpen){BackFromPreview();return;}if(!webVisible&&LeaveBesideKeyboard())return;if(webVisible)ReturnToLauncher();else if(settings.CompactLauncher&&(QueryBox.Text.Length>0||showSuggestions)){QueryBox.Clear();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();}else LeaveScout();return;}
+            if(!webVisible&&e.Key==Key.Space&&Keyboard.Modifiers==ModifierKeys.None&&!previewOpen&&Results.IsKeyboardFocusWithin||!webVisible&&Pressed(e,ShortcutMap.Preview)){e.Handled=true;EnsureMediaExtractionConfigured();await ShowPreview();return;}
+            if(Pressed(e,ShortcutMap.Actions)){e.Handled=true;ShowActions();return;}
+            if(!webVisible&&TryRunResultShortcut(e))return;
             if(previewOpen)return;
-            if((e.Key==Key.Space&&Keyboard.Modifiers==ModifierKeys.Control)||(e.Key==Key.Space&&Results.IsKeyboardFocusWithin)){e.Handled=true;EnsureMediaExtractionConfigured();await ShowPreview();return;}
-            if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.K){e.Handled=true;ShowActions();return;}
             if(webVisible)
             {
                 if(e.Key==Key.Enter && QueryBox.IsKeyboardFocusWithin){e.Handled=true;var text=QueryBox.Text.Trim();if(text.StartsWith("web:",StringComparison.OrdinalIgnoreCase))text=text[4..].Trim();await Navigate(text.Length==0 ? "https://www.google.com/" : Queries.Google(text));}
@@ -1190,15 +1206,10 @@ public partial class MainWindow : Window
                 return;
             }
             if((QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)&&Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.C&&TryCopySelectedResult()){e.Handled=true;return;}
-            if(e.Key==Key.Tab&&QueryBox.IsKeyboardFocusWithin&&StepFilter()){e.Handled=true;return;}
-            if((QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)&&TryRunResultShortcut(e))return;
-            if(e.Key==Key.Enter && QueryBox.IsKeyboardFocusWithin && LevelPanel.IsVisible && typedLevel is int level)
-            {
-                e.Handled=true;
-                if(!e.IsRepeat)QueueLevel(level);
-                return;
-            }
-            if(e.Key==Key.Enter && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)){e.Handled=true;if(compact){showSuggestions=true;UpdateLauncherLayout();searchTimer.Stop();await RefreshResults();if(showSuggestions&&!compact&&QueryBox.Text.Length==0)Results.Focus();return;}if(searchTimer.IsEnabled){searchTimer.Stop();await RefreshResults();}if(!e.IsRepeat&&QueryBox.IsKeyboardFocusWithin&&await TryWrittenOrder())return;await ExecuteSelected();}
+            if(e.Key==Key.Tab&&QueryBox.IsKeyboardFocusWithin&&(Keyboard.Modifiers==ModifierKeys.None&&completion?.Take()==true||StepFilter())){e.Handled=true;return;}
+            if(e.Key==Key.Enter && QueryBox.IsKeyboardFocusWithin && AnswerWithLevel(e.IsRepeat)){e.Handled=true;return;}
+            if(e.Key==Key.Enter && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)){e.Handled=true;if(compact){showSuggestions=true;UpdateLauncherLayout();searchTimer.Stop();await RefreshResults();if(showSuggestions&&!compact&&QueryBox.Text.Length==0)Results.Focus();return;}if(searchTimer.IsEnabled){searchTimer.Stop();await RefreshResults();}if(!e.IsRepeat&&QueryBox.IsKeyboardFocusWithin&&(AnswerWithLevel(false)||await TryWrittenOrder()))return;await ExecuteSelected();}
+            else if(StepPhoto(e.Key))e.Handled=true;
             else if((e.Key is Key.Down or Key.Up) && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin))
             {if(compact){showSuggestions=true;UpdateLauncherLayout();searchTimer.Stop();await RefreshResults();if(showSuggestions&&!compact&&QueryBox.Text.Length==0)Results.Focus();e.Handled=true;return;}scroller?.Stop();var delta=e.Key==Key.Down ? 1 : -1;if(Results.Items.Count>0){Results.SelectedIndex=Math.Clamp(Results.SelectedIndex+delta,0,Results.Items.Count-1);Results.ScrollIntoView(Results.SelectedItem);}e.Handled=true;}
         }
@@ -1208,16 +1219,18 @@ public partial class MainWindow : Window
     {
         var selected=Results.SelectedItem as ResultItem;
         if(!DirectPathResolver.ShouldCopySelectedFile(QueryBox.IsKeyboardFocusWithin,QueryBox.SelectionLength,compact,selected?.Hit.Kind,selected?.Hit.Path))return false;
-        var path=selected!.Hit.Path;
-        bool exists=selected.Hit.Kind==HitKinds.Folder?Directory.Exists(path):File.Exists(path);
-        if(!exists){NotifyFailure(UiText.Get(selected.Hit.Kind==HitKinds.Folder?UiStrings.FolderNoLongerAvailableOutside:UiStrings.FileNoLongerAvailable));return true;}
+        CopySelectedFile(selected!.Hit.Path,selected.Hit.Kind==HitKinds.Folder).Observe("copy");
+        return true;
+    }
+    async Task CopySelectedFile(string path,bool folder)
+    {
         try
         {
-            Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection{path});
+            if(!await Task.Run(()=>folder?Directory.Exists(path):File.Exists(path))){NotifyFailure(UiText.Get(folder?UiStrings.FolderNoLongerAvailableOutside:UiStrings.FileNoLongerAvailable));return;}
+            await SharedClipboard.SetFile(path);
             NotifyDone(UiText.Get(UiStrings.ClipboardFileCopied));
         }
         catch(Exception ex){NotifyFailure(PlainError.Text(ex,UiText.Language));}
-        return true;
     }
     void ReturnToLauncher()
     {
@@ -1225,7 +1238,7 @@ public partial class MainWindow : Window
         webVisible=false;
         browserOverlay?.DetachAndHide();
         BrowserPanel.Visibility=Visibility.Collapsed;LauncherPanel.Visibility=Visibility.Visible;
-        OpenButton.Visibility=Visibility.Visible;ActionsButton.Visibility=Visibility.Visible;Title="Scout";
+        ActionsButton.Visibility=Visibility.Visible;Title="Scout";
 
         UpdateLauncherLayout();ClampWindow();QueryBox.Focus();UpdateStatus();
         SuspendBrowserAndScheduleTeardown();
@@ -1237,11 +1250,12 @@ public partial class MainWindow : Window
         var dpi=System.Windows.Media.VisualTreeHelper.GetDpi(this);
         return new Rect(area.Left/dpi.DpiScaleX,area.Top/dpi.DpiScaleY,area.Width/dpi.DpiScaleX,area.Height/dpi.DpiScaleY);
     }
+    readonly SizeWish wishedWidth=new(),wishedHeight=new();
     void ClampWindow()
     {
         if(WindowState!=WindowState.Normal)return;
         var area=CurrentWorkArea();
-        Width=Math.Min(Width,area.Width);Height=Math.Min(Height,area.Height);
+        Width=wishedWidth.Fit(Width,area.Width);Height=wishedHeight.Fit(Height,area.Height);
         Left=Math.Clamp(Left,area.Left,Math.Max(area.Left,area.Right-Width));Top=Math.Clamp(Top,area.Top,Math.Max(area.Top,area.Bottom-Height));
     }
     void SuspendBrowserAndScheduleTeardown(bool immediateSuspend = false)
@@ -1364,7 +1378,7 @@ public partial class MainWindow : Window
         await PagePermission.Sync(core);
         if(exiting||!webTabs.TryGetValue(tabId,out live)||!ReferenceEquals(live,createdBrowser)){try{createdBrowser.Dispose();}catch{}throw new OperationCanceledException();}
         core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
-        core.Settings.AreDefaultScriptDialogsEnabled=true;
+        PageDialogs.Watch(core,()=>!exiting&&webVisible&&IsVisible&&ReferenceEquals(browser,createdBrowser)?this:null);
         core.Settings.IsGeneralAutofillEnabled=true;
         core.Settings.IsPasswordAutosaveEnabled=true;
         core.Settings.AreDefaultContextMenusEnabled=true;
@@ -1383,26 +1397,32 @@ public partial class MainWindow : Window
             if(ReferenceEquals(browser,createdBrowser))
             {
                 SetWebStatus(e.IsSuccess ? "" : UiText.Get(UiStrings.BrowserLoadError,e.WebErrorStatus));
-                if(e.IsSuccess)_ = ApplyAutoFitZoomAsync(createdBrowser,core);
             }
         };
         core.IsDocumentPlayingAudioChanged+=(_,_)=>
         {
+            // The next song has started: the silence between the two must not put the page to sleep later.
+            if(core.IsDocumentPlayingAudio){webIdleTeardownTimer.Stop();OnPageHeard(tabId,core);}
             if(!exiting&&(!webVisible||!IsVisible||!ReferenceEquals(browser,createdBrowser))&&!core.IsDocumentPlayingAudio)
             {
                 SuspendBrowserAndScheduleTeardown(immediateSuspend:false);
             }
         };
-        createdBrowser.SizeChanged+=(_,_)=>{if(!exiting&&webVisible&&ReferenceEquals(browser,createdBrowser)&&createdBrowser.CoreWebView2 is {} activeCore)_ = ApplyAutoFitZoomAsync(createdBrowser,activeCore);};
+        // Fitted by width, so what is made for a wide window is whole here too, and grows back when the panel does.
+        var fitter=new PageFitter(core,()=>createdBrowser.ActualWidth,()=>createdBrowser.ZoomFactor,zoom=>createdBrowser.ZoomFactor=zoom,()=>!exiting&&webVisible&&IsVisible&&ReferenceEquals(browser,createdBrowser));
+        createdBrowser.ZoomFactorChanged+=(_,_)=>fitter.Zoomed();
+        createdBrowser.SizeChanged+=(_,_)=>fitter.Placed();
         createdBrowser.PreviewKeyDown+=(_,e)=>
         {
             if(e.Key==Key.Escape){e.Handled=true;ReturnToLauncher();return;}
             if((Keyboard.Modifiers&ModifierKeys.Control)!=0)
             {
-                if(e.Key is Key.OemMinus or Key.Subtract){e.Handled=true;manualBrowserZoom=true;createdBrowser.ZoomFactor=Math.Clamp(createdBrowser.ZoomFactor-0.1,0.5,2.0);return;}
-                if(e.Key is Key.OemPlus or Key.Add){e.Handled=true;manualBrowserZoom=true;createdBrowser.ZoomFactor=Math.Clamp(createdBrowser.ZoomFactor+0.1,0.5,2.0);return;}
-                if(e.Key is Key.D0 or Key.NumPad0){e.Handled=true;manualBrowserZoom=false;createdBrowser.ZoomFactor=1.0;if(createdBrowser.CoreWebView2 is {} activeCore)_ = ApplyAutoFitZoomAsync(createdBrowser,activeCore);return;}
+                if(e.Key is Key.OemMinus or Key.Subtract){e.Handled=true;createdBrowser.ZoomFactor=Math.Clamp(createdBrowser.ZoomFactor-0.1,0.5,2.0);return;}
+                if(e.Key is Key.OemPlus or Key.Add){e.Handled=true;createdBrowser.ZoomFactor=Math.Clamp(createdBrowser.ZoomFactor+0.1,0.5,2.0);return;}
+                if(e.Key is Key.D0 or Key.NumPad0){e.Handled=true;fitter.Restore();return;}
             }
+            // The page is a window of its own: what it does not use has to be handed to Scout.
+            Window_KeyDown(this,e);
         };
         if(!exiting&&(!webVisible||!IsVisible)&&!core.IsDocumentPlayingAudio)SuspendBrowserAndScheduleTeardown(immediateSuspend:false);
     }
@@ -1424,7 +1444,7 @@ public partial class MainWindow : Window
             browser=null;
             browserInitialization=null;
         }
-        ResumeBrowserAndCancelTeardown();UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;BrowserPanel.Visibility=Visibility.Visible;OpenButton.Visibility=Visibility.Collapsed;ActionsButton.Visibility=Visibility.Collapsed;if(!string.IsNullOrWhiteSpace(windowTitle))Title="Scout · "+windowTitle;UpdateStatus();ClampWindow();
+        ResumeBrowserAndCancelTeardown();UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;BrowserPanel.Visibility=Visibility.Visible;ActionsButton.Visibility=Visibility.Collapsed;if(!string.IsNullOrWhiteSpace(windowTitle))Title="Scout · "+windowTitle;UpdateStatus();ClampWindow();
         if(browser is not null)
         {
             AttachBrowserHost(browser);
@@ -1444,11 +1464,8 @@ public partial class MainWindow : Window
                 if(reuseSameOrigin&&IsSameWebOrigin(core.Source,url))
                 {
                     ShowPageAddress(core.Source);
-                    _ = ApplyAutoFitZoomAsync(activeTab,core);
                     return;
                 }
-                manualBrowserZoom=false;
-                activeTab.ZoomFactor=1.0;
                 core.Navigate(url);
             }
         }
@@ -1460,32 +1477,6 @@ public partial class MainWindow : Window
             if(string.Equals(activeWebTabId,tabId,StringComparison.OrdinalIgnoreCase)){browser=null;browserInitialization=null;}
             SetWebStatus(UiText.Get(UiStrings.ErrorBrowser,PlainError.Text(ex,UiText.Language)));
         }
-    }
-    async Task ApplyAutoFitZoomAsync(WebView2 webView,CoreWebView2 core)
-    {
-        if(exiting||manualBrowserZoom||!webVisible)return;
-        try
-        {
-            // Give SPAs (Spotify, YouTube, WhatsApp) a brief beat to lay out their top bar.
-            await Task.Delay(180);
-            if(exiting||manualBrowserZoom||!webVisible||!ReferenceEquals(browser,webView)||webView.CoreWebView2!=core)return;
-            double viewportWidth=BrowserHost.ActualWidth;
-            if(viewportWidth<240)return;
-            string raw=await core.ExecuteScriptAsync("Math.max(document.documentElement?document.documentElement.scrollWidth:0,document.body?document.body.scrollWidth:0)");
-            if(!double.TryParse(raw,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double scrollWidth)||scrollWidth<=0)return;
-            double currentZoom=webView.ZoomFactor>0?webView.ZoomFactor:1.0;
-            double cssViewport=viewportWidth/currentZoom;
-            if(scrollWidth>cssViewport+14)
-            {
-                double targetZoom=Math.Clamp((viewportWidth/(scrollWidth+8)),0.65,1.0);
-                if(Math.Abs(targetZoom-currentZoom)>=0.03)webView.ZoomFactor=targetZoom;
-            }
-            else if(currentZoom<0.99&&scrollWidth<=viewportWidth)
-            {
-                webView.ZoomFactor=1.0;
-            }
-        }
-        catch{}
     }
     static bool IsSameWebOrigin(string? currentUrl,string targetUrl)
     {
@@ -1568,11 +1559,9 @@ public partial class MainWindow : Window
     {
         EnsureDictationController();
         if(dictation is null)return Task.CompletedTask;
-        var options=new DictationOptions(
-            Language:string.IsNullOrWhiteSpace(settings.SpeechLanguage)?"auto":settings.SpeechLanguage,
-            DeviceId:string.IsNullOrWhiteSpace(settings.MicrophoneId)?null:settings.MicrophoneId);
+        var options=DictationChoices();
         wakeDictation=fromWakeWord;
-        wakeEndRequested=0;wakeNoiseFloor=1f;voiceSeen=false;
+        wakeEndRequested=0;wakeNoiseFloor=1f;voiceSeen=false;dictationPause=VoiceOrders.SearchPause;
         wakeStartTick=wakeLastVoiceTick=Environment.TickCount64;
         return dictation.StartListeningAsync(options,precedingAudio:fromWakeWord&&wakeWordService is { } listener?listener.SnapshotRecentAudio:null);
     }
@@ -1583,24 +1572,22 @@ public partial class MainWindow : Window
         {
             if(exiting)return;
             ApplyDictateButtonVisual(evt.State);
+            if(Talking){HearTalk(talk!,evt);return;}
             switch(evt.State)
             {
-                case DictationState.Starting:
-                    BrandMascot.Typing(true);
-                    break;
                 case DictationState.Listening:
-                    BrandMascot.Typing(true);
+                    BrandMascot.Listen();
                     if(evt.Text.Length==0)
                     {
                         dictationHeard=false;
                     }
                     else
                     {
-                        dictationHeard=true;voiceSeen=true;wakeLastVoiceTick=Environment.TickCount64; // New words: still talking.
+                        WaitFor(evt.Text);dictationHeard=true;voiceSeen=true;wakeLastVoiceTick=Environment.TickCount64; // New words: still talking.
                     }
                     if(!string.IsNullOrWhiteSpace(evt.Text))
                     {
-                        string partial=wakeDictation?WakeWordListenerService.StripWakePhrase(evt.Text):evt.Text.Trim();
+                        string partial=wakeDictation?WakeWordListenerService.StripWakePhrase(evt.Text):DictationText.ForSearch(evt.Text);
                         if(partial.Length==0)break;
                         if(activeVoiceEnrollmentView is not null)
                         {
@@ -1608,19 +1595,21 @@ public partial class MainWindow : Window
                         }
                         else if(!string.Equals(QueryBox.Text,partial,StringComparison.Ordinal))
                         {
+                            BrandMascot.HearWord();
                             QueryBox.Text=partial;
                             QueryBox.CaretIndex=partial.Length;
                         }
                     }
                     break;
                 case DictationState.Finalized:
-                    BrandMascot.Typing(false);
+                    if(string.IsNullOrWhiteSpace(evt.Text))BrandMascot.StopListening();else BrandMascot.Understand();
                     // Hands-free, silence after the phrase is a change of mind; with the button it is a failure to explain.
                     if(string.IsNullOrWhiteSpace(evt.Text)&&!wakeDictation&&!dictationHeard)SayNothingHeard(evt.ErrorCode);
                     if(!string.IsNullOrWhiteSpace(evt.Text))
                     {
+                        RememberDictated();
                         if(wakeDictation&&VoiceIntentPolicy.IsBareWakePhrase(evt.Text))break;
-                        string finalText=wakeDictation?VoiceIntentPolicy.ExtractCommandAfterWakePhrase(evt.Text):evt.Text.Trim();
+                        string finalText=wakeDictation?VoiceIntentPolicy.ExtractCommandAfterWakePhrase(evt.Text):DictationText.ForSearch(evt.Text);
                         if(finalText.Length==0)break;
                         if(activeVoiceEnrollmentView is not null)
                         {
@@ -1639,10 +1628,10 @@ public partial class MainWindow : Window
                     break;
                 case DictationState.Cancelled:
                 case DictationState.Idle:
-                    BrandMascot.Typing(false);
+                    BrandMascot.StopListening();
                     break;
                 case DictationState.Error:
-                    BrandMascot.Typing(false);
+                    BrandMascot.StopListening();
                     FailureLog.Record(new InvalidOperationException("dictation"),"dictation",component:"dictation",stateTransition:evt.ErrorCode??"error");
                     NotifyFailure(MapDictationError(evt.ErrorCode),RetryDictation);
                     break;
@@ -1650,7 +1639,7 @@ public partial class MainWindow : Window
         }));
     }
     bool dictationHeard;
-    void RetryDictation()=>StartDictationAsync().Observe("dictation-retry");
+    void RetryDictation(){if(IsVisible)StartDictationAsync().Observe("dictation-retry");else StartTalk();}
     void SayNothingHeard(string? code)
     {
         FailureLog.Record(new InvalidOperationException("dictation"),"dictation",component:"dictation",stateTransition:code??"empty");
@@ -1671,59 +1660,28 @@ public partial class MainWindow : Window
         long now=Environment.TickCount64;
         wakeNoiseFloor=Math.Min(wakeNoiseFloor*1.002f,Math.Max(level,0.0005f));
         if(level>Math.Max(0.006f,wakeNoiseFloor*3f)){wakeLastVoiceTick=now;voiceSeen=true;}
-        bool paused=wakeDictation?now-wakeStartTick>2500&&now-wakeLastVoiceTick>1400
-            :voiceSeen?now-wakeStartTick>2500&&now-wakeLastVoiceTick>1800:now-wakeStartTick>6000;
-        if(!paused&&now-wakeStartTick<(wakeDictation?15000:58000))return;
+        if(talkHeld)wakeLastVoiceTick=now; // The keys say when it ends.
+        int pause=dictationPause,least=pause==VoiceOrders.SearchPause?2500:1200;
+        bool paused=wakeDictation?now-wakeStartTick>least&&now-wakeLastVoiceTick>Math.Min(pause,1400)
+            :voiceSeen?now-wakeStartTick>least&&now-wakeLastVoiceTick>pause:now-wakeStartTick>6000;
+        if((!paused||talkHeld)&&now-wakeStartTick<(wakeDictation?15000:58000))return;
         if(Interlocked.Exchange(ref wakeEndRequested,1)!=0)return;
         dictation.StopAndFinalizeAsync().Observe("dictation-end");
     }
     void OnDictationAudioLevelChanged(float level)
     {
         if(!exiting)EndDictationOnSilence(level);
-        if(exiting||Dispatcher.HasShutdownStarted||!windowVisible)return;
-        float clamped=Math.Clamp(level,0f,1f);
-        Volatile.Write(ref pendingDictationLevel,clamped);
-        long now=Environment.TickCount64;
-        if(now-Volatile.Read(ref lastDictationLevelTick)<50)return;
+        if(exiting||Dispatcher.HasShutdownStarted||dictation is not {} source)return;
+        Volatile.Write(ref dictationDecibels,source.Decibels);
         if(Interlocked.CompareExchange(ref dictationLevelQueued,1,0)!=0)return;
-        Volatile.Write(ref lastDictationLevelTick,now);
         Dispatcher.BeginInvoke(DispatcherPriority.Render,new Action(()=>
         {
             Volatile.Write(ref dictationLevelQueued,0);
-            if(exiting||DictateButton is null)return;
-            if(dictation?.State!=DictationState.Listening)
-            {
-                ResetDictateButtonLevelVisual();
-                return;
-            }
-            float current=Volatile.Read(ref pendingDictationLevel);
-            double boosted=Math.Clamp(Math.Sqrt(current)*1.15,0.0,1.0);
-            DictateButton.Opacity=0.72+0.28*boosted;
-            if(LiquidSpring.MotionEnabled)
-            {
-                if(DictateButton.RenderTransform is not System.Windows.Media.ScaleTransform scale)
-                {
-                    scale=new System.Windows.Media.ScaleTransform(1.0,1.0);
-                    DictateButton.RenderTransformOrigin=new Point(0.5,0.5);
-                    DictateButton.RenderTransform=scale;
-                }
-                double factor=1.0+0.12*boosted;
-                scale.ScaleX=factor;
-                scale.ScaleY=factor;
-            }
+            if(exiting||dictation?.State!=DictationState.Listening)return;
+            double heard=Volatile.Read(ref dictationDecibels);
+            if(Talking)talk!.Hear(heard);else BrandMascot.Hear(heard);
         }));
     }
-    void ResetDictateButtonLevelVisual()
-    {
-        if(DictateButton is null)return;
-        DictateButton.ClearValue(UIElement.OpacityProperty);
-        if(DictateButton.RenderTransform is System.Windows.Media.ScaleTransform scale)
-        {
-            scale.ScaleX=1.0;
-            scale.ScaleY=1.0;
-        }
-    }
-    bool dictateShownActive;
     /// <summary>What dictation is doing goes in the empty bar, where the words will be, and not in a notice.</summary>
     void ApplyDictationHint(DictationState state)
     {
@@ -1740,25 +1698,14 @@ public partial class MainWindow : Window
     {
         ApplyDictationHint(state);
         if(DictateButton is null)return;
-        if(state!=DictationState.Listening)ResetDictateButtonLevelVisual();
         bool active=state is DictationState.Starting or DictationState.Listening or DictationState.Transcribing;
-        if(active&&!dictateShownActive)Glass.IconBend.Tap(DictateButton);
-        dictateShownActive=active;
+        DrawDictateButton(active);
         DictateButton.ToolTip=UiText.Get(active?UiStrings.VoiceDictateStopHint:UiStrings.VoiceDictateHint);
-        if(active)
-        {
-            DictateButton.SetResourceReference(ContentControl.ContentProperty,"StopIcon");
-            DictateButton.ClearValue(ContentControl.ContentTemplateProperty);
-            DictateButton.SetResourceReference(Control.BackgroundProperty,"AccentSoft");
-            DictateButton.SetResourceReference(Control.BorderBrushProperty,"Accent");
-        }
-        else
-        {
-            DictateButton.SetResourceReference(ContentControl.ContentProperty,"MicMaterialIcon");
-            DictateButton.SetResourceReference(ContentControl.ContentTemplateProperty,"MaterialSymbolIconTemplate");
-            DictateButton.Background=System.Windows.Media.Brushes.Transparent;
-            DictateButton.BorderBrush=System.Windows.Media.Brushes.Transparent;
-        }
+    }
+    void DrawDictateButton(bool active)
+    {
+        // The icon is drawn with the ink of its surroundings: here, the accent while the microphone is open.
+        if(active)DictateButton.Resources["Ink"]=TryFindResource("Accent");else DictateButton.Resources.Remove("Ink");
     }
     static string MapDictationError(string? code)=>code switch
     {
@@ -1792,11 +1739,13 @@ public partial class MainWindow : Window
         catch{return null;}
     }
 
-    async Task ResolveVoiceIntentAsync(string utterance)
+    /// <param name="still">Whether it is still what counts when it has been understood. In the bar, that nothing else was written meanwhile.</param>
+    async Task ResolveVoiceIntentAsync(string utterance,Func<bool>? still=null)
     {
+        still??=()=>string.Equals(QueryBox.Text.Trim(),utterance.Trim(),StringComparison.Ordinal);
         try
         {
-            if(TrySongOrder(utterance))return;
+            if(TryWidgetOrder(utterance)||TryTimerOrder(utterance)||TrySongOrder(utterance))return;
             var intent=await EnsureVoiceIntentEngine().ResolveAsync(utterance,CancellationToken.None).ConfigureAwait(false);
             if(exiting||Dispatcher.HasShutdownStarted)return;
             _=Dispatcher.BeginInvoke(new Action(()=>
@@ -1804,7 +1753,7 @@ public partial class MainWindow : Window
                 if(exiting)return;
                 VoiceIntentResolved?.Invoke(intent);
                 // What was written in the meantime is what counts now.
-                if(string.Equals(QueryBox.Text.Trim(),utterance.Trim(),StringComparison.Ordinal))RunVoiceOrder(intent).Observe("voice-order");
+                if(still())ObeyVoice(intent).Observe("voice-order");
             }));
         }
         catch(Exception ex){FailureLog.RecordTolerated(ex,"voice-intent");}
@@ -1814,6 +1763,7 @@ public partial class MainWindow : Window
     {
         if(exiting||ManualInitialization)return;
         AudioCaptureService.EnsureNativeRmsAcceleratorRegistered();
+        Task.Run(OtherSounds.Music.Recover).Observe("music-volume");
         if(wakeWordService is not null)
         {
             wakeWordService.WakeWordDetected-=OnWakeWordDetected;
@@ -1925,26 +1875,6 @@ public partial class MainWindow : Window
             if(entered)wakeVerifyGate.Release();
         }
     }
-    async Task PrewarmWakeVerifierAsync(DictationOptions options)
-    {
-        await wakeVerifyGate.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            if(exiting)return;
-            var proc=await EnsureWakeVerifyWorkerLockedAsync(options).ConfigureAwait(false);
-            if(proc is null)return;
-            // The first inference compiles GPU shaders; pay for it now rather than on the first real phrase.
-            using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            try
-            {
-                await DictationFraming.WriteFrameAsync(proc.StandardInput.BaseStream,DictationMessageKind.Transcribe,
-                    DictationFraming.EncodeTranscribe(options.NormalizedLanguage(),new float[16000]),DictationFraming.MaxTranscribeFrameBytes,deadline.Token).ConfigureAwait(false);
-                await DictationFraming.ReadFrameAsync(proc.StandardOutput.BaseStream,DictationFraming.MaxResponseFrameBytes,deadline.Token).ConfigureAwait(false);
-            }
-            catch{StopWakeVerifyWorkerLocked();}
-        }
-        finally{wakeVerifyGate.Release();}
-    }
     async Task<System.Diagnostics.Process?> EnsureWakeVerifyWorkerLockedAsync(DictationOptions options)
     {
         // Loading has its own deadline: a phrase timeout must not kill a half-loaded worker, or it never gets warm.
@@ -2043,7 +1973,7 @@ public partial class MainWindow : Window
             if(!IsVisible&&!IsDictationActive)
             {
                 wakeCandidateShownToken=candidate.SessionToken;
-                ShowScout();
+                if(!Talking){OpenTalk().Doze();talkAnswered=false;}
             }
         }));
     }
@@ -2056,6 +1986,7 @@ public partial class MainWindow : Window
             if(string.Equals(wakeCandidateShownToken,confirmation.SessionToken,StringComparison.Ordinal))
                 wakeCandidateShownToken=null;
             VoiceSessionConfirmed?.Invoke(confirmation);
+            if(Talking&&talkOrder is null)talk!.Mascot.Listen();
         }));
     }
     void OnWakeWordCancelled(WakeWordConfirmationEvent cancellation)
@@ -2068,8 +1999,7 @@ public partial class MainWindow : Window
             if(string.Equals(wakeCandidateShownToken,cancellation.SessionToken,StringComparison.Ordinal))
             {
                 wakeCandidateShownToken=null;
-                if(IsVisible&&!IsDictationActive&&string.IsNullOrWhiteSpace(QueryBox.Text))
-                    Hide();
+                if(!IsDictationActive&&talkOrder is null)talk?.Leave();
             }
         }));
     }
@@ -2080,6 +2010,7 @@ public partial class MainWindow : Window
         {
             if(exiting||IsDictationActive)return;
             wakeCandidateShownToken=null;
+            if(!IsVisible){StartTalk(fromWakeWord:true);return;}
             ShowScout();
             StartDictationAsync(fromWakeWord:true).Observe("wakeword-dictation");
         }));
@@ -2198,13 +2129,13 @@ public partial class MainWindow : Window
         }
         return typeof(MainWindow).Assembly.GetName().Version?.ToString(3)??ReleaseNotesCatalog.CurrentBuiltInVersion;
     }
-    void HandleFirstInteractiveOpen()
+    internal void HandleFirstInteractiveOpen()
     {
         if(interactiveWelcomeChecked||exiting)return;
         interactiveWelcomeChecked=true;
         string currentVersion=CurrentAppVersion();
         if(string.IsNullOrEmpty(currentVersion))return;
-        if(ReleaseNotesCatalog.ShouldShowWhatsNew(settings.LastSeenVersion,currentVersion))
+        if(ReleaseNotesCatalog.ShouldShowWhatsNew(settings.LastSeenVersion,currentVersion)||AnotherBuildOf(currentVersion))
         {
             if(!internalPageOpen)ShowWhatsNew();
             return;
@@ -2212,7 +2143,7 @@ public partial class MainWindow : Window
         if(ResumeFirstRun())return;
         if(!settings.OnboardingCompleted&&string.IsNullOrWhiteSpace(settings.LastSeenVersion))
         {
-            settings.LastSeenVersion=currentVersion;
+            settings.LastSeenVersion=currentVersion;RememberBuild();
             try{settings.Save();}
             catch(Exception ex){FailureLog.RecordTolerated(ex,"first-open-version");}
             if(!ManualInitialization&&!App.SuppressAutomaticStartup&&!internalPageOpen)ShowMascotWizard();
@@ -2248,7 +2179,7 @@ public partial class MainWindow : Window
                 else
                 {
                     prevModifiers=settings.HotkeyModifiers;prevKey=settings.HotkeyKey;
-                    ApplyTypeface();
+                    ApplyTypeface();ApplyShortcuts();
                 }
             }
             if(windowsKeyChanged){prevUseWindowsKey=settings.UseWindowsKey;if(!hotkeyCapture)ApplyWindowsKey();}
@@ -2294,28 +2225,6 @@ public partial class MainWindow : Window
         if(!exiting&&!Dispatcher.HasShutdownStarted)
             _ = Dispatcher.BeginInvoke(new Action(wizard.RefreshWindowsSearchStatus));
     }
-    internal void ShowWhatsNew(string? rawNotes=null)
-    {
-        if(exiting)return;
-        string version=CurrentAppVersion();
-        var view=new WhatsNewView();
-        view.LoadForVersion(string.IsNullOrEmpty(version)?ReleaseNotesCatalog.CurrentBuiltInVersion:version,rawNotes,settings.UILanguage);
-        view.SetMascotColor(settings.BrandColor);
-        bool persisted=false;
-        void MarkSeen()
-        {
-            if(persisted)return;
-            persisted=true;
-            if(!string.IsNullOrEmpty(version)&&!string.Equals(settings.LastSeenVersion,version,StringComparison.OrdinalIgnoreCase))
-            {
-                settings.LastSeenVersion=version;
-                try{settings.Save();}
-                catch(Exception ex){FailureLog.RecordTolerated(ex,"whatsnew-save");}
-            }
-        }
-        view.Dismissed+=()=>{MarkSeen();CloseInternalPage();};
-        ShowInternalPage(UiText.Get(UiStrings.WhatsNewTitle),new ScrollViewer{Content=view,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled},MarkSeen);
-    }
     void InitializeMediaAndHardwareWidgets()
     {
         if(mediaWidgetService is not null||exiting)return;
@@ -2325,8 +2234,9 @@ public partial class MainWindow : Window
         hardwareSliderService.LevelsChanged+=HardwareUpdated;
         UpdateQuickLevel();
         mediaWidgetService.SnapshotChanged+=OnMediaWidgetSnapshotChanged;
+        InitializePlayingBars();
         NowPlayingStrip.IsExpanded=false;
-        NowPlayingStrip.AttachServices(mediaWidgetService);NowPlayingStrip.AskPage=TryTogglePlayPauseWebTabAsync;
+        NowPlayingStrip.AttachServices(mediaWidgetService);NowPlayingStrip.Toggle=TogglePlayback;
         NowPlayingStrip.OpenSource+=OpenPlayingSource;
         NowPlayingStrip.SeekRefused+=SeekRefused;
         mediaIdle.Tick+=OnMediaIdle;
@@ -2344,7 +2254,7 @@ public partial class MainWindow : Window
     void OnMediaWidgetSnapshotChanged(NowPlayingSnapshot snapshot)
     {
         if(exiting||Dispatcher.HasShutdownStarted)return;
-        Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(UpdateNowPlayingStripVisibility));
+        Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>{OnMusicApp(snapshot);UpdateNowPlayingStripVisibility();}));
     }
     void NowPlayingToggle_Click(object sender,RoutedEventArgs e)=>ToggleNowPlaying();
     Task? mediaStarting;
@@ -2392,114 +2302,9 @@ public partial class MainWindow : Window
     }
     void UpdateNowPlayingToggleVisual()
     {
-        if(NowPlayingToggleButton is null)return;
-        bool open=NowPlayingStrip?.IsExpanded==true;
-        bool playing=mediaWidgetService?.CurrentSnapshot?.IsPlaying==true;
         NowPlayingToggleButton.Background=System.Windows.Media.Brushes.Transparent;
         NowPlayingToggleButton.BorderBrush=System.Windows.Media.Brushes.Transparent;
-        if(NowPlayingWave is not null)
-        {
-            string barBrush=(open||playing)&&!LiquidBrushes.IsHighContrast?"Accent":"Ink";
-            foreach(var child in NowPlayingWave.Children)
-            {
-                if(child is Border bar)bar.SetResourceReference(Border.BackgroundProperty,barBrush);
-            }
-        }
-        UpdateNowPlayingWaveAnimation();
-    }
-    void EnsureNowPlayingWaveScales()
-    {
-        if(nowPlayingWaveScales is not null||NowPlayingWave is null)return;
-        var list=new List<System.Windows.Media.ScaleTransform>(7);
-        foreach(var child in NowPlayingWave.Children)
-        {
-            if(child is not Border bar)continue;
-            if(bar.RenderTransform is not System.Windows.Media.ScaleTransform scale)
-            {
-                scale=new System.Windows.Media.ScaleTransform(1.0,1.0);
-                bar.RenderTransformOrigin=new Point(0.5,0.5);
-                bar.RenderTransform=scale;
-            }
-            list.Add(scale);
-        }
-        nowPlayingWaveScales=list.ToArray();
-    }
-    void UpdateNowPlayingWaveAnimation()
-    {
-        if(exiting||NowPlayingWave is null)return;
-        EnsureNowPlayingWaveScales();
-        if(nowPlayingWaveScales is null||nowPlayingWaveScales.Length==0)return;
-        bool playing=mediaWidgetService?.CurrentSnapshot?.IsPlaying==true;
-        bool canAnimate=IsVisible&&IsActive&&!exiting&&LiquidSpring.MotionEnabled;
-        if(!canAnimate)
-        {
-            StopNowPlayingWaveAnimation(snapToIdle:true);
-            return;
-        }
-        if(playing)
-        {
-            if(nowPlayingWaveTimer is null)
-            {
-                nowPlayingWaveTimer=new DispatcherTimer(DispatcherPriority.Render){Interval=TimeSpan.FromMilliseconds(35)};
-                nowPlayingWaveTimer.Tick+=OnNowPlayingWaveTick;
-            }
-            if(!nowPlayingWaveTimer.IsEnabled)nowPlayingWaveTimer.Start();
-        }
-        else if(nowPlayingWaveTimer is {IsEnabled:false})
-        {
-            SnapNowPlayingWaveToIdle();
-        }
-    }
-    void OnNowPlayingWaveTick(object? sender,EventArgs e)
-    {
-        if(exiting||!IsVisible||!IsActive||!LiquidSpring.MotionEnabled||nowPlayingWaveScales is null)
-        {
-            StopNowPlayingWaveAnimation(snapToIdle:true);
-            return;
-        }
-        bool playing=mediaWidgetService?.CurrentSnapshot?.IsPlaying==true;
-        int count=Math.Min(nowPlayingWaveScales.Length,NowPlayingWaveIdle.Length);
-        if(playing)
-        {
-            nowPlayingWavePhase+=0.035;
-            double t=nowPlayingWavePhase;
-            for(int i=0;i<count;i++)
-            {
-                double wave=0.5+0.34*Math.Sin(t*(5.2+i*0.73)+i*1.15)+0.16*Math.Sin(t*(8.9-i*0.45)+i*2.1);
-                double target=Math.Clamp(0.24+0.76*wave*NowPlayingWaveEnvelope[i],0.22,1.0);
-                nowPlayingWaveCurrent[i]+=(target-nowPlayingWaveCurrent[i])*0.45;
-                nowPlayingWaveScales[i].ScaleY=nowPlayingWaveCurrent[i];
-            }
-        }
-        else
-        {
-            bool settled=true;
-            for(int i=0;i<count;i++)
-            {
-                double target=NowPlayingWaveIdle[i];
-                double next=nowPlayingWaveCurrent[i]+(target-nowPlayingWaveCurrent[i])*0.28;
-                if(Math.Abs(next-target)>0.01)settled=false;
-                else next=target;
-                nowPlayingWaveCurrent[i]=next;
-                nowPlayingWaveScales[i].ScaleY=next;
-            }
-            if(settled)nowPlayingWaveTimer?.Stop();
-        }
-    }
-    void StopNowPlayingWaveAnimation(bool snapToIdle)
-    {
-        nowPlayingWaveTimer?.Stop();
-        if(snapToIdle)SnapNowPlayingWaveToIdle();
-    }
-    void SnapNowPlayingWaveToIdle()
-    {
-        if(nowPlayingWaveScales is null)return;
-        int count=Math.Min(nowPlayingWaveScales.Length,NowPlayingWaveIdle.Length);
-        for(int i=0;i<count;i++)
-        {
-            nowPlayingWaveCurrent[i]=NowPlayingWaveIdle[i];
-            nowPlayingWaveScales[i].ScaleY=NowPlayingWaveIdle[i];
-        }
+        UpdatePlayingBars();
     }
     readonly DispatcherTimer mediaIdle=new(){Interval=TimeSpan.FromSeconds(4)};
     string mediaKey="";
@@ -2512,13 +2317,6 @@ public partial class MainWindow : Window
         nowPlayingUserForced=false;
         UpdateNowPlayingStripVisibility();
     }
-    internal void OpenPlayingSource()
-    {
-        var track=mediaWidgetService?.CurrentSnapshot;
-        if(track is not {IsAvailable:true})return;
-        if(!RunningApps.FocusMedia(track))
-            NotifyFailure(EnglishLevels?"Couldn't find the player window":"No se encontró la ventana del reproductor");
-    }
     void UpdateNowPlayingStripVisibility()
     {
         if(NowPlayingStrip is null)return;
@@ -2528,6 +2326,7 @@ public partial class MainWindow : Window
         bool playing=snap?.IsPlaying==true;
         bool changed=mediaKey!=key||playing!=mediaWasPlaying;
         if(!hasMedia||changed)nowPlayingUserHidden=false;
+        if(changed&&hasMedia)NamePlayingPage(snap!).Observe("now-playing-page");
         mediaKey=key;
         mediaWasPlaying=playing;
         if(changed||!hasMedia)mediaIdle.Stop();
@@ -2543,12 +2342,7 @@ public partial class MainWindow : Window
         mediaIdle.Tick-=OnMediaIdle;
         NowPlayingStrip.OpenSource-=OpenPlayingSource;
         NowPlayingStrip.SeekRefused-=SeekRefused;
-        StopNowPlayingWaveAnimation(snapToIdle:false);
-        if(nowPlayingWaveTimer is not null)
-        {
-            nowPlayingWaveTimer.Tick-=OnNowPlayingWaveTick;
-            nowPlayingWaveTimer=null;
-        }
+        DisposePlayingBars();
         if(dictation is not null)
         {
             dictation.EventRaised-=OnDictationEvent;
@@ -2556,6 +2350,8 @@ public partial class MainWindow : Window
             dictation.Dispose();
             dictation=null;
         }
+        MicrophoneUsers.Watch(false);
+        OtherSounds.Music.Finish(TimeSpan.FromSeconds(1));
         dictationEnhancer?.Dispose();dictationEnhancer=null;
         if(wakeWordService is not null)
         {

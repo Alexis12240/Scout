@@ -26,9 +26,9 @@ internal sealed class StorageView : UserControl
     readonly StackPanel programs=new();
     readonly TextBlock note=new(){TextWrapping=TextWrapping.Wrap,Margin=new Thickness(4,16,4,8),FontSize=12.5};
     readonly GlowRing diskRing=new(){Radius=40,Stroke=8,Margin=new Thickness(-9)};
-    readonly TextBlock diskShare=new(){FontSize=19,FontWeight=FontWeights.SemiBold,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+    readonly TextBlock diskShare=new(){FontSize=20,FontWeight=FontWeights.SemiBold,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
     readonly Grid diskFigure=new(){Width=88,Height=88,Margin=new Thickness(0,0,20,0),VerticalAlignment=VerticalAlignment.Center,Visibility=Visibility.Collapsed};
-    readonly TextBlock diskSummary=new(){FontSize=19,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap};
+    readonly TextBlock diskSummary=new(){FontSize=20,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap};
     readonly TextBlock diskTotal=new(){FontSize=12.5,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)};
     readonly ComboBox volumes=new(){MinWidth=90,Margin=new Thickness(12,0,0,0),VerticalAlignment=VerticalAlignment.Top};
     readonly Grid segments=new(){Height=16};
@@ -298,7 +298,7 @@ internal sealed class StorageView : UserControl
         if(icon.Stroke is not null)icon.Stroke=Brushes.White;if(icon.Fill is not null)icon.Fill=Brushes.White;
         var badge=new Border{Width=32,Height=32,CornerRadius=new CornerRadius(16),Background=StorageMap.Paint(part.Key),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,12,0),Child=icon};DockPanel.SetDock(badge,Dock.Left);
         var content=new DockPanel{Children={badge,new StackPanel{VerticalAlignment=VerticalAlignment.Center,Children={
-            new TextBlock{Text=CategoryName(part.Key),FontSize=13,FontWeight=FontWeights.Medium,TextTrimming=TextTrimming.CharacterEllipsis}.UseTheme(TextBlock.ForegroundProperty,"Ink"),
+            new TextBlock{Text=CategoryName(part.Key),FontSize=12.5,FontWeight=FontWeights.Medium,TextTrimming=TextTrimming.CharacterEllipsis}.UseTheme(TextBlock.ForegroundProperty,"Ink"),
             new TextBlock{Text=StorageUsage.FormatBytes(bytes),FontSize=12.5,Margin=new Thickness(0,1,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted")}}}};
         var button=new Button{Tag=part.Key,Content=content,Template=CategoryButtonTemplate(),HorizontalContentAlignment=HorizontalAlignment.Stretch,Margin=new Thickness(4),ToolTip=part.Label};
         AutomationProperties.SetName(button,part.Label);
@@ -349,7 +349,7 @@ internal sealed class StorageView : UserControl
         foreach(var file in largest.Take(6))
         {
             var size=new TextBlock{Text=StorageUsage.FormatBytes(file.Bytes),FontSize=12.5,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(12,0,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Muted");DockPanel.SetDock(size,Dock.Right);
-            body.Children.Add(new DockPanel{Margin=new Thickness(0,10,0,0),ToolTip=file.Path,Children={size,new TextBlock{Text=Path.GetFileName(file.Path),FontSize=13,TextTrimming=TextTrimming.CharacterEllipsis}.UseTheme(TextBlock.ForegroundProperty,"Ink")}});
+            body.Children.Add(new DockPanel{Margin=new Thickness(0,10,0,0),ToolTip=file.Path,Children={size,new TextBlock{Text=Path.GetFileName(file.Path),FontSize=12.5,TextTrimming=TextTrimming.CharacterEllipsis}.UseTheme(TextBlock.ForegroundProperty,"Ink")}});
         }
         if(largest.Length>0)
         {

@@ -22,11 +22,13 @@ public partial class PreviewView : UserControl, IDisposable
     internal event Action? MaximizeRequested;
     bool suspended;
     HtmlPreview? html;
-    internal bool IsHtml => html is not null;
+    /// <summary>What is seen is a window of its own, which covers anything that Scout draws over it.</summary>
+    internal bool IsWindow => showingShellPreview || html is not null && !htmlCode || inside is { IsWindow: true };
 
     internal void PausePlayback()
     {
         suspended = true;
+        inside?.PausePlayback();
         html?.Pause();
         pdfRenderTimer.Stop();
         pdfSizeTimer.Stop();
@@ -37,6 +39,7 @@ public partial class PreviewView : UserControl, IDisposable
     internal void ResumePlayback()
     {
         suspended = false;
+        inside?.ResumePlayback();
         html?.Resume();
         if (pdfItems.Count > 0)
         {
@@ -78,8 +81,6 @@ public partial class PreviewView : UserControl, IDisposable
     SlideDeck? slideDeck;
     OfficePictures? slidePictures;
     SlideSelection? slideSelection;
-    /// <summary>How the Word document looks, or null when only its text is known; and the one that is on the screen.</summary>
-    WordSheet? wordSheet, shownPaper;
 
     WorkbookModel? activeWorkbook;
     List<string> activeExcelTerms = [];
@@ -108,7 +109,7 @@ public partial class PreviewView : UserControl, IDisposable
     PreviewSurface structuredOfficeSurface = PreviewSurface.Text;
     string structuredOfficeNote = "";
 
-    enum PreviewSurface { Text, Office, Shell, Pdf, Html, Picture, Video, Folder, Application, Nothing }
+    enum PreviewSurface { Text, Paper, Office, Shell, Pdf, Html, Picture, Video, Folder, Application, Nothing }
 
     static string ToggleToMatchesLabel => UiText.Get(UiStrings.PreviewToggleToMatches);
     static string ToggleToVisualLabel => UiText.Get(UiStrings.PreviewToggleToVisual);
@@ -211,6 +212,8 @@ public partial class PreviewView : UserControl, IDisposable
             else run.SetResourceReference(TextElement.ForegroundProperty, "Ink");
         }
         for (int i = 0; i < matchAnchors.Count; i++) matchAnchors[i].Mark.Show(i == currentMatchIndex);
+        wordBoard?.DrawMarks();
+        DrawPaperTicks();
         foreach (var p in primaryWashParagraphs)
         {
             p.Background = lineWashBrush;
@@ -226,7 +229,9 @@ public partial class PreviewView : UserControl, IDisposable
         TextPanel.Visibility = surface == PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
         Text.Visibility = surface == PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
         ShowTools();
-        TextTools.Visibility = TextLineLabel.Visibility = surface == PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
+        PaperHost.Visibility = surface == PreviewSurface.Paper ? Visibility.Visible : Visibility.Collapsed;
+        if (surface == PreviewSurface.Paper) WrapButton.Visibility = Visibility.Collapsed;
+        TextTools.Visibility = TextLineLabel.Visibility = surface is PreviewSurface.Text or PreviewSurface.Paper ? Visibility.Visible : Visibility.Collapsed;
         // The code of a page is read as any other code, with the way back to the page beside it.
         HtmlTools.Visibility = html is not null && surface is PreviewSurface.Html or PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
         PictureTools.Visibility = surface == PreviewSurface.Picture ? Visibility.Visible : Visibility.Collapsed;
@@ -252,29 +257,15 @@ public partial class PreviewView : UserControl, IDisposable
     static void DressCard(Border card, string? fill = null, double corner = 13)
     {
         bool contrast = ThemePalette.HighContrast;
-        if (fill is null && !contrast) card.Background = CardFill;
-        else card.SetResourceReference(Border.BackgroundProperty, fill ?? "RaisedBrush");
+        card.SetResourceReference(Border.BackgroundProperty, fill ?? (contrast ? "RaisedBrush" : "GlassControlFill"));
         card.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
         card.BorderThickness = new Thickness(contrast ? 1 : 0);
         card.CornerRadius = new CornerRadius(corner);
     }
 
-    static readonly SolidColorBrush CardFill = MakeCardFill();
-    static SolidColorBrush MakeCardFill()
-    {
-        var brush = new SolidColorBrush(Color.FromArgb(18, 255, 255, 255)); // 7 %
-        brush.Freeze();
-        return brush;
-    }
-
     void ResetTextCardFrame(bool documentSheet, bool codeSheet)
     {
         UsePaper(TextCardFrame, documentSheet);
-        shownPaper = null;
-        TextCardFrame.ClearValue(WidthProperty);
-        TextCardFrame.ClearValue(HorizontalAlignmentProperty);
-        Text.ClearValue(LayoutTransformProperty);
-        Text.ClearValue(TextOptions.TextFormattingModeProperty);
         if (documentSheet)
         {
             TextCardFrame.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
@@ -316,6 +307,7 @@ public partial class PreviewView : UserControl, IDisposable
 
         Heading.Text = hit.Title;
         Heading.ToolTip = openPath = hit.Path;
+        openIsThere = false;
         Note.Text = "";
         kindOfFile = sizeOfFile = whenOfFile = "";
         shownHit = hit;
@@ -335,8 +327,12 @@ public partial class PreviewView : UserControl, IDisposable
                 await LoadAppAsync(hit);
                 return;
             }
-            if (!File.Exists(hit.Path)) throw new IOException(UiText.Get(UiStrings.FileUnavailable));
-            if (!await Task.Run(() => store.CanAccessPath(hit.Path), cancellation.Token))
+            var token = cancellation.Token;
+            bool there = await Task.Run(() => File.Exists(hit.Path), token);
+            token.ThrowIfCancellationRequested();
+            if (!there) throw new IOException(UiText.Get(UiStrings.FileUnavailable));
+            openIsThere = true;
+            if (!await Task.Run(() => store.CanAccessPath(hit.Path), token))
                 throw new IOException(UiText.Get(UiStrings.FileNoLongerAvailableWithin));
             await ReadFileFactAsync(hit.Path);
 
@@ -345,7 +341,7 @@ public partial class PreviewView : UserControl, IDisposable
                 await LoadHtml(hit, query);
                 return;
             }
-            if (ext == ".pdf") { await LoadPdf(hit, query); return; }
+            if (ext == ".pdf") { await LoadPdf(hit, store, query); return; }
             if (MediaFormats.IsAudioVideo(hit.Path))
             {
                 await LoadMediaPreview(hit, store);
@@ -363,6 +359,8 @@ public partial class PreviewView : UserControl, IDisposable
             }
             if (ShellPreviewHost.IsSupportedExtension(ext))
             {
+                // In every window: what Scout draws needs no other program, and its words can be marked and copied.
+                if (await LoadDrawnOfficeAsync(hit, store, query, ext)) return;
                 if (Window.GetWindow(this) is { } host && Glass.PerPixelAlpha.Owns(host))
                 {
                     // Inside layered AllowsTransparency MainWindow, use Scout's rich WPF structured
@@ -473,13 +471,15 @@ public partial class PreviewView : UserControl, IDisposable
         syntaxRuns.Clear();
         primaryWashParagraphs.Clear();
         primaryMatchParagraph = null;
+        primaryMatchOffset = 0;
         SlidesScroller.ItemsSource = null;
         slideEntries.Clear();
         slideMatches.Clear();
         slideDeck = null;
         slidePictures = null;
         slideSelection = null;
-        wordSheet = null;
+        ClosePaper();
+        CloseInside();
         workbookLook = null;
         sheetPictures = null;
         sheetBoard = null;

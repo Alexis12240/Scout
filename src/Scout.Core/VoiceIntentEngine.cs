@@ -217,9 +217,6 @@ public static partial class VoiceIntentPolicy
     // Orders whose verb changes from one person to another. They are whole sentences, so a search with the same words is not taken for one.
     const string Polite = @"(?:por favor |please )?", Ending = @"(?: por favor| please| ya| ahora| now)?$";
 
-    [GeneratedRegex("^" + Polite + @"(?:(?<up>sube(?:le|me)?|subir|aumenta(?:le)?|aumentar|mas|raise|increase|turn up)|(?<down>baja(?:le|me)?|bajar|disminuye|disminuir|reduce|reducir|menos|lower|decrease|dim|turn down))(?: un poco)?(?: el| al| de| the)? (?:brillo|brightness)(?: (?:de|a) la pantalla)?(?: un poco)?" + Ending, RegexOptions.CultureInvariant)]
-    private static partial Regex BrightnessRegex();
-
     [GeneratedRegex("^" + Polite + @"(?:vacia|vaciar|limpia|limpiar|borra|borrar|empty|clear)(?: la| the)? (?:papelera(?: de reciclaje)?|recycle bin|trash)" + Ending, RegexOptions.CultureInvariant)]
     private static partial Regex RecycleBinRegex();
 
@@ -242,8 +239,6 @@ public static partial class VoiceIntentPolicy
     internal static (VoiceActionKind Action, string? Value, string? Target)? PlainOrder(string command)
     {
         string words = GapRegex().Replace(Ranking.Normalize(command), " ").Trim();
-        if (BrightnessRegex().Match(words) is { Success: true } level)
-            return (VoiceActionKind.SetBrightness, level.Groups["up"].Success ? "up" : "down", null);
         if (RecycleBinRegex().IsMatch(words)) return (VoiceActionKind.EmptyRecycleBin, null, null);
         if (ClipboardRegex().IsMatch(words)) return (VoiceActionKind.ClearClipboard, null, null);
         if (words.Contains("scout", StringComparison.Ordinal) && ExitRegex().IsMatch(words)) return (VoiceActionKind.ExitScout, null, null);
@@ -426,7 +421,7 @@ public sealed class VoiceIntentEngine
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         double Elapsed() => System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 
-        string command = VoiceIntentPolicy.ExtractCommandAfterWakePhrase(utterance);
+        string command = OrderText.Plain(VoiceIntentPolicy.ExtractCommandAfterWakePhrase(utterance));
         if (string.IsNullOrWhiteSpace(command))
         {
             return VoiceIntentResult.Empty(Elapsed());
@@ -505,13 +500,13 @@ public sealed class VoiceIntentEngine
             }
         }
 
-        // Catch explicit numeric volume/brightness voice commands ("sube el volumen al 60", "baja el brillo al 80").
-        if (TryParseNumericLevelCommand(command, elapsedMs, out result))
+        // "Sube el volumen al 60", "baja el brillo a la mitad", "sube el brillo al cien por ciento".
+        if (TryParseLevel(command, elapsedMs, out result))
         {
             return true;
         }
 
-        // "Baja el brillo", "vacía la papelera", "limpia el portapapeles", "cierra Scout".
+        // "Vacía la papelera", "limpia el portapapeles", "cierra Scout".
         if (VoiceIntentPolicy.PlainOrder(command) is { } plain)
         {
             const float confidence = 0.93f;
@@ -676,38 +671,23 @@ public sealed class VoiceIntentEngine
         }
     }
 
-    static bool TryParseNumericLevelCommand(string command, double elapsedMs, out VoiceIntentResult result)
+    static bool TryParseLevel(string command, double elapsedMs, out VoiceIntentResult result)
     {
         result = VoiceIntentResult.Empty(elapsedMs);
-        var match = System.Text.RegularExpressions.Regex.Match(
-            command,
-            @"\b(?<kind>volumen|volume|brillo|brightness)\b(?:\s+(?:a|al|to|at))?\s+(?<val>\d{1,3})\s*%?\b",
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-        if (!match.Success || !int.TryParse(match.Groups["val"].Value, out int rawLevel) || rawLevel < 0 || rawLevel > 100)
-        {
-            return false;
-        }
+        if (SpokenLevel.Parse(command) is not { } asked) return false;
 
-        // Ignore negated commands ("no pongas el volumen al 80").
-        if (System.Text.RegularExpressions.Regex.IsMatch(command, @"^\s*(?:no|don't|dont|not|never|nunca)\b",
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant))
-        {
-            return false;
-        }
-
-        bool isBrightness = match.Groups["kind"].Value.StartsWith("brill", StringComparison.OrdinalIgnoreCase)
-            || match.Groups["kind"].Value.StartsWith("bright", StringComparison.OrdinalIgnoreCase);
-        var action = isBrightness ? VoiceActionKind.SetBrightness : VoiceActionKind.SetVolume;
         // There are commands only for some levels. The nearest one would leave another level than the one asked for: Value has it exact.
-        string? cmdId = rawLevel % 25 != 0 || isBrightness && rawLevel == 0 ? null : isBrightness ? $"brightness-{rawLevel}" : $"volume-{rawLevel}";
+        string kind = asked.Brightness ? "brightness-" : "volume-";
+        string? preset = int.TryParse(asked.Value, NumberStyles.None, CultureInfo.InvariantCulture, out int level) && level % 25 == 0 && !(asked.Brightness && level == 0) ? kind + level
+            : !asked.Brightness && asked.Value is "up" or "down" ? kind + asked.Value : null;
         result = new VoiceIntentResult(
-            Action: action,
+            Action: asked.Brightness ? VoiceActionKind.SetBrightness : VoiceActionKind.SetVolume,
             Target: null,
-            Value: rawLevel.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Value: asked.Value,
             Confidence: 0.93f,
             Level: VoiceIntentLevel.Rule,
             RequiresConfirmation: false,
-            CommandId: cmdId,
+            CommandId: preset,
             ElapsedMs: elapsedMs);
         return true;
     }
@@ -746,6 +726,8 @@ public sealed class VoiceIntentEngine
             "recycle-empty" => VoiceActionKind.EmptyRecycleBin,
             "scout-exit" => VoiceActionKind.ExitScout,
             string id when id is "settings" or "taskmgr" || id.StartsWith("win:", StringComparison.Ordinal) => VoiceActionKind.OpenSettings,
+            // «Abre documentos», «abre descargas»: they are not looked for as an application with that name.
+            "documents" or "downloads" or "explorer" or "desktop" => VoiceActionKind.OpenSettings,
             _ => VoiceActionKind.None
         };
     }

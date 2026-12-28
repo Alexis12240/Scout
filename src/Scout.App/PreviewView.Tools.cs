@@ -70,6 +70,8 @@ public partial class PreviewView
     double longestLine;
     Point? dragFrom;
     string openPath = "";
+    /// <summary>Whether what would be opened is a file that was there when it was shown.</summary>
+    bool openIsThere;
 
     static ResourceDictionary MakePaper()
     {
@@ -89,7 +91,7 @@ public partial class PreviewView
     {
         bool has = sheet.Resources.MergedDictionaries.Contains(Paper);
         paper &= !ThemePalette.HighContrast;
-        if (paper && !has) sheet.Resources.MergedDictionaries.Add(Paper);
+        if (paper && !has) { sheet.Resources.MergedDictionaries.Add(Paper); Glass.Motion.Paper(sheet); }
         else if (!paper && has) sheet.Resources.MergedDictionaries.Remove(Paper);
     }
 
@@ -105,7 +107,6 @@ public partial class PreviewView
         Unloaded += (_, _) => loading.Stop();
         PreviewKeyDown += Back_Key;
         OfficePanel.SizeChanged += (_, _) => PlaceSlideThumbs();
-        TextPanel.SizeChanged += (_, _) => FitPaper();
         PictureScroller.SizeChanged += (_, _) => ShowPictureSize();
         PictureScroller.PreviewMouseLeftButtonDown += (_, e) =>
         {
@@ -207,6 +208,11 @@ public partial class PreviewView
         ShowSurface(PreviewSurface.Picture);
         ShowPictureSize();
     }
+
+    /// <summary>The picture once it is on screen, for the small one that grows into it.</summary>
+    internal System.Windows.Media.Imaging.BitmapSource? WholePicture => currentSurface == PreviewSurface.Picture && PictureSurface.ActualWidth > 0 ? Picture.Source as System.Windows.Media.Imaging.BitmapSource : null;
+    /// <summary>It turned out that there is no picture to show.</summary>
+    internal bool WithoutPicture => currentSurface is PreviewSurface.Nothing or PreviewSurface.Shell or PreviewSurface.Video;
 
     void ShowPictureSize()
     {
@@ -357,12 +363,12 @@ public partial class PreviewView
         ShowSurface(PreviewSurface.Nothing);
     }
 
-    void NothingOpen_Click(object sender, RoutedEventArgs e) => Outside(Launcher.Open);
-    void NothingOpenWith_Click(object sender, RoutedEventArgs e) => Outside(Launcher.OpenWith);
+    void NothingOpen_Click(object sender, RoutedEventArgs e) => Outside(OpenPath);
+    void NothingOpenWith_Click(object sender, RoutedEventArgs e) => Outside(path => OffWindow.Run(() => Launcher.OpenWith(path)));
 
-    void Outside(Action<string> open)
+    async void Outside(Func<string, Task> open)
     {
-        try { open(openPath); }
+        try { await open(openPath); }
         catch (Exception error) when (error is IOException or Win32Exception or InvalidOperationException or UnauthorizedAccessException) { Note.Text = error.Message; }
     }
 }

@@ -29,6 +29,7 @@ internal static partial class Native
     [DllImport("user32.dll",ExactSpelling=true)] static extern bool GetMonitorInfoW(IntPtr hMonitor,ref MonitorInfo lpmi);
     [DllImport("user32.dll",SetLastError=true)] static extern bool SetWindowPos(IntPtr hWnd,IntPtr hWndInsertAfter,int x,int y,int cx,int cy,uint uFlags);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
+    internal static bool Minimized(IntPtr window) => IsIconic(window);
     [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hWnd);
     [StructLayout(LayoutKind.Sequential)] struct NativeRect { public int Left,Top,Right,Bottom; }
     [StructLayout(LayoutKind.Sequential)] struct MonitorInfo { public uint Size; public NativeRect Monitor,Work; public uint Flags; }
@@ -80,6 +81,8 @@ internal static partial class Native
         SetForegroundWindow(target.Handle);
         return true;
     }
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window,int command);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window,out NativeRect bounds);
     internal static bool SnapWindow(WindowTarget target,Func<int,int,int,int,(int X,int Y,int Width,int Height)> computePlacement)
     {
         if(!ValidExternal(target))return false;

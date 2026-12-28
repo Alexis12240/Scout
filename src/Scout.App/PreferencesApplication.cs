@@ -60,21 +60,22 @@ public partial class MainWindow
         },TaskScheduler.Default);
     }
 
-    static bool IsKeyBridgeInstalledForCurrentApp()
+    // The protected helper answers to a single copy of Scout, the one in its owner.json.
+    static bool IsKeyBridgeInstalledForCurrentApp()=>string.Equals(KeyBridgeClient(),Path.Combine(Path.GetFullPath(AppContext.BaseDirectory),"Scout.exe"),StringComparison.OrdinalIgnoreCase);
+    static bool IsKeyBridgeInstalledForAnotherCopy()=>KeyBridgeClient() is not null&&!IsKeyBridgeInstalledForCurrentApp();
+    static string? KeyBridgeClient()
     {
         try
         {
-            if(ScoutSettings.UsesCustomDataDirectory||!File.Exists(Scout.Shell.ScoutKeyBridgeProtocol.Executable))return false;
+            if(ScoutSettings.UsesCustomDataDirectory||!File.Exists(Scout.Shell.ScoutKeyBridgeProtocol.Executable))return null;
             string owner=Path.Combine(Scout.Shell.ScoutKeyBridgeProtocol.DirectoryPath,"owner.json");
-            if(!File.Exists(owner))return false;
+            if(!File.Exists(owner))return null;
             using var document=System.Text.Json.JsonDocument.Parse(File.ReadAllText(owner));
-            string expected=Path.Combine(Path.GetFullPath(AppContext.BaseDirectory),"Scout.exe");
-            return document.RootElement.TryGetProperty("Client",out var client)
-                &&string.Equals(client.GetString(),expected,StringComparison.OrdinalIgnoreCase);
+            return document.RootElement.TryGetProperty("Client",out var client)?client.GetString():null;
         }
-        catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
         {
-            return false;
+            return null;
         }
     }
 
@@ -106,18 +107,21 @@ public partial class MainWindow
         try
         {
             process=await Task.Run(()=>System.Diagnostics.Process.Start(start));
-            if(process is null)return false;
         }
-        catch(System.ComponentModel.Win32Exception error) when(error.NativeErrorCode==1223)
+        catch(System.ComponentModel.Win32Exception error)
         {
+            // 1223: the administrator prompt was declined, which is an answer and not a failure.
+            if(error.NativeErrorCode!=1223)NotifyFailure(UiText.Get(UiStrings.SettingsKeyBridgeFailed));
             return false;
         }
-        using(process)
+        bool done=false;
+        if(process is not null)using(process)
         {
             await process.WaitForExitAsync();
-            if(process.ExitCode!=0)return false;
+            done=process.ExitCode==0;
         }
         if(!hotkeyCapture&&!exiting)ApplyWindowsKey();
+        if(!done){NotifyFailure(UiText.Get(UiStrings.SettingsKeyBridgeFailed));return false;}
         UpdateStatus();
         return true;
     }
@@ -443,6 +447,8 @@ public partial class MainWindow
             if(languageChanged){ApplyUiLanguage();dialog.RefreshLanguage();}
             if(glassChanged)ApplyWindowMaterials();
             if(voiceChanged)ConfigureWakeWordService();
+            MicrophoneUsers.Watch(settings.LowerMusicForOthers&&!ManualInitialization);
+            dialog.ShowBusyShortcuts(ApplyShortcuts());
             RefreshOwnWidgets();
             dialog.SetBackdropStatus(settings.UseBackdrop,backdropActive,backdropStatus.Show());
             if(fontChanged)ApplyTypeface();

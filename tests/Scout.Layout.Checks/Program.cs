@@ -130,6 +130,8 @@ internal static class Program
         // Match the mascot's production IsHitTestVisible=false without creating timers.
         foreach(var mascot in header.Descendants().Where(e=>e.Name.LocalName=="MascotView").ToList())
             mascot.ReplaceWith(new XElement(w+"Border",new XAttribute("Width",30),new XAttribute("Height",30),new XAttribute("IsHitTestVisible",false)));
+        // The music button keeps its size; Scout.Startup.Checks --entrance draws it.
+        foreach(var bars in header.Descendants().Where(e=>e.Name.LocalName=="PlayingBars").ToList())bars.ReplaceWith(new XElement(w+"Border",new XAttribute("Width",36),new XAttribute("Height",32)));
         foreach(var source in header.Descendants().Where(e=>e.Name.LocalName=="Image").Attributes("Source").ToList())source.Remove();
         foreach(var attr in header.DescendantsAndSelf().Attributes().Where(a=>a.Name.LocalName is "MouseLeftButtonDown" or "TextChanged" or "Click" or "SelectionChanged").ToList())attr.Remove();
         foreach(var halo in header.Descendants().Where(e=>e.Name.LocalName=="ActivityHalo"))halo.Name=XName.Get("ActivityHalo","clr-namespace:Scout;assembly=Scout.Layout.Checks");

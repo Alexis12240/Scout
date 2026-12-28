@@ -39,8 +39,6 @@ public static class NativeIdentity
         0 => "Rust scalar",
         _ => Vector.IsHardwareAccelerated ? "Managed SIMD fallback" : "Managed scalar fallback"
     };
-
-    public static long NativeScoredBlocks => Interlocked.Read(ref nativeScoredBlocks);
     public static long NativeScoredVectors => Interlocked.Read(ref nativeScoredVectors);
 
     static int DetectScoringSimdLevel()
@@ -296,112 +294,6 @@ public static class NativeIdentity
                 (nuint)height,
                 0);
         }
-        return true;
-    }
-
-    /// <summary>
-    /// Converts a dense displacement field and chromatic offsets into a strided padded-tile lookup table (<c>scout_lens_tile_map9</c>).
-    /// </summary>
-    public static bool TryLensTileMap9(
-        ReadOnlySpan<int> field,
-        ReadOnlySpan<int> offsets,
-        Span<int> table,
-        int width,
-        int height,
-        int stride)
-    {
-        if (!IsLensAvailable || width <= 0 || height <= 0 || stride < width)
-        {
-            return false;
-        }
-        long len = (long)width * height;
-        if (len > field.Length || len > offsets.Length || len * 2 > table.Length)
-        {
-            return false;
-        }
-        LensTileMap9Native(
-            in MemoryMarshal.GetReference(field),
-            in MemoryMarshal.GetReference(offsets),
-            ref MemoryMarshal.GetReference(table),
-            (nuint)width,
-            (nuint)height,
-            (nuint)stride);
-        return true;
-    }
-
-    /// <summary>
-    /// Renders a visible lens from a padded capture tile into <paramref name="output"/> (<c>scout_lens_tile11</c>).
-    /// </summary>
-    public static bool TryLensTile11(
-        ReadOnlySpan<int> source,
-        Span<int> output,
-        ReadOnlySpan<int> field,
-        ReadOnlySpan<int> table,
-        int width,
-        int height,
-        int start,
-        int stride,
-        int prism)
-    {
-        if (!IsLensAvailable || width <= 0 || height <= 0 || stride < width || start < 0)
-        {
-            return false;
-        }
-        long len = (long)width * height;
-        long lastRowEnd = start + (long)(height - 1) * stride + width;
-        if (len > output.Length || len > field.Length || len * 2 > table.Length || lastRowEnd > source.Length)
-        {
-            return false;
-        }
-        LensTile11Native(
-            in MemoryMarshal.GetReference(source),
-            ref MemoryMarshal.GetReference(output),
-            in MemoryMarshal.GetReference(field),
-            in MemoryMarshal.GetReference(table),
-            (nuint)len,
-            (nuint)source.Length,
-            (nuint)start,
-            (nuint)stride,
-            prism,
-            (nuint)width);
-        return true;
-    }
-
-    /// <summary>
-    /// Renders a visible lens from a padded capture tile directly into a pinned/locked BGRA back buffer (<c>scout_lens_tile11</c>).
-    /// </summary>
-    public static bool TryLensTile11Direct(
-        ReadOnlySpan<int> source,
-        IntPtr outputBackBuffer,
-        ReadOnlySpan<int> field,
-        ReadOnlySpan<int> table,
-        int width,
-        int height,
-        int start,
-        int stride,
-        int prism)
-    {
-        if (!IsLensAvailable || outputBackBuffer == IntPtr.Zero || width <= 0 || height <= 0 || stride < width || start < 0)
-        {
-            return false;
-        }
-        long len = (long)width * height;
-        long lastRowEnd = start + (long)(height - 1) * stride + width;
-        if (len > field.Length || len * 2 > table.Length || lastRowEnd > source.Length)
-        {
-            return false;
-        }
-        LensTile11DirectNative(
-            in MemoryMarshal.GetReference(source),
-            outputBackBuffer,
-            in MemoryMarshal.GetReference(field),
-            in MemoryMarshal.GetReference(table),
-            (nuint)len,
-            (nuint)source.Length,
-            (nuint)start,
-            (nuint)stride,
-            prism,
-            (nuint)width);
         return true;
     }
 
@@ -963,20 +855,6 @@ public static class NativeIdentity
     static extern void LensTile11Native(
         in int source,
         ref int output,
-        in int field,
-        in int table,
-        nuint len,
-        nuint capacity,
-        nuint start,
-        nuint stride,
-        int prism,
-        nuint width);
-
-    [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
-    [DllImport("scout_identity.dll", EntryPoint = "scout_lens_tile11", CallingConvention = CallingConvention.Cdecl)]
-    static extern void LensTile11DirectNative(
-        in int source,
-        IntPtr output,
         in int field,
         in int table,
         nuint len,

@@ -108,7 +108,7 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
         ["text"] = [".txt", ".md", ".rst", ".log", ".csv"],
         ["audio"] = [".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac", ".wma", ".opus"],
         ["video"] = [".mp4", ".mkv", ".mov", ".avi", ".webm", ".wmv", ".m4v"],
-        ["document"] = [".pdf", ".txt", ".doc", ".docx", ".rtf", ".odt", ".md", ".tex", ".csv", ".xlsx", ".pptx"],
+        ["document"] = [".pdf", ".txt", ".doc", ".docx", ".rtf", ".odt", ".md", ".tex", ".csv", ".xls", ".xlsx", ".ods", ".ppt", ".pptx", ".odp", ".epub"],
         ["pdf"] = [".pdf"],
         ["word"] = [".doc", ".docx", ".odt", ".rtf"],
         ["excel"] = [".xls", ".xlsx", ".ods", ".csv"],

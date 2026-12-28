@@ -12,9 +12,6 @@ public partial class MainWindow
 {
     static string PdfProcessor(MediaOptions options) => PdfMediaProcessor.Contract(options);
 
-    Task<ContentExtraction> RunPdfPageOcr(IndexedDocument doc, int page, byte[] image, MediaOptions options, CancellationToken token) =>
-        RunPdfPageOcr(doc, page, image, options, token, null);
-
     async Task<ContentExtraction> RunPdfPageOcr(IndexedDocument doc, int page, byte[] image, MediaOptions options, CancellationToken token, PersistentMediaWorkerClient? ocrWorker)
     {
         await WaitForIndexTurn(token);

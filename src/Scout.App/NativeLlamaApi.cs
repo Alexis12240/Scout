@@ -406,7 +406,6 @@ internal sealed class NativeLlamaApi : IDisposable
     [DllImport("mtmd.dll", CallingConvention = CallingConvention.Cdecl)] static extern IntPtr mtmd_get_marker(IntPtr context);
     [DllImport("mtmd.dll", CallingConvention = CallingConvention.Cdecl)] static extern int mtmd_tokenize(IntPtr context, IntPtr chunks, ref InputText text, IntPtr[] bitmaps, nuint count);
     [DllImport("mtmd.dll", CallingConvention = CallingConvention.Cdecl)] static extern nuint mtmd_helper_get_n_tokens(IntPtr chunks);
-    [DllImport("mtmd.dll", CallingConvention = CallingConvention.Cdecl)] static extern int mtmd_helper_eval_chunks(IntPtr projector, IntPtr context, IntPtr chunks, int past, int sequence, int batch, byte last, out int next);
     [DllImport("mtmd.dll", CallingConvention = CallingConvention.Cdecl)] static extern void mtmd_input_chunks_free(IntPtr chunks);
     [DllImport("mtmd.dll", CallingConvention = CallingConvention.Cdecl)] static extern void mtmd_bitmap_free(IntPtr bitmap);
 }

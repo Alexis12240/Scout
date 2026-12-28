@@ -28,6 +28,7 @@ public partial class MainWindow
             touchKeyed=button;
             FollowTouch();
         }),true);
+        LiquidPress.SlippedChanged+=FollowTouch;
         PreviewKeyUp+=(_,_)=>ReleaseTouchKey();
         Deactivated+=(_,_)=>ReleaseTouchKey();
     }
@@ -56,7 +57,7 @@ public partial class MainWindow
             {
                 var pointer=Mouse.GetPosition(Stage);
                 bool pressed=Mouse.LeftButton==MouseButtonState.Pressed&&Stage.IsMouseOver;
-                if(OnGlass(pointer)&&Stage.IsMouseOver)
+                if(OnGlass(pointer)&&Stage.IsMouseOver&&!LiquidPress.Slipped)
                 {
                     at=pointer;
                     power=pressed?GlassTouch.Pressed:GlassTouch.Hover;

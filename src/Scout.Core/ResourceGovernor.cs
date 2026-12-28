@@ -14,6 +14,7 @@ public sealed class ResourceGovernor
     public const int EconomyBatchSize = 4;
     public const int StressedDelayMilliseconds = 150;
     public const int YieldingDelayMilliseconds = 40;
+    public const int BatteryInferenceDelayMilliseconds = 400;
     public const long StressedReadBytesPerSecond = 4 * 1024 * 1024;
     public const long StressedWriteBytesPerSecond = 1024 * 1024;
     public const long YieldingReadBytesPerSecond = 8 * 1024 * 1024;
@@ -199,6 +200,8 @@ public sealed class ResourceGovernor
 
     static readonly ResourcePolicy StressedPolicy = new(1, 1, StressedReadBytesPerSecond, StressedWriteBytesPerSecond, StressedDelayMilliseconds, "Presión de CPU/memoria/GPU observada");
     static readonly ResourcePolicy ActiveYieldingPolicy = new(1, 1, YieldingReadBytesPerSecond, YieldingWriteBytesPerSecond, YieldingDelayMilliseconds, "Usuario activo");
+    /// <summary>Away from the wall the graphics card is slower and shared with whatever is being watched: a short batch and a long rest.</summary>
+    static readonly ResourcePolicy BatteryInferencePolicy = new(1, 1, YieldingReadBytesPerSecond, YieldingWriteBytesPerSecond, BatteryInferenceDelayMilliseconds, "Batería/energía desconocida");
     static readonly ResourcePolicy BatteryYieldingPolicy = new(1, 1, YieldingReadBytesPerSecond, YieldingWriteBytesPerSecond, YieldingDelayMilliseconds, "Batería/energía desconocida");
 
     ResourcePolicy policy = new(1, 1, YieldingReadBytesPerSecond, YieldingWriteBytesPerSecond, YieldingDelayMilliseconds, "Sin muestra; conservador");
@@ -269,7 +272,7 @@ public sealed class ResourceGovernor
         }
         if (battery)
         {
-            return (BatteryYieldingPolicy, BatteryYieldingPolicy);
+            return (BatteryYieldingPolicy, BatteryInferencePolicy);
         }
 
         string mode = SemanticModes.Normalize(performanceMode);
@@ -406,6 +409,9 @@ public sealed class ResourceGovernor
         }
     }
 
+    /// <summary>Running from the battery, or without knowing.</summary>
+    internal static bool OnBattery => !OperatingSystem.IsWindows() || !GetSystemPowerStatus(out var power) || power.Ac != 1;
+
     void Sample()
     {
         long now = Stopwatch.GetTimestamp();
@@ -421,10 +427,7 @@ public sealed class ResourceGovernor
         bool battery = true, pressure = computePressure;
         if (OperatingSystem.IsWindows())
         {
-            if (GetSystemPowerStatus(out var power))
-            {
-                battery = power.Ac != 1;
-            }
+            battery = OnBattery;
             var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
             if (GlobalMemoryStatusEx(ref memory))
             {
@@ -470,6 +473,7 @@ public sealed class ResourceGovernor
 
     public async Task WaitAsync(CancellationToken token)
     {
+        await ForegroundUse.WaitAsync(token).ConfigureAwait(false);
         var current = Policy;
         if (current.DelayMilliseconds > 0)
         {

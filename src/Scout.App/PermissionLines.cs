@@ -40,6 +40,7 @@ internal sealed class PermissionLines(Func<IReadOnlyList<PageAnswer>> now,Action
             ColumnDefinitions.Add(under?new():new(){Width=new GridLength(SwitchWidth)});
             var head=new TextBlock{FontSize=12,TextAlignment=TextAlignment.Center,TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(2,0,2,4)}.UseTheme(TextBlock.ForegroundProperty,"Muted");
             UiText.Bind(head,TextBlock.TextProperty,text);
+            if(!under&&ColumnDefinitions.Count==Columns.Length+1)head.TextAlignment=TextAlignment.Right;
             Put(head,0,ColumnDefinitions.Count-1);
         }
         foreach(var site in answers.GroupBy(one=>one.Site))
@@ -49,7 +50,7 @@ internal sealed class PermissionLines(Func<IReadOnlyList<PageAnswer>> now,Action
             if(under)RowDefinitions.Add(new(){MinHeight=38,Height=GridLength.Auto});
             int row=RowDefinitions.Count-1;
             string domain=WebAddress.Domain(site.Key);
-            var name=new TextBlock{Text=domain,FontSize=13.5,TextWrapping=TextWrapping.Wrap}.UseTheme(TextBlock.ForegroundProperty,"Ink");
+            var name=new TextBlock{Text=domain,FontSize=14.5,TextWrapping=TextWrapping.Wrap}.UseTheme(TextBlock.ForegroundProperty,"Ink");
             // It has no shape at rest, so its words start where the name does.
             var again=new Button{HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(-14,4,0,0)};
             again.SetResourceReference(StyleProperty,"QuietButton");
@@ -73,6 +74,8 @@ internal sealed class PermissionLines(Func<IReadOnlyList<PageAnswer>> now,Action
                 var check=new CheckBox{IsChecked=allowed,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
                 check.SetResourceReference(StyleProperty,"SettingsToggle");
                 dress(check);
+                // The last column ends where the controls of every other row do.
+                if(!under&&column==Columns.Length-1){check.HorizontalAlignment=HorizontalAlignment.Right;check.Margin=new Thickness(0,0,-4,0);}
                 AutomationProperties.SetName(check,domain+", "+UiText.Get(head));
                 void Set(bool on)
                 {
