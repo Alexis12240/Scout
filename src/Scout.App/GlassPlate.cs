@@ -23,6 +23,9 @@ internal sealed class GlassPlate : Grid
     /// <summary>The tint waits while the window travels.</summary>
     internal bool Held{set{legibility.Held=value;if(!legibility.Settled)Unsettled?.Invoke();}}
 
+    /// <summary>Its text is on cards, which are lighter than the glass.</summary>
+    internal bool Cards{set=>legibility.Cards=value;}
+
     /// <param name="slim">A capsule of one line; its tint answers as a whole.</param>
     internal GlassPlate(double radius,bool slim)
     {

@@ -288,6 +288,14 @@ Decisión de Alexis: la barra sale de una cápsula y vuelve a ella, aunque el te
 - **Prueba:** `Scout.Startup.Checks -- --smoothness`. `feature/cristal-medir-fluidez` es solo para medir: no se une.
 - **Falta:** verlo en la laptop, con cristal real y a 144 Hz. Un documento de Word largo todavía se dibuja de una vez.
 
+## Lo elegido del manual de Apple (28 de diciembre): en `feature/cristal-manual-apple`, sin unir y sin verse en la laptop
+
+- **Orilla de las listas** (`ScrollEdge.cs`, `ScrollSoftness.cs`, `ScrollEdge.ps`): la franja de 24 se desenfoca hasta 4.8 en la pura orilla mientras se disuelve, con la misma curva y en un solo paso de dibujo. El efecto va en el panel que rodea al contenido, porque puesto en el contenido dibujaría también todo lo que está fuera de la vista. Es ps_2_0 para que las pruebas, que dibujan sin tarjeta de video, también lo enseñen. Sin tarjeta queda la máscara de antes, y los campos de una línea y las tiras que van de lado la conservan siempre.
+- **De widgets a página** (`Spring.Page`): 0.35 s sin rebote; lo de antes se va y lo nuevo llega en los primeros 115 ms.
+- **Rebote al abrir los widgets** (`Spring.Opening`, 10 %): Ajustes, Widgets, «Al abrir los widgets» (`ScoutSettings.WidgetBounce`) devuelve el 25 % para comparar. Los avisos siguen con `Spring.Floating`.
+- **Texto gris de las tarjetas** de los widgets y de las bienvenidas de música y calendario: el cristal se cierra lo mismo que en Ajustes (`LiquidLegibility.Cards`), para que se lea con una ventana blanca detrás.
+- **Falta:** medir en la laptop si la orilla nueva cuesta cuadros al desplazar. Si cuesta, la máscara sigue en el código y basta dejar `ScrollEdge.Softness` en nulo.
+
 ## Dónde está todo
 
 | Rama | Qué es |

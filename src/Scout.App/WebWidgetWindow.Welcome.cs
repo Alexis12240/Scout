@@ -95,7 +95,7 @@ internal sealed partial class WebWidgetWindow
 
     void SetWelcoming(bool on)
     {
-        welcoming=on;
+        welcoming=glass.Cards=on;
         frame.ShowWelcome(on,left:page?.Started==true);
         foreach(var grip in grips)grip.Visibility=on?Visibility.Collapsed:Visibility.Visible;
         Listen();Glance();

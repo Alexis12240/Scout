@@ -187,6 +187,15 @@ public static class EntranceModes
     public static UiString? Label(string mode)=>mode switch{Capsule=>UiStrings.EntranceCapsule,Gather=>UiStrings.EntranceGather,Fade=>UiStrings.EntranceFade,None=>UiStrings.EntranceNone,_=>null};
 }
 
+/// <summary><see cref="ScoutSettings.WidgetBounce"/> values.</summary>
+public static class WidgetBounces
+{
+    public const string Soft="Soft",Lively="Lively";
+    public static readonly string[] All=[Soft,Lively];
+    public static string Normalize(string? bounce)=>bounce==Lively?Lively:Soft;
+    public static UiString? Label(string bounce)=>bounce switch{Soft=>UiStrings.WidgetBounceSoft,Lively=>UiStrings.WidgetBounceLively,_=>null};
+}
+
 /// <summary><see cref="ScoutSettings.TimerTone"/> values: five of Scout's, a file of the user's, or nothing.</summary>
 public static class TimerTones
 {

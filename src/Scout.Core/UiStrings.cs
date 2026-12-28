@@ -268,6 +268,10 @@ public static partial class UiStrings
     public static readonly UiString EntranceGather=S("Entrance.Gather","Se recoge","Gathers");
     public static readonly UiString EntranceFade=S("Entrance.Fade","Se apaga","Fades");
     public static readonly UiString EntranceNone=S("Entrance.None","De golpe","At once");
+    public static readonly UiString SettingsWidgetBounce=S("Settings.WidgetBounce","Al abrir los widgets","When the widgets open");
+    public static readonly UiString SettingsWidgetBounceHint=S("Settings.WidgetBounceHint","Cuánto rebota el cristal al abrirse: suave es 10 %; con más rebote, 25 %, como antes.","How much the glass bounces as it opens: soft is 10%; livelier is 25%, as before.");
+    public static readonly UiString WidgetBounceSoft=S("WidgetBounce.Soft","Suave","Soft");
+    public static readonly UiString WidgetBounceLively=S("WidgetBounce.Lively","Con más rebote","Livelier");
     public static readonly UiString SettingsMonitorHint=S("Settings.MonitorHint","Dónde aparece Scout al abrirlo.","Where Scout appears when opened.");
     public static readonly UiString SettingsWindowsKey=S("Settings.WindowsKey","Tecla Windows","Windows key");
     public static readonly UiString SettingsWindowsKeyHint=S("Settings.WindowsKeyHint","Usar Windows sola para mostrar Scout.","Press the Windows key alone to show Scout.");
