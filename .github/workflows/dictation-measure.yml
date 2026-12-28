@@ -13,23 +13,91 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  measure:
+  recordings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          set -e
+          pip install -q 'sherpa-onnx<1.14' numpy soundfile soxr
+          mkdir -p voces fleurs
+          for v in claude-high ald-medium; do curl -sfL --retry 5 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-es_MX-$v.tar.bz2 | tar xj -C voces; done
+          for f in dev.tsv audio/dev.tar.gz; do curl -sfL --retry 5 -o fleurs/$(basename $f) https://huggingface.co/datasets/google/fleurs/resolve/main/data/es_419/$f; done
+          python tests/dictation-measure/prepare.py grabaciones voces fleurs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grabaciones
+          path: grabaciones
+          retention-days: 7
+
+  others:
+    needs: recordings
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        engine:
+          - sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11
+          - sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-160ms-int8-2026-06-11
+          - sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06
+          - sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
+          - sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8
+          - sherpa-onnx-cohere-transcribe-2.0-nano-int8
+          - sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8
     env:
       PYTHONUTF8: 1
-      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: grabaciones
+          path: grabaciones
+      - shell: bash
+        run: |
+          set -e
+          pip install -q sherpa-onnx numpy psutil
+          mkdir motores; curl -sfL --retry 5 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/${{ matrix.engine }}.tar.bz2 | tar xj -C motores
+          ls -la motores/*
+          python tests/dictation-measure/sherpa.py grabaciones motores ${{ matrix.engine }} resultados.tsv
+          python tests/dictation-measure/table.py grabaciones resultados.tsv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: medida-${{ matrix.engine }}
+          path: resultados.tsv
+          retention-days: 7
+
+  scout:
+    needs: recordings
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { model: ggml-base.bin, limit: 24 }
+          - { model: ggml-small-q5_1.bin, limit: 24 }
+          - { model: ggml-large-v3-turbo-q5_0.bin, limit: 6 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
+      - uses: actions/download-artifact@v4
+        with:
+          name: grabaciones
+          path: grabaciones
       - name: Prepare the speech engine
         shell: pwsh
         run: |
@@ -52,46 +120,17 @@ jobs:
           $tools | ConvertTo-Json -Depth 5 | Set-Content "$runtime/speech-tools.json" -Encoding utf8
           $hub = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1'
           foreach ($model in 'ggml-small-q5_1.bin', 'ggml-large-v3-turbo-q5_0.bin') { Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 5 "$hub/$model" -OutFile "$runtime/$model" }
-      - name: Prepare the other engines and the recordings
-        shell: bash
-        run: |
-          set -e
-          pip install -q sherpa-onnx numpy soundfile soxr psutil
-          cd "$RUNNER_TEMP"; mkdir -p motores voces fleurs
-          gh release view asr-models -R k2-fsa/sherpa-onnx --json assets -q '.assets[].name' | grep -E 'nemotron-3.5|kroko|parakeet-tdt-0.6b-v3|canary-180m|moonshine.*es|-es-|cohere' || true
-          gh release view tts-models -R k2-fsa/sherpa-onnx --json assets -q '.assets[].name' | grep 'es_MX' || true
-          get() { curl -sfL --retry 5 "https://github.com/k2-fsa/sherpa-onnx/releases/download/$1/$2.tar.bz2" | tar xj -C "$3" && echo "ok $2" || echo "FALTA $2"; }
-          for v in vits-piper-es_MX-claude-high vits-piper-es_MX-ald-medium; do get tts-models $v voces; done
-          for m in sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11 sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-160ms-int8-2026-06-11 sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06 sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8 sherpa-onnx-moonshine-base-es-quantized-2026-02-27; do get asr-models $m motores; done
-          for f in dev.tsv audio/dev.tar.gz; do curl -sfL --retry 5 -o fleurs/$(basename $f) https://huggingface.co/datasets/google/fleurs/resolve/main/data/es_419/$f; done
-          du -sh motores/* fleurs/*
-          python "$GITHUB_WORKSPACE/tests/dictation-measure/prepare.py" grabaciones voces fleurs
-      - name: Measure the other engines
-        shell: bash
-        run: |
-          cd "$RUNNER_TEMP"
-          for m in motores/*/; do python "$GITHUB_WORKSPACE/tests/dictation-measure/sherpa.py" grabaciones motores $(basename $m) resultados.tsv || echo "FALLA $m"; done
-          python "$GITHUB_WORKSPACE/tests/dictation-measure/table.py" grabaciones resultados.tsv
-      - name: Measure the engine Scout uses
+      - name: Measure
         shell: pwsh
         run: |
-          dotnet build tests/Scout.Startup.Checks -c Release -v q
+          $ErrorActionPreference = 'Stop'
           $dll = (Get-ChildItem "$env:RUNNER_TEMP/voz/runtime/speech" -Recurse -Filter whisper.dll | Select-Object -First 1).FullName
           $vad = (Get-ChildItem "$env:RUNNER_TEMP/voz/runtime" -Filter ggml-silero*.bin).FullName
-          foreach ($one in @(@('ggml-base.bin', 24), @('ggml-small-q5_1.bin', 24), @('ggml-large-v3-turbo-q5_0.bin', 4))) {
-            dotnet run --no-build --project tests/Scout.Startup.Checks -c Release -- --dictation-measure $dll $vad "$env:RUNNER_TEMP/grabaciones" "$env:RUNNER_TEMP/resultados.tsv" "$env:RUNNER_TEMP/voz/runtime/$($one[0])" $one[1]
-          }
-      - name: Table
-        if: always()
-        shell: bash
-        run: |
-          cd "$RUNNER_TEMP"; python "$GITHUB_WORKSPACE/tests/dictation-measure/table.py" grabaciones resultados.tsv | tee tabla.tsv
+          dotnet run --project tests/Scout.Startup.Checks -c Release -- --dictation-measure $dll $vad "$pwd/grabaciones" "$pwd/resultados.tsv" "$env:RUNNER_TEMP/voz/runtime/${{ matrix.model }}" ${{ matrix.limit }}
+          $env:PYTHONUTF8 = 1; python tests/dictation-measure/table.py grabaciones resultados.tsv
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: dictation-measure
-          path: |
-            ${{ runner.temp }}/resultados.tsv
-            ${{ runner.temp }}/tabla.tsv
-            ${{ runner.temp }}/grabaciones/**
+          name: medida-${{ matrix.model }}
+          path: resultados.tsv
           retention-days: 7

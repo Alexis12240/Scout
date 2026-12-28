@@ -11,6 +11,8 @@ if "nemotron" in engine or "zipformer" in engine:
     asr = sherpa_onnx.OnlineRecognizer.from_transducer(tokens=one("tokens.txt"), encoder=one("encoder*.onnx"), decoder=one("decoder*.onnx"), joiner=one("joiner*.onnx"), num_threads=4, decoding_method="greedy_search")
 elif "canary" in engine:
     asr = sherpa_onnx.OfflineRecognizer.from_nemo_canary(encoder=one("encoder*.onnx"), decoder=one("decoder*.onnx"), tokens=one("tokens.txt"), src_lang="es", tgt_lang="es", num_threads=4)
+elif "cohere" in engine:
+    asr = sherpa_onnx.OfflineRecognizer.from_cohere_transcribe(encoder=one("encoder*.onnx"), decoder=one("decoder*.onnx"), tokens=one("tokens.txt"), language="es", num_threads=4)
 elif "moonshine" in engine:
     asr = sherpa_onnx.OfflineRecognizer.from_moonshine_v2(encoder=one("encoder*"), decoder=one("decoder*"), tokens=one("tokens.txt"), num_threads=4)
 else:

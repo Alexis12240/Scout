@@ -42,6 +42,7 @@ internal static partial class Program
             Run("es+scout",heard,"es",null,false);
             Run("es+nombres",plain,"es",prompt,false);
             Run("auto",plain,"auto",null,false);
+            Run("auto-es+nombres+scout",heard,"auto-es",prompt,false);
             Run("auto+nombres+scout",heard,"auto",prompt,false);
             Run("es corto",plain,"es",null,true);
             foreach(double seconds in new[]{1.0,2.0})if(plain.Length>seconds*16000)
