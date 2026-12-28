@@ -193,9 +193,12 @@ internal static class UiChecks
             Run("ShowPercent");progressRing.Show(0.67,false);
             Get<TextBlock>("StageText").Text=language=="Es"?"Verificando archivos":"Verifying files";Get<TextBlock>("ProgressDescription").Text=language=="Es"?"1226/2163 archivos · 433.6 MiB / 764.8 MiB":"1226/2163 files · 433.6 MiB / 764.8 MiB";
             window.UpdateLayout();
+            // At rest: Continue and the colours leave the mascot in the middle of a gesture.
+            var gestures=typeof(InstallerController).GetField("pose",Hidden)!.GetValue(controller)!;var moving=gestures.GetType().GetField("renderingSubscribed",Hidden)!;
+            Settle(()=>moving.GetValue(gestures) is false);window.UpdateLayout();
             Rect ring=Bounds(progressRing),figure=Bounds(Get<TextBlock>("PercentText")),cancel=Bounds(Get<Button>("ProgressCancel")),stage=Bounds(stageText),mascot=Bounds(Get<Canvas>("MascotRig"));
             Check(!progressRing.Turning&&progressRing.Share==0.67&&ring.Width>100&&ring.Bottom<=window.Height&&figure.Left>=ring.Right-30&&figure.Right<=window.Width&&!figure.IntersectsWith(cancel)&&!stage.IntersectsWith(cancel),$"{language} {scale:P0}: the progress ring stands beside its figure and clear of Cancel");
-            Check(ring.Contains(mascot)&&Math.Abs(ring.Left+ring.Width/2-mascot.Left-mascot.Width/2)<2&&Math.Abs(ring.Top+ring.Height/2-mascot.Top-mascot.Height/2)<2,$"{language} {scale:P0}: the only mascot is in the middle of the ring");
+            Check(ring.Contains(mascot)&&Math.Abs(ring.Left+ring.Width/2-mascot.Left-mascot.Width/2)<2&&Math.Abs(ring.Top+ring.Height/2-mascot.Top-mascot.Height/2)<2,$"{language} {scale:P0}: the only mascot is in the middle of the ring ({ring}; {mascot})");
             Shot("3-progress");
             Run("ShowUnmeasured",Scout.Core.UiStrings.SetupStageRollingBack,true);Shot("5-restoring");
             // Something pending: a card for each notice, with its way out in the panel.
