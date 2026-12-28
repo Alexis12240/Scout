@@ -345,7 +345,21 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Asks("reproduce la canción Noche de verano", "Noche de verano", null);
     Asks("pon una canción de Los Faroles", "Los Faroles", null);
     Asks("play music by The Lanterns", "The Lanterns", null);
-    foreach (var text in new[] { "", "reproduce", "reproduce música", "reproduce la música", "reproduce la siguiente canción", "pon música", "pon la música en Spotify", "play", "play store", "pon Spotify", "abre Spotify",
+    // Other ways of asking, an artist alone, and what the dictation writes when it mishears
+    Asks("Reproduces la bon armado en YouTube Music", "Eslabon Armado", "youtube-music");
+    Asks("reproduce Eslabón Armado", "Eslabon Armado", null);
+    Asks("pon a Shakira", "Shakira", null);
+    Asks("quiero escuchar Coldplay", "Coldplay", null);
+    Asks("¿Puedes poner Bad Bunny en Spotify?", "Bad Bunny", "spotify-web");
+    Asks("en Spotify pon Noche de verano", "Noche de verano", "spotify-web");
+    Asks("reproduce en YouTube Music Noche de verano", "Noche de verano", "youtube-music");
+    Asks("Se produce noche de verano en Spotify", "noche de verano", "spotify-web");
+    Asks("Con música de Los Faroles en Napole Music", "Los Faroles", "apple-music-web");
+    Asks("Pon la cafeta Cuba en YouTube Music", "Café Tacvba", "youtube-music");
+    Asks("reproduce La Llorona de natalia, la forcade", "La Llorona de Natalia Lafourcade", null);
+    Asks("reproduce A Dios le pido", "A Dios le pido", null);
+    Asks("reproduce Serena", "Serena", null);
+    foreach (var text in new[] { "", "con música de fondo", "se produce acero en México", "una factura en Spotify", "pon a cargar el celular", "toca pagar la luz", "pon música de Spotify", "reproduce el video de Shakira", "reproduce", "reproduce música", "reproduce la música", "reproduce la siguiente canción", "pon música", "pon la música en Spotify", "play", "play store", "pon Spotify", "abre Spotify",
         "pon el modo oscuro", "busca Noche de verano", "reproduce el video de la boda", "reproduce boda.mp4", "reproduce tacos en YouTube", "sube el volumen al 60", "presupuesto en Spotify" })
         Check(MusicOrder.Parse(text) is null, $"«{text}» does not ask for a song ({MusicOrder.Parse(text)})");
 

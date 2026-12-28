@@ -34,6 +34,8 @@ public partial class MainWindow
     /// <summary>With each new word: a whole order ends the dictation sooner than something that is being looked for.</summary>
     void WaitFor(string heard)
     {
+        // With the page at the end, a song is already whole.
+        if(MusicOrder.Parse(DictationText.ForSearch(heard)) is {Page:not null}){dictationPause=VoiceOrders.WholePause;return;}
         var understood=writtenOrders.ResolveAsync(DictationText.ForSearch(heard)); // Only rules: it is already done.
         dictationPause=understood.IsCompletedSuccessfully?VoiceOrders.Pause(understood.Result,apps):VoiceOrders.SearchPause;
     }

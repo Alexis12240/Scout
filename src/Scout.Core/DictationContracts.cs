@@ -194,7 +194,7 @@ public static class DictationText
     }
 
     /// <summary>How a name sounds to who writes it by ear in Spanish: «guasap» and «WhatsApp», «espotifai» and «Spotify», «clod» and «Claude».</summary>
-    static string Sound(string letters)
+    internal static string Sound(string letters)
     {
         letters = letters.Replace("ou", "o").Replace("au", "o").Replace("oo", "u").Replace("ea", "i").Replace("ee", "i");
         if (letters.Length > 3 && letters[^1] == 'e' && !"aeiou".Contains(letters[^2])) letters = letters[..^1];
@@ -229,7 +229,7 @@ public static class DictationText
         return kept.ToString();
     }
 
-    static int EditDistance(string a, string b)
+    internal static int EditDistance(string a, string b)
     {
         int[] row = new int[b.Length + 1];
         for (int j = 0; j <= b.Length; j++)

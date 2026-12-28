@@ -370,6 +370,17 @@ Alexis dictó «Sube el brillo al cien por ciento»: se escribió bien y se busc
 - Medido con `LiveRecognizer` y tres voces sintéticas en español que dicen 32 frases: de 90 órdenes se cumplían 38 y ahora 71; ninguna hizo otra cosa. Falta la voz de Alexis.
 - TinyASR (Telegram) medido con las mismas grabaciones: palabras mal en órdenes 9 %, con ruido 14 %, con película 22 %; Kroko 3, 4 y 11 %. Usa unos 110 MB frente a 280 y su licencia es GPL 3. No se cambia.
 
+## Pedir música y niveles con una palabra mal oída (28 de diciembre): en `feature/cristal-pedir-cancion`, sin unir y sin verse en la laptop
+
+Alexis pidió «Reproduce Eslabon Armado en YouTube Music» y se escribió «Reproduces la bon armado…»; pidió «sube el volumen al 70» y se escribió «de setenta». Las dos se buscaron como archivos. Corregida a mano, la del volumen tampoco enseñaba nada: solo se cumplía al pulsar Enter.
+
+- `LevelQuery` toma también la orden entera: en cuanto se escribe «sube el volumen al setenta» sale el control, con el nivel que pone Enter.
+- `SpokenLevel` acepta una palabra corta cualquiera en lugar de «al» si hay verbo y un número que cierra la frase.
+- `MusicOrder` conoce más formas de pedir y los verbos como los oye el dictado («se produce», «con música de»). Los dudosos solo cuentan con una página de música, «música de» o un artista conocido.
+- `ArtistNames` es una lista de artistas para corregir nombres por cómo suenan. Lo que no se parece a ninguno se busca tal como se oyó. Se amplía a mano.
+- Una canción con su página ya es una orden completa: el dictado termina a los 0,7 s.
+- Con Kroko y seis voces sintéticas: música, de 114 a 373 pedidos bien de 594; niveles, de 271 a 290 de 324. En unas 4300 transcripciones anteriores ninguna búsqueda se tomó por música. Falta la voz de Alexis.
+
 ## Dónde está todo
 
 | Rama | Qué es |

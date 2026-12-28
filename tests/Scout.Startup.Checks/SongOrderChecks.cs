@@ -42,6 +42,9 @@ internal static partial class Program
             Check(await Offer("reproduce Noche de verano") is null,"song: and typed, there is no row that leads nowhere");
             Check(!window.TrySongOrder("reproduce la música")&&!window.TrySongOrder("sube el volumen al 60"),"song: the other orders go on as before");
 
+            // As the dictation wrote «Reproduce Eslabon Armado en YouTube Music».
+            Check(await Offer("Reproduces la bon armado en YouTube Music") is {IsBest:true,Title:"Eslabon Armado",Subtitle:"Buscar en YouTube Music"},"song: an artist whose name was misheard is the first row");
+
             var row=await Offer("reproduce Noche de verano en Spotify");
             Check(row is {IsBest:true,Title:"Noche de verano",Subtitle:"Buscar en Spotify"}&&row.BestAction==UiText.Get(UiStrings.ActionSearch),$"song: the tall row names the song and where it is looked for (best {row?.IsBest}, '{row?.Title}', '{row?.Subtitle}', '{row?.BestAction}', page {Get(window,"internalPageOpen")})");
             Check(ReferenceEquals(((ListBox)Get(window,"Results")!).SelectedItem,row),"song: it is the one that Enter runs");
