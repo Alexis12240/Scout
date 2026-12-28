@@ -107,7 +107,7 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="Auto" MinWidth="98"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" MinWidth="58"/></Grid.ColumnDefinitions>
         <Button x:Name="LevelIcon" Width="36" Height="36" Padding="0" Margin="0" HorizontalAlignment="Left" Background="{DynamicResource ButtonLabelFill}" Content="{DynamicResource VolumeMaterialIcon}" ContentTemplate="{DynamicResource MaterialSymbolIconTemplate}" Click="LevelPreset_Click"><Button.Resources><CornerRadius x:Key="ButtonCorner">18</CornerRadius></Button.Resources></Button>
         <TextBlock x:Name="LevelTitle" Grid.Column="1" FontSize="14.5" VerticalAlignment="Center" Margin="0,0,12,0"/>
-        <Slider x:Name="LevelSlider" Grid.Column="2" VerticalAlignment="Center" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5" ValueChanged="LevelSlider_Changed"/>
+        <Slider x:Name="LevelSlider" Grid.Column="2" VerticalAlignment="Center" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5" PreviewKeyDown="LevelSlider_KeyDown" IsKeyboardFocusWithinChanged="LevelSlider_Focus" ValueChanged="LevelSlider_Changed"/>
         <TextBlock x:Name="LevelReadout" Grid.Column="3" FontSize="14.5" HorizontalAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
         <TextBlock x:Name="LevelUnavailable" Grid.Column="2" Grid.ColumnSpan="2" Visibility="Collapsed" Foreground="{DynamicResource Muted}" FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center"/>
         <DockPanel x:Name="LevelMore" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,8,0,0">

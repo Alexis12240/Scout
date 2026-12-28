@@ -522,7 +522,7 @@ public partial class MainWindow : Window
         timingRun=searchTiming.BeginRun(Now());
         if(!background&&QueryBox.Text.Trim().Length>0)BrandMascot.SearchBegin(searchRevision,ExpandingCurrentResults);
         // Source selection lives in LauncherQueryPlan; this method builds the rows and runs the searches.
-        var plan=LauncherQueryPlan.Resolve(QueryBox.Text,mode);
+        var plan=LauncherQueryPlan.Resolve(levelQuery?.Text??QueryBox.Text,mode);
         var query=plan.Query;var selectedMode=plan.Mode;var queryPlan=plan.Filter;
         observe=plan.Observed;
         if(!background)
@@ -585,7 +585,7 @@ public partial class MainWindow : Window
             {
                 var selected=LauncherSelection.Commands(query,selectedMode,plan.SettingsQuery,
                     new(semanticBusy,semanticPaused,indexingBusy,paused,queryBusy,semanticWorker is not null,settings.SemanticMode),settings.UseCounts);
-                hits.AddRange(selected.Select(c=>
+                hits.AddRange(selected.Where(c=>levelQuery?.Covers(c.Id)!=true).Select(c=>
                 {
                     var item=new ResultItem(new(c.Title,"cmd:"+c.Id,c.Category,c.Detail,HitKinds.Command),c.Category==CommandCategories.Scout?ResultGroups.Scout:selectedMode==SearchModes.System ? c.Category : ResultGroups.Commands,c);
                     if(item.IsScoutToggle)item.RefreshScoutToggleState(paused,settings.SemanticEnabled,semanticBusy,semanticPaused);
@@ -693,7 +693,8 @@ public partial class MainWindow : Window
     {
         var previousSelection=Results.SelectedItem;
         var groupOrder=new ResultGroupComparer(home:query.Length==0);
-        IEnumerable<ResultItem> ranked=bestMatch.Apply(hits,selectedMode,query,results.UserSelected);
+        if(levelQuery is not null)levelLeads=LevelGoesFirst(hits);
+        IEnumerable<ResultItem> ranked=levelLeads?hits:bestMatch.Apply(hits,selectedMode,query,results.UserSelected);
         if(directPathItem is { } directHit)ranked=new[]{directHit}.Concat(ranked.Where(r=>r.Group!=ResultGroups.BestMatch));
         ranked=ShelvePhotos(ranked.ToList(),selectedMode,query);
         var plan=results.Plan(ranked,new(SearchModes.FileType(mode) is null?selectedMode:mode,RootFilter.SelectedIndex,query),Comparer<string>.Create((a,b)=>groupOrder.Compare(a,b)),previousSelection as ResultItem);
@@ -709,7 +710,7 @@ public partial class MainWindow : Window
             if(queryChanged)((PropertyGroupDescription)visibleResultsView.GroupDescriptions[0]).CustomSort=groupOrder;
             if(!ReferenceEquals(Results.ItemsSource,visibleResultsView))Results.ItemsSource=visibleResultsView;
             (changed,var selected)=results.Apply(plan);
-            Results.SelectedItem=selected;
+            Results.SelectedItem=levelLeads&&!results.UserSelected?null:selected;
         }
         BrandMascot.SearchPublished(searchRevision,plan.LocalCount,changed,complete);
         UpdateMoreResults(plan.DocumentCount+photoShelf.Count,complete);
@@ -725,11 +726,13 @@ public partial class MainWindow : Window
             var publishedRevision=searchRevision;
             Dispatcher.BeginInvoke(new Action(()=>{if(searchRevision==publishedRevision&&results.QueryKey==queryKey)viewer.ScrollToVerticalOffset(offset);}),DispatcherPriority.Loaded);
         }
-        EmptyState.Visibility=plan.NoLocal?Visibility.Visible:Visibility.Collapsed;
+        // With the level control in front there is an answer already.
+        bool nothing=plan.NoLocal&&!levelLeads;
+        EmptyState.Visibility=nothing?Visibility.Visible:Visibility.Collapsed;
         EmptyWebButton.Visibility=plan.HasWeb?Visibility.Collapsed:Visibility.Visible;
-        ShowEmptyState(plan.NoLocal,complete);
-        UpdateStatus();completion?.Refresh();
-        if(complete&&query.Length>0)AnnounceResults(plan.LocalCount);
+        ShowEmptyState(nothing,complete);
+        UpdateStatus();completion?.Refresh();if(LevelPanel.IsVisible)ShowLevelHint();
+        if(complete&&query.Length>0&&(plan.LocalCount>0||!levelLeads))AnnounceResults(plan.LocalCount);
     }
     void EmptyWeb_Click(object sender,RoutedEventArgs e)
     {
@@ -1196,13 +1199,8 @@ public partial class MainWindow : Window
             }
             if((QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)&&Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.C&&TryCopySelectedResult()){e.Handled=true;return;}
             if(e.Key==Key.Tab&&QueryBox.IsKeyboardFocusWithin&&StepFilter()){e.Handled=true;return;}
-            if(e.Key==Key.Enter && QueryBox.IsKeyboardFocusWithin && LevelPanel.IsVisible && typedLevel is int level)
-            {
-                e.Handled=true;
-                if(!e.IsRepeat)QueueLevel(level);
-                return;
-            }
-            if(e.Key==Key.Enter && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)){e.Handled=true;if(compact){showSuggestions=true;UpdateLauncherLayout();searchTimer.Stop();await RefreshResults();if(showSuggestions&&!compact&&QueryBox.Text.Length==0)Results.Focus();return;}if(searchTimer.IsEnabled){searchTimer.Stop();await RefreshResults();}if(!e.IsRepeat&&QueryBox.IsKeyboardFocusWithin&&await TryWrittenOrder())return;await ExecuteSelected();}
+            if(e.Key==Key.Enter && QueryBox.IsKeyboardFocusWithin && AnswerWithLevel(e.IsRepeat)){e.Handled=true;return;}
+            if(e.Key==Key.Enter && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)){e.Handled=true;if(compact){showSuggestions=true;UpdateLauncherLayout();searchTimer.Stop();await RefreshResults();if(showSuggestions&&!compact&&QueryBox.Text.Length==0)Results.Focus();return;}if(searchTimer.IsEnabled){searchTimer.Stop();await RefreshResults();}if(!e.IsRepeat&&QueryBox.IsKeyboardFocusWithin&&(AnswerWithLevel(false)||await TryWrittenOrder()))return;await ExecuteSelected();}
             else if(StepPhoto(e.Key))e.Handled=true;
             else if((e.Key is Key.Down or Key.Up) && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin))
             {if(compact){showSuggestions=true;UpdateLauncherLayout();searchTimer.Stop();await RefreshResults();if(showSuggestions&&!compact&&QueryBox.Text.Length==0)Results.Focus();e.Handled=true;return;}scroller?.Stop();var delta=e.Key==Key.Down ? 1 : -1;if(Results.Items.Count>0){Results.SelectedIndex=Math.Clamp(Results.SelectedIndex+delta,0,Results.Items.Count-1);Results.ScrollIntoView(Results.SelectedItem);}e.Handled=true;}
