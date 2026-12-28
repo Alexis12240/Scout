@@ -239,7 +239,7 @@ public partial class WidgetsContent : UserControl
         BatteryRow.Visibility=battery?Visibility.Visible:Visibility.Collapsed;
         if(state is null)return;
         DriveName.Text=(English?"Drive ":"Disco ")+state.Drive;
-        DriveBar.Value=state.Used;
+        DriveBar.Value=state.FreeShare;
         DriveText.Text=OwnWidgets.Free(state.Free,English);
         BatteryBar.Value=state.Battery??0;
         BatteryText.Text=battery?OwnWidgets.Battery(state,English):"";
