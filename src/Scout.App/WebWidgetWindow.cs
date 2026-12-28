@@ -60,7 +60,6 @@ internal sealed partial class WebWidgetWindow : Window
     internal event Action? Slept;
     /// <summary>Gone for good.</summary>
     internal event Action? Finished;
-    internal event Action? ExpandRequested;
     internal event Action? Sounding;
     /// <summary>The window of its page has just come on screen.</summary>
     internal event Action? PageShown;
@@ -92,7 +91,7 @@ internal sealed partial class WebWidgetWindow : Window
         glass.Unsettled+=StartTicking;
         focus.Unsettled+=StartTicking;focus.Jumped+=ShowFocus;
         frame.CloseRequested+=()=>Leave();
-        frame.ExpandRequested+=()=>ExpandRequested?.Invoke();
+        frame.ExpandRequested+=ToggleLarge;
         frame.RetryRequested+=()=>{if(this.page?.State==WebPageState.Refused)Refused?.Invoke(false);this.page?.Retry();};
         // With nothing before it, back is the welcome.
         frame.BackRequested+=()=>{if(this.page?.Back()!=true)ShowWelcome();};
@@ -266,7 +265,7 @@ internal sealed partial class WebWidgetWindow : Window
         body.BeginAnimation(OpacityProperty,null);
         glass.Detach();
         focus.Watch(false);
-        ForgetAside();
+        ForgetAside();LeaveLarge();
         Hide();
         Slept?.Invoke();
     }
@@ -369,9 +368,9 @@ internal sealed partial class WebWidgetWindow : Window
     void Follow()
     {
         double scale=VisualTreeHelper.GetDpi(this).DpiScaleX;
-        var (corner,right)=place(new Size((Width-Room*2)*scale,(Height-Room*2)*scale),scale);
+        var (corner,right)=PlaceFor(new Size((Width-Room*2)*scale,(Height-Room*2)*scale),scale);
         // The place is always on the screen of the bar; the size may be too much for it.
-        if(FitScreen(ScreenAt(new Rect(corner,new Size(2,2))),scale))(corner,right)=place(new Size((Width-Room*2)*scale,(Height-Room*2)*scale),scale);
+        if(FitScreen(ScreenAt(new Rect(corner,new Size(2,2))),scale))(corner,right)=PlaceFor(new Size((Width-Room*2)*scale,(Height-Room*2)*scale),scale);
         fromRight=right;
         SetWindowPos(Handle,IntPtr.Zero,(int)Math.Round(corner.X-Room*scale),(int)Math.Round(corner.Y-Room*scale),0,0,NoSize|NoZOrder|NoActivate);
         Pose(growth);
@@ -409,7 +408,7 @@ internal sealed partial class WebWidgetWindow : Window
 
     // One that is still loading always has its place, so it loads at its size. Once ready, it is only cropped while the glass moves:
     // it comes on screen when the browser is done, at any moment, and whole it would be seen outside the glass.
-    void FitPage(){if(AtRest||!turning&&!PageBelongs)PlacePage();}
+    void FitPage(){if(settling)return;if(AtRest||!turning&&!PageBelongs)PlacePage();}
 
     readonly List<Thumb> grips=[];
 
@@ -428,7 +427,8 @@ internal sealed partial class WebWidgetWindow : Window
             if(x==1)Width=Math.Clamp(Width+e.HorizontalChange,WebWidgetState.LeastWidthOf(Page.Id)+Room*2,Math.Max(WebWidgetState.LeastWidthOf(Page.Id),area.Width/scale)+Room*2);
             if(y==1)Height=Math.Clamp(Height+e.VerticalChange,WebWidgetState.LeastHeight+Room*2,Math.Max(WebWidgetState.LeastHeight,area.Height/scale)+Room*2);
         };
-        grip.DragCompleted+=(_,_)=>sizes.Keep(Page.Id,Width-Room*2,Height-Room*2);
+        // Large it is only for now: the size to come back to stays.
+        grip.DragCompleted+=(_,_)=>{if(!large)sizes.Keep(Page.Id,Width-Room*2,Height-Room*2);};
         grips.Add(grip);
         body.Children.Add(grip);
     }

@@ -21,7 +21,6 @@ public partial class WebWidgetFrame : UserControl
     public WebWidgetFrame()
     {
         InitializeComponent();
-        Label(Expand,English?"Open in the large panel":"Ampliar al panel grande");
         Label(CloseButton,English?"Close":"Cerrar");
         Retry.Content=English?"Retry":"Reintentar";
         Label(Back,English?"Back":"Atrás");
@@ -38,7 +37,7 @@ public partial class WebWidgetFrame : UserControl
         UiText.Bind(Outside,ContentControl.ContentProperty,UiStrings.AccountOutside);
         Blocked.Click+=(_,_)=>RefusalRequested?.Invoke();
         Outside.Click+=(_,_)=>OutsideRequested?.Invoke();
-        ShowPinned(false);
+        ShowPinned(false);ShowLarge(false);
         ShowState(WebPageState.Opening);
     }
 
@@ -168,6 +167,12 @@ public partial class WebWidgetFrame : UserControl
         // The first one stays while there is somewhere to go, so the other does not change place under the pointer.
         Back.Visibility=back||forward&&!welcoming?Visibility.Visible:Visibility.Collapsed;Back.IsEnabled=back;
         Forward.Visibility=forward?Visibility.Visible:Visibility.Collapsed;
+    }
+
+    internal void ShowLarge(bool large)
+    {
+        Label(Expand,large?English?"Back to its size":"Volver a su tamaño":English?"Make it larger":"Ampliar");
+        Expand.Content=Resources[large?"ShrinkGlyph":"ExpandGlyph"];
     }
 
     internal void ShowPinned(bool pinned)

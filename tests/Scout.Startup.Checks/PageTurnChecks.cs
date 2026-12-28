@@ -89,6 +89,21 @@ internal static partial class Program
             Check(opening.All(one=>Within(one.Page,one.Glass)),"turn: the page never comes out of the glass");
             var whole=Browser();
 
+            // Large and back: the same page, in sight all the way.
+            void Resize()=>((System.Windows.Controls.Button)frame.FindName("Expand")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            foreach(string way in new[]{"grow","shrink"})
+            {
+                var from=Glass();
+                var film=await Film(way,Resize,Still);
+                var to=Glass();
+                Check(way=="grow"?to.Width>from.Width+50:to==page1&&Browser()==whole,$"turn: {way}, it ends with its size ({from} to {to})");
+                Check(film.Any(one=>one.Glass.Width>Math.Min(from.Width,to.Width)+4&&one.Glass.Width<Math.Max(from.Width,to.Width)-4),$"turn: {way}, it passes through the sizes in between");
+                Check(film.All(one=>!one.Page.IsEmpty&&Within(one.Page,one.Glass)),$"turn: {way}, the page is seen all the way and never comes out of the glass");
+                // Growing it goes one frame behind, or it would come out. A frame is told more than once.
+                var steps=film.Where((one,i)=>i==0||one!=film[i-1]).ToList();
+                Check(steps.Zip(steps.Skip(1)).All(two=>two.Second.Page.Width>=Math.Min(two.First.Glass.Width,two.Second.Glass.Width)-40),$"turn: {way}, the page fills its glass");
+            }
+
             var home=await Film("page-to-welcome",()=>small.ShowWelcome(),Still);
             var cover=Glass();
             Check(Math.Abs(home[0].Glass.Width-page1.Width)<=2&&Math.Abs(home[0].Glass.Height-page1.Height)<=2,"turn: going back starts at the size of the page");
