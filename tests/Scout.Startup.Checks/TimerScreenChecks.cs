@@ -62,12 +62,12 @@ internal static partial class Program
             // Dropped where the bar is, it is out of its way while Scout is on screen, and back after it.
             Call(window,"ShowScout");await Until(()=>window.IsVisible,"Scout on screen");
             var bar=window.BarBounds;var over=new Rect(window.PointToScreen(bar.TopLeft),window.PointToScreen(bar.BottomRight));
-            Call(window,"KeepTimerPlace",new Rect(new Point(area.Right-home.Width-16,over.Top),home.Size));
+            Call(window,"KeepTimerPlace",new Rect(new Point(area.Right-home.Width-16,over.Top),home.Size),default(Vector));
             capsule.Follow(atOnce:true);await Task.Delay(400);
             Check(!BesideBar.Covers(capsule.GlassBounds,over),$"timer: it never covers the bar ({capsule.GlassBounds}, bar {over})");
             window.Hide();await Task.Delay(700);
             Check(Math.Abs(capsule.GlassBounds.Top-over.Top)<=2,$"timer: with Scout gone it goes back to its height ({capsule.GlassBounds.Top}, {over.Top})");
-            Call(window,"KeepTimerPlace",new Rect(new Point(area.Left+30,area.Top+200),home.Size));
+            Call(window,"KeepTimerPlace",new Rect(new Point(area.Left+30,area.Top+200),home.Size),default(Vector));
             capsule.Follow(atOnce:true);
             Check(settings.TimerLeft&&capsule.GlassBounds.Left-area.Left is >=15 and <=40&&Math.Abs(capsule.GlassBounds.Top-area.Top-200)<=2,$"timer: dropped at the left it stays there ({capsule.GlassBounds})");
 

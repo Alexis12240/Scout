@@ -65,7 +65,7 @@ internal sealed class LiquidMenuMorph
     /// <param name="shadow">Its shadow, as large as the menu and outside it, which grows with it.</param>
     public static LiquidMenuMorph? Open(FrameworkElement menu, FrameworkElement origin, double corner, bool keys = false, UIElement? rows = null, ContactShadow? shadow = null, bool keepButton = false)
     {
-        if (!ScoutMotion.Enabled || !origin.IsVisible) return null;
+        if (!Motion.Enabled || !origin.IsVisible) return null;
         var morph = new LiquidMenuMorph(menu, origin, corner, keys, rows, shadow) { keepButton = keepButton };
         morph.Begin();
         return morph;
@@ -166,7 +166,7 @@ internal sealed class LiquidMenuMorph
     /// <param name="withKeys">Asked for with the keyboard: it takes half as long.</param>
     public bool Close(Action done, bool withKeys = false)
     {
-        if (closing || !ScoutMotion.Enabled || !menu.IsLoaded || !origin.IsVisible || menu.ActualWidth < 1 || menu.ActualHeight < 1)
+        if (closing || !Motion.Enabled || !menu.IsLoaded || !origin.IsVisible || menu.ActualWidth < 1 || menu.ActualHeight < 1)
         {
             Stop();
             return false;
