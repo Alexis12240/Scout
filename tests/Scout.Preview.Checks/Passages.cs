@@ -171,6 +171,9 @@ internal static partial class Program
         foreach (string photo in photos) WritePicture(photo);
         string inner = Directory.CreateDirectory(Path.Combine(library, "Guardado")).FullName, note = Path.Combine(inner, "Nota.txt");
         File.WriteAllText(note, "Aquí se guarda el topacio.");
+        string report = Path.Combine(inner, "Residencia.docx");
+        WriteReport(report);
+        File.SetLastWriteTime(report, DateTime.Now.AddDays(-1));
         new ScoutSettings { Roots = [library], UILanguage = "es-MX", SemanticEnabled = false, StartWithWindows = false, UseWindowsKey = false, UseBackdrop = false, UseAnimations = false, CompactLauncher = false }.Save();
         var window = new MainWindow { ManualInitialization = true, ShowInTaskbar = false, Left = -25000, Top = -25000, Width = 730 };
         object? Get(string name) => typeof(MainWindow).GetField(name, any)!.GetValue(window);
@@ -221,7 +224,23 @@ internal static partial class Program
             Send(items, System.Windows.Input.Key.Enter);
             await Until(() => (string?)Get("previewPath") == note && Big()?.FindName("Text") is RichTextBox box && InSight(box, "topacio"), "Photos: and what is in it too");
             typeof(MainWindow).GetMethod("BackFromPreview", any)!.Invoke(window, null);
-            await Until(() => (string?)Get("previewPath") == inner && Inside()?.Items.Count > 0, "Photos: Esc goes back to the folder");
+            await Until(() => (string?)Get("previewPath") == inner && Inside()?.SelectedItem is PreviewView.PlaceEntry { } row && row.Path == note, "Photos: Esc goes back to the folder, at the file that was being seen");
+            // A Word document is seen beside the list of the folder, and grows from there without being read again.
+            items = Inside()!;
+            items.SelectedItem = items.Items.OfType<PreviewView.PlaceEntry>().First(r => r.Path == report);
+            await Until(() => Big()?.Inside is { } side && Board(side) is { IsVisible: true } board && board.Drawn.Any(), "Folder: a document of Word is drawn beside the list of its folder");
+            await Task.Delay(400);
+            Save(window, "Carpeta-con-documento");
+            var beside = Big()!.Inside!;
+            Scroller(beside).ScrollToVerticalOffset(Scroller(beside).ScrollableHeight); await Settle();
+            int reading = Board(beside)!.Page;
+            Click(beside, "MaximizeButton");
+            await Until(() => (string?)Get("previewPath") == report && ReferenceEquals(Big(), beside) && !beside.Beside, "Folder: its button makes it big, and it is the same document");
+            await Settle();
+            Check(reading > 0 && Board(beside)!.Page == reading && !window.LauncherPanel.IsVisible, $"Folder: at the page that was being read, {reading + 1} and {Board(beside)!.Page + 1}");
+            Save(window, "Carpeta-documento-grande");
+            typeof(MainWindow).GetMethod("BackFromPreview", any)!.Invoke(window, null);
+            await Until(() => (string?)Get("previewPath") == inner && Inside()?.SelectedItem is PreviewView.PlaceEntry { } row && row.Path == report && Big()?.Inside is not null, "Folder: and Esc goes back to its list, with it chosen");
             typeof(MainWindow).GetMethod("BackFromPreview", any)!.Invoke(window, null);
             await Settle();
             Check(!(bool)Get("previewOpen")! && window.LauncherPanel.IsVisible, "Photos: and then to the results");

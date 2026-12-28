@@ -24,7 +24,7 @@ internal sealed class ShortcutKeys : Button
     {
         this.title=title;this.mayBeEmpty=mayBeEmpty;this.chord=chord;
         SetResourceReference(StyleProperty,"QuietButton");
-        MinHeight=32;MinWidth=92;Padding=new Thickness(6,3,6,3);
+        MinHeight=32;MinWidth=92;Padding=new Thickness(6,3,6,3);Margin=new Thickness(0);
         HorizontalContentAlignment=HorizontalAlignment.Center;
         Click+=(_,_)=>{if(Listening)Stop();else Listen();};
         LostKeyboardFocus+=(_,_)=>Stop();

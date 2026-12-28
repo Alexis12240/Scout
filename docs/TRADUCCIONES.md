@@ -2347,7 +2347,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Shortcut.CopyHint` | `Scout.App` | `ShortcutCopyHint` | Copiar dónde está, o su enlace. | Copy where it is, or its link. |
 | `Shortcut.InformationHint` | `Scout.App` | `ShortcutInformationHint` | Tamaño, fecha y lugar. | Size, date and place. |
 | `Shortcut.ElevateHint` | `Scout.App` | `ShortcutElevateHint` | Solo para aplicaciones. | Only for applications. |
-| `Shortcut.Mine` | `Scout.App` | `ShortcutMine` | Tus comandos | Your commands |
+| `Shortcut.Mine` | `Scout.App` | `ShortcutMine` | Agregar comandos | Add commands |
 | `Shortcut.MineHint` | `Scout.App` | `ShortcutMineHint` | Agrega uno y ponle sus teclas. A una aplicación o un archivo se le ponen al anclarlo. | Add one and give it its keys. An application or a file gets them when you pin it. |
 | `Shortcut.Add` | `Scout.App` | `ShortcutAdd` | Agregar un comando | Add a command |
 | `Shortcut.Remove` | `Scout.App` | `ShortcutRemove` | Quitar {0} | Remove {0} |

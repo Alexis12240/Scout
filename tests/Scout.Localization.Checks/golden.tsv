@@ -3561,8 +3561,8 @@ K	Shortcut.InformationName	es-MX	Información
 K	Shortcut.InformationName	en-US	Information
 K	Shortcut.LegacyHelper	es-MX	Auxiliar anterior conectado; la próxima actualización incorpora comprobación de salud.
 K	Shortcut.LegacyHelper	en-US	Previous helper connected; the next update adds health monitoring.
-K	Shortcut.Mine	es-MX	Tus comandos
-K	Shortcut.Mine	en-US	Your commands
+K	Shortcut.Mine	es-MX	Agregar comandos
+K	Shortcut.Mine	en-US	Add commands
 K	Shortcut.MineHint	es-MX	Agrega uno y ponle sus teclas. A una aplicación o un archivo se le ponen al anclarlo.
 K	Shortcut.MineHint	en-US	Add one and give it its keys. An application or a file gets them when you pin it.
 K	Shortcut.NeedsResult	es-MX	Elige primero un resultado.

@@ -2298,7 +2298,7 @@ public static partial class UiStrings
     public static readonly UiString ShortcutCopyHint=S("Shortcut.CopyHint","Copiar dónde está, o su enlace.","Copy where it is, or its link.");
     public static readonly UiString ShortcutInformationHint=S("Shortcut.InformationHint","Tamaño, fecha y lugar.","Size, date and place.");
     public static readonly UiString ShortcutElevateHint=S("Shortcut.ElevateHint","Solo para aplicaciones.","Only for applications.");
-    public static readonly UiString ShortcutMine=S("Shortcut.Mine","Tus comandos","Your commands");
+    public static readonly UiString ShortcutMine=S("Shortcut.Mine","Agregar comandos","Add commands");
     public static readonly UiString ShortcutMineHint=S("Shortcut.MineHint","Agrega uno y ponle sus teclas. A una aplicación o un archivo se le ponen al anclarlo.","Add one and give it its keys. An application or a file gets them when you pin it.");
     public static readonly UiString ShortcutAdd=S("Shortcut.Add","Agregar un comando","Add a command");
     public static readonly UiString ShortcutRemove=S("Shortcut.Remove","Quitar {0}","Remove {0}");
