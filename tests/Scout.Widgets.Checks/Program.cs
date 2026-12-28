@@ -318,8 +318,14 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
 
     Check(OwnWidgets.Free(121L << 30, false) == "121 GB libres", "Free space");
     var laptop = new MachineState("C", 1, 2, 0.41, TimeSpan.FromMinutes(130));
-    Check(OwnWidgets.Battery(laptop, false) == "2 h 10 min", "Battery shows the time left when Windows knows it");
-    Check(OwnWidgets.Battery(laptop with { Left = null }, false) == "41 %", "Otherwise the percentage");
+    Check(OwnWidgets.Battery(laptop, false) == "41 % · 2 h 10 min", "Battery shows its percentage and the time left when Windows knows it");
+    Check(OwnWidgets.Battery(laptop with { Left = null }, false) == "41 %", "Otherwise only the percentage");
+    var steady = new SteadyTime(); var minute = new DateTime(2026, 12, 28, 2, 0, 0, DateTimeKind.Utc);
+    TimeSpan? After(params int[] readings) { foreach (int left in readings) { minute = minute.AddMinutes(1); steady.Hear(TimeSpan.FromMinutes(left), minute); } return steady.Left(minute); }
+    Check(After(606) is null && After(75, 80, 78) is null, "A time that jumps from ten hours to one is not said");
+    Check(After(77, 76, 75, 74, 73, 73, 72, 72, 71, 70) == TimeSpan.FromMinutes(75), "Once it has held for a while it is, without false precision");
+    steady.Hear(null, minute); Check(steady.Left(minute) is null && After(75, 75) is null, "Plugged in and out again, it starts over");
+    Check(new MachineState("C", 1, 4).FreeShare == 0.25 && new MachineState("C", 0, 0).FreeShare == 0, "The drive bar shows what is free, as its text says");
     Check(OwnWidgets.Battery(laptop with { Charging = true }, false) == "41 %, cargando", "And says that it is charging");
 }
 
@@ -403,7 +409,7 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
         Check(!TimerText.Asks(text), $"«{text}» does not open the timer");
     void Said(string text, int seconds, string? name = null) =>
         Check(TimerText.Ordered(text) is { } read && read.Time == TimeSpan.FromSeconds(seconds) && read.Name == name, $"«{text}» said is a timer");
-    Said("Pon un temporizador de 10 minutos.", 600); Said("¿Ponme un temporizador de diez minutos?", 600); Said("Temporizador de media hora", 1800); Said("pon un temporizador de una hora y media", 5400);
+    Said("Pon un temporizador de 10 minutos.", 600); Said("¿Puedes poner un temporizador de cinco minutos, por favor?", 300); Said("Quiero que pongas un temporizador de diez minutos", 600); Said("¿Ponme un temporizador de diez minutos?", 600); Said("Temporizador de media hora", 1800); Said("pon un temporizador de una hora y media", 5400);
     Said("Avísame en veinticinco minutos.", 1500); Said("avísame dentro de una hora", 3600); Said("pon un temporizador de cinco minutos para la pasta", 300, "la pasta"); Said("Set a timer for twenty five minutes.", 1500); Said("remind me in half an hour", 1800);
     foreach (var text in new[] { "25 min", "pon música", "avísame", "avísame cuando llegue", "abre el temporizador" })
         Check(TimerText.Ordered(text) is null && !TimerText.Asks(text), $"«{text}» said is another order");
@@ -608,6 +614,30 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(WebNap.Words(all[0], 1, false) == "1 mensaje sin leer" && WebNap.Words(all[0], 3, false) == "3 mensajes sin leer" && WebNap.Words(all[3], 2, false) == "2 avisos nuevos", "The words agree with the number");
 }
 
+// The order of the cards
+{
+    Check(OwnWidgets.Order([]).SequenceEqual(OwnWidgets.DefaultOrder), "Until the user changes it, the order is the usual one");
+    Check(OwnWidgets.Order(["machine", "gone", "timer", "machine"]).SequenceEqual(["agenda", "tasks", "machine", "open", "timer", "reading", "copied"]), "What was kept is respected, and new cards go after the one they follow");
+    Check(OwnWidgets.Arrange(["agenda", "tasks", "timer", "reading", "copied", "machine", "open"], ["machine", "timer", "copied", "open"]).SequenceEqual(["agenda", "tasks", "machine", "reading", "timer", "copied", "open"]), "The cards that are off do not move");
+    string folder = Path.Combine(Path.GetTempPath(), "scout-order-" + Guid.NewGuid().ToString("N"));
+    var kept = ScoutSettings.Load(folder); kept.WidgetOrder = ["open", "timer"]; kept.Save(folder);
+    Check(ScoutSettings.Load(folder).WidgetOrder.SequenceEqual(["open", "timer"]), "The order is remembered");
+    Directory.Delete(folder, true);
+}
+
+// The tone of the timer and its place on the screen
+{
+    var fresh = new ScoutSettings();
+    Check(fresh is { TimerTone: TimerTones.Wood, TimerOnScreen: true, TimerLeft: false, TimerAcross: null, TimerHeight: 0.75 }, "The timer starts on screen, at the right and with the wooden tone");
+    Check(TimerTones.All.Length == 7 && TimerTones.All.All(tone => TimerTones.Label(tone) is not null && TimerTones.Normalize(tone) == tone) && TimerTones.Normalize("bell") == TimerTones.Wood && TimerTones.Normalize(null) == TimerTones.Wood, "Every tone has a name, and an unknown one is the usual");
+    string folder = Path.Combine(Path.GetTempPath(), "scout-tone-" + Guid.NewGuid().ToString("N"));
+    var kept = ScoutSettings.Load(folder); kept.TimerTone = TimerTones.Harp; kept.TimerToneFile = "a.mp3"; kept.TimerLeft = true; kept.TimerAcross = 0.3; kept.TimerHeight = 0.2; kept.TimerOnScreen = false; kept.Save(folder);
+    Check(ScoutSettings.Load(folder) is { TimerTone: TimerTones.Harp, TimerToneFile: "a.mp3", TimerLeft: true, TimerAcross: 0.3, TimerHeight: 0.2, TimerOnScreen: false }, "What the user chose is remembered");
+    kept.TimerTone = "gone"; kept.TimerHeight = 7; kept.TimerAcross = -2; kept.Save(folder);
+    Check(ScoutSettings.Load(folder) is { TimerTone: TimerTones.Wood, TimerHeight: 1, TimerAcross: 0 }, "A setting that makes no sense does not break it");
+    Directory.Delete(folder, true);
+}
+
 // Last things copied
 {
     var texts = new CopiedTexts();
@@ -622,6 +652,9 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     texts.Heard("  \n", 11);
     texts.Heard(new string('x', CopiedTexts.Longest + 1), 12);
     Check(changes == 0 && texts.Items.Count == 5, "The same text, blanks and very long texts change nothing");
+    texts.Heard("f \r\n", 13);
+    Check(texts.Items.SequenceEqual(["f \r\n", "d", "e", "c", "b"]), "The same words with another space or line at the end are the same text");
+    texts.Heard("f", 14); texts.Heard("d", 15); changes = 0;
     texts.PutBack(20, 23);
     texts.Heard("c", 21);
     texts.Heard("c", 23);
@@ -631,6 +664,19 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     texts.PutBack(uint.MaxValue, 1);
     texts.Heard("z", 0);
     Check(texts.Items[0] == "c", "The number of the clipboard may start over");
+    changes = 0;
+    texts.Remove("d");
+    texts.Remove("never copied");
+    Check(changes == 1 && !texts.Items.Contains("d") && texts.Items.Count == 4, "One text can be forgotten without touching the others");
+    var three = texts.Items.ToArray();
+    int place = texts.Remove(three[1]);
+    texts.Restore(three[1], place);
+    Check(place == 1 && texts.Items.SequenceEqual(three), "Taking back a removal puts the text in the same place");
+    place = texts.Remove(three[2]); texts.Heard(three[2] + " ", 30); texts.Restore(three[2], place);
+    Check(texts.Items.Count(text => text.Trim() == three[2].Trim()) == 1, "Copied again before taking it back, it is not repeated");
+    texts.Remove("w"); foreach (string text in new[] { "p", "q", "r", "s", "t" }) texts.Add(text);
+    texts.Remove("p"); texts.Add("u"); texts.Restore("p", 4);
+    Check(texts.Items.Count == CopiedTexts.Kept, "What comes back never makes the list longer than it is");
     texts.Clear();
     Check(texts.Items.Count == 0, "Emptying forgets everything");
 

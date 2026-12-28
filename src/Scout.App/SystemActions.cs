@@ -102,9 +102,6 @@ internal static class SystemActions
             });
             return UiText.Get(UiStrings.RequestedBrightness,percent);
         }
-        else if(id=="play-pause")Native.KeyChord(0xB3);
-        else if(id=="media-next")Native.KeyChord(0xB0);
-        else if(id=="media-prev")Native.KeyChord(0xB1);
         else if(id=="clipboard-clear")await SharedClipboard.Clear();
         else if(id=="recycle-empty")
         { var handle=new System.Windows.Interop.WindowInteropHelper(owner).Handle;var result=await OffWindow.Run(()=>Native.SHEmptyRecycleBin(handle,null,0));if(result<0)System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(result);return UiText.Get(UiStrings.RequestSentWindowsRecycle); }

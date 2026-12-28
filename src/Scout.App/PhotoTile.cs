@@ -13,8 +13,8 @@ namespace Scout;
 /// there is none, its icon stays in its place.</summary>
 internal sealed class PhotoTile : StackPanel
 {
-    internal const double PictureHeight=112;
-    readonly Border picture=new(){Height=PictureHeight,CornerRadius=new CornerRadius(9)};
+    internal const double PictureHeight=112,Corner=9;
+    readonly Border picture=new(){Height=PictureHeight,CornerRadius=new CornerRadius(Corner)};
     readonly System.Windows.Shapes.Path fallback=new(){Width=26,Height=26,Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
     readonly TextBlock name=new(){FontSize=12.5,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(3,5,3,1)};
     CancellationTokenSource? loading;
@@ -37,6 +37,9 @@ internal sealed class PhotoTile : StackPanel
         var tile=new PhotoTile{DataContext=item,Margin=new Thickness(0)};
         tile.picture.Height=76;tile.name.Visibility=Visibility.Collapsed;return tile;
     }
+    /// <summary>The picture without its name.</summary>
+    internal Border Frame=>picture;
+    internal ImageSource? Picture=>(picture.Background as ImageBrush)?.ImageSource;
     internal bool ShowsPicture=>picture.Background is ImageBrush;
     void Rest(){picture.SetResourceReference(Border.BackgroundProperty,"IconSurfaceBrush");fallback.Visibility=Visibility.Visible;}
     void Stop(){loading?.Cancel();loading=null;}

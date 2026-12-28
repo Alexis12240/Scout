@@ -67,10 +67,15 @@ public partial class MainWindow
     GridLength pagePreviewWidth;
     void ShowScoutInformation()
     {
-        var page=AboutPage.Build(settings.BrandColor,typeof(MainWindow).Assembly.GetName().Version?.ToString(3)??"dev",ShowReleaseUpdates,()=>BackInternalPage());
+        var page=AboutPage.Build(settings.BrandColor,typeof(MainWindow).Assembly.GetName().Version?.ToString(3)??"dev",ShowReleaseUpdates,ShowLegal,()=>BackInternalPage());
         // About is an internal page, never a file preview layered underneath an
         // existing preferences editor. This also flushes/closes that editor.
         ShowInternalPage(UiText.Get(UiStrings.AboutTitle),page);
+    }
+    void ShowLegal()
+    {
+        ShowInternalPage(UiText.Get(UiStrings.LegalTitle),LegalPage.Build());
+        internalPageBack=()=>{CloseInternalPage(false);ShowScoutInformation();return true;};
     }
     const double PageHeight=620;
     double? previousPageHeight,previousPageWidth;

@@ -33,6 +33,7 @@ internal static partial class Program
         if(command.FirstOrDefault()=="--multimodal")return RunMultimodal(command);
         if(command.FirstOrDefault()=="--dictation")return RunDictationChecks(command);
         if(command.FirstOrDefault()=="--microphone-sound")return RunMicrophoneSound(command);
+        if(command.FirstOrDefault()=="--dictation-live")return RunLiveDictationChecks(command);
         if(command.FirstOrDefault()=="--microphone")return RunMicrophoneChecks(command);
         if(command.FirstOrDefault()=="--reliability")return RunReliabilityChecks(command);
         AllowAnimations(command);
@@ -124,10 +125,12 @@ internal static partial class Program
                 if(command.Contains("--shortcuts"))await RunShortcutChecks(window);
                 if(command.Contains("--page-turn"))await RunPageTurnChecks(window);
                 if(command.Contains("--smoothness"))await RunSmoothnessChecks(window,store,library);
+                if(command.Contains("--small-touches"))await RunSmallTouchChecks(window,store,library);
+                if(command.Contains("--timer"))await RunTimerScreenChecks(window);
                 if(command.Contains("--quiet-notices"))await RunQuietNoticeChecks(window);
                 if(command.Contains("--entrance"))await RunEntranceChecks(window);
                 if(command.Contains("--first-run"))await RunFirstRunChecks(window);
-                if(command.Contains("--voice-orders"))await RunVoiceOrderChecks(window);
+                if(command.Contains("--voice-orders")){await RunLevelChecks(window);await RunVoiceOrderChecks(window);await RunWidgetOrderChecks(window,store,library);}
                 if(command.Contains("--key-bridge"))await RunKeyBridgeChecks(window);
                 if(command.Contains("--incident-ui")||command.Contains("--incident-hidden"))await RunIncidentUiChecks(window,root);
                 if(command.Contains("--catalog-live"))await RunCatalogLiveChecks(window,store,library,root);

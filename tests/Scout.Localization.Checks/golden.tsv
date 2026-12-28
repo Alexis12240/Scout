@@ -1,14 +1,8 @@
 # Scout localization golden snapshot (UTF-8, LF; \\ \t \n \r escaped). Regenerate only for reviewed text changes; es-MX rows never change.
-K	About.Credits	es-MX	Scout: licencia Apache 2.0.\nIconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).\nLetra: Google Sans e Inter (SIL OFL 1.1).\nPiezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).\nLos modelos que descargas conservan su propia licencia.
-K	About.Credits	en-US	Scout: Apache License 2.0.\nIcons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).\nTypefaces: Google Sans and Inter (SIL OFL 1.1).\nParts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).\nThe models you download keep their own license.
 K	About.Description	es-MX	Lanzador y búsqueda local para Windows.\n\nArchivos, aplicaciones y acciones en un mismo buscador.\nBúsqueda por significado con EmbeddingGemma 2 opcional.\n\nVersión {0} · desarrollo sin firma de editor.
 K	About.Description	en-US	Launcher and local search for Windows.\n\nFiles, applications and actions in one search box.\nOptional semantic search with EmbeddingGemma 2.\n\nVersion {0} · development build without publisher signing.
 K	About.Done	es-MX	Listo
 K	About.Done	en-US	Done
-K	About.LicenseTexts	es-MX	Ver los textos completos
-K	About.LicenseTexts	en-US	See the full texts
-K	About.Licenses	es-MX	Licencias
-K	About.Licenses	en-US	Licenses
 K	About.Summary	es-MX	Archivos, apps y acciones en un solo buscador para Windows.
 K	About.Summary	en-US	Files, apps and actions in one search box for Windows.
 K	About.Title	es-MX	Acerca de Scout
@@ -101,6 +95,16 @@ K	AppPreview.StartMenu	es-MX	Acceso del menú Inicio
 K	AppPreview.StartMenu	en-US	Start menu shortcut
 K	AppPreview.Store	es-MX	Catálogo de aplicaciones de Windows
 K	AppPreview.Store	en-US	Windows app catalog
+K	Ask.ClearCopied	es-MX	¿Vaciar los {0} textos que copiaste?
+K	Ask.ClearCopied	en-US	Clear the {0} texts you copied?
+K	Ask.ClearCopied.Action	es-MX	Vaciar lo copiado
+K	Ask.ClearCopied.Action	en-US	Clear what I copied
+K	Ask.ClearCopied.After	es-MX	Se borran de esta lista y no se pueden recuperar.
+K	Ask.ClearCopied.After	en-US	They are deleted from this list and cannot be recovered.
+K	Ask.ClearCopied.AfterOne	es-MX	Se borra de esta lista y no se puede recuperar.
+K	Ask.ClearCopied.AfterOne	en-US	It is deleted from this list and cannot be recovered.
+K	Ask.ClearCopiedOne	es-MX	¿Vaciar el texto que copiaste?
+K	Ask.ClearCopiedOne	en-US	Clear the text you copied?
 K	Ask.CloseAction	es-MX	Cerrar ventanas
 K	Ask.CloseAction	en-US	Close windows
 K	Ask.CloseMany	es-MX	¿Cerrar {0} ventanas?
@@ -827,6 +831,8 @@ K	Command.windows-terminal.Detail	es-MX	Abre Windows Terminal; si no está dispo
 K	Command.windows-terminal.Detail	en-US	Open Windows Terminal; if unavailable, open PowerShell.
 K	Command.windows-terminal.Title	es-MX	Windows Terminal
 K	Command.windows-terminal.Title	en-US	Windows Terminal
+K	Copied.Removed	es-MX	Texto quitado
+K	Copied.Removed	en-US	Text removed
 K	Diagnostics.EventsHeading	es-MX	\nEventos de diagnóstico:
 K	Diagnostics.EventsHeading	en-US	\nDiagnostic events:
 K	Diagnostics.InferencePolicy	es-MX	 · inferencia GPU: {0}, lotes de {1}; GPU de otros programas: {2}
@@ -951,8 +957,16 @@ K	Edit.Paste	es-MX	Pegar
 K	Edit.Paste	en-US	Paste
 K	Edit.SelectAll	es-MX	Seleccionar todo
 K	Edit.SelectAll	en-US	Select all
+K	Empty.Elsewhere	es-MX	Hay {0} en {1}.
+K	Empty.Elsewhere	en-US	There are {0} in {1}.
+K	Empty.ElsewhereMany	es-MX	Hay más de {0} en {1}.
+K	Empty.ElsewhereMany	en-US	There are more than {0} in {1}.
+K	Empty.ElsewhereOne	es-MX	Hay 1 en {0}.
+K	Empty.ElsewhereOne	en-US	There is 1 in {0}.
 K	Empty.Hint	es-MX	Prueba otro término o busca en Internet.
 K	Empty.Hint	en-US	Try another term or search the web.
+K	Empty.InFilter	es-MX	Nada en {0}.
+K	Empty.InFilter	en-US	Nothing in {0}.
 K	Empty.IndexHint	es-MX	El índice local aún no está disponible. Puedes buscar en Internet.
 K	Empty.IndexHint	en-US	The local index is not available yet. You can search the web.
 K	Empty.IndexHint.Brief	es-MX	Puedes buscar en Internet mientras se prepara.
@@ -971,6 +985,12 @@ K	Empty.ScopeHint	es-MX	Prueba otro término, revisa las carpetas incluidas en E
 K	Empty.ScopeHint	en-US	Try another term, review included folders in Status, or search the web.
 K	Empty.Searching	es-MX	Buscando coincidencias locales…
 K	Empty.Searching	en-US	Searching for local matches…
+K	Empty.SeeIt	es-MX	Verlo
+K	Empty.SeeIt	en-US	See it
+K	Empty.SeeMany	es-MX	Verlos
+K	Empty.SeeMany	en-US	See them
+K	Empty.SeeThem	es-MX	Ver los {0}
+K	Empty.SeeThem	en-US	See all {0}
 K	Empty.Title	es-MX	No se encontraron coincidencias locales
 K	Empty.Title	en-US	No local matches found
 K	Engine.PowerPending	es-MX	Pendiente
@@ -1231,12 +1251,34 @@ K	Footer.ShortcutBusy	es-MX	Atajo ocupado: usa la bandeja
 K	Footer.ShortcutBusy	en-US	Shortcut unavailable: use the tray
 K	Footer.Web	es-MX	Internet integrado
 K	Footer.Web	en-US	Built-in browser
-K	Frames.Line	es-MX	{0}: {1} cuadros por segundo · {2} % tarde · {3} tropiezos · el peor, {4} ms · {5} s
-K	Frames.Line	en-US	{0}: {1} frames per second · {2} % late · {3} stumbles · worst {4} ms · {5} s
+K	Frames.Glass	es-MX	Cristal: el fondo llega en {0} ms, {1} cuadros · en reposo, {2} fondos nuevos en {3} s
+K	Frames.Glass	en-US	Glass: the background arrives in {0} ms, {1} frames · at rest, {2} new backgrounds in {3} s
+K	Frames.Line	es-MX	{0}: {1} cuadros por segundo · 95 de cada 100 en {6} ms · {7} % pierden su turno · {2} % tarde · {3} tropiezos · el peor, {4} ms · {5} s
+K	Frames.Line	en-US	{0}: {1} frames per second · 95 in 100 within {6} ms · {7} % miss their turn · {2} % late · {3} stumbles · worst {4} ms · {5} s
 K	Frames.None	es-MX	Fluidez: todavía sin datos
 K	Frames.None	en-US	Smoothness: no data yet
 K	Frames.Title	es-MX	Fluidez: pantalla a {0} Hz · hilo de la ventana al {1} %
 K	Frames.Title	en-US	Smoothness: {0} Hz screen · window thread at {1} %
+K	Greeting.0140.Look	es-MX	Fotos y documentos sin salir
+K	Greeting.0140.Look	en-US	Photos and documents without leaving
+K	Greeting.0140.LookNote	es-MX	Filtra los resultados y míralos aquí mismo.
+K	Greeting.0140.LookNote	en-US	Filter the results and look at them right here.
+K	Greeting.0140.Voice	es-MX	Habla en vez de escribir
+K	Greeting.0140.Voice	en-US	Speak instead of typing
+K	Greeting.0140.VoiceNote	es-MX	Toca el micrófono y di qué quieres buscar.
+K	Greeting.0140.VoiceNote	en-US	Press the microphone and say what to search for.
+K	Greeting.0140.Widgets	es-MX	Widgets a un toque
+K	Greeting.0140.Widgets	en-US	Widgets one click away
+K	Greeting.0140.WidgetsNote	es-MX	WhatsApp, tu música y tu calendario se abren dentro de Scout.
+K	Greeting.0140.WidgetsNote	en-US	WhatsApp, your music and your calendar open inside Scout.
+K	Greeting.Everything	es-MX	Ver todo lo nuevo
+K	Greeting.Everything	en-US	See everything new
+K	Greeting.Start	es-MX	Empezar
+K	Greeting.Start	en-US	Start
+K	Greeting.Title	es-MX	Hola de nuevo
+K	Greeting.Title	en-US	Hello again
+K	Greeting.Version	es-MX	Scout se actualizó a la versión {0}. Tus ajustes y cuentas siguen igual.
+K	Greeting.Version	en-US	Scout was updated to version {0}. Your settings and accounts are as you left them.
 K	Group.AlsoIn	es-MX	También en
 K	Group.AlsoIn	en-US	Also on
 K	Group.Analysis	es-MX	Qué analiza
@@ -1281,6 +1323,10 @@ K	Group.Learning	es-MX	Lo que aprende de ti
 K	Group.Learning	en-US	What it learns from you
 K	Group.Libraries	es-MX	Contenido · bibliotecas
 K	Group.Libraries	en-US	Content · libraries
+K	Group.MostUsed	es-MX	Lo que más usas
+K	Group.MostUsed	en-US	Most used
+K	Group.Opened	es-MX	Lo último que abriste
+K	Group.Opened	en-US	Last opened
 K	Group.Opening	es-MX	Abrir Scout
 K	Group.Opening	en-US	Opening Scout
 K	Group.Pinned	es-MX	Fijados
@@ -1423,6 +1469,86 @@ K	Legacy.NtfsMenu	es-MX	Indexación rápida NTFS…
 K	Legacy.NtfsMenu	en-US	Fast NTFS indexing…
 K	Legacy.NtfsTitle	es-MX	Núcleo de indexación NTFS
 K	Legacy.NtfsTitle	en-US	NTFS indexing core
+K	Legal.Agree	es-MX	Al instalar aceptas los {0}. Lee también la {1} y las {2}.
+K	Legal.Agree	en-US	By installing you accept the {0}. See also {1} and {2}.
+K	Legal.AgreeLicenses	es-MX	licencias
+K	Legal.AgreeLicenses	en-US	licenses
+K	Legal.AgreePrivacy	es-MX	privacidad
+K	Legal.AgreePrivacy	en-US	privacy
+K	Legal.AgreeTerms	es-MX	términos
+K	Legal.AgreeTerms	en-US	terms
+K	Legal.Licenses	es-MX	Licencias
+K	Legal.Licenses	en-US	Licenses
+K	Legal.LicensesLook	es-MX	Letra e iconos
+K	Legal.LicensesLook	en-US	Typefaces and icons
+K	Legal.LicensesLookText	es-MX	Google Sans e Inter (SIL OFL 1.1). Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).
+K	Legal.LicensesLookText	en-US	Google Sans and Inter (SIL OFL 1.1). Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).
+K	Legal.LicensesModels	es-MX	Modelos
+K	Legal.LicensesModels	en-US	Models
+K	Legal.LicensesModelsText	es-MX	EmbeddingGemma 2 de Google (Apache 2.0) y Whisper de OpenAI (MIT). Los que descargues después conservan su propia licencia.
+K	Legal.LicensesModelsText	en-US	Google EmbeddingGemma 2 (Apache 2.0) and OpenAI Whisper (MIT). The ones you download later keep their own license.
+K	Legal.LicensesParts	es-MX	Piezas
+K	Legal.LicensesParts	en-US	Parts
+K	Legal.LicensesPartsText	es-MX	.NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD y DigUp (MIT). SQLitePCLRaw, PdfPig y sherpa-onnx (Apache 2.0). PDFium (BSD y Apache 2.0). SQLite (dominio público). WebView2 (Microsoft).
+K	Legal.LicensesPartsText	en-US	.NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD and DigUp (MIT). SQLitePCLRaw, PdfPig and sherpa-onnx (Apache 2.0). PDFium (BSD and Apache 2.0). SQLite (public domain). WebView2 (Microsoft).
+K	Legal.LicensesScout	es-MX	El programa
+K	Legal.LicensesScout	en-US	The program
+K	Legal.LicensesScoutText	es-MX	Scout, licencia Apache 2.0. © 2026 Alexis Pérez.
+K	Legal.LicensesScoutText	en-US	Scout, Apache License 2.0. © 2026 Alexis Pérez.
+K	Legal.LicensesTools	es-MX	Programas aparte
+K	Legal.LicensesTools	en-US	Separate programs
+K	Legal.LicensesToolsText	es-MX	FFmpeg (GPL 3.0), para leer audio y video, y Poppler (GPL 2.0 o posterior), para leer PDF. Su código está en ffmpeg.org y poppler.freedesktop.org.
+K	Legal.LicensesToolsText	en-US	FFmpeg (GPL 3.0), to read audio and video, and Poppler (GPL 2.0 or later), to read PDFs. Their source code is at ffmpeg.org and poppler.freedesktop.org.
+K	Legal.Privacy	es-MX	Privacidad
+K	Legal.Privacy	en-US	Privacy
+K	Legal.PrivacyErase	es-MX	Cómo borrarlo
+K	Legal.PrivacyErase	en-US	How to erase it
+K	Legal.PrivacyEraseText	es-MX	Al desinstalar puedes elegir que se borren también tus datos de Scout.
+K	Legal.PrivacyEraseText	en-US	When you uninstall you can choose to erase your Scout data too.
+K	Legal.PrivacyInternet	es-MX	Cuándo usa internet
+K	Legal.PrivacyInternet	en-US	When it uses the internet
+K	Legal.PrivacyInternetText	es-MX	Para buscar actualizaciones, bajar modelos y piezas de GitHub y Hugging Face, leer el calendario que conectes y mostrar las páginas que enciendas. Si buscas en internet, tu búsqueda va a Google. Esos sitios ven tu dirección de internet. El aviso de actualizaciones se apaga en Ajustes.
+K	Legal.PrivacyInternetText	en-US	To look for updates, download models and parts from GitHub and Hugging Face, read the calendar you connect and show the pages you turn on. If you search the web, your search goes to Google. Those sites see your internet address. Update notices can be turned off in Settings.
+K	Legal.PrivacyLocal	es-MX	Lo tuyo se queda en tu PC
+K	Legal.PrivacyLocal	en-US	What is yours stays on your PC
+K	Legal.PrivacyLocalText	es-MX	Scout no tiene cuentas ni servidores propios, y no envía estadísticas a su autor. El índice de tus archivos, tus ajustes y lo último que abriste se guardan en tu usuario de Windows.
+K	Legal.PrivacyLocalText	en-US	Scout has no accounts or servers of its own, and sends no statistics to its author. The index of your files, your settings and what you opened last are kept in your Windows user.
+K	Legal.PrivacyScreen	es-MX	Pantalla, teclado y lo que copias
+K	Legal.PrivacyScreen	en-US	Screen, keyboard and what you copy
+K	Legal.PrivacyScreenText	es-MX	Para dibujar el cristal, Scout mira la pantalla detrás de su ventana y no la guarda. Del teclado solo busca su atajo. «Lo último que copiaste» viene apagado; si lo enciendes, se olvida al cerrar Scout.
+K	Legal.PrivacyScreenText	en-US	To draw the glass, Scout looks at the screen behind its window and does not keep it. From the keyboard it only looks for its shortcut. “Last copied” starts off; if you turn it on, it is forgotten when Scout closes.
+K	Legal.PrivacyVoice	es-MX	Tu voz
+K	Legal.PrivacyVoice	en-US	Your voice
+K	Legal.PrivacyVoiceText	es-MX	El dictado y «Hey Scout» funcionan en tu PC, sin enviar audio a internet. Las grabaciones no se conservan. Si entrenas «Hey Scout», tu perfil de voz se guarda en la carpeta de Scout.
+K	Legal.PrivacyVoiceText	en-US	Dictation and “Hey Scout” run on your PC and send no audio to the internet. Recordings are not kept. If you train “Hey Scout”, your voice profile is kept in the Scout folder.
+K	Legal.PrivacyWeb	es-MX	Páginas dentro de Scout
+K	Legal.PrivacyWeb	en-US	Pages inside Scout
+K	Legal.PrivacyWebText	es-MX	Las muestra WebView2, de Microsoft. Incluye Microsoft Defender SmartScreen, que recopila información tuya y la envía a Microsoft según su declaración de privacidad: aka.ms/privacy. WebView2 también envía a Microsoft datos de diagnóstico. Tus sesiones y las contraseñas que decidas guardar quedan en tu PC.
+K	Legal.PrivacyWebText	en-US	They are shown by Microsoft WebView2. It includes Microsoft Defender SmartScreen, which collects and sends your information to Microsoft as described in its privacy statement: aka.ms/privacy. WebView2 also sends diagnostic data to Microsoft. Your sessions and any passwords you choose to save stay on your PC.
+K	Legal.Terms	es-MX	Términos
+K	Legal.Terms	en-US	Terms
+K	Legal.TermsActions	es-MX	Lo que le pides
+K	Legal.TermsActions	en-US	What you ask it to do
+K	Legal.TermsActionsText	es-MX	Scout puede abrir y mover archivos, enviarlos a la papelera y cambiar ajustes de Windows cuando se lo pides. Revisa lo que dice antes de confirmar.
+K	Legal.TermsActionsText	en-US	Scout can open and move files, send them to the recycle bin and change Windows settings when you ask. Read what it says before you confirm.
+K	Legal.TermsOthers	es-MX	Servicios de otras empresas
+K	Legal.TermsOthers	en-US	Services of other companies
+K	Legal.TermsOthersText	es-MX	WhatsApp, Spotify, Apple Music, Google y las demás páginas tienen sus propias condiciones. Scout solo las muestra: no las representa ni responde por ellas.
+K	Legal.TermsOthersText	en-US	WhatsApp, Spotify, Apple Music, Google and the other pages have their own terms. Scout only shows them: it does not represent them or answer for them.
+K	Legal.TermsWarranty	es-MX	Sin garantía
+K	Legal.TermsWarranty	en-US	No warranty
+K	Legal.TermsWarrantyText	es-MX	Scout se entrega tal como está. Hasta donde la ley lo permite, su autor no responde por daños ni por datos perdidos. Guarda una copia de lo que te importa.
+K	Legal.TermsWarrantyText	en-US	Scout is provided as is. As far as the law allows, its author is not liable for damages or lost data. Keep a copy of what matters to you.
+K	Legal.TermsWhat	es-MX	Qué es Scout
+K	Legal.TermsWhat	en-US	What Scout is
+K	Legal.TermsWhatText	es-MX	Scout busca y abre lo que tienes en tu PC. Es gratis y de código abierto, con licencia Apache 2.0: puedes usarlo, copiarlo y cambiarlo. Si algo de aquí choca con esa licencia, vale la licencia.
+K	Legal.TermsWhatText	en-US	Scout finds and opens what is on your PC. It is free and open source under the Apache 2.0 license: you may use it, copy it and change it. If anything here conflicts with that license, the license applies.
+K	Legal.Texts	es-MX	Ver los textos completos
+K	Legal.Texts	en-US	See the full texts
+K	Legal.TextsFailed	es-MX	No se pudo abrir la carpeta de licencias
+K	Legal.TextsFailed	en-US	The licenses folder could not be opened
+K	Legal.Title	es-MX	Términos, privacidad y licencias
+K	Legal.Title	en-US	Terms, privacy and licenses
 K	Media.AsrEnginesUnavailable	es-MX	Motores de transcripción no disponibles: {0}
 K	Media.AsrEnginesUnavailable	en-US	Transcription engines unavailable: {0}
 K	Media.AtInstant	es-MX	 · instante {0} s
@@ -1633,6 +1759,10 @@ K	Models.CudaRetry	es-MX	Reintentar instalación CUDA
 K	Models.CudaRetry	en-US	Retry CUDA install
 K	Models.CudaTitle	es-MX	Aceleración NVIDIA CUDA
 K	Models.CudaTitle	en-US	NVIDIA CUDA Acceleration
+K	Models.Dictation	es-MX	Dictado
+K	Models.Dictation	en-US	Dictation
+K	Models.DictationSpanish	es-MX	Escribe en español mientras hablas y sin tarjeta gráfica. Con otro idioma, Scout dicta con el modelo de transcripción.
+K	Models.DictationSpanish	en-US	Writes Spanish as you speak, without a graphics card. In any other language, Scout dictates with the transcription model.
 K	Models.Download	es-MX	Descargar
 K	Models.Download	en-US	Download
 K	Models.Downloading	es-MX	Descargando… {0} de {1}
@@ -1741,6 +1871,20 @@ K	NowPlaying.Title	es-MX	Reproduciendo ahora
 K	NowPlaying.Title	en-US	Now Playing
 K	NowPlaying.Toggle	es-MX	Mostrar u ocultar Reproduciendo ahora (F4)
 K	NowPlaying.Toggle	en-US	Show or hide Now Playing (F4)
+K	Opened.Clear	es-MX	Borrar todo
+K	Opened.Clear	en-US	Clear all
+K	Opened.Cleared	es-MX	Lista borrada
+K	Opened.Cleared	en-US	List cleared
+K	Opened.Days	es-MX	hace {0} días
+K	Opened.Days	en-US	{0} days ago
+K	Opened.Hours	es-MX	hace {0} h
+K	Opened.Hours	en-US	{0} h ago
+K	Opened.Minutes	es-MX	hace {0} min
+K	Opened.Minutes	en-US	{0} min ago
+K	Opened.Now	es-MX	hace un momento
+K	Opened.Now	en-US	just now
+K	Opened.Yesterday	es-MX	ayer
+K	Opened.Yesterday	en-US	yesterday
 K	Page.Accept	es-MX	Aceptar
 K	Page.Accept	en-US	OK
 K	Page.Add	es-MX	Añadir
@@ -2587,8 +2731,8 @@ K	Search.Accessible	es-MX	Buscar apps, archivos o comandos
 K	Search.Accessible	en-US	Search apps, files or commands
 K	Search.AllFolders	es-MX	Todas las carpetas
 K	Search.AllFolders	en-US	All folders
-K	Search.Completion	es-MX	Flecha derecha para completar: {0}
-K	Search.Completion	en-US	Right arrow to complete: {0}
+K	Search.Completion	es-MX	Tabulador o flecha derecha para completar: {0}
+K	Search.Completion	en-US	Tab or right arrow to complete: {0}
 K	Search.ExecutableFile	es-MX	Archivo ejecutable · {0}
 K	Search.ExecutableFile	en-US	Executable file · {0}
 K	Search.ExecutableKind	es-MX	Ejecutable
@@ -2923,6 +3067,10 @@ K	Settings.OcrLanguageHint	es-MX	Usar un idioma ya instalado en Windows.
 K	Settings.OcrLanguageHint	en-US	Use a language already installed in Windows.
 K	Settings.OcrMissing	es-MX	No hay idiomas OCR instalados en Windows.
 K	Settings.OcrMissing	en-US	No OCR languages are installed in Windows.
+K	Settings.Opened	es-MX	Lo último que abriste
+K	Settings.Opened	en-US	Last opened
+K	Settings.Opened.Hint	es-MX	Aparece al bajar con la flecha sin escribir nada. Se guarda solo en este equipo.
+K	Settings.Opened.Hint	en-US	Shows when you press the Down arrow without typing. It stays on this computer.
 K	Settings.Options	es-MX	Opciones de Scout
 K	Settings.Options	en-US	Scout options
 K	Settings.OwnWidgets	es-MX	Widgets de Scout
@@ -3019,6 +3167,26 @@ K	Settings.Theme	es-MX	Tema
 K	Settings.Theme	en-US	Theme
 K	Settings.ThemeHint	es-MX	Elige claro, oscuro o el tema de Windows. La barra y los resultados siempre son oscuros.
 K	Settings.ThemeHint	en-US	Choose light, dark, or the Windows theme. The bar and results are always dark.
+K	Settings.TimerOnScreen	es-MX	Temporizador en pantalla
+K	Settings.TimerOnScreen	en-US	Timer on screen
+K	Settings.TimerOnScreenHint	es-MX	Mientras corre queda a la vista, también con Scout escondido. Muévelo y se queda donde lo sueltes, o lánzalo a una esquina o a media orilla. Se esconde cuando algo ocupa toda la pantalla.
+K	Settings.TimerOnScreenHint	en-US	While it runs it stays in sight, also with Scout hidden. Move it and it stays where you let it go, or throw it to a corner or the middle of a side. It hides when something fills the whole screen.
+K	Settings.TimerTone	es-MX	Tono del temporizador
+K	Settings.TimerTone	en-US	Timer tone
+K	Settings.TimerToneFile	es-MX	Tu sonido
+K	Settings.TimerToneFile	en-US	Your sound
+K	Settings.TimerToneFileHint	es-MX	Una canción o un sonido de tu equipo. Si lo mueves o lo borras, suena Madera.
+K	Settings.TimerToneFileHint	en-US	A song or a sound on your computer. If you move or delete it, Wood plays.
+K	Settings.TimerToneFiles	es-MX	Sonidos|*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac
+K	Settings.TimerToneFiles	en-US	Sounds|*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac
+K	Settings.TimerToneHint	es-MX	Suena al elegirlo. Al final se repite hasta que respondas, un minuto como máximo.
+K	Settings.TimerToneHint	en-US	It plays when you choose it. At the end it repeats until you answer, for a minute at most.
+K	Settings.TimerToneListen	es-MX	Escuchar
+K	Settings.TimerToneListen	en-US	Listen
+K	Settings.TimerTonePick	es-MX	Elegir archivo…
+K	Settings.TimerTonePick	en-US	Choose a file…
+K	Settings.TimerTonePickTitle	es-MX	Elige un sonido
+K	Settings.TimerTonePickTitle	en-US	Choose a sound
 K	Settings.Tint	es-MX	Tinte del cristal
 K	Settings.Tint	en-US	Glass tint
 K	Settings.Tint.Former	es-MX	Oscurecimiento
@@ -3065,6 +3233,10 @@ K	Settings.WidgetAgenda	es-MX	Tu siguiente cita
 K	Settings.WidgetAgenda	en-US	Your next appointment
 K	Settings.WidgetAgendaHint	es-MX	Pega la dirección secreta de tu calendario. En Google Calendar, desde la computadora: Configuración, tu calendario, «Integrar el calendario», «Dirección secreta en formato iCal». Quien tenga esa dirección puede ver tu calendario; Scout la guarda cifrada con tu usuario de Windows.
 K	Settings.WidgetAgendaHint	en-US	Paste the secret address of your calendar. In Google Calendar, on a computer: Settings, your calendar, “Integrate calendar”, “Secret address in iCal format”. Whoever has that address can see your calendar; Scout keeps it encrypted with your Windows user.
+K	Settings.WidgetBounce	es-MX	Al abrir los widgets
+K	Settings.WidgetBounce	en-US	When the widgets open
+K	Settings.WidgetBounceHint	es-MX	Cuánto rebota el cristal al abrirse: suave es 10 %; con más rebote, 25 %, como antes.
+K	Settings.WidgetBounceHint	en-US	How much the glass bounces as it opens: soft is 10%; livelier is 25%, as before.
 K	Settings.WidgetCopied	es-MX	Lo último que copiaste
 K	Settings.WidgetCopied	en-US	Last things you copied
 K	Settings.WidgetCopiedNote	es-MX	Los últimos cinco textos viven solo en la memoria y se borran al cerrar Scout. Un programa puede marcar una contraseña para que nadie la guarde, y Scout respeta esa marca. No todos la ponen: una contraseña copiada a mano desde una nota sí aparecería.
@@ -3383,8 +3555,8 @@ K	Status.LocalIndexPrefix	es-MX	Índice local:
 K	Status.LocalIndexPrefix	en-US	Local index: 
 K	Status.Multimedia	es-MX	Multimedia · imágenes, PDF, audio y vídeo
 K	Status.Multimedia	en-US	Media · images, PDF, audio and video
-K	Status.Page	es-MX	Estado
-K	Status.Page	en-US	Status
+K	Status.Page	es-MX	Estado de Scout
+K	Status.Page	en-US	Scout status
 K	Status.Preparing	es-MX	Preparando el índice local…
 K	Status.Preparing	en-US	Preparing the local index…
 K	Status.TextSemantic	es-MX	Texto · búsqueda por significado
@@ -3975,6 +4147,20 @@ K	Tint.Normal	es-MX	Normal
 K	Tint.Normal	en-US	Normal
 K	Tint.Recommended	es-MX	Recomendado
 K	Tint.Recommended	en-US	Recommended
+K	Tone.Harp	es-MX	Arpa
+K	Tone.Harp	en-US	Harp
+K	Tone.Kalimba	es-MX	Kalimba
+K	Tone.Kalimba	en-US	Kalimba
+K	Tone.Keys	es-MX	Teclas
+K	Tone.Keys	en-US	Keys
+K	Tone.Marimba	es-MX	Marimba
+K	Tone.Marimba	en-US	Marimba
+K	Tone.Own	es-MX	Uno tuyo
+K	Tone.Own	en-US	Your own
+K	Tone.Silence	es-MX	Silencio
+K	Tone.Silence	en-US	Silence
+K	Tone.Wood	es-MX	Madera
+K	Tone.Wood	en-US	Wood
 K	Tray.Appearance	es-MX	Apariencia y atajo…
 K	Tray.Appearance	en-US	Appearance and shortcut…
 K	Tray.CancelSemantic	es-MX	Cancelar tarea semántica
@@ -4173,6 +4359,8 @@ K	Voice.Muted	es-MX	Sonido silenciado
 K	Voice.Muted	en-US	Sound muted
 K	Voice.Next	es-MX	Siguiente canción
 K	Voice.Next	en-US	Next song
+K	Voice.NoApplication	es-MX	No encontré «{0}» entre tus aplicaciones
+K	Voice.NoApplication	en-US	«{0}» is not among your applications
 K	Voice.NoAudio	es-MX	No llega sonido de «{0}». Elige otro micrófono en Ajustes, Voz.
 K	Voice.NoAudio	en-US	No sound is coming from "{0}". Choose another microphone in Settings, Voice.
 K	Voice.NoBrightness	es-MX	No se pudo cambiar el brillo
@@ -4251,6 +4439,10 @@ K	Voice.Volume	es-MX	Volumen al {0} %
 K	Voice.Volume	en-US	Volume at {0}%
 K	WhatsNew.Title	es-MX	Novedades de Scout
 K	WhatsNew.Title	en-US	What's new in Scout
+K	WidgetBounce.Lively	es-MX	Con más rebote
+K	WidgetBounce.Lively	en-US	Livelier
+K	WidgetBounce.Soft	es-MX	Suave
+K	WidgetBounce.Soft	en-US	Soft
 K	Widgets.ShortcutHint	es-MX	Mayús F4 · Widgets
 K	Widgets.ShortcutHint	en-US	Shift F4 · Widgets
 K	Window.Back	es-MX	Volver
@@ -6375,7 +6567,7 @@ C	scout-ntfs	Category	es-MX	Scout
 C	scout-ntfs	Category	en-US	Scout
 C	scout-ntfs	Detail	es-MX	Mira cómo está y dale permiso si le falta.
 C	scout-ntfs	Detail	en-US	See how it is and give it permission if it needs it.
-C	scout-ntfs	Aliases	*	ntfs usn mft nucleo estado preparacion instalar indexacion rapida auxiliar permisos acceso volumen  Fast disk reading
+C	scout-ntfs	Aliases	*	ntfs usn mft nucleo estado preparacion instalar indexacion rapida auxiliar permisos acceso  Fast disk reading
 C	scout-pause	Title	es-MX	Pausar indexación
 C	scout-pause	Title	en-US	Pause indexing
 C	scout-pause	Category	es-MX	Scout
@@ -6509,6 +6701,13 @@ C	scout-pref-leer-texto-de-imagenes	Category	en-US	Scout
 C	scout-pref-leer-texto-de-imagenes	Detail	es-MX	Abrir este ajuste de Scout.
 C	scout-pref-leer-texto-de-imagenes	Detail	en-US	Open this Scout setting.
 C	scout-pref-leer-texto-de-imagenes	Aliases	*	scout Leer texto de imágenes Read image text ocr reconocer imagenes  Read image text · Scout
+C	scout-pref-lo-ultimo-que-abriste	Title	es-MX	Lo último que abriste · Scout
+C	scout-pref-lo-ultimo-que-abriste	Title	en-US	Last opened · Scout
+C	scout-pref-lo-ultimo-que-abriste	Category	es-MX	Scout
+C	scout-pref-lo-ultimo-que-abriste	Category	en-US	Scout
+C	scout-pref-lo-ultimo-que-abriste	Detail	es-MX	Abrir este ajuste de Scout.
+C	scout-pref-lo-ultimo-que-abriste	Detail	en-US	Open this Scout setting.
+C	scout-pref-lo-ultimo-que-abriste	Aliases	*	scout Lo último que abriste Last opened recientes ultimos archivos abiertos historial recent files history  Last opened · Scout
 C	scout-pref-mascota-de-scout	Title	es-MX	Mascota de Scout · Scout
 C	scout-pref-mascota-de-scout	Title	en-US	Scout mascot · Scout
 C	scout-pref-mascota-de-scout	Category	es-MX	Scout
@@ -6579,6 +6778,13 @@ C	scout-pref-procesamiento	Category	en-US	Scout
 C	scout-pref-procesamiento	Detail	es-MX	Abrir este ajuste de Scout.
 C	scout-pref-procesamiento	Detail	en-US	Open this Scout setting.
 C	scout-pref-procesamiento	Aliases	*	scout Procesamiento Processing   Processing · Scout
+C	scout-pref-rebote	Title	es-MX	Al abrir los widgets · Scout
+C	scout-pref-rebote	Title	en-US	When the widgets open · Scout
+C	scout-pref-rebote	Category	es-MX	Scout
+C	scout-pref-rebote	Category	en-US	Scout
+C	scout-pref-rebote	Detail	es-MX	Abrir este ajuste de Scout.
+C	scout-pref-rebote	Detail	en-US	Open this Scout setting.
+C	scout-pref-rebote	Aliases	*	scout Al abrir los widgets When the widgets open rebote rebota animacion resorte bounce spring  When the widgets open · Scout
 C	scout-pref-recordar-mis-elecciones-de-busqueda	Title	es-MX	Recordar mis elecciones de búsqueda · Scout
 C	scout-pref-recordar-mis-elecciones-de-busqueda	Title	en-US	Remember my search choices · Scout
 C	scout-pref-recordar-mis-elecciones-de-busqueda	Category	es-MX	Scout
@@ -7353,34 +7559,36 @@ P	0	scout-pref-ejecutable-nativo
 P	1	scout-pref-modelo-nativo
 P	2	scout-pref-movimiento
 P	3	scout-pref-entrada
-P	4	scout-pref-oscurecimiento
-P	5	scout-pref-tema
-P	6	scout-pref-tipografia
-P	7	scout-pref-transparencia
-P	8	scout-pref-actualizaciones
-P	9	scout-pref-atajo-alternativo
-P	10	scout-pref-barra-compacta
-P	11	scout-pref-buscar-actualizaciones
-P	12	scout-pref-desplazamiento-suavizado
-P	13	scout-pref-favoritos-automaticos
-P	14	scout-pref-iconos-de-controles
-P	15	scout-pref-idioma-de-la-interfaz
-P	16	scout-pref-inicio-automatico
-P	17	scout-pref-monitor-de-apertura
-P	18	scout-pref-nucleo-de-indexacion-ntfs
-P	19	scout-pref-preferencias-de-busqueda-locales
-P	20	scout-pref-recordar-mis-elecciones-de-busqueda
-P	21	scout-pref-tecla-windows
-P	22	scout-pref-color-de-scout
-P	23	scout-pref-mascota-de-scout
-P	24	scout-pref-alcance-del-siguiente-plan
-P	25	scout-pref-busqueda-por-significado
-P	26	scout-pref-contenido-multimedia
-P	27	scout-pref-dispositivo-del-motor-nativo
-P	28	scout-pref-idioma-del-texto-en-imagenes
-P	29	scout-pref-leer-texto-de-imagenes
-P	30	scout-pref-motor
-P	31	scout-pref-ocr-selectivo-de-paginas-pdf
-P	32	scout-pref-procesamiento
-P	33	scout-pref-rutas-efectivas-del-motor
-P	34	scout-pref-transcribir-audio
+P	4	scout-pref-rebote
+P	5	scout-pref-oscurecimiento
+P	6	scout-pref-tema
+P	7	scout-pref-tipografia
+P	8	scout-pref-transparencia
+P	9	scout-pref-actualizaciones
+P	10	scout-pref-atajo-alternativo
+P	11	scout-pref-barra-compacta
+P	12	scout-pref-buscar-actualizaciones
+P	13	scout-pref-desplazamiento-suavizado
+P	14	scout-pref-favoritos-automaticos
+P	15	scout-pref-iconos-de-controles
+P	16	scout-pref-idioma-de-la-interfaz
+P	17	scout-pref-inicio-automatico
+P	18	scout-pref-monitor-de-apertura
+P	19	scout-pref-nucleo-de-indexacion-ntfs
+P	20	scout-pref-preferencias-de-busqueda-locales
+P	21	scout-pref-recordar-mis-elecciones-de-busqueda
+P	22	scout-pref-tecla-windows
+P	23	scout-pref-color-de-scout
+P	24	scout-pref-mascota-de-scout
+P	25	scout-pref-alcance-del-siguiente-plan
+P	26	scout-pref-busqueda-por-significado
+P	27	scout-pref-contenido-multimedia
+P	28	scout-pref-dispositivo-del-motor-nativo
+P	29	scout-pref-idioma-del-texto-en-imagenes
+P	30	scout-pref-leer-texto-de-imagenes
+P	31	scout-pref-motor
+P	32	scout-pref-ocr-selectivo-de-paginas-pdf
+P	33	scout-pref-procesamiento
+P	34	scout-pref-rutas-efectivas-del-motor
+P	35	scout-pref-transcribir-audio
+P	36	scout-pref-lo-ultimo-que-abriste

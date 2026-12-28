@@ -17,10 +17,10 @@ public partial class MainWindow : IPageHolder
     (LiquidBackdropCapture? Live,Brush Material,double Edge) SmallGlass(Window window)
     {
         bool contrast=SystemParameters.HighContrast;
-        object? first=(object?)(widgetsPanel is {HandedOver:false} widgets?widgets:null)??(object?)webWidget??(object?)countdownNotice??(object?)newsNotice??ownNotice;
+        object? first=(object?)(widgetsPanel is {HandedOver:false} widgets?widgets:null)??(object?)webWidget??(object?)countdownNotice??(object?)newsNotice??(object?)ownNotice??timerCapsule;
         var live=contrast||!glassLive||!ReferenceEquals(first,window)?null:IsVisible?liquidBackdrop:AwayGlass(window);
         var material=!contrast&&live is null?LiquidBrushes.CreateFrost(true)
-            :window is NoticeWindow?LiquidBrushes.CreateBarGlass(LiquidBrushes.ActiveBackdropTint):LiquidBrushes.CreateWidgetsGlass(LiquidBrushes.ActiveBackdropTint);
+            :window is NoticeWindow or TimerCapsule?LiquidBrushes.CreateBarGlass(LiquidBrushes.ActiveBackdropTint):LiquidBrushes.CreateWidgetsGlass(LiquidBrushes.ActiveBackdropTint);
         return (live,material,contrast?0:BarRim.Opacity);
     }
 
@@ -64,10 +64,17 @@ public partial class MainWindow : IPageHolder
             var (live,material,edge)=SmallGlass(notice);
             notice.ShowGlass(live,material,edge);
             if(live is not null&&ReferenceEquals(live,liquidBackdrop))companion=notice.Handle;
-            notice.Follow();
+            notice.Follow(glide:true);
         }
+        if(timerCapsule is {Leaving:false} capsule)
+        {
+            var (live,material,edge)=SmallGlass(capsule);
+            capsule.ShowGlass(live,material,edge);
+            if(live is not null&&ReferenceEquals(live,liquidBackdrop))companion=capsule.Handle;
+        }
+        AskTimerRoom();
         // By now nobody draws with it.
-        if(IsVisible||awayWindow is not null&&!ReferenceEquals(awayWindow,(object?)webWidget??(object?)countdownNotice??(object?)newsNotice??ownNotice))
+        if(IsVisible||awayWindow is not null&&!ReferenceEquals(awayWindow,(object?)webWidget??(object?)countdownNotice??(object?)newsNotice??(object?)ownNotice??timerCapsule))
         {
             bool had=awayGlass is not null;
             DropAwayGlass();
@@ -113,7 +120,7 @@ public partial class MainWindow : IPageHolder
             if(window.IsVisible&&window.PageHandle is var page&&page!=IntPtr.Zero)pages.Add(page);
         }
         // Glass that may lie over a page needs all that is behind it.
-        bool over=widgetsPanel is not null||countdownNotice is not null||newsNotice is not null||ownNotice is not null;
+        bool over=widgetsPanel is not null||countdownNotice is not null||newsNotice is not null||ownNotice is not null||timerCapsule is not null;
         reading.CoverWith(over?[]:[..pages]);
     }
 }

@@ -27,8 +27,16 @@ internal static class ConfirmDialog
     internal static bool Ask(Window owner,Question question,Func<FrameworkElement>? field=null)
     {
         if(!activeOwners.Add(owner))return false;
-        var shades=Shade.Over(owner);
-        try{return Create(owner,question,field?.Invoke()).ShowDialog()==true;}
+        var origin=QuestionBirth.Origin();
+        // What can be taken back does not stop everything else: only what cannot is said with the rest in the dark.
+        var shades=question.Destroys?Shade.Over(owner):[];
+        if(Glass.Motion.Level!=Glass.MotionLevel.None)foreach(var shade in shades)shade.BeginAnimation(UIElement.OpacityProperty,Glass.Motion.Fade(1,0));
+        try
+        {
+            var dialog=Create(owner,question,field?.Invoke());
+            if(origin is not null)QuestionBirth.From(origin,dialog,owner);
+            return dialog.ShowDialog()==true;
+        }
         finally{foreach(var shade in shades)shade.Remove();activeOwners.Remove(owner);}
     }
     // Separate construction allows layout and native-composition verification
@@ -50,7 +58,7 @@ internal static class ConfirmDialog
         if(field is not null)panel.Children.Add(field);
         var row=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,28,0,0)};panel.Children.Add(row);
         var cancel=new Button{Content=question.Refuse??UiText.Get(UiStrings.Cancel),IsCancel=true,MinWidth=90,Margin=new Thickness(0,0,8,0)};cancel.SetResourceReference(FrameworkElement.StyleProperty,"LargeButton");
-        var accept=new Button{Content=question.Destroys?ButtonContent.WithTrash(question.Action,"DangerInk"):question.Action,MinWidth=90,Margin=new Thickness(0)};accept.SetResourceReference(FrameworkElement.StyleProperty,question.Destroys?"LargeDestroyButton":"LargePrimaryButton");
+        var accept=new Button{Content=question.Destroys?ButtonContent.WithTrash(question.Action):question.Action,MinWidth=90,Margin=new Thickness(0)};accept.SetResourceReference(FrameworkElement.StyleProperty,question.Destroys?"LargeDestroyButton":"LargePrimaryButton");
         AutomationProperties.SetName(accept,question.Action);
         // Space still presses it for whoever gets there with Tab.
         if(question.Destroys)accept.PreviewKeyDown+=(_,e)=>{if(e.Key is Key.Enter)e.Handled=true;};

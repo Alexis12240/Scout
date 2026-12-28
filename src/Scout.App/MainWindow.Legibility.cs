@@ -44,6 +44,7 @@ public partial class MainWindow
     }
     void OnBackdropSampled(Border lens,BackdropSample sample)
     {
+        LiftVeils();
         var island=ReferenceEquals(lens,LiquidBackdropLens)?barLegibility:ReferenceEquals(lens,ResultsBackdropLens)?panelLegibility:
             ReferenceEquals(lens,NowPlayingStrip?.BackdropLensBorder)?playerLegibility:null;
         if(ReferenceEquals(lens,ResultsBackdropLens))RefreshTintedButtons();

@@ -15,6 +15,12 @@ public readonly record struct Spring(double Duration, double Bounce)
     /// <summary>A small window or a notice that is born by the bar.</summary>
     public static readonly Spring Floating = new(0.35, 0.25);
 
+    /// <summary>The widgets, that open to stay and do not call for attention.</summary>
+    public static readonly Spring Opening = new(0.35, 0.10);
+
+    /// <summary>A piece that turns into another one: the widgets into a page, and back.</summary>
+    public static readonly Spring Page = new(0.35, 0.00);
+
     /// <summary>Glass that parts, or that is let go with impulse.</summary>
     public static readonly Spring Liquid = new(0.40, 0.20);
 
@@ -30,6 +36,13 @@ public readonly record struct Spring(double Duration, double Bounce)
 
     /// <summary>Seconds until less than a thousandth of the way is left.</summary>
     public double Settle => 1.5 * Duration / (1.0 - Bounce);
+
+    /// <summary>The way out of what was still coming: it starts with the speed it had, instead of stopping first, and is gone at the end.</summary>
+    /// <param name="from">How much of it there was.</param>
+    /// <param name="speed">How much more of it would have come in the time it takes to go.</param>
+    /// <param name="part">Of that time, 0 to 1.</param>
+    public static double Leave(double from, double speed, double part) =>
+        (1.0 - part) * (from + (from + Math.Max(speed, -from)) * part);
 
     /// <summary>Where a spring that starts still is after some seconds, from 0 to 1.</summary>
     public double At(double seconds)

@@ -91,7 +91,7 @@ public partial class PreviewView
     {
         bool has = sheet.Resources.MergedDictionaries.Contains(Paper);
         paper &= !ThemePalette.HighContrast;
-        if (paper && !has) sheet.Resources.MergedDictionaries.Add(Paper);
+        if (paper && !has) { sheet.Resources.MergedDictionaries.Add(Paper); Glass.Motion.Paper(sheet); }
         else if (!paper && has) sheet.Resources.MergedDictionaries.Remove(Paper);
     }
 
@@ -107,7 +107,6 @@ public partial class PreviewView
         Unloaded += (_, _) => loading.Stop();
         PreviewKeyDown += Back_Key;
         OfficePanel.SizeChanged += (_, _) => PlaceSlideThumbs();
-        TextPanel.SizeChanged += (_, _) => FitPaper();
         PictureScroller.SizeChanged += (_, _) => ShowPictureSize();
         PictureScroller.PreviewMouseLeftButtonDown += (_, e) =>
         {
@@ -209,6 +208,11 @@ public partial class PreviewView
         ShowSurface(PreviewSurface.Picture);
         ShowPictureSize();
     }
+
+    /// <summary>The picture once it is on screen, for the small one that grows into it.</summary>
+    internal System.Windows.Media.Imaging.BitmapSource? WholePicture => currentSurface == PreviewSurface.Picture && PictureSurface.ActualWidth > 0 ? Picture.Source as System.Windows.Media.Imaging.BitmapSource : null;
+    /// <summary>It turned out that there is no picture to show.</summary>
+    internal bool WithoutPicture => currentSurface is PreviewSurface.Nothing or PreviewSurface.Shell or PreviewSurface.Video;
 
     void ShowPictureSize()
     {

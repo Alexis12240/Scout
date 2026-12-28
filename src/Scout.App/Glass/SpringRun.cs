@@ -30,6 +30,9 @@ internal sealed class SpringRun(Action<double> pose, double near = 0.0005, Actio
         pose(At);
     }
 
+    /// <summary>What it measures was laid out again and this is where it is now. It keeps its speed.</summary>
+    internal void Shift(double by) => At += by;
+
     /// <summary>Leaves it where it is, without telling that it arrived.</summary>
     internal void Stop()
     {

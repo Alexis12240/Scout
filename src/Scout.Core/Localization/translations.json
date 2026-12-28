@@ -1840,6 +1840,34 @@
       "en-US": "At once"
     },
     {
+      "key": "Settings.WidgetBounce",
+      "field": "SettingsWidgetBounce",
+      "scope": "Scout.App",
+      "es-MX": "Al abrir los widgets",
+      "en-US": "When the widgets open"
+    },
+    {
+      "key": "Settings.WidgetBounceHint",
+      "field": "SettingsWidgetBounceHint",
+      "scope": "Scout.App",
+      "es-MX": "Cuánto rebota el cristal al abrirse: suave es 10 %; con más rebote, 25 %, como antes.",
+      "en-US": "How much the glass bounces as it opens: soft is 10%; livelier is 25%, as before."
+    },
+    {
+      "key": "WidgetBounce.Soft",
+      "field": "WidgetBounceSoft",
+      "scope": "Scout.App",
+      "es-MX": "Suave",
+      "en-US": "Soft"
+    },
+    {
+      "key": "WidgetBounce.Lively",
+      "field": "WidgetBounceLively",
+      "scope": "Scout.App",
+      "es-MX": "Con más rebote",
+      "en-US": "Livelier"
+    },
+    {
       "key": "Settings.MonitorHint",
       "field": "SettingsMonitorHint",
       "scope": "Scout.App",
@@ -9428,6 +9456,20 @@
       "en-US": "Audio and video transcription"
     },
     {
+      "key": "Models.Dictation",
+      "field": "ModelsDictation",
+      "scope": "Scout.App",
+      "es-MX": "Dictado",
+      "en-US": "Dictation"
+    },
+    {
+      "key": "Models.DictationSpanish",
+      "field": "ModelsDictationSpanish",
+      "scope": "Scout.App",
+      "es-MX": "Escribe en español mientras hablas y sin tarjeta gráfica. Con otro idioma, Scout dicta con el modelo de transcripción.",
+      "en-US": "Writes Spanish as you speak, without a graphics card. In any other language, Scout dictates with the transcription model."
+    },
+    {
       "key": "Models.InUse",
       "field": "ModelsInUse",
       "scope": "Scout.App",
@@ -13019,6 +13061,125 @@
       "en-US": "The last five texts live only in memory and are gone when Scout closes. A program can mark a password so nobody keeps it, and Scout respects that mark. Not all of them do: a password copied by hand from a note would show up."
     },
     {
+      "key": "Tone.Wood",
+      "field": "ToneWood",
+      "scope": "Scout.App",
+      "es-MX": "Madera",
+      "en-US": "Wood"
+    },
+    {
+      "key": "Tone.Marimba",
+      "field": "ToneMarimba",
+      "scope": "Scout.App",
+      "es-MX": "Marimba",
+      "en-US": "Marimba"
+    },
+    {
+      "key": "Tone.Kalimba",
+      "field": "ToneKalimba",
+      "scope": "Scout.App",
+      "es-MX": "Kalimba",
+      "en-US": "Kalimba"
+    },
+    {
+      "key": "Tone.Harp",
+      "field": "ToneHarp",
+      "scope": "Scout.App",
+      "es-MX": "Arpa",
+      "en-US": "Harp"
+    },
+    {
+      "key": "Tone.Keys",
+      "field": "ToneKeys",
+      "scope": "Scout.App",
+      "es-MX": "Teclas",
+      "en-US": "Keys"
+    },
+    {
+      "key": "Tone.Own",
+      "field": "ToneOwn",
+      "scope": "Scout.App",
+      "es-MX": "Uno tuyo",
+      "en-US": "Your own"
+    },
+    {
+      "key": "Tone.Silence",
+      "field": "ToneSilence",
+      "scope": "Scout.App",
+      "es-MX": "Silencio",
+      "en-US": "Silence"
+    },
+    {
+      "key": "Settings.TimerOnScreen",
+      "field": "SettingsTimerOnScreen",
+      "scope": "Scout.App",
+      "es-MX": "Temporizador en pantalla",
+      "en-US": "Timer on screen"
+    },
+    {
+      "key": "Settings.TimerOnScreenHint",
+      "field": "SettingsTimerOnScreenHint",
+      "scope": "Scout.App",
+      "es-MX": "Mientras corre queda a la vista, también con Scout escondido. Muévelo y se queda donde lo sueltes, o lánzalo a una esquina o a media orilla. Se esconde cuando algo ocupa toda la pantalla.",
+      "en-US": "While it runs it stays in sight, also with Scout hidden. Move it and it stays where you let it go, or throw it to a corner or the middle of a side. It hides when something fills the whole screen."
+    },
+    {
+      "key": "Settings.TimerTone",
+      "field": "SettingsTimerTone",
+      "scope": "Scout.App",
+      "es-MX": "Tono del temporizador",
+      "en-US": "Timer tone"
+    },
+    {
+      "key": "Settings.TimerToneHint",
+      "field": "SettingsTimerToneHint",
+      "scope": "Scout.App",
+      "es-MX": "Suena al elegirlo. Al final se repite hasta que respondas, un minuto como máximo.",
+      "en-US": "It plays when you choose it. At the end it repeats until you answer, for a minute at most."
+    },
+    {
+      "key": "Settings.TimerToneFile",
+      "field": "SettingsTimerToneFile",
+      "scope": "Scout.App",
+      "es-MX": "Tu sonido",
+      "en-US": "Your sound"
+    },
+    {
+      "key": "Settings.TimerToneFileHint",
+      "field": "SettingsTimerToneFileHint",
+      "scope": "Scout.App",
+      "es-MX": "Una canción o un sonido de tu equipo. Si lo mueves o lo borras, suena Madera.",
+      "en-US": "A song or a sound on your computer. If you move or delete it, Wood plays."
+    },
+    {
+      "key": "Settings.TimerToneListen",
+      "field": "SettingsTimerToneListen",
+      "scope": "Scout.App",
+      "es-MX": "Escuchar",
+      "en-US": "Listen"
+    },
+    {
+      "key": "Settings.TimerTonePick",
+      "field": "SettingsTimerTonePick",
+      "scope": "Scout.App",
+      "es-MX": "Elegir archivo…",
+      "en-US": "Choose a file…"
+    },
+    {
+      "key": "Settings.TimerTonePickTitle",
+      "field": "SettingsTimerTonePickTitle",
+      "scope": "Scout.App",
+      "es-MX": "Elige un sonido",
+      "en-US": "Choose a sound"
+    },
+    {
+      "key": "Settings.TimerToneFiles",
+      "field": "SettingsTimerToneFiles",
+      "scope": "Scout.App",
+      "es-MX": "Sonidos|*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac",
+      "en-US": "Sounds|*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac"
+    },
+    {
       "key": "Menu.Widgets",
       "field": "MenuWidgets",
       "scope": "Scout.App",
@@ -13087,6 +13248,356 @@
       "scope": "Scout.App",
       "es-MX": "Novedades de Scout",
       "en-US": "What's new in Scout"
+    },
+    {
+      "key": "Greeting.Title",
+      "field": "GreetingTitle",
+      "scope": "Scout.App",
+      "es-MX": "Hola de nuevo",
+      "en-US": "Hello again"
+    },
+    {
+      "key": "Greeting.Version",
+      "field": "GreetingVersion",
+      "scope": "Scout.App",
+      "es-MX": "Scout se actualizó a la versión {0}. Tus ajustes y cuentas siguen igual.",
+      "en-US": "Scout was updated to version {0}. Your settings and accounts are as you left them."
+    },
+    {
+      "key": "Greeting.Start",
+      "field": "GreetingStart",
+      "scope": "Scout.App",
+      "es-MX": "Empezar",
+      "en-US": "Start"
+    },
+    {
+      "key": "Greeting.Everything",
+      "field": "GreetingEverything",
+      "scope": "Scout.App",
+      "es-MX": "Ver todo lo nuevo",
+      "en-US": "See everything new"
+    },
+    {
+      "key": "Greeting.0140.Widgets",
+      "field": "Greeting0140Widgets",
+      "scope": "Scout.App",
+      "es-MX": "Widgets a un toque",
+      "en-US": "Widgets one click away"
+    },
+    {
+      "key": "Greeting.0140.WidgetsNote",
+      "field": "Greeting0140WidgetsNote",
+      "scope": "Scout.App",
+      "es-MX": "WhatsApp, tu música y tu calendario se abren dentro de Scout.",
+      "en-US": "WhatsApp, your music and your calendar open inside Scout."
+    },
+    {
+      "key": "Greeting.0140.Voice",
+      "field": "Greeting0140Voice",
+      "scope": "Scout.App",
+      "es-MX": "Habla en vez de escribir",
+      "en-US": "Speak instead of typing"
+    },
+    {
+      "key": "Greeting.0140.VoiceNote",
+      "field": "Greeting0140VoiceNote",
+      "scope": "Scout.App",
+      "es-MX": "Toca el micrófono y di qué quieres buscar.",
+      "en-US": "Press the microphone and say what to search for."
+    },
+    {
+      "key": "Greeting.0140.Look",
+      "field": "Greeting0140Look",
+      "scope": "Scout.App",
+      "es-MX": "Fotos y documentos sin salir",
+      "en-US": "Photos and documents without leaving"
+    },
+    {
+      "key": "Greeting.0140.LookNote",
+      "field": "Greeting0140LookNote",
+      "scope": "Scout.App",
+      "es-MX": "Filtra los resultados y míralos aquí mismo.",
+      "en-US": "Filter the results and look at them right here."
+    },
+    {
+      "key": "Legal.Terms",
+      "field": "LegalTerms",
+      "scope": "Scout.App",
+      "es-MX": "Términos",
+      "en-US": "Terms"
+    },
+    {
+      "key": "Legal.Privacy",
+      "field": "LegalPrivacy",
+      "scope": "Scout.App",
+      "es-MX": "Privacidad",
+      "en-US": "Privacy"
+    },
+    {
+      "key": "Legal.Licenses",
+      "field": "LegalLicenses",
+      "scope": "Scout.App",
+      "es-MX": "Licencias",
+      "en-US": "Licenses"
+    },
+    {
+      "key": "Legal.Title",
+      "field": "LegalTitle",
+      "scope": "Scout.App",
+      "es-MX": "Términos, privacidad y licencias",
+      "en-US": "Terms, privacy and licenses"
+    },
+    {
+      "key": "Legal.Agree",
+      "field": "LegalAgree",
+      "scope": "Scout.App",
+      "es-MX": "Al instalar aceptas los {0}. Lee también la {1} y las {2}.",
+      "en-US": "By installing you accept the {0}. See also {1} and {2}."
+    },
+    {
+      "key": "Legal.AgreeTerms",
+      "field": "LegalAgreeTerms",
+      "scope": "Scout.App",
+      "es-MX": "términos",
+      "en-US": "terms"
+    },
+    {
+      "key": "Legal.AgreePrivacy",
+      "field": "LegalAgreePrivacy",
+      "scope": "Scout.App",
+      "es-MX": "privacidad",
+      "en-US": "privacy"
+    },
+    {
+      "key": "Legal.AgreeLicenses",
+      "field": "LegalAgreeLicenses",
+      "scope": "Scout.App",
+      "es-MX": "licencias",
+      "en-US": "licenses"
+    },
+    {
+      "key": "Legal.TermsWhat",
+      "field": "LegalTermsWhat",
+      "scope": "Scout.App",
+      "es-MX": "Qué es Scout",
+      "en-US": "What Scout is"
+    },
+    {
+      "key": "Legal.TermsWhatText",
+      "field": "LegalTermsWhatText",
+      "scope": "Scout.App",
+      "es-MX": "Scout busca y abre lo que tienes en tu PC. Es gratis y de código abierto, con licencia Apache 2.0: puedes usarlo, copiarlo y cambiarlo. Si algo de aquí choca con esa licencia, vale la licencia.",
+      "en-US": "Scout finds and opens what is on your PC. It is free and open source under the Apache 2.0 license: you may use it, copy it and change it. If anything here conflicts with that license, the license applies."
+    },
+    {
+      "key": "Legal.TermsWarranty",
+      "field": "LegalTermsWarranty",
+      "scope": "Scout.App",
+      "es-MX": "Sin garantía",
+      "en-US": "No warranty"
+    },
+    {
+      "key": "Legal.TermsWarrantyText",
+      "field": "LegalTermsWarrantyText",
+      "scope": "Scout.App",
+      "es-MX": "Scout se entrega tal como está. Hasta donde la ley lo permite, su autor no responde por daños ni por datos perdidos. Guarda una copia de lo que te importa.",
+      "en-US": "Scout is provided as is. As far as the law allows, its author is not liable for damages or lost data. Keep a copy of what matters to you."
+    },
+    {
+      "key": "Legal.TermsActions",
+      "field": "LegalTermsActions",
+      "scope": "Scout.App",
+      "es-MX": "Lo que le pides",
+      "en-US": "What you ask it to do"
+    },
+    {
+      "key": "Legal.TermsActionsText",
+      "field": "LegalTermsActionsText",
+      "scope": "Scout.App",
+      "es-MX": "Scout puede abrir y mover archivos, enviarlos a la papelera y cambiar ajustes de Windows cuando se lo pides. Revisa lo que dice antes de confirmar.",
+      "en-US": "Scout can open and move files, send them to the recycle bin and change Windows settings when you ask. Read what it says before you confirm."
+    },
+    {
+      "key": "Legal.TermsOthers",
+      "field": "LegalTermsOthers",
+      "scope": "Scout.App",
+      "es-MX": "Servicios de otras empresas",
+      "en-US": "Services of other companies"
+    },
+    {
+      "key": "Legal.TermsOthersText",
+      "field": "LegalTermsOthersText",
+      "scope": "Scout.App",
+      "es-MX": "WhatsApp, Spotify, Apple Music, Google y las demás páginas tienen sus propias condiciones. Scout solo las muestra: no las representa ni responde por ellas.",
+      "en-US": "WhatsApp, Spotify, Apple Music, Google and the other pages have their own terms. Scout only shows them: it does not represent them or answer for them."
+    },
+    {
+      "key": "Legal.PrivacyLocal",
+      "field": "LegalPrivacyLocal",
+      "scope": "Scout.App",
+      "es-MX": "Lo tuyo se queda en tu PC",
+      "en-US": "What is yours stays on your PC"
+    },
+    {
+      "key": "Legal.PrivacyLocalText",
+      "field": "LegalPrivacyLocalText",
+      "scope": "Scout.App",
+      "es-MX": "Scout no tiene cuentas ni servidores propios, y no envía estadísticas a su autor. El índice de tus archivos, tus ajustes y lo último que abriste se guardan en tu usuario de Windows.",
+      "en-US": "Scout has no accounts or servers of its own, and sends no statistics to its author. The index of your files, your settings and what you opened last are kept in your Windows user."
+    },
+    {
+      "key": "Legal.PrivacyVoice",
+      "field": "LegalPrivacyVoice",
+      "scope": "Scout.App",
+      "es-MX": "Tu voz",
+      "en-US": "Your voice"
+    },
+    {
+      "key": "Legal.PrivacyVoiceText",
+      "field": "LegalPrivacyVoiceText",
+      "scope": "Scout.App",
+      "es-MX": "El dictado y «Hey Scout» funcionan en tu PC, sin enviar audio a internet. Las grabaciones no se conservan. Si entrenas «Hey Scout», tu perfil de voz se guarda en la carpeta de Scout.",
+      "en-US": "Dictation and “Hey Scout” run on your PC and send no audio to the internet. Recordings are not kept. If you train “Hey Scout”, your voice profile is kept in the Scout folder."
+    },
+    {
+      "key": "Legal.PrivacyScreen",
+      "field": "LegalPrivacyScreen",
+      "scope": "Scout.App",
+      "es-MX": "Pantalla, teclado y lo que copias",
+      "en-US": "Screen, keyboard and what you copy"
+    },
+    {
+      "key": "Legal.PrivacyScreenText",
+      "field": "LegalPrivacyScreenText",
+      "scope": "Scout.App",
+      "es-MX": "Para dibujar el cristal, Scout mira la pantalla detrás de su ventana y no la guarda. Del teclado solo busca su atajo. «Lo último que copiaste» viene apagado; si lo enciendes, se olvida al cerrar Scout.",
+      "en-US": "To draw the glass, Scout looks at the screen behind its window and does not keep it. From the keyboard it only looks for its shortcut. “Last copied” starts off; if you turn it on, it is forgotten when Scout closes."
+    },
+    {
+      "key": "Legal.PrivacyInternet",
+      "field": "LegalPrivacyInternet",
+      "scope": "Scout.App",
+      "es-MX": "Cuándo usa internet",
+      "en-US": "When it uses the internet"
+    },
+    {
+      "key": "Legal.PrivacyInternetText",
+      "field": "LegalPrivacyInternetText",
+      "scope": "Scout.App",
+      "es-MX": "Para buscar actualizaciones, bajar modelos y piezas de GitHub y Hugging Face, leer el calendario que conectes y mostrar las páginas que enciendas. Si buscas en internet, tu búsqueda va a Google. Esos sitios ven tu dirección de internet. El aviso de actualizaciones se apaga en Ajustes.",
+      "en-US": "To look for updates, download models and parts from GitHub and Hugging Face, read the calendar you connect and show the pages you turn on. If you search the web, your search goes to Google. Those sites see your internet address. Update notices can be turned off in Settings."
+    },
+    {
+      "key": "Legal.PrivacyWeb",
+      "field": "LegalPrivacyWeb",
+      "scope": "Scout.App",
+      "es-MX": "Páginas dentro de Scout",
+      "en-US": "Pages inside Scout"
+    },
+    {
+      "key": "Legal.PrivacyWebText",
+      "field": "LegalPrivacyWebText",
+      "scope": "Scout.App",
+      "es-MX": "Las muestra WebView2, de Microsoft. Incluye Microsoft Defender SmartScreen, que recopila información tuya y la envía a Microsoft según su declaración de privacidad: aka.ms/privacy. WebView2 también envía a Microsoft datos de diagnóstico. Tus sesiones y las contraseñas que decidas guardar quedan en tu PC.",
+      "en-US": "They are shown by Microsoft WebView2. It includes Microsoft Defender SmartScreen, which collects and sends your information to Microsoft as described in its privacy statement: aka.ms/privacy. WebView2 also sends diagnostic data to Microsoft. Your sessions and any passwords you choose to save stay on your PC."
+    },
+    {
+      "key": "Legal.PrivacyErase",
+      "field": "LegalPrivacyErase",
+      "scope": "Scout.App",
+      "es-MX": "Cómo borrarlo",
+      "en-US": "How to erase it"
+    },
+    {
+      "key": "Legal.PrivacyEraseText",
+      "field": "LegalPrivacyEraseText",
+      "scope": "Scout.App",
+      "es-MX": "Al desinstalar puedes elegir que se borren también tus datos de Scout.",
+      "en-US": "When you uninstall you can choose to erase your Scout data too."
+    },
+    {
+      "key": "Legal.LicensesScout",
+      "field": "LegalLicensesScout",
+      "scope": "Scout.App",
+      "es-MX": "El programa",
+      "en-US": "The program"
+    },
+    {
+      "key": "Legal.LicensesScoutText",
+      "field": "LegalLicensesScoutText",
+      "scope": "Scout.App",
+      "es-MX": "Scout, licencia Apache 2.0. © 2026 Alexis Pérez.",
+      "en-US": "Scout, Apache License 2.0. © 2026 Alexis Pérez."
+    },
+    {
+      "key": "Legal.LicensesParts",
+      "field": "LegalLicensesParts",
+      "scope": "Scout.App",
+      "es-MX": "Piezas",
+      "en-US": "Parts"
+    },
+    {
+      "key": "Legal.LicensesPartsText",
+      "field": "LegalLicensesPartsText",
+      "scope": "Scout.App",
+      "es-MX": ".NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD y DigUp (MIT). SQLitePCLRaw, PdfPig y sherpa-onnx (Apache 2.0). PDFium (BSD y Apache 2.0). SQLite (dominio público). WebView2 (Microsoft).",
+      "en-US": ".NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD and DigUp (MIT). SQLitePCLRaw, PdfPig and sherpa-onnx (Apache 2.0). PDFium (BSD and Apache 2.0). SQLite (public domain). WebView2 (Microsoft)."
+    },
+    {
+      "key": "Legal.LicensesTools",
+      "field": "LegalLicensesTools",
+      "scope": "Scout.App",
+      "es-MX": "Programas aparte",
+      "en-US": "Separate programs"
+    },
+    {
+      "key": "Legal.LicensesToolsText",
+      "field": "LegalLicensesToolsText",
+      "scope": "Scout.App",
+      "es-MX": "FFmpeg (GPL 3.0), para leer audio y video, y Poppler (GPL 2.0 o posterior), para leer PDF. Su código está en ffmpeg.org y poppler.freedesktop.org.",
+      "en-US": "FFmpeg (GPL 3.0), to read audio and video, and Poppler (GPL 2.0 or later), to read PDFs. Their source code is at ffmpeg.org and poppler.freedesktop.org."
+    },
+    {
+      "key": "Legal.LicensesLook",
+      "field": "LegalLicensesLook",
+      "scope": "Scout.App",
+      "es-MX": "Letra e iconos",
+      "en-US": "Typefaces and icons"
+    },
+    {
+      "key": "Legal.LicensesLookText",
+      "field": "LegalLicensesLookText",
+      "scope": "Scout.App",
+      "es-MX": "Google Sans e Inter (SIL OFL 1.1). Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).",
+      "en-US": "Google Sans and Inter (SIL OFL 1.1). Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT)."
+    },
+    {
+      "key": "Legal.LicensesModels",
+      "field": "LegalLicensesModels",
+      "scope": "Scout.App",
+      "es-MX": "Modelos",
+      "en-US": "Models"
+    },
+    {
+      "key": "Legal.LicensesModelsText",
+      "field": "LegalLicensesModelsText",
+      "scope": "Scout.App",
+      "es-MX": "EmbeddingGemma 2 de Google (Apache 2.0) y Whisper de OpenAI (MIT). Los que descargues después conservan su propia licencia.",
+      "en-US": "Google EmbeddingGemma 2 (Apache 2.0) and OpenAI Whisper (MIT). The ones you download later keep their own license."
+    },
+    {
+      "key": "Legal.Texts",
+      "field": "LegalTexts",
+      "scope": "Scout.App",
+      "es-MX": "Ver los textos completos",
+      "en-US": "See the full texts"
+    },
+    {
+      "key": "Legal.TextsFailed",
+      "field": "LegalTextsFailed",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo abrir la carpeta de licencias",
+      "en-US": "The licenses folder could not be opened"
     },
     {
       "key": "NowPlaying.Toggle",
@@ -13701,8 +14212,15 @@
       "key": "Frames.Line",
       "field": "FramesLine",
       "scope": "Scout.App",
-      "es-MX": "{0}: {1} cuadros por segundo · {2} % tarde · {3} tropiezos · el peor, {4} ms · {5} s",
-      "en-US": "{0}: {1} frames per second · {2} % late · {3} stumbles · worst {4} ms · {5} s"
+      "es-MX": "{0}: {1} cuadros por segundo · 95 de cada 100 en {6} ms · {7} % pierden su turno · {2} % tarde · {3} tropiezos · el peor, {4} ms · {5} s",
+      "en-US": "{0}: {1} frames per second · 95 in 100 within {6} ms · {7} % miss their turn · {2} % late · {3} stumbles · worst {4} ms · {5} s"
+    },
+    {
+      "key": "Frames.Glass",
+      "field": "FramesGlass",
+      "scope": "Scout.App",
+      "es-MX": "Cristal: el fondo llega en {0} ms, {1} cuadros · en reposo, {2} fondos nuevos en {3} s",
+      "en-US": "Glass: the background arrives in {0} ms, {1} frames · at rest, {2} new backgrounds in {3} s"
     },
     {
       "key": "Frames.None",
@@ -13766,27 +14284,6 @@
       "scope": "Scout.App",
       "es-MX": "En uso",
       "en-US": "In use"
-    },
-    {
-      "key": "About.Licenses",
-      "field": "AboutLicenses",
-      "scope": "Scout.App",
-      "es-MX": "Licencias",
-      "en-US": "Licenses"
-    },
-    {
-      "key": "About.LicenseTexts",
-      "field": "AboutLicenseTexts",
-      "scope": "Scout.App",
-      "es-MX": "Ver los textos completos",
-      "en-US": "See the full texts"
-    },
-    {
-      "key": "About.Credits",
-      "field": "AboutCredits",
-      "scope": "Scout.App",
-      "es-MX": "Scout: licencia Apache 2.0.\nIconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).\nLetra: Google Sans e Inter (SIL OFL 1.1).\nPiezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).\nLos modelos que descargas conservan su propia licencia.",
-      "en-US": "Scout: Apache License 2.0.\nIcons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).\nTypefaces: Google Sans and Inter (SIL OFL 1.1).\nParts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).\nThe models you download keep their own license."
     },
     {
       "key": "Browser.EscapeHint",
@@ -13869,8 +14366,8 @@
       "key": "Status.Page",
       "field": "StatusPage",
       "scope": "Scout.App",
-      "es-MX": "Estado",
-      "en-US": "Status"
+      "es-MX": "Estado de Scout",
+      "en-US": "Scout status"
     },
     {
       "key": "Snapshot.Saved",
@@ -15094,8 +15591,8 @@
       "key": "Search.Completion",
       "field": "SearchCompletion",
       "scope": "Scout.App",
-      "es-MX": "Flecha derecha para completar: {0}",
-      "en-US": "Right arrow to complete: {0}"
+      "es-MX": "Tabulador o flecha derecha para completar: {0}",
+      "en-US": "Tab or right arrow to complete: {0}"
     },
     {
       "key": "Voice.Volume",
@@ -15124,6 +15621,13 @@
       "scope": "Scout.App",
       "es-MX": "No se pudo cambiar el brillo",
       "en-US": "Could not change the brightness"
+    },
+    {
+      "key": "Voice.NoApplication",
+      "field": "VoiceNoApplication",
+      "scope": "Scout.App",
+      "es-MX": "No encontré «{0}» entre tus aplicaciones",
+      "en-US": "«{0}» is not among your applications"
     },
     {
       "key": "Voice.Muted",
@@ -15243,6 +15747,174 @@
       "scope": "Scout.App",
       "es-MX": "Aceptar",
       "en-US": "OK"
+    },
+    {
+      "key": "Empty.InFilter",
+      "field": "EmptyInFilter",
+      "scope": "Scout.App",
+      "es-MX": "Nada en {0}.",
+      "en-US": "Nothing in {0}."
+    },
+    {
+      "key": "Empty.Elsewhere",
+      "field": "EmptyElsewhere",
+      "scope": "Scout.App",
+      "es-MX": "Hay {0} en {1}.",
+      "en-US": "There are {0} in {1}."
+    },
+    {
+      "key": "Empty.ElsewhereOne",
+      "field": "EmptyElsewhereOne",
+      "scope": "Scout.App",
+      "es-MX": "Hay 1 en {0}.",
+      "en-US": "There is 1 in {0}."
+    },
+    {
+      "key": "Empty.ElsewhereMany",
+      "field": "EmptyElsewhereMany",
+      "scope": "Scout.App",
+      "es-MX": "Hay más de {0} en {1}.",
+      "en-US": "There are more than {0} in {1}."
+    },
+    {
+      "key": "Empty.SeeThem",
+      "field": "EmptySeeThem",
+      "scope": "Scout.App",
+      "es-MX": "Ver los {0}",
+      "en-US": "See all {0}"
+    },
+    {
+      "key": "Empty.SeeIt",
+      "field": "EmptySeeIt",
+      "scope": "Scout.App",
+      "es-MX": "Verlo",
+      "en-US": "See it"
+    },
+    {
+      "key": "Empty.SeeMany",
+      "field": "EmptySeeMany",
+      "scope": "Scout.App",
+      "es-MX": "Verlos",
+      "en-US": "See them"
+    },
+    {
+      "key": "Group.Opened",
+      "field": "GroupOpened",
+      "scope": "Scout.App",
+      "es-MX": "Lo último que abriste",
+      "en-US": "Last opened"
+    },
+    {
+      "key": "Group.MostUsed",
+      "field": "GroupMostUsed",
+      "scope": "Scout.App",
+      "es-MX": "Lo que más usas",
+      "en-US": "Most used"
+    },
+    {
+      "key": "Opened.Now",
+      "field": "OpenedNow",
+      "scope": "Scout.App",
+      "es-MX": "hace un momento",
+      "en-US": "just now"
+    },
+    {
+      "key": "Opened.Minutes",
+      "field": "OpenedMinutes",
+      "scope": "Scout.App",
+      "es-MX": "hace {0} min",
+      "en-US": "{0} min ago"
+    },
+    {
+      "key": "Opened.Hours",
+      "field": "OpenedHours",
+      "scope": "Scout.App",
+      "es-MX": "hace {0} h",
+      "en-US": "{0} h ago"
+    },
+    {
+      "key": "Opened.Yesterday",
+      "field": "OpenedYesterday",
+      "scope": "Scout.App",
+      "es-MX": "ayer",
+      "en-US": "yesterday"
+    },
+    {
+      "key": "Opened.Days",
+      "field": "OpenedDays",
+      "scope": "Scout.App",
+      "es-MX": "hace {0} días",
+      "en-US": "{0} days ago"
+    },
+    {
+      "key": "Opened.Clear",
+      "field": "OpenedClear",
+      "scope": "Scout.App",
+      "es-MX": "Borrar todo",
+      "en-US": "Clear all"
+    },
+    {
+      "key": "Opened.Cleared",
+      "field": "OpenedCleared",
+      "scope": "Scout.App",
+      "es-MX": "Lista borrada",
+      "en-US": "List cleared"
+    },
+    {
+      "key": "Settings.Opened",
+      "field": "SettingsOpened",
+      "scope": "Scout.App",
+      "es-MX": "Lo último que abriste",
+      "en-US": "Last opened"
+    },
+    {
+      "key": "Settings.Opened.Hint",
+      "field": "SettingsOpenedHint",
+      "scope": "Scout.App",
+      "es-MX": "Aparece al bajar con la flecha sin escribir nada. Se guarda solo en este equipo.",
+      "en-US": "Shows when you press the Down arrow without typing. It stays on this computer."
+    },
+    {
+      "key": "Ask.ClearCopied",
+      "field": "AskClearCopied",
+      "scope": "Scout.App",
+      "es-MX": "¿Vaciar los {0} textos que copiaste?",
+      "en-US": "Clear the {0} texts you copied?"
+    },
+    {
+      "key": "Ask.ClearCopiedOne",
+      "field": "AskClearCopiedOne",
+      "scope": "Scout.App",
+      "es-MX": "¿Vaciar el texto que copiaste?",
+      "en-US": "Clear the text you copied?"
+    },
+    {
+      "key": "Ask.ClearCopied.After",
+      "field": "AskClearCopiedAfter",
+      "scope": "Scout.App",
+      "es-MX": "Se borran de esta lista y no se pueden recuperar.",
+      "en-US": "They are deleted from this list and cannot be recovered."
+    },
+    {
+      "key": "Ask.ClearCopied.AfterOne",
+      "field": "AskClearCopiedAfterOne",
+      "scope": "Scout.App",
+      "es-MX": "Se borra de esta lista y no se puede recuperar.",
+      "en-US": "It is deleted from this list and cannot be recovered."
+    },
+    {
+      "key": "Ask.ClearCopied.Action",
+      "field": "AskClearCopiedAction",
+      "scope": "Scout.App",
+      "es-MX": "Vaciar lo copiado",
+      "en-US": "Clear what I copied"
+    },
+    {
+      "key": "Copied.Removed",
+      "field": "CopiedRemoved",
+      "scope": "Scout.App",
+      "es-MX": "Texto quitado",
+      "en-US": "Text removed"
     }
   ]
 }

@@ -51,6 +51,8 @@ internal static class Program
   CheckBackdropCopy();
   CheckTintedButton();
   CheckGlassFrame();
+  CheckOneDrop();
+  CheckOneShadow();
   CheckEffectsRun();
   app.Shutdown();
  }
@@ -87,6 +89,53 @@ internal static class Program
   if(Scout.Glass.GlassTouch.On(size,new Point(10,10),0.16).Power!=0.16||Math.Abs(Scout.Glass.GlassTouch.On(size,new Point(10,90),0.16).Power-0.056)>1e-9||Scout.Glass.GlassTouch.On(size,new Point(10,400),0.16).Power!=0)
    throw new Exception("La isla vecina recibe la luz al 35 %, y nada si está lejos.");
   Console.WriteLine("PASS: la isla quieta y la misma isla en la fusión comparten la descripción del cuadro");
+ }
+ // While two islands are one drop, the tint of the upper one is measured on all of it. At rest nothing of that is left.
+ static void CheckOneDrop()
+ {
+  var bar=Scout.Glass.IslandPose.Rest(new Rect(0,0,760,74),37);var none=Scout.Glass.IslandPose.None;var rest=new Rect(0,86,760,420);var strip=new Rect(175,86,410,64);
+  var alone=((1.0,0.0),(1.0,0.0));
+  if(Scout.Glass.GlassFrame.Drops(bar,none,none)!=alone||Scout.Glass.GlassFrame.Drops(bar,none,Scout.Glass.IslandPose.Rest(rest,23))!=alone
+   ||Scout.Glass.GlassFrame.Drops(bar,Scout.Glass.IslandPose.Rest(strip,32),Scout.Glass.IslandPose.Rest(new Rect(0,162,760,340),23))!=alone)
+   throw new Exception("Las islas quietas no llevan cada una su tinte.");
+  foreach(double closing in new[]{0.0,1.0})
+  {
+   var before=Scout.Glass.GlassFrame.Drops(bar,none,none).Bar;double least=1;
+   for(int i=1;i<=400;i++)
+   {
+    double t=i/400.0;
+    var now=Scout.Glass.GlassFrame.Drops(bar,none,Scout.Glass.LiquidIslandMotion.Panel(t,rest,760,closing)).Bar;
+    if(now.Share is <=0 or >1||Math.Abs(now.Share-before.Share)>0.06||i>1&&before.Share<0.99&&Math.Abs(now.Reach-before.Reach)>14)throw new Exception($"El tinte de la barra salta en {t:F3}: {before} a {now}.");
+    before=now;least=Math.Min(least,now.Share);
+   }
+   if(Math.Abs(least-74.0/506)>0.01||before!=(1.0,0.0))throw new Exception($"Unida al panel, la barra debe ser {74.0/506:F2} de la gota y no {least:F2}.");
+  }
+  var three=Scout.Glass.GlassFrame.Drops(bar,Scout.Glass.LiquidIslandMotion.Player(0.4,strip),none);
+  if(three.Bar.Share is <0.4 or >0.6||three.Player!=(1.0,0.0))throw new Exception("La música que sale de la barra forma con ella una sola gota.");
+  Console.WriteLine("PASS: el tinte se mide sobre la gota completa mientras las islas están unidas");
+ }
+ // Two still islands, 12 apart: the shadow between them is that of one drop, never the sum of both.
+ static void CheckOneShadow()
+ {
+  byte[] Draw(bool upper,bool lower,bool share)
+  {
+   const int width=240,height=170;var stage=new Canvas{Width=width,Height=height,Background=Brushes.White};
+   void Put(double top,bool above)
+   {
+    var one=new Scout.Glass.ContactShadow{Width=200,Height=60,Radius=23,Strength=1};
+    if(share){one.Above=above?200:0;one.Below=above?0:200;}
+    Canvas.SetLeft(one,20);Canvas.SetTop(one,top);stage.Children.Add(one);
+   }
+   if(upper)Put(15,false);if(lower)Put(87,true);
+   stage.Measure(new Size(width,height));stage.Arrange(new Rect(0,0,width,height));stage.UpdateLayout();
+   var picture=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);picture.Render(stage);
+   var pixels=new byte[width*height*4];picture.CopyPixels(pixels,width*4,0);
+   return Enumerable.Range(75,12).Select(y=>pixels[(y*width+width/2)*4]).ToArray();
+  }
+  var first=Draw(true,false,false);var second=Draw(false,true,false);var one=Draw(true,true,true);
+  for(int i=0;i<12;i++)if(Math.Abs(one[i]-Math.Min(first[i],second[i]))>1)throw new Exception($"Sombra entre las islas, a {i} px: {one[i]} en lugar de {Math.Min(first[i],second[i])}.");
+  if(one.Min()>250)throw new Exception("Entre las islas ya no hay sombra.");
+  Console.WriteLine("PASS: entre dos islas hay una sola sombra");
  }
  // Every step that WPF takes to put an effect on screen, short of drawing it: the cloud has no graphics card.
  static void CheckEffectsRun()
@@ -293,7 +342,7 @@ internal static class Program
   var compiler=Marshal.GetDelegateForFunctionPointer<Scout.Glass.GlassShader.Compiler>(NativeLibrary.GetExport(
    NativeLibrary.Load(Path.Combine(Path.GetDirectoryName(typeof(Application).Assembly.Location)!,"D3DCompiler_47_cor3.dll")),"D3DCompile"));
   var csproj=File.ReadAllText(Path.Combine(appRoot,"Scout.App.csproj"));
-  foreach(var program in new[]{Scout.Glass.GlassShader.Rest,Scout.Glass.GlassShader.Joined,Scout.Glass.IconBend.Program})
+  foreach(var program in new[]{Scout.Glass.GlassShader.Rest,Scout.Glass.GlassShader.Joined,Scout.Glass.IconBend.Program,Scout.Glass.ScrollSoftness.Program})
   {
    var file=program.Resource["Scout.Glass.".Length..];
    var bytes=File.ReadAllBytes(Path.Combine(appRoot,"Glass",file));

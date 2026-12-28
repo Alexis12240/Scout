@@ -59,6 +59,7 @@ public partial class MainWindow
             liquidBackdrop=new LiquidBackdropCapture(this);
             liquidBackdrop.DragStateChanged+=OnLiquidBackdropDragStateChanged;
             liquidBackdrop.SceneChanged+=OnGlassSceneChanged;
+            liquidBackdrop.SceneShown+=after=>Frames.Glass(after);
             liquidBackdrop.StateChanged+=OnGlassStateChanged;
             AttachLegibility(liquidBackdrop);
             liquidBackdrop.AttachSurface(barGlass,isPrimary:true);
@@ -218,6 +219,22 @@ public partial class MainWindow
             IslandsGrid.LayoutUpdated+=OnIslandLayout;
         }
         DrawIslands();
+    }
+
+    /// <summary>Between two islands there is one shadow. It is told whenever one of them comes, goes or changes its width.</summary>
+    void WatchShadows()
+    {
+        BarIsland.SizeChanged+=(_,_)=>ShareShadows();ResultsIsland.SizeChanged+=(_,_)=>ShareShadows();
+        ResultsIsland.IsVisibleChanged+=(_,_)=>ShareShadows();NowPlayingStrip.IsVisibleChanged+=(_,_)=>ShareShadows();
+    }
+    void ShareShadows()
+    {
+        if(NowPlayingStrip is null||ResultsIsland is null)return;
+        double bar=BarIsland.ActualWidth,player=NowPlayingStrip.Visibility==Visibility.Visible?NowPlayingBar.BarWidth:0,panel=ResultsIsland.Visibility==Visibility.Visible?ResultsIsland.ActualWidth:0;
+        BarShadow.Below=player>0?player:panel;
+        var strip=NowPlayingStrip.ContactShadowLayer;
+        strip.Above=player>0?bar:0;strip.Below=player>0?panel:0;
+        ResultsShadow.Above=panel>0?player>0?player:bar:0;
     }
 
     void StopIslandMotion()
@@ -391,16 +408,18 @@ public partial class MainWindow
             transparency,
             unread);
         if(!force&&lastLiquidRefractionSnapshot==snapshot)return;
-        lastLiquidRefractionSnapshot=snapshot;
+        var look=choice.Look(highContrast,transparency,unread);
 
         LiquidBrushes.ActiveBackdropTint=tint;
         // "Transparency" off: no glass anywhere, only a plain and opaque background.
         bool plain=!settings.UseBackdrop;
         ThemePalette.SetPlain(System.Windows.Application.Current.Resources,plain);
+        bool wait=BlendGlass(look,()=>LiquidBrushes.CreateFrost(isDark));
+        lastLiquidRefractionSnapshot=snapshot;
+        if(wait)return;
         var barTint=LiquidBrushes.CreateBarGlass(tint);
         var panelTint=LiquidBrushes.CreatePanelGlass(tint);
         var glassBorder=LiquidBrushes.CreateGlassBorder();
-        var look=choice.Look(highContrast,transparency,unread);
         var borderThickness=look.Border;
 
         // With Windows' "Transparency effects" off, and wherever the desktop cannot be read, an almost solid black takes its place.

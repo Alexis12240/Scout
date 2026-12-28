@@ -9,11 +9,10 @@ namespace Scout;
 /// its place once Scout leaves.</summary>
 internal sealed partial class WebWidgetWindow
 {
-    const double GlideSeconds=0.22;
     const uint NoMove=2,NoOwner=0x200;
     IslandFrameClock glideFrames;
-    Point glideFrom,glideTo;
-    double glide=1;
+    Point glideTo;
+    Drift drift;
     bool gliding;
     /// <summary>Corner of the window where the user had it, in pixels, while it is aside.</summary>
     Point? home;
@@ -106,18 +105,21 @@ internal sealed partial class WebWidgetWindow
 
     void Glide(Point to)
     {
-        StopGliding();
-        if(!ScoutMotion.Enabled||!IsVisible){MoveTo(to);return;}
-        glideFrom=PointToScreen(new Point());glideTo=to;
-        if(glideFrom==glideTo)return;
-        glide=0;gliding=true;glideFrames.Reset();
+        if(!ScoutMotion.Enabled||!IsVisible){StopGliding();MoveTo(to);return;}
+        // Sent somewhere else before it had arrived, it turns round without stopping.
+        var from=gliding?glideTo:PointToScreen(new Point());
+        glideTo=to;
+        if(from==to)return;
+        drift.Leave(to-from);
+        if(gliding)return;
+        gliding=true;glideFrames.Reset();
         CompositionTarget.Rendering+=OnGlide;
     }
 
     void StopGliding()
     {
         if(!gliding)return;
-        gliding=false;
+        gliding=false;drift.Stop();
         CompositionTarget.Rendering-=OnGlide;
     }
 
@@ -125,10 +127,9 @@ internal sealed partial class WebWidgetWindow
     {
         double dt=glideFrames.Advance(e);
         if(dt<=0)return;
-        glide=Math.Min(1,glide+dt/GlideSeconds);
-        double left=Math.Pow(1-glide,3);
-        MoveTo(glideTo+(glideFrom-glideTo)*left);
-        if(glide>=1)StopGliding();
+        drift.Step(dt,Spring.Shape);
+        MoveTo(glideTo+drift.Behind);
+        if(!drift.Moving)StopGliding();
     }
 
     void MoveTo(Point corner)=>SetWindowPos(Handle,IntPtr.Zero,(int)Math.Round(corner.X),(int)Math.Round(corner.Y),0,0,NoSize|NoZOrder|NoActivate);

@@ -40,7 +40,7 @@ internal sealed class ModelCard : Border
         mark.Children.Add(done); mark.Children.Add(failed); mark.Children.Add(ring);
         var line = new DockPanel { Margin = new Thickness(0, 12, 0, 0) }; DockPanel.SetDock(mark, Dock.Left); line.Children.Add(mark); line.Children.Add(status); body.Children.Add(line);
         Use.Content = UiText.Get(UiStrings.ModelsUse); Use.SetResourceReference(StyleProperty, "PrimaryButton");
-        Remove.Content = ButtonContent.WithTrash(UiText.Get(UiStrings.ModelsRemove));
+        Remove.Content = ButtonContent.WithTrash(UiText.Get(UiStrings.ModelsRemove)); Remove.SetResourceReference(StyleProperty, "DestroyButton");
         AutomationProperties.SetName(Use, UiText.Get(UiStrings.ModelsUse) + " " + name); AutomationProperties.SetName(Remove, UiText.Get(UiStrings.ModelsRemove) + " " + name);
         buttons.Children.Add(Download); buttons.Children.Add(Use); buttons.Children.Add(Remove); body.Children.Add(buttons);
         Tag = name;
@@ -70,5 +70,5 @@ internal sealed class ModelCard : Border
         buttons.Visibility = state == ModelState.InUse && !removable ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    internal static bool AskToRemove(Window owner, CatalogModel model) => ConfirmDialog.Ask(owner, new Question(UiText.Get(UiStrings.AskRemoveModel, model.Name), UiText.Get(UiStrings.AskRemoveModelAfter, StorageUsage.FormatBytes(model.Bytes)), UiText.Get(UiStrings.AskRemoveModelAction), Destroys: true));
+    internal static bool AskToRemove(Window owner, CatalogModel model) => ConfirmDialog.Ask(owner, new Question(UiText.Get(UiStrings.AskRemoveModel, model.Name), UiText.Get(UiStrings.AskRemoveModelAfter, StorageUsage.FormatBytes(model.TotalBytes)), UiText.Get(UiStrings.AskRemoveModelAction), Destroys: true));
 }

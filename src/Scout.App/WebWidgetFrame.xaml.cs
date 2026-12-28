@@ -80,7 +80,7 @@ public partial class WebWidgetFrame : UserControl
     // --- One taking the place of the other
 
     /// <summary>Content that leaves is gone after this; the one that arrives comes in right behind it.</summary>
-    internal const double LeaveSeconds=0.09,ArriveFrom=0.05,ArriveSeconds=0.08;
+    internal const double LeaveSeconds=0.08,ArriveFrom=0.035,ArriveSeconds=0.08;
     bool turning,crossing;
     double seen=1;
 
@@ -173,6 +173,8 @@ public partial class WebWidgetFrame : UserControl
     internal void ShowPinned(bool pinned)
     {
         Label(Pin,pinned?English?"Stop keeping it open":"Dejar de fijar":English?"Keep open when Scout hides":"Fijar: sigue abierta cuando Scout se esconde");
+        object drawing=Resources[pinned?"PinGlyph":"PinOutlineGlyph"];
+        if(!ReferenceEquals(Pin.Content,drawing))Glass.IconSwap.Turn(Pin,()=>Pin.Content=drawing);
         // On, not a main action: more light, no color.
         if(pinned)Pin.Background=PinnedFill;else Pin.ClearValue(BackgroundProperty);
     }

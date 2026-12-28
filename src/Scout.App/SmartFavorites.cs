@@ -8,7 +8,7 @@ public partial class MainWindow
 {
     void Learn(ResultItem item)
     {
-        if(!settings.AutomaticFavorites)return;
+        if(!settings.AutomaticFavorites&&!settings.ShowLastOpened)return;
         if(item.Hit.Kind is not (HitKinds.App or HitKinds.File or HitKinds.Folder))return;
         var previous=(item.Hit.Kind==HitKinds.App?LauncherHistory.ReconcileApplications(settings.UsageHistory,apps,ShortcutMetadata.CachedTarget):settings.UsageHistory).FirstOrDefault(u=>u.Target.Equals(item.Hit.Path,StringComparison.OrdinalIgnoreCase));
         if(item.Hit.Kind==HitKinds.App&&previous is not null)settings.UseCounts[item.Hit.Path]=Math.Max(settings.UseCounts.GetValueOrDefault(item.Hit.Path),previous.Uses);

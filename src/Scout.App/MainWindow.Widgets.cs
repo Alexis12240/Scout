@@ -48,6 +48,9 @@ public partial class MainWindow
             widgets.TimerPauseRequested+=()=>{if(countdown.Paused)countdown.Resume();else countdown.Pause();panel.Refresh();};
             widgets.TimerRestartRequested+=()=>{countdownNotice?.Leave();countdown.Restart();WatchCountdown();panel.Refresh();};
             ShowCopied(widgets);
+            widgets.Slides=ScoutMotion.Enabled;
+            widgets.ShowOrder(settings.WidgetOrder,id=>id is "open" or ScoutSettings.CopiedWidget||WidgetOn(id));
+            widgets.Arranged+=KeepWidgetOrder;
             widgets.CalendarRequested+=()=>{panel.Leave();OpenPreferences(PreferenceSection.Widgets);};
             widgets.AppointmentOpened+=OpenAppointment;
             widgets.AppointmentPostponed+=PostponeAppointment;
@@ -75,6 +78,13 @@ public partial class MainWindow
         finally{widgetsOpening=false;}
     }
 
+    void KeepWidgetOrder(IReadOnlyList<string> order)
+    {
+        settings.WidgetOrder=[..order];
+        try{settings.Save();}
+        catch(Exception error){NotifyFailure(PlainError.Text(error,UiText.Language));}
+    }
+
     (Brush Tint,bool Frosted,double Edge) WidgetsGlass()
     {
         bool contrast=SystemParameters.HighContrast,frosted=!contrast&&!glassLive;
@@ -95,11 +105,7 @@ public partial class MainWindow
     {
         if(!WidgetOn("reading")){widgets.ShowReading(null,DateTime.Now);return;}
         var positions=settings.PdfPositions.ToArray();
-        var item=await Task.Run(()=>OwnWidgets.KeepReading(positions,path=>
-        {
-            try{return File.Exists(path)?File.GetLastWriteTimeUtc(path).Ticks:null;}
-            catch(Exception error) when(error is IOException or UnauthorizedAccessException){return null;}
-        }));
+        var item=await Task.Run(()=>LastRead(positions));
         widgets.ShowReading(item,DateTime.Now,hint:true);
     }
 
@@ -130,7 +136,7 @@ public partial class MainWindow
         var tasks=new List<ScoutTask>();
         foreach(var (id,job) in modelDownloads)
             if(ModelCatalog.Find(id) is {} model)
-                tasks.Add(new(ScoutTaskKind.Download,model.Name,EnglishLevels?$"{Size(job.Done)} of {Size(model.Bytes)}":$"{Size(job.Done)} de {Size(model.Bytes)}",Known(job.Done,model.Bytes)));
+                tasks.Add(new(ScoutTaskKind.Download,model.Name,EnglishLevels?$"{Size(job.Done)} of {Size(model.TotalBytes)}":$"{Size(job.Done)} de {Size(model.TotalBytes)}",Known(job.Done,model.TotalBytes)));
         string meaning=EnglishLevels?"Semantic analysis":"Análisis semántico";
         if(semanticBusy)
         {
@@ -168,9 +174,9 @@ public partial class MainWindow
 
     // --- The computer
 
-    async Task ShowMachine(WidgetsContent widgets)=>widgets.ShowMachine(WidgetOn("machine")?await Task.Run(ReadMachine):null);
+    async Task ShowMachine(WidgetsContent widgets){HearBattery();widgets.ShowMachine(WidgetOn("machine")?await Task.Run(ReadMachine):null);}
 
-    static MachineState? ReadMachine()
+    MachineState? ReadMachine()
     {
         string root=Path.GetPathRoot(Environment.SystemDirectory)??"C:\\";
         long free=0,total=0;
@@ -179,7 +185,7 @@ public partial class MainWindow
         var power=System.Windows.Forms.SystemInformation.PowerStatus;
         bool battery=(power.BatteryChargeStatus&System.Windows.Forms.BatteryChargeStatus.NoSystemBattery)==0&&power.BatteryLifePercent<=1;
         return new(root[..1],free,total,battery?power.BatteryLifePercent:null,
-            power.BatteryLifeRemaining>0?TimeSpan.FromSeconds(power.BatteryLifeRemaining):null,
+            batteryTime.Left(DateTime.UtcNow),
             power.PowerLineStatus==System.Windows.Forms.PowerLineStatus.Online);
     }
 }

@@ -341,6 +341,7 @@ public partial class NowPlayingBar : UserControl
     }
 
     /// <summary>Refreshes Liquid Glass brushes and edge relief after a theme or High Contrast change.</summary>
+    bool? playingShown;
     void RefreshMediaIcons()
     {
         void Assign(Button button,string key)
@@ -350,7 +351,9 @@ public partial class NowPlayingBar : UserControl
             if(UiIcons.IsMaterialSymbol(selected))button.SetResourceReference(ContentTemplateProperty,"MaterialSymbolIconTemplate");
             else button.ClearValue(ContentTemplateProperty);
         }
-        Assign(PlayPauseButton,isPlaying?"PauseIcon":"PlayIcon");
+        void Play()=>Assign(PlayPauseButton,isPlaying?"PauseIcon":"PlayIcon");
+        if(playingShown is {} before&&before!=isPlaying)IconSwap.Turn(PlayPauseButton,Play);else Play();
+        playingShown=isPlaying;
         Assign(PrevButton,"SkipBackIcon");
         Assign(NextButton,"SkipForwardIcon");
     }
@@ -471,19 +474,11 @@ public partial class NowPlayingBar : UserControl
     void OnPlayPauseClick(object sender, RoutedEventArgs e)
     {
         IconBend.Tap(PlayPauseButton);
-        var svc = mediaService;
-        if (svc is not null)
-            PlayPause(svc).Observe("island-play");
+        Toggle?.Invoke().Observe("island-play");
     }
 
-    /// <summary>Some pages leave without answer what Windows asks of them; then the page itself is asked.</summary>
-    internal Func<Task<bool>>? AskPage { get; set; }
-
-    async Task PlayPause(SystemMediaWidgetService svc)
-    {
-        if (!await Task.Run(() => svc.TryTogglePlayPauseAsync()) && AskPage is { } ask)
-            await ask();
-    }
+    /// <summary>Plays or pauses, and looks whether it happened.</summary>
+    internal Func<Task>? Toggle { get; set; }
 
     void OnNextClick(object sender, RoutedEventArgs e)
     {

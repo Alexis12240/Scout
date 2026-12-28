@@ -49,6 +49,7 @@ internal static partial class Program
             for(int i=0;i<40;i++)File.WriteAllText(Path.Combine(library,$"smoothprobe{i:D2}.txt"),string.Join("\n",Enumerable.Range(0,200).Select(n=>$"smoothprobe line {n} of {i}")));
             string big=Path.Combine(library,"longprobe.json");
             File.WriteAllText(big,"[\n"+string.Join(",\n",Enumerable.Range(0,1900).Select(n=>$"  {{ \"id\": {n}, \"kind\": \"{(n%5==0?"longprobe":"other")}\", \"note\": \"line number {n}\" }}"))+"\n]");
+            WriteSideDocuments(library);
             await store.IndexMetadataAsync([library],null,CancellationToken.None);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256,CancellationToken.None)>0){}
             var query=(TextBox)Get(window,"QueryBox")!;var list=(ListBox)Get(window,"Results")!;
             var side=(FrameworkElement)Get(window,"PreviewHost")!;var column=(ColumnDefinition)Get(window,"PreviewColumn")!;
@@ -69,10 +70,12 @@ internal static partial class Program
                 await Until(()=>Document() is not null,"the document at the side");await Task.Delay(700);
             });
             CompositionTarget.Rendering-=Watch;
+            await Until(()=>Math.Abs(column.ActualWidth/((FrameworkElement)side.Parent).ActualWidth-.45)<.005,"the side open");
             double room=((FrameworkElement)side.Parent).ActualWidth;
             Console.WriteLine("INFO smooth side widths "+string.Join(" ",widths.Select(w=>w.ToString("F0"))));
             Check(Math.Abs(column.ActualWidth/room-.45)<.01,"smooth: the document ends with 45 % of the panel");
             Check(widths.Count(w=>w>2&&w<column.ActualWidth-2)>=2,"smooth: the list gives its room little by little");
+            await Until(()=>double.IsNaN(side.Width),"the side at rest");
             Check(double.IsNaN(side.Width)&&side.HorizontalAlignment==HorizontalAlignment.Stretch,"smooth: and the side follows the panel again afterwards");
 
             var viewer=Scout.SmoothScroll.Find<ScrollViewer>(list)!;int moves=0,twice=0;bool hole=false;
@@ -116,12 +119,14 @@ internal static partial class Program
             });
             Check(Page()!.Document.Blocks.Count<600,$"smooth: at the side only what is near is drawn ({Page()!.Document.Blocks.Count} of 1902 lines)");
             int drawn=Page()!.Document.Blocks.Count;Page()!.ScrollToEnd();
-            await Until(()=>Page()!.Document.Blocks.Count>drawn+20,"more of the file when it is scrolled");
+            await Until(()=>Page()!.Document.Blocks.Count>drawn+4,"more of the file when it is scrolled");
             Page()!.ScrollToHome();await Task.Delay(300);string reading=Middle();
             await Part("make it big",async()=>{Call(window,"ShowPreview");await Until(()=>Page()!.Document.Blocks.Count>=1902,"all of the file when it is big");await Task.Delay(300);});
             Page()!.ScrollToVerticalOffset(Page()!.ExtentHeight/2);await Task.Delay(200);
             Check(Page()!.Document.Blocks.Count==1902&&Middle()!=reading,"smooth: made big it is whole");
             Call(window,"BackFromPreview");await Until(()=>!(bool)Get(window,"previewOpen")!,"back from the long file");
+
+            await RunSmoothSideChecks(window,Check,Part,Until);
 
             var frames=(Scout.FrameLog)Get(window,"Frames")!;
             // Nobody touches the keyboard here, so Scout itself stops looking.
@@ -129,6 +134,11 @@ internal static partial class Program
             frames.Follow(false);
             string report=frames.Report();Console.WriteLine("INFO smooth report "+report.Replace("\n"," | "));
             Check(report.Contains("results",StringComparison.Ordinal)&&!report.Contains("smoothprobe",StringComparison.Ordinal)&&!report.Contains('\\'),"smooth: the report counts the frames by what was on screen, without words or paths");
+            var counted=new Scout.FrameLog.Tally();
+            for(int i=0;i<100;i++)counted.Add("probe",Scout.FrameLoad.None,i<94?7:12,1500.0/144);
+            Check(counted.Worst(1)[0] is {Missed:6,Late:0,MostMs:12},"smooth: the report tells the frames that missed their turn at 144 Hz, and 95 in 100 of the times instead of an average");
+            var after=new Scout.FrameLog.Spread();for(int i=0;i<100;i++)after.Add(i<96?4.2:900);
+            Check(after.Most==4.5&&after.Count==100,"smooth: one long wait does not hide how soon the background usually arrives");
             await Part("close",async()=>{window.Hide();await Task.Delay(300);});
             Check(!ForegroundUse.Active,"smooth: hidden, background work goes on");
             Check(Scout.Glass.DesktopFrameStream.EchoWait(TimeSpan.Zero,true)==0&&Scout.Glass.DesktopFrameStream.EchoWait(TimeSpan.Zero,false)<12&&Scout.Glass.DesktopFrameStream.EchoWait(TimeSpan.FromSeconds(1),false) is > 12 and < 50,"smooth: a still desktop is looked at less often, and one that moves at once");

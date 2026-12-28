@@ -116,9 +116,7 @@ internal static class ThemePalette
                 &&resources[name] is SolidColorBrush previous)
             {
                 var brush=new SolidColorBrush(color);
-                var tween=new ColorAnimation(previous.Color,color,TimeSpan.FromMilliseconds(206))
-                    {EasingFunction=new CubicEase{EasingMode=EasingMode.EaseInOut},FillBehavior=FillBehavior.Stop};
-                brush.BeginAnimation(SolidColorBrush.ColorProperty,tween);
+                brush.BeginAnimation(SolidColorBrush.ColorProperty,Scout.Glass.Motion.Blend(previous.Color,color));
                 resources[name]=brush;
             }
             else Put(resources,name,color);
@@ -205,9 +203,11 @@ internal static class ThemePalette
         void Veil(string key,double percent)=>Put(resources,key,Color.FromArgb((byte)Math.Round(percent*(isDark?2.55:1.65)),veil.R,veil.G,veil.B));
         Veil("ButtonFill",13);Veil("ButtonCurrentFill",25);Veil("ButtonLabelFill",10);Veil("ButtonDisabled",7);Veil("ScrollRailBrush",10);Veil("ScrollThumbBrush",45);Veil("ScrollHoverBrush",60);Veil("ScrollActiveBrush",75);Veil("ButtonFocusBrush",92);
         Put(resources,"ButtonLine",Colors.Transparent);Put(resources,"ButtonLight",veil);
-        // Red never goes in the text: it goes in the icon, or in the fill of the step that deletes.
+        // What deletes: light red letters over a red veil. The veil is a deep red so that it darkens what is behind, and the
+        // letters are read even with a white window there. The icon alone, for what failed, keeps a red of its own.
         Put(resources,"DangerIcon",isDark?Color.FromRgb(0xFF,0x8C,0x84):Color.FromRgb(0xC0,0x34,0x2B));
-        Put(resources,"DangerFill",Color.FromRgb(0xC0,0x34,0x2B));Put(resources,"DangerInk",Colors.White);
+        Put(resources,"DangerFill",isDark?Color.FromArgb(0x66,0xBE,0x18,0x14):Color.FromArgb(0x24,0xC0,0x34,0x2B));
+        Put(resources,"DangerInk",isDark?Color.FromRgb(0xFF,0xB3,0xAB):Color.FromRgb(0x8E,0x1B,0x14));
         var (fill,ink)=isDark?AccentTheme.OnGlass(((SolidColorBrush)BrandArt.Paint(brandColor)).Color)
             :(((SolidColorBrush)resources["Accent"]).Color,((SolidColorBrush)resources["AccentInk"]).Color);
         Put(resources,"ButtonAccent",fill);Put(resources,"ButtonAccentInk",ink);

@@ -70,13 +70,13 @@ public static class CommandCategories
 public static class ResultGroups
 {
     public const string Calculator="Calculadora",Web="Internet",Scout="Scout",Favorites="Favoritos",Pinned="Fijados",AutomaticFavorites="Favoritos automáticos",
-        Frequent="Frecuentes",Applications="Aplicaciones",Suggestions="Sugerencias",Commands="Comandos",AudioVideo="Audio y video",TextMatches="Coincidencias de texto",
+        Opened="Abierto hace poco",Frequent="Frecuentes",Applications="Aplicaciones",Suggestions="Sugerencias",Commands="Comandos",AudioVideo="Audio y video",TextMatches="Coincidencias de texto",
         Documents="Documentos",FileNames="Archivos · nombre",FilePaths="Archivos · ruta",ContentMatches="Coincidencias de contenido",Libraries="Contenido · bibliotecas",
         ProgramFiles="Archivos de programas",Photos="Fotos",ByMeaning="Por significado",BestMatch="Mejor coincidencia",AlsoIn="También en",SemanticPrompt="Pulsa Enter para consultar el modelo local";
     static UiString? Label(string group)=>group switch
     {
         Web=>UiStrings.ModeWeb,Favorites=>UiStrings.ModeFavorites,Pinned=>UiStrings.GroupPinned,AutomaticFavorites=>UiStrings.SettingsFavorites,
-        Frequent=>UiStrings.GroupAutomaticFavorites,Applications=>UiStrings.GroupApplications,Suggestions=>UiStrings.GroupSuggestions,Commands=>UiStrings.GroupCommands,
+        Opened=>UiStrings.GroupOpened,Frequent=>UiStrings.GroupMostUsed,Applications=>UiStrings.GroupApplications,Suggestions=>UiStrings.GroupSuggestions,Commands=>UiStrings.GroupCommands,
         AudioVideo=>UiStrings.GroupAudio,TextMatches=>UiStrings.GroupText,Documents=>UiStrings.GroupDocuments,
         FileNames=>UiStrings.GroupFileNames,FilePaths=>UiStrings.GroupFilePaths,ContentMatches=>UiStrings.GroupContentMatches,Libraries=>UiStrings.GroupLibraries,ProgramFiles=>UiStrings.GroupProgramFiles,Photos=>UiStrings.ModePhotos,
         SemanticPrompt=>UiStrings.PressEnterQueryLocal,Calculator=>UiStrings.GroupCalculator,ByMeaning=>UiStrings.GroupByMeaning,BestMatch=>UiStrings.GroupBestMatch,AlsoIn=>UiStrings.GroupAlsoIn,
@@ -185,6 +185,26 @@ public static class EntranceModes
     public static readonly string[] All=[Capsule,Gather,Fade,None];
     public static string Normalize(string? mode)=>mode is not null&&Array.IndexOf(All,mode)>=0?mode:Capsule;
     public static UiString? Label(string mode)=>mode switch{Capsule=>UiStrings.EntranceCapsule,Gather=>UiStrings.EntranceGather,Fade=>UiStrings.EntranceFade,None=>UiStrings.EntranceNone,_=>null};
+}
+
+/// <summary><see cref="ScoutSettings.WidgetBounce"/> values.</summary>
+public static class WidgetBounces
+{
+    public const string Soft="Soft",Lively="Lively";
+    public static readonly string[] All=[Soft,Lively];
+    public static string Normalize(string? bounce)=>bounce==Lively?Lively:Soft;
+    public static UiString? Label(string bounce)=>bounce switch{Soft=>UiStrings.WidgetBounceSoft,Lively=>UiStrings.WidgetBounceLively,_=>null};
+}
+
+/// <summary><see cref="ScoutSettings.TimerTone"/> values: five of Scout's, a file of the user's, or nothing.</summary>
+public static class TimerTones
+{
+    public const string Wood="wood",Marimba="marimba",Kalimba="kalimba",Harp="harp",Keys="keys",Own="own",Silence="silence";
+    public static readonly string[] All=[Wood,Marimba,Kalimba,Harp,Keys,Own,Silence];
+    public static string Normalize(string? tone)=>tone is not null&&Array.IndexOf(All,tone)>=0?tone:Wood;
+    /// <summary>It comes with Scout.</summary>
+    public static bool Included(string tone)=>tone is Wood or Marimba or Kalimba or Harp or Keys;
+    public static UiString? Label(string tone)=>tone switch{Wood=>UiStrings.ToneWood,Marimba=>UiStrings.ToneMarimba,Kalimba=>UiStrings.ToneKalimba,Harp=>UiStrings.ToneHarp,Keys=>UiStrings.ToneKeys,Own=>UiStrings.ToneOwn,Silence=>UiStrings.ToneSilence,_=>null};
 }
 
 /// <summary><see cref="ScoutSettings.UpdateCheckMode"/> values.</summary>

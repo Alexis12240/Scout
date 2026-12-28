@@ -36,6 +36,7 @@ public sealed class ScoutSettings
     public string SemanticNativeRuntimePath { get; set; } = "";
     public string SemanticNativeModelPath { get; set; } = "";
     public bool AutomaticFavorites { get; set; } = true;
+    public bool ShowLastOpened { get; set; } = true;
     public List<UsageItem> UsageHistory { get; set; } = [];
     public List<string> HiddenSuggestions { get; set; } = [];
     public string MonitorMode { get; set; } = MonitorModes.Cursor;
@@ -72,6 +73,8 @@ public sealed class ScoutSettings
     public bool WakeWordEnabled { get; set; } = false;
     public string WakeWordProfileJson { get; set; } = "";
     public string SpeechLanguage { get; set; } = "auto";
+    /// <summary>The last day something was dictated, in UTC. Never what was said.</summary>
+    public DateTime? DictatedOn { get; set; }
     public string MicrophoneId { get; set; } = "";
     public bool SpeechEnhancerEnabled { get; set; } = true;
     public List<string> EnabledWebWidgets { get; set; } = [];
@@ -81,12 +84,27 @@ public sealed class ScoutSettings
     public List<string> QuietWidgets { get; set; } = [];
     /// <summary>The web pages whose notices may say what the message says.</summary>
     public List<string> QuotingWidgets { get; set; } = [];
+    /// <summary>The order the user gave to the cards of the widgets; empty until they change it.</summary>
+    public List<string> WidgetOrder { get; set; } = [];
+    /// <summary>What sounds when a timer ends; see <see cref="TimerTones"/>.</summary>
+    public string TimerTone { get; set; } = TimerTones.Wood;
+    /// <summary>The file of the user's own tone. It stays where they have it.</summary>
+    public string TimerToneFile { get; set; } = "";
+    /// <summary>The countdown stays on the screen while it runs, also with Scout hidden.</summary>
+    public bool TimerOnScreen { get; set; } = true;
+    /// <summary>The side of the screen it rests on, and how far down from 0 to 1.</summary>
+    public bool TimerLeft { get; set; }
+    public double TimerHeight { get; set; } = 0.75;
+    /// <summary>How far across, from 0 to 1. Without it, on that side.</summary>
+    public double? TimerAcross { get; set; }
     public const string CopiedWidget = "copied", AgendaWidget = "agenda";
     public bool CompactLauncher { get; set; } = true;
     public bool SmoothScrolling { get; set; } = true;
     public bool UseAnimations { get; set; } = true;
     /// <summary>How the window comes and goes; see <see cref="EntranceModes"/>.</summary>
     public string Entrance { get; set; } = EntranceModes.Capsule;
+    /// <summary>How much the widgets bounce when they open; see <see cref="WidgetBounces"/>.</summary>
+    public string WidgetBounce { get; set; } = WidgetBounces.Soft;
     public List<string> RecentPaths { get; set; } = [];
     public Dictionary<string,int> UseCounts { get; set; } = new();
     static readonly object dataDirectoryGate=new();
@@ -142,7 +160,10 @@ public sealed class ScoutSettings
         value.SemanticNativeRuntimePath??="";value.SemanticNativeModelPath??="";
         value.Media??=new();value.SpeechModel??=ModelCatalog.Automatic;
         value.WakeWordProfileJson??="";value.SpeechLanguage??="auto";value.MicrophoneId??="";
-        value.EnabledWebWidgets??=[];value.EnabledOwnWidgets??=[];value.QuietWidgets??=[];value.QuotingWidgets??=[];
+        value.EnabledWebWidgets??=[];value.EnabledOwnWidgets??=[];value.QuietWidgets??=[];value.QuotingWidgets??=[];value.WidgetOrder??=[];
+        value.TimerTone=TimerTones.Normalize(value.TimerTone);value.TimerToneFile??="";
+        value.TimerHeight=double.IsFinite(value.TimerHeight)?Math.Clamp(value.TimerHeight,0,1):0.75;
+        if(value.TimerAcross is {} across)value.TimerAcross=double.IsFinite(across)?Math.Clamp(across,0,1):null;
         value.LastSeenVersion??="";
         return value;
     }

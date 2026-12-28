@@ -59,6 +59,7 @@ Cinco ramas apiladas. La primera sale de `feature/cristal-musica`; la del video 
 | 73 | `feature/cristal-al-seleccionar` | Sale de `feature/cristal-todo-junto`. Al seleccionar un archivo o una carpeta se ve el documento al lado de la lista, sin ficha ni botones repetidos, y abajo dónde está lo buscado (`PaintPlace`). Espacio lo amplía y Esc lo regresa. Los videos esperan quietos. Sin sitio para 320 px, la lista usa todo el ancho | Nada |
 | 104 | `feature/cristal-video-controles` | Los controles del video se van a los 2 segundos aunque el puntero quede sobre un botón, y se reintenta si algo lo impide. `ScreenReader` dice si hay un lector de pantalla | Verlo con un video real |
 | Sin PR | `feature/cristal-elegir-resultado` | Sale de `e954f4b`. Cada documento se abre donde dice el resultado: `PassageLocator` busca el pasaje por parejas de palabras en PDF, Word, Excel, PowerPoint, texto, código y HTML. Se leen los archivos que otro programa tiene abiertos (`SharedFile`). La página de un PDF no espera al lector de fondo y enseña una señal si tarda. La foto pulsada se ve en grande en Scout. Enter en una carpeta la enseña en Scout, primero lo que coincide con la búsqueda | Lo que coincide dentro de una carpeta no incluye la búsqueda por significado |
+| Sin PR | `feature/cristal-office-real` | Sale de `d0d1b0d`. Word, PowerPoint y Excel ya se dibujan dentro de la ventana de Scout: ahí se usaba siempre el texto de respaldo porque el dibujo solo se pedía en ventanas sin transparencia (`LoadDrawnOfficeAsync`). Word se enseña en hojas completas, una debajo de otra: `WordPages` acomoda cada página sin saber nada de WPF, `WordFonts` le da las medidas de las letras y `WordBoard` dibuja solo las hojas cercanas, con búsqueda, selección y copiado | Verlo con documentos reales. No están: notas al pie en su página, marcas de agua, degradados en las formas de Word ni escritura de derecha a izquierda. `.doc`, `.odt`, `.ppt` y `.xls` siguen en texto |
 
 Alexis autorizó cambiar `PdfPreview.cs`, `PdfEvidence.cs`, `PdfSelection.cs`, `PdfSelectionOcr.cs`, `PdfGestures.cs` y `HtmlPreview.cs`. La suite `Preview` abre la vista previa real con archivos inventados y deja sus dibujos en `interface-renders`; el video se prueba con una imagen en su lugar.
 
@@ -79,6 +80,8 @@ Ocho ramas apiladas que salen de `feature/cristal-musica`. Se unen en este orden
 | 69 | `feature/cristal-iconos-web` | Sale de `feature/cristal-todo-junto`. `PageIconSource` pide a cada página encendida su icono, sin abrirla y solo a su propio sitio (`www.gstatic.com` para Google Calendar) | Verlo en la laptop. El de Outlook solo existe a 32 px |
 | 70 | `feature/cristal-widgets-pulido` | Sale de `feature/cristal-todo-junto`. La cuenta del temporizador se guarda (`TimerFile`), icono junto al título de cada widget, las páginas del menú abren su ventanita, y con Scout oculto la ventana chica lee el escritorio por su cuenta (`AwayGlass`) | Ver el cristal con Scout oculto. Ajuste general de las tres formas de avisar: pide un campo en `Models.cs` |
 | 80 | `feature/cristal-widgets-arreglos` | Sale de la base con todo unido. El temporizador se empieza desde la ventana (`TimerIdle`), escribiendo «temporizador 25 min» o por voz (`TryTimerOrder`); botón de widgets en la barra y orden «widgets»; textos de los widgets sin datos; la agenda lee el calendario guardado al abrir (`LoadCalendar`) y dice cuando no hay citas; la música de una página de Scout lleva su nombre y la abre (`PlayingPages`); lo que se abre junto a la barra no cae sobre una ventanita anclada (`BesideBar`), y la anclada que tapa a Scout se hace a un lado, o pasa atrás si no cabe, hasta que Scout se va (`MainWindow.PinnedPages`, `WebWidgetWindow.Aside`) | Verlo en la laptop. La voz depende del dictado |
+| Sin PR | `feature/cristal-widgets-ordenar` | Incluye `feature/cristal-widgets-detalles`. La ventana de widgets tiene equis, y con Ordenar las tarjetas son filas cortas que se arrastran (`WidgetsContent.Arrange`, `WidgetOrder`). Un texto copiado se quita solo. Disco y batería marcan lo que queda. Ya está en `feature/cristal-version-2` | Verlo en la laptop |
+| Sin PR | `feature/cristal-temporizador-pantalla` | Sale de `feature/cristal-version-2` (a033bd7). La cuenta se queda en la pantalla (`TimerCapsule`): se pega a una orilla, se aparta de lo de Scout (`TimerPlace`), se abre con el puntero y se esconde cuando otro programa llena la pantalla. Al final el aviso sale en su lugar y suena hasta un minuto (`TimerBell`) con uno de cinco tonos propios, hechos con `tools/make_timer_tones.py`, un archivo del usuario o nada. La lista vacía de lo copiado va sin tarjeta y un mismo texto no se repite. El tiempo de la batería solo sale cuando deja de saltar (`SteadyTime`) | Verlo y oírlo en la laptop. No se probó con dos pantallas ni con un juego real |
 
 **Entrar en tus servicios** (`feature/cristal-conectar-servicios`, sale de `feature/cristal-pulido-etapa-5`). Lo pidió Alexis.
 - `ServicesList`: el último paso del asistente, «Tus servicios», con los seis servicios y su botón para entrar. Entrar en uno lo enciende. Lo decidió Alexis el 27 de diciembre; sustituye a los interruptores del paso 4 y a la tarjeta que salía después.
@@ -146,6 +149,8 @@ Rama `feature/cristal-forma`, encima de `feature/cristal-pedir-musica`. Alexis e
   - **Pedir una canción** (`MusicOrder.cs` entiende, `MainWindow.MusicOrder.cs` abre; rama `feature/cristal-pedir-musica`): «reproduce X en Spotify», Apple Music o YouTube Music. Escrito sale una fila alta con «Buscar»; dicho, se abre la ventanita con la búsqueda hecha. Alexis eligió tocar él reproducir: Scout no toca nada dentro de la página. Sin decir dónde, usa la última página de música abierta (`WebWidgetProfile/music.txt`, solo su nombre). «Pon X» sin decir dónde sigue abriendo aplicaciones. Falta probarlo con cuentas, micrófono y música reales.
   - **De la barra a la isla** (rama `feature/cristal-cancion-desde-barra`, opción A de Alexis): sin decir dónde, debajo de la fila alta salen en «También en» las otras páginas de música encendidas. La ventanita abierta por una orden, escrita o dicha, se cierra sola cuando la canción empieza y queda la isla (`LeaveOncePlaying`; `SongWait.cs` distingue la canción nueva de la anterior). Solo una vez por orden; si está anclada, si la isla no tiene qué enseñar o si pasan cinco minutos, se queda abierta. Si la página estaba en el panel grande sin verse, pasa a la ventanita.
   - **Una música a la vez** (rama `feature/cristal-un-servicio-a-la-vez`): cuando una página de música empieza a sonar (ventanita o panel grande), la que sonaba baja en 450 ms y se pausa (`MainWindow.OneMusic.cs`, `SongFade.cs`); su volumen propio vuelve a donde estaba. Se le piden al navegador todos los reproductores de la página, porque varios sitios los tienen fuera del documento. Las aplicaciones instaladas de música (Spotify, Apple Music, iTunes) solo se pausan, sin fundido; si es la aplicación la que empieza, la página sí baja. Un video en el navegador del usuario o una nota de voz no cuentan. Probado en Windows con páginas inventadas; falta con cuentas reales y con aplicaciones instaladas.
+  - **Órdenes escritas de los widgets** (rama `feature/cristal-ordenes-escritas`): lo que hacen los widgets y la música se pide en la barra o de voz y sale como primera fila (`WidgetOrders.cs` entiende, `MainWindow.WidgetOrders.cs` hace). Pausa, reanudar, siguiente, anterior, widgets, WhatsApp y las demás páginas, temporizador en marcha, lo copiado, seguir leyendo, agenda, equipo y tareas. Solo cuenta si toda la frase lo dice. Lo que se llame igual queda debajo; sin música o con la página apagada, un archivo o una aplicación con ese nombre exacto va primero. Una página encendida va antes que la aplicación instalada con el mismo nombre. Antes, «pausa» llevaba a pausar el índice y las páginas no salían en el buscador.
+  - **Pausa y reproducción** (rama `feature/cristal-pausa-y-play`): la fila «Reproducir / pausar» mandaba la tecla de Windows con Scout delante y se perdía siempre; la isla y las órdenes daban por hecho lo que Windows solo había pasado a la página. Ahora todo entra por `MainWindow.Playback.cs`: pide a Windows, mira en la página si de verdad paró o siguió (`PagePlayers.cs`) y, si no, se lo pide a la página. Si nada responde, se dice. «paus» ya ofrece pausar mientras suena algo.
   - Pruebas: `Scout.Startup.Checks --voice-orders` da las órdenes en la ventana real; `Screens` dibuja la línea y el texto gris. Falta oírlo con un micrófono y una canción de verdad.
 
 Pruebas: `.github/workflows/integration.yml` corre todas las suites sobre la unión y sobre el back-end solo, para saber de dónde viene cada fallo. `Scout.Startup.Checks --web-pages` prueba sesión y música sin internet.
@@ -211,6 +216,21 @@ Alexis lo probó y no escribía nada. Quiere que el texto salga en la barra mien
 - **Pruebas:** `dictation.yml` usa whisper.cpp b5454 y el modelo base de verdad, con una grabación pública. Primero directa y después por un micrófono de Windows, con un cable de sonido virtual. Otra prueba compara el sonido que llega con la grabación y falla si algo lo deforma.
 - **Sin probar:** la gráfica, el modelo grande y un micrófono y una voz reales.
 
+### Segunda ronda (28 de diciembre): en `feature/cristal-dictado-2`, sin unir
+
+Alexis lo probó en la laptop, sin enchufar y con una película: tardó mucho y falló. Aceptó probar un motor nuevo para el español.
+
+- **El modelo grande repetía palabras** porque el texto en vivo le daba un tramo recortado. Los modelos de hasta 12 capas (base y small) lo aguantan; los grandes oyen siempre sus 30 s. La pasada final oye todo con cualquiera: base perdía una frase dicha en voz baja.
+- **Otros fallos corregidos:** «auto» elegía entre 99 idiomas y ahora solo entre español e inglés; un modelo hecho para la gráfica ya no corre en el procesador; el índice espera mientras se dicta; se quita el punto final.
+- **Motor en vivo** (`LiveRecognizer.cs`, sherpa-onnx 2.0.4): el modelo Kroko, solo en español y con el procesador. Se descarga en Ajustes, Modelos, «Dictado» (156 MB), y se usa desde ese momento. Con otro idioma elegido, o sin él descargado, dicta Whisper.
+- **Una orden se analiza entera en cada paso**, porque el motor trabaja en trozos de 1.3 s y las palabras salían tarde. Pasados 8 s va por trozos.
+- **El sonido le llega sin limpiar** (`Untreated`) y con el volumen ajustado al vuelo (`VoiceLeveler`). La limpieza de ruido de Scout duplicaba los errores de este motor.
+- **Nombres de aplicaciones** (`DictationText.FixAppNames`): solo tras «abre» y parecidos, o tras el último «en».
+- **Medido** en Linux con cuatro núcleos, 24 órdenes de voces sintéticas mexicanas y 24 personas leyendo. Palabras mal de cada 100: órdenes 3, con ruido 4, con otra voz detrás 11, personas 3. Whisper base, en las mismas: 36, 51, 48 y 16. Son pocas grabaciones y sirven para comparar, no como promesa. Los ajustes se eligieron con esas mismas grabaciones.
+- **Licencia:** la página del autor dice CC-BY-SA, pero su ficha dice «test». Scout no incluye el modelo, solo enlaza a donde está publicado. Hay que aclararlo antes de publicar Scout.
+- **Pruebas:** `dictation.yml` lo descarga y dicta en español, en voz baja, sin sonido y cambiando a inglés.
+- **Sin probar:** la voz de Alexis, su micrófono y cuánto tarda en cargar en la laptop.
+
 ## Avisos sin abrir el panel (27 de diciembre): en `feature/cristal-avisos-sin-panel` (PR 88), sin unir y sin verse en la laptop
 
 Alexis no quiere que el panel grande se abra solo para enseñar un mensaje corto. Eligió la cápsula bajo la barra.
@@ -221,6 +241,13 @@ Alexis no quiere que el panel grande se abra solo para enseñar un mensaje corto
 - **Un solo movimiento** para los avisos y la cápsula de los widgets: `Spring.Floating`, fundido de 100 ms con menos movimiento y línea de 2 en contraste alto.
 - **Prueba:** `Scout.Startup.Checks --quiet-notices`; deja sus dibujos en el artefacto `notices`.
 - **Falta:** con Scout oculto, estos avisos no los ve nadie.
+
+### Las cápsulas de avisos y lo que se abre (28 de diciembre): en `feature/cristal-aviso-con-resultados`, sin unir y sin verse en la laptop
+
+- **Lugar** (`NoticeSlot`): bajo la barra sola; con los resultados, la música u otro aviso abiertos, arriba de la barra. Sin lugar arriba, debajo de lo abierto o a un lado. Nunca sobre la barra. Se mueven solas al abrir o cerrar (`FollowNotices`) y `GlassBounds` da siempre su destino.
+- **Se cierran** con la equis (W02 del manual) y **se arrastran**; donde se sueltan se quedan hasta irse. Miden 384 de ancho, antes 349.
+- **Con Scout oculto** solo salen batería, disco, citas, mensajes, temporizador y trabajos que fallaron. Lo que terminó bien espera a que Scout esté a la vista, hasta 10 minutos, y se va con la barra.
+- **«Análisis semántico listo» e «Índice de archivos listo»** llevan «Buscar», que trae Scout con su barra y repite la búsqueda escrita. Antes abrían Ajustes.
 
 ## Al abrir y cerrar, y el botón de música (27 de diciembre): en `feature/cristal-capsula`, sin unir y sin verse en la laptop
 
@@ -252,6 +279,74 @@ Decisión de Alexis: la barra sale de una cápsula y vuelve a ella, aunque el te
 - **La luz de una pulsación** se va con su botón (`LiquidPress`), y las secciones de Ajustes entran con `Motion.Reveal`.
 - **Prueba:** `Scout.Startup.Checks -- --page-turn`; deja las tiras `turn-*.png` en el artefacto `page-turn`.
 - **De los widgets a la página** (lo eligió Alexis en una simulación): `GlassHandOver`. La ventanita nace encima del panel, del mismo tamaño y con una imagen de lo que tenía; el icono tocado viaja a la cabecera y el panel se cierra cuando ella ya está en pantalla. Si el usuario movió o fijó la ventanita, nace de la gota como antes.
+
+## Fluidez de uso diario (28 de diciembre): en `feature/cristal-fluidez`, sin unir y sin verse en la laptop
+
+- **Lo que más frenaba, medido función por función en Windows (servidor sin gráfica):** el documento de al lado de la lista. Un archivo de texto o de código se dibujaba entero, hasta 2000 líneas, cada vez que se elegía otra fila, y además se preguntaba a WPF el lugar de cada coincidencia. Ahora se dibuja lo que se ve alrededor del resultado y el resto por turnos de unos 5 ms (`DrawRest` en `PreviewView.TextSyntax.cs`); al lado solo se dibuja lo cercano, y en grande, todo. El total de coincidencias y sus marcas salen de las líneas, no de WPF.
+- **Trabajo de fondo:** `ForegroundUse` dice si Scout está a la vista y en uso. El análisis por significado y la indexación esperan entonces hasta 20 s por tanda, 3 min con batería. El proceso del modelo tiene menos prioridad de procesador y de gráfica que la ventana, y con batería descansa 400 ms entre tandas.
+- **Cristal, con la misma calidad:** ya no se copia el escritorio entero en el hilo de la ventana; la luz se lee del último cuadro del flujo. Con el escritorio quieto, el flujo no vuelve a leerlo por cada cuadro que dibuja Scout; en cuanto algo se mueve detrás lo sigue a su ritmo.
+- **Saltos quitados:** con las flechas la lista se movía dos veces (`ScrollEdge`); el lugar del documento se abría y cerraba de golpe (`MoveBeside`); el documento desaparecía entre fila y fila; el submenú era una ventana por capas.
+- **`SpringRun`:** un valor que conserva su velocidad al cambiar de destino a la mitad. Lo usan el alto del panel, el lugar del documento y los botones al pulsar. `WebWidgetWindow.TurnTo` y el cierre del menú líquido todavía empiezan desde parado.
+- **Informe de Estado, «Fluidez»:** cuadros por segundo, cuadros tarde y el peor, según lo que había en pantalla y lo que estaba en marcha. Solo mira mientras se usa la ventana y no guarda textos ni rutas.
+- **Prueba:** `Scout.Startup.Checks -- --smoothness`. `feature/cristal-medir-fluidez` es solo para medir: no se une.
+- **Falta:** verlo en la laptop, con cristal real y a 144 Hz. De un documento de Word largo ya solo se dibujan las hojas cercanas.
+
+## Lo elegido del manual de Apple (28 de diciembre): en `feature/cristal-manual-apple`, sin unir y sin verse en la laptop
+
+- **Orilla de las listas** (`ScrollEdge.cs`, `ScrollSoftness.cs`, `ScrollEdge.ps`): la franja de 24 se desenfoca hasta 4.8 en la pura orilla mientras se disuelve, con la misma curva y en un solo paso de dibujo. El efecto va en el panel que rodea al contenido, porque puesto en el contenido dibujaría también todo lo que está fuera de la vista. Es ps_2_0 para que las pruebas, que dibujan sin tarjeta de video, también lo enseñen. Sin tarjeta queda la máscara de antes, y los campos de una línea y las tiras que van de lado la conservan siempre.
+- **De widgets a página** (`Spring.Page`): 0.35 s sin rebote; lo de antes se va y lo nuevo llega en los primeros 115 ms.
+- **Rebote al abrir los widgets** (`Spring.Opening`, 10 %): Ajustes, Widgets, «Al abrir los widgets» (`ScoutSettings.WidgetBounce`) devuelve el 25 % para comparar. Los avisos siguen con `Spring.Floating`.
+- **Texto gris de las tarjetas** de los widgets y de las bienvenidas de música y calendario: el cristal se cierra lo mismo que en Ajustes (`LiquidLegibility.Cards`), para que se lea con una ventana blanca detrás.
+- **Iconos en menús**: la regla de Apple de junio de 2026, en un grupo todas las filas con icono o ninguna. Alexis eligió que todas lo lleven, también en los submenús, cada una con un dibujo distinto (los servicios web comparten el globo). Primero había elegido la regla anterior, uno por grupo.
+- **Botones medianos según el lugar** (`ButtonCapsule`): los de 32 con texto son rectángulos con esquina de 9 en paneles y tarjetas, y cápsulas dentro de piezas redondas, que lo dicen con el recurso `RoundButtons` (la barra y los avisos). Los grandes y los de solo icono no cambian. En el instalador, `Capsule.Share`.
+- **Lo que borra** (cambia la regla «ninguna letra roja» del manual): letra (255,179,171) sobre un velo rojo profundo al 40 %, en los botones que borran, en su último paso, en el desinstalador y en las filas «Quitar de favoritos» y «Olvidar». El velo de la simulación, más claro, bajaba de 4.5 a 1 con una ventana blanca detrás; este da 4.7 en el peor caso calculado. Con el puntero encima baja un poco. Los avisos de error siguen con el rojo solo en el icono.
+- **Falta:** medir en la laptop si la orilla nueva cuesta cuadros al desplazar. Si cuesta, la máscara sigue en el código y basta dejar `ScrollEdge.Softness` en nulo.
+
+## Los siete capítulos a medias (28 de diciembre): en `feature/cristal-capitulos`, sin unir y sin verse en la laptop
+
+Sale de `feature/cristal-manual-apple`. Cierra lo que la revisión del manual contra el código encontró a medias.
+
+- **Movimiento.** Los tiempos sueltos viven en `Motion`. Lo que cambia de destino a la mitad sigue con la velocidad que llevaba: mover la barra, la vuelta de las páginas, los menús al cerrarse, las filas de widgets y `Spring.Leave`. Volver a abrir mientras algo se va ya no salta. `Spring.Opening` y `Spring.Page` no cambiaron. Pruebas: `MotionChecks`.
+- **Listas desplegables.** `Glass/DropDown.cs`: nacen del botón que las abre, con la misma apertura que los menús. Se engancha solo desde `MenuMaterial.Attach`.
+- **Islas unidas.** Mientras hay cuello, el tinte se mide sobre toda la gota (registro `drop`, c14, y `LiquidIslandMotion.Joining`), la sombra es una sola (`ContactShadow` con `Below` y `Above`) y el cuello perdió la línea clara que lo cruzaba. En reposo se ve igual que antes: 1 nivel de diferencia como mucho, en simulación. Pruebas en Material: `CheckOneDrop` y `CheckOneShadow`.
+- **Paso a liso.** `Glass/GlassVeil.cs` y `MainWindow.Solid.cs`: 200 ms de mezcla que puede arrepentirse a la mitad. Con las animaciones apagadas es inmediato.
+- **Rendimiento.** «Copiar informe» trae los números del manual: turnos perdidos según los hercios de la pantalla (más de 1.5 veces lo que dura un cuadro; debe quedar bajo 5 %), lo que tardan 95 de cada 100, el retraso del fondo desde que Windows lo mostró (debe ser 1 cuadro o menos) y los fondos nuevos en reposo (0 con el escritorio quieto). Solo mira mientras se usa Scout.
+- **Las 35 capturas.** No se pueden sacar en la nube ni con captura de pantalla. Hay una página con los siete fondos que cambia sola, para grabar con otra cámara. La simulación con el sombreador real sobre los siete fondos no enseñó orillas falsas ni manchas; el menú de acciones no entra en esa simulación.
+
+## Catorce ideas del manual de Apple (28 de diciembre): en `feature/cristal-ideas-apple`, sin unir y sin verse en la laptop
+
+Sale de `feature/cristal-version-2`. Alexis eligió estas catorce. La portada viva queda descartada: la isla de música se queda como está.
+
+- **Sin resultados.** Con un filtro puesto y nada en él, dice dónde sí hay y lleva ahí con un botón (`MainWindow.Elsewhere.cs`).
+- **Abierto hace poco.** Los últimos cinco archivos y carpetas van arriba al bajar con la barra vacía. «Borrar todo» los olvida también en el disco y se puede deshacer; se apaga en Ajustes (`MainWindow.Opened.cs`).
+- **Tabulador** escribe la palabra gris. Sin palabra gris, pasa al siguiente filtro como antes. La flecha derecha sigue igual.
+- **Lo copiado.** Quitar uno se puede deshacer durante 6 s; vaciar pregunta antes. El apartado Estado se llama «Estado de Scout».
+- **La foto crece** desde su miniatura y regresa a ella (`Glass/PhotoFlight.cs`). Solo si la miniatura está a la vista.
+- **El papel blanco** entra en 180 ms en PDF, Word, Excel y presentaciones. Las páginas HTML viven en otra ventana y no pueden.
+- **Las preguntas** nacen del botón que las pide y regresan a él (`QuestionBirth.cs`). Lo de atrás solo se oscurece cuando no hay regreso. Pedidas con el teclado o un menú, se abren al centro.
+- **Iconos y palomita:** `IconSwap` cruza un icono con el siguiente; `CheckTrace` dibuja la palomita.
+- **Botones:** si el dedo se sale 12 px se apagan, y al volver se encienden (`LiquidPress`).
+- **Temporizador:** movido despacio se queda justo donde se suelta (junto a una orilla se pega a ella). Lanzado va a una de las cuatro esquinas o al medio de una orilla: la más cercana a donde iba, con la proyección del manual (velocidad por 0.5 s). El manual lo pegaba siempre a una orilla; Alexis lo cambió el 28 de diciembre. Al lanzarlo nunca cambia de pantalla (`TimerPlace`, `TimerAcross` en los ajustes).
+- **Micrófono:** dos anillos siguen el nivel real de la voz (`Glass/MicRings.cs`).
+- **Bienvenida:** la primera vez, el título entra letra por letra en menos de un segundo (`Glass/LetterReveal.cs`).
+- **Términos, privacidad y licencias:** los textos están en `src/Shared/LegalText.cs` y los enseñan el instalador (enlace junto a «Instalar», sin otra pantalla) y «Acerca de». Dicen lo que hace el código: si algo cambia dónde se guardan o envían datos, se cambia ahí. Las licencias completas viajan en la carpeta `licenses`.
+- **Después de actualizar:** un saludo corto (`Glass/UpdateGreeting.cs`), una vez por versión, con tres cosas que probar; no repite el asistente ni pide cuentas. Las tres de cada versión se ponen en `worthTrying`; sin ellas solo saluda. La versión ya vista es `LastSeenVersion`, así que dos compilaciones de prueba con el mismo número no saludan dos veces.
+
+Todo respeta «Animaciones» apagadas. Se prueba con `Scout.Screens.Checks` y `Scout.Startup.Checks -- --small-touches`.
+
+## Órdenes dichas de otra manera (28 de diciembre): en `feature/cristal-ordenes-voz`, sin unir y sin verse en la laptop
+
+Alexis dictó «Sube el brillo al cien por ciento»: se escribió bien y se buscó como archivo. Las reglas solo conocían los números en cifras y una forma de cada verbo.
+
+- `OrderText.Plain` deja cada orden en su forma simple antes de mirar las reglas: «¿puedes abrir…?», «quiero que subas…», «por favor». Lo que no empieza por el verbo de una orden queda igual y se busca.
+- `SpokenLevel` lee el nivel de una frase entera: cifras, palabras, «a la mitad», «al máximo», «un veinte por ciento más» y los finales que el dictado pierde («al máxi»). Sustituye a la regla que tomaba cualquier «volumen 3» por una orden: «Manga volumen 3» ya es una búsqueda.
+- `DictationText.FixAppNames` compara también cómo suenan los nombres y si se oyeron en dos palabras: «anti gravity», «antigraviti», «guasap». Si la aplicación no está, un aviso lo dice y las palabras quedan como búsqueda.
+- Los nombres que se dicen en inglés se comparan sin quien los hace («Chrome» y «Google Chrome») y con lo que el motor suele escribir en su lugar. El verbo mal oído («a ver WhatsApp», «Abrecrom») solo cuenta si detrás va una aplicación instalada o una de las páginas de los widgets.
+- Con 26 nombres: de 192 órdenes en las voces con las que se ajustó, y en otras 192 de tres voces que no se usaron para ajustar, se abre la que se pidió en más de la mitad y nunca otra. Dar a Kroko la lista de nombres no lo mejora.
+- `WarmUpAsync` carga el motor en vivo un momento después de abrir la barra si se dictó en los últimos siete días; se suelta a los cinco minutos sin usarse.
+- El dictado termina a los 0,7 s de silencio si lo dicho ya es una orden completa, a los 1,2 s si puede seguir («abre Word» con WordPad instalado, «sube el brillo») y a los 1,8 s en lo demás (`VoiceOrders.Pause`).
+- Medido con `LiveRecognizer` y tres voces sintéticas en español que dicen 32 frases: de 90 órdenes se cumplían 38 y ahora 71; ninguna hizo otra cosa. Falta la voz de Alexis.
+- TinyASR (Telegram) medido con las mismas grabaciones: palabras mal en órdenes 9 %, con ruido 14 %, con película 22 %; Kroko 3, 4 y 11 %. Usa unos 110 MB frente a 280 y su licencia es GPL 3. No se cambia.
 
 ## Dónde está todo
 

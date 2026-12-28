@@ -157,6 +157,7 @@ public partial class MascotWizardView : UserControl
         RefreshWindowsSearchStatus();
         RefreshWakeProfileStatus();
         TriggerMascotForStep(currentStep);
+        GreetInLetters();
     }
 
     void OnUnloaded(object sender, RoutedEventArgs e)
@@ -293,8 +294,23 @@ public partial class MascotWizardView : UserControl
         EnrollVoiceButton.Content = T(UiStrings.WizardWakeRecord);
     }
 
+    LetterReveal? greeting;
+
+    /// <summary>Only the very first time: the small print fades in and the phrase that matters comes letter by letter.</summary>
+    void GreetInLetters()
+    {
+        if (settings.OnboardingCompleted || currentStep != 0 || greeting is not null) return;
+        greeting = LetterReveal.Play(StepTitleText, PlainTime);
+        if (greeting is null) return;
+        foreach (var text in new[] { StepEyebrowText, StepSubtitleText })
+            text.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, PlainTime) { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
+    }
+    static readonly TimeSpan PlainTime = Motion.BesidePhraseTime;
+
     void UpdateStepVisuals(bool triggerMascot)
     {
+        // The words are about to be others.
+        greeting?.Leave();
         Step1Panel.Visibility = currentStep == 0 ? Visibility.Visible : Visibility.Collapsed;
         Step2Panel.Visibility = currentStep == 1 ? Visibility.Visible : Visibility.Collapsed;
         Step3Panel.Visibility = currentStep == 2 ? Visibility.Visible : Visibility.Collapsed;

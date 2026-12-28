@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using Scout.Core;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 namespace Scout;
@@ -20,10 +21,10 @@ internal static partial class TimerText
     private static partial Regex Number();
 
     /// <summary>It asks for a timer without saying how long.</summary>
-    internal static bool Asks(string text)=>Called().Match(text) is {Success:true} called&&Said(called).Length==0&&!called.Groups["tell"].Success;
+    internal static bool Asks(string text)=>Called().Match(OrderText.Plain(text)) is {Success:true} called&&Said(called).Length==0&&!called.Groups["tell"].Success;
 
     /// <summary>The time and the name when it is called a timer, as in an order by voice; «25 min» alone is not one.</summary>
-    internal static (TimeSpan Time,string? Name)? Ordered(string text)=>Called().IsMatch(text)?Parse(text):null;
+    internal static (TimeSpan Time,string? Name)? Ordered(string text)=>OrderText.Plain(text) is var plain&&Called().IsMatch(plain)?Parse(plain):null;
 
     // By voice the numbers may come as words, and a sentence ends with a full stop.
     static readonly (string Word,string Number)[] Words=

@@ -134,8 +134,9 @@ public partial class MainWindow
         ToastHost.Visibility=Visibility.Visible;
         UpdateLauncherLayout();
         PlaceNotice();
-        countdownNotice?.Follow();newsNotice?.Follow();ownNotice?.Follow();
+        FollowNotices(glide:true);
         if(entering)Motion.Float(ToastHost);
+        if(kind==NoticeKind.Done)CheckTrace.Draw(ToastIcon);else CheckTrace.Leave(ToastIcon);
         toastTimer.Stop();
         toastTimer.Interval=action is null?NoticeTime:NoticeTimeWithButton;
         ContinueNotice();
@@ -149,7 +150,8 @@ public partial class MainWindow
     internal static void DressNotice(Border surface,GlassRim rim,Path icon,Button button,NoticeKind kind,bool offers)
     {
         icon.SetResourceReference(Path.DataProperty,kind switch{NoticeKind.Done=>"CheckMaterialIcon",NoticeKind.Failed=>"ErrorMaterialIcon",_=>"InfoMaterialIcon"});
-        // The red goes in the icon and never in the text.
+        surface.Resources[ButtonCapsule.RoundPlace]=true;
+        // What failed is told by the icon; red letters are only for what deletes.
         icon.SetResourceReference(Shape.FillProperty,kind==NoticeKind.Failed?"DangerIcon":"Ink");
         button.Visibility=offers?Visibility.Visible:Visibility.Collapsed;
         button.Content=UiText.Get(kind==NoticeKind.Failed?UiStrings.Retry:UiStrings.PageUndo);

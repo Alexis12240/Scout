@@ -124,6 +124,7 @@ public partial class MainWindow
             if (ReferenceEquals(preview, view))
             {
                 view.Opacity = 1;
+                if (view.White) Motion.Paper(view);
                 PreviewHost.Children.Remove(before);
             }
             // With still newer words, the one that is seen waits for those.

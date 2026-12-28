@@ -494,6 +494,8 @@ public partial class PreviewView
     const int FirstRows = 36;
     /// <summary>Longest turn, in milliseconds, that the rest of a document takes from the window.</summary>
     const double SliceMs = 5;
+    /// <summary>The same with nobody at the keyboard or the mouse: fewer turns end much sooner.</summary>
+    const double IdleSliceMs = 20;
 
     /// <summary>A line of the document ready to be drawn.</summary>
     /// <param name="Rows">About how many it takes when it is wrapped.</param>
@@ -606,7 +608,8 @@ public partial class PreviewView
                     }
                 }
                 double took = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-                size = Math.Clamp(size * Math.Clamp(SliceMs / Math.Max(took, .1), .3, 1.6), 1, 120);
+                double turn = ForegroundUse.SinceInput < TimeSpan.FromMilliseconds(500) ? SliceMs : IdleSliceMs;
+                size = Math.Clamp(size * Math.Clamp(turn / Math.Max(took, .1), .3, 1.6), 1, 120);
             }
             if (cutBelow)
             {

@@ -18,7 +18,7 @@ internal sealed partial class WebWidgetWindow
     Size cover;
 
     /// <summary>Gives the window the welcome of the pages of music.</summary>
-    internal void UseWelcome(Func<(SystemMediaWidgetService? Player,Func<Task<bool>> Ask)> music)
+    internal void UseWelcome(Func<(SystemMediaWidgetService? Player,Func<Task> Toggle)> music)
     {
         if(welcome is not null||MusicPlaces.Of(Page).Count==0)return;
         listen=music;
@@ -32,7 +32,7 @@ internal sealed partial class WebWidgetWindow
         frame.HomeRequested+=ShowWelcome;
         IsVisibleChanged+=(_,_)=>Listen();
     }
-    Func<(SystemMediaWidgetService? Player,Func<Task<bool>> Ask)>? listen;
+    Func<(SystemMediaWidgetService? Player,Func<Task> Toggle)>? listen;
 
     /// <summary>Something came or went in it, and it changes height with it.</summary>
     void RefitWelcome()
@@ -45,7 +45,7 @@ internal sealed partial class WebWidgetWindow
     void FocusWelcome(){welcome?.FocusSearch();events?.FocusFirst();}
 
     SystemMediaWidgetService? player;
-    Func<Task<bool>>? askPage;
+    Func<Task>? toggle;
 
     // Out of sight it does not listen: every change of song would draw a cover nobody sees.
     void Listen()
@@ -54,7 +54,7 @@ internal sealed partial class WebWidgetWindow
         player=null;
         if(welcome is null||!welcoming||!IsVisible||listen?.Invoke() is not {} music)return;
         welcome.PagePlays=page?.Playing==true;
-        (player,askPage)=music;
+        (player,toggle)=music;
         if(player is not null)player.SnapshotChanged+=Hear;
         welcome.ShowTrack(player?.CurrentSnapshot??NowPlayingSnapshot.Empty);
     }
@@ -76,12 +76,8 @@ internal sealed partial class WebWidgetWindow
         IconBend.Tap(button);
         if(player is {} media)Ask().Observe("music-welcome");
 
-        async Task Ask()
-        {
-            bool done=await Task.Run(()=>order switch{MusicWelcome.Order.Previous=>media.TryPreviousAsync(),MusicWelcome.Order.Next=>media.TryNextAsync(),_=>media.TryTogglePlayPauseAsync()});
-            // Some pages leave without answer what Windows asks of them; then the page itself is asked.
-            if(!done&&order==MusicWelcome.Order.Play&&askPage is {} ask)await ask();
-        }
+        Task Ask()=>order==MusicWelcome.Order.Play?toggle?.Invoke()??Task.CompletedTask
+            :Task.Run(()=>order==MusicWelcome.Order.Previous?media.TryPreviousAsync():media.TryNextAsync());
     }
 
     /// <summary>With the page already there it opens as it was left; to sign in, or with somewhere to go, the page is wanted at once.</summary>
@@ -95,7 +91,7 @@ internal sealed partial class WebWidgetWindow
 
     void SetWelcoming(bool on)
     {
-        welcoming=on;
+        welcoming=glass.Cards=on;
         frame.ShowWelcome(on,left:page?.Started==true);
         foreach(var grip in grips)grip.Visibility=on?Visibility.Collapsed:Visibility.Visible;
         Listen();Glance();

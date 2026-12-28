@@ -54,11 +54,11 @@ public partial class MainWindow
             ResultAction.Properties=>(UiStrings.MenuProperties,"ListIcon",()=>Guard(()=>OffWindow.Run(()=>Launcher.ShowProperties(path)))),
             ResultAction.IndexState=>(UiStrings.MenuIndexState,"DatabaseIcon",async()=>await ShowDocumentInspection(path)),
             ResultAction.Pin=>(favorite?UiStrings.MenuEditFavorite:UiStrings.MenuPinFavorite,"PinIcon",async()=>await PinSelected(result)),
-            ResultAction.RemoveFavorite=>(UiStrings.MenuRemoveFavorite,"CloseIcon",async()=>await RemoveFavorite(path)),
+            ResultAction.RemoveFavorite=>(UiStrings.MenuRemoveFavorite,"TrashIcon",async()=>await RemoveFavorite(path)),
             ResultAction.HideSuggestion=>(UiStrings.MenuHideSuggestion,"CloseIcon",async()=>await HideSuggestion(path)),
             _=>throw new ArgumentOutOfRangeException(nameof(entry),entry.Action,null)
         };
-        return new(UiText.Get(binding.Label),UiText.Get(entry.Group),binding.Icon,binding.Run,ShortcutText(entry.Gesture),ShortcutGesture(entry.Gesture));
+        return new(UiText.Get(binding.Label),UiText.Get(entry.Group),binding.Icon,binding.Run,ShortcutText(entry.Gesture),ShortcutGesture(entry.Gesture),Destroys:entry.Action==ResultAction.RemoveFavorite);
     }
 
     /// <summary>Names what Enter does for this result, in the footer button and as the
@@ -67,6 +67,7 @@ public partial class MainWindow
     {
         if(item.Command?.Id==TimerText.Command)return UiStrings.ActionStart;
         if(item.Command?.Id==MusicOrder.Command)return UiStrings.ActionSearch;
+        if(WidgetOrders.Of(item.Command?.Id) is {} order&&!WidgetOrders.IsMusic(order.Order)&&!WidgetOrders.IsTimer(order.Order))return UiStrings.ActionOpen;
         if(item.Command is not null)return UiStrings.ActionRun;
         if(item.Hit.Kind is HitKinds.Web or HitKinds.Semantic)return UiStrings.ActionSearch;
         if(item.Hit.Kind==HitKinds.Calculator)return UiStrings.MenuCopy;

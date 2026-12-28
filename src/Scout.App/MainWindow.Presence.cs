@@ -109,13 +109,7 @@ public partial class MainWindow
         barGlass.Presence=presence with{Light=presence.Light*(1.0-(1.0-GlassPresence.EdgeBesideLight)*barLit)};
         playerGlass.Presence=panelGlass.Presence=presence;
 
-        // It grows from the middle of the bar, which neither rises nor falls.
-        arriveScale.CenterX=Stage.ActualWidth*0.5;arriveScale.CenterY=CompactBarHeight*0.5;
-        double scale=!arriving||barMoving?1.0:arriveGathered?GatheredScale+(1.0-GatheredScale)*Spring.Shape.At(arriveSeconds):0.985+0.015*arrived;
-        bool scaled=arriveScale.ScaleX!=scale;
-        arriveScale.ScaleX=arriveScale.ScaleY=scale;
-        var transform=arriving?arriveScale:Transform.Identity;
-        if(!ReferenceEquals(Stage.RenderTransform,transform))Stage.RenderTransform=transform;
+        bool scaled=ShowScale(arrived);
 
         // Text and icons go down to half. What is being looked at in the preview does not.
         double content=0.5+0.5*focus;
@@ -124,5 +118,21 @@ public partial class MainWindow
         NowPlayingStrip.ContentStrength=content;
         if(islandsTicking)DrawIslands();
         else if(scaled)liquidBackdrop?.UpdateCrops();
+    }
+
+    void ShowScale(){if(ShowScale(1.0)&&!islandsTicking)liquidBackdrop?.UpdateCrops();}
+
+    /// <summary>It grows and shrinks from the middle of the bar, which neither rises nor falls. True when it changed.</summary>
+    /// <param name="arrived">How much of the glass is there.</param>
+    bool ShowScale(double arrived)
+    {
+        arriveScale.CenterX=Stage.ActualWidth*0.5;arriveScale.CenterY=CompactBarHeight*0.5;
+        bool back=gathering||gather is {Running:true};
+        double scale=back?gather!.At:!arriving||barMoving?1.0:arriveGathered?GatheredScale+(1.0-GatheredScale)*Spring.Shape.At(arriveSeconds):0.985+0.015*arrived;
+        bool scaled=arriveScale.ScaleX!=scale;
+        arriveScale.ScaleX=arriveScale.ScaleY=scale;
+        var transform=arriving||back?arriveScale:Transform.Identity;
+        if(!ReferenceEquals(Stage.RenderTransform,transform))Stage.RenderTransform=transform;
+        return scaled;
     }
 }

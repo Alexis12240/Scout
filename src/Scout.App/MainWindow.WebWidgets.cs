@@ -49,6 +49,7 @@ public partial class MainWindow
         var from=window.TakesOver?widgets?.HandOver(page.Id):null;
         if(from is null)widgets?.Leave(atOnce:true);
         var (live,material,edge)=SmallGlass(window);
+        window.Opening=WidgetSpring;
         window.Open(live,material,edge,address??there,from);
         if(from is not null)window.OnceDrawn(()=>widgets!.Leave(atOnce:true));
         RefreshSmallGlass();
@@ -82,6 +83,9 @@ public partial class MainWindow
         panel.Refresh();
     }
 
+    /// <summary>How the widgets come: the user chooses how much they bounce.</summary>
+    internal Scout.Glass.Spring WidgetSpring=>settings.WidgetBounce==WidgetBounces.Lively?Scout.Glass.Spring.Floating:Scout.Glass.Spring.Opening;
+
     WebWidgetWindow WebWindowFor(WebWidgetDescriptor page)
     {
         if(webWidgets.TryGetValue(page.Id,out var known))return known;
@@ -92,7 +96,7 @@ public partial class MainWindow
         window.NewsChanged+=announce=>OnWebNews(window,announce);
         WatchAccount(window);
         window.Sounding+=()=>OnPageHeard(page.Id,window.Core);
-        window.UseWelcome(()=>(mediaWidgetService,TryTogglePlayPauseWebTabAsync));
+        window.UseWelcome(()=>(mediaWidgetService,TogglePlayback));
         WelcomeCalendar(window);
         window.Slept+=()=>ForgetOnScreen(window);
         window.PageShown+=FollowPages;
