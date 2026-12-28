@@ -79,6 +79,7 @@ public partial class MainWindow
         if(newsNotice is {} shown){shown.Update(said);return;}
         var notice=new NoticeWindow(said,scale=>NoticePlace(scale,CountdownRows));
         newsNotice=notice;
+        notice.Dropped+=AskTimerRoom;
         notice.Finished+=()=>{if(ReferenceEquals(newsNotice,notice))newsNotice=null;RefreshSmallGlass();};
         notice.Said.Dismissed+=()=>notice.Leave();
         notice.Said.Acted+=()=>{notice.Leave();if(newsPage is {} page)OpenWebWindow(page).Observe("web-news");};

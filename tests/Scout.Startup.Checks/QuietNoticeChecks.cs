@@ -82,6 +82,52 @@ internal static partial class Program
         Check(Place(host).Top>=Place(panel).Bottom+8&&Whole(),$"nothing found: a notice does not cover what it says · {Now()}");
         Call(window,"HideNotice");
         await Search("scoutprobe");Check(Math.Abs(panel.ActualHeight-full)<1,$"nothing found: with results it is whole again · {Now()}");
+        box.Clear();await Settle(600);
+
+        // The capsules of the tasks: beside the bar, out of the way of what opens, and never alone.
+        NoticeWindow? Capsule()=>(NoticeWindow?)Get(window,"ownNotice");
+        Rect Screen(FrameworkElement piece)=>new(piece.PointToScreen(new Point()),piece.PointToScreen(new Point(piece.ActualWidth,piece.ActualHeight)));
+        Rect Drawn(NoticeWindow one){GetWindowRect(one.Handle,out ScreenArea at);double room=((FrameworkElement)Get(one,"Body")!).Margin.Left*VisualTreeHelper.GetDpi(one).DpiScaleX;return new(at.Left+room,at.Top+room,at.Right-at.Left-2*room,at.Bottom-at.Top-2*room);}
+        async Task Gone(){for(var end=DateTime.UtcNow.AddSeconds(3);Capsule() is not null&&DateTime.UtcNow<end;)await Task.Delay(50);}
+        void Tell(bool waits=true){Call(window,"Say",new Notice("CheckGlyph","Análisis semántico listo","214 documentos","Buscar"),(Action)(()=>Call(window,"SearchNow")),waits);if(Capsule() is {} one)((DispatcherTimer)Get(one,"leaving")!).Stop();} // Its six seconds are not what is measured.
+        string Seen()=>$"capsule {(Capsule() is {} one?Drawn(one).ToString():"none")}, bar {(window.IsVisible?Screen(bar):default)}, panel {(panel.IsVisible?Screen(panel):default)}";
+        // The desktop of this machine may say it is not a time for notices; that is another check.
+        bool quiet=!(bool)Call(window,"Interruptible")!;
+        if(quiet)Console.WriteLine("SKIP capsules: this desktop does not accept notices now");
+        else
+        {
+            var before=Application.Current.Resources["UseAnimations"];
+            foreach(bool moves in new[]{false,true})
+            {
+                Application.Current.Resources["UseAnimations"]=moves;string how=moves?"moving":"still";
+                Tell();await Settle(900);
+                Check(Capsule() is {} first&&Drawn(first).Top>=Screen(bar).Bottom+8,$"capsules, {how}: with the bar alone it is under it · {Seen()}");
+                await Search("scoutprobe");await Settle(900);
+                Check(Capsule() is {} over&&!BesideBar.Covers(Drawn(over),Screen(panel))&&!BesideBar.Covers(Drawn(over),Screen(bar)),$"capsules, {how}: when the results open it covers neither them nor the bar · {Seen()}");
+                box.Clear();await Settle(1200);
+                Check(Capsule() is {} back&&Drawn(back).Top>=Screen(bar).Bottom+8,$"capsules, {how}: when they close it is under the bar again · {Seen()}");
+                Call(Capsule()!.Said,"Dismiss_Click",Capsule()!.Said,new RoutedEventArgs());await Gone();
+                Check(Capsule() is null,$"capsules, {how}: its X closes it");
+            }
+            Application.Current.Resources["UseAnimations"]=before;
+
+            Tell();await Settle(400);
+            Capsule()!.DropAt(new Point(area.Left+20,area.Top+20));await Settle();var left=Drawn(Capsule()!);
+            await Search("scoutprobe");await Settle(300);
+            Check(Capsule() is {} kept&&Drawn(kept)==left&&Math.Abs(left.Left-20-area.Left)<=1,$"capsules: moved by the user, it stays there · {Seen()}");
+            window.Hide();await Gone();Check(Capsule() is null,"capsules: when the bar leaves, it leaves too");
+
+            Tell();await Settle(400);Check(Capsule() is null,"capsules: with Scout hidden, what is not urgent waits");
+            Call(window,"ShowScout");Call(window,"SayNext");await Settle(400);Check(Capsule() is not null,"capsules: and it is said when Scout is back");
+            Call(window,"ShowSettings",PreferenceSection.Status);await Settle(400);
+            Call(Capsule()!.Said,"Action_Click",Capsule()!.Said,new RoutedEventArgs());await Gone();await Settle(400);
+            Check(window.IsVisible&&!(bool)Get(window,"internalPageOpen")!&&bar.IsVisible&&((FrameworkElement)Get(window,"SearchHeader")!).IsVisible,$"capsules: its button brings back Scout with its bar, not a page · {Now()}");
+
+            window.Hide();await Settle();Tell(waits:false);await Settle(400);
+            Check(Capsule() is {IsVisible:true},"capsules: what is urgent is also said with Scout hidden");
+            Call(Capsule()!.Said,"Action_Click",Capsule()!.Said,new RoutedEventArgs());await Gone();await Settle(400);
+            Check(window.IsVisible&&bar.IsVisible,$"capsules: and its button opens Scout · {Now()}");
+        }
         box.Clear();await Settle(600);window.Hide();
     }
 }
