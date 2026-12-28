@@ -38,6 +38,8 @@ public sealed partial class IndexStore
         internal const int MaxRows = 128;
         internal static readonly TimeSpan MaxHold = TimeSpan.FromMilliseconds(50);
         const string RowSavepoint = "scout_metadata_row";
+        const string SaveRow = "SAVEPOINT " + RowSavepoint;
+        const string ReleaseRow = "RELEASE " + RowSavepoint;
 
         readonly IndexStore store;
         readonly CancellationToken token;
@@ -55,12 +57,14 @@ public sealed partial class IndexStore
             this.committed = committed;
             this.failed = failed;
             Connection = store.Open();
+            Commands = new ReusedCommands(Connection);
         }
 
         // Observation queries must share the open transaction (a connection with
         // a pending transaction rejects commands that do not carry it).
         public SqliteConnection Connection { get; }
         public SqliteTransaction? Transaction => transaction;
+        public ReusedCommands Commands { get; }
 
         public void Add(MetadataObservation observation) => Apply(observation);
         public void Add(FolderObservation observation) => Apply(observation);
@@ -68,12 +72,12 @@ public sealed partial class IndexStore
         void Apply(object row)
         {
             if (transaction is null) Begin();
-            transaction!.Save(RowSavepoint);
+            Commands.Get(transaction, SaveRow).ExecuteNonQuery();
             bool changed;
             try
             {
-                changed = Write(Connection, transaction, row);
-                transaction.Release(RowSavepoint);
+                changed = Write(Commands, transaction!, row);
+                Commands.Get(transaction, ReleaseRow).ExecuteNonQuery();
             }
             catch (SqliteException)
             {
@@ -93,10 +97,10 @@ public sealed partial class IndexStore
             if (transaction is not null && System.Diagnostics.Stopwatch.GetElapsedTime(openedAt) >= MaxHold) Flush();
         }
 
-        static bool Write(SqliteConnection db, SqliteTransaction tx, object row) => row switch
+        static bool Write(ReusedCommands commands, SqliteTransaction tx, object row) => row switch
         {
-            MetadataObservation file => ApplyMetadata(db, tx, file),
-            FolderObservation folder => ApplyFolderMetadata(db, tx, folder),
+            MetadataObservation file => ApplyMetadata(commands, tx, file),
+            FolderObservation folder => ApplyFolderMetadata(commands, tx, folder),
             _ => throw new InvalidOperationException("Unknown metadata row.")
         };
 
@@ -171,7 +175,7 @@ public sealed partial class IndexStore
                 try
                 {
                     using var tx = Connection.BeginTransaction();
-                    bool changed = Write(Connection, tx, row);
+                    bool changed = Write(Commands, tx, row);
                     tx.Commit();
                     if (changed && row is MetadataObservation) committed(1);
                 }
@@ -211,6 +215,7 @@ public sealed partial class IndexStore
                     Abandon(replay: false);
                 }
             }
+            Commands.Dispose();
             Connection.Dispose();
         }
     }
