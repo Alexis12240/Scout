@@ -36,6 +36,12 @@ public partial class MainWindow
     {
         // With the page at the end, a song is already whole.
         if(MusicOrder.Parse(DictationText.ForSearch(heard)) is {Page:not null}){dictationPause=VoiceOrders.WholePause;return;}
+        if(WidgetOrders.Parse(DictationText.ForSearch(heard)) is {} usual&&WidgetOrders.IsCommand(usual.Order))
+        {
+            // «Adelanta treinta segundos» is whole; what empties or closes is given time to be taken back.
+            dictationPause=WidgetOrders.Delicate(usual)||usual.Order==WidgetOrder.Folder?VoiceOrders.OpenEndedPause:VoiceOrders.WholePause;
+            return;
+        }
         var understood=writtenOrders.ResolveAsync(DictationText.ForSearch(heard)); // Only rules: it is already done.
         dictationPause=understood.IsCompletedSuccessfully?VoiceOrders.Pause(understood.Result,apps):VoiceOrders.SearchPause;
     }

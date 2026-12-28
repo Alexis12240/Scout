@@ -62,6 +62,10 @@ public partial class MainWindow
                 };
                 detail=(countdown.Name is {Length:>0} name?name+" · ":"")+TimerWords.Length(countdown.Total,english);
                 break;
+            case WidgetOrder.Command:case WidgetOrder.Folder:case WidgetOrder.Shortcuts:case WidgetOrder.Seek:case WidgetOrder.Song:
+                if(DescribeCommand(asked,track) is not {} usual)return null;
+                (title,detail,icon,sure)=usual;
+                break;
             default:
                 (title,icon)=asked.Order switch
                 {
@@ -87,13 +91,15 @@ public partial class MainWindow
     {
         if(PlaybackCommand(item.Command?.Id) is {} music){await RunVoiceOrder(music);Remember(item);return true;}
         if(WidgetOrders.Of(item.Command?.Id) is not {} asked)return false;
-        await RunWidgetOrder(asked);
+        if(asked.Order==WidgetOrder.Song&&NowSounding() is {} song)await CopyWithUndo(song,UiStrings.ResultCopied);
+        else await RunWidgetOrder(asked);
         return true;
     }
 
     /// <summary>The same, said. False when it is another thing, and then it may be another order.</summary>
     internal bool TryWidgetOrder(string utterance)
     {
+        if(TrySaidSum(utterance))return true;
         if(exiting||AskedWidget(utterance) is not {Whole:true} asked||asked.Page is {} page&&!PageOn(page))return false;
         RunWidgetOrder(asked).Observe("widget-order");
         return true;
@@ -108,6 +114,7 @@ public partial class MainWindow
             case WidgetOrder.Next:await RunVoiceOrder(Music(VoiceActionKind.MediaNext));return;
             case WidgetOrder.Previous:await RunVoiceOrder(Music(VoiceActionKind.MediaPrevious));return;
         }
+        if(WidgetOrders.IsCommand(asked.Order)){await RunCommandOrder(asked);return;}
         QueryBox.Clear();
         // Asked for with the capsule, what opens does it beside the bar, as always.
         if(!IsVisible&&asked.Order is not (WidgetOrder.TimerPause or WidgetOrder.TimerResume or WidgetOrder.TimerRestart or WidgetOrder.TimerRemove))ShowScout();

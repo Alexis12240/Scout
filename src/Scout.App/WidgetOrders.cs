@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 using Scout.Core;
 namespace Scout;
 
-internal enum WidgetOrder{Widgets,Pause,Play,Next,Previous,Page,TimerPause,TimerResume,TimerRestart,TimerRemove,Copied,Reading,Agenda,Machine,Tasks}
+internal enum WidgetOrder{Widgets,Pause,Play,Next,Previous,Page,TimerPause,TimerResume,TimerRestart,TimerRemove,Copied,Reading,Agenda,Machine,Tasks,Command,Folder,Shortcuts,Seek,Song}
 
 /// <summary>Understands what the widgets and the music already do, asked for in the bar or said: «pausa», «siguiente canción»,
 /// «abre WhatsApp», «mis widgets», «cancela el temporizador». Only when the whole text says it: with another word it is a search.
@@ -17,7 +17,8 @@ internal static partial class WidgetOrders
     const int Beginning=4;
 
     /// <param name="Whole">False while only the beginning of a name has been written.</param>
-    internal sealed record Asked(WidgetOrder Order,WebWidgetDescriptor? Page=null,bool Whole=true);
+    /// <param name="Value">The command, the folder or the seconds, with their sign.</param>
+    internal sealed record Asked(WidgetOrder Order,WebWidgetDescriptor? Page=null,bool Whole=true,string? Value=null);
 
     const string Open=@"(?:(?:abre(?:me)?|abrir|abras|ens[e]na(?:me)?|muestra(?:me)?|mostrar|mu[e]strame|ver|ve a|ir a|entra(?:r)? a|quiero ver|open|show(?: me)?|go to) )?",
         Mine=@"(?:(?:el|la|los|las|mi|mis|the|my) )?",Song=@"(?:cancion|musica|pista|rola|tema|song|track|music)",
@@ -70,6 +71,7 @@ internal static partial class WidgetOrders
         string said=Manners().Replace(Marks().Replace(Ranking.Normalize(text)," ").Trim(),"").Trim();
         if(said.Length==0)return null;
         foreach(var (order,says) in Phrases)if(says.IsMatch(said))return new(order);
+        if(ParseCommand(said) is {} usual)return usual;
         if(said.Length>=Beginning&&Begun.FirstOrDefault(one=>one.Word.StartsWith(said,StringComparison.Ordinal)) is {Word:not null} half)return new(half.Order,Whole:false);
         string name=Named.Match(said).Groups["name"].Value;
         if(name.Length==0)return null;
@@ -82,15 +84,16 @@ internal static partial class WidgetOrders
     internal static bool IsMusic(WidgetOrder order)=>order is WidgetOrder.Pause or WidgetOrder.Play or WidgetOrder.Next or WidgetOrder.Previous;
     internal static bool IsTimer(WidgetOrder order)=>order is WidgetOrder.TimerPause or WidgetOrder.TimerResume or WidgetOrder.TimerRestart or WidgetOrder.TimerRemove;
 
-    internal static string Command(Asked asked,bool sure)=>(sure?Sure:Unsure)+asked.Order+(asked.Page is {} page?":"+page.Id:"");
+    internal static string Command(Asked asked,bool sure)=>(sure?Sure:Unsure)+asked.Order+((asked.Page?.Id??asked.Value) is {} what?":"+what:"");
 
     /// <summary>What the command of a row asks for, or null when the row is another thing.</summary>
     internal static Asked? Of(string? command)
     {
         if(command is null)return null;
         string? rest=command.StartsWith(Sure,StringComparison.Ordinal)?command[Sure.Length..]:command.StartsWith(Unsure,StringComparison.Ordinal)?command[Unsure.Length..]:null;
-        if(rest?.Split(':') is not {} parts||!Enum.TryParse<WidgetOrder>(parts[0],out var order))return null;
-        return new(order,parts.Length>1?WebWidgetCatalog.FindById(parts[1]):null);
+        if(rest?.Split(':',2) is not {} parts||!Enum.TryParse<WidgetOrder>(parts[0],out var order))return null;
+        if(parts.Length<2)return new(order);
+        return order==WidgetOrder.Page?new(order,WebWidgetCatalog.FindById(parts[1])):new(order,Value:parts[1]);
     }
 
     /// <summary>The usual command that says the same, which would only be repeated below.</summary>
@@ -100,7 +103,7 @@ internal static partial class WidgetOrders
         "media-next"=>asked.Order==WidgetOrder.Next,
         "media-prev"=>asked.Order==WidgetOrder.Previous,
         "scout-widgets"=>asked.Order==WidgetOrder.Widgets,
-        _=>false
+        _=>asked.Order==WidgetOrder.Command&&asked.Value==command
     };
 
     /// <summary>Whether something on this computer is called exactly like what was written.</summary>

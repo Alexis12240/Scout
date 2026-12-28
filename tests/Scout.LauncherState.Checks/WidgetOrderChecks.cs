@@ -27,6 +27,29 @@ static class WidgetOrderChecks
         })
             foreach(string text in said)check(WidgetOrders.Parse(text) is {Whole:true} asked&&asked.Order==order,$"widget order: «{text}» is {order} ({WidgetOrders.Parse(text)?.Order})");
 
+        foreach(var (command,said) in new (string,string[])[]
+        {
+            ("screenshot",["toma una captura","Tómame una captura de pantalla","haz una captura","¿puedes tomar una captura?","saca un pantallazo","captura de pantalla","captura la pantalla","toma una foto de la pantalla","take a screenshot"]),
+            ("desktop",["minimiza todo","minimiza todas las ventanas","muestra el escritorio","ver el escritorio","show desktop"]),
+            ("recycle-empty",["vacía la papelera","Vacía la papelera de reciclaje.","¿puedes vaciar la papelera?","empty the recycle bin"]),
+            ("close-active",["cierra la ventana","cierra esta ventana","close the window"]),
+            ("scout-index",["actualiza el índice","actualizar índice de Scout","vuelve a indexar"]),("scout-pause",["pausa el índice","detén la indexación"]),("scout-resume",["reanuda el índice"]),
+            ("scout-news",["¿qué hay de nuevo?","qué hay de nuevo en Scout","novedades de Scout"]),("scout-storage",["¿cuánto espacio ocupa Scout?","cuánto ocupa Scout"]),
+            ("scout-preferences",["ajustes de Scout","abre los ajustes de Scout"]),("scout-identity",["cambia el color de acento"]),("disk-cleanup",["libera espacio"]),
+            ("win:airplane",["modo avión","activa el modo avión"]),("win:energysaver",["ahorro de batería","activa el ahorro de energía"]),
+            ("downloads",["abre la carpeta descargas","abre la carpeta de descargas"]),("documents",["abre la carpeta Documentos","carpeta de mis documentos"]),("desktop-folder",["abre la carpeta del escritorio"])
+        })
+            foreach(string text in said)check(WidgetOrders.Parse(text) is {Order:WidgetOrder.Command,Whole:true} asked&&asked.Value==command,$"command order: «{text}» is {command} ({WidgetOrders.Parse(text)})");
+        check(WidgetOrders.Parse("abre la carpeta de imágenes") is {Order:WidgetOrder.Folder,Value:"MyPictures"}&&WidgetOrders.Parse("carpeta de música") is {Order:WidgetOrder.Folder,Value:"MyMusic"},"command order: the other folders of the user");
+        foreach(string text in new[]{"ver atajos","atajos de teclado","¿cuáles son los atajos?","keyboard shortcuts"})check(WidgetOrders.Parse(text)?.Order==WidgetOrder.Shortcuts,$"command order: «{text}» shows the shortcuts");
+        foreach(string text in new[]{"¿Qué canción es esta?","qué canción es","qué suena","qué canción está sonando","cómo se llama esta canción","quién canta","what song is this"})check(WidgetOrders.Parse(text)?.Order==WidgetOrder.Song,$"command order: «{text}» is the song ({WidgetOrders.Parse(text)})");
+        foreach(var (text,seconds) in new[]{("adelanta 30 segundos","+30"),("Adelanta treinta segundos.","+30"),("adelanta la canción 1 minuto","+60"),("adelanta un minuto","+60"),("adelanta medio minuto","+30"),("avanza 10 segundos la canción","+10"),
+            ("atrasa 15 segundos","-15"),("regresa cuarenta y cinco segundos","-45"),("retrocede 2 minutos","-120"),("skip forward 30 seconds","+30"),("go back 10 seconds","-10")})
+            check(WidgetOrders.Parse(text) is {Order:WidgetOrder.Seek} jump&&jump.Value==seconds,$"command order: «{text}» moves {seconds} ({WidgetOrders.Parse(text)})");
+        foreach(string text in new[]{"captura","capturas","captura 2026","mis capturas","captura de pago","toma","minimiza","papelera","ventana","cierra","índice","índice de precios","indice.docx","carpeta","documentos","carpeta documentos viejos",
+            "canción","canción de cuna","qué es esta canción de cuna","adelanta","adelanta la reunión","adelanta 3 días","regresa en 10 minutos","adelanta 0 segundos","adelanta muchos segundos","ajustes","color","cambia el color del texto","qué cambió","espacio","sound","skip 3 pages"})
+            check(WidgetOrders.Parse(text) is not {} other||!WidgetOrders.IsCommand(other.Order),$"command order: «{text}» is not one ({WidgetOrders.Parse(text)})");
+
         foreach(var (page,said) in new (string,string[])[]
         {
             ("whatsapp-web",["WhatsApp","abre WhatsApp","ábreme el WhatsApp","abrir whatsapp web","entra a WhatsApp","wasap","open WhatsApp"]),
@@ -42,7 +65,7 @@ static class WidgetOrderChecks
             "leyendo","portapapeles.cs","batería de pruebas","temporizador","temporizador 25 min","reproduce Noche de verano","reproduce Pausa en Spotify","abre Word","abre","timer","sigue","continúa","stop"})
             check(WidgetOrders.Parse(text) is null,$"widget order: «{text}» is not one ({WidgetOrders.Parse(text)?.Order})");
 
-        foreach(var asked in Enum.GetValues<WidgetOrder>().Where(order=>order!=WidgetOrder.Page).Select(order=>new WidgetOrders.Asked(order)).Append(new(WidgetOrder.Page,WebWidgetCatalog.FindById("spotify-web"))))
+        foreach(var asked in Enum.GetValues<WidgetOrder>().Where(order=>order!=WidgetOrder.Page).Select(order=>new WidgetOrders.Asked(order)).Append(new(WidgetOrder.Page,WebWidgetCatalog.FindById("spotify-web"))).Append(new(WidgetOrder.Command,Value:"win:airplane")).Append(new(WidgetOrder.Seek,Value:"-15")))
             check(WidgetOrders.Of(WidgetOrders.Command(asked,true))==asked&&WidgetOrders.Of(WidgetOrders.Command(asked,false))==asked,$"widget order: the row of {asked.Order} remembers what it does");
         check(WidgetOrders.Of("play-pause") is null&&WidgetOrders.Of(null) is null,"widget order: the other commands are not one");
 

@@ -89,6 +89,25 @@ internal static partial class Program
             Check(await Until(()=>Get(window,"widgetsPanel") is WidgetsPanel {IsOpen:true}),"orders: what was copied opens in the widgets");await ClosePanel();
             await Type("seguir leyendo");await Enter();Check(Said("No hay ninguna lectura a medias"),"orders: with nothing half read, it is said");
 
+            // What Scout already did, asked for as it is said. The delicate ones are only looked at: here they would really be done.
+            foreach(var (text,title) in new[]{("toma una captura",UiText.Get(UiStrings.CommandScreenshotTitle)),("vacía la papelera",UiText.Get(UiStrings.CommandRecycleEmptyTitle)),("cierra la ventana",UiText.Get(UiStrings.CommandCloseActiveTitle)),("minimiza todo",UiText.Get(UiStrings.CommandDesktopTitle)),
+                ("abre la carpeta Documentos",UiText.Get(UiStrings.CommandDocumentsTitle)),("¿qué hay de nuevo?",UiText.Get(UiStrings.SettingsWhatsNew)),("adelanta 30 segundos","Adelantar 30 segundos"),("¿qué canción es esta?","Qué canción suena"),("ver atajos","Atajos de teclado")})
+            {
+                var row=await Type(text);
+                Check(row.IsBest&&row.Title==title&&Rows().Count(one=>one.Title==title)==1,$"commands: «{text}» offers it first, once ({Seen()})");
+                if(text is "toma una captura" or "vacía la papelera"){await Task.Delay(300);DrawRow(list,text=="toma una captura"?"order-screenshot.png":"order-recycle.png");}
+            }
+            var sum=await Type("¿cuánto es 240 por 12?");
+            Check(sum.Hit.Kind==HitKinds.Calculator&&sum.Title.Replace(",","")=="2880","commands: a sum that is said gives its result ("+Seen()+")");
+            await Task.Delay(300);DrawRow(list,"order-sum.png");
+            await Type("ver atajos");await Enter();
+            Check(await Until(()=>(bool)Get(window,"internalPageOpen")!)&&box.Text.Length==0,"commands: Enter opens the shortcuts");
+            Call(window,"CloseInternalPage",true);
+            Check(window.TryWidgetOrder("Pausa el índice.")&&await Until(()=>(bool)Get(window,"paused")!&&Said("Índice en pausa")),"commands: said, the index stops");
+            Check(window.TryWidgetOrder("Reanuda el índice.")&&await Until(()=>!(bool)Get(window,"paused")!),"commands: and goes on");
+            await Type("adelanta 30 segundos");await Enter();
+            Check(await Until(()=>Said(UiText.Get(UiStrings.VoiceNothingPlaying))),"commands: with nothing playing there is nothing to skip, and it is said");
+
             await RunMusicOrderChecks(window,windows,Type,Enter,Until,Said,Seen,limit);
         }
         finally
@@ -141,6 +160,16 @@ internal static partial class Program
             for(var end=DateTime.UtcNow+limit;await core.ExecuteScriptAsync("skipped")=="0"&&DateTime.UtcNow<end;)await Task.Delay(50);
             Check(await core.ExecuteScriptAsync("skipped")=="1","orders: «siguiente» asks for the next song, once");
             Check(window.TryWidgetOrder("Pausa.")&&await Paused(true),"orders: said, it does the same");
+
+            await core.ExecuteScriptAsync("song.loop=true;song.currentTime=2;navigator.mediaSession.setActionHandler('seekto',at=>{song.currentTime=at.seekTime;tell()});function tell(){navigator.mediaSession.setPositionState({duration:song.duration,position:song.currentTime,playbackRate:1})}tell()");
+            Check(await until(()=>media.CurrentSnapshot is {CanSeek:true}&&media.CurrentSnapshot.Position<TimeSpan.FromSeconds(5)),$"commands: the song can be moved ({media.CurrentSnapshot.CanSeek}, {media.CurrentSnapshot.Position})");
+            Check(await type("adelanta 10 segundos") is {IsBest:true} ahead&&ahead.Subtitle.Contains("Noche de verano",StringComparison.Ordinal),"commands: the row says what it moves ("+seen()+")");
+            await enter();
+            double at=0;
+            for(var end=DateTime.UtcNow+limit;(at=double.Parse(await core.ExecuteScriptAsync("song.currentTime"),System.Globalization.CultureInfo.InvariantCulture))<10&&DateTime.UtcNow<end;)await Task.Delay(50);
+            Check(at is >=11 and <16&&await until(()=>said("10 segundos adelante")),$"commands: the song is ten seconds further ({at})");
+            Check(await type("¿qué canción es esta?") is {IsBest:true,Title:"Noche de verano",Subtitle:"Los Faroles"},"commands: the row already says which song it is ("+seen()+")");
+            Check(window.TryWidgetOrder("¿Qué canción es esta?")&&await until(()=>said("Noche de verano · Los Faroles")),"commands: said, the notice says it");
             await RunPlaybackChecks(window,windows["spotify-web"],core,media,type,enter);
 
             async Task<bool> Paused(bool wanted)

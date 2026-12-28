@@ -1,0 +1,69 @@
+using System;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Scout.Core;
+namespace Scout;
+
+/// <summary>What Scout and Windows already did, asked for as a person says it: «toma una captura», «vacía la papelera», «adelanta 30 segundos»,
+/// «¿qué canción es esta?». As with the widgets, only when the whole text says it.</summary>
+internal static partial class WidgetOrders
+{
+    const string One=@"(?:(?:el|la|los|las|un|una|mi|mis|este|esta|the|a|this|my) )?",See=@"(?:(?:abre(?:me)?|abrir|ver|ve a|ir a|muestra(?:me)?|mostrar|ensena(?:me)?|cuales son|quiero ver|open|show(?: me)?|go to) )?";
+
+    static readonly (string Command,Regex Says)[] Commands=
+    [
+        ("screenshot",new($@"^(?!captura$)(?:(?:(?:me )?(?:toma|tomar|tomas|tome|tomes|tomame|haz|hacer|haces|hazme|saca|sacar|sacas|sacame|captura|capturar|take|grab) {One})?(?:captura(?: (?:de|a) (?:la |mi )?pantalla)?|pantallazo|foto (?:de|a) (?:la |mi )?pantalla|recorte de (?:la )?pantalla|screenshot|screen shot)|captura(?:r|me)? {One}pantalla)$",Plain)),
+        ("desktop",new(@"^(?:minimiza(?:r|me)? (?:todo(?: lo demas)?|todas(?: (?:las|mis) ventanas)?)|(?:muestra(?:me)?|mostrar|ver|ve al|ir al|show)(?: (?:el|mi|the))? (?:escritorio|desktop)|minimize (?:all|everything)(?: windows)?)$",Plain)),
+        ("recycle-empty",new(@"^(?:(?:vacia(?:r|me)?|limpia(?:r)?) (?:(?:la|mi) )?papelera(?: de reciclaje)?|empty (?:the )?(?:recycle bin|trash|bin))$",Plain)),
+        ("close-active",new(@"^(?:cierra(?:me)?|cerrar|close) (?:la|esta|the|this) (?:ventana|window)(?: (?:activa|actual|de atras))?$",Plain)),
+        ("scout-index",new(@"^(?:(?:actualiza(?:r)?|refresca(?:r)?|revisa(?:r)?) (?:el |mi )?indice(?: de scout)?|vuelve a (?:indexar|revisar mis archivos)|(?:update|refresh) (?:the )?index)$",Plain)),
+        ("scout-pause",new(@"^(?:(?:pausa(?:r)?|deten(?:er)?|para(?:r)?) (?:el indice|la indexacion)(?: de scout)?|pause (?:the )?index(?:ing)?)$",Plain)),
+        ("scout-resume",new(@"^(?:(?:reanuda(?:r)?|continua(?:r)?|sigue con) (?:el indice|la indexacion)(?: de scout)?|resume (?:the )?index(?:ing)?)$",Plain)),
+        ("scout-news",new(@"^(?:(?:ver )?(?:que hay de nuevo|que tiene de nuevo|(?:las )?novedades)(?: (?:en|de) scout)?|que cambio en scout|what s new(?: in scout)?|whats new(?: in scout)?)$",Plain)),
+        ("scout-storage",new(@"^(?:cuanto (?:espacio|pesa|ocupa)(?: ocupa| usa)? scout|(?:espacio|almacenamiento) (?:de|que ocupa|que usa) scout|how much space does scout (?:use|take))$",Plain)),
+        ("scout-preferences",new($@"^{See}{One}(?:ajustes|opciones|preferencias|configuracion|settings) de scout$|^{See}scout (?:settings|preferences)$",Plain)),
+        ("scout-identity",new($@"^(?:cambia(?:r|me)?|elige|elegir|change) {One}(?:color(?: de acento)?(?: de scout)?|accent color)$",Plain)),
+        ("disk-cleanup",new(@"^(?:libera(?:r|me)?|haz|hacer|gana(?:r)?) espacio(?: en (?:el )?disco)?$|^free up (?:disk )?space$",Plain)),
+        ("win:airplane",new(@"^(?:(?:activa(?:r)?|desactiva(?:r)?|pon(?:er)?|quita(?:r)?|enciende|prende|apaga(?:r)?|abre|turn (?:on|off)) (?:el )?)?(?:modo avion|airplane mode)$",Plain)),
+        ("win:energysaver",new(@"^(?:(?:activa(?:r)?|desactiva(?:r)?|pon(?:er)?|quita(?:r)?|enciende|prende|apaga(?:r)?|abre|turn (?:on|off)) (?:el )?)?(?:modo )?(?:ahorro de (?:bateria|energia)|ahorrador de (?:bateria|energia)|battery saver|energy saver)$",Plain)),
+        ("downloads",new($@"^{See}{One}(?:carpeta (?:de )?(?:mis |las )?descargas|downloads folder)$",Plain)),
+        ("documents",new($@"^{See}{One}(?:carpeta (?:de )?(?:mis |los )?documentos|documents folder)$",Plain)),
+        ("desktop-folder",new($@"^{See}{One}(?:carpeta (?:de |del )?(?:mi |el )?escritorio|desktop folder)$",Plain))
+    ];
+
+    static readonly (Environment.SpecialFolder Folder,Regex Says)[] Folders=
+    [
+        (Environment.SpecialFolder.MyPictures,new($@"^{See}{One}(?:carpeta (?:de )?(?:mis |las )?(?:imagenes|fotos)|pictures folder)$",Plain)),
+        (Environment.SpecialFolder.MyMusic,new($@"^{See}{One}(?:carpeta (?:de )?(?:mi |la )?musica|music folder)$",Plain)),
+        (Environment.SpecialFolder.MyVideos,new($@"^{See}{One}(?:carpeta (?:de )?(?:mis |los )?videos|videos folder)$",Plain))
+    ];
+
+    static readonly Regex Shortcuts=new($@"^{See}{One}(?:atajos(?: de(?:l)? teclado| de scout)?|(?:keyboard )?shortcuts)$",Plain),
+        Sounding=new(@"^(?:(?:dime )?(?:que|cual|como se llama)(?: es)?(?: (?:esta|esa|la))? (?:cancion|musica|rola)(?: (?:es(?: esta| esa)?|suena|esta sonando|que (?:suena|esta sonando)|se escucha|se esta escuchando))?|(?:dime )?(?:que|quien) (?:suena|esta sonando|esta tocando|canta|canta esta(?: cancion)?|canta esto)|what song is (?:this|playing)|what s playing|whats playing)$",Plain),
+        Moves=new(@"^(?<way>adelanta(?:r|le|la)?|avanza(?:r|le)?|atrasa(?:r|le|la)?|retrocede(?:r)?|regresa(?:r|le|la)?|skip(?: forward)?|forward|rewind|go back)(?: (?:la |el |en |de |the )?(?:cancion|musica|video|song|music))?(?: (?:unos|como|by))? (?<much>.+?) (?<unit>segundos?|minutos?|seconds?|minutes?)(?: (?:la |el |en |de |a |the )+(?:cancion|musica|video|song|music))?$",Plain);
+
+    /// <summary>The longest jump that makes sense inside a song or a long recording.</summary>
+    const int LongestJump=3600;
+
+    static Asked? ParseCommand(string said)
+    {
+        foreach(var (command,says) in Commands)if(says.IsMatch(said))return new(WidgetOrder.Command,Value:command);
+        foreach(var (folder,says) in Folders)if(says.IsMatch(said))return new(WidgetOrder.Folder,Value:folder.ToString());
+        if(Shortcuts.IsMatch(said))return new(WidgetOrder.Shortcuts);
+        if(Sounding.IsMatch(said))return new(WidgetOrder.Song);
+        if(Moves.Match(said) is not {Success:true} move)return null;
+        string much=move.Groups["much"].Value;
+        string[] words=much.Split(' ');
+        var (value,taken)=much is "medio" or "half a"?(0.5m,words.Length):much=="a"?(1m,1):SpokenSum.Number(words);
+        if(taken==0||taken!=words.Length)return null;
+        decimal seconds=move.Groups["unit"].Value[0]=='m'?value*60:value;
+        if(seconds is <1 or >LongestJump)return null;
+        bool back=move.Groups["way"].Value is var way&&(way.StartsWith("atras",StringComparison.Ordinal)||way.StartsWith("retro",StringComparison.Ordinal)||way.StartsWith("regresa",StringComparison.Ordinal)||way is "rewind" or "go back");
+        return new(WidgetOrder.Seek,Value:(back?"-":"+")+((int)seconds).ToString(CultureInfo.InvariantCulture));
+    }
+
+    internal static bool IsCommand(WidgetOrder order)=>order is WidgetOrder.Command or WidgetOrder.Folder or WidgetOrder.Shortcuts or WidgetOrder.Seek or WidgetOrder.Song;
+
+    /// <summary>What it empties or closes is asked first, and that question needs the bar behind it.</summary>
+    internal static bool Delicate(Asked asked)=>asked.Value is "recycle-empty" or "close-active";
+}
