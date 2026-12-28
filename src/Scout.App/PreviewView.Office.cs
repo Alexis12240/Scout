@@ -18,46 +18,32 @@ namespace Scout;
 
 public partial class PreviewView
 {
+    /// <summary>The document as it looks, drawn by Scout. False when the file does not say how it looks, or is of an older kind.</summary>
+    async Task<bool> LoadDrawnOfficeAsync(Hit hit, IndexStore store, string query, string ext)
+    {
+        activeOfficeHit = hit;
+        activeOfficeStore = store;
+        activeOfficeQuery = query;
+        activeOfficeExt = ext;
+        var token = cancellation.Token;
+        switch (ext)
+        {
+            case ".xlsx": workbookLook = await Task.Run(() => ReadWorkbook(hit.Path, token), token); break;
+            case ".docx": wordSheet = await Task.Run(() => ReadSheet(hit.Path, token), token); break;
+            case ".pptx": slideDeck = await Task.Run(() => ReadDeck(hit.Path, token), token); break;
+        }
+        token.ThrowIfCancellationRequested();
+        if (workbookLook is null && wordSheet is null && slideDeck is null) return false;
+        await LoadStructuredOfficeFallbackAsync(hit, store, query, ext);
+        return true;
+    }
+
     async Task LoadOfficePreviewAsync(Hit hit, IndexStore store, string query, string ext)
     {
         activeOfficeHit = hit;
         activeOfficeStore = store;
         activeOfficeQuery = query;
         activeOfficeExt = ext;
-
-        if (ext == ".xlsx")
-        {
-            workbookLook = await Task.Run(() => ReadWorkbook(hit.Path, cancellation.Token), cancellation.Token);
-            if (cancellation.IsCancellationRequested) return;
-            if (workbookLook is not null)
-            {
-                await LoadStructuredOfficeFallbackAsync(hit, store, query, ext);
-                return;
-            }
-        }
-
-        if (ext == ".docx")
-        {
-            wordSheet = await Task.Run(() => ReadSheet(hit.Path, cancellation.Token), cancellation.Token);
-            if (cancellation.IsCancellationRequested) return;
-            if (wordSheet is not null)
-            {
-                await LoadStructuredOfficeFallbackAsync(hit, store, query, ext);
-                return;
-            }
-        }
-
-        // Slides that Scout can draw need no other program: they open at once, and their words can be marked and copied.
-        if (ext == ".pptx")
-        {
-            slideDeck = await Task.Run(() => ReadDeck(hit.Path, cancellation.Token), cancellation.Token);
-            if (cancellation.IsCancellationRequested) return;
-            if (slideDeck is not null)
-            {
-                await LoadStructuredOfficeFallbackAsync(hit, store, query, ext);
-                return;
-            }
-        }
 
         var (hasShellHandler, clsid) = await ShellPreviewHost.TryResolveHandlerClsidAsync(hit.Path, cancellation.Token);
         if (cancellation.IsCancellationRequested) return;

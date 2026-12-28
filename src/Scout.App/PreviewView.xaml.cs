@@ -361,6 +361,8 @@ public partial class PreviewView : UserControl, IDisposable
             }
             if (ShellPreviewHost.IsSupportedExtension(ext))
             {
+                // In every window: what Scout draws needs no other program, and its words can be marked and copied.
+                if (await LoadDrawnOfficeAsync(hit, store, query, ext)) return;
                 if (Window.GetWindow(this) is { } host && Glass.PerPixelAlpha.Owns(host))
                 {
                     // Inside layered AllowsTransparency MainWindow, use Scout's rich WPF structured
