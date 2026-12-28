@@ -187,6 +187,17 @@ public static class EntranceModes
     public static UiString? Label(string mode)=>mode switch{Capsule=>UiStrings.EntranceCapsule,Gather=>UiStrings.EntranceGather,Fade=>UiStrings.EntranceFade,None=>UiStrings.EntranceNone,_=>null};
 }
 
+/// <summary><see cref="ScoutSettings.TimerTone"/> values: five of Scout's, a file of the user's, or nothing.</summary>
+public static class TimerTones
+{
+    public const string Wood="wood",Marimba="marimba",Kalimba="kalimba",Harp="harp",Keys="keys",Own="own",Silence="silence";
+    public static readonly string[] All=[Wood,Marimba,Kalimba,Harp,Keys,Own,Silence];
+    public static string Normalize(string? tone)=>tone is not null&&Array.IndexOf(All,tone)>=0?tone:Wood;
+    /// <summary>It comes with Scout.</summary>
+    public static bool Included(string tone)=>tone is Wood or Marimba or Kalimba or Harp or Keys;
+    public static UiString? Label(string tone)=>tone switch{Wood=>UiStrings.ToneWood,Marimba=>UiStrings.ToneMarimba,Kalimba=>UiStrings.ToneKalimba,Harp=>UiStrings.ToneHarp,Keys=>UiStrings.ToneKeys,Own=>UiStrings.ToneOwn,Silence=>UiStrings.ToneSilence,_=>null};
+}
+
 /// <summary><see cref="ScoutSettings.UpdateCheckMode"/> values.</summary>
 public static class UpdateModes
 {
