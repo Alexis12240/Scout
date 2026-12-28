@@ -81,7 +81,12 @@ public static class DictationWorker
 
             try
             {
-                whisper = new NativeWhisperApi(init.WhisperDllPath, init.ModelPath, init.UseGpu, init.GpuDevice);
+                whisper = new NativeWhisperApi(init.WhisperDllPath, init.ModelPath, init.UseGpu, init.GpuDevice, init.RequireGpu);
+                if (whisper.UsingGpu)
+                {
+                    // The graphics card prepares its programs on the first use, about ten seconds: now, and not with the first words.
+                    whisper.Transcribe(new float[16000], "es", 4, partial: true);
+                }
             }
             catch (InvalidDataException)
             {
@@ -94,7 +99,7 @@ public static class DictationWorker
                 return 4;
             }
 
-            await DictationFraming.WriteFrameAsync(output, DictationMessageKind.Ready, ReadOnlyMemory<byte>.Empty, DictationFraming.MaxResponseFrameBytes, CancellationToken.None).ConfigureAwait(false);
+            await DictationFraming.WriteFrameAsync(output, DictationMessageKind.Ready, whisper.UsingGpu ? "gpu"u8.ToArray() : "cpu"u8.ToArray(), DictationFraming.MaxResponseFrameBytes, CancellationToken.None).ConfigureAwait(false);
 
             TimeSpan idleTimeout = TimeSpan.FromSeconds(Math.Clamp(init.IdleTimeoutSeconds <= 0 ? 90 : init.IdleTimeoutSeconds, 15, 86400));
             int threads = Math.Clamp(init.Threads <= 0 ? 4 : init.Threads, 1, Math.Max(1, Environment.ProcessorCount));

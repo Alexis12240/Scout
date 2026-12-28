@@ -206,6 +206,11 @@ internal static partial class Program
         Check(engine is not null&&dictation.WorkerProcessId==engine,"dictation: cancelling keeps the engine loaded");
         Check(final?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true,"dictation: after cancelling, the next one is written whole");
 
+        // In "auto" Scout expects its own language, and still takes the other one when that is what is spoken.
+        await dictation.StartListeningAsync(new(LiveLanguage:"es"));await Task.Delay(TimeSpan.FromSeconds(speech.Length/16000d+.5));
+        final=await dictation.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
+        Check(final?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true,"dictation: with Scout in Spanish, English is still written in English");
+
         async Task<DictationEvent?> Hear(float[] audio)
         {
             recording=audio;await dictation.StartListeningAsync(new());await Task.Delay(TimeSpan.FromSeconds(audio.Length/16000d+.3));
@@ -225,6 +230,14 @@ internal static partial class Program
         {
             await processor.StartListeningAsync(new());await Task.Delay(TimeSpan.FromSeconds(speech.Length/16000d+.5));
             Check((await processor.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60)))?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true,"dictation: when the graphics card fails, the processor writes it");
+        }
+
+        // A model made for the graphics card never runs on the processor, where it takes more than a minute.
+        DictationWorkerInit? NeedsCard(DictationOptions options)=>Assets(options)! with{RequireGpu=options.UseGpu};
+        using(var processor=new DictationController(tap=>new RecordedMicrophone(tap,()=>recording),NeedsCard,scout))
+        {
+            await processor.StartListeningAsync(new());await Task.Delay(TimeSpan.FromSeconds(speech.Length/16000d+.5));
+            Check((await processor.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60)))?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true,"dictation: without a graphics card, the model for the processor writes it");
         }
 
         // The engine leaves by itself when it is not used.

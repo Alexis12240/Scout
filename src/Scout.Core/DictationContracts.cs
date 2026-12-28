@@ -26,7 +26,8 @@ public sealed record DictationOptions(
     bool UseGpu = true,
     int GpuDevice = DictationOptions.AutoGpuDevice,
     int Threads = 4,
-    string? InitialPrompt = null)
+    string? InitialPrompt = null,
+    string? LiveLanguage = null)
 {
     /// <summary>Let the worker choose, preferring a discrete GPU. Vulkan lists integrated GPUs first on many
     /// laptops, where large Whisper models run ~20x slower.</summary>
@@ -40,6 +41,24 @@ public sealed record DictationOptions(
 
     public int EffectiveThreads =>
         Math.Clamp(Threads <= 0 ? 4 : Threads, 1, Math.Max(1, Environment.ProcessorCount));
+
+    /// <summary>The language for the live text. Whisper guesses "auto" with a whole extra pass over 30 s of sound, and a
+    /// second or two of voice is too little to guess right: Scout's own language is assumed until the final pass.</summary>
+    public string NormalizedLiveLanguage()
+    {
+        string language = NormalizedLanguage();
+        return language == "auto" && !string.IsNullOrWhiteSpace(LiveLanguage)
+            ? (this with { Language = LiveLanguage }).NormalizedLanguage()
+            : language;
+    }
+
+    /// <summary>The language for the final text. With "auto" it goes as "auto-es": Whisper then only weighs Spanish against
+    /// English. Among its 99 languages it took "Busca mi cronograma" for another one and wrote "Buska mikronograma".</summary>
+    public string NormalizedFinalLanguage()
+    {
+        string language = NormalizedLanguage(), live = NormalizedLiveLanguage();
+        return language == "auto" && live is ("es" or "en") ? "auto-" + live : language;
+    }
 
     public string NormalizedLanguage()
     {
@@ -61,6 +80,12 @@ public sealed record DictationOptions(
 
         return "auto";
     }
+}
+
+public static class DictationText
+{
+    /// <summary>What was dictated, as it is written in the bar: a search has no full stop at the end.</summary>
+    public static string ForSearch(string? text) => (text ?? "").Trim().TrimEnd('.', '…', ',', ' ');
 }
 
 public sealed record DictationEvent(
@@ -655,7 +680,8 @@ public sealed record DictationWorkerInit(
     int GpuDevice,
     int Threads,
     int IdleTimeoutSeconds,
-    string? InitialPrompt = null);
+    string? InitialPrompt = null,
+    bool RequireGpu = false);
 
 /// <summary>Bounded length-prefixed binary framing for dictation worker IPC.</summary>
 public static class DictationFraming

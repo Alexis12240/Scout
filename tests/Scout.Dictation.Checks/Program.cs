@@ -57,6 +57,14 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     Check(new DictationOptions(Language: "en").NormalizedLanguage() == "en", "options_lang_en");
     Check(new DictationOptions(Language: "fr").NormalizedLanguage() == "fr", "options_lang_valid_iso");
     Check(new DictationOptions(Language: "es-MX;rm").NormalizedLanguage() == "auto", "options_lang_invalid_fallback_auto");
+    Check(new DictationOptions(LiveLanguage: "es").NormalizedLiveLanguage() == "es", "options_live_lang_assumed_when_auto");
+    Check(new DictationOptions(LiveLanguage: "es").NormalizedLanguage() == "auto", "options_final_lang_still_auto");
+    Check(new DictationOptions(Language: "en", LiveLanguage: "es").NormalizedLiveLanguage() == "en", "options_live_lang_chosen_wins");
+    Check(new DictationOptions().NormalizedLiveLanguage() == "auto", "options_live_lang_unknown_auto");
+    Check(new DictationOptions(LiveLanguage: "es").NormalizedFinalLanguage() == "auto-es", "options_final_lang_spanish_or_english");
+    Check(new DictationOptions(Language: "es", LiveLanguage: "en").NormalizedFinalLanguage() == "es", "options_final_lang_chosen_wins");
+    Check(new DictationOptions().NormalizedFinalLanguage() == "auto", "options_final_lang_unknown_auto");
+    Check(DictationText.ForSearch(" Busca Spotify. ") == "Busca Spotify" && DictationText.ForSearch("¿Qué hora es?") == "¿Qué hora es?", "search_text_without_full_stop");
     Check(new DictationOptions(MaxUtteranceSeconds: 500).EffectiveMaxUtteranceSeconds == 120, "options_max_utterance_clamped_high");
     Check(new DictationOptions(MaxUtteranceSeconds: -5).EffectiveMaxUtteranceSeconds == 60, "options_max_utterance_nonpositive_defaults");
 }
