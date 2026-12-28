@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -114,8 +115,6 @@ public partial class MainWindow
             countdownClock=new(DispatcherPriority.Normal){Interval=TimeSpan.FromSeconds(1)};
             countdownClock.Tick+=(_,_)=>CheckCountdown();
             Closed+=(_,_)=>{countdownClock.Stop();countdownNotice?.Leave(atOnce:true);};
-            LocationChanged+=(_,_)=>countdownNotice?.Follow();
-            SizeChanged+=(_,_)=>countdownNotice?.Follow();
             IsVisibleChanged+=(_,_)=>RefreshSmallGlass();
             WatchTimerRoom();
         }
@@ -136,6 +135,7 @@ public partial class MainWindow
         countdownByBar=!CapsuleOn;
         var window=new NoticeWindow(said,place,fromLeft);
         countdownNotice=window;
+        window.Dropped+=AskTimerRoom;
         window.Finished+=()=>
         {
             if(ReferenceEquals(countdownNotice,window))countdownNotice=null;
@@ -156,20 +156,41 @@ public partial class MainWindow
     /// <param name="row">How many notices are already there.</param>
     Point NoticePlace(double scale,int row=0)
     {
-        double width=NoticeWindow.CapsuleWidth*scale,height=NoticeWindow.CapsuleHeight*scale;
+        double width=NoticeWindow.CapsuleWidth*scale,height=NoticeWindow.CapsuleHeight*scale,gap=LiquidIslandMotion.Gap*scale;
         if(PresentationSource.FromVisual(this) is null||BarIsland.ActualWidth<=0)
         {
             // Scout has not been on screen yet: the top of the main screen.
             var main=System.Windows.Forms.Screen.PrimaryScreen?.WorkingArea??new(0,0,1280,720);
-            return new(main.Left+(main.Width-width)/2,main.Top+main.Height*0.12+row*(height+LiquidIslandMotion.Gap*scale));
+            return new(main.Left+(main.Width-width)/2,main.Top+main.Height*0.12+row*(height+gap));
         }
-        var bar=BarBounds;
-        var top=PointToScreen(bar.TopRight);var bottom=PointToScreen(bar.BottomRight);
-        double gap=LiquidIslandMotion.Gap*scale;
-        bool taken=IsVisible&&(ResultsIsland.IsVisible||NowPlayingStrip?.IsVisible==true||ToastHost.IsVisible);
-        double y=!IsVisible?top.Y:taken?top.Y-gap-height:bottom.Y+gap;
-        y+=row*(height+gap)*(taken?-1:1);
-        var area=System.Windows.Forms.Screen.FromPoint(new((int)top.X-1,(int)top.Y+1)).WorkingArea;
-        return new(Math.Clamp(top.X-width,area.Left,Math.Max(area.Left,area.Right-width)),Math.Clamp(y,area.Top,Math.Max(area.Top,area.Bottom-height)));
+        var bar=OnScreen(BarIsland);
+        var screen=System.Windows.Forms.Screen.FromPoint(new((int)bar.Right-1,(int)bar.Top+1)).WorkingArea;
+        if(!IsVisible)
+        {
+            double y=bar.Top+row*(height+gap);
+            return new(Math.Clamp(bar.Right-width,screen.Left,Math.Max(screen.Left,screen.Right-width)),Math.Clamp(y,screen.Top,Math.Max(screen.Top,screen.Bottom-height)));
+        }
+        var islands=new FrameworkElement[]{ResultsIsland,NowPlayingStrip,ToastHost}.Where(island=>island.IsVisible).Select(OnScreen).ToArray();
+        return NoticeSlot.Find(new(width,height),new(screen.Left,screen.Top,screen.Width,screen.Height),bar,islands,row,gap);
+        static Rect OnScreen(FrameworkElement island)=>new(island.PointToScreen(new Point()),island.PointToScreen(new Point(island.ActualWidth,island.ActualHeight)));
+    }
+
+    /// <summary>The capsules by the bar go along with it, and out of the way of what opens.</summary>
+    void WatchNotices()
+    {
+        LocationChanged+=(_,_)=>FollowNotices(glide:false);
+        SizeChanged+=(_,_)=>FollowNotices(glide:true);
+        foreach(var island in new FrameworkElement[]{ResultsIsland,NowPlayingStrip,ToastHost})
+        {
+            island.IsVisibleChanged+=(_,_)=>FollowNotices(glide:true);
+            island.SizeChanged+=(_,_)=>FollowNotices(glide:true);
+        }
+    }
+
+    void FollowNotices(bool glide)
+    {
+        if(exiting||countdownNotice is null&&newsNotice is null&&ownNotice is null)return;
+        foreach(var notice in new[]{countdownNotice,newsNotice,ownNotice})notice?.Follow(glide);
+        AskTimerRoom();
     }
 }

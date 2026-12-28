@@ -79,6 +79,7 @@ public partial class MainWindow
         if(newsNotice is {} shown){shown.Update(said);return;}
         var notice=new NoticeWindow(said,scale=>NoticePlace(scale,CountdownRows));
         newsNotice=notice;
+        notice.Dropped+=AskTimerRoom;
         notice.Finished+=()=>{if(ReferenceEquals(newsNotice,notice))newsNotice=null;RefreshSmallGlass();};
         notice.Said.Dismissed+=()=>notice.Leave();
         notice.Said.Acted+=()=>{notice.Leave();if(newsPage is {} page)OpenWebWindow(page).Observe("web-news");};
@@ -111,7 +112,7 @@ public partial class MainWindow
 
     /// <summary>Not over a presentation, a game or a film in full screen, nor when Windows asks for quiet: then there is
     /// only the icon.</summary>
-    static bool Interruptible()=>SHQueryUserNotificationState(out int state)!=0||state==AcceptsNotifications;
+    static Func<bool> Interruptible=()=>SHQueryUserNotificationState(out int state)!=0||state==AcceptsNotifications;
     const int AcceptsNotifications=5;
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("shell32.dll")]static extern int SHQueryUserNotificationState(out int state);
 }

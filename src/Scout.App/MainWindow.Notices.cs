@@ -134,7 +134,7 @@ public partial class MainWindow
         ToastHost.Visibility=Visibility.Visible;
         UpdateLauncherLayout();
         PlaceNotice();
-        countdownNotice?.Follow();newsNotice?.Follow();ownNotice?.Follow();
+        FollowNotices(glide:true);
         if(entering)Motion.Float(ToastHost);
         toastTimer.Stop();
         toastTimer.Interval=action is null?NoticeTime:NoticeTimeWithButton;

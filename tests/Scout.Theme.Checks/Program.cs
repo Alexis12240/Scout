@@ -102,7 +102,7 @@ internal static class Program
   RenderWidgets();
   PageIconChecks.Run();
   RenderNotice();
-  PlaceTimer();RenderTimerCapsule();
+  PlaceNotice();PlaceTimer();RenderTimerCapsule();
   RenderWebFrames();
   GrowWelcomes();RenderMusicWelcome();RenderCalendarWelcome();
   RenderNews();
@@ -320,7 +320,7 @@ internal static class Program
    widgets.ShowShortcuts([..pages.Take(4)]);
    Border Black(FrameworkElement child,double radius)=>new(){CornerRadius=new CornerRadius(radius),Margin=new Thickness(12),HorizontalAlignment=HorizontalAlignment.Left,Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=child};
    var bells=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(12),Children={one,two,many}};
-   var sheet=new StackPanel{Background=new SolidColorBrush(Color.FromRgb(70,80,96)),Children={Black(bells,30),Black(new Border{Width=349,Child=said},31),Black(widgets,30)}};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   var sheet=new StackPanel{Background=new SolidColorBrush(Color.FromRgb(70,80,96)),Children={Black(bells,30),Black(new Border{Width=Scout.NoticeContent.CapsuleWidth,Child=said},31),Black(widgets,30)}};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
    host.Content=sheet;Layout(sheet,424,560);
    if(one.Number!="3"||two.Number!="5"||many.Number!="99+")throw new Exception("La cuenta del icono de avisos no es la suya.");
    foreach(var bell in new[]{one,two,many})
@@ -383,7 +383,7 @@ internal static class Program
    var sheet=new StackPanel{Background=new SolidColorBrush(Color.FromRgb(70,80,96))};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
    var all=new[]{place,call,ask,none};
    foreach(var widgets in all){widgets.ShowShortcuts([]);sheet.Children.Add(new Border{CornerRadius=new CornerRadius(30),Margin=new Thickness(12),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=widgets});}
-   sheet.Children.Insert(0,new Border{Width=349,CornerRadius=new CornerRadius(31),Margin=new Thickness(12),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=said});
+   sheet.Children.Insert(0,new Border{Width=Scout.NoticeContent.CapsuleWidth,CornerRadius=new CornerRadius(31),Margin=new Thickness(12),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=said});
    host.Content=sheet;Layout(sheet,424,1120);
    string Seen(FrameworkElement from)=>string.Join("|",Find<Button>(from).Where(b=>Shown(b)&&b.Content is string).Select(b=>(string)b.Content));
    if(Seen(place)!="Ver mapa|Posponer"||Seen(call)!="Entrar"||Seen(ask)!="Conectar"||Seen(none)!="")throw new Exception($"Los botones de la cita no son los suyos: {Seen(place)}, {Seen(call)}, {Seen(ask)}, {Seen(none)}");
@@ -409,7 +409,7 @@ internal static class Program
    var notices=new[]{new Scout.Notice("CheckGlyph","Análisis semántico listo","214 documentos","Ver"),new Scout.Notice("WarningGlyph","Queda 15 % de batería","unos 40 minutos","Ajustes",Warns:true),new Scout.Notice("WarningGlyph","El disco C está casi lleno","42 GB libres","Ajustes",Warns:true)}
     .Select(said=>{var content=new Scout.NoticeContent();content.Show(said);return content;}).ToArray();
    var sheet=new StackPanel{Background=new SolidColorBrush(Color.FromRgb(70,80,96))};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
-   foreach(var notice in notices)sheet.Children.Add(new Border{Width=349,CornerRadius=new CornerRadius(31),Margin=new Thickness(12,12,12,0),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=notice});
+   foreach(var notice in notices)sheet.Children.Add(new Border{Width=Scout.NoticeContent.CapsuleWidth,CornerRadius=new CornerRadius(31),Margin=new Thickness(12,12,12,0),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=notice});
    sheet.Children.Add(new Border{Margin=new Thickness(12),Padding=new Thickness(16),CornerRadius=new CornerRadius(18),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=switches});
    host.Content=sheet;Layout(sheet,560,440);
    var checks=Find<CheckBox>(switches).ToArray();
@@ -637,22 +637,45 @@ internal static class Program
    foreach(var notice in new Scout.Notice[]{new("TimerGlyph","Se acabó el tiempo","25 minutos · estudio","5 más",Stays:true),new("TimerGlyph","Se acabó el tiempo","1 hora y 30 minutos · repaso general de todo el semestre, hace 12 min","5 más",Stays:true)})
    {
     var said=new Scout.NoticeContent();said.Show(notice);said.Acted+=()=>acted++;said.Dismissed+=()=>dismissed++;
-    sheet.Children.Add(new Border{Width=349,Height=62,CornerRadius=new CornerRadius(31),Margin=new Thickness(16),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=said});
+    sheet.Children.Add(new Border{Width=Scout.NoticeContent.CapsuleWidth,Height=62,CornerRadius=new CornerRadius(31),Margin=new Thickness(16),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=said});
    }
-   host.Content=sheet;Layout(sheet,381,188);
+   host.Content=sheet;Layout(sheet,416,188);
    foreach(var said in Find<Scout.NoticeContent>(sheet))
    {
-    var button=Find<Button>(said).Single();
-    if(button.ActualHeight<32||button.TranslatePoint(new Point(button.ActualWidth,0),said).X>349-10)throw new Exception("El botón del aviso no cabe.");
+    var button=Find<Button>(said).Single(b=>b.Name=="Action");var close=Find<Button>(said).Single(b=>b.Name=="Dismiss");
+    if(close.ActualHeight<32||close.TranslatePoint(new Point(close.ActualWidth,0),said).X>Scout.NoticeContent.CapsuleWidth-10||button.TranslatePoint(new Point(button.ActualWidth,0),said).X>close.TranslatePoint(new Point(),said).X)throw new Exception("La equis del aviso no cabe.");
+    if(button.ActualHeight<32||button.TranslatePoint(new Point(button.ActualWidth,0),said).X>Scout.NoticeContent.CapsuleWidth-10)throw new Exception("El botón del aviso no cabe.");
     if(Find<TextBlock>(said).Where(t=>t.Text.Length>0).Any(t=>t.ActualHeight<12))throw new Exception("El aviso perdió un texto.");
     button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
    }
    if(acted!=2||dismissed!=0)throw new Exception("El botón del aviso no debe quitarlo sin hacer lo suyo.");
-   var bitmap=new RenderTargetBitmap(762,376,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   foreach(var said in Find<Scout.NoticeContent>(sheet))Find<Button>(said).Single(b=>b.Name=="Dismiss").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   if(acted!=2||dismissed!=2)throw new Exception("La equis del aviso solo lo cierra.");
+   var bitmap=new RenderTargetBitmap(832,376,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"notice.png"));encoder.Save(stream);
    Console.WriteLine("PASS Aviso: icono, dos líneas y un botón, también con textos largos.");
   }
   // The timer on the screen: where the user left it, and out of the way of the rest.
+  void PlaceNotice()
+  {
+   var size=new Size(384,62);const double gap=12;Rect screen=new(0,0,1536,816),bar=new(418,200,700,70);
+   Point At(Rect here,int row,params Rect[] open)=>Scout.NoticeSlot.Find(size,screen,here,open,row,gap);
+   Rect Under(Rect here,double height)=>new(here.Left,here.Bottom+gap,here.Width,height);
+   if(At(bar,0)!=new Point(734,282)||At(bar,1)!=new Point(734,356))throw new Exception("Con la barra sola, el aviso va debajo.");
+   if(At(bar,0,Under(bar,500))!=new Point(734,126)||At(bar,1,Under(bar,500))!=new Point(734,52))throw new Exception("Con los resultados abiertos, el aviso va arriba de la barra.");
+   var high=bar;high.Y=20;
+   if(At(high,0,Under(high,500))!=new Point(734,614))throw new Exception("Sin lugar arriba, el aviso va debajo de los resultados.");
+   foreach(double top in new double[]{0,20,60,73,74,200,400,600,746})
+    foreach(double left in new double[]{0,418,836})
+     foreach(double height in new double[]{0,64,300,500,700})
+     {
+      var here=new Rect(left,top,700,70);var open=height==0?[]:new[]{Under(here,height)};var at=new Rect(At(here,0,open),size);
+      if(!screen.Contains(at)||Scout.BesideBar.Covers(at,here)||open.Any(island=>Scout.BesideBar.Covers(at,island)))throw new Exception($"El aviso tapa algo de Scout: {at}, barra {here}, abierto {height}.");
+     }
+   var small=new Rect(0,0,760,600);var filled=new Rect(30,20,700,70);var last=Scout.NoticeSlot.Find(size,small,filled,[new(30,102,700,480)],0,gap);
+   if(!small.Contains(new Rect(last,size))||Scout.BesideBar.Covers(new(last,size),filled))throw new Exception($"Sin lugar en ninguna parte, el aviso tapa la barra: {last}.");
+   Console.WriteLine("PASS Lugar del aviso: bajo la barra sola, y sin tapar los resultados cuando se abren.");
+  }
   void PlaceTimer()
   {
    var size=new Size(186,44);const double margin=16,gap=12;Rect screen=new(0,0,1536,816);
