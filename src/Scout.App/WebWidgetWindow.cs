@@ -52,6 +52,8 @@ internal sealed partial class WebWidgetWindow : Window
     internal string? Quote=>page?.Quote;
     internal Microsoft.Web.WebView2.Core.CoreWebView2? Core=>page?.Core;
     internal Microsoft.Web.WebView2.Core.CoreWebView2? Player=>page?.Player;
+    /// <summary>To another place of its page, without touching the window.</summary>
+    internal void Go(string address)=>page?.Go(address);
     internal event Action<bool>? NewsChanged;
     internal bool Leaving=>closing>=0;
     internal IntPtr Handle=>new WindowInteropHelper(this).Handle;

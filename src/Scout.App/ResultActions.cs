@@ -66,7 +66,7 @@ public partial class MainWindow
     internal static UiString PrimaryLabel(ResultItem item)
     {
         if(item.Command?.Id==TimerText.Command)return UiStrings.ActionStart;
-        if(item.Command?.Id==MusicOrder.Command)return UiStrings.ActionSearch;
+        if(item.Command is {Id:MusicOrder.Command} song)return song.Glyph==MusicOrder.PlayIcon?UiStrings.Play:UiStrings.ActionSearch;
         if(WidgetOrders.Of(item.Command?.Id) is {} order&&!WidgetOrders.IsMusic(order.Order)&&!WidgetOrders.IsTimer(order.Order))return UiStrings.ActionOpen;
         if(item.Command is not null)return UiStrings.ActionRun;
         if(item.Hit.Kind is HitKinds.Web or HitKinds.Semantic)return UiStrings.ActionSearch;
