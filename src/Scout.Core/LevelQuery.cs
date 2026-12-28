@@ -23,6 +23,9 @@ public sealed record LevelQuery(bool Brightness, string Term, int? Value)
         if (!light && !Volume.Any(word => word.StartsWith(words[0], StringComparison.Ordinal))) return null;
         var rest = words.Skip(words.Length > 1 && words[1] is ("al" or "a" or "to") ? 2 : 1).ToArray();
         if (rest.Length == 0) return new(light, words[0], null);
+        // «brillo cien por ciento», as it is said.
+        if (SpokenLevel.Number(rest) is { Words: > 0 } said && rest.Length == said.Words + SpokenLevel.Percent(rest.AsSpan(said.Words)))
+            return new(light, words[0], said.Value);
         return rest.Length == 1 && int.TryParse(rest[0], out int level) && level is >= 0 and <= 100 ? new(light, words[0], level) : null;
     }
 

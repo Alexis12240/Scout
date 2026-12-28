@@ -73,6 +73,8 @@ public sealed class ScoutSettings
     public bool WakeWordEnabled { get; set; } = false;
     public string WakeWordProfileJson { get; set; } = "";
     public string SpeechLanguage { get; set; } = "auto";
+    /// <summary>The last day something was dictated, in UTC. Never what was said.</summary>
+    public DateTime? DictatedOn { get; set; }
     public string MicrophoneId { get; set; } = "";
     public bool SpeechEnhancerEnabled { get; set; } = true;
     public List<string> EnabledWebWidgets { get; set; } = [];

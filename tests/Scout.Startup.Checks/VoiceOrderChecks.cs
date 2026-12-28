@@ -57,7 +57,7 @@ internal static partial class Program
         await Say("pausa la música");
         if(((SystemMediaWidgetService)Get(window,"mediaWidgetService")!).CurrentSnapshot?.IsPlaying!=true)Check(Said(UiText.Get(UiStrings.VoiceNothingPlaying)),"voice: pausing with nothing playing does not start it");
 
-        await Say("abre una aplicación imaginaria");Check(host.Visibility!=Visibility.Visible&&box.Text.Length>0,"voice: what is not installed stays as a search");
+        await Say("abre una aplicación imaginaria");Check(Said(UiText.Get(UiStrings.VoiceNoApplication,"una aplicación imaginaria"))&&box.Text=="abre una aplicación imaginaria","voice: what is not installed stays as a search, and it is said");
 
         await RunSongChecks(window,box,Said);
         // The page that played is closed: Windows takes a moment to forget its song, and pausing means something else until then.

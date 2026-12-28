@@ -4359,6 +4359,8 @@ K	Voice.Muted	es-MX	Sonido silenciado
 K	Voice.Muted	en-US	Sound muted
 K	Voice.Next	es-MX	Siguiente canción
 K	Voice.Next	en-US	Next song
+K	Voice.NoApplication	es-MX	No encontré «{0}» entre tus aplicaciones
+K	Voice.NoApplication	en-US	«{0}» is not among your applications
 K	Voice.NoAudio	es-MX	No llega sonido de «{0}». Elige otro micrófono en Ajustes, Voz.
 K	Voice.NoAudio	en-US	No sound is coming from "{0}". Choose another microphone in Settings, Voice.
 K	Voice.NoBrightness	es-MX	No se pudo cambiar el brillo

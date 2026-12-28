@@ -15623,6 +15623,13 @@
       "en-US": "Could not change the brightness"
     },
     {
+      "key": "Voice.NoApplication",
+      "field": "VoiceNoApplication",
+      "scope": "Scout.App",
+      "es-MX": "No encontré «{0}» entre tus aplicaciones",
+      "en-US": "«{0}» is not among your applications"
+    },
+    {
       "key": "Voice.Muted",
       "field": "VoiceMuted",
       "scope": "Scout.App",
