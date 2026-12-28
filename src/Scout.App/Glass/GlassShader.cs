@@ -163,10 +163,11 @@ float4 joined(float2 uv : TEXCOORD0) : COLOR0 {
     bool attempted;
     string? failure;
 
-    readonly string text;
+    readonly string text, profile;
 
-    internal GlassShader(string text, string entry, string resource)
+    internal GlassShader(string text, string entry, string resource, string profile = "ps_3_0")
     {
+        this.profile = profile;
         this.text = text;
         Entry = entry;
         Resource = resource;
@@ -249,7 +250,7 @@ float4 joined(float2 uv : TEXCOORD0) : COLOR0 {
         IntPtr code = IntPtr.Zero, errors = IntPtr.Zero;
         try
         {
-            int result = compiler(source, (UIntPtr)(uint)source.Length, "Glass.hlsl", IntPtr.Zero, IntPtr.Zero, Entry, "ps_3_0",
+            int result = compiler(source, (UIntPtr)(uint)source.Length, "Glass.hlsl", IntPtr.Zero, IntPtr.Zero, Entry, profile,
                 OptimizationLevel3, 0, out code, out errors);
             if (result < 0 || code == IntPtr.Zero)
                 throw new InvalidOperationException(errors == IntPtr.Zero
