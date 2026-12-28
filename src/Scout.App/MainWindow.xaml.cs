@@ -1039,10 +1039,10 @@ public partial class MainWindow : Window
         // A result's own actions come first; Scout-wide actions stay reachable by filtering.
         var inHand=!wasCompact && !internalPageOpen && !webVisible ? ResultInHand() : null;bool forResult=inHand is not null;
         if(inHand is not null)entries.AddRange(ResultActions(inHand));
-        void Add(UiString title,UiString group,string icon,Action run,string shortcut="",bool always=false)=>entries.Add(new(UiText.Get(title),UiText.Get(group),icon,run,shortcut,null,forResult&&!always));
+        void Add(UiString title,UiString group,string icon,Action run,string shortcut="",bool always=false,bool destroys=false)=>entries.Add(new(UiText.Get(title),UiText.Get(group),icon,run,shortcut,null,forResult&&!always,Destroys:destroys));
         {
             if(settings.QueryLearningEnabled&&indexReady)
-            {var currentQuery=SearchQuery.Parse(QueryBox.Text.Trim()).Text;if(currentQuery.Length>0)Add(UiStrings.MenuForgetQuery,UiStrings.MenuPrivacy,"CloseIcon",async()=>await ForgetQueryPreferencesAsync(currentQuery),always:true);}
+            {var currentQuery=SearchQuery.Parse(QueryBox.Text.Trim()).Text;if(currentQuery.Length>0)Add(UiStrings.MenuForgetQuery,UiStrings.MenuPrivacy,"TrashIcon",async()=>await ForgetQueryPreferencesAsync(currentQuery),always:true,destroys:true);}
             Add(UiStrings.KindSettings,UiStrings.MenuGeneral,"SettingsIcon",Preferences,"Ctrl+,");
             Add(UiStrings.TrayFavorites,UiStrings.MenuGeneral,"PinIcon",async()=>await ManageFavorites());
             Add(UiStrings.MenuWidgets,UiStrings.MenuGeneral,"WidgetDrawerIcon",()=>ToggleWidgets().Observe("widgets-open"),"Shift+F4");
