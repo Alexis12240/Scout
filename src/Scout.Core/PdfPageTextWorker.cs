@@ -17,7 +17,7 @@ public static class PdfPageTextWorker
             if(!Path.IsPathFullyQualified(request.Path)||request.FirstPage<1||request.Count is <1 or >100||request.Bytes is <=0 or >2147483648)throw new InvalidDataException("Solicitud de texto PDF inválida.");
             bool Current(){var f=new FileInfo(request.Path);return f.Exists&&f.Length==request.Bytes&&f.LastWriteTimeUtc.Ticks==request.Stamp;}
             if(!Current())throw new IOException("El PDF cambió antes de extraer texto.");
-            using var pdf=PdfDocument.Open(request.Path);var pages=new List<PdfTextPage>();int characters=0;
+            using var pdf=PdfDocument.Open(SharedFile.ReadAllBytes(request.Path));var pages=new List<PdfTextPage>();int characters=0;
             for(int number=request.FirstPage;number<=pdf.NumberOfPages&&pages.Count<request.Count;number++)
             {
                 var page=pdf.GetPage(number);var words=page.GetWords(NearestNeighbourWordExtractor.Instance).ToArray();string text;

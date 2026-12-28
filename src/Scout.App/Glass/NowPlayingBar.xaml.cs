@@ -127,6 +127,7 @@ public partial class NowPlayingBar : UserControl
         OpenSource?.Invoke();
     }
     internal void ShowEdge(double opacity)=>Rim.Show(opacity);
+    internal GlassRim Edge=>Rim;
     internal GlassLayers Glass=>field??=new(BackdropLens,GlassTint,Rim,ContactShadowLayer){Sides=GlassLayers.CapsuleSides};
 
     public void SetExpanded(bool expanded)
@@ -205,6 +206,20 @@ public partial class NowPlayingBar : UserControl
     /// <summary>Opacity of the island's own glass; zero while the fusion draws it.</summary>
     internal void SetGlassOpacity(double opacity) => GlassStack.Opacity = opacity;
 
+    /// <summary>The page of Scout behind the music. Windows only knows that a browser is playing.</summary>
+    internal (string AppId, string Name)? Page
+    {
+        get;
+        set
+        {
+            if (field == value)
+                return;
+            field = value;
+            if (mediaService is not null)
+                ApplyMediaSnapshot(mediaService.CurrentSnapshot);
+        }
+    }
+
     /// <summary>Applies a <see cref="NowPlayingSnapshot"/> to the pill UI. Safe to call from any thread.</summary>
     public void ApplyMediaSnapshot(NowPlayingSnapshot snapshot)
     {
@@ -215,6 +230,9 @@ public partial class NowPlayingBar : UserControl
                 Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => ApplyMediaSnapshot(snapshot)));
             return;
         }
+
+        if (Page is { } page && snapshot.IsAvailable && snapshot.SourceAppId == page.AppId)
+            snapshot = snapshot with { SourceDisplayName = page.Name };
 
         // When its application closes, the last song stays here in pause; there is nothing left to control.
         if (snapshot is { IsAvailable: true, HasTrackMetadata: true })
@@ -235,7 +253,7 @@ public partial class NowPlayingBar : UserControl
         string progress=snapshot.Duration>TimeSpan.Zero?$"  {WidgetMath.FormatMediaTime(snapshot.Position)} / {WidgetMath.FormatMediaTime(snapshot.Duration)}":"";
         TrackText.ToolTip=ArtFrame.ToolTip=snapshot.IsAvailable?snapshot.SourceDisplayName+progress:null;
 
-        line = TrackLine.Follow(line, track, snapshot, Environment.TickCount64);
+        line = TrackLine.Follow(line, track, snapshot, Environment.TickCount64, DateTimeOffset.UtcNow);
         FollowSeek(track, snapshot);
         track = snapshot;
         ShowLine();
@@ -270,7 +288,7 @@ public partial class NowPlayingBar : UserControl
     /// <summary>Lets the average color of the cover reach the glass next to it, or takes it away.</summary>
     void ShowArtLight(BitmapSource? cover)
     {
-        Color color = cover is null || LiquidBrushes.IsHighContrast ? Colors.Transparent : Average(cover);
+        Color color = cover is null || LiquidBrushes.IsHighContrast ? Colors.Transparent : CoverColor;
         for (int i = 0; i < artStops.Length; i++)
         {
             var target = cover is null || LiquidBrushes.IsHighContrast
@@ -289,6 +307,28 @@ public partial class NowPlayingBar : UserControl
         }
     }
 
+    internal const double CoverSize = 46.0;
+
+    /// <summary>Where the cover is right now, moving with the island. Null before the island has been laid out.</summary>
+    internal Point? CoverCentreIn(UIElement place) =>
+        ArtFrame.ActualWidth > 0.0 ? ArtFrame.TranslatePoint(new Point(CoverSize / 2, CoverSize / 2), place) : null;
+
+    /// <summary>The cover of what plays, once it is read, and its average colour.</summary>
+    internal ImageBrush? Cover { get; private set; }
+    internal Color CoverColor { get; private set; }
+    internal event Action? CoverChanged;
+
+    /// <summary>The cover is on its way between the button and here, drawn by the window.</summary>
+    internal bool CoverIsAway { set => ArtFrame.Opacity = value ? 0.0 : 1.0; }
+
+    void ShowCover(ImageBrush? brush, BitmapSource? cover)
+    {
+        Cover = brush;
+        CoverColor = cover is null ? Colors.Transparent : Average(cover);
+        ShowArtLight(cover);
+        CoverChanged?.Invoke();
+    }
+
     static Color Average(BitmapSource cover)
     {
         var small = new FormatConvertedBitmap(new TransformedBitmap(cover, new ScaleTransform(8.0 / cover.PixelWidth, 8.0 / cover.PixelHeight)), PixelFormats.Bgr32, null, 0);
@@ -301,6 +341,7 @@ public partial class NowPlayingBar : UserControl
     }
 
     /// <summary>Refreshes Liquid Glass brushes and edge relief after a theme or High Contrast change.</summary>
+    bool? playingShown;
     void RefreshMediaIcons()
     {
         void Assign(Button button,string key)
@@ -310,7 +351,9 @@ public partial class NowPlayingBar : UserControl
             if(UiIcons.IsMaterialSymbol(selected))button.SetResourceReference(ContentTemplateProperty,"MaterialSymbolIconTemplate");
             else button.ClearValue(ContentTemplateProperty);
         }
-        Assign(PlayPauseButton,isPlaying?"PauseIcon":"PlayIcon");
+        void Play()=>Assign(PlayPauseButton,isPlaying?"PauseIcon":"PlayIcon");
+        if(playingShown is {} before&&before!=isPlaying)IconSwap.Turn(PlayPauseButton,Play);else Play();
+        playingShown=isPlaying;
         Assign(PrevButton,"SkipBackIcon");
         Assign(NextButton,"SkipForwardIcon");
     }
@@ -358,7 +401,7 @@ public partial class NowPlayingBar : UserControl
         {
             ArtFrame.SetResourceReference(Border.BackgroundProperty, "IconSurfaceBrush");
             ArtFallback.Visibility = Visibility.Visible;
-            ShowArtLight(null);
+            ShowCover(null, null);
             return;
         }
 
@@ -378,7 +421,7 @@ public partial class NowPlayingBar : UserControl
                 {
                     ArtFrame.SetResourceReference(Border.BackgroundProperty, "IconSurfaceBrush");
                     ArtFallback.Visibility = Visibility.Visible;
-                    ShowArtLight(null);
+                    ShowCover(null, null);
                     return;
                 }
 
@@ -386,7 +429,7 @@ public partial class NowPlayingBar : UserControl
                 brush.Freeze();
                 ArtFrame.Background = brush;
                 ArtFallback.Visibility = Visibility.Collapsed;
-                ShowArtLight(decoded);
+                ShowCover(brush, decoded);
             }));
         });
     }

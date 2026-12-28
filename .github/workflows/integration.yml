@@ -6,7 +6,7 @@ name: Pruebas completas
 # ya está en el traspaso y sus arreglos están en la unión.
 on:
   push:
-    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final, feature/cristal-dictado, feature/cristal-menos-trabajo, feature/cristal-primer-arranque, feature/cristal-ultimo-paso ]
+    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final, feature/cristal-sin-congelarse, feature/cristal-sin-congelarse-2, feature/cristal-version-2, feature/cristal-capsula, feature/cristal-significado-mas, feature/cristal-un-servicio-a-la-vez, feature/cristal-fluidez, feature/cristal-flujos-y-escalas, feature/cristal-temporizador-pantalla, feature/cristal-aviso-con-resultados-2, feature/cristal-ordenes-escritas, feature/cristal-capitulos, feature/cristal-ideas-apple, feature/cristal-ordenes-voz ]
   workflow_dispatch:
 
 permissions:
@@ -95,25 +95,109 @@ jobs:
         if: always()
         timeout-minutes: 8
         run: dotnet run --project tests/Scout.Startup.Checks -c Release
+      # Lo que se rompía en la laptop: páginas cortadas, preguntas del navegador, sitios perdidos y ventanas que no caben.
+      - name: Flows that break and sizes
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --fragile-flows
+      # Los atajos que Scout anuncia, con el teclado en la barra, en la lista, al lado y en la vista previa.
+      - name: Announced shortcuts
+        if: always()
+        timeout-minutes: 4
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --shortcuts
       # Páginas inventadas: no sale a internet.
       - name: Web pages, sign-in and music
         if: always()
         timeout-minutes: 6
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --web-pages
+      - name: Pages opening, turning and closing
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --page-turn
+      - name: Upload the pages opening and closing
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: page-turn
+          path: tests/Scout.Startup.Checks/bin/Release/**/turn-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Daily use without jumps
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --smoothness
+      - name: The window does not freeze
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --window-freeze
       - name: First run
         if: always()
         timeout-minutes: 6
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --first-run
       - name: Voice orders
         if: always()
-        timeout-minutes: 6
+        timeout-minutes: 8
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --voice-orders
+      - name: Notices without the panel
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --quiet-notices
+      - name: What answers the hand
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --small-touches
+      - name: Buttons, icons, rings and letters while they move
+        if: always()
+        timeout-minutes: 4
+        run: dotnet run --project tests/Scout.Screens.Checks -c Release -- --touches
+      - name: Upload what answers the hand
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: touches
+          path: tests/*/bin/Release/**/touch-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: The timer on the screen and its tone
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --timer
+      - name: Upload the timer
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: timer
+          path: tests/Scout.Startup.Checks/bin/Release/**/timer-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Coming, going and the music button
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --entrance
+      - name: Upload the capsule and the music button
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: entrance
+          path: tests/Scout.Startup.Checks/bin/Release/**/entrance-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload the notices
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: notices
+          path: tests/Scout.Startup.Checks/bin/Release/**/notice-*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload the row of a song
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: song-row
-          path: tests/Scout.Startup.Checks/bin/Release/**/song-row.png
+          path: |
+            tests/Scout.Startup.Checks/bin/Release/**/song-row.png
+            tests/Scout.Startup.Checks/bin/Release/**/order-*.png
           if-no-files-found: ignore
           retention-days: 7
       - name: Storage pages

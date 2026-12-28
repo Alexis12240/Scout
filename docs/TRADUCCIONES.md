@@ -47,9 +47,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2143 (`es-MX` / `en-US`)  
-- `Scout.App`: 1725 claves
-- `Scout.Core`: 292 claves
+**Total de claves sincronizadas:** 2226 (`es-MX` / `en-US`)  
+- `Scout.App`: 1807 claves
+- `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
 
@@ -62,10 +62,14 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Window.BackHint` | `Scout.App` | `WindowBackHint` | Volver · Escape | Back · Escape |
 | `Window.Back` | `Scout.App` | `WindowBack` | Volver | Back |
 | `Search.Mode` | `Scout.App` | `SearchMode` | Tipo de búsqueda | Search mode |
-| `Search.Filter` | `Scout.App` | `SearchFilter` | Filtrar | Filter |
 | `Mode.All` | `Scout.App` | `ModeAll` | Todo | All |
 | `Mode.Favorites` | `Scout.App` | `ModeFavorites` | Favoritos | Favorites |
 | `Mode.Apps` | `Scout.App` | `ModeApps` | Apps | Apps |
+| `Mode.Photos` | `Scout.App` | `ModePhotos` | Fotos | Photos |
+| `Mode.Videos` | `Scout.App` | `ModeVideos` | Videos | Videos |
+| `Mode.AllFiles` | `Scout.App` | `ModeAllFiles` | Todos los archivos | All files |
+| `Photos.SeeAll` | `Scout.App` | `PhotosSeeAll` | Ver todas | See all |
+| `Search.ModeHint` | `Scout.App` | `SearchModeHint` | Cambia con Tab | Change with Tab |
 | `Mode.Files` | `Scout.App` | `ModeFiles` | Archivos | Files |
 | `Mode.System` | `Scout.App` | `ModeSystem` | Sistema | System |
 | `Mode.Web` | `Scout.App` | `ModeWeb` | Internet | Internet |
@@ -307,6 +311,16 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Updates.ReadyNotice` | `Scout.App` | `UpdatesReadyNotice` | Scout {0} ya se descargó. Abre el aviso para instalarla cuando quieras. | Scout {0} is downloaded. Open this notice to install it whenever you like. |
 | `Settings.Motion` | `Scout.App` | `SettingsMotion` | Movimiento | Motion |
 | `Settings.MotionHint` | `Scout.App` | `SettingsMotionHint` | Animaciones y transiciones de la interfaz. | Interface animations and transitions. |
+| `Settings.Entrance` | `Scout.App` | `SettingsEntrance` | Al abrir y cerrar Scout | When Scout opens and closes |
+| `Settings.EntranceHint` | `Scout.App` | `SettingsEntranceHint` | Cómo aparece y se va la barra. | How the bar comes and goes. |
+| `Entrance.Capsule` | `Scout.App` | `EntranceCapsule` | Cápsula | Capsule |
+| `Entrance.Gather` | `Scout.App` | `EntranceGather` | Se recoge | Gathers |
+| `Entrance.Fade` | `Scout.App` | `EntranceFade` | Se apaga | Fades |
+| `Entrance.None` | `Scout.App` | `EntranceNone` | De golpe | At once |
+| `Settings.WidgetBounce` | `Scout.App` | `SettingsWidgetBounce` | Al abrir los widgets | When the widgets open |
+| `Settings.WidgetBounceHint` | `Scout.App` | `SettingsWidgetBounceHint` | Cuánto rebota el cristal al abrirse: suave es 10 %; con más rebote, 25 %, como antes. | How much the glass bounces as it opens: soft is 10%; livelier is 25%, as before. |
+| `WidgetBounce.Soft` | `Scout.App` | `WidgetBounceSoft` | Suave | Soft |
+| `WidgetBounce.Lively` | `Scout.App` | `WidgetBounceLively` | Con más rebote | Livelier |
 | `Settings.MonitorHint` | `Scout.App` | `SettingsMonitorHint` | Dónde aparece Scout al abrirlo. | Where Scout appears when opened. |
 | `Settings.WindowsKey` | `Scout.App` | `SettingsWindowsKey` | Tecla Windows | Windows key |
 | `Settings.WindowsKeyHint` | `Scout.App` | `SettingsWindowsKeyHint` | Usar Windows sola para mostrar Scout. | Press the Windows key alone to show Scout. |
@@ -315,6 +329,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.KeyBridgePrepare` | `Scout.App` | `SettingsKeyBridgePrepare` | Preparar | Set up |
 | `Settings.KeyBridgeRemove` | `Scout.App` | `SettingsKeyBridgeRemove` | Quitar | Remove |
 | `Settings.KeyBridgeUnavailable` | `Scout.App` | `SettingsKeyBridgeUnavailable` | No incluido aquí | Not bundled here |
+| `Settings.KeyBridgeMove` | `Scout.App` | `SettingsKeyBridgeMove` | Usar aquí | Use here |
+| `Settings.KeyBridgeElsewhere` | `Scout.App` | `SettingsKeyBridgeElsewhere` | Ahora trabaja para otra copia de Scout. Pásalo a esta para usarlo aquí. | It currently works for another copy of Scout. Move it here to use it in this one. |
+| `Settings.KeyBridgeFailed` | `Scout.App` | `SettingsKeyBridgeFailed` | No se pudo preparar la tecla Windows. Scout sigue como estaba. | The Windows key could not be set up. Scout stays as it was. |
 | `Settings.Shortcut` | `Scout.App` | `SettingsShortcut` | Atajo alternativo | Alternate shortcut |
 | `Settings.ShortcutPage` | `Scout.App` | `ShortcutPage` | Atajos | Shortcuts |
 | `Settings.SearchPage` | `Scout.App` | `SearchPage` | Búsqueda | Search |
@@ -952,6 +969,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Progress.28` | `Scout.App` | `NamesAvailable` | Nombres disponibles | Names available |
 | `Progress.29` | `Scout.App` | `ContinuingPendingWorkFiles` | Continuando pendiente · {0:N0} archivos ya guardados · {1:N0} fragmentos recuperables | Continuing pending work · {0:N0} files already saved · {1:N0} recoverable fragments |
 | `Progress.30` | `Scout.App` | `ProcessingFragment` | Procesando · {0} · fragmento {1}/{2} | Processing · {0} · fragment {1}/{2} |
+| `Progress.Names` | `Scout.App` | `ReadingFileNames` | Aprendiendo los nombres de los archivos · {0:N0} de {1:N0} | Learning file names · {0:N0} of {1:N0} |
 | `Progress.31` | `Scout.App` | `ProgressSavedFirstFragments` | Avance guardado · {0} · primeros {1} fragmentos; completará después de otros archivos (aún no disponible por significado) | Progress saved · {0} · first {1} fragments; will finish after other files (not yet available by meaning) |
 | `Progress.32` | `Scout.App` | `PassCompletedFilesSaved` | Pasada terminada · {0:N0} archivos guardados · multimedia pendiente; consulta su estado de procesamiento | Pass completed · {0:N0} files saved · media pending; check its processing status |
 | `Progress.33` | `Scout.App` | `BatchSavedFileTasks` | Lote guardado · {0} tareas de archivo revisadas · continuará automáticamente | Batch saved · {0} file tasks checked · will continue automatically |
@@ -1048,6 +1066,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Group.Calculator` | `Scout.App` | `GroupCalculator` | Calculadora | Calculator |
 | `Group.ByMeaning` | `Scout.App` | `GroupByMeaning` | Por significado | By meaning |
 | `Group.BestMatch` | `Scout.App` | `GroupBestMatch` | Mejor coincidencia | Top hit |
+| `Group.AlsoIn` | `Scout.App` | `GroupAlsoIn` | También en | Also on |
 | `Kind.Calculator` | `Scout.Core` | `KindCalculator` | Calculadora | Calculator |
 | `Shortcut.Preview` | `Scout.App` | `ShortcutPreview` | Ctrl Espacio | Ctrl+Space |
 | `Phase.CheckingChanges` | `Scout.Core` | `PhaseCheckingChanges` | Comprobando cambios | Checking for changes |
@@ -1055,6 +1074,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Phase.UpdatingContent` | `Scout.Core` | `PhaseUpdatingContent` | Actualizando contenido | Updating content |
 | `Phase.UpdatingBatchContent` | `Scout.Core` | `PhaseUpdatingBatchContent` | Actualizando contenido del lote | Updating batch content |
 | `Settings.TintAccessible` | `Scout.App` | `SettingsTintAccessible` | Oscurecimiento del cristal | Glass tint level |
+| `Shortcut.NeedsResult` | `Scout.App` | `ShortcutNeedsResult` | Elige primero un resultado. | Choose a result first. |
+| `Shortcut.NotForResult` | `Scout.App` | `ShortcutNotForResult` | {0} no sirve con este resultado. | {0} does not work with this result. |
 | `Settings.ShortcutInvalid` | `Scout.App` | `SettingsShortcutInvalid` | Usa modificadores + letra, número, Espacio o F1–F11. | Use modifiers plus a letter, number, Space or F1–F11. |
 | `Settings.EnginePathsPending` | `Scout.App` | `SettingsEnginePathsPending` | Consulta el estado para verificar el motor. La búsqueda de nombres y texto no lo necesita. | Check the status to verify the engine. Name and text search do not need it. |
 | `AppPreview.StartMenu` | `Scout.App` | `AppPreviewStartMenu` | Acceso del menú Inicio | Start menu shortcut |
@@ -1233,6 +1254,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Command.scout-semantic-settings.Detail` | `Scout.Core` | `CommandScoutSemanticSettingsDetail` | Dispositivo, alcance y procesamiento local. | Device, scope, and local processing. |
 | `Command.scout-favorites.Title` | `Scout.Core` | `CommandScoutFavoritesTitle` | Gestionar favoritos | Manage favorites |
 | `Command.scout-favorites.Detail` | `Scout.Core` | `CommandScoutFavoritesDetail` | Fijados y frecuentes. | Pinned and frequent items. |
+| `Command.scout-widgets.Detail` | `Scout.Core` | `CommandScoutWidgetsDetail` | Temporizador, lo que lees, tu equipo y tus páginas. | Timer, what you are reading, this computer and your pages. |
 | `Command.scout-ntfs.Title` | `Scout.Core` | `CommandScoutNtfsTitle` | Lectura rápida del disco | Fast disk reading |
 | `Command.scout-ntfs.Detail` | `Scout.Core` | `CommandScoutNtfsDetail` | Mira cómo está y dale permiso si le falta. | See how it is and give it permission if it needs it. |
 | `Command.scout-storage.Title` | `Scout.Core` | `CommandScoutStorageTitle` | Almacenamiento de Scout | Scout storage |
@@ -1383,6 +1405,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Models.Title` | `Scout.App` | `ModelsTitle` | Modelos de Scout | Scout models |
 | `Models.Intro` | `Scout.App` | `ModelsIntro` | Descarga modelos opcionales para transcribir audio y video. Solo se descargan cuando lo pides. | Download optional models for audio and video transcription. Downloads only start when you request them. |
 | `Models.Speech` | `Scout.App` | `ModelsSpeech` | Transcripción de audio y vídeo | Audio and video transcription |
+| `Models.Dictation` | `Scout.App` | `ModelsDictation` | Dictado | Dictation |
+| `Models.DictationSpanish` | `Scout.App` | `ModelsDictationSpanish` | Escribe en español mientras hablas y sin tarjeta gráfica. Con otro idioma, Scout dicta con el modelo de transcripción. | Writes Spanish as you speak, without a graphics card. In any other language, Scout dictates with the transcription model. |
 | `Models.InUse` | `Scout.App` | `ModelsInUse` | En uso: {0} | In use: {0} |
 | `Models.Automatic` | `Scout.App` | `ModelsAutomatic` | Automático | Automatic |
 | `Models.AutomaticHint` | `Scout.App` | `ModelsAutomaticHint` | Elige el mejor modelo instalado para tu equipo. | Picks the best installed model for your computer. |
@@ -1404,6 +1428,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Group.FileNames` | `Scout.App` | `GroupFileNames` | Archivos · nombre | Files · name |
 | `Group.FilePaths` | `Scout.App` | `GroupFilePaths` | Archivos · ruta | Files · path |
 | `Group.ContentMatches` | `Scout.App` | `GroupContentMatches` | Coincidencias de contenido | Content matches |
+| `Group.ProgramFiles` | `Scout.App` | `GroupProgramFiles` | Archivos de programas | Program files |
 | `Group.Libraries` | `Scout.App` | `GroupLibraries` | Contenido · bibliotecas | Content · libraries |
 | `PdfEvidence.Exact` | `Scout.Core` | `PdfEvidenceExact` | Fragmento del resultado localizado en el documento | Result passage located in the document |
 | `PdfEvidence.Prefix` | `Scout.Core` | `PdfEvidencePrefix` | Inicio del fragmento localizado en el documento | Start of the passage located in the document |
@@ -1675,6 +1700,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Health.MeaningFailed` | `Scout.App` | `HealthMeaningFailed` | La última tarea terminó con un error; Scout la reintentará sola. | The last task ended with an error; Scout will retry it on its own. |
 | `Health.MeaningPending` | `Scout.App` | `HealthMeaningPending` | {0} elementos por procesar. | {0} items to process. |
 | `Health.MeaningReady` | `Scout.App` | `HealthMeaningReady` | Todo procesado. | Everything processed. |
+| `Health.MeaningAllReady` | `Scout.App` | `HealthMeaningAllReady` | Todo procesado, también los nombres de los archivos. | Everything processed, file names included. |
+| `Health.MeaningNames` | `Scout.App` | `HealthMeaningNames` | El texto ya está completo. Faltan {0} nombres de archivos; Scout los aprende cuando no lo usas. | The text is complete. {0} file names are left; Scout learns them while you are not using it. |
 | `Health.Pace` | `Scout.App` | `HealthPace` | Ritmo: {0} en la última hora (unas {1} restantes a este ritmo). | Pace: {0} in the last hour (about {1} left at this pace). |
 | `Health.PaceStarting` | `Scout.App` | `HealthPaceStarting` | Empezando. | Starting. |
 | `Health.PaceWaiting` | `Scout.App` | `HealthPaceWaiting` | Sin avance en la última hora. | No progress in the last hour. |
@@ -1773,6 +1800,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Preview.OnePage` | `Scout.App` | `PreviewOnePage` | 1 página | 1 page |
 | `Preview.Pages` | `Scout.App` | `PreviewPages` | {0} páginas | {0} pages |
 | `Preview.PageStarts` | `Scout.App` | `PreviewPageStarts` | Página {0} | Page {0} |
+| `Preview.OpenInWindows` | `Scout.App` | `PreviewOpenInWindows` | Abrir en Windows | Open in Windows |
+| `Preview.FolderMatches` | `Scout.App` | `PreviewFolderMatches` | Coincide con «{0}» | Matches “{0}” |
 | `Preview.Recent` | `Scout.App` | `PreviewRecent` | Lo más reciente | Most recent |
 | `Preview.FolderEmpty` | `Scout.App` | `PreviewFolderEmpty` | Esta carpeta está vacía | This folder is empty |
 | `Preview.FolderOutside` | `Scout.App` | `PreviewFolderOutside` | Scout no busca en esta carpeta, por eso no enseña lo que tiene. | Scout does not search this folder, so its contents are not shown. |
@@ -1875,7 +1904,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.WebWidgets` | `Scout.App` | `SettingsWebWidgets` | Accesos web | Web shortcuts |
 | `Settings.WebWidgetsHint` | `Scout.App` | `SettingsWebWidgetsHint` | Avisan dos páginas como máximo, cuando ya las abriste alguna vez. Sin «Texto», el aviso solo dice cuántos mensajes hay. | Two pages at most announce news, once you have opened them. Without “Text”, the notice only says how many messages there are. |
 | `Settings.OwnWidgets` | `Scout.App` | `SettingsOwnWidgets` | Widgets de Scout | Scout widgets |
-| `Settings.OwnWidgetsHint` | `Scout.App` | `SettingsOwnWidgetsHint` | Salen al pulsar Mayús F4, solo cuando tienen algo que decir. | They show with Shift F4, only when they have something to say. |
+| `Settings.OwnWidgetsHint` | `Scout.App` | `SettingsOwnWidgetsHint` | Salen al pulsar Mayús F4 o al escribir «widgets» en la barra. | They show with Shift F4, or by typing “widgets” in the bar. |
 | `Settings.WidgetOn` | `Scout.App` | `SettingsWidgetOn` | Encendido | On |
 | `Settings.WidgetTells` | `Scout.App` | `SettingsWidgetTells` | Avisar | Notify |
 | `Settings.WidgetQuotes` | `Scout.App` | `SettingsWidgetQuotes` | Texto | Text |
@@ -1891,6 +1920,23 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.CalendarFailed` | `Scout.App` | `SettingsCalendarFailed` | No se pudo cambiar. Inténtalo otra vez. | It could not be changed. Try again. |
 | `Settings.WidgetCopied` | `Scout.App` | `SettingsWidgetCopied` | Lo último que copiaste | Last things you copied |
 | `Settings.WidgetCopiedNote` | `Scout.App` | `SettingsWidgetCopiedNote` | Los últimos cinco textos viven solo en la memoria y se borran al cerrar Scout. Un programa puede marcar una contraseña para que nadie la guarde, y Scout respeta esa marca. No todos la ponen: una contraseña copiada a mano desde una nota sí aparecería. | The last five texts live only in memory and are gone when Scout closes. A program can mark a password so nobody keeps it, and Scout respects that mark. Not all of them do: a password copied by hand from a note would show up. |
+| `Tone.Wood` | `Scout.App` | `ToneWood` | Madera | Wood |
+| `Tone.Marimba` | `Scout.App` | `ToneMarimba` | Marimba | Marimba |
+| `Tone.Kalimba` | `Scout.App` | `ToneKalimba` | Kalimba | Kalimba |
+| `Tone.Harp` | `Scout.App` | `ToneHarp` | Arpa | Harp |
+| `Tone.Keys` | `Scout.App` | `ToneKeys` | Teclas | Keys |
+| `Tone.Own` | `Scout.App` | `ToneOwn` | Uno tuyo | Your own |
+| `Tone.Silence` | `Scout.App` | `ToneSilence` | Silencio | Silence |
+| `Settings.TimerOnScreen` | `Scout.App` | `SettingsTimerOnScreen` | Temporizador en pantalla | Timer on screen |
+| `Settings.TimerOnScreenHint` | `Scout.App` | `SettingsTimerOnScreenHint` | Mientras corre queda a la vista, también con Scout escondido. Arrástralo a la orilla que quieras. Se esconde cuando algo ocupa toda la pantalla. | While it runs it stays in sight, also with Scout hidden. Drag it to the side you like. It hides when something fills the whole screen. |
+| `Settings.TimerTone` | `Scout.App` | `SettingsTimerTone` | Tono del temporizador | Timer tone |
+| `Settings.TimerToneHint` | `Scout.App` | `SettingsTimerToneHint` | Suena al elegirlo. Al final se repite hasta que respondas, un minuto como máximo. | It plays when you choose it. At the end it repeats until you answer, for a minute at most. |
+| `Settings.TimerToneFile` | `Scout.App` | `SettingsTimerToneFile` | Tu sonido | Your sound |
+| `Settings.TimerToneFileHint` | `Scout.App` | `SettingsTimerToneFileHint` | Una canción o un sonido de tu equipo. Si lo mueves o lo borras, suena Madera. | A song or a sound on your computer. If you move or delete it, Wood plays. |
+| `Settings.TimerToneListen` | `Scout.App` | `SettingsTimerToneListen` | Escuchar | Listen |
+| `Settings.TimerTonePick` | `Scout.App` | `SettingsTimerTonePick` | Elegir archivo… | Choose a file… |
+| `Settings.TimerTonePickTitle` | `Scout.App` | `SettingsTimerTonePickTitle` | Elige un sonido | Choose a sound |
+| `Settings.TimerToneFiles` | `Scout.App` | `SettingsTimerToneFiles` | Sonidos\|*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac | Sounds\|*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac |
 | `Menu.Widgets` | `Scout.App` | `MenuWidgets` | Widgets | Widgets |
 | `Menu.WebWidgets` | `Scout.App` | `MenuWebWidgets` | Widgets web | Web widgets |
 | `Settings.MascotWizard` | `Scout.App` | `SettingsMascotWizard` | Asistente de configuración (Mascota) | Setup wizard (Mascot) |
@@ -1907,8 +1953,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `NowPlaying.Previous` | `Scout.App` | `NowPlayingPrevious` | Pista anterior | Previous track |
 | `NowPlaying.Next` | `Scout.App` | `NowPlayingNext` | Pista siguiente | Next track |
 | `NowPlaying.NothingPlaying` | `Scout.App` | `NowPlayingNothingPlaying` | Nada en reproducción | Nothing playing |
+| `Widgets.ShortcutHint` | `Scout.App` | `WidgetsShortcutHint` | Mayús F4 · Widgets | Shift F4 · Widgets |
 | `NowPlaying.ShortcutHint` | `Scout.App` | `NowPlayingShortcutHint` | F4 · Reproduciendo ahora | F4 · Now Playing |
-| `Settings.LiquidRefractionCaptureNote` | `Scout.App` | `SettingsLiquidRefractionCaptureNote` | F8 · Pausar para Recortes (30 s)     Ctrl+F8 · Guardar PNG | F8 · Pause for Snipping Tool (30 s)     Ctrl+F8 · Save PNG |
+| `Settings.LiquidRefractionCaptureNote` | `Scout.App` | `SettingsLiquidRefractionCaptureNote` | F8 · Copiar una captura     Ctrl+F8 · Guardar PNG     Mayús+F8 · Pausar para Recortes (30 s) | F8 · Copy a screenshot     Ctrl+F8 · Save PNG     Shift+F8 · Pause for Snipping Tool (30 s) |
 | `Settings.LiquidGlassSection` | `Scout.App` | `SettingsLiquidGlassSection` | Cristal líquido | Liquid Glass |
 | `Settings.GlassRelief` | `Scout.App` | `GlassRelief` | Relieve del cristal | Glass relief |
 | `Settings.GlassReliefHint` | `Scout.App` | `GlassReliefHint` | Luz y profundidad en los bordes. | Light and depth at the edges. |
@@ -1986,6 +2033,10 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Page.NoExclusions` | `Scout.App` | `PageNoExclusions` | No hay carpetas excluidas. | There are no excluded folders. |
 | `Status.UpdateFiles` | `Scout.App` | `StatusUpdateFiles` | Actualizar | Update |
 | `Status.Analyze` | `Scout.App` | `StatusAnalyze` | Analizar | Analyze |
+| `Frames.Title` | `Scout.App` | `FramesTitle` | Fluidez: pantalla a {0} Hz · hilo de la ventana al {1} % | Smoothness: {0} Hz screen · window thread at {1} % |
+| `Frames.Line` | `Scout.App` | `FramesLine` | {0}: {1} cuadros por segundo · 95 de cada 100 en {6} ms · {7} % pierden su turno · {2} % tarde · {3} tropiezos · el peor, {4} ms · {5} s | {0}: {1} frames per second · 95 in 100 within {6} ms · {7} % miss their turn · {2} % late · {3} stumbles · worst {4} ms · {5} s |
+| `Frames.Glass` | `Scout.App` | `FramesGlass` | Cristal: el fondo llega en {0} ms, {1} cuadros · en reposo, {2} fondos nuevos en {3} s | Glass: the background arrives in {0} ms, {1} frames · at rest, {2} new backgrounds in {3} s |
+| `Frames.None` | `Scout.App` | `FramesNone` | Fluidez: todavía sin datos | Smoothness: no data yet |
 | `Status.CopyReport` | `Scout.App` | `StatusCopyReport` | Copiar informe | Copy report |
 | `Update.See` | `Scout.App` | `UpdateSee` | Ver | View |
 | `Cleanup.SendMany` | `Scout.App` | `CleanupSendMany` | Mandar {0} archivos a la papelera | Move {0} files to the Recycle Bin |
@@ -2008,7 +2059,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Ask.PageOffAfter` | `Scout.App` | `AskPageOffAfter` | Se cierra su sesión en Scout. Si la enciendes otra vez, tendrás que entrar de nuevo. | Its session in Scout closes. If you turn it back on, you will have to sign in again. |
 | `Ask.PageOffShared` | `Scout.App` | `AskPageOffShared` | Se cierra su sesión en Scout. La cuenta sigue abierta para {0}. | Its session in Scout closes. The account stays open for {0}. |
 | `Ask.PageOffAction` | `Scout.App` | `AskPageOffAction` | Apagar | Turn off |
-| `Status.Page` | `Scout.App` | `StatusPage` | Estado | Status |
+| `Status.Page` | `Scout.App` | `StatusPage` | Estado de Scout | Scout status |
 | `Snapshot.Saved` | `Scout.App` | `SnapshotSaved` | Imagen guardada en Imágenes, carpeta Scout | Image saved in Pictures, Scout folder |
 | `Snapshot.Failed` | `Scout.App` | `SnapshotFailed` | No se pudo guardar la imagen. Revisa que haya espacio en el disco. | The image could not be saved. Check that there is free disk space. |
 | `Disk.Title` | `Scout.App` | `DiskTitle` | Lectura del disco | Disk reading |
@@ -2022,6 +2073,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Disk.Missing` | `Scout.App` | `DiskMissing` | Falta prepararla | Needs to be set up |
 | `Disk.MissingWhy` | `Scout.App` | `DiskMissingWhy` | Windows te pedirá permiso una vez. Mientras tanto puedes buscar, pero Scout tarda más en ver los cambios. | Windows will ask for permission once. Meanwhile you can search, but Scout takes longer to see changes. |
 | `Disk.Declined` | `Scout.App` | `DiskDeclined` | La última vez no se dio el permiso. | Permission was not given last time. |
+| `Disk.NotReady` | `Scout.App` | `DiskNotReady` | La lectura del disco no está lista. Puedes buscar, pero Scout tarda más en ver los cambios. | Disk reading is not ready. You can search, but Scout takes longer to see changes. |
 | `Disk.Repair` | `Scout.App` | `DiskRepair` | Necesita una reparación | Needs a repair |
 | `Disk.Checking` | `Scout.App` | `DiskChecking` | Comprobando… | Checking… |
 | `Disk.CheckingWhy` | `Scout.App` | `DiskCheckingWhy` | Puedes buscar mientras tanto. | You can search meanwhile. |
@@ -2182,11 +2234,12 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `NowPlaying.Seek` | `Scout.App` | `NowPlayingSeek` | Avance de la canción | Song position |
 | `NowPlaying.TimeOf` | `Scout.App` | `NowPlayingTimeOf` | {0} de {1} | {0} of {1} |
 | `NowPlaying.SeekRefused` | `Scout.App` | `NowPlayingSeekRefused` | Esta aplicación no dejó mover la canción. | This app did not let the song be moved. |
-| `Search.Completion` | `Scout.App` | `SearchCompletion` | Flecha derecha para completar: {0} | Right arrow to complete: {0} |
+| `Search.Completion` | `Scout.App` | `SearchCompletion` | Tabulador o flecha derecha para completar: {0} | Tab or right arrow to complete: {0} |
 | `Voice.Volume` | `Scout.App` | `VoiceVolume` | Volumen al {0} % | Volume at {0}% |
 | `Voice.Brightness` | `Scout.App` | `VoiceBrightness` | Brillo al {0} % | Brightness at {0}% |
 | `Voice.NoVolume` | `Scout.App` | `VoiceNoVolume` | No se pudo cambiar el volumen | Could not change the volume |
 | `Voice.NoBrightness` | `Scout.App` | `VoiceNoBrightness` | No se pudo cambiar el brillo | Could not change the brightness |
+| `Voice.NoApplication` | `Scout.App` | `VoiceNoApplication` | No encontré «{0}» entre tus aplicaciones | «{0}» is not among your applications |
 | `Voice.Muted` | `Scout.App` | `VoiceMuted` | Sonido silenciado | Sound muted |
 | `Voice.Sounding` | `Scout.App` | `VoiceSounding` | Sonido activado | Sound on |
 | `Voice.NothingPlaying` | `Scout.App` | `VoiceNothingPlaying` | No hay nada sonando | Nothing is playing |
@@ -2198,4 +2251,34 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Voice.ClipboardCleared` | `Scout.App` | `VoiceClipboardCleared` | Portapapeles vacío | Clipboard cleared |
 | `Voice.NoDelete` | `Scout.App` | `VoiceNoDelete` | Scout no borra archivos por voz | Scout does not delete files by voice |
 | `Voice.NoSend` | `Scout.App` | `VoiceNoSend` | Scout no manda mensajes por voz | Scout does not send messages by voice |
+| `Page.Leave` | `Scout.App` | `PageLeave` | ¿Salir de {0}? | Leave {0}? |
+| `Page.LeaveAfter` | `Scout.App` | `PageLeaveAfter` | Puede que no se guarde lo que estabas haciendo ahí. | What you were doing there may not be saved. |
+| `Page.LeaveAction` | `Scout.App` | `PageLeaveAction` | Salir | Leave |
+| `Page.Stay` | `Scout.App` | `PageStay` | Quedarme | Stay |
+| `Page.Says` | `Scout.App` | `PageSays` | {0} dice | {0} says |
+| `Page.Accept` | `Scout.App` | `PageAccept` | Aceptar | OK |
+| `Empty.InFilter` | `Scout.App` | `EmptyInFilter` | Nada en {0}. | Nothing in {0}. |
+| `Empty.Elsewhere` | `Scout.App` | `EmptyElsewhere` | Hay {0} en {1}. | There are {0} in {1}. |
+| `Empty.ElsewhereOne` | `Scout.App` | `EmptyElsewhereOne` | Hay 1 en {0}. | There is 1 in {0}. |
+| `Empty.ElsewhereMany` | `Scout.App` | `EmptyElsewhereMany` | Hay más de {0} en {1}. | There are more than {0} in {1}. |
+| `Empty.SeeThem` | `Scout.App` | `EmptySeeThem` | Ver los {0} | See all {0} |
+| `Empty.SeeIt` | `Scout.App` | `EmptySeeIt` | Verlo | See it |
+| `Empty.SeeMany` | `Scout.App` | `EmptySeeMany` | Verlos | See them |
+| `Group.Opened` | `Scout.App` | `GroupOpened` | Lo último que abriste | Last opened |
+| `Group.MostUsed` | `Scout.App` | `GroupMostUsed` | Lo que más usas | Most used |
+| `Opened.Now` | `Scout.App` | `OpenedNow` | hace un momento | just now |
+| `Opened.Minutes` | `Scout.App` | `OpenedMinutes` | hace {0} min | {0} min ago |
+| `Opened.Hours` | `Scout.App` | `OpenedHours` | hace {0} h | {0} h ago |
+| `Opened.Yesterday` | `Scout.App` | `OpenedYesterday` | ayer | yesterday |
+| `Opened.Days` | `Scout.App` | `OpenedDays` | hace {0} días | {0} days ago |
+| `Opened.Clear` | `Scout.App` | `OpenedClear` | Borrar todo | Clear all |
+| `Opened.Cleared` | `Scout.App` | `OpenedCleared` | Lista borrada | List cleared |
+| `Settings.Opened` | `Scout.App` | `SettingsOpened` | Lo último que abriste | Last opened |
+| `Settings.Opened.Hint` | `Scout.App` | `SettingsOpenedHint` | Aparece al bajar con la flecha sin escribir nada. Se guarda solo en este equipo. | Shows when you press the Down arrow without typing. It stays on this computer. |
+| `Ask.ClearCopied` | `Scout.App` | `AskClearCopied` | ¿Vaciar los {0} textos que copiaste? | Clear the {0} texts you copied? |
+| `Ask.ClearCopiedOne` | `Scout.App` | `AskClearCopiedOne` | ¿Vaciar el texto que copiaste? | Clear the text you copied? |
+| `Ask.ClearCopied.After` | `Scout.App` | `AskClearCopiedAfter` | Se borran de esta lista y no se pueden recuperar. | They are deleted from this list and cannot be recovered. |
+| `Ask.ClearCopied.AfterOne` | `Scout.App` | `AskClearCopiedAfterOne` | Se borra de esta lista y no se puede recuperar. | It is deleted from this list and cannot be recovered. |
+| `Ask.ClearCopied.Action` | `Scout.App` | `AskClearCopiedAction` | Vaciar lo copiado | Clear what I copied |
+| `Copied.Removed` | `Scout.App` | `CopiedRemoved` | Texto quitado | Text removed |
 <!-- END_TRANSLATION_INDEX -->

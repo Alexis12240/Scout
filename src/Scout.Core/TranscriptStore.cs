@@ -7,9 +7,6 @@ namespace Scout.Core;
 /// <summary>Revision-bound ASR windows; each window and its FTS rows commit together.</summary>
 public sealed partial class TranscriptStore
 {
-    [GeneratedRegex(@"[\p{L}\p{N}]+", RegexOptions.CultureInvariant)]
-    private static partial Regex QueryTermRegex();
-
     readonly string connection;
     public CoordinatorHealthSupervisor Health { get; }
 
@@ -112,12 +109,7 @@ public sealed partial class TranscriptStore
             return [];
         }
 
-        string normalizedQuery = Ranking.Normalize(query);
-        var terms = new List<string>();
-        foreach (var match in QueryTermRegex().EnumerateMatches(normalizedQuery.AsSpan()))
-        {
-            terms.Add(normalizedQuery.Substring(match.Index, match.Length));
-        }
+        string[] terms = WordEvidence.Terms(query);
 
         using var db = Open();
         if (!HasTranscriptSchema(db))
@@ -173,6 +165,10 @@ public sealed partial class TranscriptStore
             }
         }
 
+        if (Queries.ToWholeWordFts(query) is { } whole)
+        {
+            ReadExpression(whole);
+        }
         ReadExpression(fts);
         if (hits.Count == 0 && ContentCandidateFusion.BuildRelaxedFtsOrQuery(fts) is { } relaxed)
         {
@@ -181,9 +177,9 @@ public sealed partial class TranscriptStore
         return hits;
     }
 
-    static MediaEvidence? SelectBestEvidence(MediaEvidence[] evidence, string text, List<string> terms)
+    static MediaEvidence? SelectBestEvidence(MediaEvidence[] evidence, string text, string[] terms)
     {
-        if (terms.Count == 0)
+        if (terms.Length == 0)
         {
             for (int i = 0; i < evidence.Length; i++)
             {
@@ -206,21 +202,12 @@ public sealed partial class TranscriptStore
                 continue;
             }
 
-            string normalizedSegment = Ranking.Normalize(text.Substring(item.StartUtf16, item.LengthUtf16));
-            int score = 0;
-            for (int t = 0; t < terms.Count; t++)
-            {
-                if (normalizedSegment.Contains(terms[t], StringComparison.Ordinal))
-                {
-                    score++;
-                }
-            }
-
+            int score = WordEvidence.Score(text.Substring(item.StartUtf16, item.LengthUtf16), terms);
             if (score > bestScore)
             {
                 bestScore = score;
                 best = item;
-                if (bestScore == terms.Count)
+                if (bestScore == WordEvidence.Perfect(terms))
                 {
                     break;
                 }

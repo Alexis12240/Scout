@@ -41,7 +41,7 @@ public static class PdfSelectableText
 {
     public static PdfSelectablePage Read(string path,int page,CancellationToken cancellation=default)
     {
-        cancellation.ThrowIfCancellationRequested();using var pdf=PdfDocument.Open(path);
+        cancellation.ThrowIfCancellationRequested();using var pdf=PdfDocument.Open(SharedFile.ReadAllBytes(path));
         if(page<1||page>pdf.NumberOfPages)throw new ArgumentOutOfRangeException(nameof(page));
         var source=pdf.GetPage(page);var glyphs=new List<PdfTextGlyph>();
         foreach(var letter in source.Letters)

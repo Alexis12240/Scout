@@ -16,8 +16,9 @@ namespace Scout;
 /// <param name="Gesture">Runs the action from the launcher or the open panel; only gestures with a modifier.</param>
 /// <param name="Children">Rows it opens beside itself instead of running something.</param>
 /// <param name="Section">Heading while the list is whole, instead of <paramref name="Group"/>; empty draws a line.</param>
+/// <param name="Destroys">What it takes away does not come back by itself: its row is red.</param>
 /// <param name="OnlyWhenSearching">A Scout-wide action listed under a result appears once the user filters for it.</param>
-internal record PanelAction(string Label,string Group,string IconKey,Action Run,string Shortcut="",KeyGesture? Gesture=null,bool OnlyWhenSearching=false,IReadOnlyList<PanelAction>? Children=null,string? Section=null)
+internal record PanelAction(string Label,string Group,string IconKey,Action Run,string Shortcut="",KeyGesture? Gesture=null,bool OnlyWhenSearching=false,IReadOnlyList<PanelAction>? Children=null,string? Section=null,bool Destroys=false)
 {
     public override string ToString()=>Label;
     public bool Opens=>Children is not null;

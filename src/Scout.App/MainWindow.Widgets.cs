@@ -21,6 +21,8 @@ public partial class MainWindow
     /// <summary>The glass of the bar, from the corner of the window.</summary>
     internal Rect BarBounds=>BarIsland.TransformToAncestor(this).TransformBounds(new Rect(BarIsland.RenderSize));
 
+    void Widgets_Click(object sender,RoutedEventArgs e)=>ToggleWidgets().Observe("widgets-open");
+
     /// <summary>Opens the widgets beside the bar, or closes them (Shift+F4).</summary>
     async Task ToggleWidgets()
     {
@@ -38,25 +40,27 @@ public partial class MainWindow
             AskPageIcons().Observe("web-widget-icons");
             widgets.ShowShortcuts(pages,pageIcons.Find);
             ShowNews(widgets);
-            widgets.WebOpened+=page=>{panel.Leave();OpenWebWindow(page).Observe("web-widget");};
+            widgets.WebOpened+=page=>{OpenWebWindow(page).Observe("web-widget");};
             widgets.AddRequested+=()=>{panel.Leave();OpenPreferences(PreferenceSection.Widgets);};
             widgets.ReadingOpened+=item=>{panel.Leave();OpenReading(item).Observe("widgets-reading");};
             widgets.TaskAction+=task=>{RunTaskAction(task);panel.Refresh();};
+            widgets.TimerStartRequested+=time=>{if(StartCountdown(time,null))panel.Refresh();};
             widgets.TimerPauseRequested+=()=>{if(countdown.Paused)countdown.Resume();else countdown.Pause();panel.Refresh();};
             widgets.TimerRestartRequested+=()=>{countdownNotice?.Leave();countdown.Restart();WatchCountdown();panel.Refresh();};
             ShowCopied(widgets);
-            ShowAgenda(widgets);
-            if(calendar.Connected&&AgendaOn&&DateTime.UtcNow-agendaAsked>TimeSpan.FromMinutes(2))ReadCalendar().Observe("agenda");
+            widgets.Slides=ScoutMotion.Enabled;
+            widgets.ShowOrder(settings.WidgetOrder,id=>id is "open" or ScoutSettings.CopiedWidget||WidgetOn(id));
+            widgets.Arranged+=KeepWidgetOrder;
             widgets.CalendarRequested+=()=>{panel.Leave();OpenPreferences(PreferenceSection.Widgets);};
             widgets.AppointmentOpened+=OpenAppointment;
             widgets.AppointmentPostponed+=PostponeAppointment;
             widgets.TimerRemoveRequested+=()=>{countdownNotice?.Leave();countdown.Clear();panel.Refresh();};
             // Read before it opens, so it does not grow in front of the user; a drive that has to wake up does not hold it back.
-            var reading=ShowReading(widgets);var machine=ShowMachine(widgets);
-            await Task.WhenAny(Task.WhenAll(reading,machine),Task.Delay(WidgetsReadLimit));
-            reading.Observe("widgets-reading");machine.Observe("widgets-machine");
+            var reading=ShowReading(widgets);var machine=ShowMachine(widgets);var agenda=ShowSavedAgenda(widgets);
+            await Task.WhenAny(Task.WhenAll(reading,machine,agenda),Task.Delay(WidgetsReadLimit));
+            reading.Observe("widgets-reading");machine.Observe("widgets-machine");agenda.Observe("widgets-agenda");
             if(exiting||!IsVisible||widgetsPanel is not null)return;
-            widgetsPanel=panel;
+            widgetsPanel=panel;panel.Unsettled+=StartLegibility;
             var machineTimer=new DispatcherTimer(DispatcherPriority.Background){Interval=MachineReadEvery};
             machineTimer.Tick+=(_,_)=>{ShowMachine(widgets).Observe("widgets-machine");ShowAgenda(widgets);};
             panel.Finished+=()=>
@@ -72,6 +76,13 @@ public partial class MainWindow
             machineTimer.Start();
         }
         finally{widgetsOpening=false;}
+    }
+
+    void KeepWidgetOrder(IReadOnlyList<string> order)
+    {
+        settings.WidgetOrder=[..order];
+        try{settings.Save();}
+        catch(Exception error){NotifyFailure(PlainError.Text(error,UiText.Language));}
     }
 
     (Brush Tint,bool Frosted,double Edge) WidgetsGlass()
@@ -94,12 +105,8 @@ public partial class MainWindow
     {
         if(!WidgetOn("reading")){widgets.ShowReading(null,DateTime.Now);return;}
         var positions=settings.PdfPositions.ToArray();
-        var item=await Task.Run(()=>OwnWidgets.KeepReading(positions,path=>
-        {
-            try{return File.Exists(path)?File.GetLastWriteTimeUtc(path).Ticks:null;}
-            catch(Exception error) when(error is IOException or UnauthorizedAccessException){return null;}
-        }));
-        widgets.ShowReading(item,DateTime.Now);
+        var item=await Task.Run(()=>LastRead(positions));
+        widgets.ShowReading(item,DateTime.Now,hint:true);
     }
 
     /// <summary>The reader goes to the saved page by itself.</summary>
@@ -114,6 +121,14 @@ public partial class MainWindow
         await OpenPreview(new Hit(item.Name,item.Path,"","",HitKinds.File),"reading\n"+item.Path);
     }
 
+    /// <summary>What was kept of the calendar, and then what it says now.</summary>
+    async Task ShowSavedAgenda(WidgetsContent widgets)
+    {
+        await LoadCalendar();
+        ShowAgenda(widgets);
+        if(calendar.Connected&&AgendaOn&&DateTime.UtcNow-agendaAsked>TimeSpan.FromMinutes(2))ReadCalendar().Observe("agenda");
+    }
+
     // --- What Scout is doing
 
     ScoutTask? CurrentTask()
@@ -121,7 +136,7 @@ public partial class MainWindow
         var tasks=new List<ScoutTask>();
         foreach(var (id,job) in modelDownloads)
             if(ModelCatalog.Find(id) is {} model)
-                tasks.Add(new(ScoutTaskKind.Download,model.Name,EnglishLevels?$"{Size(job.Done)} of {Size(model.Bytes)}":$"{Size(job.Done)} de {Size(model.Bytes)}",Known(job.Done,model.Bytes)));
+                tasks.Add(new(ScoutTaskKind.Download,model.Name,EnglishLevels?$"{Size(job.Done)} of {Size(model.TotalBytes)}":$"{Size(job.Done)} de {Size(model.TotalBytes)}",Known(job.Done,model.TotalBytes)));
         string meaning=EnglishLevels?"Semantic analysis":"Análisis semántico";
         if(semanticBusy)
         {
@@ -159,9 +174,9 @@ public partial class MainWindow
 
     // --- The computer
 
-    async Task ShowMachine(WidgetsContent widgets)=>widgets.ShowMachine(WidgetOn("machine")?await Task.Run(ReadMachine):null);
+    async Task ShowMachine(WidgetsContent widgets){HearBattery();widgets.ShowMachine(WidgetOn("machine")?await Task.Run(ReadMachine):null);}
 
-    static MachineState? ReadMachine()
+    MachineState? ReadMachine()
     {
         string root=Path.GetPathRoot(Environment.SystemDirectory)??"C:\\";
         long free=0,total=0;
@@ -170,7 +185,7 @@ public partial class MainWindow
         var power=System.Windows.Forms.SystemInformation.PowerStatus;
         bool battery=(power.BatteryChargeStatus&System.Windows.Forms.BatteryChargeStatus.NoSystemBattery)==0&&power.BatteryLifePercent<=1;
         return new(root[..1],free,total,battery?power.BatteryLifePercent:null,
-            power.BatteryLifeRemaining>0?TimeSpan.FromSeconds(power.BatteryLifeRemaining):null,
+            batteryTime.Left(DateTime.UtcNow),
             power.PowerLineStatus==System.Windows.Forms.PowerLineStatus.Online);
     }
 }

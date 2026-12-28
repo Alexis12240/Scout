@@ -118,8 +118,8 @@ internal sealed class StorageOptimizeView : UserControl
             Children =
             {
                 backBtn,
-                new TextBlock { Text = UiText.Get(repeated ? UiStrings.RepeatedTitle : UiStrings.ClutterTitle), FontSize = 19, FontWeight = FontWeights.SemiBold },
-                new TextBlock { Text = UiText.Get(repeated ? UiStrings.RepeatedIntro : UiStrings.ClutterIntro), FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) }.UseTheme(TextBlock.ForegroundProperty, "Muted"),
+                new TextBlock { Text = UiText.Get(repeated ? UiStrings.RepeatedTitle : UiStrings.ClutterTitle), FontSize = 20, FontWeight = FontWeights.SemiBold },
+                new TextBlock { Text = UiText.Get(repeated ? UiStrings.RepeatedIntro : UiStrings.ClutterIntro), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) }.UseTheme(TextBlock.ForegroundProperty, "Muted"),
                 status, list, choices, new WrapPanel { Margin = new Thickness(-PageCard.QuietPadding, 0, 0, 0), Children = { selectAll, rescanBtn, bin } }
             }
         };
@@ -160,7 +160,7 @@ internal sealed class StorageOptimizeView : UserControl
 
         selectAll.Click += (_, _) => ToggleSelectAll();
         unifyBtn.Click += async (_, _) => await UnifySelectedAsync();
-        recycleBtn.Click += async (_, _) => await RecycleSelectedAsync();
+        recycleBtn.SetResourceReference(StyleProperty, "DestroyButton"); recycleBtn.Click += async (_, _) => await RecycleSelectedAsync();
         rescanBtn.Click += async (_, _) => await ScanAsync();
         backBtn.Click += (_, _) => Back?.Invoke();
 

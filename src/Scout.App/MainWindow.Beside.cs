@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Scout.Core;
+using Scout.Glass;
 
 namespace Scout;
 
@@ -21,6 +22,8 @@ public partial class MainWindow
     // At its usual size the panel measures 710, and 45 % of that is the 320 that the document needs.
     const double BesideLeast = 319;
     static readonly TimeSpan BesideWait = TimeSpan.FromMilliseconds(600);
+    // Another document must not look like the one of the row that is chosen now.
+    static readonly TimeSpan BesideOtherWait = TimeSpan.FromMilliseconds(200);
     bool besideWatched;
 
     /// <summary>False when the panel is too narrow: the list then takes all of it, and the preview too when it is asked for.</summary>
@@ -48,12 +51,30 @@ public partial class MainWindow
         BrowserPanel.IsVisibleChanged += (_, _) => CoverBeside(BrowserPanel.IsVisible);
     }
 
+    /// <summary>The first preview reads all its parts. Left for a moment without use, that does not stop the first search.</summary>
+    async Task WarmPreview()
+    {
+        do await Task.Delay(1500); while (ForegroundUse.Active && !exiting);
+        if (exiting || previewCardBuilds > 0) return;
+        await Dispatcher.InvokeAsync(() => new PreviewView(settings).Dispose(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+    }
+
     /// <summary>A page of the web is a window of its own: it has to go away for anything of Scout to be seen over it.</summary>
     void CoverBeside(bool covered)
     {
         if (preview is not { Beside: true }) return;
         if (covered) preview.PausePlayback();
         else if (PreviewHost.IsVisible) preview.ResumePlayback();
+    }
+
+    /// <summary>The menu of actions is drawn in Scout's window, so a page of any kind would cover it.</summary>
+    void CoverPages(bool covered)
+    {
+        CoverBeside(covered);
+        if (previewOpen) preview?.CoverPage(covered);
+        if (!webVisible) return;
+        if (covered) browserOverlay?.DetachAndHide();
+        else if (browser is { } page) AttachBrowserHost(page);
     }
 
     /// <summary>Its room is kept, so the list has the same width when Scout comes back.</summary>
@@ -74,7 +95,9 @@ public partial class MainWindow
         if (preview is { Beside: true } known && previewSignature == signature)
         {
             // It only comes back from under another page.
+            bool returns = PreviewHost.Visibility != Visibility.Visible;
             PlaceBeside(known);
+            if (returns) MoveBeside(open: true);
             known.ResumePlayback();
             return;
         }
@@ -83,23 +106,25 @@ public partial class MainWindow
         catch (OperationCanceledException) { return; }
         if (token.IsCancellationRequested || previewOpen || !ReferenceEquals(Results.SelectedItem, item)) return;
         if (!allowed) { HidePreviewCard(); return; }
-        // The same document for other words: the one that is there stays until the new one is drawn, or it would blink with each letter.
-        var before = preview is { Beside: true } && PreviewHost.IsVisible && string.Equals(previewPath, item.Hit.Path, StringComparison.OrdinalIgnoreCase)
+        // The one that is there stays until the new one is drawn, or the side would blink with each letter and with each row.
+        bool sameDocument = string.Equals(previewPath, item.Hit.Path, StringComparison.OrdinalIgnoreCase);
+        var before = preview is { Beside: true } && PreviewHost.IsVisible
             ? PreviewHost.Children.OfType<PreviewView>().FirstOrDefault(shown => shown.Opacity > 0) : null;
         if (ReferenceEquals(before, preview)) preview = null;
         bool appears = PreviewHost.Visibility != Visibility.Visible;
         var view = NewPreview(item.Hit, signature, isFile ? null : () => ExecuteItem(item).Observe("preview-open"));
         PlaceBeside(view, before);
-        if (appears) ScoutMotion.Reveal(PreviewHost);
+        if (appears) { MoveBeside(open: true); ScoutMotion.Reveal(PreviewHost); }
         EnsureMediaExtractionConfigured();
         var loading = view.Load(item.Hit, store, SearchQuery.Parse(QueryBox.Text).Text);
         if (before is not null)
         {
             view.Opacity = 0;
-            await Task.WhenAny(loading, Task.Delay(BesideWait, CancellationToken.None));
+            await Task.WhenAny(loading, Task.Delay(sameDocument ? BesideWait : BesideOtherWait, CancellationToken.None));
             if (ReferenceEquals(preview, view))
             {
                 view.Opacity = 1;
+                if (view.White) Motion.Paper(view);
                 PreviewHost.Children.Remove(before);
             }
             // With still newer words, the one that is seen waits for those.
@@ -114,9 +139,51 @@ public partial class MainWindow
         selectionCardSignature = previewSignature;
         Grid.SetColumn(PreviewHost, 1);
         Grid.SetColumnSpan(PreviewHost, 1);
-        PreviewColumn.Width = new GridLength(BesideShare, GridUnitType.Star);
+        // The first time it opens with a movement, which its caller starts.
+        if (PreviewHost.Visibility == Visibility.Visible) { SettleBeside(); PreviewColumn.Width = new GridLength(BesideShare, GridUnitType.Star); }
         PreviewHost.Visibility = Visibility.Visible;
         HostPreview(view, new Rectangle { Width = 1, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(3, 8, 0, 8), Fill = BesideLine, IsHitTestVisible = false }, under);
+    }
+
+    SpringRun? besideRun;
+    bool besideOpens;
+
+    /// <summary>The list gives room to the document, or takes it back, without jumping. The document is laid out once, with the
+    /// width that it ends with: only the list changes meanwhile.</summary>
+    void MoveBeside(bool open)
+    {
+        double all = ((FrameworkElement)PreviewHost.Parent).ActualWidth, width = all * BesideShare / (1 + BesideShare);
+        double from = besideRun?.Running == true ? besideRun.At : all > 0 ? PreviewColumn.ActualWidth / width : 0;
+        besideOpens = open;
+        if (!Motion.Enabled || !IsVisible || all <= 0 || Math.Abs(from - (open ? 1 : 0)) < 0.01)
+        {
+            SettleBeside();
+            RestBeside();
+            return;
+        }
+        PreviewHost.HorizontalAlignment = HorizontalAlignment.Left;
+        PreviewHost.Width = Math.Max(0, width - PreviewHost.Margin.Left - PreviewHost.Margin.Right);
+        besideRun ??= new(PoseBeside, near: 0.001, arrived: () => { SettleBeside(); RestBeside(); });
+        var shape = Spring.Shape with { Bounce = 0 };
+        besideRun.To(open ? 1 : 0, open ? shape : shape.Exit, from);
+    }
+
+    /// <param name="part">Of the width that it has when it is all there.</param>
+    void PoseBeside(double part)
+    {
+        // The share against the list that gives that width.
+        double taken = Math.Clamp(part, 0, 1) * BesideShare / (1 + BesideShare);
+        PreviewColumn.Width = new GridLength(taken / (1 - taken), GridUnitType.Star);
+    }
+
+    void RestBeside() => PreviewColumn.Width = besideOpens ? new GridLength(BesideShare, GridUnitType.Star) : new GridLength(0);
+
+    /// <summary>Drops a movement half way. Whoever calls it says how wide the column is.</summary>
+    void SettleBeside()
+    {
+        besideRun?.Stop();
+        PreviewHost.ClearValue(WidthProperty);
+        PreviewHost.ClearValue(HorizontalAlignmentProperty);
     }
 
     /// <summary>Leaves only these in the panel. A view that was already there is not taken out: a video would start again.</summary>
@@ -141,7 +208,7 @@ public partial class MainWindow
     }
 
     /// <summary>Esc: from the whole screen to the panel, and from the panel to the list.</summary>
-    void BackFromPreview() { if (preview?.BackOneStep() != true) ClosePreview(); }
+    void BackFromPreview() { if (preview?.BackOneStep() != true && !BackToFolder()) ClosePreview(); }
 
     /// <summary>The big one goes back to the side of the list when it grew from there. The document stays where it was being read.</summary>
     bool StepBackBeside()
@@ -150,6 +217,7 @@ public partial class MainWindow
         previewSignature = BesideSignature(item);
         PlaceBeside(view);
         LauncherPanel.Visibility = Visibility.Visible;
+        ScoutMotion.Reveal(LauncherPanel);
         UpdateLauncherLayout();
         QueryBox.Focus();
         return true;

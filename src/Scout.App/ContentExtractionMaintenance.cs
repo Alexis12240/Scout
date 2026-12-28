@@ -18,6 +18,7 @@ public partial class MainWindow
 
     async Task RunContentExtractionMaintenanceCore()
     {
+        ReadProgramFolders();
         if (exiting || backgroundBootGrace.IsActive || !indexReady || store.IsReadOnly || !extractionIdleBackoff.ShouldRun())
         {
             return;

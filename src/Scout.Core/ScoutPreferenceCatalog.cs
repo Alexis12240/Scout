@@ -12,6 +12,8 @@ public static class ScoutPreferenceCatalog
         new("scout-pref-ejecutable-nativo",PreferenceSection.Semantic,UiStrings.SettingsRuntime),
         new("scout-pref-modelo-nativo",PreferenceSection.Semantic,UiStrings.SettingsModel),
         new("scout-pref-movimiento",PreferenceSection.Appearance,UiStrings.SettingsMotion,"animacion animaciones mascota movimiento animations"),
+        new("scout-pref-entrada",PreferenceSection.Appearance,UiStrings.SettingsEntrance,"abrir cerrar capsula entrada salida desvanecer open close capsule fade"),
+        new("scout-pref-rebote",PreferenceSection.Widgets,UiStrings.SettingsWidgetBounce,"rebote rebota animacion resorte bounce spring"),
         new("scout-pref-oscurecimiento",PreferenceSection.Appearance,UiStrings.SettingsTint,"oscurecimiento opacidad tinte opacity tint"),
         new("scout-pref-tema",PreferenceSection.Appearance,UiStrings.SettingsTheme),
         new("scout-pref-tipografia",PreferenceSection.Appearance,UiStrings.SettingsFont),
@@ -43,6 +45,7 @@ public static class ScoutPreferenceCatalog
         new("scout-pref-procesamiento",PreferenceSection.Semantic,UiStrings.SettingsProcessing),
         new("scout-pref-rutas-efectivas-del-motor",PreferenceSection.Semantic,UiStrings.SettingsPaths),
         new("scout-pref-transcribir-audio",PreferenceSection.Semantic,UiStrings.SettingsAudio,"transcripcion voz audio"),
+        new("scout-pref-lo-ultimo-que-abriste",PreferenceSection.Search,UiStrings.SettingsOpened,"recientes ultimos archivos abiertos historial recent files history"),
     };
     public static ScoutPreferenceTarget? Find(string id)=>All.FirstOrDefault(entry=>entry.Id==id);
     public static int Score(CommandSpec command,string query,int uses)

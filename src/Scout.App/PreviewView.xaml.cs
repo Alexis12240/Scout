@@ -23,6 +23,8 @@ public partial class PreviewView : UserControl, IDisposable
     bool suspended;
     HtmlPreview? html;
     internal bool IsHtml => html is not null;
+    /// <summary>What is seen is a window of its own, which covers anything that Scout draws over it.</summary>
+    internal bool IsWindow => showingShellPreview || html is not null && !htmlCode;
 
     internal void PausePlayback()
     {
@@ -252,19 +254,10 @@ public partial class PreviewView : UserControl, IDisposable
     static void DressCard(Border card, string? fill = null, double corner = 13)
     {
         bool contrast = ThemePalette.HighContrast;
-        if (fill is null && !contrast) card.Background = CardFill;
-        else card.SetResourceReference(Border.BackgroundProperty, fill ?? "RaisedBrush");
+        card.SetResourceReference(Border.BackgroundProperty, fill ?? (contrast ? "RaisedBrush" : "GlassControlFill"));
         card.SetResourceReference(Border.BorderBrushProperty, "BorderBrush");
         card.BorderThickness = new Thickness(contrast ? 1 : 0);
         card.CornerRadius = new CornerRadius(corner);
-    }
-
-    static readonly SolidColorBrush CardFill = MakeCardFill();
-    static SolidColorBrush MakeCardFill()
-    {
-        var brush = new SolidColorBrush(Color.FromArgb(18, 255, 255, 255)); // 7 %
-        brush.Freeze();
-        return brush;
     }
 
     void ResetTextCardFrame(bool documentSheet, bool codeSheet)
@@ -316,6 +309,7 @@ public partial class PreviewView : UserControl, IDisposable
 
         Heading.Text = hit.Title;
         Heading.ToolTip = openPath = hit.Path;
+        openIsThere = false;
         Note.Text = "";
         kindOfFile = sizeOfFile = whenOfFile = "";
         shownHit = hit;
@@ -335,8 +329,12 @@ public partial class PreviewView : UserControl, IDisposable
                 await LoadAppAsync(hit);
                 return;
             }
-            if (!File.Exists(hit.Path)) throw new IOException(UiText.Get(UiStrings.FileUnavailable));
-            if (!await Task.Run(() => store.CanAccessPath(hit.Path), cancellation.Token))
+            var token = cancellation.Token;
+            bool there = await Task.Run(() => File.Exists(hit.Path), token);
+            token.ThrowIfCancellationRequested();
+            if (!there) throw new IOException(UiText.Get(UiStrings.FileUnavailable));
+            openIsThere = true;
+            if (!await Task.Run(() => store.CanAccessPath(hit.Path), token))
                 throw new IOException(UiText.Get(UiStrings.FileNoLongerAvailableWithin));
             await ReadFileFactAsync(hit.Path);
 
@@ -345,7 +343,7 @@ public partial class PreviewView : UserControl, IDisposable
                 await LoadHtml(hit, query);
                 return;
             }
-            if (ext == ".pdf") { await LoadPdf(hit, query); return; }
+            if (ext == ".pdf") { await LoadPdf(hit, store, query); return; }
             if (MediaFormats.IsAudioVideo(hit.Path))
             {
                 await LoadMediaPreview(hit, store);
@@ -473,6 +471,7 @@ public partial class PreviewView : UserControl, IDisposable
         syntaxRuns.Clear();
         primaryWashParagraphs.Clear();
         primaryMatchParagraph = null;
+        primaryMatchOffset = 0;
         SlidesScroller.ItemsSource = null;
         slideEntries.Clear();
         slideMatches.Clear();
