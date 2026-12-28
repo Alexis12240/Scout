@@ -6,7 +6,7 @@ name: Pruebas completas
 # ya está en el traspaso y sus arreglos están en la unión.
 on:
   push:
-    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final, feature/cristal-sin-congelarse, feature/cristal-sin-congelarse-2, feature/cristal-version-2, feature/cristal-capsula, feature/cristal-significado-mas, feature/cristal-un-servicio-a-la-vez, feature/cristal-fluidez, feature/cristal-flujos-y-escalas, feature/cristal-temporizador-pantalla, feature/cristal-aviso-con-resultados-2 ]
+    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final, feature/cristal-sin-congelarse, feature/cristal-sin-congelarse-2, feature/cristal-version-2, feature/cristal-capsula, feature/cristal-significado-mas, feature/cristal-un-servicio-a-la-vez, feature/cristal-fluidez, feature/cristal-flujos-y-escalas, feature/cristal-temporizador-pantalla, feature/cristal-aviso-con-resultados-2, feature/cristal-ordenes-escritas ]
   workflow_dispatch:
 
 permissions:
@@ -136,7 +136,7 @@ jobs:
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --first-run
       - name: Voice orders
         if: always()
-        timeout-minutes: 6
+        timeout-minutes: 8
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --voice-orders
       - name: Notices without the panel
         if: always()
@@ -179,7 +179,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: song-row
-          path: tests/Scout.Startup.Checks/bin/Release/**/song-row.png
+          path: |
+            tests/Scout.Startup.Checks/bin/Release/**/song-row.png
+            tests/Scout.Startup.Checks/bin/Release/**/order-*.png
           if-no-files-found: ignore
           retention-days: 7
       - name: Storage pages

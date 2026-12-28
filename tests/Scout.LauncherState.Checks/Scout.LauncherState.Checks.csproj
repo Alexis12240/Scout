@@ -9,6 +9,7 @@
     <Compile Include="../../src/Scout.App/LauncherBestMatchRow.cs" Link="LauncherBestMatchRow.cs" />
     <Compile Include="../../src/Scout.App/ScoutTimer.cs" Link="ScoutTimer.cs" />
     <Compile Include="../../src/Scout.App/MusicOrder.cs" Link="MusicOrder.cs" />
+    <Compile Include="../../src/Scout.App/WidgetOrders.cs" Link="WidgetOrders.cs" />
     <Compile Include="../../src/Scout.App/OwnWidgets.cs" Link="OwnWidgets.cs" />
     <Compile Include="../../src/Scout.App/ResultRefreshScheduler.cs" Link="ResultRefreshScheduler.cs" />
     <Compile Include="../../src/Scout.App/LauncherSurface.cs" Link="LauncherSurface.cs" />
