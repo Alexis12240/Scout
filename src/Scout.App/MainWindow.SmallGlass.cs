@@ -64,7 +64,7 @@ public partial class MainWindow : IPageHolder
             var (live,material,edge)=SmallGlass(notice);
             notice.ShowGlass(live,material,edge);
             if(live is not null&&ReferenceEquals(live,liquidBackdrop))companion=notice.Handle;
-            notice.Follow();
+            notice.Follow(glide:true);
         }
         if(timerCapsule is {Leaving:false} capsule)
         {
