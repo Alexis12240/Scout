@@ -635,6 +635,16 @@ internal static class Program
    if(Math.Abs(band-24)>.5)throw new Exception("La franja mide "+band+" y no 24.");
    var top=MaskOf(start)??throw new Exception("La lista que sigue abajo no se disuelve.");
    if(At(top,0)!=255||At(top,1)!=0)throw new Exception("Arriba del todo la primera fila debe verse completa.");
+   // With the arrows the list moves once: the first drawing already leaves the row clear of the band.
+   foreach(var chosen in new[]{17,18,12,11,39,0})
+   {
+    middle.SelectedIndex=chosen;middle.ScrollIntoView(middle.SelectedItem);middle.UpdateLayout();
+    var row=(FrameworkElement)middle.ItemContainerGenerator.ContainerFromIndex(chosen);
+    var content=Find<ScrollContentPresenter>(middle).First();var viewer=Find<ScrollViewer>(middle).First();
+    double from=row.TransformToAncestor(content).Transform(new Point()).Y,past=content.ActualHeight-from-row.ActualHeight;
+    if((from<23.5&&viewer.VerticalOffset>.5)||(past<23.5&&viewer.VerticalOffset<viewer.ScrollableHeight-.5)||from<-.5||past<-.5)
+     throw new Exception($"La fila {chosen} queda a {from:0.#} de arriba y {past:0.#} de abajo después de un solo paso.");
+   }
    if(MaskOf(none) is not null||MaskOf(fits) is not null)throw new Exception("Hay máscara donde no toca.");
    var bitmap=new RenderTargetBitmap(840,1800,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"edges.png"));encoder.Save(stream);

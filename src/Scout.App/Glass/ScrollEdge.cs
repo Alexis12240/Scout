@@ -54,6 +54,24 @@ public static class ScrollEdge
             if (ReferenceEquals(sender, e.OriginalSource) && sender is ListBox { SelectedItem: not null } list && GetSize(list) > 0 && Mouse.LeftButton != MouseButtonState.Pressed)
                 list.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => ClearSelected(list)));
         }), handledEventsToo: true);
+        EventManager.RegisterClassHandler(typeof(ListBoxItem), FrameworkElement.RequestBringIntoViewEvent, new RequestBringIntoViewEventHandler((sender, e) =>
+        {
+            if (!e.TargetRect.IsEmpty || !ReferenceEquals(sender, e.TargetObject) || sender is not ListBoxItem { IsSelected: true } row
+                || ItemsControl.ItemsControlFromItemContainer(row) is not ListBox list || Mouse.LeftButton == MouseButtonState.Pressed
+                || SmoothScroll.Find<ScrollViewer>(list) is not { } viewer || WithBand(viewer, row) is not { } room) return;
+            e.Handled = true;
+            row.BringIntoView(room);
+        }));
+    }
+
+    /// <summary>The row and the band that it must clear, so the list arrives in one step and not in two.</summary>
+    static Rect? WithBand(ScrollViewer viewer, ListBoxItem row)
+    {
+        double size = SizeOf(viewer);
+        if (size <= 0 || viewer.ScrollableHeight <= 0 || row.ActualHeight <= 0 || SmoothScroll.Find<ScrollContentPresenter>(viewer) is not { } content
+            || row.ActualHeight > content.ActualHeight - size * 2) return null;
+        double head = GetHardTop(viewer) ? 0 : size;
+        return new Rect(0, -head, row.ActualWidth, row.ActualHeight + head + size);
     }
 
     static void OnChanged(DependencyObject o, DependencyPropertyChangedEventArgs e)
