@@ -13250,6 +13250,76 @@
       "en-US": "What's new in Scout"
     },
     {
+      "key": "Greeting.Title",
+      "field": "GreetingTitle",
+      "scope": "Scout.App",
+      "es-MX": "Hola de nuevo",
+      "en-US": "Hello again"
+    },
+    {
+      "key": "Greeting.Version",
+      "field": "GreetingVersion",
+      "scope": "Scout.App",
+      "es-MX": "Scout se actualizó a la versión {0}. Tus ajustes y cuentas siguen igual.",
+      "en-US": "Scout was updated to version {0}. Your settings and accounts are as you left them."
+    },
+    {
+      "key": "Greeting.Start",
+      "field": "GreetingStart",
+      "scope": "Scout.App",
+      "es-MX": "Empezar",
+      "en-US": "Start"
+    },
+    {
+      "key": "Greeting.Everything",
+      "field": "GreetingEverything",
+      "scope": "Scout.App",
+      "es-MX": "Ver todo lo nuevo",
+      "en-US": "See everything new"
+    },
+    {
+      "key": "Greeting.0140.Widgets",
+      "field": "Greeting0140Widgets",
+      "scope": "Scout.App",
+      "es-MX": "Widgets a un toque",
+      "en-US": "Widgets one click away"
+    },
+    {
+      "key": "Greeting.0140.WidgetsNote",
+      "field": "Greeting0140WidgetsNote",
+      "scope": "Scout.App",
+      "es-MX": "WhatsApp, tu música y tu calendario se abren dentro de Scout.",
+      "en-US": "WhatsApp, your music and your calendar open inside Scout."
+    },
+    {
+      "key": "Greeting.0140.Voice",
+      "field": "Greeting0140Voice",
+      "scope": "Scout.App",
+      "es-MX": "Habla en vez de escribir",
+      "en-US": "Speak instead of typing"
+    },
+    {
+      "key": "Greeting.0140.VoiceNote",
+      "field": "Greeting0140VoiceNote",
+      "scope": "Scout.App",
+      "es-MX": "Toca el micrófono y di qué quieres buscar.",
+      "en-US": "Press the microphone and say what to search for."
+    },
+    {
+      "key": "Greeting.0140.Look",
+      "field": "Greeting0140Look",
+      "scope": "Scout.App",
+      "es-MX": "Fotos y documentos sin salir",
+      "en-US": "Photos and documents without leaving"
+    },
+    {
+      "key": "Greeting.0140.LookNote",
+      "field": "Greeting0140LookNote",
+      "scope": "Scout.App",
+      "es-MX": "Filtra los resultados y míralos aquí mismo.",
+      "en-US": "Filter the results and look at them right here."
+    },
+    {
       "key": "NowPlaying.Toggle",
       "field": "NowPlayingToggle",
       "scope": "Scout.App",

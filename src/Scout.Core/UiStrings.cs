@@ -1898,6 +1898,16 @@ public static partial class UiStrings
     public static readonly UiString SettingsWhatsNewOpen=S("Settings.WhatsNewOpen","Ver novedades de la versión","View release highlights");
     public static readonly UiString WizardTitle=S("Wizard.Title","Asistente de Scout","Scout setup wizard");
     public static readonly UiString WhatsNewTitle=S("WhatsNew.Title","Novedades de Scout","What's new in Scout");
+    public static readonly UiString GreetingTitle=S("Greeting.Title","Hola de nuevo","Hello again");
+    public static readonly UiString GreetingVersion=S("Greeting.Version","Scout se actualizó a la versión {0}. Tus ajustes y cuentas siguen igual.","Scout was updated to version {0}. Your settings and accounts are as you left them.");
+    public static readonly UiString GreetingStart=S("Greeting.Start","Empezar","Start");
+    public static readonly UiString GreetingEverything=S("Greeting.Everything","Ver todo lo nuevo","See everything new");
+    public static readonly UiString Greeting0140Widgets=S("Greeting.0140.Widgets","Widgets a un toque","Widgets one click away");
+    public static readonly UiString Greeting0140WidgetsNote=S("Greeting.0140.WidgetsNote","WhatsApp, tu música y tu calendario se abren dentro de Scout.","WhatsApp, your music and your calendar open inside Scout.");
+    public static readonly UiString Greeting0140Voice=S("Greeting.0140.Voice","Habla en vez de escribir","Speak instead of typing");
+    public static readonly UiString Greeting0140VoiceNote=S("Greeting.0140.VoiceNote","Toca el micrófono y di qué quieres buscar.","Press the microphone and say what to search for.");
+    public static readonly UiString Greeting0140Look=S("Greeting.0140.Look","Fotos y documentos sin salir","Photos and documents without leaving");
+    public static readonly UiString Greeting0140LookNote=S("Greeting.0140.LookNote","Filtra los resultados y míralos aquí mismo.","Filter the results and look at them right here.");
     public static readonly UiString NowPlayingToggle=S("NowPlaying.Toggle","Mostrar u ocultar Reproduciendo ahora (F4)","Show or hide Now Playing (F4)");
     public static readonly UiString NowPlayingTitle=S("NowPlaying.Title","Reproduciendo ahora","Now Playing");
     public static readonly UiString NowPlayingPlayPause=S("NowPlaying.PlayPause","Reproducir o pausar","Play or pause");

@@ -56,7 +56,7 @@ internal static partial class Program
         File.WriteAllText(mark,"9");Check(Call(window,"FirstRunStep") is null,"first run: a damaged mark is ignored");File.Delete(mark);
 
         // After an update: once for each version, whatever way it is closed, and the wizard does not come with it.
-        string version=(string)Call(window,"CurrentAppVersion")!;
+        string version=(string)typeof(MainWindow).GetMethod("CurrentAppVersion",BindingFlags.Static|BindingFlags.NonPublic)!.Invoke(null,null)!;
         void OpenAgain(){Set(window,"interactiveWelcomeChecked",false);Call(window,"HandleFirstInteractiveOpen");}
         UpdateGreeting Hello()=>Page() as UpdateGreeting??throw new InvalidOperationException("The greeting is not open: "+Page());
         settings.OnboardingCompleted=true;settings.LastSeenVersion="0.13.55";OpenAgain();
