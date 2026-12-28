@@ -15,7 +15,7 @@ public partial class WidgetsPanel : Popup
 {
     internal const double Gap=LiquidIslandMotion.Gap,PanelWidth=400;
     const double RestRadius=30,SeedRadius=16,SeedSize=44,SeedTop=15;
-    // The panel overshoots about 3 % and is still after some 400 ms. It leaves faster, without a bounce.
+    // It leaves faster than it comes, without a bounce.
     const double ContentFrom=0.6;
 
     readonly MainWindow owner;
@@ -30,6 +30,7 @@ public partial class WidgetsPanel : Popup
     LiquidBackdropCapture? backdrop;
     IslandFrameClock frames;
     double growth,speed,closing=-1,closingFrom;
+    Spring opening;
     bool ticking,toTheLeft;
 
     internal event Action? Finished;
@@ -43,7 +44,7 @@ public partial class WidgetsPanel : Popup
         // The bar is black at the top with either theme, and so is this.
         Resources.MergedDictionaries.Add(ThemePalette.Glass);
         PlacementTarget=owner;CustomPopupPlacementCallback=Place;
-        legibility=new(Tint,Shadow,rim:Rim);
+        legibility=new(Tint,Shadow,rim:Rim){Cards=true};
         layers=new(Lens);
         focus.Unsettled+=()=>{if(closing<0)StartTicking();};focus.Jumped+=ShowFocus;
         LensMask.SizeChanged+=(_,_)=>ClipLens();
@@ -69,6 +70,7 @@ public partial class WidgetsPanel : Popup
         Contents.Measure(new Size(PanelWidth,double.PositiveInfinity));
         growth=ScoutMotion.Enabled?0:1;speed=0;closing=-1;
         focus.Watch(true);ShowFocus();
+        opening=owner.WidgetSpring;
         IsOpen=true;
         clock.Start();
         if(growth<1)StartTicking();
@@ -176,7 +178,7 @@ public partial class WidgetsPanel : Popup
             for(double left=dt;left>0;left-=0.004)
             {
                 double step=Math.Min(left,0.004);
-                speed+=(Spring.Floating.Stiffness*(1-growth)-Spring.Floating.Damping*speed)*step;
+                speed+=(opening.Stiffness*(1-growth)-opening.Damping*speed)*step;
                 growth+=speed*step;
             }
             if(Math.Abs(1-growth)<0.0008&&Math.Abs(speed)<0.02){growth=1;speed=0;if(focus.Settled)StopTicking();}

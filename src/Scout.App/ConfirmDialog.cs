@@ -50,7 +50,7 @@ internal static class ConfirmDialog
         if(field is not null)panel.Children.Add(field);
         var row=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,28,0,0)};panel.Children.Add(row);
         var cancel=new Button{Content=question.Refuse??UiText.Get(UiStrings.Cancel),IsCancel=true,MinWidth=90,Margin=new Thickness(0,0,8,0)};cancel.SetResourceReference(FrameworkElement.StyleProperty,"LargeButton");
-        var accept=new Button{Content=question.Destroys?ButtonContent.WithTrash(question.Action,"DangerInk"):question.Action,MinWidth=90,Margin=new Thickness(0)};accept.SetResourceReference(FrameworkElement.StyleProperty,question.Destroys?"LargeDestroyButton":"LargePrimaryButton");
+        var accept=new Button{Content=question.Destroys?ButtonContent.WithTrash(question.Action):question.Action,MinWidth=90,Margin=new Thickness(0)};accept.SetResourceReference(FrameworkElement.StyleProperty,question.Destroys?"LargeDestroyButton":"LargePrimaryButton");
         AutomationProperties.SetName(accept,question.Action);
         // Space still presses it for whoever gets there with Tab.
         if(question.Destroys)accept.PreviewKeyDown+=(_,e)=>{if(e.Key is Key.Enter)e.Handled=true;};

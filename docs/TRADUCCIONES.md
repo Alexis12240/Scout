@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2196 (`es-MX` / `en-US`)  
-- `Scout.App`: 1777 claves
+**Total de claves sincronizadas:** 2200 (`es-MX` / `en-US`)  
+- `Scout.App`: 1781 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -317,6 +317,10 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Entrance.Gather` | `Scout.App` | `EntranceGather` | Se recoge | Gathers |
 | `Entrance.Fade` | `Scout.App` | `EntranceFade` | Se apaga | Fades |
 | `Entrance.None` | `Scout.App` | `EntranceNone` | De golpe | At once |
+| `Settings.WidgetBounce` | `Scout.App` | `SettingsWidgetBounce` | Al abrir los widgets | When the widgets open |
+| `Settings.WidgetBounceHint` | `Scout.App` | `SettingsWidgetBounceHint` | Cuánto rebota el cristal al abrirse: suave es 10 %; con más rebote, 25 %, como antes. | How much the glass bounces as it opens: soft is 10%; livelier is 25%, as before. |
+| `WidgetBounce.Soft` | `Scout.App` | `WidgetBounceSoft` | Suave | Soft |
+| `WidgetBounce.Lively` | `Scout.App` | `WidgetBounceLively` | Con más rebote | Livelier |
 | `Settings.MonitorHint` | `Scout.App` | `SettingsMonitorHint` | Dónde aparece Scout al abrirlo. | Where Scout appears when opened. |
 | `Settings.WindowsKey` | `Scout.App` | `SettingsWindowsKey` | Tecla Windows | Windows key |
 | `Settings.WindowsKeyHint` | `Scout.App` | `SettingsWindowsKeyHint` | Usar Windows sola para mostrar Scout. | Press the Windows key alone to show Scout. |

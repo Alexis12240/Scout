@@ -288,6 +288,17 @@ Decisión de Alexis: la barra sale de una cápsula y vuelve a ella, aunque el te
 - **Prueba:** `Scout.Startup.Checks -- --smoothness`. `feature/cristal-medir-fluidez` es solo para medir: no se une.
 - **Falta:** verlo en la laptop, con cristal real y a 144 Hz. Un documento de Word largo todavía se dibuja de una vez.
 
+## Lo elegido del manual de Apple (28 de diciembre): en `feature/cristal-manual-apple`, sin unir y sin verse en la laptop
+
+- **Orilla de las listas** (`ScrollEdge.cs`, `ScrollSoftness.cs`, `ScrollEdge.ps`): la franja de 24 se desenfoca hasta 4.8 en la pura orilla mientras se disuelve, con la misma curva y en un solo paso de dibujo. El efecto va en el panel que rodea al contenido, porque puesto en el contenido dibujaría también todo lo que está fuera de la vista. Es ps_2_0 para que las pruebas, que dibujan sin tarjeta de video, también lo enseñen. Sin tarjeta queda la máscara de antes, y los campos de una línea y las tiras que van de lado la conservan siempre.
+- **De widgets a página** (`Spring.Page`): 0.35 s sin rebote; lo de antes se va y lo nuevo llega en los primeros 115 ms.
+- **Rebote al abrir los widgets** (`Spring.Opening`, 10 %): Ajustes, Widgets, «Al abrir los widgets» (`ScoutSettings.WidgetBounce`) devuelve el 25 % para comparar. Los avisos siguen con `Spring.Floating`.
+- **Texto gris de las tarjetas** de los widgets y de las bienvenidas de música y calendario: el cristal se cierra lo mismo que en Ajustes (`LiquidLegibility.Cards`), para que se lea con una ventana blanca detrás.
+- **Iconos en menús**: la regla de Apple de junio de 2026, en un grupo todas las filas con icono o ninguna. Alexis eligió que todas lo lleven, también en los submenús, cada una con un dibujo distinto (los servicios web comparten el globo). Primero había elegido la regla anterior, uno por grupo.
+- **Botones medianos según el lugar** (`ButtonCapsule`): los de 32 con texto son rectángulos con esquina de 9 en paneles y tarjetas, y cápsulas dentro de piezas redondas, que lo dicen con el recurso `RoundButtons` (la barra y los avisos). Los grandes y los de solo icono no cambian. En el instalador, `Capsule.Share`.
+- **Lo que borra** (cambia la regla «ninguna letra roja» del manual): letra (255,179,171) sobre un velo rojo profundo al 40 %, en los botones que borran, en su último paso, en el desinstalador y en las filas «Quitar de favoritos» y «Olvidar». El velo de la simulación, más claro, bajaba de 4.5 a 1 con una ventana blanca detrás; este da 4.7 en el peor caso calculado. Con el puntero encima baja un poco. Los avisos de error siguen con el rojo solo en el icono.
+- **Falta:** medir en la laptop si la orilla nueva cuesta cuadros al desplazar. Si cuesta, la máscara sigue en el código y basta dejar `ScrollEdge.Softness` en nulo.
+
 ## Dónde está todo
 
 | Rama | Qué es |

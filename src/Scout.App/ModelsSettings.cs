@@ -350,7 +350,7 @@ public partial class MainWindow
         reprocessBody.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsReprocessTitle), FontSize = 14.5, FontWeight = FontWeights.SemiBold });
         reprocessBody.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsReprocessHint), TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 4, 0, 10) }.UseTheme(TextBlock.ForegroundProperty, "Muted"));
         var reprocessButton = new Button { Content = ButtonContent.WithTrash(UiText.Get(UiStrings.ModelsReprocessButton)), HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 220 };
-        reprocessButton.SetResourceReference(StyleProperty, "SecondaryButton");
+        reprocessButton.SetResourceReference(StyleProperty, "DestroyButton");
         var reprocessStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed }.UseTheme(TextBlock.ForegroundProperty, "Muted");
         reprocessBody.Children.Add(reprocessButton);
         reprocessBody.Children.Add(reprocessStatus);

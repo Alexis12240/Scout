@@ -3089,6 +3089,10 @@ K	Settings.WidgetAgenda	es-MX	Tu siguiente cita
 K	Settings.WidgetAgenda	en-US	Your next appointment
 K	Settings.WidgetAgendaHint	es-MX	Pega la dirección secreta de tu calendario. En Google Calendar, desde la computadora: Configuración, tu calendario, «Integrar el calendario», «Dirección secreta en formato iCal». Quien tenga esa dirección puede ver tu calendario; Scout la guarda cifrada con tu usuario de Windows.
 K	Settings.WidgetAgendaHint	en-US	Paste the secret address of your calendar. In Google Calendar, on a computer: Settings, your calendar, “Integrate calendar”, “Secret address in iCal format”. Whoever has that address can see your calendar; Scout keeps it encrypted with your Windows user.
+K	Settings.WidgetBounce	es-MX	Al abrir los widgets
+K	Settings.WidgetBounce	en-US	When the widgets open
+K	Settings.WidgetBounceHint	es-MX	Cuánto rebota el cristal al abrirse: suave es 10 %; con más rebote, 25 %, como antes.
+K	Settings.WidgetBounceHint	en-US	How much the glass bounces as it opens: soft is 10%; livelier is 25%, as before.
 K	Settings.WidgetCopied	es-MX	Lo último que copiaste
 K	Settings.WidgetCopied	en-US	Last things you copied
 K	Settings.WidgetCopiedNote	es-MX	Los últimos cinco textos viven solo en la memoria y se borran al cerrar Scout. Un programa puede marcar una contraseña para que nadie la guarde, y Scout respeta esa marca. No todos la ponen: una contraseña copiada a mano desde una nota sí aparecería.
@@ -4289,6 +4293,10 @@ K	Voice.Volume	es-MX	Volumen al {0} %
 K	Voice.Volume	en-US	Volume at {0}%
 K	WhatsNew.Title	es-MX	Novedades de Scout
 K	WhatsNew.Title	en-US	What's new in Scout
+K	WidgetBounce.Lively	es-MX	Con más rebote
+K	WidgetBounce.Lively	en-US	Livelier
+K	WidgetBounce.Soft	es-MX	Suave
+K	WidgetBounce.Soft	en-US	Soft
 K	Widgets.ShortcutHint	es-MX	Mayús F4 · Widgets
 K	Widgets.ShortcutHint	en-US	Shift F4 · Widgets
 K	Window.Back	es-MX	Volver
@@ -6617,6 +6625,13 @@ C	scout-pref-procesamiento	Category	en-US	Scout
 C	scout-pref-procesamiento	Detail	es-MX	Abrir este ajuste de Scout.
 C	scout-pref-procesamiento	Detail	en-US	Open this Scout setting.
 C	scout-pref-procesamiento	Aliases	*	scout Procesamiento Processing   Processing · Scout
+C	scout-pref-rebote	Title	es-MX	Al abrir los widgets · Scout
+C	scout-pref-rebote	Title	en-US	When the widgets open · Scout
+C	scout-pref-rebote	Category	es-MX	Scout
+C	scout-pref-rebote	Category	en-US	Scout
+C	scout-pref-rebote	Detail	es-MX	Abrir este ajuste de Scout.
+C	scout-pref-rebote	Detail	en-US	Open this Scout setting.
+C	scout-pref-rebote	Aliases	*	scout Al abrir los widgets When the widgets open rebote rebota animacion resorte bounce spring  When the widgets open · Scout
 C	scout-pref-recordar-mis-elecciones-de-busqueda	Title	es-MX	Recordar mis elecciones de búsqueda · Scout
 C	scout-pref-recordar-mis-elecciones-de-busqueda	Title	en-US	Remember my search choices · Scout
 C	scout-pref-recordar-mis-elecciones-de-busqueda	Category	es-MX	Scout
@@ -7391,34 +7406,35 @@ P	0	scout-pref-ejecutable-nativo
 P	1	scout-pref-modelo-nativo
 P	2	scout-pref-movimiento
 P	3	scout-pref-entrada
-P	4	scout-pref-oscurecimiento
-P	5	scout-pref-tema
-P	6	scout-pref-tipografia
-P	7	scout-pref-transparencia
-P	8	scout-pref-actualizaciones
-P	9	scout-pref-atajo-alternativo
-P	10	scout-pref-barra-compacta
-P	11	scout-pref-buscar-actualizaciones
-P	12	scout-pref-desplazamiento-suavizado
-P	13	scout-pref-favoritos-automaticos
-P	14	scout-pref-iconos-de-controles
-P	15	scout-pref-idioma-de-la-interfaz
-P	16	scout-pref-inicio-automatico
-P	17	scout-pref-monitor-de-apertura
-P	18	scout-pref-nucleo-de-indexacion-ntfs
-P	19	scout-pref-preferencias-de-busqueda-locales
-P	20	scout-pref-recordar-mis-elecciones-de-busqueda
-P	21	scout-pref-tecla-windows
-P	22	scout-pref-color-de-scout
-P	23	scout-pref-mascota-de-scout
-P	24	scout-pref-alcance-del-siguiente-plan
-P	25	scout-pref-busqueda-por-significado
-P	26	scout-pref-contenido-multimedia
-P	27	scout-pref-dispositivo-del-motor-nativo
-P	28	scout-pref-idioma-del-texto-en-imagenes
-P	29	scout-pref-leer-texto-de-imagenes
-P	30	scout-pref-motor
-P	31	scout-pref-ocr-selectivo-de-paginas-pdf
-P	32	scout-pref-procesamiento
-P	33	scout-pref-rutas-efectivas-del-motor
-P	34	scout-pref-transcribir-audio
+P	4	scout-pref-rebote
+P	5	scout-pref-oscurecimiento
+P	6	scout-pref-tema
+P	7	scout-pref-tipografia
+P	8	scout-pref-transparencia
+P	9	scout-pref-actualizaciones
+P	10	scout-pref-atajo-alternativo
+P	11	scout-pref-barra-compacta
+P	12	scout-pref-buscar-actualizaciones
+P	13	scout-pref-desplazamiento-suavizado
+P	14	scout-pref-favoritos-automaticos
+P	15	scout-pref-iconos-de-controles
+P	16	scout-pref-idioma-de-la-interfaz
+P	17	scout-pref-inicio-automatico
+P	18	scout-pref-monitor-de-apertura
+P	19	scout-pref-nucleo-de-indexacion-ntfs
+P	20	scout-pref-preferencias-de-busqueda-locales
+P	21	scout-pref-recordar-mis-elecciones-de-busqueda
+P	22	scout-pref-tecla-windows
+P	23	scout-pref-color-de-scout
+P	24	scout-pref-mascota-de-scout
+P	25	scout-pref-alcance-del-siguiente-plan
+P	26	scout-pref-busqueda-por-significado
+P	27	scout-pref-contenido-multimedia
+P	28	scout-pref-dispositivo-del-motor-nativo
+P	29	scout-pref-idioma-del-texto-en-imagenes
+P	30	scout-pref-leer-texto-de-imagenes
+P	31	scout-pref-motor
+P	32	scout-pref-ocr-selectivo-de-paginas-pdf
+P	33	scout-pref-procesamiento
+P	34	scout-pref-rutas-efectivas-del-motor
+P	35	scout-pref-transcribir-audio

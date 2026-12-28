@@ -89,7 +89,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     ComboBox? referenceDeviceChoice;
     bool restoringEngine;
     internal bool Smooth,Semantic,Backdrop,LiquidRefraction,WakeWordEnabled,SpeechEnhancerEnabled,UseWindowsKey,Startup,Compact,AutoFavorites,Animations,QueryLearning;
-    internal string Entrance=EntranceModes.Capsule;
+    internal string Entrance=EntranceModes.Capsule,WidgetBounce=WidgetBounces.Soft;
     internal string SpeechLanguage,MicrophoneId;
     internal List<string> EnabledWebWidgets,EnabledOwnWidgets,QuietWidgets,QuotingWidgets;
     internal string TimerTone,TimerToneFile;
@@ -175,7 +175,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         FrostFromDesktop=settings.FrostFromDesktop;Smooth=settings.SmoothScrolling;Semantic=settings.SemanticEnabled;Backdrop=settings.UseBackdrop;LiquidRefraction=settings.LiquidRefraction;LiquidGlassIntensity=Math.Clamp(settings.LiquidGlassIntensity,0,100);if(LiquidGlassIntensity==0&&LiquidRefraction)LiquidGlassIntensity=65;LiquidRefraction=LiquidGlassIntensity>=15;
         WakeWordEnabled=settings.WakeWordEnabled;SpeechEnhancerEnabled=settings.SpeechEnhancerEnabled;SpeechLanguage=string.IsNullOrWhiteSpace(settings.SpeechLanguage)?"auto":settings.SpeechLanguage;MicrophoneId=settings.MicrophoneId??"";
         EnabledWebWidgets=[..settings.EnabledWebWidgets];EnabledOwnWidgets=[..settings.EnabledOwnWidgets];QuietWidgets=[..settings.QuietWidgets];QuotingWidgets=[..settings.QuotingWidgets];
-        TimerTone=TimerTones.Normalize(settings.TimerTone);TimerToneFile=settings.TimerToneFile??"";TimerOnScreen=settings.TimerOnScreen;
+        WidgetBounce=WidgetBounces.Normalize(settings.WidgetBounce);TimerTone=TimerTones.Normalize(settings.TimerTone);TimerToneFile=settings.TimerToneFile??"";TimerOnScreen=settings.TimerOnScreen;
         hasVoiceProfile=!string.IsNullOrWhiteSpace(settings.WakeWordProfileJson);
         UseWindowsKey=settings.UseWindowsKey;
         Startup=settings.StartWithWindows;Compact=settings.CompactLauncher;AutoFavorites=settings.AutomaticFavorites;QueryLearning=settings.QueryLearningEnabled;Animations=settings.UseAnimations;Entrance=EntranceModes.Normalize(settings.Entrance);Tint=settings.BackdropTint;
@@ -301,7 +301,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsCompact,UiStrings.SettingsCompactHint,"material:compact",Compact,value=>Compact=value);
         Toggle(PreferenceSection.Search,UiStrings.SettingsFavorites,UiStrings.SettingsFavoritesHintBrief,"material:star",AutoFavorites,value=>AutoFavorites=value);
         Toggle(PreferenceSection.Search,UiStrings.SettingsLearning,UiStrings.SettingsLearningHintBrief,"material:star",QueryLearning,value=>QueryLearning=value);
-        var forgetQueries=new Button{Content=ButtonContent.WithTrash(UiText.Get(UiStrings.SettingsForget)),MinWidth=150};forgetQueries.Click+=(_,_)=>ForgetQueryPreferences?.Invoke();
+        var forgetQueries=new Button{Content=ButtonContent.WithTrash(UiText.Get(UiStrings.SettingsForget)),MinWidth=150};forgetQueries.SetResourceReference(StyleProperty,"DestroyButton");forgetQueries.Click+=(_,_)=>ForgetQueryPreferences?.Invoke();
         Row(PreferenceSection.Search,UiStrings.SettingsLocalSearch,UiStrings.SettingsLocalSearchHintBrief,"material:close",forgetQueries,"privacidad historial consultas olvidar");
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsScroll,UiStrings.SettingsScrollHint,"material:sliders",Smooth,value=>Smooth=value);
         Choice(PreferenceSection.Appearance,UiStrings.SettingsIcons,UiStrings.SettingsIconHint,"material:sliders",new[]{"Lucide","Tabler","Material Symbols"},IconPack,value=>IconPack=value);
@@ -566,6 +566,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     static WidgetSwitches Lively(WidgetSwitches switches){foreach(var check in switches.Children.OfType<CheckBox>())EnableLiquidThumb(check);return switches;}
     void AddTimerRows()
     {
+        Choice(PreferenceSection.Widgets,UiStrings.SettingsWidgetBounce,UiStrings.SettingsWidgetBounceHint,"material:layers",WidgetBounces.All,WidgetBounce,value=>WidgetBounce=value,WidgetBounces.Label,"rebote animacion bounce spring");
         Toggle(PreferenceSection.Widgets,UiStrings.SettingsTimerOnScreen,UiStrings.SettingsTimerOnScreenHint,"material:timer",TimerOnScreen,value=>TimerOnScreen=value);
         var listen=new Button{MinWidth=88,Margin=new Thickness(0,0,8,0),IsEnabled=TimerTone!=TimerTones.Silence};
         UiText.Bind(listen,ContentControl.ContentProperty,UiStrings.SettingsTimerToneListen);
@@ -702,7 +703,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         (UiStrings.GroupDictation,[UiStrings.SettingsMicrophone,UiStrings.SettingsSpeechLanguage,UiStrings.SettingsSpeechEnhancer]),
         (UiStrings.GroupVersions,[UiStrings.UpdatesTitle,UiStrings.UpdatesChannelTitle,UiStrings.UpdatesCheck]),
         (UiStrings.GroupGettingToKnow,[UiStrings.SettingsMascotWizard,UiStrings.SettingsWhatsNew]),
-        (UiStrings.SettingsOwnWidgets,[UiStrings.SettingsOwnWidgets,UiStrings.SettingsTimerOnScreen,UiStrings.SettingsTimerTone,UiStrings.SettingsTimerToneFile,UiStrings.SettingsWidgetAgenda]),
+        (UiStrings.SettingsOwnWidgets,[UiStrings.SettingsOwnWidgets,UiStrings.SettingsWidgetBounce,UiStrings.SettingsTimerOnScreen,UiStrings.SettingsTimerTone,UiStrings.SettingsTimerToneFile,UiStrings.SettingsWidgetAgenda]),
         (UiStrings.SettingsWebWidgets,[UiStrings.SettingsWebWidgets,UiStrings.SettingsPermissions])
     ];
     FrameworkElement Row(PreferenceSection group,UiString title,UiString detail,string icon,FrameworkElement control,string aliases="",TextBlock? extra=null)
@@ -1026,7 +1027,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         settings.GlassRelief=GlassRelief;settings.FrostFromDesktop=FrostFromDesktop;settings.BackdropTint=Tint;settings.UseBackdrop=Backdrop;settings.LiquidGlassIntensity=Math.Clamp(LiquidGlassIntensity,0,100);settings.LiquidRefraction=settings.LiquidGlassIntensity>=15;
         settings.WakeWordEnabled=WakeWordEnabled;settings.SpeechEnhancerEnabled=SpeechEnhancerEnabled;settings.SpeechLanguage=SpeechLanguage;settings.MicrophoneId=MicrophoneId;
         settings.EnabledWebWidgets=[..EnabledWebWidgets];settings.EnabledOwnWidgets=[..EnabledOwnWidgets];settings.QuietWidgets=[..QuietWidgets];settings.QuotingWidgets=[..QuotingWidgets];
-        settings.TimerTone=TimerTone;settings.TimerToneFile=TimerToneFile;settings.TimerOnScreen=TimerOnScreen;
+        settings.WidgetBounce=WidgetBounce;settings.TimerTone=TimerTone;settings.TimerToneFile=TimerToneFile;settings.TimerOnScreen=TimerOnScreen;
         settings.IconPack=IconPack;
         settings.BrandShape="Scout";settings.BrandColor=BrandColor;settings.SemanticEnabled=Semantic;
     }

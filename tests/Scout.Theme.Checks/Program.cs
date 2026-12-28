@@ -722,6 +722,8 @@ internal static class Program
     var rows=new ListBox{Height=200,Background=Brushes.Transparent,BorderThickness=new Thickness(0),ItemsSource=Enumerable.Range(1,40).Select(n=>"Presupuesto "+n+".xlsx").ToArray()};
     ScrollViewer.SetHorizontalScrollBarVisibility(rows,ScrollBarVisibility.Disabled);VirtualizingPanel.SetScrollUnit(rows,ScrollUnit.Pixel);return rows;
    }
+   // First as it is without a graphics card; whether this machine has one does not matter, because each half asks for its own.
+   var given=Scout.Glass.ScrollEdge.Softness;Scout.Glass.ScrollEdge.Softness=null;
    var middle=Rows();var start=Rows();var none=Rows();var fits=Rows();fits.ItemsSource=new[]{"Una","Dos"};Scout.Glass.ScrollEdge.SetSize(none,0);
    var sheet=new StackPanel{Background=new SolidColorBrush(Color.FromRgb(20,20,20))};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
    foreach(var rows in new[]{middle,start,none,fits})sheet.Children.Add(new Border{Margin=new Thickness(12),Child=rows});
@@ -755,6 +757,38 @@ internal static class Program
    var bitmap=new RenderTargetBitmap(840,1800,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"edges.png"));encoder.Save(stream);
    Console.WriteLine("PASS Orillas: 24 de franja hasta cero, primera fila completa y barra de desplazamiento intacta.");
+   // The same two lists where there is a graphics card: the band goes out of focus and the rest stays as it was, to the last pixel.
+   byte[] Pixels(ListBox rows,out int wide,out int high)
+   {
+    wide=(int)rows.ActualWidth;high=(int)rows.ActualHeight;var drawn=new DrawingVisual();
+    using(var to=drawn.RenderOpen())to.DrawRectangle(new VisualBrush(rows){Stretch=Stretch.None},null,new Rect(0,0,wide,high));
+    var whole=new RenderTargetBitmap(wide,high,96,96,PixelFormats.Pbgra32);whole.Render(drawn);var bytes=new byte[wide*high*4];whole.CopyPixels(bytes,wide*4,0);return bytes;
+   }
+   // In the middle of its way, and at several points of a row, so that some words are always inside the band.
+   int w=0,h=0;double[] places=[200,206,212,218];
+   byte[][] Along()=>places.Select(place=>{Find<ScrollViewer>(middle).First().ScrollToVerticalOffset(place);Layout(sheet,420,900);return Pixels(middle,out w,out h);}).ToArray();
+   var sharp=Along();
+   var program=new System.Windows.Media.Effects.PixelShader();
+   using(var text=File.OpenRead(Path.Combine(root,"Glass/ScrollEdge.ps")))program.SetStreamSource(text);
+   program.Freeze();Scout.Glass.ScrollEdge.Softness=program;
+   try
+   {
+    foreach(var rows in new[]{middle,start}){var viewer=Find<ScrollViewer>(rows).First();double at=viewer.VerticalOffset;viewer.ScrollToVerticalOffset(at+60);Layout(sheet,420,900);viewer.ScrollToVerticalOffset(at);Layout(sheet,420,900);}
+    if(MaskOf(middle) is not null||((FrameworkElement)VisualTreeHelper.GetParent(Find<ScrollContentPresenter>(middle).First())).Effect is not Scout.Glass.ScrollSoftness)throw new Exception("La orilla no se desenfoca donde la máquina puede.");
+    if(MaskOf(none) is not null||MaskOf(fits) is not null)throw new Exception("Hay orilla donde no toca.");
+    var soft=Along();
+    int Contrast(byte[] of,int y){int sum=0;for(int x=1;x<w;x++)sum+=Math.Abs(of[(y*w+x)*4+3]-of[(y*w+x-1)*4+3]);return sum;}
+    int Off(int y){int most=0;for(int n=0;n<places.Length;n++)for(int x=0;x<w*4;x++)most=Math.Max(most,Math.Abs(soft[n][y*w*4+x]-sharp[n][y*w*4+x]));return most;}
+    int Band(byte[][] of)=>of.Sum(one=>Enumerable.Range(6,14).Sum(y=>Contrast(one,y)));
+    int centre=Enumerable.Range(26,h-52).Max(Off),crisp=Band(sharp),blurred=Band(soft);
+    if(centre>2)throw new Exception($"Fuera de la franja la lista cambió {centre}.");
+    if(crisp==0||blurred>crisp*.75)throw new Exception($"La franja no se desenfoca: {crisp} antes y {blurred} ahora.");
+    if(soft.Any(one=>Enumerable.Range(0,w).Any(x=>one[x*4+3]>6||one[((h-1)*w+x)*4+3]>6)))throw new Exception("Desenfocada, la orilla no llega a cero.");
+    var picture=new RenderTargetBitmap(840,1800,192,192,PixelFormats.Pbgra32);picture.Render(sheet);
+    var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(picture));using var file=File.Create(Path.Combine(AppContext.BaseDirectory,"edges-soft.png"));png.Save(file);
+    Console.WriteLine($"PASS Orillas desenfocadas: contraste de la franja de {crisp} a {blurred} y el centro intacto.");
+   }
+   finally{Scout.Glass.ScrollEdge.Softness=given;}
   }
   // The window is never shown, so IsVisible is always false here.
   static bool Shown(DependencyObject? node)

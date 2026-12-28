@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Shapes;
 namespace Scout;
@@ -14,11 +16,11 @@ internal static class ButtonContent
         chip.SetResourceReference(FrameworkElement.StyleProperty,"KeyChip");
         return Row(new TextBlock{Text=text,VerticalAlignment=VerticalAlignment.Center},chip);
     }
-    /// <param name="brush">Resource of the icon. "DangerIcon" when the button only asks, "DangerInk" over the red fill.</param>
-    internal static FrameworkElement WithTrash(string text,string brush="DangerIcon")
+    /// <summary>For the buttons that delete. The icon has the color of the text.</summary>
+    internal static FrameworkElement WithTrash(string text)
     {
         var icon=new Path{IsHitTestVisible=false};
-        icon.SetResourceReference(Path.DataProperty,"TrashMaterialIcon");icon.SetResourceReference(Shape.FillProperty,brush);
+        icon.SetResourceReference(Path.DataProperty,"TrashMaterialIcon");icon.SetBinding(Shape.FillProperty,new Binding{Path=new PropertyPath(TextElement.ForegroundProperty),RelativeSource=RelativeSource.Self});
         var box=new Viewbox{Width=16,Height=16,Margin=new Thickness(0,0,8,0),VerticalAlignment=VerticalAlignment.Center,Child=new Canvas{Width=24,Height=24,Children={icon}}};
         return Row(box,new TextBlock{Text=text,VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap});
     }

@@ -98,6 +98,8 @@ public sealed class ScoutSettings
     public bool UseAnimations { get; set; } = true;
     /// <summary>How the window comes and goes; see <see cref="EntranceModes"/>.</summary>
     public string Entrance { get; set; } = EntranceModes.Capsule;
+    /// <summary>How much the widgets bounce when they open; see <see cref="WidgetBounces"/>.</summary>
+    public string WidgetBounce { get; set; } = WidgetBounces.Soft;
     public List<string> RecentPaths { get; set; } = [];
     public Dictionary<string,int> UseCounts { get; set; } = new();
     static readonly object dataDirectoryGate=new();

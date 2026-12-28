@@ -39,6 +39,8 @@ internal sealed partial class WebWidgetWindow : Window
 
     internal WebWidgetDescriptor Page{get;}
     internal bool Pinned{get;private set;}
+    /// <summary>How it comes when nothing turns into it.</summary>
+    internal Spring Opening{get;set;}=Spring.Opening;
     internal WebNews News=>page?.News??nothing;
     static readonly WebNews nothing=new(()=>DateTime.UtcNow);
     internal bool Announces{get=>page?.Announces??false;set{Prepare();page!.Announces=value;}}
@@ -305,7 +307,7 @@ internal sealed partial class WebWidgetWindow : Window
         }
         else if(growth!=1)
         {
-            var spring=turning?Spring.Shape:Spring.Floating;
+            var spring=turning?Spring.Page:Opening;
             if(turning)turned+=dt;
             // Small steps keep the spring exact when a frame is late.
             for(double left=dt;left>0;left-=0.004)

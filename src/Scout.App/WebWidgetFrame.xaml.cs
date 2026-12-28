@@ -80,7 +80,7 @@ public partial class WebWidgetFrame : UserControl
     // --- One taking the place of the other
 
     /// <summary>Content that leaves is gone after this; the one that arrives comes in right behind it.</summary>
-    internal const double LeaveSeconds=0.09,ArriveFrom=0.05,ArriveSeconds=0.08;
+    internal const double LeaveSeconds=0.08,ArriveFrom=0.035,ArriveSeconds=0.08;
     bool turning,crossing;
     double seen=1;
 

@@ -245,7 +245,7 @@ internal sealed partial class WebWidgetWindow
         double way=from-(frame.TitleAt-((title.RenderTransform as TranslateTransform)?.X??0));
         if(Math.Abs(way)<0.5){title.RenderTransform=null;return;}
         var move=new TranslateTransform();title.RenderTransform=move;
-        var slide=Motion.To(0,Spring.Shape,way);slide.FillBehavior=FillBehavior.Stop;
+        var slide=Motion.To(0,Spring.Page,way);slide.FillBehavior=FillBehavior.Stop;
         move.BeginAnimation(TranslateTransform.XProperty,slide);
         foreach(var arrow in frame.Arrows)
         {
