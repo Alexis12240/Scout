@@ -408,6 +408,10 @@ public sealed partial class IndexStore
                 }
             }
 
+            // What programs leave on the disk goes last, or it fills the places of what the person keeps.
+            bool askedFor=FileUse.AskedFor(trimmed);
+            var programs1=askedFor?[]:TakeProgramFiles(pass1,trimmed);
+            var programs2=askedFor?[]:TakeProgramFiles(pass2,trimmed);
             AdmitRanked(pass1, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
 
             if(hits.Count<limit&&pass2.Count>0)
@@ -420,6 +424,16 @@ public sealed partial class IndexStore
                     return cmp!=0?cmp:StringComparer.Ordinal.Compare(a.Entry.Path,b.Entry.Path);
                 });
                 AdmitRanked(pass2, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
+            }
+            if(hits.Count+repeated.Count<limit)
+            {
+                AdmitRanked(programs1, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
+                programs2.Sort(static (a,b)=>
+                {
+                    int cmp=b.Score.CompareTo(a.Score);
+                    return cmp!=0?cmp:StringComparer.Ordinal.Compare(a.Entry.Path,b.Entry.Path);
+                });
+                AdmitRanked(programs2, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
             }
             // Pass 3 (zero-hit typo recovery): only runs when normal exact/prefix passes found nothing
             // and at least one query token has >= 5 characters, adding 0 ns overhead to normal searches.
@@ -607,6 +621,32 @@ public sealed partial class IndexStore
         // penalty and no arbitrary restriction on code or library documents.
         var phraseQuery = ContentCandidateFusion.PhraseQuery(text);
         var phrase = phraseQuery is null ? null : "body : " + phraseQuery;
+        // A log or a data file full of words must not use up the places of the person's own documents, not even the ones
+        // that a wider search would find: those files wait here until every search is done.
+        var programs = new List<(string Fts, bool Exact, (string Name, string Path, string Root, long Id, long Stamp) Row)>();
+        void Publish(string fts, bool exact, List<(string Name, string Path, string Root, long Id, long Stamp)> selected)
+        {
+            if (selected.Count == 0)
+            {
+                return;
+            }
+            // Generating snippets before sorting forces SQLite to decode
+            // bodies for losing rows. Only admitted candidates need text.
+            var previews = FtsSnippets.Read(db, "search", 2, fts, selected.Select(row => row.Id).ToArray(), token);
+            foreach (var row in selected)
+            {
+                token.ThrowIfCancellationRequested();
+                var preview = previews.GetValueOrDefault(row.Id, "");
+                string? excerpt = null;
+                var place = CanHaveContentMediaEvidence(row.Path) ? ReadContentMediaEvidence(db, row.Id, text, token, exact, out excerpt) : null;
+                hits.Add(new(row.Name, row.Path, System.IO.Path.GetFileName(row.Root), string.IsNullOrEmpty(excerpt) ? preview : excerpt, HitKinds.File)
+                {
+                    PhraseMatch = exact,
+                    Media = place,
+                    StampUtcTicks = row.Stamp
+                });
+            }
+        }
         void Read(string fts, bool exact)
         {
             using var command = db.CreateCommand();
@@ -621,10 +661,6 @@ public sealed partial class IndexStore
                 """;
             command.Parameters.AddWithValue("$query", fts);
             command.Parameters.AddWithValue("$root", (object?)root ?? DBNull.Value);
-            using var snippet = db.CreateCommand();
-            snippet.CommandText = "SELECT snippet(search,2,'[',']',' … ',40) FROM search WHERE rowid=$id AND search MATCH $query";
-            snippet.Parameters.AddWithValue("$query", fts);
-            snippet.Parameters.AddWithValue("$id", 0L);
             token.ThrowIfCancellationRequested();
             using var cancel = token.Register(command.Cancel);
             using var reader = command.ExecuteReader();
@@ -635,6 +671,7 @@ public sealed partial class IndexStore
             var families = hits.Select(h => DocumentNameRanking.Family(h.Title)).ToHashSet(StringComparer.Ordinal);
             var selected = new List<(string Name, string Path, string Root, long Id, long Stamp)>();
             var repeated = new List<(string Name, string Path, string Root, long Id, long Stamp)>();
+            bool askedFor = FileUse.AskedFor(trimmed);
             while (selected.Count < budget && reader.Read())
             {
                 token.ThrowIfCancellationRequested();
@@ -646,7 +683,14 @@ public sealed partial class IndexStore
                 }
 
                 var row = (Name: reader.GetString(0), Path: path, Root: candidateRoot, Id: reader.GetInt64(3), Stamp: reader.GetInt64(4));
-                if (families.Add(DocumentNameRanking.Family(row.Name)))
+                if (FileUse.GoesLast(row.Name, row.Path, row.Root, trimmed, askedFor))
+                {
+                    if (programs.Count < limit)
+                    {
+                        programs.Add((fts, exact, row));
+                    }
+                }
+                else if (families.Add(DocumentNameRanking.Family(row.Name)))
                 {
                     selected.Add(row);
                 }
@@ -656,24 +700,7 @@ public sealed partial class IndexStore
                 }
             }
             selected.AddRange(repeated.Take(budget - selected.Count));
-            if (selected.Count > 0)
-            {
-                using var cancelSnippet = token.Register(snippet.Cancel);
-                foreach (var row in selected)
-                {
-                    token.ThrowIfCancellationRequested();
-                    // Generating snippets before sorting forces SQLite to decode
-                    // bodies for losing rows. Only admitted candidates need text.
-                    snippet.Parameters["$id"].Value = row.Id;
-                    var preview = snippet.ExecuteScalar() as string ?? "";
-                    hits.Add(new(row.Name, row.Path, System.IO.Path.GetFileName(row.Root), preview, HitKinds.File)
-                    {
-                        PhraseMatch = exact,
-                        Media = CanHaveContentMediaEvidence(row.Path) ? ReadContentMediaEvidence(db, row.Id, text, token) : null,
-                        StampUtcTicks = row.Stamp
-                    });
-                }
-            }
+            Publish(fts, exact, selected);
         }
         // Each source gets its own admission budget. When PDF/transcript sidecars exist on disk,
         // scan media.sqlite in parallel with catalog.sqlite phrase retrieval using an independent
@@ -755,18 +782,26 @@ public sealed partial class IndexStore
             token.ThrowIfCancellationRequested();
             phraseReady?.Invoke(initial);
         }
+        if (hits.Count < limit && Queries.ToWholeWordFts(text) is { } whole)
+        {
+            Read("body : (" + whole + ")", false);
+        }
         if (hits.Count < limit)
         {
             Read("body : (" + query + ")", false);
         }
         // Relaxed BM25 coverage fallback for long natural queries (>= 3 terms) when strict AND returned 0 hits.
-        if (hits.Count == 0 && pages.Count == 0 && limit > 0)
+        if (hits.Count == 0 && programs.Count == 0 && pages.Count == 0 && limit > 0)
         {
             string? relaxed = ContentCandidateFusion.BuildRelaxedFtsOrQuery(query);
             if (relaxed is not null)
             {
                 Read("body : (" + relaxed + ")", false);
             }
+        }
+        foreach (var group in programs.Take(Math.Max(0, limit - hits.Count)).GroupBy(p => (p.Fts, p.Exact)).ToArray())
+        {
+            Publish(group.Key.Fts, group.Key.Exact, group.Select(p => p.Row).ToList());
         }
         return ContentCandidateFusion.Merge(hits, pages, limit);
     }
@@ -999,6 +1034,20 @@ public sealed partial class IndexStore
     // extraction/model queues: a just-saved video, binary or PDF is searchable by name first.
     public Task UpdatePathsAsync(IEnumerable<string> paths,IEnumerable<string> selectedRoots,CancellationToken token=default)
         =>UpdateMetadataPathsAsync(paths,selectedRoots,true,token);
+
+    static List<(NameIndexCache.NameEntry Entry, int Score)> TakeProgramFiles(List<(NameIndexCache.NameEntry Entry, int Score)> ranked, string query)
+    {
+        var taken = new List<(NameIndexCache.NameEntry Entry, int Score)>();
+        int kept = 0;
+        for (int i = 0; i < ranked.Count; i++)
+        {
+            var row = ranked[i];
+            if (FileUse.GoesLast(row.Entry.Name, row.Entry.Path, row.Entry.Root, query, askedFor: false)) taken.Add(row);
+            else ranked[kept++] = row;
+        }
+        ranked.RemoveRange(kept, ranked.Count - kept);
+        return taken;
+    }
 
     static string NormalizePath(string path)
         => CatalogPathRange.Normalize(System.IO.Path.GetFullPath(path));

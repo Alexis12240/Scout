@@ -12,7 +12,8 @@ public sealed record HealthFacts(
     int PendingUnits, int DoneLastHour,
     string? EngineDevice, bool EngineOnGpu,
     bool SpeechEnabled, string? SpeechModel, bool SpeechOnGpu, CatalogModel? SpeechRecommended, long? SpeechDownloadDone,
-    IReadOnlyList<(string Origin, int Count)> FailuresLastHour, IReadOnlyList<UiStall> StallsLastHour);
+    IReadOnlyList<(string Origin, int Count)> FailuresLastHour, IReadOnlyList<UiStall> StallsLastHour,
+    int? NamesPending = null);
 
 public static class ScoutHealth
 {
@@ -43,7 +44,9 @@ public static class ScoutHealth
             rows.Add(new(T(UiStrings.HealthMeaning), f.SemanticRunning || f.DoneLastHour > 0 ? HealthLevel.Working : HealthLevel.Attention,
                 T(UiStrings.HealthMeaningPending, f.PendingUnits.ToString("N0")) + " " + pace));
         }
-        else rows.Add(new(T(UiStrings.HealthMeaning), HealthLevel.Ok, T(UiStrings.HealthMeaningReady)));
+        else if (f.NamesPending > 0)
+            rows.Add(new(T(UiStrings.HealthMeaning), HealthLevel.Working, T(UiStrings.HealthMeaningNames, f.NamesPending.Value.ToString("N0"))));
+        else rows.Add(new(T(UiStrings.HealthMeaning), HealthLevel.Ok, T(f.NamesPending is 0 ? UiStrings.HealthMeaningAllReady : UiStrings.HealthMeaningReady)));
 
         rows.Add(f.EngineDevice is null
             ? new(T(UiStrings.HealthEngine), f.SemanticEnabled ? HealthLevel.Working : HealthLevel.Ok, T(UiStrings.HealthEngineIdle))

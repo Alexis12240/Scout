@@ -661,6 +661,7 @@ internal sealed class ShellPreviewHost : HwndHost
         void RunSta()
         {
             var dispatcher = Dispatcher.CurrentDispatcher;
+            dispatcher.KeepScoutOpen("shell-preview");
             lock (gate)
             {
                 staDispatcher = dispatcher;

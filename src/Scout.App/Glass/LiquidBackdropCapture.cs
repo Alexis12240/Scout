@@ -72,6 +72,8 @@ public sealed class LiquidBackdropCapture : IDisposable
     bool isEnabled;
     bool isSuspended;
     bool affinityApplied;
+    /// <summary>Hidden before it could be put back in pictures; done once it is shown.</summary>
+    bool affinityStale;
     bool useExcludeFromCapture = DefaultUseExcludeFromCapture;
     bool hasPreShowSnapshot;
     bool isRenderingHooked;
@@ -92,17 +94,19 @@ public sealed class LiquidBackdropCapture : IDisposable
     Drawing.Rectangle fetchingDragBounds;
     int dragGeneration;
 
-    // Live scene: one blurred copy of the desktop, shared by every lens and by the island fusion. The desktop as it is
-    // stays in memory only to measure how light it is.
+    // Live scene: one blurred copy of the desktop, shared by every lens and by the island fusion. The desktop as it is stays
+    // in the stream, which measures how light it is: writing it here too took window time with every frame.
     const int SceneMargin = 128;
     const int DragSceneMargin = 320;
     const int SceneMinMargin = 48;
     DesktopFrameStream? stream;
-    WriteableBitmap? scene, softScene;
+    WriteableBitmap? softScene;
     Drawing.Rectangle sceneRegion;
     Drawing.Rectangle requestedRegion;
     long sceneSeen;
     int scenePending;
+    bool sceneBusy;
+    DispatcherTimer? sceneRetry;
     bool streaming;
 
     // Reusable single-StretchBlt unified capture state (active when 2+ islands are visible).
@@ -127,6 +131,9 @@ public sealed class LiquidBackdropCapture : IDisposable
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
+
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(IntPtr hwnd);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("user32.dll")]
@@ -436,7 +443,26 @@ public sealed class LiquidBackdropCapture : IDisposable
 
     /// <summary>Gives a small window of the launcher the same visibility as the launcher itself: out of the picture its own
     /// glass bends, or in sight while the user takes a screenshot (F8).</summary>
-    internal void Follow(IntPtr small) => SetWindowDisplayAffinity(small, affinityApplied ? WdaExcludeFromCapture : WdaNone);
+    /// <remarks>Not a hidden one: Windows paints it again on changing this, empty and over everything. It follows once it is shown.</remarks>
+    internal void Follow(IntPtr small)
+    {
+        if (IsWindowVisible(small))
+        {
+            SetWindowDisplayAffinity(small, affinityApplied ? WdaExcludeFromCapture : WdaNone);
+        }
+    }
+
+    IntPtr[] pages = [];
+
+    /// <summary>Windows that follow this one and hold a web page, see <see cref="DesktopFrameStream.Pages"/>.</summary>
+    internal void CoverWith(IntPtr[] windows)
+    {
+        pages = windows;
+        if (stream is not null)
+        {
+            stream.Pages = windows;
+        }
+    }
 
     /// <summary>Registers a lens that nothing else is known about: it only bends, and its tint and edge go over it.</summary>
     public void AttachSurface(Border target) => AttachSurface(new GlassLayers(target));
@@ -1158,7 +1184,7 @@ public sealed class LiquidBackdropCapture : IDisposable
         DeactivateCapture(null);
         stream?.Dispose();
         stream = null;
-        scene = null;
+        softScene = null;
         for (int i = 0; i < surfaces.Count; i++)
         {
             surfaces[i].Dispose();
@@ -1229,6 +1255,7 @@ public sealed class LiquidBackdropCapture : IDisposable
                     return;
                 }
                 affinityApplied = true;
+                affinityStale = false;
             }
         }
         else
@@ -1264,7 +1291,7 @@ public sealed class LiquidBackdropCapture : IDisposable
         StopStream();
         if (!string.Equals(reason, "window-hidden", StringComparison.Ordinal))
         {
-            scene = null;
+            softScene = null;
         }
         epoch++;
         bool wasSessionActive = dragSessionActive;
@@ -1313,13 +1340,15 @@ public sealed class LiquidBackdropCapture : IDisposable
 
     void ClearDisplayAffinity()
     {
-        if (!affinityApplied)
+        if (!affinityApplied && !affinityStale)
         {
             return;
         }
         affinityApplied = false;
         IntPtr hwnd = GetWindowHandle();
-        if (hwnd != IntPtr.Zero)
+        // Hidden it is in no picture either way, and changing it would paint it again.
+        affinityStale = hwnd != IntPtr.Zero && !IsWindowVisible(hwnd);
+        if (hwnd != IntPtr.Zero && !affinityStale)
         {
             SetWindowDisplayAffinity(hwnd, WdaNone);
         }
@@ -1410,7 +1439,7 @@ public sealed class LiquidBackdropCapture : IDisposable
         if (isDragging && !dragSceneFilled)
         {
             requestedRegion = AlignToCopy(Drawing.Rectangle.Union(System.Windows.Forms.Screen.FromRectangle(bounds).Bounds, bounds));
-            stream ??= new DesktopFrameStream(OnStreamFrame);
+            stream ??= new DesktopFrameStream(OnStreamFrame) { Pages = pages };
             stream.Blur = SoftBlur;
             stream.Hot = true;
             stream.Request(requestedRegion);
@@ -1423,7 +1452,7 @@ public sealed class LiquidBackdropCapture : IDisposable
             return;
         }
         requestedRegion = wanted;
-        stream ??= new DesktopFrameStream(OnStreamFrame);
+        stream ??= new DesktopFrameStream(OnStreamFrame) { Pages = pages };
         stream.Blur = SoftBlur;
         stream.Hot = isDragging;
         stream.Request(wanted);
@@ -1452,8 +1481,13 @@ public sealed class LiquidBackdropCapture : IDisposable
             WakeCapture();
             return;
         }
+        sceneBusy = false;
         if (!WantsStream || !stream.TryRead(ref sceneSeen, WriteScene))
         {
+            if (sceneBusy)
+            {
+                RetryScene();
+            }
             return;
         }
         if (!streaming)
@@ -1462,35 +1496,64 @@ public sealed class LiquidBackdropCapture : IDisposable
             captureTimer.Stop();
         }
         UpdateCrops();
+        if (stream.PresentedAt is > 0 and var at)
+            SceneShown?.Invoke(System.Diagnostics.Stopwatch.GetElapsedTime(at));
     }
 
-    void WriteScene(int[] pixels, Drawing.Rectangle region, BackdropCopy soft, Drawing.Rectangle softArea)
+    /// <summary>The glass took a new picture of the desktop, this long after it was on the screen.</summary>
+    internal event Action<TimeSpan>? SceneShown;
+
+    // A still desktop sends no more frames, so the one that could not be written has to be asked for again.
+    void RetryScene()
+    {
+        if (sceneRetry is null)
+        {
+            sceneRetry = new DispatcherTimer(DispatcherPriority.Render, window.Dispatcher) { Interval = TimeSpan.FromMilliseconds(8) };
+            sceneRetry.Tick += (_, _) =>
+            {
+                sceneRetry.Stop();
+                TakeSceneFrame();
+            };
+        }
+        sceneRetry.Start();
+    }
+
+    /// <summary>Writes a frame into the scene. A bitmap cannot be written while the graphics thread still copies its previous
+    /// content; WPF waits there without limit, and with a busy graphics card the whole window froze. False instead: the
+    /// glass keeps the frame it has and takes the newest one as soon as the bitmap is free.</summary>
+    bool WriteScene(int[] pixels, Drawing.Rectangle region, BackdropCopy soft, Drawing.Rectangle softArea)
     {
         // The scene is the whole desktop and each read refreshes one part of it, so a crop never falls outside.
         var desktop = System.Windows.Forms.SystemInformation.VirtualScreen;
-        if (scene is null || softScene is null || sceneRegion != desktop)
+        if (softScene is null || sceneRegion != desktop)
         {
-            scene = new WriteableBitmap(desktop.Width, desktop.Height, 96, 96, PixelFormats.Bgr32, null);
             softScene = CreateSoftBitmap((desktop.Width + 1) / BackdropCopy.Factor, (desktop.Height + 1) / BackdropCopy.Factor);
             sceneRegion = desktop;
         }
-        var part = Drawing.Rectangle.Intersect(region, desktop);
-        if (part.IsEmpty)
+        if (!region.IntersectsWith(desktop))
         {
-            return;
+            return true;
         }
-        scene.WritePixels(new Int32Rect(part.X - region.X, part.Y - region.Y, part.Width, part.Height), pixels, region.Width * 4,
-            part.X - desktop.X, part.Y - desktop.Y);
-        // Requested regions start on a whole pixel of the copy, see AlignToCopy.
-        int softX = (softArea.X - desktop.X) / BackdropCopy.Factor, softY = (softArea.Y - desktop.Y) / BackdropCopy.Factor;
-        if (softX >= 0 && softY >= 0 && softX + soft.Width <= softScene.PixelWidth && softY + soft.Height <= softScene.PixelHeight)
+        if (!softScene.TryLock(new Duration(TimeSpan.Zero)))
         {
-            softScene.WritePixels(new Int32Rect(0, 0, soft.Width, soft.Height), soft.Pixels, soft.Width * 4, softX, softY);
+            sceneBusy = true;
+            return false;
         }
+        try
+        {
+            // Requested regions start on a whole pixel of the copy, see AlignToCopy.
+            int softX = (softArea.X - desktop.X) / BackdropCopy.Factor, softY = (softArea.Y - desktop.Y) / BackdropCopy.Factor;
+            if (softX >= 0 && softY >= 0 && softX + soft.Width <= softScene.PixelWidth && softY + soft.Height <= softScene.PixelHeight)
+            {
+                softScene.WritePixels(new Int32Rect(0, 0, soft.Width, soft.Height), soft.Pixels, soft.Width * 4, softX, softY);
+            }
+        }
+        finally { softScene.Unlock(); }
         if (isDragging && region == requestedRegion)
         {
             dragSceneFilled = true;
         }
+        return true;
     }
 
     // At this resolution a pixel of the copy measures the same as the desktop pixels it stands for, so every crop is
@@ -1527,13 +1590,13 @@ public sealed class LiquidBackdropCapture : IDisposable
     /// <summary>Points every lens at the piece of desktop that is exactly behind it.</summary>
     public void UpdateCrops()
     {
-        if (!streaming || scene is null || softScene is null)
+        if (!streaming || softScene is null)
         {
             return;
         }
         for (int i = 0; i < surfaces.Count; i++)
         {
-            surfaces[i].ShowScene(softScene, scene, ShownRegion);
+            surfaces[i].ShowScene(softScene, ShownRegion);
         }
         SceneChanged?.Invoke();
     }
@@ -1589,6 +1652,7 @@ public sealed class LiquidBackdropCapture : IDisposable
     {
         streaming = false;
         requestedRegion = Drawing.Rectangle.Empty;
+        sceneRetry?.Stop();
         // Frames read before the stop may still show the desktop of another moment; never present them later.
         sceneSeen = stream?.Sequence ?? 0;
         stream?.Stop();
@@ -2427,7 +2491,7 @@ public sealed class LiquidBackdropCapture : IDisposable
         }
 
         /// <summary>Shows the live desktop behind this lens, 1:1 with the screen.</summary>
-        public void ShowScene(WriteableBitmap soft, WriteableBitmap scene, Drawing.Rectangle region)
+        public void ShowScene(WriteableBitmap soft, Drawing.Rectangle region)
         {
             if (!Lens.IsVisible || Lens.ActualWidth < 32 || Lens.ActualHeight < 16
                 || PresentationSource.FromVisual(Lens)?.CompositionTarget is not { } target)
@@ -2438,7 +2502,7 @@ public sealed class LiquidBackdropCapture : IDisposable
             Point topLeft = Lens.PointToScreen(new Point());
             Point bottomRight = Lens.PointToScreen(new Point(Lens.ActualWidth, Lens.ActualHeight));
             CropScene(sceneBrush, soft, region, topLeft, bottomRight);
-            SampleBackdrop(scene, region, topLeft, bottomRight);
+            SampleBackdrop(topLeft, bottomRight);
             var dpi = target.TransformToDevice;
             ConfigureShaderIfChanged(
                 (int)Math.Round(Lens.ActualWidth * dpi.M11),
@@ -2462,8 +2526,8 @@ public sealed class LiquidBackdropCapture : IDisposable
         const long SampleIntervalMs = 48;
         long lastSampleTick;
 
-        // The scene is already in memory here: a sparse read costs microseconds and never waits for the graphics card.
-        void SampleBackdrop(WriteableBitmap scene, Drawing.Rectangle region, Point topLeft, Point bottomRight)
+        // The frame is already in memory: a sparse read costs microseconds and never waits for the graphics card.
+        void SampleBackdrop(Point topLeft, Point bottomRight)
         {
             long now = Environment.TickCount64;
             if (owner.BackdropSampled is not { } sampled || now - lastSampleTick < SampleIntervalMs)
@@ -2471,8 +2535,8 @@ public sealed class LiquidBackdropCapture : IDisposable
                 return;
             }
             lastSampleTick = now;
-            if (BackdropSample.Read(scene.BackBuffer, scene.BackBufferStride, scene.PixelWidth, scene.PixelHeight,
-                (int)topLeft.X - region.X, (int)topLeft.Y - region.Y, (int)bottomRight.X - region.X, (int)bottomRight.Y - region.Y) is { } sample)
+            if (owner.stream?.Sample(Drawing.Rectangle.FromLTRB((int)topLeft.X + owner.aheadX, (int)topLeft.Y + owner.aheadY,
+                (int)bottomRight.X + owner.aheadX, (int)bottomRight.Y + owner.aheadY)) is { } sample)
             {
                 sampled(Lens, sample);
             }

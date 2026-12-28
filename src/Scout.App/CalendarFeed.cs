@@ -27,6 +27,10 @@ internal sealed class CalendarFeed(string folder,HttpMessageHandler? handler=nul
     string LastFile=>Path.Combine(folder,"last.bin");
 
     internal bool Connected=>link is not null;
+    /// <summary>The page of the service the link is of, or null when it is not one of ours.</summary>
+    internal string? Keeper=>link is {} address?CalendarPlaces.Keeper(address):null;
+    /// <summary>It was read, it could not be, or it was forgotten.</summary>
+    internal event Action? Changed;
     internal IReadOnlyList<Appointment> Agenda{get;private set;}=[];
     /// <summary>When the calendar was last read, in universal time.</summary>
     internal DateTime? ReadAt{get;private set;}
@@ -44,6 +48,7 @@ internal sealed class CalendarFeed(string folder,HttpMessageHandler? handler=nul
             await ReadLast();
         }
         finally{turn.Release();}
+        Changed?.Invoke();
     }
 
     internal async Task<CalendarProblem> Connect(string text)
@@ -57,10 +62,11 @@ internal sealed class CalendarFeed(string folder,HttpMessageHandler? handler=nul
             await Task.Run(()=>Keep(LinkFile,address));
             link=address;Problem=CalendarProblem.None;
             await Take(calendar);
-            return CalendarProblem.None;
         }
         catch(Exception error) when(error is IOException or UnauthorizedAccessException or CryptographicException){return CalendarProblem.Offline;}
         finally{turn.Release();}
+        Changed?.Invoke();
+        return CalendarProblem.None;
     }
 
     internal async Task Refresh()
@@ -75,6 +81,7 @@ internal sealed class CalendarFeed(string folder,HttpMessageHandler? handler=nul
             else if(DateTime.UtcNow+Needed>covers)await ReadLast();
         }
         finally{turn.Release();}
+        Changed?.Invoke();
     }
 
     internal async Task Forget()
@@ -86,6 +93,7 @@ internal sealed class CalendarFeed(string folder,HttpMessageHandler? handler=nul
             await Task.Run(()=>{Drop(LinkFile);Drop(LastFile);});
         }
         finally{turn.Release();}
+        Changed?.Invoke();
     }
 
     async Task Take(string calendar)

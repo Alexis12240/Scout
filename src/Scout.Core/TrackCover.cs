@@ -1,7 +1,7 @@
 namespace Scout.Core;
 
 /// <summary>Keeps the cover of the song that is playing. Players report their position every
-/// few seconds, and each report used to read the cover again (up to 512 KB each time, also
+/// few seconds, and each report used to read the cover again (whole each time, also
 /// with Scout hidden). The cover is read when the song changes, when the player says its data
 /// changed, when there was none, and now and then for players that change it without saying.</summary>
 public sealed class TrackCover(TimeProvider? timeProvider = null)
@@ -33,9 +33,11 @@ public sealed class TrackCover(TimeProvider? timeProvider = null)
         lock (gate)
         {
             // Data announced while reading leaves the older number, so the next call reads again.
+            // The same song keeps the cover it had when its player, on pausing or changing page, stops giving it.
+            bool same = track == current;
             track = current;
             // An equal cover keeps its array: nothing downstream has to compare or draw it again.
-            if (fresh is null || bytes is null || !bytes.AsSpan().SequenceEqual(fresh)) bytes = fresh;
+            if (fresh is null ? !same : bytes is null || !bytes.AsSpan().SequenceEqual(fresh)) bytes = fresh;
             readAt = clock.GetTimestamp();
             readAnnouncement = announcement;
             return bytes;

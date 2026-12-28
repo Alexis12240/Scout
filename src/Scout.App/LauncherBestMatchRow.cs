@@ -42,8 +42,12 @@ internal sealed class LauncherBestMatchRow<T> where T:class
             last=null;
             return rows;
         }
-        // A time or a song was asked for: that already is the best answer, and there is only one.
-        if(rows.Any(row=>shape.Group(row)==ResultGroups.BestMatch&&shape.Command(row)?.Id is TimerText.Command or MusicOrder.Command))
+        // An order that may also be the name of something gives way to what is called exactly that, and stays below.
+        if(rows.FirstOrDefault(row=>shape.Group(row)==ResultGroups.BestMatch&&shape.Command(row)?.Id.StartsWith(WidgetOrders.Unsure,StringComparison.Ordinal)==true) is {} unsure
+            &&rows.Any(row=>shape.Command(row) is null&&WidgetOrders.SameName(shape.Hit(row),query)))
+            rows=[..rows.Select(row=>ReferenceEquals(row,unsure)?shape.WithGroup(row,ResultGroups.Commands):row)];
+        // A time, a song or something of the widgets was asked for: that already is the best answer, and there is only one.
+        if(rows.Any(row=>shape.Group(row)==ResultGroups.BestMatch&&shape.Command(row)?.Id is {} asked&&(asked is TimerText.Command or MusicOrder.Command||WidgetOrders.Of(asked) is not null)))
         {
             last=null;
             return rows;
@@ -65,7 +69,7 @@ internal sealed class LauncherBestMatchRow<T> where T:class
             var hit=shape.Hit(row);var group=shape.Group(row);
             // Favorite rows carry their alias in the fourth field as "Favorito · alias".
             if(group==ResultGroups.Pinned)favorites.Add(new Favorite("",hit.Title,hit.Path,hit.Kind,hit.Project,FavoriteAlias(hit.Preview)));
-            else if(shape.Command(row) is {} command)commands.Add(command);
+            else if(shape.Command(row) is {} command){if(WidgetOrders.Of(command.Id) is null)commands.Add(command);}
             else if(hit.Kind==HitKinds.App)apps.Add(hit);
             else if(hit.Kind is HitKinds.File or HitKinds.Folder)documents.Add(hit);
         }

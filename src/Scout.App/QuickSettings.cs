@@ -57,7 +57,7 @@ internal static class QuickSettings
             string tool=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"DisplaySwitch.exe");
             if(!File.Exists(tool))return UiText.Get(UiStrings.QuickToggleUnavailable);
             var start=new System.Diagnostics.ProcessStartInfo(tool){UseShellExecute=false,CreateNoWindow=true};start.ArgumentList.Add(mode);
-            using var process=Launcher.Start(start);
+            await OffWindow.Run(()=>Launcher.Start(start)?.Dispose());
             return UiText.Get(UiStrings.QuickToggleProjected);
         }
         try
@@ -67,7 +67,7 @@ internal static class QuickSettings
                 case QuickToggles.Wifi:return await SetRadioAsync(RadioKind.WiFi,"ms-settings:network-wifi",desiredState);
                 case QuickToggles.Bluetooth:return await SetRadioAsync(RadioKind.Bluetooth,"ms-settings:bluetooth",desiredState);
                 case QuickToggles.Hotspot:return await SetHotspotAsync(desiredState);
-                case QuickToggles.Theme:return SetTheme(desiredState,targetValue);
+                case QuickToggles.Theme:return await Task.Run(()=>SetTheme(desiredState,targetValue)); // Waits for every open window to repaint.
             }
         }
         catch(Exception error) when(IsWindowsRefusal(error))

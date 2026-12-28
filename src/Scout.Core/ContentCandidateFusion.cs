@@ -53,23 +53,16 @@ public static class ContentCandidateFusion
                 }
                 else
                 {
-                    // Prefer the hit with phrase proof, or the incoming page/transcript hit when neither/both have phrase proof,
-                    // while ALWAYS preserving MediaEvidence (PDF page / video timestamp), Code, and StampUtcTicks.
-                    bool takeIncoming = !previous.Hit.PhraseMatch || hit.PhraseMatch;
-                    var primary = takeIncoming ? hit : previous.Hit;
-                    var secondary = takeIncoming ? previous.Hit : hit;
-                    if ((primary.Media is null && secondary.Media is not null)
-                        || (primary.Code is null && secondary.Code is not null)
-                        || (primary.StampUtcTicks <= 0 && secondary.StampUtcTicks > 0))
+                    // The page store and the transcript know where their passage is: their text and their place go
+                    // together. Mixing the text of one source with the page of the other led to the wrong page.
+                    var primary = hit.Media is not null || previous.Hit.Media is null && hit.PhraseMatch ? hit : previous.Hit;
+                    var secondary = ReferenceEquals(primary, hit) ? previous.Hit : hit;
+                    evidence = primary with
                     {
-                        primary = primary with
-                        {
-                            Media = primary.Media ?? secondary.Media,
-                            Code = primary.Code ?? secondary.Code,
-                            StampUtcTicks = primary.StampUtcTicks > 0 ? primary.StampUtcTicks : secondary.StampUtcTicks
-                        };
-                    }
-                    evidence = primary;
+                        PhraseMatch = primary.PhraseMatch || secondary.PhraseMatch,
+                        Code = primary.Code ?? secondary.Code,
+                        StampUtcTicks = primary.StampUtcTicks > 0 ? primary.StampUtcTicks : secondary.StampUtcTicks
+                    };
                 }
                 candidates[hit.Path] = (evidence, previous.Score + 1.0 / (HybridSearch.RankConstant + rank));
             }

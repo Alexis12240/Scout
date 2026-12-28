@@ -20,6 +20,10 @@ internal interface IMicrophoneCapture : IDisposable
     event Action<float>? AudioLevelChanged;
     /// <summary>The device in use, or the last one used.</summary>
     string? DeviceName { get; }
+    /// <summary>How loud the last piece of sound was as Windows gave it, before any correction, in decibels; 0 is the most there can be.</summary>
+    double Decibels => -90;
+    /// <summary>Hand over the sound as Windows gives it, without cleaning the noise. The level is still told as always.</summary>
+    bool Untreated { get; set; }
     void Start(string? deviceId, int maxUtteranceSeconds);
     float[] StopAndDrain();
     void Cancel();
@@ -52,6 +56,8 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
     int sourceChannels;
     bool disposed;
 
+    public bool Untreated { get; set; }
+
     public event Action<string>? DeviceInterrupted;
     public event Action<float>? AudioLevelChanged;
 
@@ -74,6 +80,9 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
     }
 
     public string? DeviceName { get; private set; }
+
+    double decibels = -90;
+    public double Decibels => Volatile.Read(ref decibels);
 
     internal bool IsCapturing
     {
@@ -251,7 +260,12 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
 
             if (resampled.Length > 0)
             {
-                farFieldFrontEnd.ProcessInPlace(resampled);
+                Volatile.Write(ref decibels, 20 * Math.Log10(Math.Max(PcmAudioResampler.ComputeRms(resampled), 0.00003f)));
+                bool untreated = Untreated;
+                if (!untreated)
+                {
+                    farFieldFrontEnd.ProcessInPlace(resampled);
+                }
 
                 if (speechEnhancer is { IsActive: true })
                 {
@@ -259,6 +273,11 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
                 }
 
                 targetBuffer.Write(resampled);
+                if (untreated)
+                {
+                    farFieldFrontEnd.ProcessInPlace(resampled); // Only to tell the level.
+                }
+
                 float rms = PcmAudioResampler.ComputeRms(resampled);
                 AudioLevelChanged?.Invoke(rms);
             }

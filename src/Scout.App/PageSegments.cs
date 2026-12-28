@@ -17,7 +17,7 @@ internal static class PageSegments
 <ContentPresenter Grid.Row='1' x:Name='PART_SelectedContentHost' ContentSource='SelectedContent'/></Grid></ControlTemplate>");
     static readonly DependencyPropertyDescriptor Header = DependencyPropertyDescriptor.FromProperty(HeaderedContentControl.HeaderProperty, typeof(TabItem));
 
-    internal static TabControl Create() => Dress(new TabControl { FontSize = 13 }.UseTheme(Control.ForegroundProperty, "Ink"));
+    internal static TabControl Create() => Dress(new TabControl { FontSize = 12.5 }.UseTheme(Control.ForegroundProperty, "Ink"));
 
     /// <summary>Gives these pages the selector. Their names are followed when the language changes.</summary>
     internal static TabControl Dress(TabControl pages)

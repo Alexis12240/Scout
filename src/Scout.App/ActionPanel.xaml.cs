@@ -16,8 +16,9 @@ namespace Scout;
 /// <param name="Gesture">Runs the action from the launcher or the open panel; only gestures with a modifier.</param>
 /// <param name="Children">Rows it opens beside itself instead of running something.</param>
 /// <param name="Section">Heading while the list is whole, instead of <paramref name="Group"/>; empty draws a line.</param>
+/// <param name="Destroys">What it takes away does not come back by itself: its row is red.</param>
 /// <param name="OnlyWhenSearching">A Scout-wide action listed under a result appears once the user filters for it.</param>
-internal record PanelAction(string Label,string Group,string IconKey,Action Run,string Shortcut="",KeyGesture? Gesture=null,bool OnlyWhenSearching=false,IReadOnlyList<PanelAction>? Children=null,string? Section=null)
+internal record PanelAction(string Label,string Group,string IconKey,Action Run,string Shortcut="",KeyGesture? Gesture=null,bool OnlyWhenSearching=false,IReadOnlyList<PanelAction>? Children=null,string? Section=null,bool Destroys=false)
 {
     public override string ToString()=>Label;
     public bool Opens=>Children is not null;
@@ -247,7 +248,7 @@ public partial class ActionPanel : UserControl
         if(submenuHasKeys&&e.Key is Key.Left or Key.Escape){e.Handled=true;CloseSubmenu();return;}
         if(submenuHasKeys&&e.Key is Key.Up or Key.Down){e.Handled=true;submenu.Select(e.Key==Key.Down?1:-1);return;}
         if(e.Key==Key.Right&&!submenuHasKeys&&Choices.SelectedItem is PanelAction {Opens:true} opening){e.Handled=true;OpenSubmenu(opening,true);return;}
-        if(e.Key==Key.Escape||(e.Key==Key.K&&Keyboard.Modifiers==ModifierKeys.Control)){e.Handled=true;Close();return;}
+        if(e.Key==Key.Escape||owner.Pressed(e,ShortcutMap.Actions)){e.Handled=true;Close();return;}
         if(actions.FirstOrDefault(a=>a.Matches(e)) is { } shortcut){e.Handled=true;Close();shortcut.Run();return;}
         if(e.Key==Key.Enter){e.Handled=true;Execute();return;}
         if(e.Key is Key.Down or Key.Up or Key.PageDown or Key.PageUp)

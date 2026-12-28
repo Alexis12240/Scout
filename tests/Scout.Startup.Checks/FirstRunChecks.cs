@@ -54,6 +54,24 @@ internal static partial class Program
         settings.OnboardingCompleted=false;window.ShowMascotWizard();await Press(Wizard(),"NextButton");await Press(Wizard(),"SkipButton");
         Check(Page() is null&&Marked()==""&&settings.OnboardingCompleted,"first run: skipped the first time, it does not come back");
         File.WriteAllText(mark,"9");Check(Call(window,"FirstRunStep") is null,"first run: a damaged mark is ignored");File.Delete(mark);
-        settings.WakeWordEnabled=false;settings.WakeWordProfileJson="";settings.Save();window.Hide();
+
+        // After an update: once for each version, whatever way it is closed, and the wizard does not come with it.
+        string version=(string)typeof(MainWindow).GetMethod("CurrentAppVersion",BindingFlags.Static|BindingFlags.NonPublic)!.Invoke(null,null)!;
+        void OpenAgain(){Set(window,"interactiveWelcomeChecked",false);Call(window,"HandleFirstInteractiveOpen");}
+        UpdateGreeting Hello()=>Page() as UpdateGreeting??throw new InvalidOperationException("The greeting is not open: "+Page());
+        settings.OnboardingCompleted=true;settings.LastSeenVersion="0.13.55";OpenAgain();
+        Check(Hello().Title.Text.Length>0&&settings.LastSeenVersion=="0.13.55","update: the greeting comes by itself the first time it opens");
+        Hello().Everything.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));await Task.Delay(100);Check(Page() is WhatsNewView,"update: everything new opens from the greeting");
+        Call(window,"BackInternalPage");Hello().Start.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));await Task.Delay(100);
+        Check(Page() is null&&settings.LastSeenVersion==version&&ScoutSettings.Load().LastSeenVersion==version,"update: it is remembered");
+        OpenAgain();Check(Page() is null,"update: the same version does not greet twice");
+        settings.LastSeenVersion="0.13.55";OpenAgain();Hello();Call(window,"CloseInternalPage",true);OpenAgain();
+        Check(Page() is null,"update: closing it any other way counts too");
+        // Someone who comes from before the wizard existed gets the whole tour, once.
+        settings.OnboardingCompleted=false;settings.LastSeenVersion="";OpenAgain();
+        Check(App.SuppressAutomaticStartup?Page() is null:Wizard().CurrentStep==0,"update: from a version without a wizard, the tour");
+        Check(settings.LastSeenVersion==version,"update: and the greeting of this version is not left for later");
+        if(Page() is not null)await Press(Wizard(),"SkipButton");
+        settings.OnboardingCompleted=true;settings.WakeWordEnabled=false;settings.WakeWordProfileJson="";settings.Save();window.Hide();
     }
 }

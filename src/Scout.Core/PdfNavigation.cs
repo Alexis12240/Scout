@@ -18,7 +18,7 @@ public static class PdfNavigation
     {double total=0;return heights.Select(h=>{double offset=total;total+=Math.Max(1,h)+Gap;return offset;}).ToArray();}
     public static IReadOnlyList<PdfBookmark> Bookmarks(string path,CancellationToken token)
     {
-        using var document=PdfDocument.Open(path);var result=new List<PdfBookmark>();
+        using var document=PdfDocument.Open(SharedFile.ReadAllBytes(path));var result=new List<PdfBookmark>();
         if(!document.TryGetBookmarks(out var bookmarks))return result;
         void Read(IEnumerable<BookmarkNode> nodes,int depth)
         {

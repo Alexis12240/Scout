@@ -51,6 +51,7 @@ public partial class PreviewView
         syntaxRuns.Clear();
         primaryWashParagraphs.Clear();
         primaryMatchParagraph = null;
+        primaryMatchOffset = 0;
         currentMatchIndex = 0;
         TextLineLabel.Visibility = Visibility.Collapsed;
         WrapButton.Visibility = Visibility.Collapsed;
@@ -66,7 +67,7 @@ public partial class PreviewView
         Text.Document = doc;
     }
 
-    sealed record TextMatchResult(int? PrimaryLine, int? EndLine, string? Symbol, List<string> Terms);
+    sealed record TextMatchResult(int? PrimaryLine, int? EndLine, string? Symbol, List<string> Terms, FoundPassage? Passage = null);
 
     internal static List<string> ExtractMatchTerms(Hit hit, string query)
     {
@@ -130,6 +131,10 @@ public partial class PreviewView
         }
 
         var terms = ExtractMatchTerms(hit, query);
+        var passage = PassageLocator.Find(lines, hit.Preview, query);
+        // The lines of a piece of code are known: its excerpt only says where in them.
+        if (primaryLine is int from && passage is { } other && (other.Piece + 1 < from || other.Piece + 1 > (endLine ?? from))) passage = null;
+        primaryLine ??= passage?.Piece + 1;
         if (primaryLine is null && !string.IsNullOrWhiteSpace(hit.Preview))
         {
             string cleaned = hit.Preview.Replace("[", "", StringComparison.Ordinal).Replace("]", "", StringComparison.Ordinal);
@@ -154,7 +159,7 @@ public partial class PreviewView
             }
         }
 
-        return new(primaryLine, endLine, symbol, terms);
+        return new(primaryLine, endLine, symbol, terms, passage);
     }
 
     internal static int? FindFragmentLine(string[] lines, string fragment)
@@ -179,7 +184,7 @@ public partial class PreviewView
     static readonly Brush MatchBrush = Amber(0x59), CurrentMatchBrush = Amber(0xD9), MatchLineBrush = Amber(0x14);
     static Brush Amber(byte alpha)
     {
-        var brush = new SolidColorBrush(Color.FromArgb(alpha, 0xFF, 0xB9, 0x28));
+        var brush = new SolidColorBrush(Color.FromArgb(alpha, ThemePalette.Amber.R, ThemePalette.Amber.G, ThemePalette.Amber.B));
         brush.Freeze();
         return brush;
     }
@@ -332,62 +337,66 @@ public partial class PreviewView
     {
         await RenderRichTextDocumentAsync(content, hit, query, null, cancellation.Token);
         if (!cancellation.IsCancellationRequested) OpenFind(query, (typed, token) => RenderRichTextDocumentAsync(content, hit, query, typed, token));
+        // At the side the rest is only drawn when it is needed.
+        if (!beside) await restOfText;
     }
 
     /// <param name="typed">What was written in the search of the document, or null for what was searched in Scout.</param>
     async Task RenderRichTextDocumentAsync(string content, Hit hit, string query, string? typed, CancellationToken token)
     {
+        const int maxLines = 2000, maxRenderedChars = 260_000;
+        var language = CodeSyntaxHighlighter.DetectLanguage(hit.Path);
+        bool isCode = SearchQuery.IsCode(hit.Path) || language != SyntaxLanguage.Plain;
+        // Everything that needs no window is done out of its thread.
+        var (matchInfo, lines, totalLines, passage) = await Task.Run(() =>
+        {
+            string normalized = content.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+            string[] all = normalized.Split('\n');
+            // The line break at the end of a file does not start another line.
+            if (all.Length > 1 && all[^1].Length == 0) all = all[..^1];
+            TextMatchResult found;
+            if (typed is null) found = LocateTextMatches(hit, normalized, all, query) with { Terms = DocumentTerms(hit, query, terms => ContainsAnyTerm(normalized, terms)) };
+            else
+            {
+                var term = typed.Length > 0 ? new List<string> { typed } : [];
+                int first = term.Count > 0 ? Array.FindIndex(all, line => ContainsAnyTerm(line, term)) : -1;
+                found = new(first >= 0 ? first + 1 : null, null, null, term);
+            }
+            token.ThrowIfCancellationRequested();
+
+            int from = 1, to = all.Length;
+            if (all.Length > maxLines || normalized.Length > maxRenderedChars)
+            {
+                int anchor = found.PrimaryLine ?? 1;
+                from = Math.Max(1, anchor - 450);
+                to = Math.Min(all.Length, from + maxLines - 1);
+                int budget = 0;
+                for (int i = from; i <= to; i++)
+                {
+                    budget += Math.Min(all[i - 1].Length, MaxSingleLineChars) + 1;
+                    if (budget > maxRenderedChars && i >= anchor + 50)
+                    {
+                        to = i;
+                        break;
+                    }
+                }
+            }
+            var place = found.Passage;
+            var ready = PrepareLines(all, from, to, language, found.Terms, ref place);
+            return (found, ready, all.Length, place);
+        }, token);
+        if (token.IsCancellationRequested || cancellation.IsCancellationRequested) return;
+
         textBarIsWordDocument = false;
         matchAnchors.Clear();
         syntaxRuns.Clear();
         primaryWashParagraphs.Clear();
         primaryMatchParagraph = null;
+        primaryMatchOffset = 0;
         currentMatchIndex = 0;
-
-        string normalized = content.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
-        string[] lines = normalized.Split('\n');
-        // The line break at the end of a file does not start another line.
-        if (lines.Length > 1 && lines[^1].Length == 0) lines = lines[..^1];
-        TextMatchResult matchInfo;
-        if (typed is null)
-        {
-            matchInfo = LocateTextMatches(hit, normalized, lines, query);
-            matchInfo = matchInfo with { Terms = DocumentTerms(hit, query, terms => ContainsAnyTerm(normalized, terms)) };
-        }
-        else
-        {
-            var written = typed.Length > 0 ? new List<string> { typed } : [];
-            int first = written.Count > 0 ? Array.FindIndex(lines, line => ContainsAnyTerm(line, written)) : -1;
-            matchInfo = new(first >= 0 ? first + 1 : null, null, null, written);
-        }
-
-        var language = CodeSyntaxHighlighter.DetectLanguage(hit.Path);
-        bool isCode = SearchQuery.IsCode(hit.Path) || language != SyntaxLanguage.Plain;
-        bool useSyntax = language != SyntaxLanguage.Plain;
         ResetTextCardFrame(documentSheet: false, codeSheet: isCode);
-
-        int totalLines = lines.Length;
-        int windowStart = 1, windowEnd = totalLines;
-        const int maxLines = 2000, maxRenderedChars = 260_000, maxSingleLineChars = 8000;
-
-        if (totalLines > maxLines || normalized.Length > maxRenderedChars)
-        {
-            int anchor = matchInfo.PrimaryLine ?? 1;
-            windowStart = Math.Max(1, anchor - 450);
-            windowEnd = Math.Min(totalLines, windowStart + maxLines - 1);
-            int budget = 0;
-            for (int i = windowStart; i <= windowEnd; i++)
-            {
-                budget += Math.Min(lines[i - 1].Length, maxSingleLineChars) + 1;
-                if (budget > maxRenderedChars && i >= anchor + 50)
-                {
-                    windowEnd = i;
-                    break;
-                }
-            }
-        }
-
         (inactiveMatchBrush, activeMatchBrush, lineWashBrush) = CreateHighlightBrushes();
+        int windowStart = lines[0].Number, windowEnd = lines[^1].Number;
 
         var doc = new FlowDocument
         {
@@ -397,105 +406,77 @@ public partial class PreviewView
         };
         doc.SetResourceReference(FlowDocument.ForegroundProperty, "Ink");
 
-        if (windowStart > 1)
-        {
-            var topNotice = new Paragraph(new Run(UiText.Get(UiStrings.PreviewOmittedPreviousLines, windowStart - 1))) { Margin = new Thickness(0, 0, 0, 6), FontSize = 11 };
-            topNotice.SetResourceReference(TextElement.ForegroundProperty, "Muted");
-            doc.Blocks.Add(topNotice);
-        }
-
         int lineNumWidth = windowEnd.ToString(CultureInfo.InvariantCulture).Length;
         var lineFont = isCode ? doc.FontFamily : new FontFamily("Consolas");
-
-        // Advance lexer state cleanly from line 1 to windowStart-1 so multi-line comments/strings
-        // crossing into the visible window render with exact syntax state.
-        var lexerState = SyntaxLineState.Normal;
-        var scratchSyntax = new List<SyntaxSpan>(16);
-        if (useSyntax)
+        Paragraph Draw(TextLine line, List<(Paragraph, MatchMark, int, string?)> anchors)
         {
-            for (int pre = 1; pre < windowStart; pre++)
-                lexerState = CodeSyntaxHighlighter.TokenizeLine(lines[pre - 1].AsSpan(), language, lexerState, scratchSyntax);
-        }
-
-        for (int lineNumber = windowStart; lineNumber <= windowEnd; lineNumber++)
-        {
-            string rawLine = lines[lineNumber - 1];
-            if (useSyntax)
-                lexerState = CodeSyntaxHighlighter.TokenizeLine(rawLine.AsSpan(), language, lexerState, scratchSyntax);
-
-            string lineText = rawLine;
-            bool slicedLongLine = false;
-            if (lineText.Length > maxSingleLineChars)
-            {
-                slicedLongLine = true;
-                int focus = 0;
-                var firstMatch = FindTermSpans(lineText, matchInfo.Terms).FirstOrDefault();
-                if (firstMatch.Length > 0) focus = Math.Max(0, firstMatch.Start - 1200);
-                int sliceLen = Math.Min(maxSingleLineChars, lineText.Length - focus);
-                lineText = (focus > 0 ? "…" : "") + lineText.Substring(focus, sliceLen) + (focus + sliceLen < lineText.Length ? "…" : "");
-            }
-
             var paragraph = new Paragraph
             {
                 Margin = new Thickness(0, 0, 0, isCode ? 1 : 4),
                 LineHeight = isCode ? 18 : 20
             };
-
             if (isCode)
             {
-                var gutter = new Run($" {lineNumber.ToString(CultureInfo.InvariantCulture).PadLeft(lineNumWidth)} │ ") { FontFamily = lineFont };
+                var gutter = new Run($" {line.Number.ToString(CultureInfo.InvariantCulture).PadLeft(lineNumWidth)} │ ") { FontFamily = lineFont };
                 gutter.SetResourceReference(TextElement.ForegroundProperty, "Muted");
                 paragraph.Inlines.Add(gutter);
             }
-
-            var spans = FindTermSpans(lineText, matchInfo.Terms);
-            bool isPrimaryLine = matchInfo.PrimaryLine == lineNumber || (matchInfo.PrimaryLine is null && spans.Count > 0 && primaryMatchParagraph is null);
-            if (isPrimaryLine)
+            if (matchInfo.PrimaryLine == line.Number)
             {
                 paragraph.Background = lineWashBrush;
                 primaryMatchParagraph ??= paragraph;
                 primaryWashParagraphs.Add(paragraph);
             }
-
-            var localMatchRuns = new List<MatchMark>();
-            if (useSyntax && !slicedLongLine)
-            {
-                AppendSyntaxHighlightedRuns(paragraph.Inlines, lineText, scratchSyntax, spans, inactiveMatchBrush, localMatchRuns, syntaxRuns);
-            }
-            else
-            {
-                AppendSyntaxHighlightedRuns(paragraph.Inlines, lineText, [], spans, inactiveMatchBrush, localMatchRuns);
-            }
-            foreach (var mark in localMatchRuns)
-                matchAnchors.Add((paragraph, mark, lineNumber, null));
-
-            doc.Blocks.Add(paragraph);
-            if ((lineNumber - windowStart) % 120 == 119)
-            {
-                await Dispatcher.Yield(DispatcherPriority.Background);
-                if (token.IsCancellationRequested || cancellation.IsCancellationRequested) return;
-            }
+            var marks = new List<MatchMark>();
+            AppendSyntaxHighlightedRuns(paragraph.Inlines, line.Text, line.Syntax, line.Found, inactiveMatchBrush, marks, line.Syntax.Count > 0 ? syntaxRuns : null);
+            foreach (var mark in marks) anchors.Add((paragraph, mark, line.Number, null));
+            return paragraph;
         }
 
-        if (windowEnd < totalLines)
+        // First what is going to be seen, around the place of the result. The rest comes later, little by little: drawing a
+        // whole file at once stopped the window each time that another row was chosen.
+        int centre = Math.Clamp((matchInfo.PrimaryLine ?? windowStart) - windowStart, 0, lines.Count - 1), firstDrawn = centre, lastDrawn = centre;
+        bool passageShown = passage is not null && passage.Piece + 1 >= windowStart && passage.Piece + 1 <= windowEnd;
+        if (passageShown)
         {
-            var bottomNotice = new Paragraph(new Run(UiText.Get(UiStrings.PreviewLimited).TrimStart('\r', '\n'))) { Margin = new Thickness(0, 6, 0, 0), FontSize = 11 };
-            bottomNotice.SetResourceReference(TextElement.ForegroundProperty, "Muted");
-            doc.Blocks.Add(bottomNotice);
+            firstDrawn = Math.Max(0, Math.Min(firstDrawn, passage!.First + 1 - windowStart));
+            lastDrawn = Math.Clamp(passage.Last + 1 - windowStart, Math.Max(lastDrawn, passage.Piece + 1 - windowStart), lines.Count - 1);
         }
+        for (int rows = 0; firstDrawn > 0 && rows < FirstRows / 3; firstDrawn--) rows += lines[firstDrawn - 1].Rows;
+        for (int rows = 0; lastDrawn < lines.Count - 1 && rows < FirstRows; lastDrawn++) rows += lines[lastDrawn + 1].Rows;
 
+        if (windowStart > 1)
+        {
+            var topNotice = new Paragraph(new Run(UiText.Get(UiStrings.PreviewOmittedPreviousLines, windowStart - 1))) { Margin = new Thickness(0, 0, 0, 6), FontSize = 12 };
+            topNotice.SetResourceReference(TextElement.ForegroundProperty, "Muted");
+            doc.Blocks.Add(topNotice);
+        }
+        var written = new List<(Paragraph Drawn, string Text)>();
+        for (int i = firstDrawn; i <= lastDrawn; i++)
+        {
+            var paragraph = Draw(lines[i], matchAnchors);
+            written.Add((paragraph, lines[i].Text));
+            doc.Blocks.Add(paragraph);
+        }
         Text.Document = doc;
+        drawnText = new(doc, lines, lines.Take(firstDrawn).Sum(line => line.Found.Count), lines.Sum(line => line.Found.Count));
 
         // Wide enough for its longest line, in the letter of the document, when the lines are not wrapped.
-        longestLine = Math.Min(20_000, lines.Skip(windowStart - 1).Take(windowEnd - windowStart + 1).Max(line => Math.Min(line.Length, maxSingleLineChars)) * (isCode ? 6.7 : 7.6) + 90);
+        longestLine = Math.Min(20_000, lines.Max(line => line.Text.Length) * (isCode ? 6.7 : 7.6) + 90);
         WrapButton.Visibility = Visibility.Visible;
         ShowWrap();
         ShowFact(Counted(totalLines, UiStrings.PreviewOneLine, UiStrings.PreviewLines));
 
         matchesArePartial = windowStart > 1 || windowEnd < totalLines;
         // The result may point to a line in the middle of the document: that is where to start, not at the first word of the file.
-        int start = matchInfo.PrimaryLine is int primary ? matchAnchors.FindIndex(a => a.LineNumber >= primary) : 0;
-        TextLineLabel.Text = matchInfo.PrimaryLine is int line ? UiText.Get(UiStrings.PreviewCodeLine, line) : "";
+        int start;
+        if (passageShown)
+        {
+            int before = lines[firstDrawn].Number - 1;
+            start = StartAtPassage(written, passage! with { Piece = passage.Piece - before, First = Math.Max(0, passage.First - before), Last = Math.Min(written.Count - 1, passage.Last - before) }, matchInfo.Terms);
+        }
+        else start = matchInfo.PrimaryLine is int primary ? matchAnchors.FindIndex(a => a.LineNumber >= primary && a.LineNumber <= Math.Max(primary, matchInfo.EndLine ?? 0)) : 0;
+        TextLineLabel.Text = matchInfo.PrimaryLine is int at ? UiText.Get(UiStrings.PreviewCodeLine, at) : "";
         TextLineLabel.Visibility = Visibility.Visible;
         ShowFirstTextMatch(start, token);
 
@@ -504,5 +485,141 @@ public partial class PreviewView
             int codeEnd = matchInfo.EndLine ?? codeStart;
             Note.Text = UiText.Get(UiStrings.CodeLines, codeStart, codeEnd) + (matchInfo.Symbol is null ? "" : " · " + matchInfo.Symbol);
         }
+        restOfText = DrawRest(drawnText, firstDrawn, lastDrawn, windowEnd < totalLines, Draw, token);
+        restOfText.Observe("preview-rest");
+    }
+
+    const int MaxSingleLineChars = 8000;
+    /// <summary>What is drawn at once: more than fits at the side, less than a frame notices.</summary>
+    const int FirstRows = 36;
+    /// <summary>Longest turn, in milliseconds, that the rest of a document takes from the window.</summary>
+    const double SliceMs = 5;
+    /// <summary>The same with nobody at the keyboard or the mouse: fewer turns end much sooner.</summary>
+    const double IdleSliceMs = 20;
+
+    /// <summary>A line of the document ready to be drawn.</summary>
+    /// <param name="Rows">About how many it takes when it is wrapped.</param>
+    sealed record TextLine(int Number, string Text, IReadOnlyList<(int Start, int Length)> Found, IReadOnlyList<SyntaxSpan> Syntax, int Rows);
+
+    /// <summary>The text that is on screen, whole, although only a part of it is drawn yet.</summary>
+    sealed class DrawnText(FlowDocument document, List<TextLine> lines, int matchesAbove, int matches)
+    {
+        internal FlowDocument Document => document;
+        internal List<TextLine> Lines => lines;
+        /// <summary>Matches before the first line that is drawn.</summary>
+        internal int MatchesAbove { get; set; } = matchesAbove;
+        internal int Matches => matches;
+        internal bool Whole { get; set; }
+    }
+    DrawnText? drawnText;
+    Task restOfText = Task.CompletedTask;
+    TaskCompletionSource? restAsked;
+
+    /// <summary>The document of text on screen, or null with one of another kind.</summary>
+    DrawnText? ShownText => drawnText is { } text && ReferenceEquals(text.Document, Text.Document) ? text : null;
+
+    static List<TextLine> PrepareLines(string[] all, int from, int to, SyntaxLanguage language, List<string> terms, ref FoundPassage? passage)
+    {
+        bool useSyntax = language != SyntaxLanguage.Plain;
+        // From the first line, so a comment or a text that crosses into the window has its colour.
+        var state = SyntaxLineState.Normal;
+        var spans = new List<SyntaxSpan>(16);
+        if (useSyntax)
+            for (int before = 1; before < from; before++)
+                state = CodeSyntaxHighlighter.TokenizeLine(all[before - 1].AsSpan(), language, state, spans);
+        var ready = new List<TextLine>(to - from + 1);
+        for (int number = from; number <= to; number++)
+        {
+            string text = all[number - 1];
+            if (useSyntax) state = CodeSyntaxHighlighter.TokenizeLine(text.AsSpan(), language, state, spans);
+            bool cut = text.Length > MaxSingleLineChars;
+            if (cut)
+            {
+                int focus = 0;
+                var first = FindTermSpans(text, terms).FirstOrDefault();
+                if (passage?.Piece == number - 1) focus = Math.Max(0, passage.Start - 1200);
+                else if (first.Length > 0) focus = Math.Max(0, first.Start - 1200);
+                if (passage?.Piece == number - 1 && focus > 0) passage = passage with { Start = passage.Start - focus + 1 };
+                int length = Math.Min(MaxSingleLineChars, text.Length - focus);
+                text = (focus > 0 ? "…" : "") + text.Substring(focus, length) + (focus + length < text.Length ? "…" : "");
+            }
+            ready.Add(new(number, text, FindTermSpans(text, terms), useSyntax && !cut ? spans.ToArray() : [], 1 + text.Length / 60));
+        }
+        return ready;
+    }
+
+    /// <summary>Whether more of the document is needed: all of it when it is big, and only what is near when it is at the side.</summary>
+    bool NeedsMore(bool above, bool below) => !beside
+        || above && Text.VerticalOffset < Text.ViewportHeight * 1.5
+        || below && Text.ExtentHeight - Text.VerticalOffset - Text.ViewportHeight < Text.ViewportHeight * 1.5;
+
+    void AskForMoreText() => restAsked?.TrySetResult();
+
+    async Task DrawRest(DrawnText text, int first, int last, bool cutBelow, Func<TextLine, List<(Paragraph, MatchMark, int, string?)>, Block> draw, CancellationToken token)
+    {
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(token, cancellation.Token);
+        var stop = both.Token;
+        var lines = text.Lines;
+        var blocks = text.Document.Blocks;
+        double size = 8;
+        try
+        {
+            // Going down the list, most documents are only passed by.
+            if (beside) await Task.Delay(300, stop);
+            while (first > 0 || last < lines.Count - 1)
+            {
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                stop.ThrowIfCancellationRequested();
+                if (!ReferenceEquals(Text.Document, text.Document)) return;
+                if (!NeedsMore(first > 0, last < lines.Count - 1))
+                {
+                    restAsked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    await restAsked.Task.WaitAsync(stop);
+                    continue;
+                }
+                long started = System.Diagnostics.Stopwatch.GetTimestamp();
+                int count = Math.Max(1, (int)size);
+                bool down = last < lines.Count - 1 && (first == 0 || Text.ExtentHeight - Text.VerticalOffset - Text.ViewportHeight <= Text.VerticalOffset);
+                var anchors = new List<(Paragraph, MatchMark, int, string?)>();
+                if (down)
+                {
+                    for (; count > 0 && last < lines.Count - 1; count -= lines[last].Rows) blocks.Add(draw(lines[++last], anchors));
+                    matchAnchors.AddRange(anchors);
+                    Text.UpdateLayout();
+                }
+                else
+                {
+                    int from = first;
+                    for (; count > 0 && from > 0; count -= lines[from].Rows) from--;
+                    var head = lines[0].Number > 1 ? blocks.FirstBlock.NextBlock : blocks.FirstBlock;
+                    double before = head.ContentStart.GetCharacterRect(LogicalDirection.Forward).Top;
+                    for (int i = from; i < first; i++) blocks.InsertBefore(head, draw(lines[i], anchors));
+                    first = from;
+                    matchAnchors.InsertRange(0, anchors);
+                    if (currentMatchIndex >= 0) currentMatchIndex += anchors.Count;
+                    text.MatchesAbove -= anchors.Count;
+                    // What is being read stays where it is.
+                    Text.UpdateLayout();
+                    double moved = head.ContentStart.GetCharacterRect(LogicalDirection.Forward).Top - before;
+                    if (Math.Abs(moved) > .5)
+                    {
+                        Text.ScrollToVerticalOffset(Text.VerticalOffset + moved);
+                        Text.UpdateLayout();
+                    }
+                }
+                double took = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                double turn = ForegroundUse.SinceInput < TimeSpan.FromMilliseconds(500) ? SliceMs : IdleSliceMs;
+                size = Math.Clamp(size * Math.Clamp(turn / Math.Max(took, .1), .3, 1.6), 1, 120);
+            }
+            if (cutBelow)
+            {
+                var bottomNotice = new Paragraph(new Run(UiText.Get(UiStrings.PreviewLimited).TrimStart('\r', '\n'))) { Margin = new Thickness(0, 6, 0, 0), FontSize = 12 };
+                bottomNotice.SetResourceReference(TextElement.ForegroundProperty, "Muted");
+                blocks.Add(bottomNotice);
+            }
+            text.Whole = true;
+            ShowCount();
+        }
+        catch (OperationCanceledException) { }
     }
 }

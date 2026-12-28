@@ -27,6 +27,7 @@ public partial class MainWindow
             case "scout-appearance":OpenPreferences(PreferenceSection.Appearance);return true;
             case "scout-identity":OpenPreferences(PreferenceSection.Identity);return true;
             case "scout-semantic-settings":OpenPreferences(PreferenceSection.Semantic);return true;
+            case "scout-widgets":if(widgetsPanel is null)await ToggleWidgets();return true;
             case "scout-favorites":await ManageFavorites();return true;
             case "scout-ntfs":ShowNtfsSettings();return true;
             case "scout-storage":OpenPreferences(PreferenceSection.Storage);return true;
