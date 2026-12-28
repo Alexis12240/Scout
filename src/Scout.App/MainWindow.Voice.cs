@@ -100,22 +100,18 @@ public partial class MainWindow
 
     async Task VoicePlayback(VoiceIntentResult order)
     {
-        bool playing=mediaWidgetService?.CurrentSnapshot?.IsPlaying==true;
-        // The key only alternates: pausing what is already paused would play it.
-        if(order.Value=="pause"&&!playing){QueryBox.Clear();Notify(UiText.Get(UiStrings.VoiceNothingPlaying));return;}
-        bool done=order.Value=="play"&&playing||mediaWidgetService is {} player&&order.Action switch
+        if(order.Action==VoiceActionKind.MediaPlayPause)
         {
-            VoiceActionKind.MediaNext=>await player.TryNextAsync(),
-            VoiceActionKind.MediaPrevious=>await player.TryPreviousAsync(),
-            _=>await player.TryTogglePlayPauseAsync()
-        };
-        if(!done){QueryBox.Clear();Notify(UiText.Get(UiStrings.VoiceNothingPlaying));return;}
-        VoiceDone(UiText.Get(order.Action switch
-        {
-            VoiceActionKind.MediaNext=>UiStrings.VoiceNext,
-            VoiceActionKind.MediaPrevious=>UiStrings.VoicePrevious,
-            _=>playing&&order.Value!="play"?UiStrings.VoicePaused:UiStrings.VoicePlaying
-        }));
+            var answer=await SetPlayback(order.Value switch{"pause"=>false,"play"=>true,_=>null});
+            if(answer is PlaybackAnswer.Playing or PlaybackAnswer.Paused){VoiceDone(UiText.Get(answer==PlaybackAnswer.Paused?UiStrings.VoicePaused:UiStrings.VoicePlaying));return;}
+            QueryBox.Clear();
+            if(answer==PlaybackAnswer.Refused)PlaybackRefused();else Notify(UiText.Get(UiStrings.VoiceNothingPlaying));
+            return;
+        }
+        await MediaReady();
+        bool next=order.Action==VoiceActionKind.MediaNext;
+        if(mediaWidgetService is not {} player||!await (next?player.TryNextAsync():player.TryPreviousAsync())){QueryBox.Clear();Notify(UiText.Get(UiStrings.VoiceNothingPlaying));return;}
+        VoiceDone(UiText.Get(next?UiStrings.VoiceNext:UiStrings.VoicePrevious));
     }
 
     async Task VoiceSwitch(VoiceIntentResult order)

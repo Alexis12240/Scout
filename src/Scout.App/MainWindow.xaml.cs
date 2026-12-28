@@ -2300,7 +2300,7 @@ public partial class MainWindow : Window
         mediaWidgetService.SnapshotChanged+=OnMediaWidgetSnapshotChanged;
         InitializePlayingBars();
         NowPlayingStrip.IsExpanded=false;
-        NowPlayingStrip.AttachServices(mediaWidgetService);NowPlayingStrip.AskPage=TryTogglePlayPauseWebTabAsync;
+        NowPlayingStrip.AttachServices(mediaWidgetService);NowPlayingStrip.Toggle=TogglePlayback;
         NowPlayingStrip.OpenSource+=OpenPlayingSource;
         NowPlayingStrip.SeekRefused+=SeekRefused;
         mediaIdle.Tick+=OnMediaIdle;

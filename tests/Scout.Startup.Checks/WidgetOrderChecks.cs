@@ -141,6 +141,7 @@ internal static partial class Program
             for(var end=DateTime.UtcNow+limit;await core.ExecuteScriptAsync("skipped")=="0"&&DateTime.UtcNow<end;)await Task.Delay(50);
             Check(await core.ExecuteScriptAsync("skipped")=="1","orders: «siguiente» asks for the next song, once");
             Check(window.TryWidgetOrder("Pausa.")&&await Paused(true),"orders: said, it does the same");
+            await RunPlaybackChecks(window,windows["spotify-web"],core,media,type,enter);
 
             async Task<bool> Paused(bool wanted)
             {
@@ -153,5 +154,53 @@ internal static partial class Program
             if(windows.TryGetValue("spotify-web",out var open))open.Finish();
             try{folder.Delete(true);}catch(IOException){}
         }
+    }
+
+    /// <summary>Every way there is to pause and go on, looked at in what sounds: with pages that do what Windows asks, that leave it
+    /// without answer, that say one thing and do another, with their window hidden and asleep.</summary>
+    static async Task RunPlaybackChecks(MainWindow window,WebWidgetWindow small,CoreWebView2 core,SystemMediaWidgetService media,Func<string,Task<ResultItem>> type,Func<Task> enter)
+    {
+        async Task<string> State()=>await core.ExecuteScriptAsync("song.paused+' '+navigator.mediaSession.playbackState")+", Windows "+media.CurrentSnapshot.PlaybackState;
+        async Task Script(string text)=>await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate",System.Text.Json.JsonSerializer.Serialize(new{expression=text,awaitPromise=true,userGesture=true})).WaitAsync(TimeSpan.FromSeconds(10));
+        async Task<bool> Reaches(Func<Task<bool>> ready){for(var end=DateTime.UtcNow.AddSeconds(6);!await ready();await Task.Delay(50))if(DateTime.UtcNow>end)return false;return true;}
+        async Task<bool> Paused()=>await core.ExecuteScriptAsync("song.paused")=="true";
+        const string normal="navigator.mediaSession.playbackState='none';navigator.mediaSession.setActionHandler('pause',()=>song.pause());navigator.mediaSession.setActionHandler('play',()=>song.play());";
+        const string deaf="navigator.mediaSession.setActionHandler('pause',()=>{});navigator.mediaSession.setActionHandler('play',()=>{});",plain="navigator.mediaSession.setActionHandler('pause',null);navigator.mediaSession.setActionHandler('play',null);";
+        async Task Try(string name,bool playing,string page,Func<Task> act)
+        {
+            if(core.IsSuspended)core.Resume();
+            await Script(normal);await Script(playing?"song.play()":"song.pause()");
+            Check(await Reaches(()=>Task.FromResult(media.CurrentSnapshot.IsPlaying==playing)),"playback: ready for "+name);
+            if(page.Length>0){await Script(page);await Task.Delay(400);}
+            if(!window.IsVisible)Call(window,"ShowScout");
+            string before=await State();
+            await act();
+            bool done=await Reaches(async()=>!core.IsSuspended&&await Paused()==playing);
+            // And it stays so: nobody else answers the same order late.
+            await Task.Delay(700);
+            Check(done&&await Paused()==playing,$"playback: {name} (before {before}; after {await State()})");
+        }
+        async Task Row(string text){await type(text);await enter();}
+        Task Island(){Call(window.FindName("NowPlayingStrip")!,"OnPlayPauseClick",window,new RoutedEventArgs());return Task.CompletedTask;}
+        async Task Asleep(Func<Task> act){((WebWidgetPage)Get(small,"page")!).Hide(sleep:true);small.Hide();await Task.Delay(300);Check(await core.TrySuspendAsync(),"playback: the page falls asleep");await act();}
+        foreach(bool playing in new[]{true,false})
+        {
+            string what=playing?"pauses":"goes on",word=playing?"pausa":"reanudar",lie=$"navigator.mediaSession.playbackState='{(playing?"paused":"playing")}'";
+            await Try(what+" with the usual command",playing,"",()=>Row("reproduc"));
+            await Try(what+" with the order",playing,"",()=>Row(word));
+            await Try(what+" with the island",playing,"",Island);
+            foreach(var (how,page) in new[]{("a page that ignores Windows",deaf),("a page that leaves it to the browser",plain),("a page that says the opposite",lie)})
+            {
+                await Try(what+" with the order, "+how,playing,page,()=>Row(word));
+                await Try(what+" with the island, "+how,playing,page,Island);
+            }
+            await Try(what+" with the usual command, its window hidden",playing,"",()=>{small.Hide();return Row("reproduc");});
+            await Try(what+" said, its window hidden",playing,"",()=>{small.Hide();Check(window.TryWidgetOrder(playing?"Pausa la música.":"Reanuda la música."),"playback: said, it is understood");return Task.CompletedTask;});
+        }
+        await Try("half a word is enough",true,"",async()=>{Check(await type("paus") is {IsBest:true,Title:"Pausar la música"},"playback: «paus» already offers to pause");await enter();});
+        await Try("two presses in a row are two orders",true,"",async()=>{await Island();await Island();await Task.Delay(1500);Check(!await Paused(),"playback: paused and on again");await Island();});
+        await Try("goes on with the usual command, asleep",false,"",()=>Asleep(()=>Row("reproduc")));
+        await Try("goes on with the order, asleep",false,"",()=>Asleep(()=>Row("reanudar")));
+        await Try("goes on with the island, asleep",false,"",()=>Asleep(Island));
     }
 }

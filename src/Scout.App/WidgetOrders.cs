@@ -36,7 +36,8 @@ internal static partial class WidgetOrders
         (WidgetOrder.TimerResume,new($"^(?:reanuda(?:r)?|continua(?:r)?|sigue(?: con)?|resume|continue) {Mine}{Clock}$",Plain)),
         (WidgetOrder.TimerRestart,new($"^(?:reinicia(?:r)?|vuelve a empezar|restart|reset) {Mine}{Clock}$",Plain)),
         (WidgetOrder.TimerRemove,new($"^(?:quita(?:r)?|cancela(?:r)?|borra(?:r)?|elimina(?:r)?|apaga(?:r)?|cancel|remove|delete|turn off) {Mine}{Clock}$",Plain)),
-        (WidgetOrder.Pause,new($"^(?:(?:pausa(?:r|la)?|pon(?:le|er|la)?(?: en)? pausa|pause)(?: (?:a )?{Mine}(?:{Song}|reproduccion))?|(?:para(?:r)?|deten(?:er)?|stop) {Mine}(?:{Song}|reproduccion))$",Plain)),
+        // «posa la canción» is how the dictation sometimes hears it.
+        (WidgetOrder.Pause,new($"^(?:(?:pausa(?:r|la)?|pon(?:le|er|la)?(?: en)? pausa|pause)(?: (?:a )?{Mine}(?:{Song}|reproduccion))?|(?:para(?:r)?|deten(?:er)?|stop|posa) {Mine}(?:{Song}|reproduccion))$",Plain)),
         (WidgetOrder.Play,new($"^(?:(?:reanuda(?:r|la)?|resume|play|dale play|pon(?:le|er)? play|unpause|quita(?:r)? la pausa)(?: (?:a )?{Mine}(?:{Song}|reproduccion))?|(?:continua(?:r)?|sigue(?: con)?) {Mine}(?:{Song}|reproduccion)|reproducir(?: {Mine}musica)?)$",Plain)),
         (WidgetOrder.Next,new($"^(?:{Mine}siguiente(?: {Song})?|{Mine}proxima {Song}|(?:pon(?:er|me)?|pasa(?:r)? a) {Mine}siguiente(?: {Song})?|(?:pasa|salta|cambia|adelanta|quita)(?:r|la)?(?: (?:de )?{Mine}{Song})|pasala|saltala|(?:otra|cambiar) {Song}|{Mine}next(?: {Song})?|skip(?: {Mine}{Song})?|play next)$",Plain)),
         (WidgetOrder.Previous,new($"^(?:{Mine}anterior(?: {Song})?|{Mine}{Song} (?:anterior|pasada)|(?:pon(?:er|me)?|regresa(?:r)?(?: a)?|vuelve a|volver a) {Mine}(?:anterior(?: {Song})?|{Song}(?: anterior)?)|{Mine}previous(?: {Song})?)$",Plain)),
@@ -47,6 +48,8 @@ internal static partial class WidgetOrders
         (WidgetOrder.Machine,new($"^(?:{Open}(?:estado|informacion) (?:del|de mi) equipo|cuanta (?:bateria|pila) (?:tengo|queda|me queda)|cuanto espacio (?:tengo|queda|me queda)|(?:how much )?battery left)$",Plain)),
         (WidgetOrder.Tasks,new($"^(?:(?:lo )?que (?:esta haciendo scout|scout esta haciendo|haces|estas haciendo)|{Open}{Mine}tareas de scout|what is scout doing)$",Plain))
     ];
+    /// <summary>The words that are already understood half written, while there is music.</summary>
+    static readonly (string Word,WidgetOrder Order)[] Begun=[("pausar",WidgetOrder.Pause),("reanudar",WidgetOrder.Play),("siguiente",WidgetOrder.Next),("anterior",WidgetOrder.Previous)];
     static readonly Regex Named=new($"^{Open}{Mine}(?<name>.+?)(?: web)?$",Plain);
 
     static string[] Names(string page)=>page switch
@@ -67,6 +70,7 @@ internal static partial class WidgetOrders
         string said=Manners().Replace(Marks().Replace(Ranking.Normalize(text)," ").Trim(),"").Trim();
         if(said.Length==0)return null;
         foreach(var (order,says) in Phrases)if(says.IsMatch(said))return new(order);
+        if(said.Length>=Beginning&&Begun.FirstOrDefault(one=>one.Word.StartsWith(said,StringComparison.Ordinal)) is {Word:not null} half)return new(half.Order,Whole:false);
         string name=Named.Match(said).Groups["name"].Value;
         if(name.Length==0)return null;
         if(WebWidgetCatalog.Presets.FirstOrDefault(page=>Names(page.Id).Contains(name)) is {} whole)return new(WidgetOrder.Page,whole);

@@ -11,7 +11,7 @@ static class WidgetOrderChecks
         foreach(var (order,said) in new (WidgetOrder,string[])[]
         {
             (WidgetOrder.Widgets,["widgets","Widget","mis widgets","abre widgets","abre los widgets","muéstrame los widgets","ver mis widgets","open widgets"]),
-            (WidgetOrder.Pause,["pausa","Pausa.","pausar","pausa la música","pon pausa","ponle pausa","para la música","detén la canción","pausa por favor","pause","stop the music","Scout, pausa la música"]),
+            (WidgetOrder.Pause,["pausa","Pausa.","pausar","pausa la música","pon pausa","ponle pausa","para la música","detén la canción","pausa por favor","posa la canción","pause","stop the music","Scout, pausa la música"]),
             (WidgetOrder.Play,["reanudar","reanuda la música","continúa la música","sigue con la música","dale play","play","reproducir","quita la pausa"]),
             (WidgetOrder.Next,["siguiente","siguiente canción","la siguiente","canción siguiente","pásala","salta la canción","cambia la canción","cambia de canción","otra canción","next song","skip"]),
             (WidgetOrder.Previous,["anterior","canción anterior","la anterior","regresa la canción","vuelve a la canción anterior","previous song"]),
@@ -35,6 +35,8 @@ static class WidgetOrderChecks
         })
             foreach(string text in said)check(WidgetOrders.Parse(text) is {Order:WidgetOrder.Page,Whole:true} asked&&asked.Page?.Id==page,$"widget order: «{text}» is the page {page}");
         check(WidgetOrders.Parse("whats") is {Page.Id:"whatsapp-web"}&&WidgetOrders.Parse("spoti") is {Page.Id:"spotify-web",Whole:false},"widget order: half a name already offers its page");
+
+        check(WidgetOrders.Parse("paus") is {Order:WidgetOrder.Pause,Whole:false}&&WidgetOrders.Parse("sigui") is {Order:WidgetOrder.Next,Whole:false}&&WidgetOrders.Parse("pau") is null,"widget order: half a word already offers the music");
 
         foreach(string text in new[]{"","wha","para","música","pausa activa","pausa.docx","el siguiente informe","anteriores","siguiente reunión","informe de widgets","widgets.js","whatsapp image 2026","google","calendario 2026","agenda de la reunión",
             "leyendo","portapapeles.cs","batería de pruebas","temporizador","temporizador 25 min","reproduce Noche de verano","reproduce Pausa en Spotify","abre Word","abre","timer","sigue","continúa","stop"})
