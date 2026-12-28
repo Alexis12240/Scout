@@ -44,6 +44,31 @@ public static class VoiceOrders
         };
     }
 
+    /// <summary>Silence that ends the dictation, in milliseconds. A search may go on after a pause to think; an order that is
+    /// already whole does not need the wait.</summary>
+    public const int SearchPause = 1800, OpenEndedPause = 1200, WholePause = 700;
+
+    /// <summary>How long to wait after these words. An order that could still go on, «sube el brillo… al cien» or «abre Visual Studio… Code», waits a little more.</summary>
+    public static int Pause(VoiceIntentResult order, IReadOnlyList<Hit> applications)
+    {
+        if (order.Level != VoiceIntentLevel.Rule || Outcome(order) != VoiceOutcome.Run) return SearchPause;
+        switch (order.Action)
+        {
+            case VoiceActionKind.SetVolume or VoiceActionKind.SetBrightness:
+                // The same from any level: one was named. A single figure may be the start of a longer number.
+                return Level(order, 0) is { } level && level == Level(order, 100) && level is 0 or >= 10 ? WholePause : OpenEndedPause;
+            case VoiceActionKind.OpenApp:
+                if (Application(order.Target, applications) is not { } app) return SearchPause;
+                string said = DictationText.Letters(order.Target!);
+                bool longer = applications.Any(other => DictationText.Letters(other.Title) is var name && name != said && name.StartsWith(said, StringComparison.Ordinal));
+                return longer || DictationText.Letters(app.Title) != said && !DictationText.Letters(app.Title).EndsWith(said, StringComparison.Ordinal) ? OpenEndedPause : WholePause;
+            case VoiceActionKind.ToggleWifi or VoiceActionKind.ToggleBluetooth or VoiceActionKind.ToggleTheme or VoiceActionKind.ToggleMute or VoiceActionKind.MediaNext or VoiceActionKind.MediaPrevious or VoiceActionKind.LockScreen:
+                return WholePause;
+            default:
+                return OpenEndedPause;
+        }
+    }
+
     /// <summary>The exact level that was asked for, or one step from <paramref name="now"/>.</summary>
     public static int? Level(VoiceIntentResult order, int now)
     {

@@ -29,6 +29,15 @@ public partial class MainWindow
         catch(Exception error){FailureLog.RecordTolerated(error,"dictation-ahead");}
     };
 
+    volatile int dictationPause=VoiceOrders.SearchPause;
+
+    /// <summary>With each new word: a whole order ends the dictation sooner than something that is being looked for.</summary>
+    void WaitFor(string heard)
+    {
+        var understood=writtenOrders.ResolveAsync(DictationText.ForSearch(heard)); // Only rules: it is already done.
+        dictationPause=understood.IsCompletedSuccessfully?VoiceOrders.Pause(understood.Result,apps):VoiceOrders.SearchPause;
+    }
+
     DictationOptions DictationChoices()=>new(
         Language:string.IsNullOrWhiteSpace(settings.SpeechLanguage)?"auto":settings.SpeechLanguage,
         DeviceId:string.IsNullOrWhiteSpace(settings.MicrophoneId)?null:settings.MicrophoneId,

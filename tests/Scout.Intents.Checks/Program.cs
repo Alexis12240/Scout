@@ -523,6 +523,15 @@ foreach (string ignored in new[]
     Hit[] split = [App("Antigravity"), App("Power BI")];
     Check(new[] { "Antigravity", "anti gravity", "anti-gravity", "Anti Gravity." }.All(name => VoiceOrders.Application(name.TrimEnd('.'), split)?.Title == "Antigravity") && VoiceOrders.Application("gravity", split) is null, "a name heard in two words opens the same application");
 
+    Hit[] similar = [App("Word"), App("WordPad"), App("Visual Studio"), App("Visual Studio Code"), App("Google Chrome"), App("Antigravity")];
+    foreach (var (heard, pause) in new[]
+    {
+        ("Abre Antigravity", VoiceOrders.WholePause), ("Abre Chrome", VoiceOrders.WholePause), ("Sube el brillo al cien por ciento", VoiceOrders.WholePause), ("Siguiente canción", VoiceOrders.WholePause), ("Apaga el wifi", VoiceOrders.WholePause),
+        ("Abre Word", VoiceOrders.OpenEndedPause), ("Abre Visual Studio", VoiceOrders.OpenEndedPause), ("Abre Google", VoiceOrders.OpenEndedPause), ("Sube el brillo", VoiceOrders.OpenEndedPause), ("Sube el volumen al dos", VoiceOrders.OpenEndedPause),
+        ("Abre Antig", VoiceOrders.SearchPause), ("Busca fotos de cocodrilo", VoiceOrders.SearchPause), ("Presupuesto 2026", VoiceOrders.SearchPause), ("Apaga la computadora", VoiceOrders.SearchPause)
+    })
+        Check(VoiceOrders.Pause(Hear(heard), similar) == pause, $"after '{heard}' the silence that ends it is {pause} ms (was {VoiceOrders.Pause(Hear(heard), similar)})");
+
     // Low confidence or unknown action from LLM must require confirmation or be rejected
     Check(VoiceIntentGrammar.TryParseLlmJson("""{"action":"OpenApp","target":"Spotify","value":null,"confidence":0.52}""", out var lowConf)
         && lowConf.RequiresConfirmation && !lowConf.CanExecuteDirectly,

@@ -1558,7 +1558,7 @@ public partial class MainWindow : Window
         if(dictation is null)return Task.CompletedTask;
         var options=DictationChoices();
         wakeDictation=fromWakeWord;
-        wakeEndRequested=0;wakeNoiseFloor=1f;voiceSeen=false;
+        wakeEndRequested=0;wakeNoiseFloor=1f;voiceSeen=false;dictationPause=VoiceOrders.SearchPause;
         wakeStartTick=wakeLastVoiceTick=Environment.TickCount64;
         return dictation.StartListeningAsync(options,precedingAudio:fromWakeWord&&wakeWordService is { } listener?listener.SnapshotRecentAudio:null);
     }
@@ -1582,7 +1582,7 @@ public partial class MainWindow : Window
                     }
                     else
                     {
-                        dictationHeard=true;voiceSeen=true;wakeLastVoiceTick=Environment.TickCount64; // New words: still talking.
+                        WaitFor(evt.Text);dictationHeard=true;voiceSeen=true;wakeLastVoiceTick=Environment.TickCount64; // New words: still talking.
                     }
                     if(!string.IsNullOrWhiteSpace(evt.Text))
                     {
@@ -1658,8 +1658,9 @@ public partial class MainWindow : Window
         long now=Environment.TickCount64;
         wakeNoiseFloor=Math.Min(wakeNoiseFloor*1.002f,Math.Max(level,0.0005f));
         if(level>Math.Max(0.006f,wakeNoiseFloor*3f)){wakeLastVoiceTick=now;voiceSeen=true;}
-        bool paused=wakeDictation?now-wakeStartTick>2500&&now-wakeLastVoiceTick>1400
-            :voiceSeen?now-wakeStartTick>2500&&now-wakeLastVoiceTick>1800:now-wakeStartTick>6000;
+        int pause=dictationPause,least=pause==VoiceOrders.SearchPause?2500:1200;
+        bool paused=wakeDictation?now-wakeStartTick>least&&now-wakeLastVoiceTick>Math.Min(pause,1400)
+            :voiceSeen?now-wakeStartTick>least&&now-wakeLastVoiceTick>pause:now-wakeStartTick>6000;
         if(!paused&&now-wakeStartTick<(wakeDictation?15000:58000))return;
         if(Interlocked.Exchange(ref wakeEndRequested,1)!=0)return;
         dictation.StopAndFinalizeAsync().Observe("dictation-end");
