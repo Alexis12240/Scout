@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -16,10 +18,24 @@ namespace Scout;
 /// <param name="Gesture">Runs the action from the launcher or the open panel; only gestures with a modifier.</param>
 /// <param name="Children">Rows it opens beside itself instead of running something.</param>
 /// <param name="Section">Heading while the list is whole, instead of <paramref name="Group"/>; empty draws a line.</param>
+/// <param name="Destroys">What it takes away does not come back by itself: its row is red.</param>
 /// <param name="OnlyWhenSearching">A Scout-wide action listed under a result appears once the user filters for it.</param>
-internal record PanelAction(string Label,string Group,string IconKey,Action Run,string Shortcut="",KeyGesture? Gesture=null,bool OnlyWhenSearching=false,IReadOnlyList<PanelAction>? Children=null,string? Section=null)
+internal record PanelAction(string Label,string Group,string IconKey,Action Run,string Shortcut="",KeyGesture? Gesture=null,bool OnlyWhenSearching=false,IReadOnlyList<PanelAction>? Children=null,string? Section=null,bool Destroys=false):INotifyPropertyChanged
 {
     public override string ToString()=>Label;
+    // Two rows are never the same one, also when they read the same; and what a row shows can change while it is in a list.
+    public virtual bool Equals(PanelAction? other)=>ReferenceEquals(this,other);
+    public override int GetHashCode()=>RuntimeHelpers.GetHashCode(this);
+    public event PropertyChangedEventHandler? PropertyChanged;
+    bool leads=true;
+    /// <summary>False when the row above is of the same kind and already has the icon of both.</summary>
+    public bool Leads{get=>leads;private set{if(leads==value)return;leads=value;PropertyChanged?.Invoke(this,new(nameof(Leads)));}}
+    /// <summary>Actions that are almost the same share one icon, on the first of them.</summary>
+    internal static void ShareIcons(IEnumerable<PanelAction> rows)
+    {
+        var above=new Dictionary<string,string>();
+        foreach(var row in rows){row.Leads=!above.TryGetValue(row.Heading,out var icon)||icon!=row.IconKey;above[row.Heading]=row.IconKey;}
+    }
     public bool Opens=>Children is not null;
     public string Heading=>Section??Group;
     /// <summary>Puts every group named in <paramref name="menus"/> behind one row, where its first action was.</summary>
@@ -170,6 +186,7 @@ public partial class ActionPanel : UserControl
         int previousCount=visibleActions.Count;
         var query=Search.Text.Trim();var filtered=(query.Length>0?actions:rows.Where(a=>!a.OnlyWhenSearching)).Select(a=>(Action:a,Score:ActionScore(a,query))).Where(a=>a.Score!=int.MinValue);
         var matches=(query.Length==0?filtered:filtered.OrderByDescending(a=>a.Score)).Select(a=>a.Action).ToList();
+        PanelAction.ShareIcons(matches);
         bool changed=ResultReconciler.Apply(visibleActions,matches,a=>a.Group+"\0"+a.Label+"\0"+a.Shortcut,ReferenceEquals);
         if(!changed&&previousCount==matches.Count)return;
         if(visibleActions.Count>0)
@@ -212,6 +229,7 @@ public partial class ActionPanel : UserControl
         {
             if(!open||Choices.ItemContainerGenerator.ContainerFromItem(entry) is not ListBoxItem container)return;
             if(openContainer is not null)openContainer.Tag=null;
+            PanelAction.ShareIcons(entry.Children!);
             openRow=entry;openContainer=container;container.Tag="open";
             submenu.Open(this,container,entry.Children!,(Style)FindResource("LiquidActionItem"));
         }

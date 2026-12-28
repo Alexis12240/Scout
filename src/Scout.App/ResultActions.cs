@@ -47,18 +47,18 @@ public partial class MainWindow
             ResultAction.OpenTerminal=>(UiStrings.MenuOpenTerminal,"TerminalIcon",()=>Outside(()=>PowerShellLauncher.OpenAt(Folder()))),
             ResultAction.OpenInBrowser=>(UiStrings.MenuOpenInBrowser,"GlobeIcon",()=>Outside(()=>Launcher.Open(path))),
             ResultAction.CopyPath=>(UiStrings.MenuCopyPath,"CopyIcon",()=>CopyWithUndo(path,UiStrings.ClipboardPathCopied).Observe("copy")),
-            ResultAction.CopyFile=>(UiStrings.MenuCopyFile,"FileIcon",()=>Guard(async()=>{await SharedClipboard.SetFile(path);NotifyDone(UiText.Get(UiStrings.ClipboardFileCopied));})),
-            ResultAction.CopyName=>(UiStrings.MenuCopyName,"TypeIcon",()=>CopyWithUndo(Path.GetFileName(Path.TrimEndingDirectorySeparator(path)),UiStrings.ClipboardNameCopied).Observe("copy")),
+            ResultAction.CopyFile=>(UiStrings.MenuCopyFile,"CopyIcon",()=>Guard(async()=>{await SharedClipboard.SetFile(path);NotifyDone(UiText.Get(UiStrings.ClipboardFileCopied));})),
+            ResultAction.CopyName=>(UiStrings.MenuCopyName,"CopyIcon",()=>CopyWithUndo(Path.GetFileName(Path.TrimEndingDirectorySeparator(path)),UiStrings.ClipboardNameCopied).Observe("copy")),
             ResultAction.CopyLink=>(UiStrings.MenuCopyLink,"LinkIcon",()=>CopyWithUndo(path,UiStrings.ClipboardLinkCopied).Observe("copy")),
             ResultAction.Information=>(UiStrings.MenuInformation,"InfoIcon",()=>ShowResultDetails(result)),
             ResultAction.Properties=>(UiStrings.MenuProperties,"ListIcon",()=>Guard(()=>OffWindow.Run(()=>Launcher.ShowProperties(path)))),
             ResultAction.IndexState=>(UiStrings.MenuIndexState,"DatabaseIcon",async()=>await ShowDocumentInspection(path)),
             ResultAction.Pin=>(favorite?UiStrings.MenuEditFavorite:UiStrings.MenuPinFavorite,"PinIcon",async()=>await PinSelected(result)),
-            ResultAction.RemoveFavorite=>(UiStrings.MenuRemoveFavorite,"CloseIcon",async()=>await RemoveFavorite(path)),
+            ResultAction.RemoveFavorite=>(UiStrings.MenuRemoveFavorite,"TrashIcon",async()=>await RemoveFavorite(path)),
             ResultAction.HideSuggestion=>(UiStrings.MenuHideSuggestion,"CloseIcon",async()=>await HideSuggestion(path)),
             _=>throw new ArgumentOutOfRangeException(nameof(entry),entry.Action,null)
         };
-        return new(UiText.Get(binding.Label),UiText.Get(entry.Group),binding.Icon,binding.Run,ShortcutText(entry.Gesture),ShortcutGesture(entry.Gesture));
+        return new(UiText.Get(binding.Label),UiText.Get(entry.Group),binding.Icon,binding.Run,ShortcutText(entry.Gesture),ShortcutGesture(entry.Gesture),Destroys:entry.Action==ResultAction.RemoveFavorite);
     }
 
     /// <summary>Names what Enter does for this result, in the footer button and as the
