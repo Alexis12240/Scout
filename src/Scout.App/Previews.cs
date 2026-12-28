@@ -168,6 +168,7 @@ public partial class MainWindow
 
     void OpenPreviewPanel()
     {
+        SettleBeside();
         PreviewColumn.Width = new GridLength(0);
         Grid.SetColumn(PreviewHost, 0);
         Grid.SetColumnSpan(PreviewHost, 2);
@@ -186,6 +187,7 @@ public partial class MainWindow
         previewCardCancellation?.Cancel();
         selectionCardSignature = null;
         if (preview is { Beside: true }) preview.PausePlayback();
+        SettleBeside();
         PreviewHost.Visibility = Visibility.Collapsed;
         PreviewColumn.Width = new GridLength(0);
     }
@@ -209,7 +211,11 @@ public partial class MainWindow
         preview?.Dispose();
         preview = null;
         previewPath = previewSignature = null;
+        bool leaves = PreviewHost.Visibility == Visibility.Visible;
+        // It has gone; the list takes its room back.
+        double width = PreviewColumn.ActualWidth;
         HidePreviewCard();
+        if (leaves && width > 0 && !compact) MoveBeside(open: false);
     }
 
     void ShowResultDetails(ResultItem item)
@@ -269,7 +275,7 @@ public partial class MainWindow
         PreviewColumn.Width = new GridLength(0);
         Grid.SetColumn(PreviewHost, 1);
         Grid.SetColumnSpan(PreviewHost, 1);
-        if (!webVisible) LauncherPanel.Visibility = Visibility.Visible;
+        if (!webVisible) { LauncherPanel.Visibility = Visibility.Visible; ScoutMotion.Reveal(LauncherPanel); }
         UpdateLauncherLayout();
         QueryBox.Focus();
         if (IsVisible && !webVisible && !internalPageOpen) RefreshSelectionPreview();
