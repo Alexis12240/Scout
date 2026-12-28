@@ -44,7 +44,7 @@ public partial class PreviewView
     void InitializeVideo()
     {
         Video.FullScreenRequested += () => { if (Video.FullScreen) LeaveFullScreen(); else EnterFullScreen(); };
-        Video.OutsideRequested += () => Outside(Launcher.OpenWith);
+        Video.OutsideRequested += () => Outside(path => OffWindow.Run(() => Launcher.OpenWith(path)));
         Video.Opened += ShowFact;
         PreviewKeyDown += (_, e) =>
         {

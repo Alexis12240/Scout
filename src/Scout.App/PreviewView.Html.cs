@@ -3,6 +3,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Input;
 using Scout.Core;
 
 namespace Scout;
@@ -26,7 +27,7 @@ public partial class PreviewView
         page.CloseRequested += () => CloseRequested?.Invoke();
         page.HistoryChanged += ShowHtmlTools;
         page.PageShown += HtmlPageShown;
-        page.PageKeyDown += (sender, e) => { Find_Key(sender, e); Back_Key(sender, e); };
+        page.PageKeyDown += (sender, e) => { Find_Key(sender, e); Back_Key(sender, e); if (!e.Handled && e.Key != Key.Escape) PageKeyDown?.Invoke(sender, e); };
         HtmlHost.Children.Add(page);
         ShowSurface(PreviewSurface.Html);
         ShowHtmlTools();
@@ -35,6 +36,17 @@ public partial class PreviewView
         await page.LoadAsync(hit.Path);
         if (suspended) page.Pause();
     }
+
+    /// <summary>Takes the page away while something of Scout is drawn over it, and brings it back.</summary>
+    internal void CoverPage(bool covered)
+    {
+        inside?.CoverPage(covered);
+        if (covered) html?.Pause();
+        else if (!suspended) html?.Resume();
+    }
+
+    /// <summary>A key pressed inside the page that the preview does not use: the page is a window of its own.</summary>
+    internal event KeyEventHandler? PageKeyDown;
 
     void HtmlPageShown()
     {
@@ -63,6 +75,20 @@ public partial class PreviewView
         var found = await page.FindAsync(typed is null ? DocumentTerms(hit, htmlQuery, _ => true) : typed.Length > 0 ? [typed] : [], go);
         if (typed is null && found.Total == 0 && !token.IsCancellationRequested && DocumentTerms(hit, htmlQuery, _ => false) is { Count: > 0 } excerpt)
             found = await page.FindAsync(excerpt, go);
+        // The first of the words may be in the menu of the page: where the result says is better.
+        if (typed is null && go && !token.IsCancellationRequested && !string.IsNullOrWhiteSpace(hit.Preview))
+        {
+            string text = await page.TextAsync();
+            var place = await Task.Run(() =>
+            {
+                var lines = text.Split('\n');
+                if (PassageLocator.Find(lines, hit.Preview, htmlQuery, token) is not { } passage) return ((int, int, int)?)null;
+                int LineStart(int line) { int at = 0; for (int i = 0; i < line; i++) at += lines[i].Length + 1; return at; }
+                return (LineStart(passage.Piece) + passage.Start, LineStart(passage.First), LineStart(passage.Last) + lines[passage.Last].Length);
+            }, token);
+            if (token.IsCancellationRequested) return;
+            if (place is var (at, from, to)) found = await page.GoAsync(at, from, to);
+        }
         if (token.IsCancellationRequested) return;
         htmlOpened = true;
         htmlStay = false;

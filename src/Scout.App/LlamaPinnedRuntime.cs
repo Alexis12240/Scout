@@ -240,16 +240,14 @@ internal sealed class LlamaPinnedRuntime
             if(name.Equals(CudaBackendDll,StringComparison.OrdinalIgnoreCase))hasCudaBackend=true;
             string fullPath=Path.Combine(cudaDirectory,name);
             RejectReparsePoint(fullPath);
-            var artifact=new LlamaArtifact(fullPath,sha);
-            await LlamaRuntimeContracts.VerifyArtifact(artifact,token).ConfigureAwait(false);
-            dependencies.Add(artifact);
+            dependencies.Add(new LlamaArtifact(fullPath,sha));
         }
         if(!hasCudaBackend)throw new InvalidDataException("El manifiesto CUDA no declara ggml-cuda.dll.");
 
         string serverPath=Path.Combine(cudaDirectory,manifest.ServerFile!);
         RejectReparsePoint(serverPath);
         var serverArtifact=new LlamaArtifact(serverPath,manifest.ServerSha256!);
-        await LlamaRuntimeContracts.VerifyArtifact(serverArtifact,token).ConfigureAwait(false);
+        await LlamaRuntimeContracts.VerifyArtifacts(dependencies.Append(serverArtifact),token).ConfigureAwait(false);
 
         foreach(string file in Directory.EnumerateFiles(cudaDirectory))
         {
@@ -324,7 +322,7 @@ internal sealed class LlamaPinnedRuntime
                 if(hasCachedNvidia||LiveNvidiaPresent?.Invoke()!=true)return cachedDevices;
             }
             if(UseWorkerInventory){cachedDevices=await NativeWorkerBackend.EnumerateDevices(template,token).ConfigureAwait(false);return cachedDevices;}
-            foreach(var artifact in new[]{template.Server}.Concat(template.RuntimeDependencies))await LlamaRuntimeContracts.VerifyArtifact(artifact,token).ConfigureAwait(false);
+            await LlamaRuntimeContracts.VerifyArtifacts(new[]{template.Server}.Concat(template.RuntimeDependencies),token).ConfigureAwait(false);
             // Owned Scout worker: a short device probe that needs the runtime
             // folder for its DLLs; it exits before this method returns.
             var info=new ProcessStartInfo(template.Server.Path){WorkingDirectory=Path.GetDirectoryName(template.Server.Path)!,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};

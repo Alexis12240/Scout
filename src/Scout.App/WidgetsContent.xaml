@@ -16,21 +16,26 @@
   <Geometry x:Key="TimerGlyph">M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42C16.07 4.74 14.12 4 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9 9-4.03 9-9c0-2.12-.74-4.07-1.97-5.61z</Geometry>
   <Geometry x:Key="BookmarkGlyph">M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2z</Geometry>
   <Geometry x:Key="ClipboardGlyph">M19 3h-4.18C14.4 1.84 13.3 1 12 1c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm7 16H5V5h2v3h10V5h2v14z</Geometry>
+  <Geometry x:Key="NoteGlyph">M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z</Geometry>
+  <Geometry x:Key="ArrangeGlyph">M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3L5 6.99h3V14h2V6.99h3L9 3z</Geometry>
+  <Geometry x:Key="GripGlyph">M20,9H4v2h16V9z M4,15h16v-2H4V15z</Geometry>
+  <Geometry x:Key="OpenGlyph">M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z</Geometry>
+  <Geometry x:Key="BellGlyph">M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z</Geometry>
   <Geometry x:Key="ComputerGlyph">M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z</Geometry>
-  <SolidColorBrush x:Key="CardFill" Color="#12FFFFFF"/>
+  <SolidColorBrush x:Key="RowHeld" Color="#FF4A4A52"/>
   <SolidColorBrush x:Key="TrackFill" Color="#4DFFFFFF"/>
-  <Style x:Key="SectionTitle" TargetType="TextBlock"><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Margin" Value="8,0,8,8"/></Style>
+  <Style x:Key="SectionTitle" TargetType="TextBlock"><Setter Property="FontSize" Value="12.5"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Margin" Value="8,0,8,8"/></Style>
   <Style x:Key="SectionHead" TargetType="DockPanel"><Setter Property="Margin" Value="8,0,8,8"/></Style>
   <Style x:Key="SectionIcon" TargetType="Path"><Setter Property="Width" Value="15"/><Setter Property="Height" Value="15"/><Setter Property="Stretch" Value="Uniform"/><Setter Property="Fill" Value="{DynamicResource Muted}"/><Setter Property="Margin" Value="0,0,8,0"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
   <Style x:Key="Section" TargetType="StackPanel"><Setter Property="Margin" Value="0,0,0,18"/></Style>
-  <Style x:Key="Card" TargetType="Border"><Setter Property="CornerRadius" Value="18"/><Setter Property="Background" Value="{StaticResource CardFill}"/><Setter Property="Padding" Value="14,12"/></Style>
+  <Style x:Key="Card" TargetType="Border"><Setter Property="CornerRadius" Value="18"/><Setter Property="Background" Value="{DynamicResource GlassControlFill}"/><Setter Property="Padding" Value="14,12"/></Style>
   <Style x:Key="CardTitle" TargetType="TextBlock"><Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
-  <Style x:Key="CardText" TargetType="TextBlock"><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Margin" Value="0,3,0,0"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
+  <Style x:Key="CardText" TargetType="TextBlock"><Setter Property="FontSize" Value="12.5"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Margin" Value="0,3,0,0"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
   <Style TargetType="ProgressBar"><Setter Property="Height" Value="4"/><Setter Property="Maximum" Value="1"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ProgressBar">
    <Grid><Border x:Name="PART_Track" CornerRadius="2" Background="{StaticResource TrackFill}"/><Border x:Name="PART_Indicator" CornerRadius="2" Background="{DynamicResource Ink}" HorizontalAlignment="Left"/></Grid>
   </ControlTemplate></Setter.Value></Setter></Style>
   <Style x:Key="CardButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
-   <Setter Property="Margin" Value="0"/><Setter Property="Padding" Value="14,12"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Background" Value="{StaticResource CardFill}"/><Setter Property="FontWeight" Value="Normal"/>
+   <Setter Property="Margin" Value="0"/><Setter Property="Padding" Value="14,12"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Background" Value="{DynamicResource GlassControlFill}"/><Setter Property="FontWeight" Value="Normal"/>
    <Style.Resources><CornerRadius x:Key="ButtonCorner">18</CornerRadius></Style.Resources>
   </Style>
   <Style x:Key="CopiedButton" TargetType="Button" BasedOn="{StaticResource CardButton}">
@@ -47,13 +52,22 @@
    <Setter Property="Width" Value="36"/><Setter Property="Height" Value="36"/><Setter Property="Margin" Value="0"/><Setter Property="Padding" Value="0"/>
    <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><Path Data="{Binding}" Width="16" Height="16" Stretch="Uniform" Fill="{DynamicResource Ink}"/></DataTemplate></Setter.Value></Setter>
   </Style>
-  <Style x:Key="ShortcutName" TargetType="TextBlock"><Setter Property="FontSize" Value="11.5"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Margin" Value="2,0,2,8"/><Setter Property="TextAlignment" Value="Center"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="MaxHeight" Value="32"/></Style>
+  <Style x:Key="ShortcutName" TargetType="TextBlock"><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Margin" Value="2,0,2,8"/><Setter Property="TextAlignment" Value="Center"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="MaxHeight" Value="32"/></Style>
  </UserControl.Resources>
- <StackPanel Margin="12,16,12,10">
+ <StackPanel Margin="12,14,12,0">
+  <DockPanel Margin="8,0,2,12">
+   <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{StaticResource RoundButton}" Width="32" Height="32" MinHeight="32" Content="{StaticResource CloseGlyph}" Click="Close_Click"/>
+   <Button x:Name="ArrangeButton" DockPanel.Dock="Right" Style="{StaticResource RoundButton}" Width="32" Height="32" MinHeight="32" Margin="0,0,8,0" Content="{StaticResource ArrangeGlyph}" Click="Arrange_Click"/>
+   <Button x:Name="ArrangeDone" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" MinHeight="32" Height="32" Margin="0,0,8,0" Padding="16,0" Visibility="Collapsed" Click="ArrangeDone_Click"/>
+   <TextBlock x:Name="Heading" Style="{StaticResource CardTitle}" FontSize="17" VerticalAlignment="Center"/>
+  </DockPanel>
+  <StackPanel x:Name="Cards">
   <StackPanel x:Name="NewsSection" Style="{StaticResource Section}">
-   <TextBlock x:Name="NewsLabel" Style="{StaticResource SectionTitle}"/>
+   <DockPanel Style="{StaticResource SectionHead}"><Path Style="{StaticResource SectionIcon}" Data="{StaticResource BellGlyph}"/><TextBlock x:Name="NewsLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/></DockPanel>
    <StackPanel x:Name="NewsRows"/>
   </StackPanel>
+  <!-- In the order the user gave them -->
+  <StackPanel x:Name="Movable">
   <StackPanel x:Name="AgendaSection" Style="{StaticResource Section}">
    <DockPanel Style="{StaticResource SectionHead}"><Path Style="{StaticResource SectionIcon}" Data="{StaticResource CalendarGlyph}"/><TextBlock x:Name="AgendaLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/></DockPanel>
    <Border Style="{StaticResource Card}">
@@ -69,7 +83,7 @@
      </StackPanel>
      <DockPanel x:Name="AgendaAsk">
       <Button x:Name="AgendaConnect" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0" VerticalAlignment="Center" Click="AgendaConnect_Click"/>
-      <TextBlock x:Name="AgendaAskText" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"/>
+      <TextBlock x:Name="AgendaAskText" FontSize="14.5" TextWrapping="Wrap" VerticalAlignment="Center"/>
      </DockPanel>
     </Grid>
    </Border>
@@ -95,7 +109,13 @@
   </StackPanel>
   <StackPanel x:Name="TimerSection" Style="{StaticResource Section}">
    <DockPanel Style="{StaticResource SectionHead}"><Path Style="{StaticResource SectionIcon}" Data="{StaticResource TimerGlyph}"/><TextBlock x:Name="TimerLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/></DockPanel>
-   <Border Style="{StaticResource Card}">
+   <Border x:Name="TimerIdle" Style="{StaticResource Card}">
+    <StackPanel>
+     <UniformGrid x:Name="TimerChoices" Rows="1" Margin="-3,0"/>
+     <TextBlock x:Name="TimerHint" Style="{StaticResource CardText}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+    </StackPanel>
+   </Border>
+   <Border x:Name="TimerRunning" Style="{StaticResource Card}">
     <Grid>
      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <StackPanel VerticalAlignment="Center">
@@ -110,10 +130,11 @@
   </StackPanel>
   <StackPanel x:Name="ReadingSection" Style="{StaticResource Section}">
    <DockPanel Style="{StaticResource SectionHead}"><Path Style="{StaticResource SectionIcon}" Data="{StaticResource BookmarkGlyph}"/><TextBlock x:Name="ReadingLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/></DockPanel>
+   <Border x:Name="ReadingEmpty" Style="{StaticResource Card}"><TextBlock x:Name="ReadingHint" FontSize="14.5" TextWrapping="Wrap"/></Border>
    <Button x:Name="ReadingCard" Style="{StaticResource CardButton}" Click="Reading_Click">
     <Grid>
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-     <Border Width="44" Height="44" CornerRadius="10" Background="#C5403A" VerticalAlignment="Center"><TextBlock Text="PDF" Foreground="White" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+     <Border Width="44" Height="44" CornerRadius="10" Background="#C5403A" VerticalAlignment="Center"><TextBlock Text="PDF" Foreground="White" FontSize="14.5" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
      <StackPanel Grid.Column="1" Margin="14,0,10,0" VerticalAlignment="Center">
       <TextBlock x:Name="ReadingTitle" Style="{StaticResource CardTitle}"/>
       <TextBlock x:Name="ReadingDetail" Style="{StaticResource CardText}"/>
@@ -123,28 +144,50 @@
     </Grid>
    </Button>
   </StackPanel>
+  <StackPanel x:Name="NotesSection" Style="{StaticResource Section}">
+   <DockPanel Style="{StaticResource SectionHead}"><Path Style="{StaticResource SectionIcon}" Data="{StaticResource NoteGlyph}"/><TextBlock x:Name="NotesLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/></DockPanel>
+   <StackPanel x:Name="NotesRows"/>
+  </StackPanel>
   <StackPanel x:Name="CopiedSection" Style="{StaticResource Section}">
-   <DockPanel Margin="0,-6,0,2">
+   <DockPanel Margin="0,-6,0,2" MinHeight="32">
     <Button x:Name="CopiedClear" DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Margin="0" Padding="12,0" MinHeight="32" FontSize="13" Click="CopiedClear_Click"/>
     <Path Style="{StaticResource SectionIcon}" Margin="8,0,8,0" Data="{StaticResource ClipboardGlyph}"/>
     <TextBlock x:Name="CopiedLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/>
    </DockPanel>
+   <!-- Without a card and small: inside one it looked like a text the user had copied. -->
+   <Border x:Name="CopiedEmpty" Margin="8,0,0,0">
+    <DockPanel>
+     <Button x:Name="CopiedTurnOn" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0" VerticalAlignment="Center" Click="CopiedTurnOn_Click"/>
+     <TextBlock x:Name="CopiedHint" Style="{StaticResource CardText}" Margin="0" TextWrapping="Wrap" VerticalAlignment="Center"/>
+    </DockPanel>
+   </Border>
    <StackPanel x:Name="CopiedRows"/>
+   <DockPanel x:Name="CopiedNotice" Margin="8,6,0,0" MinHeight="32" Visibility="Collapsed">
+    <Button x:Name="CopiedUndo" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0" MinHeight="32" VerticalAlignment="Center" Click="CopiedUndo_Click"/>
+    <TextBlock x:Name="CopiedNoticeText" Style="{StaticResource CardText}" Margin="0" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+   </DockPanel>
   </StackPanel>
   <StackPanel x:Name="MachineSection" Style="{StaticResource Section}">
    <DockPanel Style="{StaticResource SectionHead}"><Path Style="{StaticResource SectionIcon}" Data="{StaticResource ComputerGlyph}"/><TextBlock x:Name="MachineLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/></DockPanel>
    <Border Style="{StaticResource Card}">
-    <StackPanel>
-     <Grid x:Name="DriveRow" Height="26"><Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" MinWidth="104"/></Grid.ColumnDefinitions>
-      <TextBlock x:Name="DriveName" FontSize="14" VerticalAlignment="Center"/><ProgressBar x:Name="DriveBar" Grid.Column="1" VerticalAlignment="Center"/><TextBlock x:Name="DriveText" Grid.Column="2" FontSize="13" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+    <StackPanel Grid.IsSharedSizeScope="True">
+     <Grid x:Name="DriveRow" Height="26"><Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" MinWidth="104" SharedSizeGroup="MachineText"/></Grid.ColumnDefinitions>
+      <TextBlock x:Name="DriveName" FontSize="14.5" VerticalAlignment="Center"/><ProgressBar x:Name="DriveBar" Grid.Column="1" VerticalAlignment="Center"/><TextBlock x:Name="DriveText" Grid.Column="2" Margin="12,0,0,0" FontSize="12.5" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
      </Grid>
-     <Grid x:Name="BatteryRow" Height="26"><Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" MinWidth="104"/></Grid.ColumnDefinitions>
-      <TextBlock x:Name="BatteryName" FontSize="14" VerticalAlignment="Center"/><ProgressBar x:Name="BatteryBar" Grid.Column="1" VerticalAlignment="Center"/><TextBlock x:Name="BatteryText" Grid.Column="2" FontSize="13" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+     <Grid x:Name="BatteryRow" Height="26"><Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" MinWidth="104" SharedSizeGroup="MachineText"/></Grid.ColumnDefinitions>
+      <TextBlock x:Name="BatteryName" FontSize="14.5" VerticalAlignment="Center"/><ProgressBar x:Name="BatteryBar" Grid.Column="1" VerticalAlignment="Center"/><TextBlock x:Name="BatteryText" Grid.Column="2" Margin="12,0,0,0" FontSize="12.5" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
      </Grid>
     </StackPanel>
    </Border>
   </StackPanel>
-  <TextBlock x:Name="OpenLabel" Style="{StaticResource SectionTitle}"/>
-  <UniformGrid x:Name="Shortcuts" Columns="5"/>
+  <StackPanel x:Name="OpenSection" Margin="0,0,0,10">
+   <DockPanel Style="{StaticResource SectionHead}"><Path Style="{StaticResource SectionIcon}" Data="{StaticResource OpenGlyph}"/><TextBlock x:Name="OpenLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/></DockPanel>
+   <UniformGrid x:Name="Shortcuts" Columns="5"/>
+  </StackPanel>
+  </StackPanel>
+  </StackPanel>
+  <StackPanel x:Name="Arranging" Visibility="Collapsed" Margin="0,0,0,8">
+   <StackPanel x:Name="ArrangeRows" Background="Transparent"/>
+  </StackPanel>
  </StackPanel>
 </UserControl>

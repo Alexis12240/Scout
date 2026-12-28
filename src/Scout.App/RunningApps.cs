@@ -27,7 +27,7 @@ internal static class RunningApps
     [return: MarshalAs(UnmanagedType.Bool)]
     static extern bool CloseHandle(IntPtr handle);
 
-    static string? TryReadExecutablePath(uint processId)
+    internal static string? TryReadExecutablePath(uint processId)
     {
         if (processId == 0)
         {
@@ -96,6 +96,8 @@ internal static class RunningApps
     internal static bool FocusMedia(NowPlayingSnapshot track)
     {
         string id=track.SourceAppId.ToLowerInvariant();
+        // The browser inside another application: the windows of Edge have nothing to do with it.
+        if(id.Contains("webview"))return false;
         string exe=id switch {
             var x when x.Contains("spotify")=>"spotify",
             var x when x.Contains("msedge")||x.Contains("microsoftedge")=>"msedge",
@@ -117,6 +119,20 @@ internal static class RunningApps
         }
         return first is {} match&&Activate(match);
     }
+
+    /// <summary>Asks Windows for the application itself: one with no window, or hidden in the tray, shows up again.</summary>
+    internal static bool ShowMediaApp(NowPlayingSnapshot track)
+    {
+        string? address=MediaAppAddress(track.SourceAppId);
+        if(address is null)return false;
+        try{Launcher.Open(address);return true;}
+        catch(Exception error) when(error is System.ComponentModel.Win32Exception or System.IO.IOException or InvalidOperationException){FailureLog.RecordTolerated(error,"now-playing-open");return false;}
+    }
+
+    /// <summary>Only a packaged application, by its identity, or Spotify, by its own scheme.</summary>
+    internal static string? MediaAppAddress(string id)
+        =>System.Text.RegularExpressions.Regex.IsMatch(id,@"^[A-Za-z0-9.\-]+_[a-z0-9]{13}![A-Za-z0-9._\-]+$")?"shell:AppsFolder\\"+id
+        :id.Equals("Spotify.exe",StringComparison.OrdinalIgnoreCase)?"spotify:":null;
 
     internal static bool Activate(WindowTarget window)
     {

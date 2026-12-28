@@ -39,7 +39,7 @@ internal sealed class SheetBoard : Panel, IScrollInfo
     Size view;
     (int Row, int Column)? current, anchor, head;
 
-    internal static Action<string> Copied = text => Clipboard.SetDataObject(text, true);
+    internal static Action<string> Copied = text => SharedClipboard.SetText(text).Observe("copy");
 
     /// <param name="terms">What is looked for, which is marked in amber.</param>
     public SheetBoard(SheetLook sheet, OfficePictures pictures, IReadOnlyList<string> terms)
@@ -157,8 +157,7 @@ internal sealed class SheetBoard : Panel, IScrollInfo
     void Copy()
     {
         // Another program may have the clipboard open; what was chosen stays, to try again.
-        try { if (SelectedText is { Length: > 0 } text) Copied(text); }
-        catch (ExternalException) { }
+        if (SelectedText is { Length: > 0 } text) Copied(text);
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)

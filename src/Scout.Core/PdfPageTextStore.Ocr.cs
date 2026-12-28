@@ -113,16 +113,15 @@ public sealed partial class PdfPageTextStore
             return;
         }
 
-        var terms = Ranking.Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var terms = WordEvidence.Terms(query);
         using var detail = db.CreateCommand();
         detail.CommandText = """
-            SELECT snippet(pdf_ocr_fts, 0, '[', ']', ' … ', 40), o.evidence, o.text
-            FROM pdf_ocr_fts
-            JOIN pdf_page_ocr o ON o.id = pdf_ocr_fts.rowid
-            WHERE pdf_ocr_fts.rowid = $id AND pdf_ocr_fts MATCH $q
+            SELECT o.evidence, o.text
+            FROM pdf_page_ocr o
+            WHERE o.id = $id
             """;
         detail.Parameters.Add("$id", SqliteType.Integer);
-        detail.Parameters.AddWithValue("$q", fts);
+        var previews = FtsSnippets.Read(db, "pdf_ocr_fts", 0, fts, selected.Select(row => row.RowId).ToArray(), token);
         using var cancelDetail = token.Register(detail.Cancel);
 
         foreach (var row in selected)
@@ -130,14 +129,15 @@ public sealed partial class PdfPageTextStore
             token.ThrowIfCancellationRequested();
             detail.Parameters["$id"].Value = row.RowId;
             using var dr = detail.ExecuteReader();
-            if (!dr.Read())
+            if (!previews.TryGetValue(row.RowId, out var preview) || !dr.Read())
             {
                 continue;
             }
 
-            var evidence = JsonSerializer.Deserialize<MediaEvidence[]>(dr.GetString(1)) ?? [];
-            string body = dr.GetString(2);
+            var evidence = JsonSerializer.Deserialize<MediaEvidence[]>(dr.GetString(0)) ?? [];
+            string body = dr.GetString(1);
             MediaEvidence? exact = null;
+            int best = 0;
             foreach (var item in evidence)
             {
                 if (item.LengthUtf16 <= 0 || item.StartUtf16 < 0 || item.StartUtf16 > body.Length - item.LengthUtf16)
@@ -145,24 +145,15 @@ public sealed partial class PdfPageTextStore
                     continue;
                 }
 
-                string normalized = Ranking.Normalize(body.Substring(item.StartUtf16, item.LengthUtf16));
-                bool matches = false;
-                for (int i = 0; i < terms.Length; i++)
-                {
-                    if (normalized.StartsWith(terms[i], StringComparison.Ordinal))
-                    {
-                        matches = true;
-                        break;
-                    }
-                }
-                if (matches)
+                int score = WordEvidence.Score(body.Substring(item.StartUtf16, item.LengthUtf16), terms);
+                if (score > best)
                 {
                     exact = item;
-                    break;
+                    best = score;
                 }
             }
 
-            hits.Add(new(row.Title, row.Path, Path.GetFileName(row.Root), dr.GetString(0), HitKinds.File)
+            hits.Add(new(row.Title, row.Path, Path.GetFileName(row.Root), preview, HitKinds.File)
             {
                 Media = exact ?? new("pdf_ocr", 0, 0, row.Page)
             });

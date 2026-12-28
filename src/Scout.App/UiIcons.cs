@@ -84,6 +84,7 @@ internal static class UiIcons
         ["scout-appearance"] = "PaintIcon",
         ["scout-identity"] = "PaintIcon",
         ["scout-semantic-settings"] = "SparklesIcon",
+        ["scout-widgets"] = "WidgetDrawerIcon",
         ["scout-favorites"] = "StarIcon",
         ["scout-ntfs"] = "ShieldIcon",
         ["scout-storage"] = "HardDriveIcon",
@@ -179,6 +180,8 @@ internal static class UiIcons
         "CaptureMaterialIcon",
         "CloseMaterialIcon",
         "TimerMaterialIcon",
+        "BellMaterialIcon",
+        "CalendarMaterialIcon",
         "CompactMaterialIcon",
         "DescriptionMaterialIcon",
         "EqualizerMaterialIcon",
@@ -215,7 +218,46 @@ internal static class UiIcons
         "DatabaseMaterialIcon",
         "TrashMaterialIcon",
         "HardDriveMaterialIcon",
-        "LayersMaterialIcon"
+        "LayersMaterialIcon",
+        "AddMaterialIcon",
+        "BackMaterialIcon",
+        "BatteryMaterialIcon",
+        "BluetoothMaterialIcon",
+        "BrainMaterialIcon",
+        "CastMaterialIcon",
+        "CenterMaterialIcon",
+        "CheckMaterialIcon",
+        "ClipboardMaterialIcon",
+        "CommandMaterialIcon",
+        "CopyMaterialIcon",
+        "CpuMaterialIcon",
+        "DownloadMaterialIcon",
+        "DragHandleMaterialIcon",
+        "ExitMaterialIcon",
+        "ExternalMaterialIcon",
+        "EyeMaterialIcon",
+        "HotspotMaterialIcon",
+        "LanguageMaterialIcon",
+        "LinkMaterialIcon",
+        "ListMaterialIcon",
+        "LockMaterialIcon",
+        "MaximizeMaterialIcon",
+        "MemoryMaterialIcon",
+        "MonitorMaterialIcon",
+        "MoonMaterialIcon",
+        "PanelLeftMaterialIcon",
+        "PinMaterialIcon",
+        "PowerMaterialIcon",
+        "RemoveMaterialIcon",
+        "RestoreMaterialIcon",
+        "ShieldMaterialIcon",
+        "StartupMaterialIcon",
+        "StopMaterialIcon",
+        "SunMoonMaterialIcon",
+        "TypeMaterialIcon",
+        "UpdateMaterialIcon",
+        "ViewSidebarMaterialIcon",
+        "WifiMaterialIcon"
     };
 
     static readonly Dictionary<string, string> MaterialNameKeys = new(StringComparer.OrdinalIgnoreCase)
@@ -294,9 +336,10 @@ internal static class UiIcons
         var name=key[..^4] switch {
             "Calculator"=>"Calculate","FileText"=>"Description","SkipBack"=>"SkipPrevious",
             "SkipForward"=>"SkipNext","Paint"=>"Palette","Music"=>"MusicNote","Activity"=>"Equalizer",
-            "Launcher"=>"Apps","AppWindow"=>"Apps",var other=>other
+            "Launcher"=>"Apps","AppWindow"=>"Apps","Reload"=>"Refresh","Minus"=>"Remove","Plus"=>"Add",
+            "PanelRight"=>"ViewSidebar",var other=>other
         };
-        var candidate=name=="MusicNote"?"MusicNoteIcon":name+"MaterialIcon";
+        var candidate=name switch{"MusicNote"=>"MusicNoteIcon","Sparkles"=>"SparklesGlassIcon",_=>name+"MaterialIcon"};
         return MaterialSymbolKeys.Contains(candidate)?candidate:key;
     }
     internal static bool IsMaterialSymbol(string? resourceKey) =>
@@ -598,6 +641,7 @@ internal static class UiIcons
         "scout-pref-busqueda-por-significado" => "SparklesIcon",
         "scout-pref-leer-texto-de-imagenes" or "scout-pref-ocr-selectivo-de-paginas-pdf" or "scout-pref-contenido-multimedia" => "ImageIcon",
         "scout-pref-transcribir-audio" => "MicIcon",
+        "scout-pref-lo-ultimo-que-abriste" => "FolderIcon",
         "scout-pref-motor" or "scout-pref-procesamiento" or "scout-pref-rutas-efectivas-del-motor" => "CpuIcon",
         _ => "SettingsIcon"
     };

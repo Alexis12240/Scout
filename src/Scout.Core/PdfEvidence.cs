@@ -20,6 +20,8 @@ public sealed class PdfSearchPage
         foreach(int letter in owner.Skip(start).Take(length).Where(i=>i>=0).Distinct())
         {
             var box=new EvidenceBox(places[letter*4],places[letter*4+1],places[letter*4+2],places[letter*4+3]);
+            // A space has no height, and would break the line in two.
+            if(box.Height<=.0005)continue;
             if(lines.Count>0&&lines[^1] is {} last&&box.X>=last.X-.002&&Math.Min(last.Y+last.Height,box.Y+box.Height)-Math.Max(last.Y,box.Y)>=.5*Math.Min(last.Height,box.Height))
             {
                 double top=Math.Min(last.Y,box.Y),right=Math.Max(last.X+last.Width,box.X+box.Width),bottom=Math.Max(last.Y+last.Height,box.Y+box.Height);
@@ -38,7 +40,7 @@ public static class PdfEvidence
     /// A page that cannot be read is passed over: the others still have their matches.</summary>
     public static IEnumerable<PdfSearchPage> SearchPages(string path,int first,CancellationToken token)
     {
-        using var pdf=PdfDocument.Open(path);
+        using var pdf=PdfDocument.Open(SharedFile.ReadAllBytes(path));
         int total=pdf.NumberOfPages;first=Math.Clamp(first,1,Math.Max(1,total));
         for(int i=0;i<Math.Min(total,MaxSearchedPages);i++)
         {
@@ -49,9 +51,16 @@ public static class PdfEvidence
             if(page is not null)yield return page;
         }
     }
-    static PdfSearchPage SearchPage(Page page)
+    /// <summary>False for a page that is only a picture.</summary>
+    public static bool HasText(string path,int page)
     {
-        var letters=DistinctGlyphs(page.Letters);var text=new StringBuilder(letters.Count+64);var owner=new List<int>(letters.Count+64);var places=new float[letters.Count*4];
+        using var pdf=PdfDocument.Open(SharedFile.ReadAllBytes(path));
+        return page>=1&&page<=pdf.NumberOfPages&&pdf.GetPage(page).Letters.Any(l=>!string.IsNullOrWhiteSpace(l.Value));
+    }
+    static PdfSearchPage SearchPage(Page page)=>SearchPage(page,DistinctGlyphs(page.Letters));
+    static PdfSearchPage SearchPage(Page page,List<Letter> letters)
+    {
+        var text=new StringBuilder(letters.Count+64);var owner=new List<int>(letters.Count+64);var places=new float[letters.Count*4];
         double width=Math.Max(1,(double)page.Width),height=Math.Max(1,(double)page.Height);
         for(int i=0;i<letters.Count;i++)
         {
@@ -78,10 +87,10 @@ public static class PdfEvidence
     static string Normalize(string text)=>string.Concat(Ranking.Normalize(text).Where(char.IsLetterOrDigit));
     public static PdfEvidencePage Locate(string path,string fragment,string query,CancellationToken token,int? targetPage=null)
     {
-        using var pdf=PdfDocument.Open(path);
+        using var pdf=PdfDocument.Open(SharedFile.ReadAllBytes(path));
         var clean=Regex.Replace(fragment,@"\[Página \d+\]", " ");
         var needle=Normalize(clean).Trim();if(needle.Length>180)needle=needle[..180];
-        PdfEvidencePage? lexical=null,prefix=null;int prefixPages=0;
+        PdfEvidencePage? lexical=null,prefix=null,passage=null;int prefixPages=0;double passageShare=0;
         var stop=new[]{"una","uno","los","las","del","por","que","con","para","the","and","this"};
         var words=Regex.Matches(query,@"[\p{L}\p{N}]{3,}").Select(m=>Normalize(m.Value)).Where(w=>!stop.Contains(w)).Distinct().Take(12).ToArray();
         (int Distinct,int Count) bestScore=(0,0);
@@ -96,6 +105,16 @@ public static class PdfEvidence
             string normalized=text.ToString();int at=needle.Length>=12?normalized.IndexOf(needle,StringComparison.Ordinal):-1;
             bool exact=at>=0;int length=needle.Length;
             if(at<0&&needle.Length>=32){at=normalized.IndexOf(needle[..32],StringComparison.Ordinal);length=32;}
+            if(at<0)
+            {
+                // Columns, tables and hyphens put the words of the index in another order: the page with most of them together.
+                var read=SearchPage(page,letters);
+                if(PassageLocator.Find([read.Text],fragment,query,token) is {} found&&found.Share>passageShare&&(found.Asked?read.Boxes(found.Start,found.Length):found.Spans.SelectMany(s=>read.Boxes(s.Start,s.Length)).ToArray()) is {Count:>0} places)
+                {
+                    passageShare=found.Share;
+                    passage=new(page.Number,(double)page.Width,(double)page.Height,places.Select(b=>new EvidenceBox(b.X*(double)page.Width,b.Y*(double)page.Height,b.Width*(double)page.Width,b.Height*(double)page.Height)).ToArray(),ScoutLocalization.Text(UiStrings.PdfEvidencePrefix,ScoutLocalization.CurrentLanguage));
+                }
+            }
             var ranges=new List<(int Start,int Length)>();(int Distinct,int Count) score=(0,0);
             if(at>=0)ranges.Add((at,Math.Min(length,normalized.Length-at)));
             else (ranges,score)=Passage(normalized,words);
@@ -107,7 +126,7 @@ public static class PdfEvidence
             if(at>=0){prefix=result;prefixPages++;continue;}
             if(score.CompareTo(bestScore)>0){bestScore=score;lexical=result;}
         }
-        return (prefixPages==1?prefix:lexical)??new PdfEvidencePage(targetPage is int known&&known>=1&&known<=pdf.NumberOfPages?known:1,1,1,Array.Empty<EvidenceBox>(),ScoutLocalization.Text(UiStrings.PdfEvidenceNotFound,ScoutLocalization.CurrentLanguage));
+        return (prefixPages==1?prefix:passage??lexical)??new PdfEvidencePage(targetPage is int known&&known>=1&&known<=pdf.NumberOfPages?known:1,1,1,Array.Empty<EvidenceBox>(),ScoutLocalization.Text(UiStrings.PdfEvidenceNotFound,ScoutLocalization.CurrentLanguage));
     }
 
     /// <summary>Simulated bold and OCR layers draw the same glyph twice at almost the same

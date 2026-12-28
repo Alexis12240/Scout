@@ -59,6 +59,7 @@ public partial class MainWindow
             liquidBackdrop=new LiquidBackdropCapture(this);
             liquidBackdrop.DragStateChanged+=OnLiquidBackdropDragStateChanged;
             liquidBackdrop.SceneChanged+=OnGlassSceneChanged;
+            liquidBackdrop.SceneShown+=after=>Frames.Glass(after);
             liquidBackdrop.StateChanged+=OnGlassStateChanged;
             AttachLegibility(liquidBackdrop);
             liquidBackdrop.AttachSurface(barGlass,isPrimary:true);
@@ -101,6 +102,7 @@ public partial class MainWindow
     {
         if(windowDragging==dragging)return;
         windowDragging=dragging;
+        HoldTints();
         if(dragging)BarGlow.Cancel();
         else if(queryBusy&&!exiting)BarGlow.SetSearching(true);
     }
@@ -109,6 +111,7 @@ public partial class MainWindow
     void OnGlassStateChanged(object? sender,EventArgs e)
     {
         widgetsPanel?.FollowCapture();
+        FollowPages();
         // With battery saver or a remote desktop nothing behind Scout can be read, and the glass alone would not protect the text.
         if(liquidBackdrop is {} backdrop&&lastLiquidRefractionSnapshot is {} last&&last.Unread!=backdrop.CannotRead)ApplyLiquidRefractionState();
     }
@@ -132,14 +135,19 @@ public partial class MainWindow
         if(!LiquidSpring.MotionEnabled)
         {
             playerMoving=false;
+            EndCoverTravel();
+            UpdatePlayingBars();
             FitCompactHeight();
             liquidBackdrop?.UpdateCrops();
             return;
         }
+        bool coverGoes=CoverCanTravel;
         playerMoving=true;
         playerProgress=NowPlayingStrip.ExpandProgress;
         if(playerProgress is <=0.001 or >=1.0)playerClosing=NowPlayingStrip.IsExpanded?0.0:1.0;
         FitCompactHeight();
+        // The window paints itself as it grows: the cover leaves its button only once it can be placed.
+        if(coverGoes)BeginCoverTravel();
         StartIslandMotion();
     }
 
@@ -206,20 +214,39 @@ public partial class MainWindow
             islandsTicking=true;
             islandsFused=Fusion.Prepare();
             islandClock.Reset();
+            HoldTints();
             CompositionTarget.Rendering+=OnIslandTick;
             IslandsGrid.LayoutUpdated+=OnIslandLayout;
         }
         DrawIslands();
     }
 
+    /// <summary>Between two islands there is one shadow. It is told whenever one of them comes, goes or changes its width.</summary>
+    void WatchShadows()
+    {
+        BarIsland.SizeChanged+=(_,_)=>ShareShadows();ResultsIsland.SizeChanged+=(_,_)=>ShareShadows();
+        ResultsIsland.IsVisibleChanged+=(_,_)=>ShareShadows();NowPlayingStrip.IsVisibleChanged+=(_,_)=>ShareShadows();
+    }
+    void ShareShadows()
+    {
+        if(NowPlayingStrip is null||ResultsIsland is null)return;
+        double bar=BarIsland.ActualWidth,player=NowPlayingStrip.Visibility==Visibility.Visible?NowPlayingBar.BarWidth:0,panel=ResultsIsland.Visibility==Visibility.Visible?ResultsIsland.ActualWidth:0;
+        BarShadow.Below=player>0?player:panel;
+        var strip=NowPlayingStrip.ContactShadowLayer;
+        strip.Above=player>0?bar:0;strip.Below=player>0?panel:0;
+        ResultsShadow.Above=panel>0?player>0?player:bar:0;
+    }
+
     void StopIslandMotion()
     {
         if(!islandsTicking)return;
         islandsTicking=false;
+        HoldTints();
         CompositionTarget.Rendering-=OnIslandTick;
         IslandsGrid.LayoutUpdated-=OnIslandLayout;
         ownGlass=1.0;
         Fusion.Hide();
+        if(panelLegibility is not null)panelLegibility.Joined=false;
         BarGlass.Opacity=ResultsGlass.Opacity=ResultsShadow.Opacity=1.0;
         NowPlayingStrip?.SetGlassOpacity(1.0);
         liquidBackdrop?.UpdateCrops();
@@ -232,42 +259,51 @@ public partial class MainWindow
     {
         double dt=islandClock.Advance(e);
         if(dt==0)return;
+        Scout.Core.ForegroundUse.NoteMovement();
         // Nobody can see a hidden window move: finish at once so its layout is right when it returns.
         if(exiting||!IsVisible||!LiquidSpring.MotionEnabled)dt=10.0;
         const double changeOfMind=0.12;
-        playerClosing=LiquidSpring.Sat(playerClosing+(NowPlayingStrip?.IsExpanded==true?-dt:dt)/changeOfMind);
+        if(!MoveBar(dt))return;
+        bool playerOut=NowPlayingStrip?.IsExpanded==true&&!barLeaving,held=BarHoldsDrops;
+        playerClosing=LiquidSpring.Sat(playerClosing+(playerOut?-dt:dt)/changeOfMind);
         panelClosing=LiquidSpring.Sat(panelClosing+(panelOpening?-dt:dt)/changeOfMind);
-        if(playerMoving&&NowPlayingStrip is {} strip)
+        if(playerMoving&&!held&&NowPlayingStrip is {} strip)
         {
-            double t=LiquidSpring.Sat(strip.ExpandProgress+(strip.IsExpanded?dt/LiquidIslandMotion.PlayerOpenSeconds:-dt/LiquidIslandMotion.PlayerCloseSeconds));
-            if(t==(strip.IsExpanded?1.0:0.0))
+            double t=LiquidSpring.Sat(strip.ExpandProgress+(playerOut?dt/LiquidIslandMotion.PlayerOpenSeconds:-dt/(barLeaving?CapsuleMotion.SwallowSeconds:LiquidIslandMotion.PlayerCloseSeconds)));
+            // Taken in by the bar that goes away, it stays out of sight without closing.
+            if(!barLeaving&&t==(playerOut?1.0:0.0))
             {
                 playerMoving=false;
                 strip.ShowProgress(t,IslandPose.None,0.0);
+                EndCoverTravel();
+                UpdatePlayingBars();
                 FitCompactHeight();
             }
-            else playerProgress=t;
+            else playerProgress=Math.Max(t,0.0001);
         }
-        if(panelMoving)
+        if(panelMoving&&!held)
         {
-            panelProgress=LiquidSpring.Sat(panelProgress+(panelOpening?dt/LiquidIslandMotion.PanelOpenSeconds:-dt/LiquidIslandMotion.PanelCloseSeconds));
-            if(panelProgress==(panelOpening?1.0:0.0))
+            panelProgress=LiquidSpring.Sat(panelProgress+(panelOpening?dt/LiquidIslandMotion.PanelOpenSeconds:-dt/(barLeaving?CapsuleMotion.SwallowSeconds:LiquidIslandMotion.PanelCloseSeconds)));
+            if(barLeaving)panelProgress=Math.Max(panelProgress,0.0001);
+            else if(panelProgress==(panelOpening?1.0:0.0))
             {
                 var done=resultsCollapseCompleted;
                 StopResultsIslandReveal();
                 done?.Invoke();
             }
         }
-        ownGlass=LiquidSpring.Sat(ownGlass+(playerMoving||panelMoving?-dt/0.05:dt/0.12));
-        if(!playerMoving&&!panelMoving&&ownGlass>=1.0){DrawIslands();StopIslandMotion();return;}
+        ownGlass=LiquidSpring.Sat(ownGlass+(playerMoving||panelMoving||barMoving?-dt/0.05:dt/0.12));
+        if(!playerMoving&&!panelMoving&&!barMoving&&ownGlass>=1.0){DrawIslands();StopIslandMotion();return;}
         DrawIslands();
     }
 
     void DrawIslands()
     {
         if(!islandsTicking||BarIsland is null||NowPlayingStrip is null||BarIsland.ActualWidth<2)return;
-        double width=BarIsland.ActualWidth,upperBottom=BarIsland.ActualHeight,upperWidth=width;
-        var bar=IslandPose.Rest(new Rect(0,0,width,upperBottom),LiquidIslandMotion.BarCornerRadius);
+        double width=BarIsland.ActualWidth,upperBottom=BarIsland.ActualHeight;
+        if(barMoving)ShowBar();
+        var bar=IslandPose.Rest(BarBox,LiquidIslandMotion.BarCornerRadius);
+        double upperWidth=bar.Box.Width;
         var player=IslandPose.None;
         double push=0.0;
         if(NowPlayingStrip.Visibility==Visibility.Visible)
@@ -277,6 +313,8 @@ public partial class MainWindow
             if(playerMoving)
             {
                 NowPlayingStrip.ShowProgress(Math.Clamp(playerProgress,0.0001,0.9999),player,rest.Top);
+                // After the island: the cover lands on it, and follows it while it settles.
+                ShowCoverTravel(rest);
                 // The player pushes the results down on its way out and lets them rise again on its way in.
                 push=Math.Clamp(player.Box.Bottom-rest.Bottom,-(NowPlayingBar.BarHeight+NowPlayingBar.IslandGap),NowPlayingBar.IslandGap);
             }
@@ -303,6 +341,7 @@ public partial class MainWindow
             }
         }
         double own=islandsFused?ownGlass:1.0;
+        if(panelLegibility is not null)panelLegibility.Joined=panelMoving&&islandsFused;
         BarGlass.Opacity=own;
         NowPlayingStrip.SetGlassOpacity(playerMoving?islandsFused?0.0:player.Content:own);
         ResultsGlass.Opacity=ResultsShadow.Opacity=panelMoving?islandsFused?0.0:panel.Content:own;
@@ -369,16 +408,18 @@ public partial class MainWindow
             transparency,
             unread);
         if(!force&&lastLiquidRefractionSnapshot==snapshot)return;
-        lastLiquidRefractionSnapshot=snapshot;
+        var look=choice.Look(highContrast,transparency,unread);
 
         LiquidBrushes.ActiveBackdropTint=tint;
         // "Transparency" off: no glass anywhere, only a plain and opaque background.
         bool plain=!settings.UseBackdrop;
         ThemePalette.SetPlain(System.Windows.Application.Current.Resources,plain);
+        bool wait=BlendGlass(look,()=>LiquidBrushes.CreateFrost(isDark));
+        lastLiquidRefractionSnapshot=snapshot;
+        if(wait)return;
         var barTint=LiquidBrushes.CreateBarGlass(tint);
         var panelTint=LiquidBrushes.CreatePanelGlass(tint);
         var glassBorder=LiquidBrushes.CreateGlassBorder();
-        var look=choice.Look(highContrast,transparency,unread);
         var borderThickness=look.Border;
 
         // With Windows' "Transparency effects" off, and wherever the desktop cannot be read, an almost solid black takes its place.
@@ -704,7 +745,7 @@ public partial class MainWindow
         Language=XmlLanguage.GetLanguage(UiText.Language);
         if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;
         trayMenu?.Dismiss();actionPanel?.Close();
-        NameFilters();
+        NameFilters();NameShortcuts();
         if(RootFilter.Items.Count>0)RootFilter.Items[0]=UiText.Get(UiStrings.SearchAllFolders);
         foreach(var item in results.Visible)item.RefreshLanguage();
         visibleResultsView?.Refresh();
