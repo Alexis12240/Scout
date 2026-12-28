@@ -10,10 +10,14 @@ using Scout.Glass;
 /// letter at a time, the rings of the voice, the photo that grows and what is thrown.</summary>
 static class TouchChecks
 {
-    internal static void Run(Action<bool, string> check, Func<FrameworkElement, double, double, Window> page, Action<int> pump, Action<Window, string> draw)
+    internal static void Run(Action<bool, string> told, Func<FrameworkElement, double, double, Window> page, Action<int> pump, Action<Window, string> draw)
     {
         // A server without a screen may come with the animations of Windows off: then there is nothing to look at, only that all is in its place.
         Console.WriteLine("Touches: motion " + Motion.Level);
+        LiquidPress.Register();
+        // Every fault is told at once.
+        var faults = new List<string>();
+        void check(bool right, string what) { if (right) told(true, what); else { faults.Add(what); Console.WriteLine("FAIL " + what); } }
         SlidingOff(check, page, pump);
         Icons(check, page, pump, draw);
         Letters(check, page, pump, draw);
@@ -22,6 +26,7 @@ static class TouchChecks
         Places(check);
         Opened(check);
         Elsewhere(check);
+        told(faults.Count == 0, "touches: all of them" + string.Concat(faults.Select(fault => Environment.NewLine + fault)));
     }
 
     static void SlidingOff(Action<bool, string> check, Func<FrameworkElement, double, double, Window> page, Action<int> pump)
