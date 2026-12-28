@@ -330,6 +330,16 @@ Sale de `feature/cristal-version-2`. Alexis eligió estas catorce. La portada vi
 
 Todo respeta «Animaciones» apagadas. Se prueba con `Scout.Screens.Checks` y `Scout.Startup.Checks -- --small-touches`.
 
+## Órdenes dichas de otra manera (28 de diciembre): en `feature/cristal-ordenes-voz`, sin unir y sin verse en la laptop
+
+Alexis dictó «Sube el brillo al cien por ciento»: se escribió bien y se buscó como archivo. Las reglas solo conocían los números en cifras y una forma de cada verbo.
+
+- `OrderText.Plain` deja cada orden en su forma simple antes de mirar las reglas: «¿puedes abrir…?», «quiero que subas…», «por favor». Lo que no empieza por el verbo de una orden queda igual y se busca.
+- `SpokenLevel` lee el nivel de una frase entera: cifras, palabras, «a la mitad», «al máximo», «un veinte por ciento más» y los finales que el dictado pierde («al máxi»). Sustituye a la regla que tomaba cualquier «volumen 3» por una orden: «Manga volumen 3» ya es una búsqueda.
+- `DictationText.FixAppNames` compara también cómo suenan los nombres y si se oyeron en dos palabras: «anti gravity», «antigraviti», «guasap». Si la aplicación no está, un aviso lo dice y las palabras quedan como búsqueda.
+- Medido con `LiveRecognizer` y tres voces sintéticas en español que dicen 32 frases: de 90 órdenes se cumplían 38 y ahora 71; ninguna hizo otra cosa. Falta la voz de Alexis.
+- TinyASR (Telegram) medido con las mismas grabaciones: palabras mal en órdenes 9 %, con ruido 14 %, con película 22 %; Kroko 3, 4 y 11 %. Usa unos 110 MB frente a 280 y su licencia es GPL 3. No se cambia.
+
 ## Dónde está todo
 
 | Rama | Qué es |

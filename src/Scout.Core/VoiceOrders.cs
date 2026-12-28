@@ -49,6 +49,9 @@ public static class VoiceOrders
     {
         if (int.TryParse(order.Value, NumberStyles.None, CultureInfo.InvariantCulture, out int asked))
             return asked <= 100 ? asked : null;
+        // «Un veinte por ciento más»
+        if (order.Value is ['+' or '-', ..] && int.TryParse(order.Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int change))
+            return Math.Clamp(now + change, 0, 100);
         string way = order.Value ?? order.CommandId ?? "";
         if (way.EndsWith("up", StringComparison.Ordinal)) return Math.Min(100, now + Step);
         if (way.EndsWith("down", StringComparison.Ordinal)) return Math.Max(0, now - Step);
@@ -63,6 +66,8 @@ public static class VoiceOrders
         if (wanted.Length == 0)
             return null;
         return applications.FirstOrDefault(app => Ranking.Normalize(app.Title).Trim() == wanted)
-            ?? applications.FirstOrDefault(app => $" {Ranking.Normalize(app.Title).Trim()} ".Contains($" {wanted} ", StringComparison.Ordinal));
+            ?? applications.FirstOrDefault(app => $" {Ranking.Normalize(app.Title).Trim()} ".Contains($" {wanted} ", StringComparison.Ordinal))
+            // Heard in two words: «anti gravity».
+            ?? applications.FirstOrDefault(app => DictationText.Letters(app.Title) is { Length: > 0 } letters && letters == DictationText.Letters(wanted));
     }
 }

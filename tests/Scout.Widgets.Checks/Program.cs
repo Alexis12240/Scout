@@ -409,7 +409,7 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
         Check(!TimerText.Asks(text), $"«{text}» does not open the timer");
     void Said(string text, int seconds, string? name = null) =>
         Check(TimerText.Ordered(text) is { } read && read.Time == TimeSpan.FromSeconds(seconds) && read.Name == name, $"«{text}» said is a timer");
-    Said("Pon un temporizador de 10 minutos.", 600); Said("¿Ponme un temporizador de diez minutos?", 600); Said("Temporizador de media hora", 1800); Said("pon un temporizador de una hora y media", 5400);
+    Said("Pon un temporizador de 10 minutos.", 600); Said("¿Puedes poner un temporizador de cinco minutos, por favor?", 300); Said("Quiero que pongas un temporizador de diez minutos", 600); Said("¿Ponme un temporizador de diez minutos?", 600); Said("Temporizador de media hora", 1800); Said("pon un temporizador de una hora y media", 5400);
     Said("Avísame en veinticinco minutos.", 1500); Said("avísame dentro de una hora", 3600); Said("pon un temporizador de cinco minutos para la pasta", 300, "la pasta"); Said("Set a timer for twenty five minutes.", 1500); Said("remind me in half an hour", 1800);
     foreach (var text in new[] { "25 min", "pon música", "avísame", "avísame cuando llegue", "abre el temporizador" })
         Check(TimerText.Ordered(text) is null && !TimerText.Asks(text), $"«{text}» said is another order");

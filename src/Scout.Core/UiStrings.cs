@@ -2190,6 +2190,7 @@ public static partial class UiStrings
     public static readonly UiString VoiceBrightness=S("Voice.Brightness","Brillo al {0} %","Brightness at {0}%");
     public static readonly UiString VoiceNoVolume=S("Voice.NoVolume","No se pudo cambiar el volumen","Could not change the volume");
     public static readonly UiString VoiceNoBrightness=S("Voice.NoBrightness","No se pudo cambiar el brillo","Could not change the brightness");
+    public static readonly UiString VoiceNoApplication=S("Voice.NoApplication","No encontré «{0}» entre tus aplicaciones","«{0}» is not among your applications");
     public static readonly UiString VoiceMuted=S("Voice.Muted","Sonido silenciado","Sound muted");
     public static readonly UiString VoiceSounding=S("Voice.Sounding","Sonido activado","Sound on");
     public static readonly UiString VoiceNothingPlaying=S("Voice.NothingPlaying","No hay nada sonando","Nothing is playing");

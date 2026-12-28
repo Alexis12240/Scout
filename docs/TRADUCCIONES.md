@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2225 (`es-MX` / `en-US`)  
-- `Scout.App`: 1806 claves
+**Total de claves sincronizadas:** 2226 (`es-MX` / `en-US`)  
+- `Scout.App`: 1807 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -2239,6 +2239,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Voice.Brightness` | `Scout.App` | `VoiceBrightness` | Brillo al {0} % | Brightness at {0}% |
 | `Voice.NoVolume` | `Scout.App` | `VoiceNoVolume` | No se pudo cambiar el volumen | Could not change the volume |
 | `Voice.NoBrightness` | `Scout.App` | `VoiceNoBrightness` | No se pudo cambiar el brillo | Could not change the brightness |
+| `Voice.NoApplication` | `Scout.App` | `VoiceNoApplication` | No encontré «{0}» entre tus aplicaciones | «{0}» is not among your applications |
 | `Voice.Muted` | `Scout.App` | `VoiceMuted` | Sonido silenciado | Sound muted |
 | `Voice.Sounding` | `Scout.App` | `VoiceSounding` | Sonido activado | Sound on |
 | `Voice.NothingPlaying` | `Scout.App` | `VoiceNothingPlaying` | No hay nada sonando | Nothing is playing |

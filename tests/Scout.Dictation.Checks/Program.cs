@@ -562,7 +562,7 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
 // 9. Live dictation: names of applications and level of the voice
 // ============================================================================
 {
-    string[] apps = ["Spotify", "Bloc de notas", "Word", "WhatsApp", "Visual Studio Code", "Fotos"];
+    string[] apps = ["Spotify", "Bloc de notas", "Word", "WhatsApp", "Visual Studio Code", "Fotos", "Antigravity", "PowerPoint"];
     string Fix(string text) => DictationText.FixAppNames(text, apps);
     Check(Fix("Abre Spotific") == "Abre Spotify", "names_after_open");
     Check(Fix("Abre el blog de notas") == "Abre el Bloc de notas", "names_with_article_and_several_words");
@@ -571,6 +571,13 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     Check(Fix("Busca el blog de notas") == "Busca el blog de notas", "names_only_where_an_app_is_named");
     Check(Fix("Abre la carpeta de descargas") == "Abre la carpeta de descargas", "names_unknown_left_alone");
     Check(Fix("Abre spotify") == "Abre spotify", "names_already_right_left_alone");
+    foreach (string heard in new[] { "Abre anti gravity", "Abre anti-gravity", "Abre antigarity", "Abre antigraviti", "Abre antigravite", "Abre antiguavidy" })
+        Check(Fix(heard) == "Abre Antigravity", $"names_by_ear ({heard} -> {Fix(heard)})");
+    Check(Fix("Abre guasap") == "Abre WhatsApp" && Fix("Abre watsap") == "Abre WhatsApp" && Fix("Abre Espotifai") == "Abre Spotify" && Fix("Abre Power Points") == "Abre PowerPoint", "names_as_they_sound_in_spanish");
+    Check(Fix("Quiero que abras Spotific") == "Quiero que abras Spotify" && Fix("Oye Scout, abre Spotific") == "Oye Scout, abre Spotify" && Fix("¿Puedes abrir el blog de notas") == "¿Puedes abrir el Bloc de notas", "names_after_a_longer_order");
+    Check(Fix("Abre antigraviti por favor") == "Abre Antigravity por favor", "names_before_please");
+    Check(Fix("Quiero que abra santigravity") == "Quiero que abra Antigravity" && Fix("Quiero que abra santi gravite") == "Quiero que abra Antigravity" && Fix("Quiero que abra Spotify") == "Quiero que abra Spotify", "names_joined_to_the_verb");
+    Check(Fix("Abre la gravedad") == "Abre la gravedad" && Fix("Abre palabra") == "Abre palabra", "names_far_away_left_alone");
     Check(Fix("Abre") == "Abre" && Fix("") == "" && DictationText.FixAppNames("Abre Spotific", []) == "Abre Spotific", "names_nothing_to_fix");
 
     var random = new Random(3);

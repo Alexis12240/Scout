@@ -89,7 +89,7 @@ public static class DictationText
 
     static readonly HashSet<string> OpenVerbs = new(StringComparer.Ordinal)
     {
-        "abre", "abrir", "abreme", "cierra", "cerrar", "inicia", "iniciar", "lanza", "ejecuta", "open", "close", "launch", "start"
+        "abre", "abrir", "abras", "abra", "abres", "abreme", "cierra", "cerrar", "cierres", "inicia", "iniciar", "lanza", "ejecuta", "open", "close", "launch", "start"
     };
 
     static readonly HashSet<string> Articles = new(StringComparer.Ordinal) { "el", "la", "los", "las", "the" };
@@ -104,10 +104,11 @@ public static class DictationText
         }
 
         string[] words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        int start = OpenVerbs.Contains(Letters(words[0])) ? 1 : Array.FindLastIndex(words, word => Letters(word) is "en" or "on") + 1;
-        if (start == 1 && words.Length > 2 && Articles.Contains(Letters(words[1])))
+        int verb = OrderText.VerbAt(words, called: true);
+        int start = verb >= 0 && OpenVerbs.Contains(Letters(words[verb])) ? verb + 1 : Array.FindLastIndex(words, word => Letters(word) is "en" or "on") + 1;
+        if (verb >= 0 && start == verb + 1 && words.Length > start + 1 && Articles.Contains(Letters(words[start])))
         {
-            start = 2;
+            start++;
         }
 
         if (start == 0 || start >= words.Length)
@@ -115,33 +116,62 @@ public static class DictationText
             return text;
         }
 
-        string heard = Letters(string.Concat(words[start..]));
+        int end = OrderText.EndOf(words, start + 1);
+        string heard = Letters(string.Concat(words[start..end]));
+        // «Que abras Antigravity» is heard as «que abra santigravity».
+        if (verb >= 0 && Letters(words[verb]) == "abra" && heard.Length > 5 && heard[0] == 's' && "aeiou".Contains(heard[1]) && !titles.Any(title => Letters(title).StartsWith('s') && EditDistance(Letters(title), heard) < 3))
+        {
+            heard = heard[1..];
+        }
+
+        string sound = Sound(heard);
         string? best = null;
         int least = heard.Length >= 8 ? 3 : heard.Length >= 5 ? 2 : 1;
         foreach (string title in titles)
         {
-            string name = Letters(title);
-            if (name.Length < 4 || heard.Length == 0 || name[0] != heard[0] || Math.Abs(name.Length - heard.Length) >= least)
+            string name = Letters(title), like = Sound(name);
+            if (name == heard)
+            {
+                // Right, except perhaps for being heard in pieces: «anti gravity».
+                return Ranking.Normalize(string.Join(' ', words[start..end])).Trim(' ', '.', ',') == Ranking.Normalize(title) ? text : string.Join(' ', words[..start].Append(title).Concat(words[end..]));
+            }
+
+            if (name.Length < 4 || sound.Length == 0 || like.Length == 0 || like[0] != sound[0] || Math.Min(Math.Abs(name.Length - heard.Length), Math.Abs(like.Length - sound.Length)) >= least)
             {
                 continue;
             }
 
-            int distance = EditDistance(heard, name);
-            if (distance == 0)
-            {
-                return text;
-            }
-
+            int distance = Math.Min(EditDistance(heard, name), EditDistance(sound, like));
             if (distance < least)
             {
                 (least, best) = (distance, title);
             }
         }
 
-        return best is null ? text : string.Join(' ', words[..start].Append(best));
+        return best is null ? text : string.Join(' ', words[..start].Append(best).Concat(words[end..]));
     }
 
-    static string Letters(string text)
+    /// <summary>How a name sounds to who writes it by ear in Spanish: «guasap» and «WhatsApp», «espotifai» and «Spotify».</summary>
+    static string Sound(string letters)
+    {
+        var heard = new StringBuilder(letters.Length + 1);
+        for (int i = 0; i < letters.Length; i++)
+        {
+            char c = letters[i], next = i + 1 < letters.Length ? letters[i + 1] : ' ';
+            if (i == 0 && c == 's' && "bcdfgklmnpqtv".Contains(next)) heard.Append('e');
+            if (i == 0 && c is 'g' or 'h' && next == 'u' && letters.Length > 2 && "aeio".Contains(letters[2])) { c = 'w'; i++; }
+            else if (c == 'p' && next == 'h') { c = 'f'; i++; }
+            else if (c == 'h') { if (i == 0 || letters[i - 1] != 'c') continue; }
+            else if (c == 'c' && next != 'h') c = next is 'e' or 'i' ? 's' : 'k';
+            else if (c == 'q') c = 'k';
+            else c = c switch { 'v' => 'b', 'z' => 's', 'y' => 'i', _ => c };
+            if (heard.Length == 0 || heard[^1] != c) heard.Append(c);
+        }
+
+        return heard.ToString();
+    }
+
+    internal static string Letters(string text)
     {
         var kept = new StringBuilder(text.Length);
         foreach (char c in text.Normalize(NormalizationForm.FormD))

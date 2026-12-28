@@ -50,7 +50,8 @@ public partial class MainWindow
                 case VoiceActionKind.OpenApp:
                     if(VoiceOrders.Application(order.Target,apps.OrderByDescending(app=>settings.UseCounts.TryGetValue(app.Path,out int times)?times:0).ToList()) is {} app)
                         await ExecuteItem(new ResultItem(app,ResultGroups.Applications));
-                    return; // Not installed: the words stay as a search.
+                    else Notify(UiText.Get(UiStrings.VoiceNoApplication,order.Target!)); // The words stay as a search.
+                    return;
                 case VoiceActionKind.SetVolume:case VoiceActionKind.SetBrightness:await VoiceLevel(order);return;
                 case VoiceActionKind.ToggleMute:await VoiceMute(order.Value!="off");return;
                 case VoiceActionKind.MediaPlayPause:case VoiceActionKind.MediaNext:case VoiceActionKind.MediaPrevious:await VoicePlayback(order);return;
