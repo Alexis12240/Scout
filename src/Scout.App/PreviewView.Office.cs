@@ -29,7 +29,9 @@ public partial class PreviewView
         switch (ext)
         {
             case ".xlsx": workbookLook = await Task.Run(() => ReadWorkbook(hit.Path, token), token); break;
-            case ".docx": wordSheet = await Task.Run(() => ReadSheet(hit.Path, token), token); break;
+            case ".docx":
+                if (await Task.Run(() => ReadSheet(hit.Path, token), token) is var (sheet, pages)) (wordSheet, wordPages) = (sheet, pages);
+                break;
             case ".pptx": slideDeck = await Task.Run(() => ReadDeck(hit.Path, token), token); break;
         }
         token.ThrowIfCancellationRequested();
@@ -270,6 +272,11 @@ public partial class PreviewView
 
     async Task LoadWordDocumentPreviewAsync(Hit hit, IndexStore store, string query)
     {
+        if (wordSheet is { } sheet && wordPages is { } pages)
+        {
+            await ShowPaperAsync(sheet, pages, hit, query);
+            return;
+        }
         WordDocumentModel? model = null;
         try
         {
@@ -298,90 +305,9 @@ public partial class PreviewView
         }
 
         ShowSurface(PreviewSurface.Text);
-        if (wordSheet is { } sheet)
-        {
-            var pictures = new OfficePictures(hit.Path, cancellation.Token);
-            DrawWordSheet(sheet, pictures, model, hit, query, null, cancellation.Token);
-            if (sheet.Pages > 0) ShowFact(Counted(sheet.Pages, UiStrings.PreviewOnePage, UiStrings.PreviewPages)); else _ = ShowFileSize(hit.Path);
-            OpenFind(query, (typed, token) =>
-            {
-                DrawWordSheet(sheet, pictures, model, hit, query, typed, token);
-                return Task.CompletedTask;
-            });
-            return;
-        }
         await RenderWordDocumentAsync(model, hit, query, null, cancellation.Token);
         _ = ShowFileSize(hit.Path);
         if (!cancellation.IsCancellationRequested) OpenFind(query, (typed, token) => RenderWordDocumentAsync(model, hit, query, typed, token));
-    }
-
-    static WordSheet? ReadSheet(string path, CancellationToken token)
-    {
-        try
-        {
-            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            return WordSheet.Read(file, 20_000, token);
-        }
-        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException or FormatException) { return null; }
-    }
-
-    /// <param name="typed">What was written in the search of the document, or null for what was searched in Scout.</param>
-    void DrawWordSheet(WordSheet whole, OfficePictures pictures, WordDocumentModel model, Hit hit, string query, string? typed, CancellationToken token)
-    {
-        var sheet = PartWithPassage(whole, hit, query, typed);
-        ResetTextCardFrame(documentSheet: true, codeSheet: false);
-        textBarIsWordDocument = true;
-        matchAnchors.Clear();
-        syntaxRuns.Clear();
-        primaryWashParagraphs.Clear();
-        primaryMatchParagraph = null;
-        primaryMatchOffset = 0;
-        currentMatchIndex = 0;
-
-        var terms = typed is null ? DocumentTerms(hit, query, words => WordPaper.Texts(sheet).Any(text => ContainsAnyTerm(text, words))) : [typed];
-        string? section = typed is not null ? null : model.FindMatchingSection(!string.IsNullOrWhiteSpace(hit.Preview) ? hit.Preview : query) ?? (string.IsNullOrWhiteSpace(query) ? null : model.FindMatchingSection(query));
-        var written = new List<(Paragraph Drawn, string Text, string? Heading)>();
-        var document = WordPaper.Draw(sheet, pictures, terms, (paragraph, mark, place, heading) => matchAnchors.Add((paragraph, mark, place, heading)),
-            (paragraph, text, heading) => written.Add((paragraph, text, heading)));
-        if (sheet.Truncated)
-        {
-            var notice = new Paragraph(new Run(UiText.Get(UiStrings.PreviewLimited).TrimStart('\r', '\n'))) { FontSize = 11 };
-            notice.SetResourceReference(TextElement.ForegroundProperty, "Muted");
-            document.Blocks.Add(notice);
-        }
-        Text.Document = document;
-        shownPaper = sheet;
-        FitPaper();
-
-        matchesArePartial = sheet.Truncated;
-        WrapButton.Visibility = Visibility.Collapsed;
-        ShowWrap();
-        int start;
-        if (typed is null && PassageLocator.Find(written.Select(w => w.Text).ToArray(), hit.Preview, query, token) is { } found)
-        {
-            start = StartAtPassage(written.Select(w => (w.Drawn, w.Text)).ToArray(), found, terms);
-            section = written[found.Piece].Heading;
-        }
-        else start = section is null ? 0 : Math.Max(0, matchAnchors.FindIndex(a => string.Equals(a.Label, section, StringComparison.OrdinalIgnoreCase)));
-        TextLineLabel.Text = string.IsNullOrWhiteSpace(section) ? "" : UiText.Get(UiStrings.PillReasonSection, TruncateLabel(section, 48));
-        ShowFirstTextMatch(start, token);
-    }
-
-    /// <summary>The paper takes the width there is. When it is little, first its margins give way and then the whole sheet is seen smaller.</summary>
-    void FitPaper()
-    {
-        if (shownPaper is not { } sheet || TextPanel.ActualWidth < 40) return;
-        const double bar = 20, least = 28, most = 1.25;
-        double room = Math.Min(TextPanel.ActualWidth, (sheet.Width + bar) * most), sides = sheet.Margins.Left + sheet.Margins.Right, text = sheet.Width - sides;
-        double width = Math.Clamp(room - bar, Math.Min(sheet.Width, text + 2 * least), sheet.Width), kept = sides > 0 ? (width - text) / sides : 0;
-        TextCardFrame.Width = room;
-        TextCardFrame.HorizontalAlignment = HorizontalAlignment.Center;
-        TextCardFrame.Padding = new Thickness(0);
-        double zoom = (room - 2) / (width + bar);
-        Text.LayoutTransform = new ScaleTransform(zoom, zoom);
-        TextOptions.SetTextFormattingMode(Text, TextFormattingMode.Ideal);
-        Text.Document.PagePadding = new Thickness(sheet.Margins.Left * kept, Math.Min(sheet.Margins.Top, 56), sheet.Margins.Right * kept, Math.Min(sheet.Margins.Bottom, 56));
-        DrawTextTicks();
     }
 
     static IEnumerable<string> WordTexts(WordDocumentModel model) => model.Blocks.SelectMany(block => block switch

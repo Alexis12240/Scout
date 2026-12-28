@@ -80,8 +80,6 @@ public partial class PreviewView : UserControl, IDisposable
     SlideDeck? slideDeck;
     OfficePictures? slidePictures;
     SlideSelection? slideSelection;
-    /// <summary>How the Word document looks, or null when only its text is known; and the one that is on the screen.</summary>
-    WordSheet? wordSheet, shownPaper;
 
     WorkbookModel? activeWorkbook;
     List<string> activeExcelTerms = [];
@@ -110,7 +108,7 @@ public partial class PreviewView : UserControl, IDisposable
     PreviewSurface structuredOfficeSurface = PreviewSurface.Text;
     string structuredOfficeNote = "";
 
-    enum PreviewSurface { Text, Office, Shell, Pdf, Html, Picture, Video, Folder, Application, Nothing }
+    enum PreviewSurface { Text, Paper, Office, Shell, Pdf, Html, Picture, Video, Folder, Application, Nothing }
 
     static string ToggleToMatchesLabel => UiText.Get(UiStrings.PreviewToggleToMatches);
     static string ToggleToVisualLabel => UiText.Get(UiStrings.PreviewToggleToVisual);
@@ -213,6 +211,8 @@ public partial class PreviewView : UserControl, IDisposable
             else run.SetResourceReference(TextElement.ForegroundProperty, "Ink");
         }
         for (int i = 0; i < matchAnchors.Count; i++) matchAnchors[i].Mark.Show(i == currentMatchIndex);
+        wordBoard?.DrawMarks();
+        DrawPaperTicks();
         foreach (var p in primaryWashParagraphs)
         {
             p.Background = lineWashBrush;
@@ -228,7 +228,9 @@ public partial class PreviewView : UserControl, IDisposable
         TextPanel.Visibility = surface == PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
         Text.Visibility = surface == PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
         ShowTools();
-        TextTools.Visibility = TextLineLabel.Visibility = surface == PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
+        PaperHost.Visibility = surface == PreviewSurface.Paper ? Visibility.Visible : Visibility.Collapsed;
+        if (surface == PreviewSurface.Paper) WrapButton.Visibility = Visibility.Collapsed;
+        TextTools.Visibility = TextLineLabel.Visibility = surface is PreviewSurface.Text or PreviewSurface.Paper ? Visibility.Visible : Visibility.Collapsed;
         // The code of a page is read as any other code, with the way back to the page beside it.
         HtmlTools.Visibility = html is not null && surface is PreviewSurface.Html or PreviewSurface.Text ? Visibility.Visible : Visibility.Collapsed;
         PictureTools.Visibility = surface == PreviewSurface.Picture ? Visibility.Visible : Visibility.Collapsed;
@@ -263,11 +265,6 @@ public partial class PreviewView : UserControl, IDisposable
     void ResetTextCardFrame(bool documentSheet, bool codeSheet)
     {
         UsePaper(TextCardFrame, documentSheet);
-        shownPaper = null;
-        TextCardFrame.ClearValue(WidthProperty);
-        TextCardFrame.ClearValue(HorizontalAlignmentProperty);
-        Text.ClearValue(LayoutTransformProperty);
-        Text.ClearValue(TextOptions.TextFormattingModeProperty);
         if (documentSheet)
         {
             TextCardFrame.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
@@ -480,7 +477,7 @@ public partial class PreviewView : UserControl, IDisposable
         slideDeck = null;
         slidePictures = null;
         slideSelection = null;
-        wordSheet = null;
+        ClosePaper();
         workbookLook = null;
         sheetPictures = null;
         sheetBoard = null;

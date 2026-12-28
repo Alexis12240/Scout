@@ -161,12 +161,13 @@ public partial class PreviewView
         find.Visibility = Visibility.Collapsed;
         textTicks.Clear();
         officeTicks.Clear();
+        paperTicks.Clear();
         pdfTicks.Clear();
         ShowTools();
     }
 
     void ShowTools() => ToolsRow.Visibility = !beside && (
-        currentSurface is PreviewSurface.Pdf or PreviewSurface.Picture or PreviewSurface.Html || html is not null && currentSurface == PreviewSurface.Text || searchAgain is not null && currentSurface is PreviewSurface.Text or PreviewSurface.Office) ? Visibility.Visible : Visibility.Collapsed;
+        currentSurface is PreviewSurface.Pdf or PreviewSurface.Picture or PreviewSurface.Html || html is not null && currentSurface == PreviewSurface.Text || searchAgain is not null && currentSurface is PreviewSurface.Text or PreviewSurface.Paper or PreviewSurface.Office) ? Visibility.Visible : Visibility.Collapsed;
 
     // Looking for «.pdf» finds files, not words inside them.
     static string Looked(string query)
@@ -207,6 +208,7 @@ public partial class PreviewView
         if (currentSurface == PreviewSurface.Pdf) { JumpToPdfMatch(Neighbor(CurrentPdfMatchIndex, by, pdfMatches.Count)); return; }
         if (!searchDone.IsCompleted) return;
         if (currentSurface == PreviewSurface.Html) StepInPage(by);
+        else if (currentSurface == PreviewSurface.Paper) JumpToPaperMatch(Neighbor(currentPaperMatch, by, paperMatches.Count));
         else if (currentSurface == PreviewSurface.Text) JumpToTextMatch(Neighbor(currentMatchIndex, by, matchAnchors.Count));
         else if (currentSurface == PreviewSurface.Office && officeIsPowerPoint) JumpToSlideMatch(Neighbor(currentSlideMatchIndex, by, slideMatches.Count));
         else if (currentSurface == PreviewSurface.Office) JumpToCellMatch(Neighbor(currentExcelMatchIndex, by, excelMatches.Count));
@@ -222,6 +224,7 @@ public partial class PreviewView
         if (currentSurface == PreviewSurface.Pdf) find.Show(CurrentPdfMatchIndex, pdfMatches.Count, matchesArePartial,
             pdfItems.Count > PdfEvidence.MaxSearchedPages ? UiText.Get(UiStrings.PreviewFindWithinPages, PdfEvidence.MaxSearchedPages) : "");
         else if (currentSurface == PreviewSurface.Html) find.Show(htmlMatches.Current, htmlMatches.Total, htmlMatches.Partial);
+        else if (currentSurface == PreviewSurface.Paper) find.Show(currentPaperMatch, paperMatches.Count, matchesArePartial);
         else if (currentSurface == PreviewSurface.Text) find.Show(currentMatchIndex < 0 ? -1 : currentMatchIndex + (ShownText?.MatchesAbove ?? 0), ShownText?.Matches ?? matchAnchors.Count, matchesArePartial);
         else if (officeIsPowerPoint) find.Show(currentSlideMatchIndex, slideMatches.Count);
         else find.Show(currentExcelMatchIndex, excelMatches.Count);

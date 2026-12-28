@@ -36,42 +36,129 @@ internal static partial class Program
         await store.UpdatePathsAsync([path], [library]);
         await With(store, path, "medición", "Word-hoja", async (view, find) =>
         {
-            var box = (RichTextBox)view.FindName("Text");
+            var board = Board(view)!;
+            var scroller = Scroller(view);
             await Task.Delay(300);
-            Check(((TextBlock)view.FindName("Fact")).Text == "3 páginas", "Word paper: its pages are in the header");
+            Check(Said(view) == "3 páginas" && board.Pages == 3, $"Word paper: its pages are in the header, {Said(view)} of {board.Pages}");
             Check(Count(find) == "1 de 5", "Word paper: titles, text, lists and tables are all searched, " + Count(find));
             Save((FrameworkElement)view.Parent, "Word-hoja-1");
-            Check(box.HorizontalOffset == 0 && box.ExtentWidth <= box.ViewportWidth + 1, "Word paper: the whole width of the sheet is seen");
-            box.SelectAll();
-            string copied = box.Selection.Text;
-            Check(copied.Contains("no hubo cambios") && copied.Contains("21.4 °C"), "Word paper: its text can be chosen and copied");
-            box.Selection.Select(box.Document.ContentStart, box.Document.ContentStart);
+            Check(scroller.HorizontalOffset == 0 && scroller.ExtentWidth <= scroller.ViewportWidth + 1, "Word paper: the whole width of the sheet is seen");
+            string? copied = null;
+            var clipboard = WordBoard.Copied;
+            WordBoard.Copied = text => copied = text;
+            try
+            {
+                board.SelectAll();
+                board.ContextMenu.Items.OfType<MenuItem>().Single().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Check(copied!.Contains("no hubo cambios") && copied.Contains("1\t08:10\t21.4 °C\t"), "Word paper: its text can be chosen and copied, with a tab between the cells of a table");
+                Save((FrameworkElement)view.Parent, "Word-hoja-elegida");
+                // From the middle of a letter of one line to another one, as the mouse does it.
+                int piece = board.Paper.Pieces.ToList().FindIndex(p => p.Text.StartsWith("El equipo se revisó"));
+                Rect from = board.Place(piece, 3)!.Value, to = board.Place(piece, 9)!.Value;
+                var first = board.Nearest(new Point(from.X + 0.5, from.Y + from.Height / 2))!.Value;
+                var last = board.Nearest(new Point(to.X + 0.5, to.Y + to.Height / 2))!.Value;
+                Check(first.Distance == 0 && last.Distance == 0, "Word paper: a point of the page knows its letter");
+                board.Select(first.Letter, last.Letter);
+                Check(board.SelectedText == "equipo", "Word paper: and only what is between two of them is chosen, " + board.SelectedText);
+                board.Select(null, null);
+            }
+            finally { WordBoard.Copied = clipboard; }
             foreach (int step in new[] { 2, 3, 4, 5 })
             {
                 Press(view, Key.F3); await Settle();
                 Save((FrameworkElement)view.Parent, "Word-hoja-" + step);
             }
-            Check(Count(find) == "5 de 5" && InMiddle5(box), "Word paper: the last match is brought to the view, " + Count(find));
+            Check(Count(find) == "5 de 5" && Placed(view, "La última medición"), "Word paper: the last match is brought to the view, " + Count(find));
             var host = Window.GetWindow(view)!;
             host.Width = 420; await Settle();
-            Check(box.ExtentWidth <= box.ViewportWidth + 1 && ((FrameworkElement)view.FindName("TextCardFrame")).ActualWidth <= 420, "Word paper: in a narrow preview the sheet is smaller, never cut");
+            Check(scroller.ExtentWidth <= scroller.ViewportWidth + 1 && board.ActualWidth <= 420 && board.Place(0, 0) is { Left: > 0 }, "Word paper: in a narrow preview the sheet is smaller, never cut");
             Save((FrameworkElement)view.Parent, "Word-hoja-angosta");
         });
 
-        static bool InMiddle5(RichTextBox box)
-        {
-            var mark = Deep(box.Document.Blocks).FirstOrDefault(r => IsAmber(r.Background, 0xD9));
-            return mark is not null && mark.ContentStart.GetCharacterRect(LogicalDirection.Forward) is var place && place.Top >= 0 && place.Bottom <= box.ActualHeight;
-        }
+        await Form(library, store);
     }
 
-    static System.Collections.Generic.IEnumerable<Run> Deep(System.Collections.Generic.IEnumerable<Block> blocks) => blocks.SelectMany(block => block switch
+    /// <summary>What a school or an office sends to be filled in: logos in the header, places marked with tabs, a table with its heading in each page and one page lying down.</summary>
+    static async Task Form(string library, IndexStore store)
     {
-        Paragraph paragraph => paragraph.Inlines.OfType<Run>(),
-        Section section => Deep(section.Blocks),
-        Table table => table.RowGroups.SelectMany(g => g.Rows).SelectMany(r => r.Cells).SelectMany(c => Deep(c.Blocks)),
-        _ => []
-    });
+        string path = Path.Combine(library, "formato.docx");
+        WriteForm(path);
+        await store.UpdatePathsAsync([path], [library]);
+        WordPages pages;
+        using (var file = File.OpenRead(path)) pages = WordPages.Lay(WordSheet.Read(file, 20_000, default)!, new PageFonts(), default);
+        var texts = pages.Pages.Select(p => p.Marks.OfType<PageText>().ToList()).ToList();
+        bool Has(int page, string words) => string.Concat(texts[page].Select(t => t.Text)).Contains(words);
+        int all = pages.Pages.Count;
+        Check(all >= 3 && pages.Pages[0] is { Width: 816, Height: 1056 } && pages.Pages[^1] is { Width: 1056, Height: 816 }, $"Word pages: each part of the document has its own paper, {all} pages");
+        Check(Enumerable.Range(0, all).All(p => Has(p, "Instituto de Prueba") && Has(p, $"Página {p + 1} de {all}") && pages.Pages[p].Marks.OfType<PageFigure>().Count() == 2), "Word pages: the header, its logos and the number are in every page");
+        Check(pages.Pieces.Count(p => p.Text == "Instituto de Prueba") == 1, "Word pages: but what is repeated is found only once");
+        var left = pages.Pages[0].Marks.OfType<PageFigure>().MinBy(f => f.X)!;
+        var right = pages.Pages[0].Marks.OfType<PageFigure>().MaxBy(f => f.X)!;
+        Check(left.X < 96 && right.X + right.Figure.Width > 720 && Math.Abs(left.Y - right.Y) < 1, $"Word pages: a logo at each side, {left.X:0} and {right.X:0}");
+        PageText At(string words) => texts[0].First(t => t.Text.Contains(words));
+        Check(Math.Abs(At("Teléfono:").X - 96 - 384) < 1 && Math.Abs(At("Teléfono:").Y - At("Empresa:").Y) < 0.1, $"Word pages: a tab goes where the document puts it, {At("Teléfono:").X:0}");
+        Check(texts[0].Any(t => t.Text.StartsWith("____") && t.X > At("Empresa:").X && t.X + t.Places[^1] <= At("Teléfono:").X + 1), "Word pages: with its line to write on");
+        Check(Enumerable.Range(0, all - 1).All(p => Has(p, "Actividad")) && Has(all - 2, "Paso 40"), "Word pages: a table goes on in the next page, under its heading again");
+        Check(pages.Pages.SelectMany(p => p.Marks.OfType<PageText>().Select(t => (Page: p, Text: t))).All(m => m.Text.Text.Trim().Length == 0 || m.Text.X >= 0 && m.Text.X + m.Text.Places[^1] <= m.Page.Width && m.Text.Y > 0 && m.Text.Y < m.Page.Height), "Word pages: nothing is written out of the paper");
+
+        await With(store, path, "observaciones", "Word-formato", async (view, find) =>
+        {
+            var board = Board(view)!;
+            var place = (TextBlock)view.FindName("TextLineLabel");
+            Check(Count(find) == "1 de 1" && place.Text == $"Página {all} de {all}", $"Word pages: it opens at the page of the match, {Count(find)}, {place.Text}");
+            Check(Placed(view, "Observaciones"), "Word pages: with the match in sight");
+            Save((FrameworkElement)view.Parent, "Word-formato-final");
+            Scroller(view).ScrollToTop(); await Settle();
+            Check(place.Text == $"Página 1 de {all}" && board.Drawn.Contains(0), "Word pages: the number follows what is seen, " + place.Text);
+            Save((FrameworkElement)view.Parent, "Word-formato-1");
+            Scroller(view).ScrollToVerticalOffset(board.Place(0, 0)!.Value.Top + 900); await Settle();
+            Save((FrameworkElement)view.Parent, "Word-formato-2");
+            // The middle of what is read stays there when the window changes.
+            int page = board.Page;
+            Window.GetWindow(view)!.Width = 430; await Settle();
+            Check(board.Page == page, "Word pages: another width does not lose the place");
+        });
+    }
+
+    static string Said(PreviewView view) => ((TextBlock)view.FindName("Fact")).Text;
+    static WordBoard? Board(PreviewView view) => Visuals((Grid)view.FindName("PaperHost")).OfType<WordBoard>().SingleOrDefault();
+    static ScrollViewer Scroller(PreviewView view) => Visuals((Grid)view.FindName("PaperHost")).OfType<ScrollViewer>().First();
+
+    /// <summary>The paragraph that has those words is inside what is seen.</summary>
+    static bool Placed(PreviewView view, string words)
+    {
+        if (Board(view) is not { IsVisible: true } board) return false;
+        var scroller = Scroller(view);
+        int piece = board.Paper.Pieces.ToList().FindLastIndex(p => p.Text.Contains(words));
+        return piece >= 0 && board.Place(piece, board.Paper.Pieces[piece].Text.IndexOf(words, StringComparison.Ordinal)) is { } place
+            && place.Top >= scroller.VerticalOffset && place.Bottom <= scroller.VerticalOffset + scroller.ViewportHeight && board.Drawn.Contains(board.Page);
+    }
+
+    static void WriteForm(string path)
+    {
+        const string names = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\"";
+        static string R(string text, string format = "") => $"<w:r><w:rPr>{format}</w:rPr>{string.Join("<w:tab/>", text.Split('\t').Select(t => $"<w:t xml:space=\"preserve\">{t}</w:t>"))}</w:r>";
+        static string P(string runs, string more = "") => $"<w:p><w:pPr>{more}</w:pPr>{runs}</w:p>";
+        static string Field(string name) => $"<w:fldSimple w:instr=\" {name} \"><w:r><w:t>1</w:t></w:r></w:fldSimple>";
+        static string Logo(string side) => $"<w:r><w:drawing><wp:anchor behindDoc=\"0\"><wp:positionH relativeFrom=\"page\"><wp:posOffset>{(side == "left" ? 571500 : 6248400)}</wp:posOffset></wp:positionH><wp:positionV relativeFrom=\"page\"><wp:posOffset>285750</wp:posOffset></wp:positionV><wp:extent cx=\"952500\" cy=\"571500\"/><wp:wrapNone/><a:graphic><a:graphicData uri=\"p\"><pic:pic xmlns:pic=\"p\"><pic:blipFill><a:blip r:embed=\"f\"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>";
+        static string Cell(string text, int width) => $"<w:tc><w:tcPr><w:tcW w:w=\"{width}\" w:type=\"dxa\"/></w:tcPr>{P(R(text))}</w:tc>";
+        static string Row(string number, string what, bool head = false) => $"<w:tr><w:trPr>{(head ? "<w:tblHeader/>" : "")}</w:trPr>{Cell(number, 900)}{Cell(what, 5760)}{Cell(head ? "Firma" : "", 2700)}</w:tr>";
+        static string Paper(bool across) => $"<w:sectPr><w:headerReference w:type=\"default\" r:id=\"h\"/><w:footerReference w:type=\"default\" r:id=\"p\"/><w:pgSz w:w=\"{(across ? 15840 : 12240)}\" w:h=\"{(across ? 12240 : 15840)}\"/><w:pgMar w:top=\"1701\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"600\" w:footer=\"600\"/></w:sectPr>";
+        const string center = "<w:jc w:val=\"center\"/>", blank = "<w:tabs><w:tab w:val=\"left\" w:leader=\"underscore\" w:pos=\"5760\"/><w:tab w:val=\"right\" w:leader=\"underscore\" w:pos=\"9360\"/></w:tabs><w:spacing w:after=\"160\"/>";
+        string lines = string.Concat(new[] { "top", "left", "bottom", "right", "insideH", "insideV" }.Select(s => $"<w:{s} w:val=\"single\" w:sz=\"4\" w:color=\"000000\"/>"));
+        string body = P(R("PROYECTOS DE RESIDENCIA", "<w:b/><w:sz w:val=\"28\"/>"), center) + P(R("Empresa:\tTeléfono:\t"), blank) + P(R("Alumno:\t\t"), blank)
+            + $"<w:tbl><w:tblPr><w:tblBorders>{lines}</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w=\"900\"/><w:gridCol w:w=\"5760\"/><w:gridCol w:w=\"2700\"/></w:tblGrid>" + Row("No.", "Actividad", true)
+            + string.Concat(Enumerable.Range(1, 40).Select(i => Row(i.ToString(), $"Paso {i}: revisar la bomba y anotar la hora, la temperatura del agua y quién estaba a cargo."))) + "</w:tbl>"
+            + P("", Paper(false)) + P(R("Observaciones", "<w:b/>")) + P(R("La hoja acostada es para el croquis.")) + Paper(true);
+        Zip(path,
+            ("word/document.xml", $"<w:document {names}><w:body>{body}</w:body></w:document>"),
+            ("word/_rels/document.xml.rels", OfficeLinks(("s", "styles", "styles.xml"), ("h", "header", "header1.xml"), ("p", "footer", "footer1.xml"))),
+            ("word/_rels/header1.xml.rels", OfficeLinks(("f", "image", "media/foto.png"))),
+            ("word/header1.xml", $"<w:hdr {names}>{P(Logo("left") + Logo("right") + R("Instituto de Prueba", "<w:b/>"), center)}{P(R("Subdirección Académica"), center)}</w:hdr>"),
+            ("word/footer1.xml", $"<w:ftr {names}>{P(R("Página ") + Field("PAGE") + R(" de ") + Field("NUMPAGES"), center)}</w:ftr>"),
+            ("word/styles.xml", $"<w:styles {names}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Arial\"/><w:sz w:val=\"20\"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>"));
+        AddPicture(path, "word/media/foto.png");
+    }
 
     static void WriteReport(string path)
     {

@@ -11,8 +11,8 @@ namespace Scout;
 // The place of the result in the document, for every kind that is drawn with paragraphs.
 public partial class PreviewView
 {
-    /// <summary>What can be drawn at once without the window waiting. A longer document is drawn around the place of the result.</summary>
-    const int ShownBlocks = 2500, BlocksBefore = 400;
+    /// <summary>What can be drawn at once without the window waiting, when only the text of a document is known.</summary>
+    const int ShownBlocks = 2500;
     /// <summary>Where in <see cref="primaryMatchParagraph"/> the passage is, in letters.</summary>
     int primaryMatchOffset;
 
@@ -74,16 +74,6 @@ public partial class PreviewView
             letters -= run;
         }
         return paragraph.ContentStart;
-    }
-
-    /// <summary>The part of a very long document that has the place of the result, or what is being looked for in it.</summary>
-    static WordSheet PartWithPassage(WordSheet sheet, Hit hit, string query, string? typed)
-    {
-        if (sheet.Blocks.Count <= ShownBlocks) return sheet;
-        int block = 0;
-        if (typed is { Length: > 0 }) block = Math.Max(0, sheet.Blocks.ToList().FindIndex(b => WordPaper.Texts([b]).Any(text => ContainsAnyTerm(text, [typed]))));
-        else if (typed is null && PassageLocator.Find(sheet.Blocks.Select(b => string.Join("\n", WordPaper.Texts([b]))).ToArray(), hit.Preview, query) is { } found) block = found.Piece;
-        return sheet.Part(Math.Clamp(block - BlocksBefore, 0, sheet.Blocks.Count - ShownBlocks), ShownBlocks);
     }
 
     /// <summary>The place of the result among the matches and the texts of the slides.</summary>

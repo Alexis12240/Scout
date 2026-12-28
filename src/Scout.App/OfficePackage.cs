@@ -62,7 +62,7 @@ internal sealed class OfficePackage(ZipArchive zip)
         var found = new Dictionary<string, (string, string)>();
         int slash = path.LastIndexOf('/');
         string folder = slash < 0 ? "" : path[..slash];
-        foreach (var link in Part($"{folder}/_rels/{path[(slash + 1)..]}.rels")?.Elements() ?? [])
+        foreach (var link in Part($"{folder}/_rels/{path[(slash + 1)..]}.rels".TrimStart('/'))?.Elements() ?? [])
             if (link.Attribute("TargetMode")?.Value != "External" && link.Attribute("Id")?.Value is { } id && link.Attribute("Target")?.Value is { } target)
                 found[id] = (link.Attribute("Type")?.Value ?? "", Whole(folder, target));
         return links[path] = found;
