@@ -299,6 +299,17 @@ Decisión de Alexis: la barra sale de una cápsula y vuelve a ella, aunque el te
 - **Lo que borra** (cambia la regla «ninguna letra roja» del manual): letra (255,179,171) sobre un velo rojo profundo al 40 %, en los botones que borran, en su último paso, en el desinstalador y en las filas «Quitar de favoritos» y «Olvidar». El velo de la simulación, más claro, bajaba de 4.5 a 1 con una ventana blanca detrás; este da 4.7 en el peor caso calculado. Con el puntero encima baja un poco. Los avisos de error siguen con el rojo solo en el icono.
 - **Falta:** medir en la laptop si la orilla nueva cuesta cuadros al desplazar. Si cuesta, la máscara sigue en el código y basta dejar `ScrollEdge.Softness` en nulo.
 
+## Los siete capítulos a medias (28 de diciembre): en `feature/cristal-capitulos`, sin unir y sin verse en la laptop
+
+Sale de `feature/cristal-manual-apple`. Cierra lo que la revisión del manual contra el código encontró a medias.
+
+- **Movimiento.** Los tiempos sueltos viven en `Motion`. Lo que cambia de destino a la mitad sigue con la velocidad que llevaba: mover la barra, la vuelta de las páginas, los menús al cerrarse, las filas de widgets y `Spring.Leave`. Volver a abrir mientras algo se va ya no salta. `Spring.Opening` y `Spring.Page` no cambiaron. Pruebas: `MotionChecks`.
+- **Listas desplegables.** `Glass/DropDown.cs`: nacen del botón que las abre, con la misma apertura que los menús. Se engancha solo desde `MenuMaterial.Attach`.
+- **Islas unidas.** Mientras hay cuello, el tinte se mide sobre toda la gota (registro `drop`, c14, y `LiquidIslandMotion.Joining`), la sombra es una sola (`ContactShadow` con `Below` y `Above`) y el cuello perdió la línea clara que lo cruzaba. En reposo se ve igual que antes: 1 nivel de diferencia como mucho, en simulación. Pruebas en Material: `CheckOneDrop` y `CheckOneShadow`.
+- **Paso a liso.** `Glass/GlassVeil.cs` y `MainWindow.Solid.cs`: 200 ms de mezcla que puede arrepentirse a la mitad. Con las animaciones apagadas es inmediato.
+- **Rendimiento.** «Copiar informe» trae los números del manual: turnos perdidos según los hercios de la pantalla (más de 1.5 veces lo que dura un cuadro; debe quedar bajo 5 %), lo que tardan 95 de cada 100, el retraso del fondo desde que Windows lo mostró (debe ser 1 cuadro o menos) y los fondos nuevos en reposo (0 con el escritorio quieto). Solo mira mientras se usa Scout.
+- **Las 35 capturas.** No se pueden sacar en la nube ni con captura de pantalla. Hay una página con los siete fondos que cambia sola, para grabar con otra cámara. La simulación con el sombreador real sobre los siete fondos no enseñó orillas falsas ni manchas; el menú de acciones no entra en esa simulación.
+
 ## Dónde está todo
 
 | Rama | Qué es |
