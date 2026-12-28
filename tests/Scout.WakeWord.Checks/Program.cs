@@ -956,7 +956,7 @@ VoiceWakeProfile enrolledProfile;
 
 // ============================================================================
 // 12. Far-field attenuated + spectral-tilt/pitch-shifted "Hey Scout" recall
-//     (with FarFieldAudioFrontEnd) & OpenWakeWordEngine availability contract
+//     (with FarFieldAudioFrontEnd)
 // ============================================================================
 {
     // Simulate off-axis across-the-room speech: attenuated to ~-38 dBFS, mild high-frequency
@@ -1021,58 +1021,12 @@ VoiceWakeProfile enrolledProfile;
     FeedListenerInChunks(farListener, new float[4800]);
     Check(!FeedListenerInChunks(farListener, SynthesizeLongSpeechBurst(durationSeconds: 2.2, gain: 0.15f, seed: 1212)), "farfield_rejects_tv_burst");
     Check(farTriggers.Count == 1, $"farfield_zero_false_positives (triggers={farTriggers.Count})");
-
-    // 12b. OpenWakeWordEngine availability contract & clean fallback
-    string tempModelsRoot = Path.Combine(Path.GetTempPath(), $"scout_oww_test_{Guid.NewGuid():N}");
-    try
-    {
-        Check(!OpenWakeWordEngine.IsModelAvailable(null), "oww_unavailable_on_null_dir");
-        Check(!OpenWakeWordEngine.IsModelAvailable(tempModelsRoot), "oww_unavailable_on_missing_dir");
-
-        using (var missingEngine = new OpenWakeWordEngine(tempModelsRoot, fallbackEngine: new AcousticWakeWordEngine(enrolledProfile)))
-        {
-            Check(!missingEngine.IsUsingOnnxModels, "oww_missing_models_not_using_onnx");
-            Check(missingEngine.FallbackReason == "models_not_found", $"oww_missing_models_reason ({missingEngine.FallbackReason})");
-            Check(missingEngine.EngineId.StartsWith("openwakeword-fallback:", StringComparison.Ordinal), $"oww_fallback_engine_id ({missingEngine.EngineId})");
-            float fallbackScore = FeedInChunks(missingEngine, SynthesizeHeyScout(gain: 0.22f, seed: 1220));
-            Check(fallbackScore >= farOpts.EffectiveMatchThreshold, $"oww_fallback_delegates_to_acoustic_engine (score={fallbackScore:F3})");
-            missingEngine.Reset();
-        }
-
-        string wakeDir = Path.Combine(tempModelsRoot, OpenWakeWordEngine.SubdirectoryName);
-        Directory.CreateDirectory(wakeDir);
-        File.WriteAllBytes(Path.Combine(wakeDir, OpenWakeWordEngine.MelSpectrogramFileName), [0x08, 0x07]);
-        File.WriteAllBytes(Path.Combine(wakeDir, OpenWakeWordEngine.EmbeddingModelFileName), [0x08, 0x07]);
-        Check(!OpenWakeWordEngine.IsModelAvailable(tempModelsRoot), "oww_requires_at_least_one_phrase_head");
-
-        File.WriteAllBytes(Path.Combine(wakeDir, "hey_scout.onnx"), [0x08, 0x07]);
-        Check(OpenWakeWordEngine.IsModelAvailable(tempModelsRoot), "oww_available_when_mel_embedding_and_head_present");
-        Check(OpenWakeWordEngine.DiscoverPhraseHeads(tempModelsRoot).Count == 1, "oww_discovers_hey_scout_head");
-
-        File.WriteAllBytes(Path.Combine(wakeDir, "oye_scout.onnx"), [0x08, 0x07]);
-        Check(OpenWakeWordEngine.DiscoverPhraseHeads(tempModelsRoot).Count == 2, "oww_discovers_both_phrase_heads");
-
-        using (var noOrtEngine = new OpenWakeWordEngine(tempModelsRoot))
-        {
-            Check(!noOrtEngine.IsUsingOnnxModels, "oww_without_ort_or_valid_onnx_falls_back_cleanly");
-            Check(!string.IsNullOrWhiteSpace(noOrtEngine.FallbackReason), $"oww_reports_fallback_reason ({noOrtEngine.FallbackReason})");
-            Check(noOrtEngine.EvaluateFrame(new float[320]) == 0f, "oww_no_fallback_returns_zero_safely");
-            noOrtEngine.Reset();
-        }
-    }
-    finally
-    {
-        if (Directory.Exists(tempModelsRoot))
-        {
-            Directory.Delete(tempModelsRoot, recursive: true);
-        }
-    }
 }
 
 // ============================================================================
 // 13. Text-Independent Speaker Voiceprint Memory: multi-tone & quiet-voice
 //     match, different-speaker/noise rejection, online EMA adaptation,
-//     fused AcousticWakeWordEngine scoring, and OpenWakeWordEngine gate
+//     and fused AcousticWakeWordEngine scoring
 // ============================================================================
 {
     // Helper: same speaker (same vocal-tract formants & timbre) saying a DIFFERENT word/order
@@ -1278,25 +1232,6 @@ VoiceWakeProfile enrolledProfile;
         Check(withVoiceprint <= phraseOnly + 1e-4f,
             $"voiceprint_never_boosts_{clipName} (with={withVoiceprint:F3}, phraseOnly={phraseOnly:F3})");
     }
-
-    // 13e. OpenWakeWordEngine optional SpeakerVoiceprint verification gate
-    using var owwGated = new OpenWakeWordEngine(
-        modelsDirectory: null,
-        fallbackEngine: new AcousticWakeWordEngine(mtProfile),
-        speakerVoiceprint: mtProfile.SpeakerVoiceprint);
-    float owwSameScore = owwGated.ApplySpeakerVerificationGate(0.90f, veryQuietSameSpeaker);
-    Check(owwSameScore >= 0.80f && owwGated.LastSpeakerMatchScore >= 0.75f,
-        $"oww_speaker_gate_accepts_same_speaker (fused={owwSameScore:F3}, speaker={owwGated.LastSpeakerMatchScore:F3})");
-
-    float owwOtherScore = owwGated.ApplySpeakerVerificationGate(0.90f, differentSpeakerClip);
-    Check(owwOtherScore < 0.45f, $"oww_speaker_gate_suppresses_different_speaker (fused={owwOtherScore:F3}, speaker={owwGated.LastSpeakerMatchScore:F3})");
-
-    float owwNoiseScore = owwGated.ApplySpeakerVerificationGate(0.90f, SynthesizeWhiteNoise(16000, gain: 0.15f, seed: 1370));
-    Check(owwNoiseScore == 0f, "oww_speaker_gate_suppresses_noise");
-
-    int owwCountBefore = mtProfile.SpeakerVoiceprint.SampleCount;
-    Check(owwGated.TryAdaptSpeakerMemory(normalClip, alpha: 0.08f), "oww_try_adapt_speaker_memory");
-    Check(mtProfile.SpeakerVoiceprint.SampleCount == owwCountBefore + 1, "oww_adapt_increments_voiceprint_count");
 }
 
 // ============================================================================

@@ -25,6 +25,10 @@ internal static class Program
         window.OpenAbout();window.OpenAbout();Check(window.PageTitle.Text=="Acerca de Scout"&&completed==1,"Repeated About navigation replaces content without reopening the old editor");
         window.Back();int resumes=window.preview.ResumeCount;window.SetPreviewState(false,false);window.OpenAbout();window.Back();Check(window.preview.ResumeCount==resumes,"Returning to a selection card does not resume a full preview");
         window.SetPreviewState(true,true);window.OpenAbout();window.Back();Check(window.preview.ResumeCount==resumes,"Returning to the web browser does not resume a covered file preview");
+        window.SetPreviewState(true,false);window.OpenAbout();window.OpenLegal();
+        Check(window.PageOpen&&window.PageTitle.Text!="Acerca de Scout","The legal texts replace About and update the header");
+        window.Back();Check(window.PageOpen&&window.PageTitle.Text=="Acerca de Scout","Back from the legal texts returns to About");
+        window.Back();Check(!window.PageOpen&&window.PreviewHost.Visibility==Visibility.Visible,"Back from that About closes the page and restores the preview");
         window.Close();app.Shutdown();Console.WriteLine($"{checks} navigation checks passed.");
     }
     sealed class ProbeEditor:InternalPageWindow
@@ -40,7 +44,8 @@ namespace Scout
     public partial class MainWindow:Window
     {
         bool FoldCompactMenu(ActionPanel panel)=>false;
-        void FinishCompactMenu(){}void CoverBeside(bool covered){}
+        void FinishCompactMenu(){}void CoverPages(bool covered){}
+        sealed class PanelTint{internal bool Cards{get;set;}}readonly PanelTint? panelLegibility=new();
         internal readonly Panel ActionHost=new Grid();internal readonly Grid PreviewHost=new(){Visibility=Visibility.Visible},BrowserPanel=new(){Visibility=Visibility.Collapsed},LauncherPanel=new(),SearchHeader=new();
         internal readonly TextBox QueryBox=new();internal readonly TextBlock PageTitle=new();internal readonly DockPanel PageHeader=new();internal readonly Border InternalPageHost=new(),ResultsSurface=new();internal readonly ColumnDefinition PreviewColumn=new(){Width=new GridLength(82)};
         const double CompactHeight=82;
@@ -49,15 +54,16 @@ namespace Scout
         void InvalidateSearch(){searchRevision++;searchCancellation?.Cancel();}
         internal bool PageOpen=>internalPageOpen;
         internal void OpenEditor(InternalPageWindow editor,Action<bool> completed)=>ShowInternalWindow(editor,completed);
-        internal void OpenAbout()=>ShowScoutInformation();internal void Back()=>BackInternalPage();
+        internal void OpenAbout()=>ShowScoutInformation();internal void OpenLegal()=>ShowLegal();internal void Back()=>BackInternalPage();
         internal void SetPreviewState(bool open,bool web){previewOpen=open;webVisible=web;}
-        Rect CurrentWorkArea()=>new(0,0,1280,900);void UpdateLauncherLayout(){}void PausePreviewUpdates(){}void HidePreviewCard(){PreviewHost.Visibility=Visibility.Collapsed;PreviewColumn.Width=new GridLength(0);}void ClampWindow(){}void RefreshSelectionPreview(){}void RegisterFavoriteKeys(IEnumerable<Favorite> favorites){}void ApplyWindowsKey(){}void StopResultsIslandReveal(){}
+        Rect CurrentWorkArea()=>new(0,0,1280,900);void UpdateLauncherLayout(){}void PausePreviewUpdates(){}void HidePreviewCard(){PreviewHost.Visibility=Visibility.Collapsed;PreviewColumn.Width=new GridLength(0);}void ClampWindow(){}void RefreshSelectionPreview(){}void RegisterFavoriteKeys(IEnumerable<Favorite> favorites){}void ApplyWindowsKey(){}void ApplyShortcuts(){}void StopResultsIslandReveal(){}
         // Update checks and keyboard bridges are network/process-bound; navigation does not reach them.
         void ShowReleaseUpdates(){}void StopKeyBridge(){}void StopLocalWindowsKey(){}
     }
     internal sealed class PreviewPlayback{internal int ResumeCount;internal void ResumePlayback()=>ResumeCount++;}
     internal sealed class ActionPanel:UserControl{internal void Close(){}internal void LimitHeight(double height){MaxHeight=height;}internal void UseOverlaySurface(bool overlay){}internal bool FoldAway(Action done)=>false;}
     internal sealed class SmoothScroll:IDisposable{internal SmoothScroll(ScrollViewer view){}internal bool Enabled{get;set;}public void Dispose(){}}
+    internal static class LegalPage{internal static FrameworkElement Build()=>new TabControl();}
     internal static class ScoutMotion{internal static void Reveal(FrameworkElement element){}}
     namespace Glass
     {
