@@ -327,6 +327,18 @@ internal static class Program
    if(again!=texts.Items[1]||Find<TextBlock>(rows[1]).Count(t=>t.Text=="Copiado")!=1)throw new Exception("Tocar una fila no la vuelve a copiar o no lo dice.");
    var bitmap=new RenderTargetBitmap(848,1050,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"copied.png"));encoder.Save(stream);
+   {
+    // The cross of a row shows with the pointer over it, and only takes that text.
+    var cross=Find<Button>(widgets).Where(b=>System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Quitar de lo copiado")).ToArray();
+    string? gone=null;widgets.CopiedRemoved+=text=>gone=text;again=null;
+    cross[2].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+    if(cross.Length!=5||cross.Any(b=>b.Visibility!=Visibility.Hidden)||gone!=texts.Items[2]||again is not null)throw new Exception("La equis de una fila no quita solo ese texto.");
+    var over=(Grid)VisualTreeHelper.GetParent(cross[0]);over.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0){RoutedEvent=System.Windows.Input.Mouse.MouseEnterEvent});
+    Layout(sheet,424,525);
+    if(cross[0].Visibility!=Visibility.Visible||cross[0].ActualHeight<32)throw new Exception("La equis no sale al pasar el puntero.");
+    bitmap=new RenderTargetBitmap(848,1050,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+    encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var hovered=File.Create(Path.Combine(AppContext.BaseDirectory,"copied-over.png"));encoder.Save(hovered);
+   }
    widgets.CopiedCleared+=texts.Clear;texts.Changed+=()=>widgets.ShowCopied(texts.Items);
    Find<Button>(widgets).Single(b=>b.Content as string=="Vaciar").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
    if(texts.Items.Count>0||Find<Button>(widgets).Any(b=>System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Volver a copiar")))throw new Exception("Vaciar no borra lo copiado.");

@@ -632,6 +632,10 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     texts.PutBack(uint.MaxValue, 1);
     texts.Heard("z", 0);
     Check(texts.Items[0] == "c", "The number of the clipboard may start over");
+    changes = 0;
+    texts.Remove("d");
+    texts.Remove("never copied");
+    Check(changes == 1 && !texts.Items.Contains("d") && texts.Items.Count == 4, "One text can be forgotten without touching the others");
     texts.Clear();
     Check(texts.Items.Count == 0, "Emptying forgets everything");
 
