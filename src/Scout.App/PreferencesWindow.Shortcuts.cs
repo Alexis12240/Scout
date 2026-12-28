@@ -68,6 +68,7 @@ internal sealed partial class PreferencesWindow
         var add=new ComboBox{Name="ShortcutAdd",MinWidth=190,HorizontalAlignment=HorizontalAlignment.Right,VerticalContentAlignment=VerticalAlignment.Center,Margin=new Thickness(0,8,0,0)};
         void Offer()
         {
+            AutomationProperties.SetName(add,UiText.Get(UiStrings.ShortcutAdd));
             add.Items.Clear();
             add.Items.Add(new ComboBoxItem{Content=UiText.Get(UiStrings.ShortcutAdd)});
             foreach(string id in ShortcutCommands.Offered(EnabledWebWidgets).Where(id=>Shortcuts.Commands.All(one=>one.Id!=id)))
