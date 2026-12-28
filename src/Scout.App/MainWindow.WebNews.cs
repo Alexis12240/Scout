@@ -77,7 +77,7 @@ public partial class MainWindow
         newsPage=window.Page;
         var said=NewsNotice(window);
         if(newsNotice is {} shown){shown.Update(said);return;}
-        var notice=new NoticeWindow(said,scale=>NoticePlace(scale,countdownNotice is null?0:1));
+        var notice=new NoticeWindow(said,scale=>NoticePlace(scale,CountdownRows));
         newsNotice=notice;
         notice.Finished+=()=>{if(ReferenceEquals(newsNotice,notice))newsNotice=null;RefreshSmallGlass();};
         notice.Said.Dismissed+=()=>notice.Leave();

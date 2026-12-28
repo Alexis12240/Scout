@@ -24,6 +24,7 @@ public partial class MainWindow
             if(webWidgetSizes.Opened(id)&&WebWidgetCatalog.FindById(id) is {} page)EraseSession(page).Observe("web-widget-erase");
         WatchPages();
         RefreshAgenda();
+        RefreshTimerCapsule();
         RefreshShortcuts();
         AskPageIcons().Observe("web-widget-icons");
     }

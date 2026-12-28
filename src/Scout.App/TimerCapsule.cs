@@ -1,0 +1,266 @@
+using System;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Scout.Glass;
+namespace Scout;
+
+/// <summary>The countdown on the screen, also with Scout hidden. It never takes the keyboard. Dragged, it goes to the nearest
+/// side; the window is only as big as its glass, so what is behind can be used.</summary>
+internal sealed class TimerCapsule : Window
+{
+    const double Room=12,GlideSeconds=0.24,TravelFrom=6;
+    static readonly TimeSpan Touched=TimeSpan.FromSeconds(4);
+
+    readonly Func<Size,double,(Point Corner,bool Left)> place;
+    readonly GlassPlate glass=new(TimerCapsuleContent.CapsuleHeight/2,slim:true);
+    readonly Grid body=new(){Margin=new Thickness(Room),Height=TimerCapsuleContent.CapsuleHeight};
+    readonly DispatcherTimer touch=new(){Interval=Touched};
+    IslandFrameClock frames;
+    /// <summary>Corner of the glass on the screen, in pixels: where it is, and where it is going.</summary>
+    Point at,from,to;
+    NativePoint pressed;
+    Vector grip;
+    double width,open,speed,glide=1;
+    bool left,wanted,down,dragging,ticking,gone,leaving;
+
+    internal TimerCapsuleContent Contents{get;}=new();
+    internal IntPtr Handle=>new WindowInteropHelper(this).Handle;
+    /// <summary>The user let it go here, in pixels.</summary>
+    internal event Action<Rect>? Dropped;
+    internal event Action? Finished;
+
+    /// <param name="place">Corner of the glass and its side, in pixels, for a size and a scale.</param>
+    internal TimerCapsule(Func<Size,double,(Point Corner,bool Left)> place)
+    {
+        this.place=place;
+        Title="Scout";WindowStyle=WindowStyle.None;Background=Brushes.Transparent;ResizeMode=ResizeMode.NoResize;
+        ShowInTaskbar=false;ShowActivated=false;Topmost=true;Focusable=false;WindowStartupLocation=WindowStartupLocation.Manual;
+        PerPixelAlpha.Prepare(this);
+        Resources.MergedDictionaries.Add(ThemePalette.Glass);
+        body.SetResourceReference(TextElement.ForegroundProperty,"Ink");
+        body.SetResourceReference(TextElement.FontFamilyProperty,"UiFont");
+        body.UseLayoutRounding=true;
+        body.Children.Add(glass);body.Children.Add(Contents);
+        Content=body;
+        Cursor=Cursors.Hand;
+        glass.Unsettled+=StartTicking;
+        touch.Tick+=(_,_)=>{touch.Stop();if(!IsMouseOver)Want(false);};
+        MouseEnter+=(_,_)=>Want(true);
+        MouseLeave+=(_,_)=>{if(!down&&!touch.IsEnabled)Want(false);};
+        MouseLeftButtonDown+=Press;
+        MouseMove+=Travel;
+        MouseLeftButtonUp+=(_,_)=>Release();
+        LostMouseCapture+=(_,_)=>Release();
+        DpiChanged+=(_,_)=>Follow(atOnce:true);
+    }
+
+    double Scale=>VisualTreeHelper.GetDpi(this).DpiScaleX;
+    /// <summary>The glass, in pixels; on its way, where it is going.</summary>
+    internal Rect GlassBounds=>new(glide<1?to:at,new Size(width*Scale,TimerCapsuleContent.CapsuleHeight*Scale));
+    internal bool Leaving=>leaving||gone;
+
+    internal void Open(ScoutTimer timer,bool english,LiquidBackdropCapture? live,Brush material,double edge)
+    {
+        Contents.Show(timer,english);
+        width=Contents.Closed;
+        new WindowInteropHelper(this).EnsureHandle();
+        ShowGlass(live,material,edge);
+        Follow(atOnce:true);
+        Show();
+        Follow(atOnce:true);
+        if(Motion.Level!=MotionLevel.None)body.BeginAnimation(OpacityProperty,Motion.FadeFloating(1,0));
+    }
+
+    internal void ShowTime(ScoutTimer timer,bool english)
+    {
+        double before=Contents.Closed;
+        Contents.Show(timer,english);
+        if(before==Contents.Closed)return;
+        Resize(wanted?Contents.Open:Contents.Closed);
+        Follow();
+    }
+
+    internal void ShowGlass(LiquidBackdropCapture? live,Brush material,double edge)
+    {
+        glass.Show(live,material,edge);
+        live?.Follow(Handle);
+    }
+
+    internal void Leave(bool atOnce=false)
+    {
+        if(gone||leaving&&!atOnce)return;
+        if(atOnce||Motion.Level==MotionLevel.None||!IsVisible){Finish();return;}
+        leaving=true;
+        Contents.IsHitTestVisible=false;
+        var fade=Motion.FadeFloating(0);
+        fade.Completed+=(_,_)=>Finish();
+        body.BeginAnimation(OpacityProperty,fade);
+    }
+
+    void Finish(){if(gone)return;Ended();Close();Finished?.Invoke();}
+    void Ended(){gone=true;StopTicking();touch.Stop();glass.Detach();}
+    /// <summary>The system can also close it, when the session ends.</summary>
+    protected override void OnClosed(EventArgs e){base.OnClosed(e);if(gone)return;Ended();Finished?.Invoke();}
+
+    // --- Opening with the pointer near
+
+    void Want(bool on)
+    {
+        if(wanted==on||leaving||gone)return;
+        wanted=on;
+        // The window takes its new size at once, and only then the glass moves inside it.
+        if(on)Resize(Contents.Open);
+        if(!ScoutMotion.Enabled){open=on?1:0;speed=0;Pose();if(!on)Resize(Contents.Closed);return;}
+        StartTicking();
+    }
+
+    /// <summary>The side of the screen it rests on stays still.</summary>
+    void Resize(double next)
+    {
+        if(width==next)return;
+        double shift=left?0:(width-next)*Scale;
+        width=next;
+        at.X+=shift;from.X+=shift;to.X+=shift;
+        Move();Pose();
+    }
+
+    void Pose()
+    {
+        double past=Math.Clamp(open,0,1);
+        body.HorizontalAlignment=left?HorizontalAlignment.Left:HorizontalAlignment.Right;
+        body.Width=Contents.Closed+(Contents.Open-Contents.Closed)*past;
+        glass.Width=Contents.Width=body.Width;
+        glass.HorizontalAlignment=Contents.HorizontalAlignment=HorizontalAlignment.Left;
+        Contents.Uncover(past);
+    }
+
+    // --- In the hand
+
+    void Press(object sender,MouseButtonEventArgs e)
+    {
+        if(leaving||!GetCursorPos(out pressed))return;
+        e.Handled=true;
+        down=true;dragging=false;
+        CaptureMouse();
+    }
+
+    void Travel(object sender,MouseEventArgs e)
+    {
+        if(!down||!GetCursorPos(out var now))return;
+        if(!dragging)
+        {
+            if(Math.Max(Math.Abs(now.X-pressed.X),Math.Abs(now.Y-pressed.Y))<TravelFrom*Scale)return;
+            dragging=true;glide=1;glass.Held=true;
+            grip=new(pressed.X-at.X,pressed.Y-at.Y);
+        }
+        at=new(now.X-grip.X,now.Y-grip.Y);
+        Move();
+    }
+
+    void Release()
+    {
+        if(!down)return;
+        down=false;
+        ReleaseMouseCapture();
+        if(dragging)
+        {
+            dragging=false;glass.Held=false;
+            Dropped?.Invoke(GlassBounds);
+            Follow();
+            if(!IsMouseOver)Want(false);
+            return;
+        }
+        // A finger does not hover: a tap opens it for a while.
+        touch.Stop();touch.Start();Want(true);
+    }
+
+    // --- Its place
+
+    /// <summary>To the place it should have now. What is around it may have changed.</summary>
+    internal void Follow(bool atOnce=false)
+    {
+        if(gone||dragging||Handle==IntPtr.Zero)return;
+        double scale=Scale;
+        // Looked for with its buttons out, so opening never covers anything nor moves it up or down.
+        var whole=new Size(Contents.Open*scale,TimerCapsuleContent.CapsuleHeight*scale);
+        var (corner,side)=place(whole,scale);
+        if(side!=left){left=side;Pose();}
+        if(!left)corner.X+=whole.Width-width*scale;
+        if((glide<1?to:at)==corner&&!atOnce)return;
+        if(atOnce||!IsVisible||!ScoutMotion.Enabled){glide=1;at=to=corner;Pose();Move();return;}
+        from=at;to=corner;glide=0;
+        StartTicking();
+    }
+
+    void Move()
+    {
+        if(Handle==IntPtr.Zero)return;
+        double scale=Scale,room=Room*scale;
+        SetWindowPos(Handle,IntPtr.Zero,(int)Math.Round(at.X-room),(int)Math.Round(at.Y-room),(int)Math.Round(width*scale+2*room),(int)Math.Round(TimerCapsuleContent.CapsuleHeight*scale+2*room),NoZOrder|NoActivate);
+        glass.Moved();
+    }
+
+    void StartTicking()
+    {
+        if(ticking||gone)return;
+        ticking=true;frames.Reset();
+        CompositionTarget.Rendering+=OnFrame;
+    }
+    void StopTicking()
+    {
+        if(!ticking)return;
+        ticking=false;
+        CompositionTarget.Rendering-=OnFrame;
+    }
+
+    void OnFrame(object? sender,EventArgs e)
+    {
+        double dt=frames.Advance(e);
+        if(dt<=0)return;
+        glass.Advance(dt);
+        double goal=wanted?1:0;
+        if(open!=goal)
+        {
+            for(double rest=dt;rest>0;rest-=0.004)
+            {
+                double step=Math.Min(rest,0.004);
+                speed+=(Spring.Floating.Stiffness*(goal-open)-Spring.Floating.Damping*speed)*step;
+                open+=speed*step;
+            }
+            if(Math.Abs(goal-open)<0.002&&Math.Abs(speed)<0.05){open=goal;speed=0;}
+            Pose();
+            if(open==0)Resize(Contents.Closed);
+            glass.Moved();
+        }
+        if(glide<1&&!dragging)
+        {
+            glide=Math.Min(1,glide+dt/GlideSeconds);
+            at=to+(from-to)*Math.Pow(1-glide,3);
+            Move();
+        }
+        if(open==goal&&glide>=1&&glass.Settled)StopTicking();
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        if(HwndSource.FromHwnd(Handle) is {} source){PerPixelAlpha.Attach(this,source);PerPixelAlpha.Still(source);}
+        // A click works without taking the keyboard from what the user is writing, and it stays out of Alt+Tab.
+        SetWindowLongPtr(Handle,ExtendedStyle,GetWindowLongPtr(Handle,ExtendedStyle)|NeverActive|ToolWindow);
+    }
+
+    const int ExtendedStyle=-20;
+    const nint NeverActive=0x08000000,ToolWindow=0x80;
+    const uint NoZOrder=4,NoActivate=0x10;
+    [StructLayout(LayoutKind.Sequential)]struct NativePoint{public int X,Y;}
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll")][return:MarshalAs(UnmanagedType.Bool)]static extern bool GetCursorPos(out NativePoint point);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int width,int height,uint flags);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll",EntryPoint="GetWindowLongPtrW")]static extern nint GetWindowLongPtr(IntPtr window,int index);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll",EntryPoint="SetWindowLongPtrW")]static extern nint SetWindowLongPtr(IntPtr window,int index,nint value);
+}

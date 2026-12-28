@@ -57,7 +57,7 @@ public partial class MainWindow
         if(exiting||ownNotice is not null||ownNotices.Count==0||!Interruptible())return;
         var next=ownNotices.Dequeue();
         if(DateTime.UtcNow-next.At>StaysNews){SayNext();return;}
-        var window=new NoticeWindow(next.Said,scale=>NoticePlace(scale,(countdownNotice is null?0:1)+(newsNotice is null?0:1)));
+        var window=new NoticeWindow(next.Said,scale=>NoticePlace(scale,CountdownRows+(newsNotice is null?0:1)));
         ownNotice=window;
         window.Finished+=()=>{if(ReferenceEquals(ownNotice,window))ownNotice=null;RefreshSmallGlass();};
         window.Said.Dismissed+=()=>window.Leave();

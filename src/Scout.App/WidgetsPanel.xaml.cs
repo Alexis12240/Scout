@@ -230,6 +230,17 @@ public partial class WidgetsPanel : Popup
         backdrop?.UpdateCrops();
     }
 
+    /// <summary>The whole panel on the screen, in pixels, also while it grows.</summary>
+    internal Rect GlassBounds
+    {
+        get
+        {
+            if(!IsOpen||Leaving||HandedOver||PresentationSource.FromVisual(Body) is null)return Rect.Empty;
+            double height=Math.Clamp(Contents.DesiredSize.Height,SeedSize,Scroller.MaxHeight);
+            return new(Body.PointToScreen(new Point()),Body.PointToScreen(new Point(Body.ActualWidth,height)));
+        }
+    }
+
     internal IntPtr Handle=>PresentationSource.FromVisual(Body) is HwndSource window?window.Handle:IntPtr.Zero;
     internal void FollowCapture(){if(Handle!=IntPtr.Zero)owner.FollowCapture(Handle);}
 

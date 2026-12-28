@@ -22,16 +22,20 @@ public partial class NoticeWindow : Window
     readonly DispatcherTimer leaving=new(){Interval=Reading};
     IslandFrameClock frames;
     Notice notice;
+    readonly bool fromLeft;
     double growth,speed,closing=-1,closingFrom;
+    Point corner;
     bool ticking,gone,formed;
 
     internal NoticeContent Said=>Contents;
     internal event Action? Finished;
 
     /// <param name="place">Corner of the capsule on the screen, in pixels, for a given scale.</param>
-    internal NoticeWindow(Notice notice,Func<double,Point> place)
+    /// <param name="fromLeft">It grows from its left end instead, against that side of the screen.</param>
+    internal NoticeWindow(Notice notice,Func<double,Point> place,bool fromLeft=false)
     {
-        this.notice=notice;this.place=place;
+        this.notice=notice;this.place=place;this.fromLeft=fromLeft;
+        if(fromLeft)glass.HorizontalAlignment=HorizontalAlignment.Left;
         InitializeComponent();PerPixelAlpha.Prepare(this);
         Resources.MergedDictionaries.Add(ThemePalette.Glass);
         Body.Children.Insert(0,glass);
@@ -156,10 +160,21 @@ public partial class NoticeWindow : Window
         // Past its size it would leave the window, so the overshoot stays inside the margin of the shadow.
         glass.Width=Math.Max(size,Math.Min(CapsuleWidth+4,CapsuleHeight+(CapsuleWidth-CapsuleHeight)*t));
         glass.Height=size;
-        glass.Margin=new Thickness(-4,0,0,0);
+        glass.Margin=fromLeft?new Thickness(0,0,-4,0):new Thickness(-4,0,0,0);
         glass.Radius=size/2;
         Contents.Opacity=Math.Clamp((t-ContentFrom)/(1-ContentFrom),0,1);
         Contents.IsHitTestVisible=Contents.Opacity>0.5&&closing<0;
+    }
+
+    /// <summary>The whole capsule on the screen, in pixels, also while it grows.</summary>
+    internal Rect GlassBounds
+    {
+        get
+        {
+            if(gone||closing>=0||!IsVisible)return Rect.Empty;
+            double scale=VisualTreeHelper.GetDpi(this).DpiScaleX;
+            return new(corner,new Size(CapsuleWidth*scale,CapsuleHeight*scale));
+        }
     }
 
     /// <summary>Back to its place by the bar.</summary>
@@ -167,7 +182,7 @@ public partial class NoticeWindow : Window
     {
         if(gone||Handle==IntPtr.Zero)return;
         double scale=VisualTreeHelper.GetDpi(this).DpiScaleX;
-        var corner=place(scale);
+        corner=place(scale);
         double margin=Body.Margin.Left*scale;
         SetWindowPos(Handle,IntPtr.Zero,(int)Math.Round(corner.X-margin),(int)Math.Round(corner.Y-margin),0,0,NoSize|NoZOrder|NoActivate);
         glass.Moved();
