@@ -53,7 +53,7 @@ internal static class Program
         NoticeOverDocument();
         NoticeWithoutScout(); WithoutFocus(); Thickness();
         Menus(); MenuRows(); Red();
-        DropDown();
+        DropDowns();
         Levels();
         Nothing();
         Plain();
@@ -778,6 +778,15 @@ internal static class Program
         Check(shadow.Radius == surface.CornerRadius.TopLeft && shadow.RenderSize == surface.RenderSize && Tree(popup).OfType<UIElement>().All(e => e.Effect is null), "menus: they cast the shadow of the glass, with a corner of " + shadow.Radius);
     }
 
+    /// <summary>As the machine has the animations of Windows, and the other way round: the list folds or fades, and both have to end.</summary>
+    static void DropDowns()
+    {
+        bool on = SystemParameters.ClientAreaAnimation;
+        DropDown();
+        try { Animations(!on); Check(Motion.Enabled != on, "drop-down: now with the animations " + (on ? "off" : "on")); DropDown(); }
+        finally { Animations(on); }
+    }
+
     static void DropDown()
     {
         var combo = new ComboBox { Width = 220, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, ItemsSource = new[] { "Como Windows", "Claro", "Oscuro" }, SelectedIndex = 2 };
@@ -803,7 +812,9 @@ internal static class Program
             while (popup.IsOpen && folding.ElapsedMilliseconds < 3000) { Pump(15); if (popup.IsOpen && surface.Clip is RectangleGeometry seen) least = Math.Min(least, seen.Rect.Height); }
             Check(least < tall * 0.8, $"drop-down: the list goes back into its button ({least:F0} of {tall:F0})");
         }
-        Pump(50); Check(!popup.IsOpen && surface.Visibility == Visibility.Visible, "drop-down: and then its window goes");
+        // Without movement it fades in 80 ms, and only then its window goes.
+        var leaving = System.Diagnostics.Stopwatch.StartNew(); while (popup.IsOpen && leaving.ElapsedMilliseconds < 1000) Pump(15);
+        Pump(20); Check(!popup.IsOpen && surface.Visibility == Visibility.Visible, "drop-down: and then its window goes");
         combo.IsDropDownOpen = true; Pump(120); combo.IsDropDownOpen = false; Pump(40); combo.IsDropDownOpen = true; Open();
         Check(popup.IsOpen && surface.Clip is null && surface.IsVisible, "drop-down: asked for again while it closes, it is all there");
         combo.SelectedIndex = 0; combo.IsDropDownOpen = false; Pump(250);
