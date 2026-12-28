@@ -311,6 +311,25 @@ Sale de `feature/cristal-manual-apple`. Cierra lo que la revisión del manual co
 - **Rendimiento.** «Copiar informe» trae los números del manual: turnos perdidos según los hercios de la pantalla (más de 1.5 veces lo que dura un cuadro; debe quedar bajo 5 %), lo que tardan 95 de cada 100, el retraso del fondo desde que Windows lo mostró (debe ser 1 cuadro o menos) y los fondos nuevos en reposo (0 con el escritorio quieto). Solo mira mientras se usa Scout.
 - **Las 35 capturas.** No se pueden sacar en la nube ni con captura de pantalla. Hay una página con los siete fondos que cambia sola, para grabar con otra cámara. La simulación con el sombreador real sobre los siete fondos no enseñó orillas falsas ni manchas; el menú de acciones no entra en esa simulación.
 
+## Catorce ideas del manual de Apple (28 de diciembre): en `feature/cristal-ideas-apple`, sin unir y sin verse en la laptop
+
+Sale de `feature/cristal-version-2`. Alexis eligió estas catorce; la portada viva sobre cristal no entra así como estaba.
+
+- **Sin resultados.** Con un filtro puesto y nada en él, dice dónde sí hay y lleva ahí con un botón (`MainWindow.Elsewhere.cs`).
+- **Abierto hace poco.** Los últimos cinco archivos y carpetas van arriba al bajar con la barra vacía. «Borrar todo» los olvida también en el disco y se puede deshacer; se apaga en Ajustes (`MainWindow.Opened.cs`).
+- **Tabulador** escribe la palabra gris. Sin palabra gris, pasa al siguiente filtro como antes. La flecha derecha sigue igual.
+- **Lo copiado.** Quitar uno se puede deshacer durante 6 s; vaciar pregunta antes. El apartado Estado se llama «Estado de Scout».
+- **La foto crece** desde su miniatura y regresa a ella (`Glass/PhotoFlight.cs`). Solo si la miniatura está a la vista.
+- **El papel blanco** entra en 180 ms en PDF, Word, Excel y presentaciones. Las páginas HTML viven en otra ventana y no pueden.
+- **Las preguntas** nacen del botón que las pide y regresan a él (`QuestionBirth.cs`). Lo de atrás solo se oscurece cuando no hay regreso. Pedidas con el teclado o un menú, se abren al centro.
+- **Iconos y palomita:** `IconSwap` cruza un icono con el siguiente; `CheckTrace` dibuja la palomita.
+- **Botones:** si el dedo se sale 12 px se apagan, y al volver se encienden (`LiquidPress`).
+- **Temporizador:** se puede lanzar; llega al lado al que va, sin cambiar de pantalla.
+- **Micrófono:** dos anillos siguen el nivel real de la voz (`Glass/MicRings.cs`).
+- **Bienvenida:** la primera vez, el título entra letra por letra en menos de un segundo (`Glass/LetterReveal.cs`).
+
+Todo respeta «Animaciones» apagadas. Se prueba con `Scout.Screens.Checks` y `Scout.Startup.Checks -- --small-touches`.
+
 ## Dónde está todo
 
 | Rama | Qué es |
