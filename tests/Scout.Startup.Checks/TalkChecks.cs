@@ -45,6 +45,8 @@ internal static partial class Program
         }
         var screen=System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea;
         string place=settings.TalkPlace;
+        Application.Current.Resources["UseAnimations"]=true;
+        Check(ScoutMotion.Enabled,"talk: Windows lets things move in this session");
         window.Hide();countdown.Clear();box.Clear();
         try
         {
@@ -57,13 +59,13 @@ internal static partial class Program
             await Task.Delay(500);Picture("1-asleep");
             Check(capsule.Text.Length==0&&capsule.GlassWidth==TalkCapsule.GlassHeight,"talk: until it is sure that it was called, it is only the mascot");
             await Hear(DictationState.Listening,"");await Task.Delay(700);Picture("2-listening");
-            Check(capsule.Text.Length>0&&capsule.Heard.Length==0&&capsule.GlassWidth>TalkCapsule.GlassHeight,"talk: listening, it says so until there are words");
+            Check(capsule.Spare>=-1&&capsule.Text.Length>0&&capsule.Heard.Length==0&&capsule.GlassWidth>TalkCapsule.GlassHeight,"talk: listening, it says so until there are words");
             await Hear(DictationState.Listening,"pon un temporizador");double some=capsule.GlassWidth;
             await Hear(DictationState.Listening,"pon un temporizador de cinco minutos");await Task.Delay(600);Picture("3-words");
-            Check(capsule.Heard=="pon un temporizador de cinco minutos"&&capsule.Text==capsule.Heard&&capsule.GlassWidth>some&&box.Text.Length==0,"talk: the words are written in the capsule while speaking, and it grows with them");
+            Check(capsule.Spare>=-1&&capsule.Heard=="pon un temporizador de cinco minutos"&&capsule.Text==capsule.Heard&&capsule.GlassWidth>some&&box.Text.Length==0,"talk: the words are written in the capsule while speaking, and it grows with them");
             await Hear(DictationState.Finalized,"pon un temporizador de cinco minutos");
             await Until(()=>countdown.Active,"the timer starts");await Task.Delay(600);Picture("4-done");
-            Check(countdown.Total==TimeSpan.FromMinutes(5)&&!window.IsVisible&&capsule.Text=="Temporizador de 5 minutos, en marcha",$"talk: the order is done and said without the bar ('{capsule.Text}')");
+            Check(capsule.Spare>=-1&&countdown.Total==TimeSpan.FromMinutes(5)&&!window.IsVisible&&capsule.Text=="Temporizador de 5 minutos, en marcha",$"talk: the order is done and said without the bar ('{capsule.Text}')");
             await Until(()=>Talk() is null,"it leaves by itself");countdown.Clear();
             Check(!window.IsVisible,"talk: and it leaves by itself");
 
@@ -72,14 +74,24 @@ internal static partial class Program
             Set(window,"talkOrder","sube el volumen");int undone=0;
             Call(window,"NotifyDone","Volumen al 60 %",(Action)(()=>undone++));
             await Task.Delay(600);Picture("5-undo");
-            Check(capsule.Offer.IsVisible&&Equals(capsule.Offer.Content,UiText.Get(UiStrings.PageUndo)),"talk: what can be undone has its button");
+            Check(capsule.Spare>=-1&&capsule.Offer.IsVisible&&Equals(capsule.Offer.Content,UiText.Get(UiStrings.PageUndo)),"talk: what can be undone has its button");
             capsule.Offer.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Check(undone==1&&capsule.Leaving,"talk: pressing it undoes, once, and it leaves");
 
             // Nothing heard, by its own keys: it is said and can be tried again.
             capsule=await Open();await Hear(DictationState.Listening,"");await Hear(DictationState.Finalized,"",DictationController.NoSpeech);
             await Task.Delay(500);Picture("6-nothing");
-            Check(capsule.Text==UiText.Get(UiStrings.VoiceNoSpeech)&&capsule.Offer.IsVisible&&!window.IsVisible,"talk: with no words it says so, with a button to try again");
+            Check(capsule.Spare>=-1&&capsule.Text==UiText.Get(UiStrings.VoiceNoSpeech)&&capsule.Offer.IsVisible&&!window.IsVisible,"talk: with no words it says so, with a button to try again");
+
+            // The voice, made up: it moves with each syllable, and in silence it waits.
+            capsule=await Open();await Hear(DictationState.Listening,"");await Task.Delay(700);
+            var ear=(MascotListening)Get(capsule.Mascot,"ear")!;double most=0;
+            for(int step=0;step<48;step++)
+            {
+                capsule.Hear(step%8<4?-24:-46);await Task.Delay(30);most=Math.Max(most,Math.Abs(ear.Pose.Tilt));
+                if(step%6==5)Picture($"voice-{step/6+1}");
+            }
+            Check(ear.Beats>=4&&most>8,$"talk: the mascot moves with the voice ({ear.Beats} syllables, up to {most:0} degrees)");
 
             // Cancelled, it just goes.
             capsule=await Open();await Hear(DictationState.Listening,"hola");Call(window,"CancelTalk");

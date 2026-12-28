@@ -156,9 +156,9 @@ public sealed class MascotView : FrameworkElement
     // --- Listening. While it does, what is written or searched does not move it.
 
     /// <summary>The microphone is not open yet, or it may not have been called: a ball with its eyes closed.</summary>
-    internal void Doze(){if(!IsVisible||!ScoutMotion.Enabled)return;ear.Sleep();StartReaction();}
-    /// <summary>It is listening.</summary>
-    internal void Listen(){if(!IsVisible||!ScoutMotion.Enabled)return;ear.Attend();StartReaction();}
+    internal void Doze(){if(!IsVisible)return;ear.Sleep();if(ScoutMotion.Enabled)StartReaction();else InvalidateVisual();}
+    /// <summary>It is listening. Without animations, it only opens its eyes.</summary>
+    internal void Listen(){if(!IsVisible)return;if(!ScoutMotion.Enabled){ear.Stop();InvalidateVisual();return;}ear.Attend();StartReaction();}
     /// <param name="decibels">How loud it is now; 0 is the most there can be.</param>
     internal void Hear(double decibels)=>ear.Hear(decibels);
     internal void HearWord()=>ear.Word();
@@ -166,10 +166,11 @@ public sealed class MascotView : FrameworkElement
     internal void Understand(MascotPhase gesture=MascotPhase.Idle)
     {
         if(!ear.Attending)return;
+        if(!ScoutMotion.Enabled){ear.Stop();InvalidateVisual();return;}
         dotsUntil=0;ear.Understand();
         if(gesture==MascotPhase.Launch)Launch();else if(gesture==MascotPhase.Selected)Selection();else reaction.Cancel(reaction.Revision,Environment.TickCount64);
     }
-    internal void StopListening(){if(!ear.Attending)return;dotsUntil=0;ear.Rest();}
+    internal void StopListening(){if(!ear.Attending)return;if(!ScoutMotion.Enabled){ear.Stop();InvalidateVisual();return;}dotsUntil=0;ear.Rest();}
 
     void AdvanceReaction()
     {
@@ -343,7 +344,7 @@ public sealed class MascotView : FrameworkElement
     {
         base.OnRender(dc);
         viewScale.ScaleX=ActualWidth/256;viewScale.ScaleY=ActualHeight/256;
-        if(ear.Active&&analyzeBlend<=0.001&&ScoutMotion.Enabled){RenderListening(dc);return;}
+        if(ear.Active&&analyzeBlend<=0.001){RenderListening(dc);return;}
         if(analyzeBlend>0.001&&ScoutMotion.Enabled)
         {
             RenderAnalyzing(dc);

@@ -27,7 +27,7 @@ internal sealed class TalkCapsule : Window
     readonly GlassPlate glass;
     readonly MascotView mascot=new(){Width=MascotSize,Height=MascotSize,Floating=true,IsHitTestVisible=false};
     readonly TextBlock kept=Words(),fresh=Words();
-    readonly StackPanel line=new(){Orientation=Orientation.Horizontal};
+    readonly StackPanel line=new(){Orientation=Orientation.Horizontal,Height=28};
     readonly Canvas view=new(){ClipToBounds=true,Height=28};
     readonly Path check=new(){Width=24,Height=24};
     readonly Viewbox checkBox;
@@ -51,6 +51,8 @@ internal sealed class TalkCapsule : Window
     internal Button Offer=>button;
     /// <summary>How wide its glass is going to be.</summary>
     internal double GlassWidth=>wide;
+    /// <summary>What is left of the glass once its words and what goes after them are in. Below 0, something is cut.</summary>
+    internal double Spare=>wide-(centre+WordsFrom+kept.ActualWidth+fresh.ActualWidth+After+WordsEnd);
     internal IntPtr Handle=>new WindowInteropHelper(this).Handle;
     internal event Action? Finished;
     /// <summary>A click on it while it listens: that was all.</summary>
@@ -214,7 +216,8 @@ internal sealed class TalkCapsule : Window
 
     void Measure()
     {
-        line.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
+        // Measuring only the line would give its old size: the letters that changed are further inside.
+        UpdateLayout();
         natural=Math.Ceiling(line.DesiredSize.Width);
         if(Text.Length==0){wide=edge?high<=PeekRise?84:100:GlassHeight;centre=wide/2;return;}
         centre=edge?46:GlassHeight/2;
@@ -226,7 +229,7 @@ internal sealed class TalkCapsule : Window
     {
         get
         {
-            if(button.Visibility==Visibility.Visible){button.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));return button.DesiredSize.Width+4;}
+            if(button.Visibility==Visibility.Visible)return button.DesiredSize.Width+4;
             return checkBox.Visibility==Visibility.Visible?28:0;
         }
     }
@@ -246,7 +249,7 @@ internal sealed class TalkCapsule : Window
         view.Opacity=shown;
         // Too long to fit, the end is what matters: it is what was just said.
         double most=Longest-centre-WordsFrom-WordsEnd-after,past=Math.Max(0,natural-most);
-        Canvas.SetLeft(line,-past);line.Height=view.Height;
+        Canvas.SetLeft(line,-past);
         view.OpacityMask=past>0?longFade:null;
         Canvas.SetLeft(checkBox,left+w-WordsEnd-20);Canvas.SetTop(checkBox,row-10);
         Canvas.SetLeft(button,left+w-WordsEnd-button.DesiredSize.Width+14);Canvas.SetTop(button,row-button.DesiredSize.Height/2);
