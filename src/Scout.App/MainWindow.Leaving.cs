@@ -11,14 +11,11 @@ namespace Scout;
 /// keyboard from the first frame.</summary>
 public partial class MainWindow
 {
-    static readonly Duration LeaveTime=TimeSpan.FromMilliseconds(90);
     const double GatheredScale=0.955;
-    static readonly TimeSpan GatherHold=TimeSpan.FromMilliseconds(50);
-    static readonly Duration GatherFade=TimeSpan.FromMilliseconds(80);
     int leaving,leavingTurn;
     bool gathering;
-    /// <summary>Grows back to its place when it is asked for again on its way out.</summary>
-    SpringRun? comeBack;
+    /// <summary>Shrinks on its way out, and grows back to its place, without stopping, when it is asked for again meanwhile.</summary>
+    SpringRun? gather;
 
     bool barMoving,barLeaving,barSwallows;
     double barOpen=1.0,barSpeed,barLeaveSeconds;
@@ -43,7 +40,7 @@ public partial class MainWindow
         if(!Motion.Enabled||!IsVisible||exiting||leaving!=0){Hide();return;}
         if(Results.IsVisible&&Results.ItemContainerGenerator.ContainerFromItem(chosen) is FrameworkElement {IsVisible:true} row)
             ResultsAnswer.Choose(new Rect(row.TranslatePoint(new Point(),ResultsIsland),row.RenderSize));
-        FadeAway(++leavingTurn,LeaveTime,TimeSpan.Zero);
+        FadeAway(++leavingTurn,Motion.LeaveAway());
     }
 
     /// <summary>Esc, the shortcut and the cross.</summary>
@@ -55,7 +52,8 @@ public partial class MainWindow
         if(mode==EntranceModes.None){Hide();return;}
         // From where it was, if it was still coming.
         double scale=ReferenceEquals(Stage.RenderTransform,arriveScale)?arriveScale.ScaleX:1.0;
-        arriving=false;comeBack?.Stop();ShowPresence();
+        arriving=false;if(mode!=EntranceModes.Gather)gather?.Stop();
+        ShowPresence();
         int mine=leaving=++leavingTurn;
         Stage.IsHitTestVisible=false;
         widgetsPanel?.Leave(atOnce:true);
@@ -64,7 +62,7 @@ public partial class MainWindow
         {
             case EntranceModes.Capsule:CloseCapsule();break;
             case EntranceModes.Gather:Gather(mine,scale);break;
-            default:FadeAway(mine,LeaveTime,TimeSpan.Zero);break;
+            default:FadeAway(mine,Motion.LeaveAway());break;
         }
     }
 
@@ -76,26 +74,19 @@ public partial class MainWindow
         Native.SetForegroundWindow(previous.Handle);
     }
 
-    void FadeAway(int mine,Duration time,TimeSpan hold)
+    void FadeAway(int mine,DoubleAnimation fade)
     {
         leaving=mine;
-        var fade=new DoubleAnimation(0,time){BeginTime=hold};
         fade.Completed+=(_,_)=>{if(leaving==mine)EndLeaving();};
         Stage.BeginAnimation(OpacityProperty,fade);
     }
 
     void Gather(int mine,double from)
     {
-        arriveScale.CenterX=Stage.ActualWidth*0.5;arriveScale.CenterY=CompactBarHeight*0.5;
-        Stage.RenderTransform=arriveScale;
-        var shrink=Motion.To(GatheredScale,Spring.Shape.Exit,from);
         gathering=true;
-        arriveScale.Changed+=FollowGather;
-        arriveScale.BeginAnimation(ScaleTransform.ScaleXProperty,shrink);
-        arriveScale.BeginAnimation(ScaleTransform.ScaleYProperty,shrink);
-        FadeAway(mine,GatherFade,GatherHold);
+        (gather??=new(_=>ShowScale())).To(GatheredScale,Spring.Shape.Exit,from);
+        FadeAway(mine,Motion.GatherAway());
     }
-    void FollowGather(object? sender,EventArgs e)=>liquidBackdrop?.UpdateCrops();
 
     void EndLeaving(){Hide();StopLeaving();}
 
@@ -106,17 +97,17 @@ public partial class MainWindow
         if(leaving==0)return;
         leaving=0;
         bool seen=IsVisible&&!exiting&&Motion.Level!=MotionLevel.None;
-        double opacity=Stage.Opacity,scale=gathering?arriveScale.ScaleX:1.0;
+        double opacity=Stage.Opacity;
         Stage.IsHitTestVisible=true;
         Stage.BeginAnimation(OpacityProperty,null);Stage.Opacity=1.0;
-        // WPF refuses to take away what was never added.
-        if(gathering){gathering=false;arriveScale.Changed-=FollowGather;}
-        arriveScale.BeginAnimation(ScaleTransform.ScaleXProperty,null);arriveScale.BeginAnimation(ScaleTransform.ScaleYProperty,null);
+        bool shrunk=gathering;double scale=arriveScale.ScaleX;
+        gathering=false;
         if(Topmost)Topmost=false;
         ResultsAnswer.Clear();
         if(seen&&opacity<1.0)
-            Stage.BeginAnimation(OpacityProperty,new DoubleAnimation(opacity,1.0,TimeSpan.FromMilliseconds(80*(1.0-opacity))){FillBehavior=FillBehavior.Stop});
-        if(seen&&Motion.Enabled&&scale<1.0)(comeBack??=new(_=>ShowPresence())).To(1.0,Spring.Shape with{Bounce=0},scale);
+            Stage.BeginAnimation(OpacityProperty,Motion.FadeBack(opacity));
+        if(seen&&Motion.Enabled&&shrunk)gather!.To(1.0,Spring.Shape with{Bounce=0},scale);
+        else gather?.Stop();
         // Still on the screen, the capsule opens again from where it was.
         if(barLeaving){if(IsVisible)ReopenCapsule();else RestoreBar();}
         ShowPresence();

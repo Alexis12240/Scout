@@ -37,6 +37,13 @@ public readonly record struct Spring(double Duration, double Bounce)
     /// <summary>Seconds until less than a thousandth of the way is left.</summary>
     public double Settle => 1.5 * Duration / (1.0 - Bounce);
 
+    /// <summary>The way out of what was still coming: it starts with the speed it had, instead of stopping first, and is gone at the end.</summary>
+    /// <param name="from">How much of it there was.</param>
+    /// <param name="speed">How much more of it would have come in the time it takes to go.</param>
+    /// <param name="part">Of that time, 0 to 1.</param>
+    public static double Leave(double from, double speed, double part) =>
+        (1.0 - part) * (from + (from + Math.Max(speed, -from)) * part);
+
     /// <summary>Where a spring that starts still is after some seconds, from 0 to 1.</summary>
     public double At(double seconds)
     {

@@ -95,7 +95,7 @@ public partial class NoticeWindow : Window
             Body.BeginAnimation(OpacityProperty,fade);
             return;
         }
-        closing=0;closingFrom=Math.Clamp(growth,0,1);
+        closing=0;closingFrom=growth;
         StartTicking();
     }
 
@@ -141,7 +141,7 @@ public partial class NoticeWindow : Window
         {
             closing+=dt/Motion.FloatLeaveSeconds;
             if(closing>=1){Finish();return;}
-            growth=closingFrom*(1-closing*closing);
+            growth=Spring.Leave(closingFrom,speed*Motion.FloatLeaveSeconds,closing);
         }
         else if(growth!=1)
         {
@@ -153,8 +153,8 @@ public partial class NoticeWindow : Window
             }
             if(Math.Abs(1-growth)<0.0008&&Math.Abs(speed)<0.02){growth=1;speed=0;}
         }
-        else if(glass.Settled&&!travelling){StopTicking();return;}
-        if(travelling)Travel(dt);
+        else if(glass.Settled&&!drift.Moving){StopTicking();return;}
+        if(drift.Moving)Travel(dt);
         Pose(growth);
         // The glass forms the icon as it comes into sight.
         if(!formed&&closing<0&&growth>ContentFrom){formed=true;IconBend.Appear(Contents.Drawing);}
@@ -185,8 +185,7 @@ public partial class NoticeWindow : Window
         }
     }
 
-    Vector behind,pull;
-    bool travelling;
+    Drift drift;
 
     /// <summary>Back to its place by the bar, unless the user put it somewhere else.</summary>
     /// <param name="glide">What is around it changed: it travels there. Without it, it goes along with the bar.</param>
@@ -196,8 +195,7 @@ public partial class NoticeWindow : Window
         var next=place(Scale);
         if(glide&&IsVisible&&ScoutMotion.Enabled&&next!=corner)
         {
-            behind+=corner-next;
-            travelling=true;StartTicking();
+            drift.Leave(next-corner);StartTicking();
         }
         corner=next;
         Move();
@@ -207,24 +205,16 @@ public partial class NoticeWindow : Window
 
     void Move()
     {
-        double margin=Body.Margin.Left*Scale;var at=corner+behind;
+        double margin=Body.Margin.Left*Scale;var at=corner+drift.Behind;
         SetWindowPos(Handle,IntPtr.Zero,(int)Math.Round(at.X-margin),(int)Math.Round(at.Y-margin),0,0,NoSize|NoZOrder|NoActivate);
         glass.Moved();
     }
 
     void Travel(double dt)
     {
-        for(double left=dt;left>0;left-=0.004)
-        {
-            double step=Math.Min(left,0.004);
-            pull-=(Spring.Floating.Stiffness*behind+Spring.Floating.Damping*pull)*step;
-            behind+=pull*step;
-        }
-        if(behind.Length<0.5&&pull.Length<8)Arrive();
+        drift.Step(dt,Spring.Floating);
         Move();
     }
-
-    void Arrive(){behind=pull=default;travelling=false;}
 
     // --- In the hand
 
@@ -239,7 +229,7 @@ public partial class NoticeWindow : Window
         e.Handled=true;
         CaptureMouse();
         // Taken while it travels, it stops in the hand.
-        corner+=behind;Arrive();Move();
+        corner+=drift.Behind;drift.Stop();Move();
         grip=new(pressed.X-corner.X,pressed.Y-corner.Y);
         down=true;dragging=false;
     }
@@ -272,7 +262,7 @@ public partial class NoticeWindow : Window
         double width=CapsuleWidth*Scale,height=CapsuleHeight*Scale;
         var area=System.Windows.Forms.Screen.FromPoint(new((int)(at.X+width/2),(int)(at.Y+height/2))).WorkingArea;
         corner=new(Math.Clamp(at.X,area.Left,Math.Max(area.Left,area.Right-width)),Math.Clamp(at.Y,area.Top,Math.Max(area.Top,area.Bottom-height)));
-        Arrive();Move();
+        drift.Stop();Move();
         Dropped?.Invoke();
     }
 

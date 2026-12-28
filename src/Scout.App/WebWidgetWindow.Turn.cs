@@ -17,6 +17,11 @@ internal sealed partial class WebWidgetWindow
     const double PageArrives=WebWidgetFrame.ArriveFrom+WebWidgetFrame.ArriveSeconds;
 
     bool turning;
+    /// <summary>How fast the sides of the glass were moving in the last frame, and what is left of that after it turns round.</summary>
+    Swing pace;
+    TurnSwing swing;
+    /// <summary>The glass that the window keeps when it is still, also while it closes from half way.</summary>
+    Rect turnEnd;
     double turned,turnRadius,turnStrength;
     /// <summary>The glass inside the window, which meanwhile has room for both.</summary>
     Rect turnFrom,turnTo;
@@ -110,10 +115,12 @@ internal sealed partial class WebWidgetWindow
             if(!moved)(corner,right)=place(whole,scale);
         }
         if(moved)corner=BesideBar.Inside(corner,whole,area);
-        var after=new Rect(corner,whole);var both=Rect.Union(before,after);
+        // It goes on with the speed it had, which can take it a little past where it was.
+        swing=new(start is null&&!AtRest?pace:default);pace=default;
+        var after=new Rect(corner,whole);var both=swing.Around(Rect.Union(before,after),scale);
         turnRadius=glass.Radius;turnStrength=pane.Opacity;
         fromRight=right;turning=true;growth=0;speed=0;pageBefore=Rect.Empty;
-        startGlass=before;turnFrom=Inside(before);turnTo=Inside(after);
+        startGlass=before;turnFrom=Inside(before);turnTo=turnEnd=Inside(after);
         if(cross)turned=0;
         frame.BeginTurn(cover,cross);
         // Everything is in its place inside before the window changes, and they are seen together.
@@ -199,16 +206,17 @@ internal sealed partial class WebWidgetWindow
 
     void PoseTurn(double t)
     {
-        double width=Math.Max(Seed,turnFrom.Width+(turnTo.Width-turnFrom.Width)*t),height=Math.Max(Seed,turnFrom.Height+(turnTo.Height-turnFrom.Height)*t);
-        var at=new Thickness(turnFrom.X+(turnTo.X-turnFrom.X)*t-Room,turnFrom.Y+(turnTo.Y-turnFrom.Y)*t-Room,-Room/2,-Room/2);
+        var off=swing.Now;
+        double width=Math.Max(Seed,turnFrom.Width+(turnTo.Width-turnFrom.Width)*t+off.Width),height=Math.Max(Seed,turnFrom.Height+(turnTo.Height-turnFrom.Height)*t+off.Height);
+        var at=new Thickness(turnFrom.X+(turnTo.X-turnFrom.X)*t+off.X-Room,turnFrom.Y+(turnTo.Y-turnFrom.Y)*t+off.Y-Room,-Room/2,-Room/2);
         foreach(FrameworkElement piece in new FrameworkElement[]{glass,pane})
         {
             piece.HorizontalAlignment=HorizontalAlignment.Left;piece.VerticalAlignment=VerticalAlignment.Top;
             piece.Width=width;piece.Height=height;piece.Margin=at;
         }
         glass.Radius=turnRadius+(Radius-turnRadius)*Math.Clamp(t,0,1);
-        pane.Opacity=Math.Clamp(turnStrength+turned/WebWidgetFrame.ArriveSeconds,0,1);
-        frame.IsHitTestVisible=t>0.5;
+        pane.Opacity=Math.Clamp(turnStrength+turned/WebWidgetFrame.ArriveSeconds,0,1)*(closing<0?1:Math.Clamp((t-ContentFrom)/(1-ContentFrom),0,1));
+        frame.IsHitTestVisible=t>0.5&&closing<0;
         PoseGuest(at,width,height,t);
         frame.Turn(turned);
     }
@@ -220,12 +228,23 @@ internal sealed partial class WebWidgetWindow
         foreach(var property in new[]{WidthProperty,HeightProperty,MarginProperty,HorizontalAlignmentProperty,VerticalAlignmentProperty})pane.ClearValue(property);
     }
 
+    /// <summary>Closed half way: it goes back to a drop from the size it has now.</summary>
+    void TurnAway()
+    {
+        var now=GlassNow;
+        LeaveGuest();
+        swing=new(pace);
+        turnTo=now;turnFrom=new(fromRight?now.Right-Seed:now.X,now.Y,Seed,Seed);
+        turnRadius=Seed/2;turnStrength=pane.Opacity;turned=0;
+        growth=1;speed=0;
+    }
+
     /// <summary>The glass is where it was going, also when it is cut short, and the window goes back to its own size.</summary>
     void EndTurn()
     {
         if(!turning)return;
-        var after=OnScreen(turnTo);var size=turnTo.Size;
-        turning=false;growth=1;speed=0;
+        var after=OnScreen(turnEnd);var size=turnEnd.Size;
+        turning=false;growth=1;speed=0;swing=default;pace=default;
         LeaveGuest();
         Pose(1,size);
         Span(after);
@@ -233,6 +252,9 @@ internal sealed partial class WebWidgetWindow
         UpdateLayout();
         glass.Moved();
     }
+
+    readonly TranslateTransform titleMove=new();
+    SpringRun? titleRun;
 
     /// <summary>The arrows come and go with the page; the title goes to its new place instead of jumping there.</summary>
     /// <param name="from">Where it was seen.</param>
@@ -242,11 +264,12 @@ internal sealed partial class WebWidgetWindow
         UpdateLayout();
         var title=frame.Heading;
         // A movement it was still in the middle of does not count for its new place.
-        double way=from-(frame.TitleAt-((title.RenderTransform as TranslateTransform)?.X??0));
-        if(Math.Abs(way)<0.5){title.RenderTransform=null;return;}
-        var move=new TranslateTransform();title.RenderTransform=move;
-        var slide=Motion.To(0,Spring.Page,way);slide.FillBehavior=FillBehavior.Stop;
-        move.BeginAnimation(TranslateTransform.XProperty,slide);
+        double way=from-(frame.TitleAt-titleMove.X);
+        if(Math.Abs(way)<0.5&&titleRun?.Running!=true){titleMove.X=0;return;}
+        title.RenderTransform=titleMove;
+        titleRun??=new(x=>titleMove.X=x,near:0.3);
+        if(titleRun.Running)titleRun.Shift(way-titleRun.At);
+        titleRun.To(0,Spring.Page,way);
         foreach(var arrow in frame.Arrows)
         {
             if(!arrow.IsVisible)continue;

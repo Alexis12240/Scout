@@ -42,7 +42,10 @@ internal sealed class LiquidMenuMorph
     bool running;
     bool closing;
     double closeSeconds = CloseDuration;
-    Rect closeFrom;
+    // How far it is out of its button, across and down, and how fast it goes.
+    double wide, tall, widePace, tallPace;
+    double seen;
+    double wideFrom, tallFrom, seenFrom;
     Action? closed;
 
     LiquidMenuMorph(FrameworkElement menu, FrameworkElement origin, double corner, bool keys, UIElement? rows, ContactShadow? shadow)
@@ -119,6 +122,10 @@ internal sealed class LiquidMenuMorph
         clip.Rect = shape;
         clip.RadiusX = clip.RadiusY = Math.Min(corner, Math.Min(shape.Width, shape.Height) / 2);
         menu.Opacity = there;
+        // A clip cannot show anything past the edge, so the overshoot is a slight stretch away from the button.
+        stretch.ScaleX = 1.0 + Math.Max(0.0, wide - 1.0) * 0.4;
+        stretch.ScaleY = 1.0 + Math.Max(0.0, tall - 1.0) * 0.4;
+        seen = there;
         if (shadow is null)
             return;
         shadow.Area = shape;
@@ -150,8 +157,8 @@ internal sealed class LiquidMenuMorph
         rows!.Effect = null;
     }
 
-    /// <summary>Goes back into the button without a bounce, from wherever the opening was. The caller is told when the
-    /// menu can be removed. False when there is nothing to animate.</summary>
+    /// <summary>Goes back into the button without a bounce, from wherever the opening was and with the speed that it had.
+    /// The caller is told when the menu can be removed. False when there is nothing to animate.</summary>
     /// <param name="withKeys">Asked for with the keyboard: it takes half as long.</param>
     public bool Close(Action done, bool withKeys = false)
     {
@@ -161,21 +168,29 @@ internal sealed class LiquidMenuMorph
             return false;
         }
         var end = new Rect(0, 0, menu.ActualWidth, menu.ActualHeight);
-        closeFrom = running && start is not null ? clip.Rect : end;
+        bool opening = running && start is not null;
         // The menu may have moved or changed size since it opened.
-        if ((running ? start : Seed(end)) is not { } seed || closeFrom.IsEmpty)
+        if ((running ? start : Seed(end)) is not { } seed)
         {
             Stop();
             return false;
         }
         start = seed;
         closing = true;
-        ClearRows();
+        if (!opening)
+        {
+            wide = tall = seen = 1.0;
+            widePace = tallPace = 0.0;
+        }
+        (wideFrom, tallFrom, seenFrom) = (wide, tall, seen);
         closeSeconds = withKeys ? KeysCloseDuration : CloseDuration;
         closed = done;
         time = 0;
-        clip.Rect = closeFrom;
         menu.Clip = clip;
+        menu.RenderTransform = stretch;
+        if (shadow is not null)
+            shadow.RenderTransform = stretch;
+        Draw(Shape(seed, end, wide, tall), seen);
         clock.Reset();
         if (!running)
         {
@@ -203,9 +218,17 @@ internal sealed class LiquidMenuMorph
         if (t >= FoldMeltFrom)
             ShowButton(closeSeconds * (1.0 - FoldMeltFrom));
         // Height goes first and width follows: the opening, backwards.
-        var shape = Shape(closeFrom, start!.Value, LiquidSpring.Smooth(t), LiquidSpring.Smooth(Math.Min(1.0, t * 1.35)));
-        stretch.ScaleX = stretch.ScaleY = 1.0;
-        Draw(shape, 1.0 - LiquidSpring.Smooth((t - FoldMeltFrom) / (1.0 - FoldMeltFrom)));
+        wide = Back(wideFrom, widePace, time, closeSeconds);
+        tall = Back(tallFrom, tallPace, time, closeSeconds / 1.35);
+        var shape = Shape(start!.Value, new Rect(0, 0, menu.ActualWidth, menu.ActualHeight), wide, tall);
+        Draw(shape, seenFrom * (1.0 - LiquidSpring.Smooth((t - FoldMeltFrom) / (1.0 - FoldMeltFrom))));
+    }
+
+    /// <summary>The way back to zero in a fixed time, leaving with the speed that it had.</summary>
+    internal static double Back(double from, double pace, double time, double seconds)
+    {
+        double t = Math.Clamp(time / seconds, 0.0, 1.0);
+        return from * (1.0 - LiquidSpring.Smooth(t)) + pace * seconds * t * (1.0 - t) * (1.0 - t);
     }
 
     void OnFrame(object? sender, EventArgs e)
@@ -251,13 +274,12 @@ internal sealed class LiquidMenuMorph
             return;
         }
         double even = 1.0 - Math.Pow(1.0 - time / KeysDuration, 3.0);
-        double wide = keys ? even : Spring(time, WidthFrequency, WidthDamping);
-        double tall = keys ? even : Spring(time, HeightFrequency, HeightDamping);
+        double wideNow = keys ? even : Spring(time, WidthFrequency, WidthDamping);
+        double tallNow = keys ? even : Spring(time, HeightFrequency, HeightDamping);
+        (widePace, tallPace) = ((wideNow - wide) / elapsed, (tallNow - tall) / elapsed);
+        (wide, tall) = (wideNow, tallNow);
         var shape = Shape(start.Value, end, wide, tall);
         Draw(shape, LiquidSpring.Smooth(time / MeltSeconds));
-        // A clip cannot show anything past the edge, so the overshoot is a slight stretch away from the button.
-        stretch.ScaleX = 1.0 + Math.Max(0.0, wide - 1.0) * 0.4;
-        stretch.ScaleY = 1.0 + Math.Max(0.0, tall - 1.0) * 0.4;
     }
 
     /// <summary>The part of the menu nearest to the button.</summary>

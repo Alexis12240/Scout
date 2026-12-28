@@ -93,14 +93,14 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
         bend.Surround(icon);
         icon.LayoutUpdated += surround;
         icon.Effect = bend;
-        var frames = Frames(grow, 1.0);
+        var frames = Motion.Frames(grow, 1.0);
         frames.Completed += (_, _) =>
         {
             icon.LayoutUpdated -= surround;
             if (ReferenceEquals(icon.Effect, bend))
                 icon.Effect = null;
         };
-        bend.BeginAnimation(AmountProperty, Frames(amount, Strength));
+        bend.BeginAnimation(AmountProperty, Motion.Frames(amount, Strength));
         bend.BeginAnimation(GrowProperty, frames);
     }
 
@@ -115,11 +115,4 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
         return null;
     }
 
-    static DoubleAnimationUsingKeyFrames Frames((double At, double Value)[] points, double scale)
-    {
-        var frames = new DoubleAnimationUsingKeyFrames();
-        foreach (var (at, value) in points)
-            frames.KeyFrames.Add(new LinearDoubleKeyFrame(value * scale, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(at))));
-        return frames;
-    }
 }

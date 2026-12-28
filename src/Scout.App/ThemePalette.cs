@@ -116,9 +116,7 @@ internal static class ThemePalette
                 &&resources[name] is SolidColorBrush previous)
             {
                 var brush=new SolidColorBrush(color);
-                var tween=new ColorAnimation(previous.Color,color,TimeSpan.FromMilliseconds(206))
-                    {EasingFunction=new CubicEase{EasingMode=EasingMode.EaseInOut},FillBehavior=FillBehavior.Stop};
-                brush.BeginAnimation(SolidColorBrush.ColorProperty,tween);
+                brush.BeginAnimation(SolidColorBrush.ColorProperty,Scout.Glass.Motion.Blend(previous.Color,color));
                 resources[name]=brush;
             }
             else Put(resources,name,color);

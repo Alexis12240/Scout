@@ -171,17 +171,14 @@ internal static class LiquidPress
             double radius = Math.Max(16.0, AdornedElement.RenderSize.Height * 1.6);
             light.Center = light.GradientOrigin = at;
             light.RadiusX = light.RadiusY = radius;
-            BeginAnimation(OpacityProperty, new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(100)));
+            BeginAnimation(OpacityProperty, Motion.Fade(1.0));
         }
 
         public void Fade()
         {
             if (fading) return;
             fading = true;
-            // After a very short click the light still reaches its peak before it goes.
-            var fade = new DoubleAnimationUsingKeyFrames();
-            fade.KeyFrames.Add(new LinearDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(60))));
-            fade.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(360))));
+            var fade = Motion.LightOut();
             fade.Completed += (_, _) => Remove();
             BeginAnimation(OpacityProperty, fade);
         }

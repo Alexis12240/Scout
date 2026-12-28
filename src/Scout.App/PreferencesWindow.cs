@@ -904,7 +904,8 @@ internal sealed class PreferencesWindow : InternalPageWindow
     {
         savedTimer.Stop();
         double from=saveStatus.Opacity,to=on?1:0;saveStatus.Opacity=to;
-        saveStatus.BeginAnimation(OpacityProperty,on||!Animations||SystemParameters.HighContrast?null:new System.Windows.Media.Animation.DoubleAnimation(from,to,TimeSpan.FromMilliseconds(200)){FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop});
+        var fade=Glass.Motion.Fade(to,from);fade.FillBehavior=System.Windows.Media.Animation.FillBehavior.Stop;
+        saveStatus.BeginAnimation(OpacityProperty,on||!Animations||SystemParameters.HighContrast?null:fade);
     }
     void ShowGlassPreview()=>glassPreview.Show(Tint,LiquidGlassIntensity,GlassRelief,Backdrop,FrostFromDesktop);
     void MarkChanged(bool debounce=false)

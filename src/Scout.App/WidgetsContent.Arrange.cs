@@ -6,7 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
+using Scout.Glass;
 namespace Scout;
 
 /// <summary>Changing the order of the cards. They become short rows, so all of them are in sight, also the ones with
@@ -14,7 +14,6 @@ namespace Scout;
 public partial class WidgetsContent
 {
     const double RowHeight=52,RowPitch=RowHeight+8;
-    static readonly TimeSpan RowSlide=TimeSpan.FromMilliseconds(160);
 
     IReadOnlyList<string> order=OwnWidgets.DefaultOrder;
     Func<string,bool> listed=_=>true;
@@ -118,7 +117,8 @@ public partial class WidgetsContent
         held=row;grabbed=at;
         Panel.SetZIndex(row,1);
         row.SetResourceReference(Border.BackgroundProperty,"RowHeld");
-        Place(row).BeginAnimation(TranslateTransform.YProperty,null);
+        if(slides.TryGetValue(row,out var run))run.Stop();
+        Place(row).Y=0;
     }
 
     /// <summary>The row follows the hand, and its neighbours give way as it passes their middle.</summary>
@@ -156,10 +156,16 @@ public partial class WidgetsContent
         return true;
     }
 
-    void Slide(Border row,double from)
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<Border,SpringRun> slides=new();
+
+    /// <param name="by">How far its new place is from where it was. One that was still on its way goes on from there.</param>
+    void Slide(Border row,double by)
     {
-        if(!Slides||from==0)return;
-        Place(row).BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(from,0,RowSlide){EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.Stop});
+        if(!Slides||by==0)return;
+        var place=Place(row);
+        var run=slides.GetValue(row,moved=>new(y=>place.Y=y,near:0.3));
+        if(run.Running)run.Shift(by);
+        run.To(0,Spring.Shape with{Bounce=0},by);
     }
 
     static TranslateTransform Place(Border row)=>(TranslateTransform)row.RenderTransform;

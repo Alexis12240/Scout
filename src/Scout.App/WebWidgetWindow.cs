@@ -33,6 +33,8 @@ internal sealed partial class WebWidgetWindow : Window
     WebWidgetPage? page;
     IslandFrameClock frames;
     double growth,speed,closing=-1,closingFrom;
+    /// <summary>How fast it was closing in the last frame.</summary>
+    double falling;
     bool ticking,gone,fromRight,moved;
     bool fading;
     int turn;
@@ -163,9 +165,16 @@ internal sealed partial class WebWidgetWindow : Window
         if(gone)return;
         bool visible=IsVisible;
         if(!TakesOver)from=null;
+        bool returns=closing>=0&&!fading;
         closing=-1;fading=false;turn++;
         body.BeginAnimation(OpacityProperty,!visible&&Motion.Level==MotionLevel.Reduced?Motion.FadeFloating(1,0):null);
         if(!visible){growth=ScoutMotion.Enabled?0:1;speed=0;pageBefore=Rect.Empty;focus.Watch(true);ShowFocus();}
+        // Asked for again on its way out, it turns round with the speed it had.
+        if(visible&&returns)
+        {
+            if(turning){turnTo=turnEnd;TurnTo(turnEnd.Size,cross:false);}
+            else speed=falling;
+        }
         Prepare();
         if(!visible)ChooseWelcome(address);
         else if(welcoming&&address is not null){ShowGlass(live,material,edge);Activate();Enter(address);return;}
@@ -243,8 +252,8 @@ internal sealed partial class WebWidgetWindow : Window
             body.BeginAnimation(OpacityProperty,fade);
             return;
         }
-        EndTurn();
-        closing=0;closingFrom=Math.Clamp(growth,0,1);
+        if(turning)TurnAway();
+        closing=0;closingFrom=growth;
         StartTicking();
     }
 
@@ -303,9 +312,11 @@ internal sealed partial class WebWidgetWindow : Window
         {
             closing+=dt/Motion.FloatLeaveSeconds;
             if(closing>=1){Away();return;}
-            growth=closingFrom*(1-closing*closing);
+            double was=growth;
+            growth=Spring.Leave(closingFrom,speed*Motion.FloatLeaveSeconds,closing);
+            falling=(growth-was)/dt;
         }
-        else if(growth!=1)
+        else if(growth!=1||!swing.Settled)
         {
             var spring=turning?Spring.Page:Opening;
             if(turning)turned+=dt;
@@ -316,10 +327,13 @@ internal sealed partial class WebWidgetWindow : Window
                 speed+=(spring.Stiffness*(1-growth)-spring.Damping*speed)*step;
                 growth+=speed*step;
             }
-            if(Math.Abs(1-growth)<0.0008&&Math.Abs(speed)<0.02&&(!turning||turned>=PageArrives)){growth=1;speed=0;if(turning)EndTurn();else{Pose(1);glass.Moved();}Landed();return;}
+            if(Math.Abs(1-growth)<0.0008&&Math.Abs(speed)<0.02&&(!turning||turned>=PageArrives&&swing.Settled)){growth=1;speed=0;if(turning)EndTurn();else{Pose(1);glass.Moved();}Landed();return;}
         }
         else if(glass.Settled&&focus.Settled){StopTicking();return;}
+        if(turning)swing.Step(dt);
+        var before=GlassNow;
         Pose(growth);
+        pace=TurnSwing.Pace(before,GlassNow,dt);
         PosePage();
         glass.Moved();
     }

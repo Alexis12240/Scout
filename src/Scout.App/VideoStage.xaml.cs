@@ -27,7 +27,6 @@ public partial class VideoStage : UserControl
     /// <summary>How close the pointer has to be to a moment, in DIPs.</summary>
     const double Near = 8;
 
-    static readonly TimeSpan FadeTime = TimeSpan.FromMilliseconds(200);
     static readonly Brush Amber = Frozen(ThemePalette.Amber);
 
     readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromMilliseconds(100) };
@@ -303,8 +302,7 @@ public partial class VideoStage : UserControl
         if (!visible) return;
         foreach (var button in Middle.Children.OfType<Button>()) IconBend.Appear(button);
 
-        static void Fade(UIElement element, double to) => element.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(to, Motion.Level == MotionLevel.None ? TimeSpan.Zero : FadeTime));
+        static void Fade(UIElement element, double to) => element.BeginAnimation(OpacityProperty, Motion.FadeVideo(to));
     }
 
     void Arrange()

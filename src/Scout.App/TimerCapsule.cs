@@ -14,7 +14,7 @@ namespace Scout;
 /// side; the window is only as big as its glass, so what is behind can be used.</summary>
 internal sealed class TimerCapsule : Window
 {
-    const double Room=12,GlideSeconds=0.24,TravelFrom=6;
+    const double Room=12,TravelFrom=6;
     static readonly TimeSpan Touched=TimeSpan.FromSeconds(4);
 
     readonly Func<Size,double,(Point Corner,bool Left)> place;
@@ -23,10 +23,11 @@ internal sealed class TimerCapsule : Window
     readonly DispatcherTimer touch=new(){Interval=Touched};
     IslandFrameClock frames;
     /// <summary>Corner of the glass on the screen, in pixels: where it is, and where it is going.</summary>
-    Point at,from,to;
+    Point at,to;
+    Drift drift;
     NativePoint pressed;
     Vector grip;
-    double width,open,speed,glide=1;
+    double width,open,speed;
     bool left,wanted,down,dragging,ticking,gone,leaving;
 
     internal TimerCapsuleContent Contents{get;}=new();
@@ -62,7 +63,7 @@ internal sealed class TimerCapsule : Window
 
     double Scale=>VisualTreeHelper.GetDpi(this).DpiScaleX;
     /// <summary>The glass, in pixels; on its way, where it is going.</summary>
-    internal Rect GlassBounds=>new(glide<1?to:at,new Size(width*Scale,TimerCapsuleContent.CapsuleHeight*Scale));
+    internal Rect GlassBounds=>new(drift.Moving?to:at,new Size(width*Scale,TimerCapsuleContent.CapsuleHeight*Scale));
     internal bool Leaving=>leaving||gone;
 
     internal void Open(ScoutTimer timer,bool english,LiquidBackdropCapture? live,Brush material,double edge)
@@ -126,7 +127,7 @@ internal sealed class TimerCapsule : Window
         if(width==next)return;
         double shift=left?0:(width-next)*Scale;
         width=next;
-        at.X+=shift;from.X+=shift;to.X+=shift;
+        at.X+=shift;to.X+=shift;
         Move();Pose();
     }
 
@@ -156,7 +157,7 @@ internal sealed class TimerCapsule : Window
         if(!dragging)
         {
             if(Math.Max(Math.Abs(now.X-pressed.X),Math.Abs(now.Y-pressed.Y))<TravelFrom*Scale)return;
-            dragging=true;glide=1;glass.Held=true;
+            dragging=true;drift.Stop();glass.Held=true;
             grip=new(pressed.X-at.X,pressed.Y-at.Y);
         }
         at=new(now.X-grip.X,now.Y-grip.Y);
@@ -192,9 +193,9 @@ internal sealed class TimerCapsule : Window
         var (corner,side)=place(whole,scale);
         if(side!=left){left=side;Pose();}
         if(!left)corner.X+=whole.Width-width*scale;
-        if((glide<1?to:at)==corner&&!atOnce)return;
-        if(atOnce||!IsVisible||!ScoutMotion.Enabled){glide=1;at=to=corner;Pose();Move();return;}
-        from=at;to=corner;glide=0;
+        if((drift.Moving?to:at)==corner&&!atOnce)return;
+        if(atOnce||!IsVisible||!ScoutMotion.Enabled){drift.Stop();at=to=corner;Pose();Move();return;}
+        drift.Leave(corner-(drift.Moving?to:at));to=corner;
         StartTicking();
     }
 
@@ -238,13 +239,13 @@ internal sealed class TimerCapsule : Window
             if(open==0)Resize(Contents.Closed);
             glass.Moved();
         }
-        if(glide<1&&!dragging)
+        if(drift.Moving&&!dragging)
         {
-            glide=Math.Min(1,glide+dt/GlideSeconds);
-            at=to+(from-to)*Math.Pow(1-glide,3);
+            drift.Step(dt,Spring.Shape);
+            at=to+drift.Behind;
             Move();
         }
-        if(open==goal&&glide>=1&&glass.Settled)StopTicking();
+        if(open==goal&&!drift.Moving&&glass.Settled)StopTicking();
     }
 
     protected override void OnSourceInitialized(EventArgs e)

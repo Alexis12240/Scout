@@ -31,6 +31,7 @@ internal static class Program
         UiText.Configure("es-MX");
         ThemePalette.Apply(app.Resources, "Oscuro", "ShellViolet", new(false, false));
         UiIcons.PreferMaterial = true;
+        MotionChecks.Run(Check);
         Icons();
         Updater();
         Settings();

@@ -130,6 +130,12 @@ internal static partial class Program
                 Check(icon is not null&&Alpha(0.08)>0&&Alpha(0.08)==Alpha(0.92),"turn: the icon that was pressed travels whole");
                 Check(both&&!gap,"turn: one is on screen before the other goes");
                 Check(!panel.IsOpen&&Get(window,"widgetsPanel") is null&&Get(small,"guest") is null&&frame.Badge.Opacity==1&&Browser()==whole,"turn: the widgets are gone and the page is in its place");
+
+                // Closed while it was still turning.
+                small.ShowWelcome();await Task.Delay(60);var cut=Glass();
+                var fold=await Film("close-half-way",()=>small.Leave(),()=>!small.IsVisible);
+                Check(Math.Abs(fold[0].Glass.Width-cut.Width)<=40&&fold.Min(one=>one.Glass.Height)<cut.Height*0.7,$"turn: closed half way, it folds from the size it had ({cut} then {fold[0].Glass})");
+                Check(!IsWindowVisible(inside.Handle)&&fold.All(one=>Within(one.Page,one.Glass)),"turn: and the page goes with it");
             }
             finally{settings.EnabledWebWidgets=enabled;((Scout.WidgetsPanel?)Get(window,"widgetsPanel"))?.Leave(atOnce:true);}
         }

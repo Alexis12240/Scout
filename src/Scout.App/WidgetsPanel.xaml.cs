@@ -109,7 +109,7 @@ public partial class WidgetsPanel : Popup
             Body.BeginAnimation(UIElement.OpacityProperty,fade);
             return;
         }
-        closing=0;closingFrom=Math.Clamp(growth,0,1);
+        closing=0;closingFrom=growth;
         StartTicking();
     }
 
@@ -170,7 +170,7 @@ public partial class WidgetsPanel : Popup
         {
             closing+=dt/Motion.FloatLeaveSeconds;
             if(closing>=1){Finish();return;}
-            growth=closingFrom*(1-closing*closing);
+            growth=Spring.Leave(closingFrom,speed*Motion.FloatLeaveSeconds,closing);
         }
         else
         {
