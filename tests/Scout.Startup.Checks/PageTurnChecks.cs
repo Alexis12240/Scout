@@ -99,7 +99,9 @@ internal static partial class Program
                 Check(way=="grow"?to.Width>from.Width+50:to==page1&&Browser()==whole,$"turn: {way}, it ends with its size ({from} to {to})");
                 Check(film.Any(one=>one.Glass.Width>Math.Min(from.Width,to.Width)+4&&one.Glass.Width<Math.Max(from.Width,to.Width)-4),$"turn: {way}, it passes through the sizes in between");
                 Check(film.All(one=>!one.Page.IsEmpty&&Within(one.Page,one.Glass)),$"turn: {way}, the page is seen all the way and never comes out of the glass");
-                Check(film.Zip(film.Skip(1)).All(two=>two.Second.Page.Width>=Math.Min(two.First.Glass.Width,two.Second.Glass.Width)-40),$"turn: {way}, the page fills its glass");
+                // Growing it goes one frame behind, or it would come out. A frame is told more than once.
+                var steps=film.Where((one,i)=>i==0||one!=film[i-1]).ToList();
+                Check(steps.Zip(steps.Skip(1)).All(two=>two.Second.Page.Width>=Math.Min(two.First.Glass.Width,two.Second.Glass.Width)-40),$"turn: {way}, the page fills its glass");
             }
 
             var home=await Film("page-to-welcome",()=>small.ShowWelcome(),Still);
