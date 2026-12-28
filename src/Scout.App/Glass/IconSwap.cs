@@ -12,7 +12,7 @@ namespace Scout.Glass;
 /// of one being taken away and the other put there.</summary>
 internal static class IconSwap
 {
-    internal static readonly TimeSpan Time = TimeSpan.FromMilliseconds(180);
+    internal static readonly TimeSpan Time = Motion.IconTime;
     const double LeaveUntil = 0.55, ArriveFrom = 0.30, Small = 0.7, Blur = 5.0;
 
     static readonly DependencyProperty LeavingProperty =

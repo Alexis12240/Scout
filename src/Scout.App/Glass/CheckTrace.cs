@@ -10,7 +10,7 @@ namespace Scout.Glass;
 /// <summary>Draws the check of something done from end to end, once, the way it is written by hand.</summary>
 internal static class CheckTrace
 {
-    internal static readonly Duration Time = TimeSpan.FromMilliseconds(250);
+    internal static readonly Duration Time = Motion.CheckTime;
 
     // The middle of the stroke of the drawing, whose box is 24 by 24.
     static readonly Point start = new(4.12, 12.70), turn = new(9.0, 17.59), end = new(20.30, 6.30);

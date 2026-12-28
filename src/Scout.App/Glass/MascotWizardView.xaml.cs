@@ -305,7 +305,7 @@ public partial class MascotWizardView : UserControl
         foreach (var text in new[] { StepEyebrowText, StepSubtitleText })
             text.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, PlainTime) { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
     }
-    static readonly TimeSpan PlainTime = TimeSpan.FromMilliseconds(200);
+    static readonly TimeSpan PlainTime = Motion.BesidePhraseTime;
 
     void UpdateStepVisuals(bool triggerMascot)
     {

@@ -45,6 +45,16 @@ public static class Motion
     /// <summary>A notice or a small window going away.</summary>
     internal const double FloatLeaveSeconds = 0.16;
 
+    /// <summary>One icon turning into another, and the stroke of a check being drawn.</summary>
+    internal static readonly TimeSpan IconTime = TimeSpan.FromMilliseconds(180), CheckTime = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>The first phrase of Scout: each letter, the most between two of them, and all of them. What goes with it comes in at once.</summary>
+    internal static readonly TimeSpan LetterTime = TimeSpan.FromMilliseconds(400), LetterStep = TimeSpan.FromMilliseconds(31), PhraseTime = TimeSpan.FromMilliseconds(900);
+    internal static readonly TimeSpan BesidePhraseTime = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>The words of a question, once there is room for them, and the question going back to its button.</summary>
+    internal static readonly TimeSpan WordsWait = TimeSpan.FromMilliseconds(110), WordsTime = TimeSpan.FromMilliseconds(180), QuestionLeaveTime = TimeSpan.FromMilliseconds(190);
+
     public static MotionLevel Level =>
         SystemParameters.HighContrast ? MotionLevel.None
         : SystemParameters.ClientAreaAnimation && Application.Current?.TryFindResource("UseAnimations") is not false ? MotionLevel.Full

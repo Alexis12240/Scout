@@ -13,8 +13,8 @@ namespace Scout;
 internal static class QuestionBirth
 {
     internal static readonly Spring Grow=Spring.Opening;
-    internal static readonly TimeSpan Leave=TimeSpan.FromMilliseconds(190);
-    static readonly TimeSpan contentWait=TimeSpan.FromMilliseconds(110),contentTime=TimeSpan.FromMilliseconds(180);
+    internal static readonly TimeSpan Leave=Motion.QuestionLeaveTime;
+    static readonly TimeSpan contentWait=Motion.WordsWait,contentTime=Motion.WordsTime;
     const double ContentBlur=6;
     // The question opens in the same turn as the click; anything older was another button's.
     const long Fresh=600;
@@ -124,7 +124,7 @@ internal static class QuestionBirth
         internal void Come()
         {
             run.To(1,Grow,0);
-            piece.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(60)){FillBehavior=FillBehavior.Stop});
+            var fade=Motion.Fade(1,0);fade.FillBehavior=FillBehavior.Stop;piece.BeginAnimation(UIElement.OpacityProperty,fade);
             var haze=new BlurEffect{Radius=ContentBlur,RenderingBias=RenderingBias.Performance};
             words.Effect=haze;words.Opacity=0;
             var clear=new DoubleAnimation(ContentBlur,0,contentTime){BeginTime=contentWait};

@@ -14,8 +14,8 @@ namespace Scout.Glass;
 /// happens once. The phrase itself is there from the beginning for whoever listens to the screen.</summary>
 internal sealed class LetterReveal : Adorner
 {
-    internal static readonly TimeSpan Letter = TimeSpan.FromMilliseconds(400), Whole = TimeSpan.FromMilliseconds(900);
-    static readonly TimeSpan most = TimeSpan.FromMilliseconds(31);
+    internal static readonly TimeSpan Letter = Motion.LetterTime, Whole = Motion.PhraseTime;
+    static readonly TimeSpan most = Motion.LetterStep;
     const double Blur = 6.0, Below = 9.0;
 
     readonly TextBlock phrase;
