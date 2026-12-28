@@ -253,7 +253,7 @@ internal static class Program
     var black=new Border{Background=new SolidColorBrush(Color.FromRgb(20,20,20)),VerticalAlignment=VerticalAlignment.Top,Child=place};black.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
     host.Content=black;Press(place.ArrangeButton);Layout(black,400,520);
     var lines=place.ArrangeRows.Children.Cast<Border>().ToArray();
-    if(!place.IsArranging||Shown(place.Cards)||lines.Length!=6||lines.Any(r=>r.ActualHeight<44))throw new Exception("Ordenar no enseña una fila por tarjeta.");
+    if(!place.IsArranging||Shown(place.Cards)||lines.Length!=7||lines.Any(r=>r.ActualHeight<44))throw new Exception("Ordenar no enseña una fila por tarjeta.");
     var machine=lines.Single(r=>(string)r.Tag=="machine");
     place.Lift(machine,10);place.DragTo(75);
     if(told is not null)throw new Exception("El orden se guarda antes de soltar.");
@@ -261,13 +261,13 @@ internal static class Program
     var moving=new RenderTargetBitmap(800,1040,192,192,PixelFormats.Pbgra32);moving.Render(black);
     var drawn=new PngBitmapEncoder();drawn.Frames.Add(BitmapFrame.Create(moving));using(var arranging=File.Create(Path.Combine(AppContext.BaseDirectory,"arranging.png")))drawn.Save(arranging);
     place.Drop();
-    if(times!=1||!told!.SequenceEqual(["agenda","tasks","machine","timer","reading","copied","open"]))throw new Exception("Al soltar quedó: "+string.Join(",",told??[]));
+    if(times!=1||!told!.SequenceEqual(["agenda","tasks","machine","timer","notes","reading","copied","open"]))throw new Exception("Al soltar quedó: "+string.Join(",",told??[]));
     place.Lift(machine,10);place.DragTo(9999);place.Drop();
     if(told[^1]!="machine")throw new Exception("Arrastrar hasta abajo no la deja al final.");
     place.Lift(machine,10);place.Drop();
     if(times!=2)throw new Exception("Soltar en el mismo lugar guarda otra vez.");
     Press(place.ArrangeDone);
-    if(place.IsArranging||!place.Movable.Children.Cast<FrameworkElement>().Select(c=>c.Name).SequenceEqual(["AgendaSection","TaskSection","TimerSection","ReadingSection","CopiedSection","OpenSection","MachineSection"]))throw new Exception("Las tarjetas no quedan en el orden elegido.");
+    if(place.IsArranging||!place.Movable.Children.Cast<FrameworkElement>().Select(c=>c.Name).SequenceEqual(["AgendaSection","TaskSection","TimerSection","NotesSection","ReadingSection","CopiedSection","OpenSection","MachineSection"]))throw new Exception("Las tarjetas no quedan en el orden elegido.");
     host.Content=sheet;Layout(sheet,1395,785);
    }
    if(Find<Slider>(full).Any())throw new Exception("Volumen y brillo ya no van en los widgets.");
