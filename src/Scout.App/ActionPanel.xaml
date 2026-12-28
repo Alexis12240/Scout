@@ -75,7 +75,6 @@
          <DataTrigger Binding="{Binding Destroys}" Value="True"><Setter Property="Stroke" Value="{DynamicResource DangerInk}"/></DataTrigger>
          <DataTrigger Binding="{Binding Tag,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="chosen"><Setter Property="Stroke" Value="{DynamicResource Ink}"/></DataTrigger>
          <DataTrigger Binding="{Binding Filled}" Value="True"><Setter Property="StrokeThickness" Value="0"/><Setter Property="Fill" Value="{Binding Stroke,RelativeSource={RelativeSource Self}}"/></DataTrigger>
-         <DataTrigger Binding="{Binding Leads}" Value="False"><Setter Property="Visibility" Value="Hidden"/></DataTrigger>
         </Style.Triggers>
        </Style></Path.Style>
       </Path>
