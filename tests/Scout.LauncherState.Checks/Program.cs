@@ -14,6 +14,7 @@ void Check(bool pass,string message)
 HotkeyChecks.Run(Check);
 ResultPublisherChecks.Run(Check);
 BestMatchRowChecks.Run(Check);
+WidgetOrderChecks.Run(Check);
 ResultRefreshChecks.Run(Check);
 LauncherSurfaceChecks.Run(Check);
 SearchTimingChecks.Run(Check);

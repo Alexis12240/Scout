@@ -1,0 +1,151 @@
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Microsoft.Web.WebView2.Core;
+using Scout;
+using Scout.Core;
+internal static partial class Program
+{
+    /// <summary>What the widgets and the music do, typed in the real window and sent with what Enter runs, among files with the same names.</summary>
+    static async Task RunWidgetOrderChecks(MainWindow window,IndexStore store,string library)
+    {
+        var limit=TimeSpan.FromSeconds(30);
+        if(!window.IsVisible)Call(window,"ShowScout");
+        var box=(TextBox)Get(window,"QueryBox")!;var list=(ListBox)Get(window,"Results")!;var notice=(TextBlock)Get(window,"Toast")!;var host=(FrameworkElement)Get(window,"ToastHost")!;
+        var settings=(ScoutSettings)Get(window,"settings")!;var pages=settings.EnabledWebWidgets;var own=settings.EnabledOwnWidgets;
+        var windows=(Dictionary<string,WebWidgetWindow>)Get(window,"webWidgets")!;
+        var countdown=(ScoutTimer)Get(window,"countdown")!;
+        IReadOnlyList<ResultItem> Rows()=>((ResultPublisher<ResultItem>)Get(window,"results")!).Visible;
+        string Seen()=>string.Join(", ",Rows().Take(6).Select(row=>row.Group+"/"+row.Title));
+        bool Said(string text)=>host.Visibility==Visibility.Visible&&notice.Text==text;
+        async Task<bool> Until(Func<bool> ready)
+        {
+            for(var end=DateTime.UtcNow+limit;!ready();await Task.Delay(50))if(DateTime.UtcNow>end)return false;
+            return true;
+        }
+        async Task<ResultItem> Type(string text)
+        {
+            if((bool)Get(window,"internalPageOpen")!)Call(window,"CloseInternalPage",true);
+            Call(window,"HideNotice");
+            box.Text=text;box.CaretIndex=text.Length;
+            await ((Task)Call(window,"RefreshResults",false)!).WaitAsync(limit);
+            return (ResultItem?)list.SelectedItem??throw new InvalidOperationException("nothing is chosen for "+text+": "+Seen());
+        }
+        async Task Enter()
+        {
+            if(!await window.TryWrittenOrder())await ((Task)Call(window,"ExecuteSelected")!).WaitAsync(limit);
+        }
+        async Task ClosePanel()
+        {
+            (Get(window,"widgetsPanel") as WidgetsPanel)?.Leave(atOnce:true);
+            Check(await Until(()=>Get(window,"widgetsPanel") is null),"orders: the widgets close");
+        }
+        try
+        {
+            // Code and documents with the same words, as on a computer where programs are written.
+            foreach(string name in new[]{"widgets.cs","widgets.js","widget-panel.tsx","pausa.txt","siguiente.txt","whatsapp.cs"})File.WriteAllText(Path.Combine(library,name),"widgets pausa siguiente whatsapp temporizador");
+            await store.IndexMetadataAsync([library],null,CancellationToken.None);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256,CancellationToken.None)>0){}
+            settings.EnabledOwnWidgets=["reading","tasks","machine","timer","agenda",ScoutSettings.CopiedWidget];
+            settings.EnabledWebWidgets=["whatsapp-web","spotify-web"];
+
+            foreach(string text in new[]{"widgets","widget","abre los widgets","mis widgets"})
+            {
+                var row=await Type(text);
+                Check(row is {IsBest:true,Title:"Widgets"},$"orders: «{text}» offers the widgets first ({Seen()})");
+                if(text=="widgets"){Check(Rows().Any(one=>one.Hit.Kind==HitKinds.File&&one.Title=="widgets.cs"),"orders: and the files with that name are still there");await Task.Delay(300);DrawRow(list,"order-widgets.png");}
+                await Enter();
+                Check(await Until(()=>Get(window,"widgetsPanel") is WidgetsPanel {IsOpen:true})&&box.Text.Length==0,$"orders: Enter opens them with «{text}»");
+                await ClosePanel();
+            }
+
+            foreach(string text in new[]{"WhatsApp","abre WhatsApp"})
+            {
+                var row=await Type(text);
+                Check(row is {IsBest:true,Title:"WhatsApp Web"},$"orders: «{text}» offers its page first ({Seen()})");
+                if(text=="WhatsApp"){await Task.Delay(300);DrawRow(list,"order-whatsapp.png");}
+                await Enter();
+                Check(await Until(()=>windows.TryGetValue("whatsapp-web",out var open)&&open.IsVisible),$"orders: Enter opens the page with «{text}»");
+                windows["whatsapp-web"].Finish();
+            }
+            settings.EnabledWebWidgets=["spotify-web"];
+            Check(await Type("WhatsApp") is {IsBest:true} off&&off.Hit.Kind==HitKinds.File,"orders: with the page off, the file called that goes first ("+Seen()+")");
+            Check(Rows().Any(row=>row.Title=="WhatsApp Web"&&row.Subtitle.Contains("Ajustes",StringComparison.Ordinal)),"orders: and below it says where to turn the page on");
+            Check(!window.TryWidgetOrder("abre WhatsApp"),"orders: said with the page off, it goes on as an application");
+            Check(window.TryWidgetOrder("Abre los widgets.")&&await Until(()=>Get(window,"widgetsPanel") is WidgetsPanel {IsOpen:true}),"orders: said, it does the same");
+            await ClosePanel();
+
+            Check(await Type("pausa el temporizador") is not {Command.Id:"scout.order:TimerPause"},"orders: with no timer there is nothing to pause");
+            Check(window.StartCountdown(TimeSpan.FromMinutes(5),null)&&await Type("pausa el temporizador") is {IsBest:true,Title:"Pausar el temporizador"},"orders: with one running, it is offered");
+            await Enter();Check(countdown.Paused&&Said("Temporizador en pausa"),"orders: and it stops");
+            await Type("reanuda el temporizador");await Enter();Check(countdown is {Active:true,Paused:false},"orders: it goes on");
+            await Type("cancela el temporizador");await Enter();Check(!countdown.Active&&Said("Temporizador quitado"),"orders: and it is removed");
+
+            await Type("lo último que copié");await Enter();
+            Check(await Until(()=>Get(window,"widgetsPanel") is WidgetsPanel {IsOpen:true}),"orders: what was copied opens in the widgets");await ClosePanel();
+            await Type("seguir leyendo");await Enter();Check(Said("No hay ninguna lectura a medias"),"orders: with nothing half read, it is said");
+
+            await RunMusicOrderChecks(window,windows,Type,Enter,Until,Said,Seen,limit);
+        }
+        finally
+        {
+            settings.EnabledWebWidgets=pages;settings.EnabledOwnWidgets=own;
+            countdown.Clear();
+            foreach(var open in windows.Values.ToArray())open.Finish();
+            Call(window,"HideNotice");box.Clear();
+        }
+    }
+
+    /// <summary>«pausa» with nothing playing, and then with an invented page that really sounds and that Windows knows about.</summary>
+    static async Task RunMusicOrderChecks(MainWindow window,Dictionary<string,WebWidgetWindow> windows,Func<string,Task<ResultItem>> type,Func<Task> enter,Func<Func<bool>,Task<bool>> until,Func<string,bool> said,Func<string> seen,TimeSpan limit)
+    {
+        var media=(SystemMediaWidgetService)Get(window,"mediaWidgetService")!;
+        Check(await until(()=>!media.CurrentSnapshot.IsAvailable),"orders: no music at first");
+        Check(await type("pausa") is {IsBest:true} file&&file.Title=="pausa.txt","orders: with nothing playing, the file called «pausa» goes first ("+seen()+")");
+        Check(await type("pausar") is {IsBest:true,Title:"Pausar la música"},"orders: and «pausar» is the music, not the index ("+seen()+")");
+        await enter();Check(said(UiText.Get(UiStrings.VoiceNothingPlaying)),"orders: it says that nothing is playing");
+
+        var folder=Directory.CreateTempSubdirectory("scout-orders-");
+        try
+        {
+            WriteTone(folder.FullName);
+            File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<title>Prueba</title><script>window.song=new Audio('tone.wav');song.loop=true;let skipped=0;navigator.mediaSession.metadata=new MediaMetadata({title:'Noche de verano',artist:'Los Faroles'});navigator.mediaSession.setActionHandler('nexttrack',()=>skipped++);navigator.mediaSession.setActionHandler('pause',()=>song.pause());navigator.mediaSession.setActionHandler('play',()=>song.play());</script>");
+            const string host="open.spotify.com",address="https://open.spotify.com/index.html";
+            await ((Task)Call(window,"OpenWebWindow",WebWidgetCatalog.FindById("spotify-web")!,address)!).WaitAsync(limit);
+            var page=(WebWidgetPage)Get(windows["spotify-web"],"page")!;
+            Check(await until(()=>page.Core is not null&&page.State is WebPageState.Offline or WebPageState.Failed),"orders: the page of the music opens");
+            var core=page.Core!;
+            core.SetVirtualHostNameToFolderMapping(host,folder.FullName,CoreWebView2HostResourceAccessKind.Allow);
+            core.Navigate(address);
+            for(var end=DateTime.UtcNow+limit;await core.ExecuteScriptAsync("window.song?.duration>0")!="true";await Task.Delay(50))if(DateTime.UtcNow>end)throw new TimeoutException("the song never loaded");
+            await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate","{\"expression\":\"song.play()\",\"awaitPromise\":true,\"userGesture\":true}").WaitAsync(limit);
+            Check(await until(()=>media.CurrentSnapshot is {IsPlaying:true,Title:"Noche de verano"}),"orders: Windows knows what is playing ("+media.CurrentSnapshot+")");
+
+            Check(await type("pausa") is {IsBest:true,Title:"Pausar la música"} pause&&pause.Subtitle.Contains("Noche de verano",StringComparison.Ordinal),"orders: with music, «pausa» is the first and says what it pauses ("+seen()+")");
+            await Task.Delay(300);DrawRow((ListBox)Get(window,"Results")!,"order-pause.png");
+            await enter();
+            Check(await Paused(true),"orders: Enter pauses it");
+            Check(await until(()=>!media.CurrentSnapshot.IsPlaying),"orders: and Windows knows");
+            await type("reanudar");await enter();
+            Check(await Paused(false),"orders: «reanudar» plays it again");
+            Check(await until(()=>media.CurrentSnapshot.IsPlaying),"orders: it plays");
+            await type("siguiente");await enter();
+            for(var end=DateTime.UtcNow+limit;await core.ExecuteScriptAsync("skipped")=="0"&&DateTime.UtcNow<end;)await Task.Delay(50);
+            Check(await core.ExecuteScriptAsync("skipped")=="1","orders: «siguiente» asks for the next song, once");
+            Check(window.TryWidgetOrder("Pausa.")&&await Paused(true),"orders: said, it does the same");
+
+            async Task<bool> Paused(bool wanted)
+            {
+                for(var end=DateTime.UtcNow+limit;await core.ExecuteScriptAsync("song.paused")!=(wanted?"true":"false");await Task.Delay(50))if(DateTime.UtcNow>end)return false;
+                return true;
+            }
+        }
+        finally
+        {
+            if(windows.TryGetValue("spotify-web",out var open))open.Finish();
+            try{folder.Delete(true);}catch(IOException){}
+        }
+    }
+}

@@ -105,11 +105,7 @@ public partial class MainWindow
     {
         if(!WidgetOn("reading")){widgets.ShowReading(null,DateTime.Now);return;}
         var positions=settings.PdfPositions.ToArray();
-        var item=await Task.Run(()=>OwnWidgets.KeepReading(positions,path=>
-        {
-            try{return File.Exists(path)?File.GetLastWriteTimeUtc(path).Ticks:null;}
-            catch(Exception error) when(error is IOException or UnauthorizedAccessException){return null;}
-        }));
+        var item=await Task.Run(()=>LastRead(positions));
         widgets.ShowReading(item,DateTime.Now,hint:true);
     }
 
