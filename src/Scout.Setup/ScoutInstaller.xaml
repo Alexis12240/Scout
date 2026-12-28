@@ -144,10 +144,13 @@
             <TextBlock x:Name="IndexHint" Style="{StaticResource Detail}" Margin="2,14,0,0" />
           </StackPanel>
         </ScrollViewer>
-        <WrapPanel Grid.Row="1" HorizontalAlignment="Right" Margin="0,16,0,0">
-          <Button x:Name="ConfigBack" Style="{StaticResource Secondary}" IsCancel="True" />
-          <Button x:Name="ConfigInstall" Margin="12,0,0,0" Style="{StaticResource Primary}" IsDefault="True" />
-        </WrapPanel>
+        <StackPanel Grid.Row="1" Margin="0,12,0,0">
+          <TextBlock x:Name="LegalLine" Style="{StaticResource Detail}" Margin="2,0,0,14" />
+          <WrapPanel HorizontalAlignment="Right">
+            <Button x:Name="ConfigBack" Style="{StaticResource Secondary}" IsCancel="True" />
+            <Button x:Name="ConfigInstall" Margin="12,0,0,0" Style="{StaticResource Primary}" IsDefault="True" />
+          </WrapPanel>
+        </StackPanel>
       </Grid>
 
       <Grid x:Name="ProgressScreen" Visibility="Collapsed">
@@ -222,6 +225,23 @@
           <TextBlock x:Name="DetailsTitle" Style="{StaticResource Heading}" FontSize="22" Margin="6,0,0,18" />
           <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False"><StackPanel x:Name="DetailsList" /></ScrollViewer>
           <Button x:Name="DetailsDone" Grid.Row="2" HorizontalAlignment="Right" Margin="0,20,0,0" Style="{StaticResource Primary}" IsDefault="True" IsCancel="True" />
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- Términos, privacidad y licencias, también dentro de la misma ventana. -->
+    <Grid x:Name="LegalLayer" Grid.ColumnSpan="3" Panel.ZIndex="15" Visibility="Collapsed" Background="{DynamicResource Scrim}">
+      <Border x:Name="LegalPanel" Width="620" MaxHeight="560" Margin="20,58,20,20" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="22" Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource CardLine}" BorderThickness="1" Padding="26,20,20,20">
+        <Grid>
+          <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+          <WrapPanel x:Name="LegalTabs" Margin="-6,0,0,14">
+            <RadioButton x:Name="LegalTab0" Style="{StaticResource Tab}" /><RadioButton x:Name="LegalTab1" Style="{StaticResource Tab}" /><RadioButton x:Name="LegalTab2" Style="{StaticResource Tab}" />
+          </WrapPanel>
+          <ScrollViewer x:Name="LegalScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="LegalList" Margin="0,0,14,8" /></ScrollViewer>
+          <WrapPanel Grid.Row="2" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button x:Name="LegalTexts" Style="{StaticResource Secondary}" />
+            <Button x:Name="LegalDone" Margin="12,0,0,0" Style="{StaticResource Primary}" IsDefault="True" IsCancel="True" />
+          </WrapPanel>
         </Grid>
       </Border>
     </Grid>

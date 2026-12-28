@@ -210,6 +210,17 @@ internal static class UiChecks
             Get<Button>("DetailsDone").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(Get<Grid>("DetailsLayer").Visibility==Visibility.Collapsed&&Get<Grid>("PageHost").IsEnabled,$"{language} {scale:P0}: closing the details gives the page back");
             notices.Clear();
+            // The terms, the privacy and the licenses: one step from Install, without another page.
+            Page("Config");window.UpdateLayout();
+            var line=Get<TextBlock>("LegalLine");var legal=line.Inlines.OfType<System.Windows.Documents.Hyperlink>().ToArray();
+            Check(legal.Length==3&&line.ActualHeight>0&&Bounds(line).Top>0&&Bounds(line).Bottom<=Bounds(Get<Button>("ConfigInstall")).Top,$"{language} {scale:P0}: the line that leads to the terms is in sight, over Install");
+            for(int i=0;i<legal.Length;i++)
+            {
+                legal[i].RaiseEvent(new RoutedEventArgs(System.Windows.Documents.Hyperlink.ClickEvent));window.UpdateLayout();Shot("8-legal-"+(i+1));
+                Check(Get<Grid>("LegalLayer").Visibility==Visibility.Visible&&!Get<Grid>("PageHost").IsEnabled&&Get<RadioButton>("LegalTab"+i).IsChecked==true&&Get<StackPanel>("LegalList").Children.Count==Scout.LegalText.Pages[i].Parts.Length*2&&Bounds(Get<Button>("LegalDone")).Bottom<=window.Height,$"{language} {scale:P0}: link {i+1} opens its text in the same window");
+                Get<Button>("LegalDone").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(Get<Grid>("LegalLayer").Visibility==Visibility.Collapsed&&Get<Grid>("PageHost").IsEnabled,$"{language} {scale:P0}: closing text {i+1} gives the page back");
+            }
             Run("ShowStopped",Scout.Core.UiStrings.SetupCanceledTitle,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupCanceledDescription,language=="Es"?"es-MX":"en-US"),false);Page("Canceled");Shot("5-canceled");
             Check(Get<System.Windows.Shapes.Path>("FailedIcon").Visibility==Visibility.Collapsed,$"{language} {scale:P0}: a cancelled installation shows no warning");
             Run("ShowStopped",Scout.Core.UiStrings.SetupInstallFailedTitle,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupExitScoutFirst,language=="Es"?"es-MX":"en-US"),true);Page("Canceled");Shot("5-failed");
