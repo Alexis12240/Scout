@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -92,7 +93,7 @@ internal static partial class Program
         void Tell(bool waits=true){Call(window,"Say",new Notice("CheckGlyph","Análisis semántico listo","214 documentos","Buscar"),(Action)(()=>Call(window,"SearchNow")),waits);if(Capsule() is {} one)((DispatcherTimer)Get(one,"leaving")!).Stop();} // Its six seconds are not what is measured.
         string Seen()=>$"capsule {(Capsule() is {} one?Drawn(one).ToString():"none")}, bar {(window.IsVisible?Screen(bar):default)}, panel {(panel.IsVisible?Screen(panel):default)}";
         // The desktop of this machine may say it is not a time for notices; that is another check.
-        bool quiet=!(bool)Call(window,"Interruptible")!;
+        bool quiet=!(bool)typeof(MainWindow).GetMethod("Interruptible",BindingFlags.Static|BindingFlags.NonPublic)!.Invoke(null,null)!;
         if(quiet)Console.WriteLine("SKIP capsules: this desktop does not accept notices now");
         else
         {
@@ -106,7 +107,7 @@ internal static partial class Program
                 Check(Capsule() is {} over&&!BesideBar.Covers(Drawn(over),Screen(panel))&&!BesideBar.Covers(Drawn(over),Screen(bar)),$"capsules, {how}: when the results open it covers neither them nor the bar · {Seen()}");
                 box.Clear();await Settle(1200);
                 Check(Capsule() is {} back&&Drawn(back).Top>=Screen(bar).Bottom+8,$"capsules, {how}: when they close it is under the bar again · {Seen()}");
-                Call(Capsule()!.Said,"Dismiss_Click",Capsule()!.Said,new RoutedEventArgs());await Gone();
+                ((Button)Capsule()!.Said.FindName("Dismiss")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));await Gone();
                 Check(Capsule() is null,$"capsules, {how}: its X closes it");
             }
             Application.Current.Resources["UseAnimations"]=before;
@@ -120,12 +121,12 @@ internal static partial class Program
             Tell();await Settle(400);Check(Capsule() is null,"capsules: with Scout hidden, what is not urgent waits");
             Call(window,"ShowScout");Call(window,"SayNext");await Settle(400);Check(Capsule() is not null,"capsules: and it is said when Scout is back");
             Call(window,"ShowSettings",PreferenceSection.Status);await Settle(400);
-            Call(Capsule()!.Said,"Action_Click",Capsule()!.Said,new RoutedEventArgs());await Gone();await Settle(400);
+            ((Button)Capsule()!.Said.FindName("Action")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));await Gone();await Settle(400);
             Check(window.IsVisible&&!(bool)Get(window,"internalPageOpen")!&&bar.IsVisible&&((FrameworkElement)Get(window,"SearchHeader")!).IsVisible,$"capsules: its button brings back Scout with its bar, not a page · {Now()}");
 
             window.Hide();await Settle();Tell(waits:false);await Settle(400);
             Check(Capsule() is {IsVisible:true},"capsules: what is urgent is also said with Scout hidden");
-            Call(Capsule()!.Said,"Action_Click",Capsule()!.Said,new RoutedEventArgs());await Gone();await Settle(400);
+            ((Button)Capsule()!.Said.FindName("Action")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));await Gone();await Settle(400);
             Check(window.IsVisible&&bar.IsVisible,$"capsules: and its button opens Scout · {Now()}");
         }
         box.Clear();await Settle(600);window.Hide();
