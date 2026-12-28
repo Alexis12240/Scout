@@ -253,6 +253,17 @@ Decisión de Alexis: la barra sale de una cápsula y vuelve a ella, aunque el te
 - **Prueba:** `Scout.Startup.Checks -- --page-turn`; deja las tiras `turn-*.png` en el artefacto `page-turn`.
 - **De los widgets a la página** (lo eligió Alexis en una simulación): `GlassHandOver`. La ventanita nace encima del panel, del mismo tamaño y con una imagen de lo que tenía; el icono tocado viaja a la cabecera y el panel se cierra cuando ella ya está en pantalla. Si el usuario movió o fijó la ventanita, nace de la gota como antes.
 
+## Fluidez de uso diario (28 de diciembre): en `feature/cristal-fluidez`, sin unir y sin verse en la laptop
+
+- **Lo que más frenaba, medido función por función en Windows (servidor sin gráfica):** el documento de al lado de la lista. Un archivo de texto o de código se dibujaba entero, hasta 2000 líneas, cada vez que se elegía otra fila, y además se preguntaba a WPF el lugar de cada coincidencia. Ahora se dibuja lo que se ve alrededor del resultado y el resto por turnos de unos 5 ms (`DrawRest` en `PreviewView.TextSyntax.cs`); al lado solo se dibuja lo cercano, y en grande, todo. El total de coincidencias y sus marcas salen de las líneas, no de WPF.
+- **Trabajo de fondo:** `ForegroundUse` dice si Scout está a la vista y en uso. El análisis por significado y la indexación esperan entonces hasta 20 s por tanda, 3 min con batería. El proceso del modelo tiene menos prioridad de procesador y de gráfica que la ventana, y con batería descansa 400 ms entre tandas.
+- **Cristal, con la misma calidad:** ya no se copia el escritorio entero en el hilo de la ventana; la luz se lee del último cuadro del flujo. Con el escritorio quieto, el flujo no vuelve a leerlo por cada cuadro que dibuja Scout; en cuanto algo se mueve detrás lo sigue a su ritmo.
+- **Saltos quitados:** con las flechas la lista se movía dos veces (`ScrollEdge`); el lugar del documento se abría y cerraba de golpe (`MoveBeside`); el documento desaparecía entre fila y fila; el submenú era una ventana por capas.
+- **`SpringRun`:** un valor que conserva su velocidad al cambiar de destino a la mitad. Lo usan el alto del panel, el lugar del documento y los botones al pulsar. `WebWidgetWindow.TurnTo` y el cierre del menú líquido todavía empiezan desde parado.
+- **Informe de Estado, «Fluidez»:** cuadros por segundo, cuadros tarde y el peor, según lo que había en pantalla y lo que estaba en marcha. Solo mira mientras se usa la ventana y no guarda textos ni rutas.
+- **Prueba:** `Scout.Startup.Checks -- --smoothness`. `feature/cristal-medir-fluidez` es solo para medir: no se une.
+- **Falta:** verlo en la laptop, con cristal real y a 144 Hz. Un documento de Word largo todavía se dibuja de una vez.
+
 ## Dónde está todo
 
 | Rama | Qué es |
