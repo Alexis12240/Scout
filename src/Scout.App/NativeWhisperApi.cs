@@ -12,6 +12,7 @@ namespace Scout;
 internal sealed class NativeWhisperApi : IDisposable
 {
     const int SamplingGreedy = 0;
+    const int LayersOfSmall = 12;
 
     static readonly object InitLock = new();
     static IntPtr baseModule;
@@ -42,6 +43,10 @@ internal sealed class NativeWhisperApi : IDisposable
 
     internal bool UsingGpu { get; }
 
+    /// <summary>Base and small get the same words right with a short window, in a third of the time. The large ones
+    /// repeat themselves without end ("a, a, a, a…"): measured in Spanish, they need their 30 s.</summary>
+    readonly bool shortWindow;
+
     internal NativeWhisperApi(string whisperDllPath, string modelPath, bool useGpu, int gpuDevice, bool requireGpu = false)
     {
         if (!Environment.Is64BitProcess)
@@ -66,6 +71,7 @@ internal sealed class NativeWhisperApi : IDisposable
         fullGetSegmentNoSpeechProb = TryGetExport<WhisperFullGetSegmentNoSpeechProbDelegate>(module, "whisper_full_get_segment_no_speech_prob");
         freeContext = GetRequiredExport<WhisperFreeDelegate>(module, "whisper_free");
 
+        var audioLayers = GetRequiredExport<WhisperModelAudioLayersDelegate>(module, "whisper_model_n_audio_layer");
         pcmToMel = GetRequiredExport<WhisperPcmToMelDelegate>(module, "whisper_pcm_to_mel");
         detectLanguage = GetRequiredExport<WhisperLangAutoDetectDelegate>(module, "whisper_lang_auto_detect");
         languageId = GetRequiredExport<WhisperLangIdDelegate>(module, "whisper_lang_id");
@@ -89,6 +95,7 @@ internal sealed class NativeWhisperApi : IDisposable
         if (context != IntPtr.Zero)
         {
             UsingGpu = useGpu;
+            shortWindow = audioLayers(context) <= LayersOfSmall;
             return;
         }
 
@@ -103,6 +110,7 @@ internal sealed class NativeWhisperApi : IDisposable
             if (context != IntPtr.Zero)
             {
                 UsingGpu = false;
+                shortWindow = audioLayers(context) <= LayersOfSmall;
                 return;
             }
         }
@@ -133,11 +141,15 @@ internal sealed class NativeWhisperApi : IDisposable
         fullParams.SuppressBlank = 1;
         fullParams.SuppressNst = 1;
         fullParams.NoSpeechThreshold = 0.6f;
+        if (shortWindow)
+        {
+            // Whisper always encodes 30 s (1500 steps of 20 ms). What has been said is enough, with room to spare:
+            // below about 10 s it starts to invent words.
+            fullParams.AudioContext = Math.Clamp((pcm16kMono.Length / 320) + 128, 512, 1500);
+        }
+
         if (partial)
         {
-            // Whisper always encodes 30 s (1500 steps of 20 ms). Live text only needs what has been said,
-            // with room to spare: below about 10 s it starts to invent words.
-            fullParams.AudioContext = Math.Clamp((pcm16kMono.Length / 320) + 128, 512, 1500);
             // A doubtful piece is not worth up to five more tries: the next one arrives in a moment.
             fullParams.TemperatureIncrement = 0f;
         }
@@ -525,6 +537,9 @@ internal sealed class NativeWhisperApi : IDisposable
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     delegate void WhisperFreeDelegate(IntPtr ctx);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    delegate int WhisperModelAudioLayersDelegate(IntPtr ctx);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     delegate int WhisperPcmToMelDelegate(IntPtr ctx, float[] samples, int nSamples, int nThreads);
