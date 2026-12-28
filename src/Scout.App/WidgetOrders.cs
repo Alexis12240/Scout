@@ -64,17 +64,19 @@ internal static partial class WidgetOrders
         _=>[]
     };
 
+    static string Spoken(string text)=>Manners().Replace(Marks().Replace(Ranking.Normalize(text)," ").Trim(),"").Trim();
+
     /// <summary>Null when it is a search.</summary>
     internal static Asked? Parse(string? text)
     {
         if(string.IsNullOrWhiteSpace(text)||text.Length>80)return null;
-        string said=Manners().Replace(Marks().Replace(Ranking.Normalize(text)," ").Trim(),"").Trim();
+        string said=Spoken(text);
         if(said.Length==0)return null;
         foreach(var (order,says) in Phrases)if(says.IsMatch(said))return new(order);
         if(ParseCommand(Misheard(said)) is {} usual)return usual;
         if(ParseFiles(said,text) is {} files)return files;
         if(said.Length>=Beginning&&Begun.FirstOrDefault(one=>one.Word.StartsWith(said,StringComparison.Ordinal)) is {Word:not null} half)return new(half.Order,Whole:false);
-        if(ParseApplication(said) is {} application)return application;
+        if(ParseApplication(Misheard(said)) is {} application)return application;
         string name=Named.Match(said).Groups["name"].Value;
         if(name.Length==0)return null;
         if(WebWidgetCatalog.Presets.FirstOrDefault(page=>Names(page.Id).Contains(name)) is {} whole)return new(WidgetOrder.Page,whole);

@@ -104,6 +104,12 @@ public partial class MainWindow
     internal bool TryWidgetOrder(string utterance)
     {
         if(TrySaidSum(utterance))return true;
+        if(!exiting&&WidgetOrders.NamesApplication(utterance) is {} missing&&AskedWidget(utterance) is null)
+        {
+            // Said and with nothing of that name, any other reading of it would do what was not asked for.
+            Notify(EnglishLevels?$"I can't find “{missing}” open":$"No encuentro «{missing}» abierta");
+            return true;
+        }
         if(exiting||AskedWidget(utterance) is not {Whole:true} asked||asked.Page is {} page&&!PageOn(page))return false;
         RunWidgetOrder(asked).Observe("widget-order");
         return true;

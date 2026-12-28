@@ -29,7 +29,17 @@ public partial class MainWindow
         catch(Exception error) when(error is IOException or UnauthorizedAccessException or ArgumentException){return Path.GetFileNameWithoutExtension(path);}
     });
 
+    /// <summary>As it was written and, when nothing is called that, the one that sounds the same: the dictation writes «Rome» for Chrome.</summary>
     NamedApplication FindApplication(string named)
+    {
+        var found=FindExactly(named);
+        if(found.Windows.Count>0||found.Installed is not null)return found;
+        string[] names=[..apps.Select(app=>app.Title),..Native.AppWindows().Select(window=>RunningApps.TryReadExecutablePath(window.ProcessId)).OfType<string>().Select(ProgramName).Distinct()];
+        string meant=DictationText.FixAppNames("abre "+named,names);
+        return meant.StartsWith("Abre ",StringComparison.OrdinalIgnoreCase)&&meant[5..]!=named?FindExactly(meant[5..]):found;
+    }
+
+    NamedApplication FindExactly(string named)
     {
         var installed=VoiceOrders.Application(named,apps);
         string? exe=installed is null?null:LauncherSelection.NormalizeExecutablePath(ShortcutMetadata.CachedTarget(installed.Path));

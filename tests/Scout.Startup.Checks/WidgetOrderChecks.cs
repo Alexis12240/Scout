@@ -132,6 +132,8 @@ internal static partial class Program
             Check(row is {IsBest:true}&&row.Title.StartsWith("Cerrar ",StringComparison.Ordinal),"machine: it is offered to close ("+seen()+")");
             await Task.Delay(300);DrawRow((ListBox)Get(window,"Results")!,"order-close.png");
             Check((await type("cambia a notepad")).Title.StartsWith("Ir a ",StringComparison.Ordinal),"machine: and to go to it ("+seen()+")");
+            Call(window,"HideNotice");
+            Check(window.TryWidgetOrder("Cierra Zanquilandia.")&&said("No encuentro «zanquilandia» abierta")&&!notepad.HasExited,"machine: said with a name nobody has, it says so and closes nothing");
             foreach(bool agree in new[]{false,true})
             {
                 await type("cierra notepad");

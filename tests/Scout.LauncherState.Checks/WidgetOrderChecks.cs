@@ -77,6 +77,12 @@ static class WidgetOrderChecks
             (WidgetOrder.Memory,null,["¿qué está usando la memoria?","qué me está comiendo la memoria","qué programas usan más memoria","qué usa más RAM"])
         })
             foreach(string text in said)check(WidgetOrders.Parse(text) is {Whole:true} asked&&asked.Order==order&&asked.Value==value,$"machine order: «{text}» is {order} ({WidgetOrders.Parse(text)})");
+        foreach(var (text,order,value) in new (string,WidgetOrder,string?)[]{("Para la compu en treinta minutos",WidgetOrder.TurnOffLater,"1800"),("Págala compo en 30 minutos",WidgetOrder.TurnOffLater,"1800"),("Apaga la compo en una hora",WidgetOrder.TurnOffLater,"3600"),
+            ("Paga el micrófono",WidgetOrder.MicOff,null),("Papa el micrófono",WidgetOrder.MicOff,null),("Silencio el micrófono",WidgetOrder.MicOff,null),("Silencia al micrófono",WidgetOrder.MicOff,null),("Silencia de micrófono",WidgetOrder.MicOff,null),
+            ("Tierra Chrome",WidgetOrder.Close,"chrome"),("Sierra Word",WidgetOrder.Close,"word"),("Vea Word",WidgetOrder.Switch,"word"),("Va a Word",WidgetOrder.Switch,"word")})
+            check(WidgetOrders.Parse(text) is {Whole:true} heard&&heard.Order==order&&heard.Value==value,$"machine order: heard «{text}», it is still {order} ({WidgetOrders.Parse(text)})");
+        check(WidgetOrders.NamesApplication("vuelve a Rome")=="rome"&&WidgetOrders.NamesApplication("Cierra crum.")=="crum"&&WidgetOrders.NamesApplication("cambia a la aplicación Word")=="word","machine order: only an application can be meant");
+        foreach(string text in new[]{"va a llover","ve a la tienda","tierra santa","sierra nevada","cierre de mes","vuelve a la canción anterior","para la música"})check(WidgetOrders.NamesApplication(text) is null,$"machine order: «{text}» may be a search");
         foreach(string text in new[]{"cierra sesión","cierra Scout","cierra todas las ventanas","cierre de mes","apaga la compu","apaga la compu en la noche","apaga la compu en 30 minutos si puedes","micrófono","otra pantalla","memoria","memoria descriptiva","cambia el color","vuelve a la canción anterior","ve a WhatsApp"})
             check(WidgetOrders.Parse(text)?.Order is null or <WidgetOrder.Close,$"machine order: «{text}» is not one ({WidgetOrders.Parse(text)})");
 

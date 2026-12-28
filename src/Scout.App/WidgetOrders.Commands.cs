@@ -15,6 +15,9 @@ internal static partial class WidgetOrders
     static readonly (Regex Heard,string Meant)[] Slips=
     [
         (new(@"^(?:hacia|asia) (?=(?:la )?papelera\b)",Plain),"vacia "),(new(@"^cierrar (?=la |esta )",Plain),"cierra "),
+        (new(@"^(?:para|paga|papa|pagala|apagala|apague|pagar?|apago) (?=(?:(?:la|el|mi) )?(?:comp[uo](?:tadora)?|laptop|pc|equipo) (?:en|dentro de) )",Plain),"apaga "),(new(@"(?<=^apaga (?:la |mi )?)compo\b",Plain),"compu"),
+        (new(@"^(?:para|paga|papa|pagala|apague|apago|apaga) (?:al? |el |de |del )?(?=micro(?:fono)?$)",Plain),"apaga el "),(new(@"^silenci[oae] (?:al? |el |de |del )?(?=micro(?:fono)?$)",Plain),"silencia el "),
+        (new(@"^(?:tierra|sierra) (?=\w)",Plain),"cierra "),(new(@"^(?:vea|va) a? ?(?=\w)",Plain),"ve a "),
         (new(@"^(?:sac[oe]|sacame|hago) (?=una? (?:captura|pantallazo)\b)",Plain),"saca "),(new(@"^(?:tomale|toman|tomo) (?=una captura\b)",Plain),"toma "),(new(@"^(?:capture|capturo) (?=la pantalla$)",Plain),"captura "),
         (new(@"^adelant(?:e|o|as|es)(?: a)? (?=.+(?:segundos?|minutos?)\b)",Plain),"adelanta "),(new(@"^adelanta a (?=(?:la cancion |medio |un |\d).*(?:segundos?|minutos?)\b)",Plain),"adelanta "),
         (new(@"^(?:atras|tras|detras)(?: a)? (?=.+(?:segundos?|minutos?)$)",Plain),"atrasa "),(new(@"^que canciones (?=esta$)",Plain),"que cancion es "),(new(@"^vuestr[oa] (?=el escritorio$)",Plain),"muestra "),
@@ -73,6 +76,12 @@ internal static partial class WidgetOrders
 
     /// <summary>These are closed in their own way: the session of Windows, Scout itself, the windows all together.</summary>
     static readonly string[] NotAnApplication=["sesion","scout","ventana","ventanas","todo","todas","todas las ventanas","las ventanas","session","window","windows","everything"];
+
+    [GeneratedRegex(@"^(?:cierra|cambia(?:r|me)? a|vuelve a|regresa a|close|switch to) (?:(?:la aplicacion|la app|el programa) (?:de )?)?(?:el |la |the )?(?<app>.+)$",Plain)]
+    private static partial Regex Surely();
+    /// <summary>What was named, when the words can only be about an application that is open.</summary>
+    internal static string? NamesApplication(string text)
+        =>Parse(text) is {Order:WidgetOrder.Close or WidgetOrder.Switch,Value:{} named}&&Surely().IsMatch(Spoken(text))?named:null;
 
     /// <summary>The name as it was said. Whether something is open with it is looked at afterwards; if not, it is a search.</summary>
     static Asked? ParseApplication(string said)
