@@ -47,11 +47,11 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2235 (`es-MX` / `en-US`)  
-- `Scout.App`: 1816 claves
+**Total de claves sincronizadas:** 2272 (`es-MX` / `en-US`)  
+- `Scout.App`: 1813 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
-- `Scout.Setup`: 124 claves
+- `Scout.Setup`: 164 claves
 
 | Clave | Ámbito | Campo C# | `es-MX` | `en-US` |
 |---|---|---|---|---|
@@ -1957,6 +1957,46 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Greeting.0140.VoiceNote` | `Scout.App` | `Greeting0140VoiceNote` | Toca el micrófono y di qué quieres buscar. | Press the microphone and say what to search for. |
 | `Greeting.0140.Look` | `Scout.App` | `Greeting0140Look` | Fotos y documentos sin salir | Photos and documents without leaving |
 | `Greeting.0140.LookNote` | `Scout.App` | `Greeting0140LookNote` | Filtra los resultados y míralos aquí mismo. | Filter the results and look at them right here. |
+| `Legal.Terms` | `Scout.Setup` | `LegalTerms` | Términos | Terms |
+| `Legal.Privacy` | `Scout.Setup` | `LegalPrivacy` | Privacidad | Privacy |
+| `Legal.Licenses` | `Scout.Setup` | `LegalLicenses` | Licencias | Licenses |
+| `Legal.Title` | `Scout.Setup` | `LegalTitle` | Términos, privacidad y licencias | Terms, privacy and licenses |
+| `Legal.Agree` | `Scout.Setup` | `LegalAgree` | Al instalar aceptas los {0}. Lee también la {1} y las {2}. | By installing you accept the {0}. See also {1} and {2}. |
+| `Legal.AgreeTerms` | `Scout.Setup` | `LegalAgreeTerms` | términos | terms |
+| `Legal.AgreePrivacy` | `Scout.Setup` | `LegalAgreePrivacy` | privacidad | privacy |
+| `Legal.AgreeLicenses` | `Scout.Setup` | `LegalAgreeLicenses` | licencias | licenses |
+| `Legal.TermsWhat` | `Scout.Setup` | `LegalTermsWhat` | Qué es Scout | What Scout is |
+| `Legal.TermsWhatText` | `Scout.Setup` | `LegalTermsWhatText` | Scout busca y abre lo que tienes en tu PC. Es gratis y de código abierto, con licencia Apache 2.0: puedes usarlo, copiarlo y cambiarlo. Si algo de aquí choca con esa licencia, vale la licencia. | Scout finds and opens what is on your PC. It is free and open source under the Apache 2.0 license: you may use it, copy it and change it. If anything here conflicts with that license, the license applies. |
+| `Legal.TermsWarranty` | `Scout.Setup` | `LegalTermsWarranty` | Sin garantía | No warranty |
+| `Legal.TermsWarrantyText` | `Scout.Setup` | `LegalTermsWarrantyText` | Scout se entrega tal como está. Hasta donde la ley lo permite, su autor no responde por daños ni por datos perdidos. Guarda una copia de lo que te importa. | Scout is provided as is. As far as the law allows, its author is not liable for damages or lost data. Keep a copy of what matters to you. |
+| `Legal.TermsActions` | `Scout.Setup` | `LegalTermsActions` | Lo que le pides | What you ask it to do |
+| `Legal.TermsActionsText` | `Scout.Setup` | `LegalTermsActionsText` | Scout puede abrir y mover archivos, enviarlos a la papelera y cambiar ajustes de Windows cuando se lo pides. Revisa lo que dice antes de confirmar. | Scout can open and move files, send them to the recycle bin and change Windows settings when you ask. Read what it says before you confirm. |
+| `Legal.TermsOthers` | `Scout.Setup` | `LegalTermsOthers` | Servicios de otras empresas | Services of other companies |
+| `Legal.TermsOthersText` | `Scout.Setup` | `LegalTermsOthersText` | WhatsApp, Spotify, Apple Music, Google y las demás páginas tienen sus propias condiciones. Scout solo las muestra: no las representa ni responde por ellas. | WhatsApp, Spotify, Apple Music, Google and the other pages have their own terms. Scout only shows them: it does not represent them or answer for them. |
+| `Legal.PrivacyLocal` | `Scout.Setup` | `LegalPrivacyLocal` | Lo tuyo se queda en tu PC | What is yours stays on your PC |
+| `Legal.PrivacyLocalText` | `Scout.Setup` | `LegalPrivacyLocalText` | Scout no tiene cuentas ni servidores propios, y no envía estadísticas a su autor. El índice de tus archivos, tus ajustes y lo último que abriste se guardan en tu usuario de Windows. | Scout has no accounts or servers of its own, and sends no statistics to its author. The index of your files, your settings and what you opened last are kept in your Windows user. |
+| `Legal.PrivacyVoice` | `Scout.Setup` | `LegalPrivacyVoice` | Tu voz | Your voice |
+| `Legal.PrivacyVoiceText` | `Scout.Setup` | `LegalPrivacyVoiceText` | El dictado y «Hey Scout» funcionan en tu PC, sin enviar audio a internet. Las grabaciones no se conservan. Si entrenas «Hey Scout», tu perfil de voz se guarda en la carpeta de Scout. | Dictation and “Hey Scout” run on your PC and send no audio to the internet. Recordings are not kept. If you train “Hey Scout”, your voice profile is kept in the Scout folder. |
+| `Legal.PrivacyScreen` | `Scout.Setup` | `LegalPrivacyScreen` | Pantalla, teclado y lo que copias | Screen, keyboard and what you copy |
+| `Legal.PrivacyScreenText` | `Scout.Setup` | `LegalPrivacyScreenText` | Para dibujar el cristal, Scout mira la pantalla detrás de su ventana y no la guarda. Del teclado solo busca su atajo. «Lo último que copiaste» viene apagado; si lo enciendes, se olvida al cerrar Scout. | To draw the glass, Scout looks at the screen behind its window and does not keep it. From the keyboard it only looks for its shortcut. “Last copied” starts off; if you turn it on, it is forgotten when Scout closes. |
+| `Legal.PrivacyInternet` | `Scout.Setup` | `LegalPrivacyInternet` | Cuándo usa internet | When it uses the internet |
+| `Legal.PrivacyInternetText` | `Scout.Setup` | `LegalPrivacyInternetText` | Para buscar actualizaciones, bajar modelos y piezas de GitHub y Hugging Face, leer el calendario que conectes y mostrar las páginas que enciendas. Si buscas en internet, tu búsqueda va a Google. Esos sitios ven tu dirección de internet. El aviso de actualizaciones se apaga en Ajustes. | To look for updates, download models and parts from GitHub and Hugging Face, read the calendar you connect and show the pages you turn on. If you search the web, your search goes to Google. Those sites see your internet address. Update notices can be turned off in Settings. |
+| `Legal.PrivacyWeb` | `Scout.Setup` | `LegalPrivacyWeb` | Páginas dentro de Scout | Pages inside Scout |
+| `Legal.PrivacyWebText` | `Scout.Setup` | `LegalPrivacyWebText` | Las muestra WebView2, de Microsoft. Incluye Microsoft Defender SmartScreen, que recopila información tuya y la envía a Microsoft según su declaración de privacidad: aka.ms/privacy. WebView2 también envía a Microsoft datos de diagnóstico. Tus sesiones y las contraseñas que decidas guardar quedan en tu PC. | They are shown by Microsoft WebView2. It includes Microsoft Defender SmartScreen, which collects and sends your information to Microsoft as described in its privacy statement: aka.ms/privacy. WebView2 also sends diagnostic data to Microsoft. Your sessions and any passwords you choose to save stay on your PC. |
+| `Legal.PrivacyErase` | `Scout.Setup` | `LegalPrivacyErase` | Cómo borrarlo | How to erase it |
+| `Legal.PrivacyEraseText` | `Scout.Setup` | `LegalPrivacyEraseText` | Al desinstalar puedes elegir que se borren también tus datos de Scout. | When you uninstall you can choose to erase your Scout data too. |
+| `Legal.LicensesScout` | `Scout.Setup` | `LegalLicensesScout` | El programa | The program |
+| `Legal.LicensesScoutText` | `Scout.Setup` | `LegalLicensesScoutText` | Scout, licencia Apache 2.0. © 2026 Alexis Pérez. | Scout, Apache License 2.0. © 2026 Alexis Pérez. |
+| `Legal.LicensesParts` | `Scout.Setup` | `LegalLicensesParts` | Piezas | Parts |
+| `Legal.LicensesPartsText` | `Scout.Setup` | `LegalLicensesPartsText` | .NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD y DigUp (MIT). SQLitePCLRaw, PdfPig y sherpa-onnx (Apache 2.0). PDFium (BSD y Apache 2.0). SQLite (dominio público). WebView2 (Microsoft). | .NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD and DigUp (MIT). SQLitePCLRaw, PdfPig and sherpa-onnx (Apache 2.0). PDFium (BSD and Apache 2.0). SQLite (public domain). WebView2 (Microsoft). |
+| `Legal.LicensesTools` | `Scout.Setup` | `LegalLicensesTools` | Programas aparte | Separate programs |
+| `Legal.LicensesToolsText` | `Scout.Setup` | `LegalLicensesToolsText` | FFmpeg (GPL 3.0), para leer audio y video, y Poppler (GPL 2.0 o posterior), para leer PDF. Su código está en ffmpeg.org y poppler.freedesktop.org. | FFmpeg (GPL 3.0), to read audio and video, and Poppler (GPL 2.0 or later), to read PDFs. Their source code is at ffmpeg.org and poppler.freedesktop.org. |
+| `Legal.LicensesLook` | `Scout.Setup` | `LegalLicensesLook` | Letra e iconos | Typefaces and icons |
+| `Legal.LicensesLookText` | `Scout.Setup` | `LegalLicensesLookText` | Google Sans e Inter (SIL OFL 1.1). Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT). | Google Sans and Inter (SIL OFL 1.1). Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT). |
+| `Legal.LicensesModels` | `Scout.Setup` | `LegalLicensesModels` | Modelos | Models |
+| `Legal.LicensesModelsText` | `Scout.Setup` | `LegalLicensesModelsText` | EmbeddingGemma 2 de Google (Apache 2.0) y Whisper de OpenAI (MIT). Los que descargues después conservan su propia licencia. | Google EmbeddingGemma 2 (Apache 2.0) and OpenAI Whisper (MIT). The ones you download later keep their own license. |
+| `Legal.Texts` | `Scout.Setup` | `LegalTexts` | Ver los textos completos | See the full texts |
+| `Legal.TextsFailed` | `Scout.Setup` | `LegalTextsFailed` | No se pudo abrir la carpeta de licencias | The licenses folder could not be opened |
 | `NowPlaying.Toggle` | `Scout.App` | `NowPlayingToggle` | Mostrar u ocultar Reproduciendo ahora (F4) | Show or hide Now Playing (F4) |
 | `NowPlaying.Title` | `Scout.App` | `NowPlayingTitle` | Reproduciendo ahora | Now Playing |
 | `NowPlaying.PlayPause` | `Scout.App` | `NowPlayingPlayPause` | Reproducir o pausar | Play or pause |
@@ -2055,9 +2095,6 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Ask.RemoveModelAfter` | `Scout.App` | `AskRemoveModelAfter` | Se liberan {0}. Puedes descargarlo otra vez cuando quieras. | This frees {0}. You can download it again at any time. |
 | `Ask.RemoveModelAction` | `Scout.App` | `AskRemoveModelAction` | Quitar modelo | Remove model |
 | `Models.InUseNow` | `Scout.App` | `ModelsInUseNow` | En uso | In use |
-| `About.Licenses` | `Scout.App` | `AboutLicenses` | Licencias | Licenses |
-| `About.LicenseTexts` | `Scout.App` | `AboutLicenseTexts` | Ver los textos completos | See the full texts |
-| `About.Credits` | `Scout.App` | `AboutCredits` | Scout: licencia Apache 2.0.<br>Iconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).<br>Letra: Google Sans e Inter (SIL OFL 1.1).<br>Piezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).<br>Los modelos que descargas conservan su propia licencia. | Scout: Apache License 2.0.<br>Icons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).<br>Typefaces: Google Sans and Inter (SIL OFL 1.1).<br>Parts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).<br>The models you download keep their own license. |
 | `Browser.EscapeHint` | `Scout.App` | `BrowserEscapeHint` | Esc vuelve a los resultados | Esc goes back to the results |
 | `Browser.Secure` | `Scout.App` | `BrowserSecure` | Conexión segura | Secure connection |
 | `Ask.ForgetLearning` | `Scout.App` | `AskForgetLearning` | ¿Olvidar lo que Scout aprendió de tus búsquedas? | Forget what Scout learned from your searches? |
