@@ -91,7 +91,8 @@ public partial class MainWindow
 
     /// <summary>Opens a file that Scout is allowed to read, whether or not it is in the results.</summary>
     /// <param name="open">What the open button does, when it is not opening the file itself.</param>
-    async Task OpenPreview(Hit hit, string signature, Action? open = null)
+    /// <param name="drawn">The document itself, when it was already seen beside the list of its folder.</param>
+    async Task OpenPreview(Hit hit, string signature, Action? open = null, PreviewView? drawn = null)
     {
         previewCardCancellation?.Cancel();
         previewOpen = true;
@@ -112,26 +113,27 @@ public partial class MainWindow
             preview.Focus();
             return;
         }
-        var view = NewPreview(hit, signature, open);
+        var view = NewPreview(hit, signature, open, drawn);
         HostPreview(view, null);
         view.Focus();
+        if (drawn is not null) { view.Beside = false; return; }
         if (!from.IsEmpty) GrowPhoto(small!.Value, from, view);
         await view.Load(hit, store, SearchQuery.Parse(QueryBox.Text).Text);
     }
 
-    PreviewView NewPreview(Hit hit, string signature, Action? open)
+    PreviewView NewPreview(Hit hit, string signature, Action? open, PreviewView? drawn = null)
     {
         preview?.Dispose();
-        previewCardBuilds++;
-        var view = preview = new PreviewView(settings);
+        if (drawn is null) previewCardBuilds++;
+        var view = preview = drawn ?? new PreviewView(settings);
         previewPath = hit.Path;
         previewSignature = signature;
         view.CloseRequested += () => { if (previewOpen) ClosePreview(); else { Activate(); QueryBox.Focus(); } };
         if (open is not null) view.OpenRequested += open;
         if (hit.Kind == HitKinds.Folder) view.EntryChosen += entry =>
         {
-            foldersBehind.Push((hit, open));
-            OpenPreview(entry, "inside\n" + entry.Path + "\n" + QueryBox.Text, entry.Kind == HitKinds.Folder ? () => OpenAndLeave(entry.Path, () => { Launcher.Open(entry.Path); return true; }, null).Observe("preview-open") : null).Observe("preview-inside");
+            foldersBehind.Push((hit, open, entry.Path));
+            OpenPreview(entry, "inside\n" + entry.Path + "\n" + QueryBox.Text, entry.Kind == HitKinds.Folder ? () => OpenAndLeave(entry.Path, () => { Launcher.Open(entry.Path); return true; }, null).Observe("preview-open") : null, view.LetGo(entry.Path)).Observe("preview-inside");
         };
         view.PageKeyDown += (_, e) => Window_KeyDown(this, e);
         view.MaximizeRequested += () =>
@@ -263,12 +265,14 @@ public partial class MainWindow
     }
 
     /// <summary>The folders that were left to see something that is in them, the last one first.</summary>
-    readonly Stack<(Hit Folder, Action? Open)> foldersBehind = new();
+    readonly Stack<(Hit Folder, Action? Open, string Seen)> foldersBehind = new();
 
     bool BackToFolder()
     {
         if (!previewOpen || !foldersBehind.TryPop(out var last)) return false;
         OpenPreview(last.Folder, "inside\n" + last.Folder.Path + "\n" + QueryBox.Text, last.Open).Observe("preview-back");
+        // The list opens where it was.
+        if (preview is { } folder) folder.ChosenEntry = last.Seen;
         return true;
     }
 

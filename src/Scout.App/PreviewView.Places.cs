@@ -89,6 +89,7 @@ public partial class PreviewView
         FolderItems.GroupStyle.Add(new GroupStyle { HeaderTemplate = new DataTemplate { VisualTree = title } });
         FolderItems.MouseDoubleClick += FolderItem_Open;
         FolderItems.KeyDown += FolderItem_Key;
+        InitializeInside();
     }
 
     // ---- A folder
@@ -101,16 +102,20 @@ public partial class PreviewView
         FolderPath.Text = hit.Path;
         FolderPath.ToolTip = hit.Path;
         var today = DateTime.Now;
-        // At the side the name needs the room of the size.
+        folderStore = store;
+        // At the side, or with a document beside it, the name needs the room of the size.
         string found = UiText.Get(UiStrings.PreviewFolderMatches, Looked(shownQuery)), recent = UiText.Get(UiStrings.PreviewRecent);
         showFolderRows = () =>
         {
+            bool chosen = FolderItems.SelectedItem is not null;
             var rows = look is null ? [] : look.Matching.Select(m => new PlaceEntry(m.Path, false, "", "", m, found))
-                .Concat(look.Recent.Where(e => !look.Matching.Any(m => string.Equals(m.Path, e.Path, StringComparison.OrdinalIgnoreCase))).Select(e => new PlaceEntry(e.Path, e.Folder, e.Folder || beside ? "" : StorageUsage.FormatBytes(e.Bytes), WhenText(e.Changed, today), null, recent))).ToList();
+                .Concat(look.Recent.Where(e => !look.Matching.Any(m => string.Equals(m.Path, e.Path, StringComparison.OrdinalIgnoreCase))).Select(e => new PlaceEntry(e.Path, e.Folder, e.Folder || beside || ShowsInside ? "" : StorageUsage.FormatBytes(e.Bytes), WhenText(e.Changed, today), null, recent))).ToList();
             var view = new System.Windows.Data.ListCollectionView(rows);
             // With only what is recent, its title is already over the list.
             if (look is { Matching.Count: > 0 }) view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription(nameof(PlaceEntry.Group)));
+            view.MoveCurrentToPosition(-1);
             FolderItems.ItemsSource = view;
+            if (chosen) ChooseEntry();
         };
         showFolderRows();
         // A folder that is not searched can be opened, but Scout does not tell what is in it.
@@ -120,6 +125,8 @@ public partial class PreviewView
         kindOfFile = UiText.Get(UiStrings.KindFolder);
         if (look is not null) ShowFact(Counted(look.Count, UiStrings.PreviewOneItem, UiStrings.PreviewItems));
         ShowSurface(PreviewSurface.Folder);
+        FolderPanel.UpdateLayout();
+        PlaceInside();
     }
 
     /// <summary>What is directly in a folder, the last that changed first, without what is hidden or excluded. Null when the folder is not one of those that are searched.</summary>
@@ -182,7 +189,7 @@ public partial class PreviewView
 
     void FolderItem_Key(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || FolderItems.SelectedItem is not PlaceEntry entry) return;
+        if (e.Key is not (Key.Enter or Key.Space) || Keyboard.Modifiers != ModifierKeys.None || FolderItems.SelectedItem is not PlaceEntry entry) return;
         e.Handled = true;
         OpenEntry(entry);
     }
@@ -192,7 +199,7 @@ public partial class PreviewView
         Note.Text = "";
         if (EntryChosen is { } show && (entry.Folder || MainWindow.IsPreviewableFile(entry.Path)))
         {
-            show(entry.Match ?? new Hit(entry.Name, entry.Path, "", "", entry.Folder ? HitKinds.Folder : HitKinds.File));
+            show(HitOf(entry));
             return;
         }
         try { await OpenPath(entry.Path); }
