@@ -12,7 +12,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Scout.Core;
 namespace Scout;
-internal sealed class PreferencesWindow : InternalPageWindow
+internal sealed partial class PreferencesWindow : InternalPageWindow
 {
     static readonly Type? LiquidThumbType=typeof(PreferencesWindow).Assembly.GetType("Scout.Glass.LiquidThumb");
     static readonly MethodInfo? GetLiquidThumbEnabledMethod=LiquidThumbType?.GetMethod("GetIsEnabled",BindingFlags.Public|BindingFlags.Static,null,new[]{typeof(DependencyObject)},null);
@@ -157,7 +157,6 @@ internal sealed class PreferencesWindow : InternalPageWindow
     bool enginePathsResolved;
     readonly List<FrameworkElement> advancedEngineRows=new();
     Action? updateMascot;
-    ShortcutEditor? shortcutEditor;
     PreferenceSection section;bool pending,lastSaveSucceeded=true;
     internal PreferencesWindow(ScoutSettings settings,PreferenceSection initialSection=PreferenceSection.General,string[]? ocrLanguages=null,Func<FrameworkElement>? storageContentFactory=null,Func<FrameworkElement>? statusContentFactory=null)
     {
@@ -167,7 +166,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         static FrameworkElement Missing(UiString name)=>new TextBlock{Text=UiText.Get(name),Margin=new Thickness(0,16,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Ink");
         // Snapshot all sections before creating controls. An edit must never
         // overwrite another section with an uninitialized field's default.
-        Modifiers=settings.HotkeyModifiers;VirtualKey=settings.HotkeyKey;
+        Modifiers=settings.HotkeyModifiers;VirtualKey=settings.HotkeyKey;ReadShortcuts(settings);
         Typeface=settings.Typeface;Device=settings.SemanticDevice;Scope=settings.SemanticScope;SemanticMode=SemanticModes.Normalize(settings.SemanticMode);
         MonitorMode=settings.MonitorMode;IconPack=settings.IconPack;BrandShape="Scout";BrandColor=settings.BrandColor;SelectedTheme=settings.ThemeMode;UILanguage=ScoutLocalization.NormalizeLanguage(settings.UILanguage);UpdateMode=settings.UpdateCheckMode;UpdateChannel=UpdateChannels.Normalize(settings.UpdateChannel);
         Backend=settings.SemanticBackend;NativeDevice=settings.SemanticNativeDevice;NativeRuntimePath=settings.SemanticNativeRuntimePath;NativeModelPath=settings.SemanticNativeModelPath;
@@ -267,11 +266,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsMotion,UiStrings.SettingsMotionHint,"material:play",Animations,value=>Animations=value);
         Choice(PreferenceSection.Appearance,UiStrings.SettingsEntrance,UiStrings.SettingsEntranceHint,"material:layers",EntranceModes.All,Entrance,value=>Entrance=value,EntranceModes.Label,"capsula entrada salida animacion capsule open close");
         Choice(PreferenceSection.General,UiStrings.SettingsMonitor,UiStrings.SettingsMonitorHint,"\uE7F4",new[]{MonitorModes.Cursor,MonitorModes.Primary,MonitorModes.Previous},MonitorMode,value=>MonitorMode=value,MonitorModes.Label);
-        shortcutEditor=new ShortcutEditor();
-        shortcutEditor.SetValue(Modifiers,VirtualKey);
-        shortcutEditor.Capturing=active=>{if(active)CaptureStarted?.Invoke();else CaptureEnded?.Invoke();};
-        shortcutEditor.Changed=(mods,key)=>{Modifiers=mods;VirtualKey=key;MarkChanged();};
-        Row(PreferenceSection.Shortcuts,UiStrings.SettingsShortcut,UiStrings.SettingsShortcutHint,"material:sliders",shortcutEditor,"teclado acceso rapido personalizado cambiar hotkey");
+        AddOpeningRow();
         Toggle(PreferenceSection.Shortcuts,UiStrings.SettingsWindowsKey,UiStrings.SettingsWindowsKeyHint,"\uE782",UseWindowsKey,value=>UseWindowsKey=value);
         var keyBridgeButton=new Button{MinWidth=130};
         var keyBridgeElsewhere=new TextBlock{FontSize=12.5,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)};
@@ -294,6 +289,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
             finally{RefreshKeyBridgeButton();}
         };
         Row(PreferenceSection.Shortcuts,UiStrings.SettingsKeyBridge,UiStrings.SettingsKeyBridgeHint,"\uE782",keyBridgeButton,"tecla windows auxiliar keybridge elevado uac administrador de tareas inicio",keyBridgeElsewhere);
+        AddShortcutRows();
         Toggle(PreferenceSection.General,UiStrings.SettingsStartup,UiStrings.SettingsStartupHint,"\uE72D",Startup,value=>Startup=value);
         var ntfs=new Button{Content=UiText.Get(UiStrings.UpdateSee),MinWidth=112};
         ntfs.Click+=(_,_)=>{Flush();OpenNtfs?.Invoke();};
@@ -699,7 +695,11 @@ internal sealed class PreferencesWindow : InternalPageWindow
         (UiStrings.GroupFiles,[UiStrings.SettingsNtfs,UiStrings.SettingsWindowsSearch]),
         (UiStrings.GroupAnalysis,[UiStrings.SettingsMeaning,UiStrings.SettingsScope,UiStrings.SettingsOcr,UiStrings.SettingsPdfOcr,UiStrings.SettingsImageLanguage,UiStrings.SettingsMedia,UiStrings.SettingsAudio]),
         (UiStrings.GroupEngine,[UiStrings.SettingsModels,UiStrings.SettingsEngine,UiStrings.SettingsNativeDevice,UiStrings.SettingsFP32,UiStrings.SettingsProcessing]),
-        (UiStrings.GroupOpening,[UiStrings.SettingsShortcut,UiStrings.SettingsWindowsKey,UiStrings.SettingsKeyBridge]),
+        (UiStrings.GroupOpening,[UiStrings.SettingsShortcut,UiStrings.ShortcutTalk,UiStrings.SettingsWindowsKey,UiStrings.SettingsKeyBridge]),
+        (UiStrings.GroupInScout,[UiStrings.MenuWidgets,UiStrings.NowPlayingTitle,UiStrings.KindSettings,UiStrings.ShortcutActions]),
+        (UiStrings.GroupMyCommands,[UiStrings.ShortcutMine]),
+        (UiStrings.GroupOnResult,[UiStrings.ShortcutPreviewName,UiStrings.ShortcutRevealName,UiStrings.ShortcutCopyName,UiStrings.ShortcutInformationName,UiStrings.ShortcutElevateName]),
+        (UiStrings.GroupRestore,[UiStrings.ShortcutRestore]),
         (UiStrings.GroupHeyScout,[UiStrings.SettingsVoiceEnrollment,UiStrings.SettingsWakeWord]),
         (UiStrings.GroupDictation,[UiStrings.SettingsMicrophone,UiStrings.SettingsSpeechLanguage,UiStrings.SettingsSpeechEnhancer]),
         (UiStrings.GroupVersions,[UiStrings.UpdatesTitle,UiStrings.UpdatesChannelTitle,UiStrings.UpdatesCheck]),
@@ -716,13 +716,13 @@ internal sealed class PreferencesWindow : InternalPageWindow
         var label=new TextBlock{FontSize=14.5,FontWeight=FontWeights.Medium,TextWrapping=TextWrapping.Wrap};label.SetResourceReference(TextBlock.ForegroundProperty,"Ink");UiText.Bind(label,TextBlock.TextProperty,title);text.Children.Add(label);var note=new TextBlock{FontSize=12.5,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,2,0,0)};UiText.Bind(note,TextBlock.TextProperty,detail);note.SetResourceReference(TextBlock.ForegroundProperty,"Muted");text.Children.Add(note);
         AutomationProperties.SetHelpText(control,UiText.Get(detail));
         if(extra is not null){extra.SetResourceReference(TextBlock.ForegroundProperty,"Muted");text.Children.Add(extra);}
-        control.VerticalAlignment=VerticalAlignment.Center;if(control is Panel and not WrapPanel or ShortcutEditor || control.Width>220 || control.MinWidth>220 || Glass.TextScale.IsLarge&&control is not CheckBox)
+        control.VerticalAlignment=VerticalAlignment.Center;if(control is Panel and not WrapPanel || control.Width>220 || control.MinWidth>220 || Glass.TextScale.IsLarge&&control is not CheckBox)
         {
             grid.RowDefinitions.Add(new(){Height=GridLength.Auto});
             grid.RowDefinitions.Add(new(){Height=GridLength.Auto});
             Grid.SetRow(control,1);Grid.SetColumnSpan(control,2);
             control.Width=double.NaN;control.Margin=new Thickness(0,10,0,0);
-            control.HorizontalAlignment=control is Button and not ShortcutEditor or ComboBox or WrapPanel or Glass.LiquidSegments?HorizontalAlignment.Right:HorizontalAlignment.Stretch;
+            control.HorizontalAlignment=control is Button or ComboBox or WrapPanel or Glass.LiquidSegments?HorizontalAlignment.Right:HorizontalAlignment.Stretch;
         }
         else
         {
@@ -820,7 +820,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     {
         updateMascot?.Invoke();
         foreach(var choice in choices){choice.ItemTemplate=ChoiceLabelTemplate(choiceLabels[choice],choice==colorChoice,choiceDisplayTexts.GetValueOrDefault(choice));choice.Items.Refresh();NameChoice(choice);}
-        shortcutEditor?.SetValue(Modifiers,VirtualKey);
+        RefreshShortcutLanguage();
         foreach(var entry in accessibleNames)AutomationProperties.SetName(entry.Key,UiText.Get(entry.Value));
         RefreshVoiceEnrollmentStatus(hasVoiceProfile);
         refreshWindowsSearchUi?.Invoke();RefreshCalendar();
@@ -925,7 +925,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     internal void RestoreHotkey(uint modifiers,uint virtualKey)
     {
         Modifiers=modifiers;VirtualKey=virtualKey;
-        shortcutEditor?.SetValue(modifiers,virtualKey);
+        if(openingKeys is not null)openingKeys.Chord=Opening;
     }
     internal void SetResolvedEnginePaths(string runtime,string model,string? error=null)
     {
@@ -1017,7 +1017,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
     }
     void CopyTo(ScoutSettings settings)
     {
-        settings.HotkeyModifiers=Modifiers;settings.HotkeyKey=VirtualKey;
+        settings.HotkeyModifiers=Modifiers;settings.HotkeyKey=VirtualKey;settings.Shortcuts=Shortcuts.Changed(shortcutsBefore,settings.Shortcuts);
         settings.Typeface=Typeface;settings.SmoothScrolling=Smooth;settings.UseAnimations=Animations;settings.Entrance=Entrance;settings.ThemeMode=SelectedTheme;settings.UILanguage=UILanguage;settings.UpdateCheckMode=UpdateMode;settings.UpdateChannel=UpdateChannels.Normalize(UpdateChannel);
         settings.UseWindowsKey=UseWindowsKey;settings.StartWithWindows=Startup;
         settings.SemanticMode=SemanticMode;settings.MonitorMode=MonitorMode;

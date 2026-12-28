@@ -56,7 +56,7 @@ namespace Scout
         internal void OpenEditor(InternalPageWindow editor,Action<bool> completed)=>ShowInternalWindow(editor,completed);
         internal void OpenAbout()=>ShowScoutInformation();internal void OpenLegal()=>ShowLegal();internal void Back()=>BackInternalPage();
         internal void SetPreviewState(bool open,bool web){previewOpen=open;webVisible=web;}
-        Rect CurrentWorkArea()=>new(0,0,1280,900);void UpdateLauncherLayout(){}void PausePreviewUpdates(){}void HidePreviewCard(){PreviewHost.Visibility=Visibility.Collapsed;PreviewColumn.Width=new GridLength(0);}void ClampWindow(){}void RefreshSelectionPreview(){}void RegisterFavoriteKeys(IEnumerable<Favorite> favorites){}void ApplyWindowsKey(){}void StopResultsIslandReveal(){}
+        Rect CurrentWorkArea()=>new(0,0,1280,900);void UpdateLauncherLayout(){}void PausePreviewUpdates(){}void HidePreviewCard(){PreviewHost.Visibility=Visibility.Collapsed;PreviewColumn.Width=new GridLength(0);}void ClampWindow(){}void RefreshSelectionPreview(){}void RegisterFavoriteKeys(IEnumerable<Favorite> favorites){}void ApplyWindowsKey(){}void ApplyShortcuts(){}void StopResultsIslandReveal(){}
         // Update checks and keyboard bridges are network/process-bound; navigation does not reach them.
         void ShowReleaseUpdates(){}void StopKeyBridge(){}void StopLocalWindowsKey(){}
     }

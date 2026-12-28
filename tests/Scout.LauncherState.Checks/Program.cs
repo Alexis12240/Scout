@@ -12,6 +12,7 @@ void Check(bool pass,string message)
 }
 
 HotkeyChecks.Run(Check);
+ShortcutMapChecks.Run(Check);
 ResultPublisherChecks.Run(Check);
 BestMatchRowChecks.Run(Check);
 WidgetOrderChecks.Run(Check);

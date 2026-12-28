@@ -134,6 +134,6 @@ public partial class MainWindow
     void SetHotkeyCapture(bool capturing)
     {
         if(capturing){if(hotkeys.SuspendForCapture()){StopKeyBridge();StopLocalWindowsKey();}}
-        else if(hotkeys.ResumeAfterCapture(settings.HotkeyModifiers,settings.HotkeyKey)){RegisterFavoriteKeys(settings.Favorites);ApplyWindowsKey();}
+        else if(hotkeys.ResumeAfterCapture(settings.HotkeyModifiers,settings.HotkeyKey)){RegisterFavoriteKeys(settings.Favorites);ApplyShortcuts();ApplyWindowsKey();}
     }
 }

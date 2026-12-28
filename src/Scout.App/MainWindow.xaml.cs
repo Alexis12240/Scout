@@ -144,7 +144,7 @@ public partial class MainWindow : Window
             source=HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);source.AddHook(Hook);PerPixelAlpha.Attach(this,source);hotkeys.Attach(new WindowHotkeyRegistrar(source.Handle));
             QueueColdStartPreWarm();
             if(ManualInitialization){ApplyAppearance();return;}
-            hotkeys.RegisterPrimary(settings.HotkeyModifiers,settings.HotkeyKey);RegisterFavoriteKeys(settings.Favorites);ApplyWindowsKey();UpdateStatus();
+            hotkeys.RegisterPrimary(settings.HotkeyModifiers,settings.HotkeyKey);RegisterFavoriteKeys(settings.Favorites);ApplyShortcuts();ApplyWindowsKey();UpdateStatus();
             ApplyAppearance();
         };
         Loaded+=async(_,_)=>
@@ -288,7 +288,7 @@ public partial class MainWindow : Window
         else searchTelemetry.RecordShowWindow(showSyncMs);
     }
     IntPtr Hook(IntPtr hwnd,int message,IntPtr wParam,IntPtr lParam,ref bool handled)
-    {if(localRegisteredShortcut?.Receive(message,wParam,lParam)==true){handled=true;return IntPtr.Zero;}var frame=FrameMessage(message,wParam,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){WindowMaterial.InvalidateSystemSettings();QueueSystemBackdropRefresh(force:message!=0x001A);}if(message==0x0312&&hotkeys.TryFavorite(wParam.ToInt32(),out var favorite)){CancelBackgroundBootGrace();ExecuteFavorite(favorite).Observe("favorite-hotkey");handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==HotkeyRegistrations.PrimaryId){ToggleFromShortcut(false);handled=true;}return IntPtr.Zero;}
+    {if(localRegisteredShortcut?.Receive(message,wParam,lParam)==true){handled=true;return IntPtr.Zero;}var frame=FrameMessage(message,wParam,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){WindowMaterial.InvalidateSystemSettings();QueueSystemBackdropRefresh(force:message!=0x001A);}if(message==0x0312&&hotkeys.TryFavorite(wParam.ToInt32(),out var favorite)){CancelBackgroundBootGrace();ExecuteFavorite(favorite).Observe("favorite-hotkey");handled=true;return IntPtr.Zero;}if(message==0x0312&&hotkeys.TryShortcut(wParam.ToInt32(),out var shortcut)){CancelBackgroundBootGrace();RunShortcut(shortcut).Observe("shortcut");handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==HotkeyRegistrations.PrimaryId){ToggleFromShortcut(false);handled=true;}return IntPtr.Zero;}
     Task? scoutExit;
     async void ExitScout()
     {
@@ -1047,9 +1047,9 @@ public partial class MainWindow : Window
         {
             if(settings.QueryLearningEnabled&&indexReady)
             {var currentQuery=SearchQuery.Parse(QueryBox.Text.Trim()).Text;if(currentQuery.Length>0)Add(UiStrings.MenuForgetQuery,UiStrings.MenuPrivacy,"TrashIcon",async()=>await ForgetQueryPreferencesAsync(currentQuery),always:true,destroys:true);}
-            Add(UiStrings.KindSettings,UiStrings.MenuGeneral,"SettingsIcon",Preferences,"Ctrl+,");
+            Add(UiStrings.KindSettings,UiStrings.MenuGeneral,"SettingsIcon",Preferences,Said(ShortcutMap.Preferences));
             Add(UiStrings.TrayFavorites,UiStrings.MenuGeneral,"PinIcon",async()=>await ManageFavorites());
-            Add(UiStrings.MenuWidgets,UiStrings.MenuGeneral,"WidgetDrawerIcon",()=>ToggleWidgets().Observe("widgets-open"),"Shift+F4");
+            Add(UiStrings.MenuWidgets,UiStrings.MenuGeneral,"WidgetDrawerIcon",()=>ToggleWidgets().Observe("widgets-open"),Said(ShortcutMap.Widgets));
             Add(UiStrings.MenuDiagnostics,UiStrings.MenuGeneral,"ActivityIcon",ShowDiagnostics);
             Add(UiStrings.MenuStorage,UiStrings.MenuGeneral,"MemoryIcon",()=>OpenPreferences(PreferenceSection.Storage));
             Add(UiStrings.SettingsWhatsNew,UiStrings.MenuGeneral,"InfoIcon",()=>ShowWhatsNew());
@@ -1166,7 +1166,8 @@ public partial class MainWindow : Window
     {
         try
         {
-            if(Keyboard.FocusedElement is ShortcutEditor {Listening:true})return;
+            if(Keyboard.FocusedElement is ShortcutEditor {Listening:true} or ShortcutKeys {Listening:true})return;
+            WatchKeyHints(e);
             if(e.Key==Key.F8 && Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Control or ModifierKeys.Shift)
             {
                 e.Handled=true;
@@ -1177,23 +1178,25 @@ public partial class MainWindow : Window
                 return;
             }
             if(e.Key==Key.Escape&&activePreferences?.CloseOpenChoice()==true){e.Handled=true;return;}
-            if(e.Key==Key.F4&&Keyboard.Modifiers==ModifierKeys.Shift){e.Handled=true;if(!e.IsRepeat){actionPanel?.Close();await ToggleWidgets();}return;}
+            if(Pressed(e,ShortcutMap.Widgets)){e.Handled=true;if(!e.IsRepeat){actionPanel?.Close();await ToggleWidgets();}return;}
             if(actionPanel?.IsOpen==true)
             {
-                if(e.Key==Key.OemComma&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;actionPanel.Close();Preferences();}
+                if(Pressed(e,ShortcutMap.Preferences)){e.Handled=true;actionPanel.Close();Preferences();}
+                else if(Pressed(e,ShortcutMap.Actions)){e.Handled=true;actionPanel.Close();}
                 // Just opened, the menu may not have the keyboard yet, and the key would be lost.
                 else if(!actionPanel.IsKeyboardFocusWithin&&ResultGesture(e) is not null){actionPanel.Close();TryRunResultShortcut(e);}
                 return;
             }
             if(e.Key==Key.Escape&&IsDictationActive){e.Handled=true;CancelDictationSynchronously();return;}
             if(internalPageOpen){if(e.Key==Key.Escape){e.Handled=true;BackInternalPage();}return;}
-            if(e.Key==Key.OemComma&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;Preferences();return;}
-            if(e.Key==Key.F4&&Keyboard.Modifiers==ModifierKeys.None){e.Handled=true;ToggleNowPlaying();return;}
+            if(Pressed(e,ShortcutMap.Preferences)){e.Handled=true;Preferences();return;}
+            if(Pressed(e,ShortcutMap.NowPlaying)){e.Handled=true;if(!e.IsRepeat)ToggleNowPlaying();return;}
+            if(TryOwnShortcut(e))return;
             if(e.Key==Key.Escape&&widgetsPanel is {Leaving:false} widgets){e.Handled=true;widgets.Leave();return;}
             if(e.Key==Key.Escape&&!previewOpen&&!webVisible&&LeaveFilters()){e.Handled=true;return;}
             if(e.Key==Key.Escape){e.Handled=true;if(previewOpen){BackFromPreview();return;}if(!webVisible&&LeaveBesideKeyboard())return;if(webVisible)ReturnToLauncher();else if(settings.CompactLauncher&&(QueryBox.Text.Length>0||showSuggestions)){QueryBox.Clear();showSuggestions=false;UpdateLauncherLayout();QueryBox.Focus();}else LeaveScout();return;}
-            if(!webVisible&&e.Key==Key.Space&&(Keyboard.Modifiers==ModifierKeys.Control||!previewOpen&&Results.IsKeyboardFocusWithin)){e.Handled=true;EnsureMediaExtractionConfigured();await ShowPreview();return;}
-            if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.K){e.Handled=true;ShowActions();return;}
+            if(!webVisible&&e.Key==Key.Space&&Keyboard.Modifiers==ModifierKeys.None&&!previewOpen&&Results.IsKeyboardFocusWithin||!webVisible&&Pressed(e,ShortcutMap.Preview)){e.Handled=true;EnsureMediaExtractionConfigured();await ShowPreview();return;}
+            if(Pressed(e,ShortcutMap.Actions)){e.Handled=true;ShowActions();return;}
             if(!webVisible&&TryRunResultShortcut(e))return;
             if(previewOpen)return;
             if(webVisible)
@@ -2242,7 +2245,7 @@ public partial class MainWindow : Window
                 else
                 {
                     prevModifiers=settings.HotkeyModifiers;prevKey=settings.HotkeyKey;
-                    ApplyTypeface();
+                    ApplyTypeface();ApplyShortcuts();
                 }
             }
             if(windowsKeyChanged){prevUseWindowsKey=settings.UseWindowsKey;if(!hotkeyCapture)ApplyWindowsKey();}

@@ -203,11 +203,52 @@ internal static class Program
             var body = (FrameworkElement)Tree(content).OfType<ScrollViewer>().Single(one => one.Content is StackPanel { MaxWidth: < 2000 }).Content; edges.Add(Math.Round(body.TranslatePoint(new Point(body.ActualWidth, 0), content).X, 1));
         }
         Check(edges.Distinct().Count() == 1, "settings: the cards of every section end on the same line: " + string.Join(", ", edges));
+        ShortcutPage(window, content, page);
         var filter = Tree(content).OfType<TextBox>().Single(c => c.Name == "SettingsFilter"); filter.Text = "diagnostico"; Pump(200);
         Check(Tree(content).OfType<StatusView>().Any(view => view.IsVisible), "settings: looking for diagnostics finds the state of Scout");
         filter.Text = "scout"; Pump(200);
         Draw(window, "settings-4-search");
         window.Close();
+    }
+
+    // Every shortcut in its line, with one that was already somebody else's and one added by the user.
+    static void ShortcutPage(Window window, FrameworkElement content, PreferencesWindow page)
+    {
+        void Go(PreferenceSection section) => Tree(content).OfType<Button>().Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == UiText.Get(PreferenceSections.Label(section)) && b.Content is StackPanel).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        double height = window.Height;
+        window.Height = 1500; Go(PreferenceSection.Shortcuts); Pump(200);
+        ShortcutKeys[] Keys() => Tree(content).OfType<ShortcutKeys>().Where(keys => keys.IsVisible).ToArray();
+        ShortcutKeys Of(string id) => Keys().Single(keys => keys.Chord == page.Shortcuts[id].Chord);
+        double[] ends = Keys().Select(keys => Math.Round(keys.TranslatePoint(new Point(keys.ActualWidth, 0), content).X)).Distinct().ToArray();
+        Check(Keys().Length == 1 + ShortcutMap.All.Count() && ends.Length == 1, $"shortcuts: every action has its line and they end together ({Keys().Length}: {string.Join(", ", ends)})");
+        double line = Tree(content).OfType<CheckBox>().Where(c => c.IsVisible).Select(c => c.TranslatePoint(new Point(c.ActualWidth - 4, 0), content).X).First();
+        Check(Math.Abs(ends[0] - line) <= 1, $"shortcuts: the keys end on the line of the other controls ({ends[0]}, {line:0.#})");
+        Check(Keys().SelectMany(Tree).OfType<TextBlock>().All(t => t.FontSize >= 12) && Keys().All(keys => keys.ActualHeight >= 32), "shortcuts: no key is written under 12 nor is its button lower than 32");
+        Of(ShortcutMap.Widgets).Pressed!(new(Hotkeys.Control, 'R')); Pump(80);
+        Check(page.Shortcuts[ShortcutMap.Widgets].Key == 'G' && Tree(content).OfType<TextBlock>().Any(t => t.IsVisible && t.Text == UiText.Get(UiStrings.ShortcutTaken, "Ctrl R", UiText.Get(UiStrings.NowPlayingTitle))), "shortcuts: keys that belong to another are not taken, and it says whose they are");
+        Draw(window, "settings-5-shortcut-taken");
+        if (text == 1)
+        {
+            var ways = new[] { UiStrings.ShortcutSwap, UiStrings.Cancel }.Select(name => Tree(content).OfType<Button>().Single(b => b.IsVisible && Equals(b.Content, UiText.Get(name)))).Select(b => b.TranslatePoint(default, content).Y).ToArray();
+            Check(Math.Abs(ways[0] - ways[1]) < 1, "shortcuts: swapping and leaving it are side by side");
+        }
+        Tree(content).OfType<Button>().Single(b => b.IsVisible && Equals(b.Content, UiText.Get(UiStrings.ShortcutSwap))).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(80);
+        Check(page.Shortcuts[ShortcutMap.Widgets].Key == 'R' && page.Shortcuts[ShortcutMap.NowPlaying].Key == 'G', "shortcuts: one press swaps them");
+        Of(ShortcutMap.Preferences).Pressed!(new(0, 'P')); Pump(80);
+        Check(page.Shortcuts[ShortcutMap.Preferences].Key != 'P' && Tree(content).OfType<TextBlock>().Any(t => t.IsVisible && t.Text == UiText.Get(UiStrings.ShortcutWrites)), "shortcuts: a letter alone is refused, and it says why");
+        var add = Tree(content).OfType<ComboBox>().Single(c => c.Name == "ShortcutAdd");
+        add.IsDropDownOpen = true; Pump(120);
+        add.SelectedItem = add.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, ShortcutMap.CommandPrefix + "timer")); add.IsDropDownOpen = false; Pump(200);
+        Check(page.Shortcuts.Commands.Single().Id == ShortcutMap.CommandPrefix + "timer", "shortcuts: choosing a command adds it");
+        var mine = Keys().Single(keys => System.Windows.Automation.AutomationProperties.GetName(keys).StartsWith(UiText.Get(UiStrings.ShortcutTimer), StringComparison.Ordinal));
+        Check(mine.Listening, "shortcuts: a new command asks for its keys right away");
+        mine.Pressed!(new(Hotkeys.Control | Hotkeys.Shift, 'T')); Pump(80);
+        var saved = new ScoutSettings(); page.SaveTo(saved);
+        Check(saved.Shortcuts.Select(one => one.Id).Order().SequenceEqual(new[] { ShortcutMap.CommandPrefix + "timer", ShortcutMap.NowPlaying, ShortcutMap.Widgets }.Order()), "shortcuts: only what changed is kept: " + string.Join(", ", saved.Shortcuts.Select(one => one.Id)));
+        Draw(window, "settings-6-shortcuts-changed");
+        Tree(content).OfType<Button>().Single(b => b.IsVisible && Equals(b.Content, UiText.Get(UiStrings.ShortcutRestoreAction))).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(80);
+        Check(page.Shortcuts[ShortcutMap.Widgets].Key == 'G' && page.Shortcuts.Commands.Count() == 1, "shortcuts: starting over leaves the factory keys and the commands of the user");
+        window.Height = height;
     }
 
     static void Dialogs()
