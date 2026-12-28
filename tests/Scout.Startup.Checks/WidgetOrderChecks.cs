@@ -168,6 +168,8 @@ internal static partial class Program
         const string deaf="navigator.mediaSession.setActionHandler('pause',()=>{});navigator.mediaSession.setActionHandler('play',()=>{});",plain="navigator.mediaSession.setActionHandler('pause',null);navigator.mediaSession.setActionHandler('play',null);";
         async Task Try(string name,bool playing,string page,Func<Task> act)
         {
+            // The order before this one is over: what is said is not waited for, and it would answer to this song.
+            Check(await Reaches(()=>Task.FromResult(((System.Threading.SemaphoreSlim)Get(window,"playbackTurn")!).CurrentCount==1)),"playback: nothing pending before "+name);
             if(core.IsSuspended)core.Resume();
             await Script(normal);await Script(playing?"song.play()":"song.pause()");
             Check(await Reaches(()=>Task.FromResult(media.CurrentSnapshot.IsPlaying==playing)),"playback: ready for "+name);
