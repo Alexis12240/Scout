@@ -31,7 +31,7 @@ public partial class Submenu : Popup
 
     public Submenu()
     {
-        InitializeComponent();
+        InitializeComponent();PerPixelAlpha.Prepare(this,Body);
         Body.Width*=TextScale.Row;
         CustomPopupPlacementCallback=Place;
         Opened+=(_,_)=>{if(PresentationSource.FromVisual(Body) is HwndSource window)(Window.GetWindow(menu!) as MainWindow)?.FollowCapture(window.Handle);};
