@@ -2,17 +2,19 @@ using System;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
+using Scout.Core;
 namespace Scout;
 
 /// <param name="Own">The icon of the page it is about, instead of the drawing.</param>
 /// <param name="Stays">Waits to be touched instead of leaving by itself.</param>
 internal sealed record Notice(string Icon,string Title,string Detail,string Action,bool Stays=false,ImageSource? Own=null,bool Warns=false);
 
-/// <summary>What a notice says. The button does what it reads; a click anywhere else only dismisses it.</summary>
+/// <summary>What a notice says. The button does what it reads; the X, or a click anywhere else, only dismisses it.</summary>
 public partial class NoticeContent : UserControl
 {
+    /// <summary>Of the whole capsule.</summary>
+    internal const double CapsuleWidth=384;
     internal event Action? Acted;
     internal event Action? Dismissed;
 
@@ -20,8 +22,7 @@ public partial class NoticeContent : UserControl
     {
         InitializeComponent();
         AutomationProperties.SetLiveSetting(this,AutomationLiveSetting.Assertive);
-        MouseLeftButtonUp+=(_,e)=>{e.Handled=true;Dismissed?.Invoke();};
-        Cursor=Cursors.Hand;
+        AutomationProperties.SetName(Dismiss,UiText.Get(UiStrings.SetupClose));
     }
 
     /// <summary>The icon on its own, without the circle around it.</summary>
@@ -42,4 +43,6 @@ public partial class NoticeContent : UserControl
     }
 
     void Action_Click(object sender,RoutedEventArgs e){e.Handled=true;Acted?.Invoke();}
+    void Dismiss_Click(object sender,RoutedEventArgs e){e.Handled=true;Close();}
+    internal void Close()=>Dismissed?.Invoke();
 }

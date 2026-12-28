@@ -239,6 +239,13 @@ Alexis no quiere que el panel grande se abra solo para enseñar un mensaje corto
 - **Prueba:** `Scout.Startup.Checks --quiet-notices`; deja sus dibujos en el artefacto `notices`.
 - **Falta:** con Scout oculto, estos avisos no los ve nadie.
 
+### Las cápsulas de avisos y lo que se abre (28 de diciembre): en `feature/cristal-aviso-con-resultados`, sin unir y sin verse en la laptop
+
+- **Lugar** (`NoticeSlot`): bajo la barra sola; con los resultados, la música u otro aviso abiertos, arriba de la barra. Sin lugar arriba, debajo de lo abierto o a un lado. Nunca sobre la barra. Se mueven solas al abrir o cerrar (`FollowNotices`) y `GlassBounds` da siempre su destino.
+- **Se cierran** con la equis (W02 del manual) y **se arrastran**; donde se sueltan se quedan hasta irse. Miden 384 de ancho, antes 349.
+- **Con Scout oculto** solo salen batería, disco, citas, mensajes, temporizador y trabajos que fallaron. Lo que terminó bien espera a que Scout esté a la vista, hasta 10 minutos, y se va con la barra.
+- **«Análisis semántico listo» e «Índice de archivos listo»** llevan «Buscar», que trae Scout con su barra y repite la búsqueda escrita. Antes abrían Ajustes.
+
 ## Al abrir y cerrar, y el botón de música (27 de diciembre): en `feature/cristal-capsula`, sin unir y sin verse en la laptop
 
 Decisión de Alexis: la barra sale de una cápsula y vuelve a ella, aunque el texto ya no esté en el primer cuadro como pide el manual, y la portada viaja del botón a la isla.

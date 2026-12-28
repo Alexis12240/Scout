@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -13,7 +14,7 @@ namespace Scout;
 /// Scout is hidden, where the bar would be.</summary>
 public partial class NoticeWindow : Window
 {
-    internal const double CapsuleWidth=349,CapsuleHeight=62;
+    internal const double CapsuleWidth=NoticeContent.CapsuleWidth,CapsuleHeight=62;
     const double ContentFrom=0.6;
     static readonly TimeSpan Reading=TimeSpan.FromSeconds(6);
 
@@ -29,6 +30,8 @@ public partial class NoticeWindow : Window
 
     internal NoticeContent Said=>Contents;
     internal event Action? Finished;
+    /// <summary>The user put it somewhere else, where it stays until it leaves.</summary>
+    internal event Action? Dropped;
 
     /// <param name="place">Corner of the capsule on the screen, in pixels, for a given scale.</param>
     /// <param name="fromLeft">It grows from its left end instead, against that side of the screen.</param>
@@ -46,6 +49,10 @@ public partial class NoticeWindow : Window
         MouseEnter+=(_,_)=>leaving.Stop();
         MouseLeave+=(_,_)=>{if(!this.notice.Stays&&closing<0)leaving.Start();};
         DpiChanged+=(_,_)=>Follow();
+        MouseLeftButtonDown+=Press;
+        MouseMove+=Travel;
+        MouseLeftButtonUp+=(_,_)=>Release(meant:true);
+        LostMouseCapture+=(_,_)=>Release(meant:false);
     }
 
     internal IntPtr Handle=>new WindowInteropHelper(this).Handle;
@@ -146,7 +153,8 @@ public partial class NoticeWindow : Window
             }
             if(Math.Abs(1-growth)<0.0008&&Math.Abs(speed)<0.02){growth=1;speed=0;}
         }
-        else if(glass.Settled){StopTicking();return;}
+        else if(glass.Settled&&!travelling){StopTicking();return;}
+        if(travelling)Travel(dt);
         Pose(growth);
         // The glass forms the icon as it comes into sight.
         if(!formed&&closing<0&&growth>ContentFrom){formed=true;IconBend.Appear(Contents.Drawing);}
@@ -166,7 +174,7 @@ public partial class NoticeWindow : Window
         Contents.IsHitTestVisible=Contents.Opacity>0.5&&closing<0;
     }
 
-    /// <summary>The whole capsule on the screen, in pixels, also while it grows.</summary>
+    /// <summary>The whole capsule on the screen, in pixels, where it is going to be, also while it grows or moves.</summary>
     internal Rect GlassBounds
     {
         get
@@ -177,15 +185,95 @@ public partial class NoticeWindow : Window
         }
     }
 
-    /// <summary>Back to its place by the bar.</summary>
-    internal void Follow()
+    Vector behind,pull;
+    bool travelling;
+
+    /// <summary>Back to its place by the bar, unless the user put it somewhere else.</summary>
+    /// <param name="glide">What is around it changed: it travels there. Without it, it goes along with the bar.</param>
+    internal void Follow(bool glide=false)
     {
-        if(gone||Handle==IntPtr.Zero)return;
-        double scale=VisualTreeHelper.GetDpi(this).DpiScaleX;
-        corner=place(scale);
-        double margin=Body.Margin.Left*scale;
-        SetWindowPos(Handle,IntPtr.Zero,(int)Math.Round(corner.X-margin),(int)Math.Round(corner.Y-margin),0,0,NoSize|NoZOrder|NoActivate);
+        if(gone||closing>=0||down||moved||Handle==IntPtr.Zero)return;
+        var next=place(Scale);
+        if(glide&&IsVisible&&ScoutMotion.Enabled&&next!=corner)
+        {
+            behind+=corner-next;
+            travelling=true;StartTicking();
+        }
+        corner=next;
+        Move();
+    }
+
+    double Scale=>VisualTreeHelper.GetDpi(this).DpiScaleX;
+
+    void Move()
+    {
+        double margin=Body.Margin.Left*Scale;var at=corner+behind;
+        SetWindowPos(Handle,IntPtr.Zero,(int)Math.Round(at.X-margin),(int)Math.Round(at.Y-margin),0,0,NoSize|NoZOrder|NoActivate);
         glass.Moved();
+    }
+
+    void Travel(double dt)
+    {
+        for(double left=dt;left>0;left-=0.004)
+        {
+            double step=Math.Min(left,0.004);
+            pull-=(Spring.Floating.Stiffness*behind+Spring.Floating.Damping*pull)*step;
+            behind+=pull*step;
+        }
+        if(behind.Length<0.5&&pull.Length<8)Arrive();
+        Move();
+    }
+
+    void Arrive(){behind=pull=default;travelling=false;}
+
+    // --- In the hand
+
+    const double TravelFrom=6;
+    NativePoint pressed;
+    Vector grip;
+    bool down,moved;
+
+    void Press(object sender,MouseButtonEventArgs e)
+    {
+        if(gone||closing>=0||!GetCursorPos(out pressed))return;
+        e.Handled=true;
+        CaptureMouse();
+        // Taken while it travels, it stops in the hand.
+        corner+=behind;Arrive();Move();
+        grip=new(pressed.X-corner.X,pressed.Y-corner.Y);
+        down=true;dragging=false;
+    }
+
+    bool dragging;
+    void Travel(object sender,MouseEventArgs e)
+    {
+        if(!down||!GetCursorPos(out var now))return;
+        if(!dragging&&Math.Max(Math.Abs(now.X-pressed.X),Math.Abs(now.Y-pressed.Y))<TravelFrom*Scale)return;
+        dragging=true;
+        corner=new(now.X-grip.X,now.Y-grip.Y);
+        Move();
+    }
+
+    /// <param name="meant">The button was let go, and not something else that took the pointer.</param>
+    void Release(bool meant)
+    {
+        if(!down)return;
+        down=false;
+        ReleaseMouseCapture();
+        if(dragging)DropAt(corner);
+        else if(meant)Contents.Close();
+        else Follow();
+    }
+
+    /// <summary>It stays where the user leaves it, whole on that screen.</summary>
+    internal void DropAt(Point at)
+    {
+        dragging=false;moved=true;
+        double width=CapsuleWidth*Scale,height=CapsuleHeight*Scale;
+        var area=System.Windows.Forms.Screen.FromPoint(new((int)(at.X+width/2),(int)(at.Y+height/2))).WorkingArea;
+        corner=new(Math.Clamp(at.X,area.Left,Math.Max(area.Left,area.Right-width)),Math.Clamp(at.Y,area.Top,Math.Max(area.Top,area.Bottom-height)));
+        Arrive();Move();
+        Dropped?.Invoke();
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -196,6 +284,8 @@ public partial class NoticeWindow : Window
         SetWindowLongPtr(Handle,ExtendedStyle,GetWindowLongPtr(Handle,ExtendedStyle)|NeverActive|ToolWindow);
     }
 
+    [StructLayout(LayoutKind.Sequential)]struct NativePoint{internal int X,Y;}
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll")][return:MarshalAs(UnmanagedType.Bool)]static extern bool GetCursorPos(out NativePoint point);
     const int ExtendedStyle=-20;
     const nint NeverActive=0x08000000,ToolWindow=0x80;
     const uint NoSize=1,NoZOrder=4,NoActivate=0x10;
