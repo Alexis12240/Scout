@@ -3075,8 +3075,8 @@ K	Settings.ThemeHint	es-MX	Elige claro, oscuro o el tema de Windows. La barra y 
 K	Settings.ThemeHint	en-US	Choose light, dark, or the Windows theme. The bar and results are always dark.
 K	Settings.TimerOnScreen	es-MX	Temporizador en pantalla
 K	Settings.TimerOnScreen	en-US	Timer on screen
-K	Settings.TimerOnScreenHint	es-MX	Mientras corre queda a la vista, también con Scout escondido. Arrástralo a la orilla que quieras. Se esconde cuando algo ocupa toda la pantalla.
-K	Settings.TimerOnScreenHint	en-US	While it runs it stays in sight, also with Scout hidden. Drag it to the side you like. It hides when something fills the whole screen.
+K	Settings.TimerOnScreenHint	es-MX	Mientras corre queda a la vista, también con Scout escondido. Arrástralo o lánzalo a un lado, o abajo al centro. Se esconde cuando algo ocupa toda la pantalla.
+K	Settings.TimerOnScreenHint	en-US	While it runs it stays in sight, also with Scout hidden. Drag it or throw it to a side, or to the bottom center. It hides when something fills the whole screen.
 K	Settings.TimerTone	es-MX	Tono del temporizador
 K	Settings.TimerTone	en-US	Timer tone
 K	Settings.TimerToneFile	es-MX	Tu sonido

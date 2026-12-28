@@ -44,10 +44,10 @@ public partial class MainWindow
         ?System.Windows.Forms.Screen.FromPoint(new((int)point.X,(int)point.Y))
         :System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle);
 
-    (Point Corner,bool Left) PlaceTimer(Size size,double scale)
+    (Point Corner,TimerSide Side) PlaceTimer(Size size,double scale)
     {
         var area=TimerArea().WorkingArea;
-        return TimerPlace.Find(size,new(area.Left,area.Top,area.Width,area.Height),settings.TimerLeft,settings.TimerHeight,TimerMargin*scale,Glass.LiquidIslandMotion.Gap*scale,[..AroundTimer()]);
+        return TimerPlace.Find(size,new(area.Left,area.Top,area.Width,area.Height),settings.TimerMiddle?TimerSide.Middle:settings.TimerLeft?TimerSide.Left:TimerSide.Right,settings.TimerHeight,TimerMargin*scale,Glass.LiquidIslandMotion.Gap*scale,[..AroundTimer()]);
     }
 
     /// <param name="thrown">It goes that much further, but never to another screen: that is only for the hand.</param>
@@ -56,7 +56,9 @@ public partial class MainWindow
         timerScreen=new(dropped.X+dropped.Width/2,dropped.Y+dropped.Height/2);
         var area=TimerArea().WorkingArea;
         double scale=dropped.Height/TimerCapsuleContent.CapsuleHeight;
-        (settings.TimerLeft,settings.TimerHeight)=TimerPlace.Keep(Rect.Offset(dropped,thrown),new(area.Left,area.Top,area.Width,area.Height),Glass.LiquidIslandMotion.Gap*scale);
+        var (side,height)=TimerPlace.Keep(Rect.Offset(dropped,thrown),new(area.Left,area.Top,area.Width,area.Height),Glass.LiquidIslandMotion.Gap*scale);
+        settings.TimerMiddle=side==TimerSide.Middle;
+        if(!settings.TimerMiddle)(settings.TimerLeft,settings.TimerHeight)=(side==TimerSide.Left,height);
         try{settings.Save();}
         catch(Exception error) when(error is IOException or UnauthorizedAccessException){FailureLog.RecordTolerated(error,"timer-place");}
     }
@@ -98,7 +100,7 @@ public partial class MainWindow
         if(!CapsuleOn)return (scale=>NoticePlace(scale),false);
         Point At(double scale)=>PlaceTimer(new(NoticeWindow.CapsuleWidth*scale,NoticeWindow.CapsuleHeight*scale),scale).Corner;
         double main=VisualTreeHelper.GetDpi(this).DpiScaleX;
-        return (At,PlaceTimer(new(NoticeWindow.CapsuleWidth*main,NoticeWindow.CapsuleHeight*main),main).Left);
+        return (At,PlaceTimer(new(NoticeWindow.CapsuleWidth*main,NoticeWindow.CapsuleHeight*main),main).Side==TimerSide.Left);
     }
 
     /// <summary>A film, a game or a presentation fills that screen. A maximized window has its title and does not count.</summary>

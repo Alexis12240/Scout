@@ -93,6 +93,8 @@ public sealed class ScoutSettings
     /// <summary>The side of the screen it rests on, and how far down from 0 to 1.</summary>
     public bool TimerLeft { get; set; }
     public double TimerHeight { get; set; } = 0.75;
+    /// <summary>It rests below, in the middle, instead of on a side.</summary>
+    public bool TimerMiddle { get; set; }
     public const string CopiedWidget = "copied", AgendaWidget = "agenda";
     public bool CompactLauncher { get; set; } = true;
     public bool SmoothScrolling { get; set; } = true;

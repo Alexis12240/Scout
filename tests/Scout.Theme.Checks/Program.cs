@@ -679,7 +679,8 @@ internal static class Program
   void PlaceTimer()
   {
    var size=new Size(186,44);const double margin=16,gap=12;Rect screen=new(0,0,1536,816);
-   (Point Corner,bool Left) Find(bool left,double height,params Rect[] taken)=>Scout.TimerPlace.Find(size,screen,left,height,margin,gap,taken);
+   (Point Corner,Scout.TimerSide Side) On(Scout.TimerSide side,double height,params Rect[] taken)=>Scout.TimerPlace.Find(size,screen,side,height,margin,gap,taken);
+   (Point Corner,bool Left) Find(bool left,double height,params Rect[] taken){var (corner,side)=On(left?Scout.TimerSide.Left:Scout.TimerSide.Right,height,taken);return (corner,side==Scout.TimerSide.Left);}
    var free=Find(false,0.75);
    if(free.Left||free.Corner.X!=1536-16-186||Math.Abs(free.Corner.Y-(12+0.75*(816-24-44)))>0.01||Find(true,0).Corner!=new Point(16,12)||Find(true,1).Corner.Y!=816-12-44)throw new Exception($"El temporizador no va donde se dejó: {free}.");
    var page=new Rect(1100,500,420,200);var aside=Find(false,0.75,page);
@@ -690,8 +691,16 @@ internal static class Program
    if(!full.Left||full.Corner!=new Point(16,free.Corner.Y))throw new Exception($"Con su orilla llena, el temporizador va a la otra: {full}.");
    if(Find(false,0.75,screen).Corner!=free.Corner)throw new Exception("Sin ningún lugar libre se queda en el suyo.");
    var other=new Rect(1536,-200,1920,1032);var kept=Scout.TimerPlace.Keep(new(1600,300,186,44),other,gap);
-   if(!kept.Left||Scout.TimerPlace.Find(size,other,kept.Left,kept.Height,margin,gap,[]) is not {Left:true} back||Math.Abs(back.Corner.Y-300)>0.01||back.Corner.X!=1552)throw new Exception("Soltado en otra pantalla no se queda a la misma altura.");
-   if(Scout.TimerPlace.Keep(new(1500,-900,186,44),screen,gap) is not {Left:false,Height:0})throw new Exception("Soltado fuera de la pantalla no vuelve a ella.");
+   if(kept.Side!=Scout.TimerSide.Left||Scout.TimerPlace.Find(size,other,kept.Side,kept.Height,margin,gap,[]) is not {Side:Scout.TimerSide.Left} back||Math.Abs(back.Corner.Y-300)>0.01||back.Corner.X!=1552)throw new Exception("Soltado en otra pantalla no se queda a la misma altura.");
+   if(Scout.TimerPlace.Keep(new(1500,-900,186,44),screen,gap) is not {Side:Scout.TimerSide.Right,Height:0})throw new Exception("Soltado fuera de la pantalla no vuelve a ella.");
+   // Below, in the middle.
+   Point low=new((1536-186)/2.0,816-12-44);
+   if(On(Scout.TimerSide.Middle,0.2)!=(low,Scout.TimerSide.Middle))throw new Exception($"Abajo y al centro no es su lugar: {On(Scout.TimerSide.Middle,0.2)}.");
+   var beside=new Rect(700,700,300,100);var slid=On(Scout.TimerSide.Middle,1,beside);
+   if(slid.Side!=Scout.TimerSide.Middle||slid.Corner!=new Point(beside.Left-gap-186,low.Y))throw new Exception($"Abajo no se aparta por su orilla: {slid}.");
+   if(On(Scout.TimerSide.Middle,1,new Rect(0,600,1536,216)).Side!=Scout.TimerSide.Right)throw new Exception("Con todo lo de abajo ocupado no se va a un lado.");
+   Scout.TimerSide Kept(double x,double y)=>Scout.TimerPlace.Keep(new(x,y,186,44),screen,gap).Side;
+   if(Kept(675,700)!=Scout.TimerSide.Middle||Kept(560,640)!=Scout.TimerSide.Middle||Kept(675,1200)!=Scout.TimerSide.Middle||Kept(675,300)!=Scout.TimerSide.Right||Kept(660,300)!=Scout.TimerSide.Left||Kept(60,760)!=Scout.TimerSide.Left||Kept(1300,760)!=Scout.TimerSide.Right)throw new Exception("Lo que se suelta cerca de abajo al centro se queda ahí, y lo demás en su lado.");
    Console.WriteLine("PASS Temporizador en pantalla: guarda su orilla y su altura, y se aparta de lo que haya.");
   }
   void RenderTimerCapsule()

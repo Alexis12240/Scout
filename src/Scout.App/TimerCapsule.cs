@@ -12,13 +12,13 @@ using Scout.Glass;
 namespace Scout;
 
 /// <summary>The countdown on the screen, also with Scout hidden. It never takes the keyboard. Dragged, it goes to the nearest
-/// side, and thrown, to the side it was sent to; the window is only as big as its glass, so what is behind can be used.</summary>
+/// side or below, to the middle, and thrown, to where it was sent; the window is only as big as its glass, so what is behind can be used.</summary>
 internal sealed class TimerCapsule : Window
 {
     const double Room=12,TravelFrom=6;
     static readonly TimeSpan Touched=TimeSpan.FromSeconds(4);
 
-    readonly Func<Size,double,(Point Corner,bool Left)> place;
+    readonly Func<Size,double,(Point Corner,TimerSide Side)> place;
     readonly GlassPlate glass=new(TimerCapsuleContent.CapsuleHeight/2,slim:true);
     internal Border GlassLayer=>glass.Layer;
     readonly Grid body=new(){Margin=new Thickness(Room),Height=TimerCapsuleContent.CapsuleHeight};
@@ -32,7 +32,8 @@ internal sealed class TimerCapsule : Window
     NativePoint pressed;
     Vector grip;
     double width,open,speed;
-    bool left,wanted,down,dragging,ticking,gone,leaving;
+    TimerSide side=TimerSide.Right;
+    bool wanted,down,dragging,ticking,gone,leaving;
 
     internal TimerCapsuleContent Contents{get;}=new();
     internal IntPtr Handle=>new WindowInteropHelper(this).Handle;
@@ -41,7 +42,7 @@ internal sealed class TimerCapsule : Window
     internal event Action? Finished;
 
     /// <param name="place">Corner of the glass and its side, in pixels, for a size and a scale.</param>
-    internal TimerCapsule(Func<Size,double,(Point Corner,bool Left)> place)
+    internal TimerCapsule(Func<Size,double,(Point Corner,TimerSide Side)> place)
     {
         this.place=place;
         Title="Scout";WindowStyle=WindowStyle.None;Background=Brushes.Transparent;ResizeMode=ResizeMode.NoResize;
@@ -125,11 +126,13 @@ internal sealed class TimerCapsule : Window
         StartTicking();
     }
 
-    /// <summary>The side of the screen it rests on stays still.</summary>
+    /// <summary>Which part of it stays still when its width changes: the side it rests on, or its middle.</summary>
+    double Still=>side switch{TimerSide.Left=>0,TimerSide.Middle=>0.5,_=>1};
+
     void Resize(double next)
     {
         if(width==next)return;
-        double shift=left?0:(width-next)*Scale;
+        double shift=(width-next)*Scale*Still;
         width=next;
         at.X+=shift;to.X+=shift;
         Move();Pose();
@@ -138,7 +141,7 @@ internal sealed class TimerCapsule : Window
     void Pose()
     {
         double past=Math.Clamp(open,0,1);
-        body.HorizontalAlignment=left?HorizontalAlignment.Left:HorizontalAlignment.Right;
+        body.HorizontalAlignment=side switch{TimerSide.Left=>HorizontalAlignment.Left,TimerSide.Middle=>HorizontalAlignment.Center,_=>HorizontalAlignment.Right};
         body.Width=Contents.Closed+(Contents.Open-Contents.Closed)*past;
         glass.Width=Contents.Width=body.Width;
         glass.HorizontalAlignment=Contents.HorizontalAlignment=HorizontalAlignment.Left;
@@ -202,9 +205,9 @@ internal sealed class TimerCapsule : Window
         double scale=Scale;
         // Looked for with its buttons out, so opening never covers anything nor moves it up or down.
         var whole=new Size(Contents.Open*scale,TimerCapsuleContent.CapsuleHeight*scale);
-        var (corner,side)=place(whole,scale);
-        if(side!=left){left=side;Pose();}
-        if(!left)corner.X+=whole.Width-width*scale;
+        var (corner,found)=place(whole,scale);
+        if(found!=side){side=found;Pose();}
+        corner.X+=(whole.Width-width*scale)*Still;
         if((drift.Moving?to:at)==corner&&!atOnce)return;
         if(atOnce||!IsVisible||!ScoutMotion.Enabled){drift.Stop();at=to=corner;Pose();Move();return;}
         drift.Leave(corner-(drift.Moving?to:at));to=corner;

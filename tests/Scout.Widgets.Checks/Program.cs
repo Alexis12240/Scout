@@ -628,11 +628,11 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
 // The tone of the timer and its place on the screen
 {
     var fresh = new ScoutSettings();
-    Check(fresh is { TimerTone: TimerTones.Wood, TimerOnScreen: true, TimerLeft: false, TimerHeight: 0.75 }, "The timer starts on screen, at the right and with the wooden tone");
+    Check(fresh is { TimerTone: TimerTones.Wood, TimerOnScreen: true, TimerLeft: false, TimerMiddle: false, TimerHeight: 0.75 }, "The timer starts on screen, at the right and with the wooden tone");
     Check(TimerTones.All.Length == 7 && TimerTones.All.All(tone => TimerTones.Label(tone) is not null && TimerTones.Normalize(tone) == tone) && TimerTones.Normalize("bell") == TimerTones.Wood && TimerTones.Normalize(null) == TimerTones.Wood, "Every tone has a name, and an unknown one is the usual");
     string folder = Path.Combine(Path.GetTempPath(), "scout-tone-" + Guid.NewGuid().ToString("N"));
-    var kept = ScoutSettings.Load(folder); kept.TimerTone = TimerTones.Harp; kept.TimerToneFile = "a.mp3"; kept.TimerLeft = true; kept.TimerHeight = 0.2; kept.TimerOnScreen = false; kept.Save(folder);
-    Check(ScoutSettings.Load(folder) is { TimerTone: TimerTones.Harp, TimerToneFile: "a.mp3", TimerLeft: true, TimerHeight: 0.2, TimerOnScreen: false }, "What the user chose is remembered");
+    var kept = ScoutSettings.Load(folder); kept.TimerTone = TimerTones.Harp; kept.TimerToneFile = "a.mp3"; kept.TimerLeft = true; kept.TimerMiddle = true; kept.TimerHeight = 0.2; kept.TimerOnScreen = false; kept.Save(folder);
+    Check(ScoutSettings.Load(folder) is { TimerTone: TimerTones.Harp, TimerToneFile: "a.mp3", TimerLeft: true, TimerMiddle: true, TimerHeight: 0.2, TimerOnScreen: false }, "What the user chose is remembered");
     kept.TimerTone = "gone"; kept.TimerHeight = 7; kept.Save(folder);
     Check(ScoutSettings.Load(folder) is { TimerTone: TimerTones.Wood, TimerHeight: 1 }, "A setting that makes no sense does not break it");
     Directory.Delete(folder, true);
