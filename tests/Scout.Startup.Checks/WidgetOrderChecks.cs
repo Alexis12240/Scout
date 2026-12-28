@@ -112,7 +112,8 @@ internal static partial class Program
         var folder=Directory.CreateTempSubdirectory("scout-orders-");
         try
         {
-            WriteTone(folder.FullName);
+            // The engine of the page takes what lasts under five seconds for a notice and does not tell Windows about it.
+            WriteTone(folder.FullName,30);
             File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<title>Prueba</title><script>window.song=new Audio('tone.wav');song.loop=true;let skipped=0;navigator.mediaSession.metadata=new MediaMetadata({title:'Noche de verano',artist:'Los Faroles'});navigator.mediaSession.setActionHandler('nexttrack',()=>skipped++);navigator.mediaSession.setActionHandler('pause',()=>song.pause());navigator.mediaSession.setActionHandler('play',()=>song.play());</script>");
             const string host="open.spotify.com",address="https://open.spotify.com/index.html";
             await ((Task)Call(window,"OpenWebWindow",WebWidgetCatalog.FindById("spotify-web")!,address)!).WaitAsync(limit);
@@ -123,7 +124,10 @@ internal static partial class Program
             core.Navigate(address);
             for(var end=DateTime.UtcNow+limit;await core.ExecuteScriptAsync("window.song?.duration>0")!="true";await Task.Delay(50))if(DateTime.UtcNow>end)throw new TimeoutException("the song never loaded");
             await core.CallDevToolsProtocolMethodAsync("Runtime.evaluate","{\"expression\":\"song.play()\",\"awaitPromise\":true,\"userGesture\":true}").WaitAsync(limit);
-            Check(await until(()=>media.CurrentSnapshot is {IsPlaying:true,Title:"Noche de verano"}),"orders: Windows knows what is playing ("+media.CurrentSnapshot+")");
+            bool known=await until(()=>media.CurrentSnapshot is {IsPlaying:true,Title:"Noche de verano"});
+            string heard=await core.ExecuteScriptAsync("[song.paused,song.currentTime,song.duration,document.visibilityState,navigator.mediaSession.playbackState].join(' ')");
+            var sessions=(await Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager.RequestAsync()).GetSessions().Select(one=>one.SourceAppUserModelId+" "+one.GetPlaybackInfo()?.PlaybackStatus);
+            Check(known,$"orders: Windows knows what is playing ({media.CurrentSnapshot.Title}, {media.CurrentSnapshot.PlaybackState}; page {heard}; Windows: {string.Join(", ",sessions)})");
 
             Check(await type("pausa") is {IsBest:true,Title:"Pausar la música"} pause&&pause.Subtitle.Contains("Noche de verano",StringComparison.Ordinal),"orders: with music, «pausa» is the first and says what it pauses ("+seen()+")");
             await Task.Delay(300);DrawRow((ListBox)Get(window,"Results")!,"order-pause.png");

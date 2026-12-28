@@ -208,11 +208,11 @@ internal static partial class Program
         }
     }
 
-    static void WriteTone(string folder)
+    static void WriteTone(string folder,int seconds=2)
     {
         using(var writer=new BinaryWriter(File.Create(Path.Combine(folder,"tone.wav"))))
         {
-            const int rate=8000,length=rate*2;
+            const int rate=8000,length=rate*seconds;
             writer.Write("RIFF"u8);writer.Write(36+length);writer.Write("WAVEfmt "u8);writer.Write(16);writer.Write((short)1);writer.Write((short)1);
             writer.Write(rate);writer.Write(rate);writer.Write((short)1);writer.Write((short)8);writer.Write("data"u8);writer.Write(length);
             for(int at=0;at<length;at++)writer.Write((byte)(128+60*Math.Sin(at*2*Math.PI*440/rate)));
