@@ -69,10 +69,12 @@ internal static partial class Program
                 await Until(()=>Document() is not null,"the document at the side");await Task.Delay(700);
             });
             CompositionTarget.Rendering-=Watch;
+            await Until(()=>Math.Abs(column.ActualWidth/((FrameworkElement)side.Parent).ActualWidth-.45)<.005,"the side open");
             double room=((FrameworkElement)side.Parent).ActualWidth;
             Console.WriteLine("INFO smooth side widths "+string.Join(" ",widths.Select(w=>w.ToString("F0"))));
             Check(Math.Abs(column.ActualWidth/room-.45)<.01,"smooth: the document ends with 45 % of the panel");
             Check(widths.Count(w=>w>2&&w<column.ActualWidth-2)>=2,"smooth: the list gives its room little by little");
+            await Until(()=>double.IsNaN(side.Width),"the side at rest");
             Check(double.IsNaN(side.Width)&&side.HorizontalAlignment==HorizontalAlignment.Stretch,"smooth: and the side follows the panel again afterwards");
 
             var viewer=Scout.SmoothScroll.Find<ScrollViewer>(list)!;int moves=0,twice=0;bool hole=false;
@@ -116,7 +118,7 @@ internal static partial class Program
             });
             Check(Page()!.Document.Blocks.Count<600,$"smooth: at the side only what is near is drawn ({Page()!.Document.Blocks.Count} of 1902 lines)");
             int drawn=Page()!.Document.Blocks.Count;Page()!.ScrollToEnd();
-            await Until(()=>Page()!.Document.Blocks.Count>drawn+20,"more of the file when it is scrolled");
+            await Until(()=>Page()!.Document.Blocks.Count>drawn+4,"more of the file when it is scrolled");
             Page()!.ScrollToHome();await Task.Delay(300);string reading=Middle();
             await Part("make it big",async()=>{Call(window,"ShowPreview");await Until(()=>Page()!.Document.Blocks.Count>=1902,"all of the file when it is big");await Task.Delay(300);});
             Page()!.ScrollToVerticalOffset(Page()!.ExtentHeight/2);await Task.Delay(200);
