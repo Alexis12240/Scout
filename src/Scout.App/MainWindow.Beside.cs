@@ -5,7 +5,6 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using Scout.Core;
 using Scout.Glass;
@@ -137,49 +136,45 @@ public partial class MainWindow
         HostPreview(view, new Rectangle { Width = 1, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(3, 8, 0, 8), Fill = BesideLine, IsHitTestVisible = false }, under);
     }
 
-    /// <summary>How much of its room the document of the side has: 0 without it, 1 with all of it.</summary>
-    static readonly DependencyProperty BesideOpenProperty = DependencyProperty.Register("BesideOpen", typeof(double), typeof(MainWindow),
-        new PropertyMetadata(0.0, (o, e) => ((MainWindow)o).PreviewColumn.Width = new GridLength(BesideShare * Math.Max(0, (double)e.NewValue), GridUnitType.Star)));
-    int besideTurn;
+    SpringRun? besideRun;
+    bool besideOpens;
 
     /// <summary>The list gives room to the document, or takes it back, without jumping. The document is laid out once, with the
     /// width that it ends with: only the list changes meanwhile.</summary>
     void MoveBeside(bool open)
     {
-        var column = PreviewColumn;
         double all = ((FrameworkElement)PreviewHost.Parent).ActualWidth, width = all * BesideShare / (1 + BesideShare);
-        double from = all > 0 ? column.ActualWidth / width : 0, to = open ? 1 : 0;
-        int turn = SettleBeside();
-        if (!Motion.Enabled || !IsVisible || all <= 0 || Math.Abs(from - to) < 0.01)
+        double from = besideRun?.Running == true ? besideRun.At : all > 0 ? PreviewColumn.ActualWidth / width : 0;
+        besideOpens = open;
+        if (!Motion.Enabled || !IsVisible || all <= 0 || Math.Abs(from - (open ? 1 : 0)) < 0.01)
         {
-            Finish();
+            SettleBeside();
+            RestBeside();
             return;
         }
         PreviewHost.HorizontalAlignment = HorizontalAlignment.Left;
         PreviewHost.Width = Math.Max(0, width - PreviewHost.Margin.Left - PreviewHost.Margin.Right);
-        // From the width in the list to the share that gives it.
-        double Share(double part) => part * width / (all - part * width) / BesideShare;
-        column.Width = new GridLength(BesideShare * Share(from), GridUnitType.Star);
+        besideRun ??= new(PoseBeside, near: 0.001, arrived: () => { SettleBeside(); RestBeside(); });
         var shape = Spring.Shape with { Bounce = 0 };
-        var move = Motion.To(to, open ? shape : shape.Exit, Share(from));
-        move.FillBehavior = FillBehavior.Stop;
-        move.Completed += (_, _) => { if (turn == besideTurn) { SettleBeside(); Finish(); } };
-        BeginAnimation(BesideOpenProperty, move);
-
-        void Finish()
-        {
-            column.Width = open ? new GridLength(BesideShare, GridUnitType.Star) : new GridLength(0);
-        }
+        besideRun.To(open ? 1 : 0, open ? shape : shape.Exit, from);
     }
 
-    /// <summary>Drops a movement half way. Whoever calls it says how wide the column is.</summary>
-    int SettleBeside()
+    /// <param name="part">Of the width that it has when it is all there.</param>
+    void PoseBeside(double part)
     {
-        besideTurn++;
-        BeginAnimation(BesideOpenProperty, null);
+        // The share against the list that gives that width.
+        double taken = Math.Clamp(part, 0, 1) * BesideShare / (1 + BesideShare);
+        PreviewColumn.Width = new GridLength(taken / (1 - taken), GridUnitType.Star);
+    }
+
+    void RestBeside() => PreviewColumn.Width = besideOpens ? new GridLength(BesideShare, GridUnitType.Star) : new GridLength(0);
+
+    /// <summary>Drops a movement half way. Whoever calls it says how wide the column is.</summary>
+    void SettleBeside()
+    {
+        besideRun?.Stop();
         PreviewHost.ClearValue(WidthProperty);
         PreviewHost.ClearValue(HorizontalAlignmentProperty);
-        return besideTurn;
     }
 
     /// <summary>Leaves only these in the panel. A view that was already there is not taken out: a video would start again.</summary>

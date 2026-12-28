@@ -37,6 +37,12 @@ internal static partial class Program
             var line=counts.Worst(1).FirstOrDefault();
             Console.WriteLine($"INFO smooth {name}: {watch.ElapsedMilliseconds} ms, {line.Frames} frames, {line.Late} late, worst {line.WorstMs:F0} ms; window thread {100*busy/watch.Elapsed.TotalMilliseconds:F0} %, longest {longest:F0} ms ({longestAt})");
         }
+        double place=0;var run=new Scout.Glass.SpringRun(now=>place=now,near:.3);
+        run.To(100,Scout.Glass.Spring.Shape,0);for(int i=0;i<8;i++)run.Step(1/144d);
+        double half=place;run.To(0,Scout.Glass.Spring.Shape,half);run.Step(1/144d);
+        Check(half is > 5 and < 95&&place>half,$"smooth: what turns round half way keeps its speed ({half:F0}, then {place:F0})");
+        for(int i=0;i<200&&run.Running;i++)run.Step(1/144d);
+        Check(!run.Running&&place==0,"smooth: and it ends exactly where it was told");
         hooks.OperationStarted+=Started;hooks.OperationCompleted+=Ended;
         try
         {

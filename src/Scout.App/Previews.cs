@@ -183,13 +183,23 @@ public partial class MainWindow
 
     internal void HidePreviewCard()
     {
+        StopPreviewCard();
+        CloseBeside();
+    }
+
+    void CloseBeside()
+    {
+        SettleBeside();
+        PreviewColumn.Width = new GridLength(0);
+    }
+
+    void StopPreviewCard()
+    {
         previewSelectionTimer.Stop();
         previewCardCancellation?.Cancel();
         selectionCardSignature = null;
         if (preview is { Beside: true }) preview.PausePlayback();
-        SettleBeside();
         PreviewHost.Visibility = Visibility.Collapsed;
-        PreviewColumn.Width = new GridLength(0);
     }
 
     /// <summary>What is selected, seen without opening it: the document itself, at the side of the list.</summary>
@@ -211,11 +221,10 @@ public partial class MainWindow
         preview?.Dispose();
         preview = null;
         previewPath = previewSignature = null;
-        bool leaves = PreviewHost.Visibility == Visibility.Visible;
-        // It has gone; the list takes its room back.
-        double width = PreviewColumn.ActualWidth;
-        HidePreviewCard();
-        if (leaves && width > 0 && !compact) MoveBeside(open: false);
+        // It has gone; the list takes its room back, or goes on taking it.
+        bool leaves = !compact && (PreviewHost.Visibility == Visibility.Visible || besideRun?.Running == true);
+        StopPreviewCard();
+        if (leaves) MoveBeside(open: false); else CloseBeside();
     }
 
     void ShowResultDetails(ResultItem item)

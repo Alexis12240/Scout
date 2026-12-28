@@ -82,26 +82,29 @@ public partial class MainWindow
     }
 
     double panelTarget=double.NaN;
+    SpringRun? panelRun;
 
     /// <param name="height">With the gap above it, or not a number for all the room there is.</param>
     void SetPanelHeight(double height,bool allowMotion)
     {
         if(panelTarget.Equals(height))return;
         var slot=(FrameworkElement)ResultsIsland.Parent;
-        double from=slot.ActualHeight,room=BodyRow.ActualHeight,to=double.IsNaN(height)?room:Math.Min(height,room);
+        double from=panelRun?.Running==true?panelRun.At:slot.ActualHeight,room=BodyRow.ActualHeight,to=double.IsNaN(height)?room:Math.Min(height,room);
         panelTarget=height;panelShort=!double.IsNaN(height);
         slot.VerticalAlignment=double.IsNaN(height)?VerticalAlignment.Stretch:VerticalAlignment.Top;
-        slot.BeginAnimation(HeightProperty,null);
-        slot.Height=height;
         if(allowMotion&&Motion.Enabled&&IsVisible&&!panelMoving&&from>0&&to>0&&Math.Abs(to-from)>1)
         {
             slot.VerticalAlignment=VerticalAlignment.Top;
-            var grow=Motion.To(to,Spring.Shape with{Bounce=0},from);
-            grow.FillBehavior=FillBehavior.Stop;
-            grow.Completed+=(_,_)=>{if(double.IsNaN(panelTarget))slot.VerticalAlignment=VerticalAlignment.Stretch;PlaceNotice();};
-            slot.BeginAnimation(HeightProperty,grow);
+            panelRun??=new(now=>slot.Height=Math.Max(0,now),near:.3,arrived:()=>
+            {
+                slot.Height=panelTarget;
+                if(double.IsNaN(panelTarget))slot.VerticalAlignment=VerticalAlignment.Stretch;
+                PlaceNotice();
+            });
+            // It may change with each letter: it turns round without stopping.
+            panelRun.To(to,Spring.Shape with{Bounce=0},from);
         }
-        else slot.UpdateLayout();
+        else{panelRun?.Stop();slot.Height=height;slot.UpdateLayout();}
         PlaceNotice();
     }
 
