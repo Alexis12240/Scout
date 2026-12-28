@@ -50,7 +50,11 @@
   </Style>
   <Style x:Key="ShortcutName" TargetType="TextBlock"><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Margin" Value="2,0,2,8"/><Setter Property="TextAlignment" Value="Center"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="MaxHeight" Value="32"/></Style>
  </UserControl.Resources>
- <StackPanel Margin="12,16,12,10">
+ <StackPanel Margin="12,14,12,10">
+  <DockPanel Margin="8,0,2,12">
+   <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{StaticResource RoundButton}" Width="32" Height="32" MinHeight="32" Content="{StaticResource CloseGlyph}" Click="Close_Click"/>
+   <TextBlock x:Name="Heading" Style="{StaticResource CardTitle}" FontSize="17" VerticalAlignment="Center"/>
+  </DockPanel>
   <StackPanel x:Name="NewsSection" Style="{StaticResource Section}">
    <DockPanel Style="{StaticResource SectionHead}"><Path Style="{StaticResource SectionIcon}" Data="{StaticResource BellGlyph}"/><TextBlock x:Name="NewsLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/></DockPanel>
    <StackPanel x:Name="NewsRows"/>

@@ -26,7 +26,7 @@ public partial class WidgetsContent : UserControl
     internal event Action<ScoutTask>? TaskAction;
     internal event Action<ReadingItem>? ReadingOpened;
     internal event Action<WebWidgetDescriptor>? WebOpened;
-    internal event Action? AddRequested;
+    internal event Action? AddRequested,CloseRequested;
     /// <summary>Copies the text again and says whether it could.</summary>
     internal Func<string,System.Threading.Tasks.Task<bool>>? CopyAgain;
     internal event Action? CopiedCleared,CopiedTurnedOn;
@@ -44,6 +44,9 @@ public partial class WidgetsContent : UserControl
     public WidgetsContent()
     {
         InitializeComponent();
+        Heading.Text="Widgets";
+        AutomationProperties.SetName(CloseButton,English?"Close the widgets":"Cerrar los widgets");
+        CloseButton.ToolTip=English?"Close (Esc)":"Cerrar (Esc)";
         TaskLabel.Text=English?"What Scout is doing":"Lo que Scout está haciendo";
         TimerLabel.Text=English?"Timer":"Temporizador";
         AutomationProperties.SetName(TimerRestart,English?"Start the timer again":"Volver a empezar el temporizador");
@@ -280,6 +283,7 @@ public partial class WidgetsContent : UserControl
         return null;
     }
 
+    void Close_Click(object sender,RoutedEventArgs e)=>CloseRequested?.Invoke();
     void Task_Click(object sender,RoutedEventArgs e){if(Task is {} task)TaskAction?.Invoke(task);}
     void TimerPause_Click(object sender,RoutedEventArgs e)=>TimerPauseRequested?.Invoke();
     void TimerRestart_Click(object sender,RoutedEventArgs e)=>TimerRestartRequested?.Invoke();
