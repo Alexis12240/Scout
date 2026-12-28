@@ -339,9 +339,17 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
     {
         await ReleaseAsync().ConfigureAwait(false);
         string folder = FolderOf(models());
-        if (Directory.Exists(folder))
+        for (int attempt = 0; Directory.Exists(folder); attempt++)
         {
-            Directory.Delete(folder, recursive: true);
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+            catch (Exception error) when (attempt < 20 && (error is IOException or UnauthorizedAccessException))
+            {
+                // Windows lets go of the libraries of a program a moment after it has ended.
+                await Task.Delay(250).ConfigureAwait(false);
+            }
         }
     }
 
