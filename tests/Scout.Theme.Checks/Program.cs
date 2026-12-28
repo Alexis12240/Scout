@@ -684,7 +684,7 @@ internal static class Program
    foreach(var capsule in Find<Scout.TimerCapsuleContent>(sheet))
    {
     var time=Find<TextBlock>(capsule).Single();double end=time.TranslatePoint(new Point(time.ActualWidth,0),capsule).X;
-    if(end>capsule.Closed-10||end<capsule.Closed-30)throw new Exception($"El tiempo «{time.Text}» no cabe bien en su cápsula: termina en {end:0} de {capsule.Closed:0}.");
+    if(end>capsule.Closed-10||end<capsule.Closed-22)throw new Exception($"El tiempo «{time.Text}» no cabe bien en su cápsula: termina en {end:0} de {capsule.Closed:0}.");
     if(capsule.Width==capsule.Open&&(capsule.Pause.TranslatePoint(new Point(),capsule).X<end+4||capsule.Remove.TranslatePoint(new Point(32,0),capsule).X>capsule.Open-4))throw new Exception("Los botones del temporizador no caben.");
    }
    var bitmap=new RenderTargetBitmap(920,408,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
