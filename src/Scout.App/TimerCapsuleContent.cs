@@ -23,7 +23,7 @@ internal sealed class TimerCapsuleContent : Grid
 
     internal TimerCapsuleContent()
     {
-        ClipToBounds=true;Height=CapsuleHeight;Background=Brushes.Transparent;
+        Height=CapsuleHeight;Background=Brushes.Transparent;
         time.SetResourceReference(TextBlock.ForegroundProperty,"Ink");
         System.Windows.Documents.Typography.SetNumeralAlignment(time,FontNumeralAlignment.Tabular);
         Pause=Round("PauseMaterialIcon",16);Remove=Round("CloseMaterialIcon",14);
@@ -32,6 +32,14 @@ internal sealed class TimerCapsuleContent : Grid
         Children.Add(new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Left,Children={ring,time}});
         Children.Add(actions);
         Uncover(0);
+    }
+
+    /// <summary>The buttons come out from under the round end of the glass, not past it.</summary>
+    protected override Geometry GetLayoutClip(Size slot)
+    {
+        var clip=new RectangleGeometry(new Rect(RenderSize),CapsuleHeight/2,CapsuleHeight/2);
+        clip.Freeze();
+        return clip;
     }
 
     static Button Round(string icon,double size)
@@ -57,7 +65,7 @@ internal sealed class TimerCapsuleContent : Grid
         string left=TimerWords.Clock(timer.Left);
         time.Text=left;
         // The same air at both ends, also with hours and under ten minutes.
-        Closed=left.Length switch{>5=>126,5=>104,_=>94};
+        Closed=left.Length switch{>5=>114,5=>104,_=>94};
         actions.Margin=new Thickness(Closed-6,0,0,0);
         ring.Show(timer.Total>TimeSpan.Zero?timer.Left/timer.Total:0);
         ring.Opacity=time.Opacity=timer.Paused?0.6:1;

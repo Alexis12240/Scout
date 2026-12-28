@@ -51,7 +51,8 @@ internal static partial class Program
             Call(capsule,"Want",true);
             await Until(()=>(double)Get(capsule,"open")! ==1,"it opens");
             Check(Math.Abs(capsule.GlassBounds.Right-home.Right)<=1&&capsule.GlassBounds.Width>home.Width+50,$"timer: with the pointer near it opens away from its side ({home} to {capsule.GlassBounds})");
-            Picture(capsule,"open");
+            await Task.Delay(300);Picture(capsule,"open");
+            Check(Math.Abs(capsule.ActualWidth-24-capsule.Contents.ActualWidth)<=1&&capsule.Contents.Remove.IsHitTestVisible,$"timer: open, the window has the size of its glass ({capsule.ActualWidth}, {capsule.Contents.ActualWidth})");
             Press(capsule.Contents.Pause);Check(countdown.Paused,"timer: it pauses from the screen");
             Press(capsule.Contents.Pause);Check(!countdown.Paused,"timer: and goes on");
             Call(capsule,"Want",false);
@@ -85,12 +86,12 @@ internal static partial class Program
             await Until(()=>Capsule() is {IsVisible:true},"timer: and it is back after it");
             Check(true,"timer: over a film it hides, and it is back after it");
 
-            countdown.Start(TimeSpan.FromMilliseconds(300),"estudio");
+            countdown.Start(TimeSpan.FromSeconds(2),"estudio");
             await Until(()=>Notice() is {IsVisible:true}&&Capsule() is null,"the end is said");
             await Until(Ringing,"it sounds");
             Check(heard==TimerTones.Harp&&Notice()!.GlassBounds.Left-area.Left is >=15 and <=40,$"timer: the end is said where it was, and it sounds ({Notice()!.GlassBounds})");
             await Task.Delay(900);Picture(Notice()!,"notice");
-            Call(Notice()!.Said,"Action_Click",Notice()!.Said,new RoutedEventArgs());
+            Call(Notice()!.Said,"Action_Click",Notice()!.Said,new RoutedEventArgs(ButtonBase.ClickEvent));
             await Until(()=>Notice() is null&&Capsule() is {IsVisible:true},"five more");
             await Until(()=>!Ringing(),"it is silenced");
             Check(countdown.Total==TimeSpan.FromMinutes(5),"timer: «5 más» silences it and it is on screen again");
