@@ -74,12 +74,14 @@ internal static class Program
     /// <summary>Every window and page of this suite with the text of Windows at 150 and at 225 %.</summary>
     static void LargeWindows()
     {
+        // These drawings are for the text: the soft edge of the lists, already seen at 100 %, only makes them slower here.
+        var soft = ScrollEdge.Softness; ScrollEdge.Softness = null;
         foreach (double size in new[] { 1.5, 2.25 })
         {
             TextScale.Pretend(text = size);
             Updater(); Settings(); Dialogs(); FavoritesAndFolders(); Status(); Storage(); Internals(); Pages(); Tray(); BrowserRow(); Permissions();
         }
-        TextScale.Pretend(text = 1);
+        TextScale.Pretend(text = 1); ScrollEdge.Softness = soft;
         foreach (string line in cut) Console.WriteLine("CUT " + line);
         Check(cut.Count == 0, "text size: no window cuts its text at 150 or 225 %");
     }
@@ -1194,23 +1196,12 @@ internal static class Program
 
     static int rectangles, capsules;
 
-    /// <summary>Almost equal actions share the icon of the first one, and only what deletes is red.</summary>
+    /// <summary>As in Apple's guide of June 2026: every row of a group has its own icon. Only what deletes is red.</summary>
     static void MenuRows()
     {
         PanelAction Row(string label, string group, string icon, bool destroys = false) => new(label, group, icon, () => { }, label == "Copiar ruta" ? "Ctrl ⇧ C" : "", Destroys: destroys);
-        PanelAction[] copy = [Row("Copiar ruta", "Copiar", "CopyIcon"), Row("Copiar archivo", "Copiar", "CopyIcon"), Row("Copiar nombre", "Copiar", "CopyIcon")];
+        PanelAction[] copy = [Row("Copiar ruta", "Copiar", "CopyIcon"), Row("Copiar archivo", "Copiar", "FileIcon"), Row("Copiar nombre", "Copiar", "TypeIcon")];
         PanelAction[] other = [Row("Información", "Detalles", "InfoIcon"), Row("Propiedades", "Detalles", "ListIcon"), Row("Quitar de favoritos", "Detalles", "TrashIcon", true)];
-        PanelAction.ShareIcons(copy); PanelAction.ShareIcons(other);
-        Check(copy.Select(r => r.Leads).SequenceEqual([true, false, false]) && other.All(r => r.Leads), "menus: one icon for each group of actions that are almost the same");
-        // Filtering can leave only the second one in the list.
-        PanelAction.ShareIcons([copy[1]]);
-        Check(copy[1].Leads, "menus: alone in the list, a row has its icon");
-        PanelAction.ShareIcons([copy[0], other[0], copy[1]]);
-        Check(copy[0].Leads && !copy[1].Leads, "menus: the icon goes by its group");
-        var twin = copy[0] with { };
-        Check(!twin.Equals(copy[0]) && copy[0].Equals(copy[0]), "menus: two rows that read the same are still two rows");
-        PanelAction.ShareIcons(copy);
-
         var shown = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
         var bodies = new List<ListBox>();
         foreach (var rows in new[] { copy, other })
@@ -1227,10 +1218,11 @@ internal static class Program
             {
                 var holder = (FrameworkElement)list.ItemContainerGenerator.ContainerFromItem(row);
                 var icon = Tree(holder).OfType<System.Windows.Shapes.Path>().First(); var label = Tree(holder).OfType<TextBlock>().First(t => t.Text == row.Label);
-                Check(icon.IsVisible == row.Leads, "menus: the icon shows only in the first of its kind: " + row.Label);
+                Check(icon is { IsVisible: true, Data.Bounds.IsEmpty: false, ActualHeight: > 10 and < 17.5 }, "menus: every row of a submenu has its icon: " + row.Label);
                 Check(((SolidColorBrush)label.Foreground).Color == red == row.Destroys && ((SolidColorBrush)icon.Fill).Color == red == row.Destroys, "menus: letters and icon are red only in what deletes: " + row.Label);
                 Check(label.ActualWidth > 0 && label.DesiredSize.Width <= ((FrameworkElement)label.Parent).ActualWidth, "menus: its words fit: " + row.Label);
             }
+        Check(bodies.All(list => list.Items.Cast<PanelAction>().Select(row => row.Icon.ToString()).Distinct().Count() == list.Items.Count), "menus: and no two rows of a group have the same one");
         window.Close();
     }
 
