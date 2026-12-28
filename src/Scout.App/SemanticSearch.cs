@@ -312,7 +312,9 @@ public partial class MainWindow
         if(graph is not null)try{await PersistSemanticPause(graph,paused);}
         catch(Exception ex){semanticError=UiText.Get(UiStrings.CouldNotSavePause)+ex.Message;}
     }
-    IndexActivitySnapshot CaptureIndexActivity()=>new(semanticPaused,semanticSuspended,queryBusy,resultRefresh.ForegroundSearches,searchTimer.IsEnabled,searchTiming.SinceInput(Stopwatch.GetTimestamp()));
+    IndexActivitySnapshot CaptureIndexActivity()=>new(semanticPaused,semanticSuspended,queryBusy,resultRefresh.ForegroundSearches,searchTimer.IsEnabled||Dictating,searchTiming.SinceInput(Stopwatch.GetTimestamp()));
+    /// <summary>The voice engine and the index share the graphics card and the processor: the index waits while someone speaks.</summary>
+    bool Dictating=>dictation?.State is DictationState.Starting or DictationState.Listening or DictationState.Transcribing;
     void UpdateSemanticResourceMode()=>semanticResources?.Transition(CaptureIndexActivity().Mode);
     async Task WaitForIndexTurn(CancellationToken token,Action? check=null,bool yieldOnPause=false,bool inference=false)
     {

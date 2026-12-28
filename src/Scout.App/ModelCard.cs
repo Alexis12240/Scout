@@ -70,5 +70,5 @@ internal sealed class ModelCard : Border
         buttons.Visibility = state == ModelState.InUse && !removable ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    internal static bool AskToRemove(Window owner, CatalogModel model) => ConfirmDialog.Ask(owner, new Question(UiText.Get(UiStrings.AskRemoveModel, model.Name), UiText.Get(UiStrings.AskRemoveModelAfter, StorageUsage.FormatBytes(model.Bytes)), UiText.Get(UiStrings.AskRemoveModelAction), Destroys: true));
+    internal static bool AskToRemove(Window owner, CatalogModel model) => ConfirmDialog.Ask(owner, new Question(UiText.Get(UiStrings.AskRemoveModel, model.Name), UiText.Get(UiStrings.AskRemoveModelAfter, StorageUsage.FormatBytes(model.TotalBytes)), UiText.Get(UiStrings.AskRemoveModelAction), Destroys: true));
 }
