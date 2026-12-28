@@ -123,9 +123,19 @@ internal static partial class Program
             int? server=careful.ProcessId;string? again=null;
             // This machine is slower than a laptop: what matters is what it hears, and that it never holds the order for longer than agreed.
             for(int i=0;i<3;i++){clock.Restart();string? heard=await careful.HearAsync(voice[..Math.Min(voice.Length,48000)],default);Console.WriteLine($"careful hearing: {clock.Elapsed.TotalSeconds:0.00}s «{heard}»");again??=heard;Check(clock.Elapsed<CarefulHearing.Patience+TimeSpan.FromSeconds(1),"careful hearing: it is not waited for longer than agreed");}
-            Check(again?.Contains("pregunta",StringComparison.OrdinalIgnoreCase)==true,"careful hearing: it hears Spanish");
+            Check(again?.Contains("qué puede hacer tu país por ti",StringComparison.OrdinalIgnoreCase)==true,"careful hearing: it hears Spanish");
             Check(await careful.PrepareAsync(default)&&careful.ProcessId==server,"careful hearing: it waits for the next order");
-            await careful.RemoveProgramsAsync();Check(!careful.Ready&&!Directory.Exists(Path.Combine(models,ModelCatalog.CarefulHearing.Parts[1].Id)),"careful hearing: it can be removed");
+            // The whole way: the microphone, the live words and the phrase heard again.
+            var events=0;using(var both=new DictationController(tap=>new RecordedMicrophone(tap,()=>voice[..48000]),Assets,scout){Careful=careful})
+            {
+                both.EventRaised+=e=>{if(e is {State:DictationState.Listening,Text.Length:>0})Interlocked.Increment(ref events);};
+                await both.StartListeningAsync(new(LiveLanguage:"es"));await Task.Delay(3300);
+                clock.Restart();var final=await both.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
+                Console.WriteLine($"careful hearing: final text {clock.Elapsed.TotalSeconds:0.00}s after stopping «{final?.Text}»");
+                Check(events>0&&final?.Text.Contains("qué puede hacer tu país por ti",StringComparison.OrdinalIgnoreCase)==true,"careful hearing: the words appear live and the phrase ends right");
+                await careful.RemoveProgramsAsync();
+            }
+            Check(!careful.Ready&&!Directory.Exists(Path.Combine(models,ModelCatalog.CarefulHearing.Parts[1].Id)),"careful hearing: it can be removed");
         }
         store.Remove(ModelCatalog.CarefulHearing);
         Check(Right(await Say(voice,new(LiveLanguage:"es"))),"careful hearing: without it, dictation goes on as before");

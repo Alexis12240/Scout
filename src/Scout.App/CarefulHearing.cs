@@ -58,7 +58,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
         {
             if (Ready)
             {
-                Rest();
+                KeepLoaded();
                 return true;
             }
 
@@ -77,7 +77,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token);
             limit.CancelAfter(StartLimit);
             await StartAsync(store, limit.Token).ConfigureAwait(false);
-            Rest();
+            KeepLoaded();
             return true;
         }
         catch (Exception error)
@@ -86,7 +86,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
             if (!lifetime.IsCancellationRequested)
             {
                 restUntil = Environment.TickCount64 + (long)RestAfterFailure.TotalMilliseconds;
-                FailureLog.Record(error, "dictation", component: "dictation", stateTransition: "careful-start");
+                _ = FailureLog.Record(error, "dictation", component: "dictation", stateTransition: "careful-start");
             }
 
             return false;
@@ -122,7 +122,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
             response.EnsureSuccessStatusCode();
             await using var body = await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false);
             using var answer = await JsonDocument.ParseAsync(body, default, limit.Token).ConfigureAwait(false);
-            Rest();
+            KeepLoaded();
             return answer.RootElement.GetProperty("text").GetString()?.ReplaceLineEndings(" ").Trim();
         }
         catch (Exception error) when (error is OperationCanceledException or ObjectDisposedException)
@@ -131,7 +131,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
         }
         catch (Exception error) when (error is HttpRequestException or IOException or JsonException or InvalidOperationException or System.Collections.Generic.KeyNotFoundException)
         {
-            FailureLog.Record(error, "dictation", component: "dictation", stateTransition: "careful-hear");
+            _ = FailureLog.Record(error, "dictation", component: "dictation", stateTransition: "careful-hear");
             return null;
         }
         finally
@@ -304,7 +304,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
     }
 
     /// <summary>It takes memory of the graphics card: after a while without orders it is given back.</summary>
-    void Rest()
+    void KeepLoaded()
     {
         var next = new Timer(_ => _ = ReleaseAsync(), null, Unused, Timeout.InfiniteTimeSpan);
         Interlocked.Exchange(ref idle, next)?.Dispose();
