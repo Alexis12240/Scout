@@ -265,7 +265,7 @@ Decisión de Alexis: la barra sale de una cápsula y vuelve a ella, aunque el te
 
 - **Páginas web enteras:** el ancho que pide cada sitio se aprende una vez y lo comparten el panel y las ventanitas (`PageNeeds.cs`; en disco solo los sitios del catálogo). La página se enseña ya medida. Bajo 60 % no encoge más: ahí se desplaza de lado.
 - **Preguntas de las páginas:** las hace un diálogo de Scout (`PageDialogs.cs`). Las páginas de música se dejan sin preguntar. Si se elige quedarse, «Abriendo» se quita.
-- **Ampliar y volver** siguen en la misma dirección. La página se carga de nuevo, así que la canción se corta.
+- **Ampliar y volver** (rama `feature/cristal-ventanita-crece`): la misma ventanita crece y regresa a su tamaño y a su lugar, con el mismo navegador (`WebWidgetWindow.Large.cs`). La página no se carga de nuevo y la canción sigue. Ya no pasa al panel grande. Cerrada en grande, abre chica. Pruebas: `--fragile-flows` y `--page-turn`. Falta verlo en la laptop con una cuenta.
 - **Pantalla chica:** las ventanas caben siempre, y el tamaño elegido vuelve cuando hay sitio (`SizeWish.cs`).
 - **Atajos** (`MainWindow.Keys.cs`): los de un resultado responden con el teclado en cualquier parte de Scout. Sobre una página web responden los generales. Dentro de la vista previa de Office que pone otro programa solo responde Esc.
 - **Medidas comunes:** las páginas de Scout abren con 620 de alto y 640 de ancho útil. WhatsApp y Spotify abren a 640 × 620; un tamaño puesto a mano se respeta.
