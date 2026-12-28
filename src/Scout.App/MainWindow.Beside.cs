@@ -25,7 +25,7 @@ public partial class MainWindow
     // Another document must not look like the one of the row that is chosen now.
     static readonly TimeSpan BesideOtherWait = TimeSpan.FromMilliseconds(200);
     // The one that comes in is laid out first, so that nothing heavy falls in the middle of its movement.
-    static readonly TimeSpan BesideFirstWait = TimeSpan.FromMilliseconds(250);
+    static readonly TimeSpan BesideFirstWait = TimeSpan.FromMilliseconds(160);
     /// <summary>How far to its right it comes from, and where it goes to.</summary>
     const double BesideSlide = 32;
     bool besideWatched;
