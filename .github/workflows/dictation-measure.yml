@@ -1,0 +1,97 @@
+name: Medir el dictado
+
+# Compara el motor de Scout con otros motores locales, en español y solo con procesador. No toca la aplicación.
+on:
+  push:
+    branches: [ feature/cristal-dictado-medida ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dictation-measure
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    env:
+      PYTHONUTF8: 1
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Prepare the speech engine
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $assets = (Get-Content semantic/runtime-lock.json -Raw | ConvertFrom-Json).Assets
+          $runtime = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/voz/runtime"
+          Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 5 https://github.com/ggml-org/whisper.cpp/releases/download/b5454/whisper-bin-x64.zip -OutFile "$env:RUNNER_TEMP/whisper.zip"
+          Expand-Archive "$env:RUNNER_TEMP/whisper.zip" "$runtime/speech"
+          $tools = [ordered]@{}
+          foreach ($pair in @(@('Model', 'speech_model'), @('Vad', 'speech_vad'))) {
+            $asset = $assets.($pair[1]); $file = "$runtime/$($asset.File)"
+            Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 5 $asset.Url -OutFile $file
+            if ((Get-FileHash $file).Hash -ne $asset.Sha256) { throw "$($asset.File) no es el archivo fijado." }
+            $tools[$pair[0]] = @{ Path = $asset.File; Sha256 = $asset.Sha256; Build = $asset.Build; License = $asset.License }
+          }
+          $cli = Get-ChildItem "$runtime/speech" -Recurse -Filter whisper-cli.exe | Select-Object -First 1
+          $tools.Whisper = @{ Path = [IO.Path]::GetRelativePath($runtime, $cli.FullName).Replace('\', '/'); Sha256 = (Get-FileHash $cli).Hash.ToLower(); Build = 'b5454'; License = 'MIT' }
+          $tools.Dependencies = @{}
+          Get-ChildItem $cli.DirectoryName -Filter *.dll | ForEach-Object { $tools.Dependencies[$_.Name] = (Get-FileHash $_).Hash.ToLower() }
+          $tools | ConvertTo-Json -Depth 5 | Set-Content "$runtime/speech-tools.json" -Encoding utf8
+          $hub = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1'
+          foreach ($model in 'ggml-small-q5_1.bin', 'ggml-large-v3-turbo-q5_0.bin') { Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 5 "$hub/$model" -OutFile "$runtime/$model" }
+      - name: Prepare the other engines and the recordings
+        shell: bash
+        run: |
+          set -e
+          pip install -q sherpa-onnx numpy soundfile soxr psutil
+          cd "$RUNNER_TEMP"; mkdir -p motores voces fleurs
+          gh release view asr-models -R k2-fsa/sherpa-onnx --json assets -q '.assets[].name' | grep -E 'nemotron-3.5|kroko|parakeet-tdt-0.6b-v3|canary-180m|moonshine.*es|-es-|cohere' || true
+          gh release view tts-models -R k2-fsa/sherpa-onnx --json assets -q '.assets[].name' | grep 'es_MX' || true
+          get() { curl -sfL --retry 5 "https://github.com/k2-fsa/sherpa-onnx/releases/download/$1/$2.tar.bz2" | tar xj -C "$3" && echo "ok $2" || echo "FALTA $2"; }
+          for v in vits-piper-es_MX-claude-high vits-piper-es_MX-ald-medium; do get tts-models $v voces; done
+          for m in sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11 sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-160ms-int8-2026-06-11 sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06 sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8 sherpa-onnx-moonshine-base-es-quantized-2026-02-27; do get asr-models $m motores; done
+          for f in dev.tsv audio/dev.tar.gz; do curl -sfL --retry 5 -o fleurs/$(basename $f) https://huggingface.co/datasets/google/fleurs/resolve/main/data/es_419/$f; done
+          du -sh motores/* fleurs/*
+          python "$GITHUB_WORKSPACE/tests/dictation-measure/prepare.py" grabaciones voces fleurs
+      - name: Measure the other engines
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          for m in motores/*/; do python "$GITHUB_WORKSPACE/tests/dictation-measure/sherpa.py" grabaciones motores $(basename $m) resultados.tsv || echo "FALLA $m"; done
+          python "$GITHUB_WORKSPACE/tests/dictation-measure/table.py" grabaciones resultados.tsv
+      - name: Measure the engine Scout uses
+        shell: pwsh
+        run: |
+          dotnet build tests/Scout.Startup.Checks -c Release -v q
+          $dll = (Get-ChildItem "$env:RUNNER_TEMP/voz/runtime/speech" -Recurse -Filter whisper.dll | Select-Object -First 1).FullName
+          $vad = (Get-ChildItem "$env:RUNNER_TEMP/voz/runtime" -Filter ggml-silero*.bin).FullName
+          foreach ($one in @(@('ggml-base.bin', 24), @('ggml-small-q5_1.bin', 24), @('ggml-large-v3-turbo-q5_0.bin', 4))) {
+            dotnet run --no-build --project tests/Scout.Startup.Checks -c Release -- --dictation-measure $dll $vad "$env:RUNNER_TEMP/grabaciones" "$env:RUNNER_TEMP/resultados.tsv" "$env:RUNNER_TEMP/voz/runtime/$($one[0])" $one[1]
+          }
+      - name: Table
+        if: always()
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"; python "$GITHUB_WORKSPACE/tests/dictation-measure/table.py" grabaciones resultados.tsv | tee tabla.tsv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dictation-measure
+          path: |
+            ${{ runner.temp }}/resultados.tsv
+            ${{ runner.temp }}/tabla.tsv
+            ${{ runner.temp }}/grabaciones/**
+          retention-days: 7
