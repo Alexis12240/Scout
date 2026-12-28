@@ -25,13 +25,14 @@ public sealed class SavedSemanticQuery
         return await Task.Run<IReadOnlyList<SemanticHit>>(()=>
         {
             var eligible=index.CreateSemanticEligibility(token);
+            var admits=FileUse.Meant(Request.Query,Request.Filter.HasFilters,eligible.CanAdmit,path=>eligible.TryGetDocument(path,out var known)?known.Root:null);
             var live=eligible.Documents.Where(d=>Request.Filter.Matches(d)&&inScope(d.Path)).ToDictionary(d=>d.Path,StringComparer.OrdinalIgnoreCase);
             var current=vectors.CurrentPaths(live.Values,Profile);
-            var text=vectors.Search(textVector,Profile,Dimension,Request.Root,token,current,limit:Request.ResultLimit,canAdmit:eligible.CanAdmit);
+            var text=vectors.Search(textVector,Profile,Dimension,Request.Root,token,current,limit:Request.ResultLimit,canAdmit:admits);
             if(legacy is not null&&legacyProfile is not null)
             {
                 var oldCurrent=legacy.CurrentPaths(live.Values,legacyProfile);
-                var old=legacy.Search(textVector,legacyProfile,Dimension,Request.Root,token,oldCurrent,limit:Request.ResultLimit,canAdmit:eligible.CanAdmit);
+                var old=legacy.Search(textVector,legacyProfile,Dimension,Request.Root,token,oldCurrent,limit:Request.ResultLimit,canAdmit:admits);
                 var preferred=text.Select(h=>h.Hit.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 text=MediaQuery.Interleave(text,old.Where(h=>!preferred.Contains(h.Hit.Path)).ToArray(),Request.ResultLimit);
             }

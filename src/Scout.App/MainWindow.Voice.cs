@@ -12,6 +12,46 @@ public partial class MainWindow
 {
     readonly VoiceIntentEngine writtenOrders=new(); // Only the exact rules: what is written is usually a search.
 
+    const int DictationReadyDays=7,DictationReadyMs=1200;
+
+    /// <summary>Who has dictated these days finds the engine ready: it loads a moment after Scout appears, once the bar has
+    /// finished moving, and leaves the memory by itself when it is not used.</summary>
+    void WatchDictation()=>IsVisibleChanged+=async(_,_)=>
+    {
+        if(!IsVisible||ManualInitialization||settings.DictatedOn is not {} last||DateTime.UtcNow-last>TimeSpan.FromDays(DictationReadyDays))return;
+        try
+        {
+            await Task.Delay(DictationReadyMs);
+            if(exiting||!IsVisible)return;
+            EnsureDictationController();
+            if(dictation is {} engine)await engine.WarmUpAsync(DictationChoices());
+        }
+        catch(Exception error){FailureLog.RecordTolerated(error,"dictation-ahead");}
+    };
+
+    volatile int dictationPause=VoiceOrders.SearchPause;
+
+    /// <summary>With each new word: a whole order ends the dictation sooner than something that is being looked for.</summary>
+    void WaitFor(string heard)
+    {
+        // With the page at the end, a song is already whole.
+        if(MusicOrder.Parse(DictationText.ForSearch(heard)) is {Page:not null}){dictationPause=VoiceOrders.WholePause;return;}
+        var understood=writtenOrders.ResolveAsync(DictationText.ForSearch(heard)); // Only rules: it is already done.
+        dictationPause=understood.IsCompletedSuccessfully?VoiceOrders.Pause(understood.Result,apps):VoiceOrders.SearchPause;
+    }
+
+    DictationOptions DictationChoices()=>new(
+        Language:string.IsNullOrWhiteSpace(settings.SpeechLanguage)?"auto":settings.SpeechLanguage,
+        DeviceId:string.IsNullOrWhiteSpace(settings.MicrophoneId)?null:settings.MicrophoneId,
+        LiveLanguage:UiText.Language[..2]);
+
+    void RememberDictated()
+    {
+        if(settings.DictatedOn?.Date==DateTime.UtcNow.Date)return;
+        settings.DictatedOn=DateTime.UtcNow.Date;
+        try{settings.Save();}catch(Exception error){FailureLog.RecordTolerated(error,"dictation-day");}
+    }
+
     /// <summary>The same order, written: Enter does what saying it would do. False when it is a search, when another row
     /// was chosen or when something is called exactly that; an application is opened from its row, as always.</summary>
     internal async Task<bool> TryWrittenOrder()
@@ -19,6 +59,10 @@ public partial class MainWindow
         string text=QueryBox.Text.Trim();
         if(mode!=SearchModes.All||!text.Contains(' ')||Results.SelectedIndex>0)return false;
         if(Results.SelectedItem is ResultItem row&&string.Equals(row.Title,text,StringComparison.CurrentCultureIgnoreCase))return false;
+        // A song that was asked for comes before any other order, as when it is said. A row left by the previous words does not count.
+        if(Results.SelectedItem is ResultItem{Command.Id:MusicOrder.Command}&&AskedSong(text) is not null)return false;
+        // Neither does an order of the widgets that is already the first row.
+        if(Results.SelectedItem is ResultItem{Command:{} chosen}&&WidgetOrders.Of(chosen.Id) is not null&&WidgetOrders.Parse(text) is not null)return false;
         var order=await writtenOrders.ResolveAsync(text);
         if(order.Level!=VoiceIntentLevel.Rule||order.Action==VoiceActionKind.OpenApp||VoiceOrders.Outcome(order) is not (VoiceOutcome.Run or VoiceOutcome.Ask))return false;
         if(!string.Equals(QueryBox.Text.Trim(),text,StringComparison.Ordinal))return false;
@@ -33,7 +77,7 @@ public partial class MainWindow
         {
             switch(VoiceOrders.Outcome(order))
             {
-                case VoiceOutcome.Leave:return;
+                case VoiceOutcome.Leave:TalkToBar();return;
                 case VoiceOutcome.Decline:
                     Notify(UiText.Get(order.Action==VoiceActionKind.DeleteFile?UiStrings.VoiceNoDelete:UiStrings.VoiceNoSend));return;
                 case VoiceOutcome.Ask:
@@ -45,8 +89,12 @@ public partial class MainWindow
             {
                 case VoiceActionKind.OpenApp:
                     if(VoiceOrders.Application(order.Target,apps.OrderByDescending(app=>settings.UseCounts.TryGetValue(app.Path,out int times)?times:0).ToList()) is {} app)
+                    {
+                        TalkOpens(app.Title);
                         await ExecuteItem(new ResultItem(app,ResultGroups.Applications));
-                    return; // Not installed: the words stay as a search.
+                    }
+                    else{TalkToBar();Notify(UiText.Get(UiStrings.VoiceNoApplication,order.Target!));} // The words stay as a search.
+                    return;
                 case VoiceActionKind.SetVolume:case VoiceActionKind.SetBrightness:await VoiceLevel(order);return;
                 case VoiceActionKind.ToggleMute:await VoiceMute(order.Value!="off");return;
                 case VoiceActionKind.MediaPlayPause:case VoiceActionKind.MediaNext:case VoiceActionKind.MediaPrevious:await VoicePlayback(order);return;
@@ -96,22 +144,18 @@ public partial class MainWindow
 
     async Task VoicePlayback(VoiceIntentResult order)
     {
-        bool playing=mediaWidgetService?.CurrentSnapshot?.IsPlaying==true;
-        // The key only alternates: pausing what is already paused would play it.
-        if(order.Value=="pause"&&!playing){QueryBox.Clear();Notify(UiText.Get(UiStrings.VoiceNothingPlaying));return;}
-        bool done=order.Value=="play"&&playing||mediaWidgetService is {} player&&order.Action switch
+        if(order.Action==VoiceActionKind.MediaPlayPause)
         {
-            VoiceActionKind.MediaNext=>await player.TryNextAsync(),
-            VoiceActionKind.MediaPrevious=>await player.TryPreviousAsync(),
-            _=>await player.TryTogglePlayPauseAsync()
-        };
-        if(!done){QueryBox.Clear();Notify(UiText.Get(UiStrings.VoiceNothingPlaying));return;}
-        VoiceDone(UiText.Get(order.Action switch
-        {
-            VoiceActionKind.MediaNext=>UiStrings.VoiceNext,
-            VoiceActionKind.MediaPrevious=>UiStrings.VoicePrevious,
-            _=>playing&&order.Value!="play"?UiStrings.VoicePaused:UiStrings.VoicePlaying
-        }));
+            var answer=await SetPlayback(order.Value switch{"pause"=>false,"play"=>true,_=>null});
+            if(answer is PlaybackAnswer.Playing or PlaybackAnswer.Paused){VoiceDone(UiText.Get(answer==PlaybackAnswer.Paused?UiStrings.VoicePaused:UiStrings.VoicePlaying));return;}
+            QueryBox.Clear();
+            if(answer==PlaybackAnswer.Refused)PlaybackRefused();else Notify(UiText.Get(UiStrings.VoiceNothingPlaying));
+            return;
+        }
+        await MediaReady();
+        bool next=order.Action==VoiceActionKind.MediaNext;
+        if(mediaWidgetService is not {} player||!await (next?player.TryNextAsync():player.TryPreviousAsync())){QueryBox.Clear();Notify(UiText.Get(UiStrings.VoiceNothingPlaying));return;}
+        VoiceDone(UiText.Get(next?UiStrings.VoiceNext:UiStrings.VoicePrevious));
     }
 
     async Task VoiceSwitch(VoiceIntentResult order)

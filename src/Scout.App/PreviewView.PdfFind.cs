@@ -34,12 +34,14 @@ public partial class PreviewView
     /// <summary>The text of the pages already read, so another word is found without opening the file again.</summary>
     List<PdfSearchPage>? pdfText;
     bool pdfKeepsPlace;
+    /// <summary>Where the result is could not be told: then it opens at the first of its words.</summary>
+    bool pdfGoesToWords;
     int pdfTurn;
 
     // About 30 MB in memory. A longer document is read again for each word.
     const int MaxKeptLetters = 1_500_000;
 
-    static readonly Brush MatchOnPaper = Frozen(0x59, 0xFF, 0xB9, 0x28), CurrentWhileLoading = Frozen(0x99, 0xFF, 0xB9, 0x28), CurrentLine = Frozen(0xFF, 0x9A, 0x67, 0x00);
+    static readonly Brush MatchOnPaper = Frozen(0x59, ThemePalette.Amber.R, ThemePalette.Amber.G, ThemePalette.Amber.B), CurrentWhileLoading = Frozen(0x99, ThemePalette.Amber.R, ThemePalette.Amber.G, ThemePalette.Amber.B), CurrentLine = Frozen(0xFF, 0x9A, 0x67, 0x00);
 
     static Brush Frozen(byte a, byte r, byte g, byte b)
     {
@@ -124,13 +126,13 @@ public partial class PreviewView
                 if (currentPdfMatch is not null) continue;
                 if (target is null)
                 {
-                    // Without a place to go to, only what is written here moves the document.
-                    if (typed is not null && page.Matches.Count > 0) Choose(page.Matches[0]);
+                    // Without a place to go to, the first of the words is better than a first page that has none.
+                    if ((typed is not null || pdfGoesToWords) && page.Matches.Count > 0) Choose(page.Matches[0]);
                 }
                 else if (page.Page == target.Page)
                 {
                     double top = target.Boxes.Min(b => b.Y) - .005;
-                    var here = page.Matches.FirstOrDefault(m => m.Boxes[0].Y >= top) ?? page.Matches.LastOrDefault();
+                    var here = page.Matches.FirstOrDefault(m => target.Boxes.Any(b => Touch(b, m.Boxes[0]))) ?? page.Matches.FirstOrDefault(m => m.Boxes[0].Y >= top) ?? page.Matches.LastOrDefault();
                     // A drawing or a recognized text has no letters to find: the place itself is the match.
                     if (here is null) Insert([here = target]);
                     Choose(here);
@@ -158,6 +160,8 @@ public partial class PreviewView
             else { currentPdfMatch = match; ShowPdfMatches(pdfItems[match.Page - 1]); }
         }
     }
+
+    static bool Touch(EvidenceBox a, EvidenceBox b) => Math.Min(a.X + a.Width, b.X + b.Width) > Math.Max(a.X, b.X) && Math.Min(a.Y + a.Height, b.Y + b.Height) - Math.Max(a.Y, b.Y) > .3 * Math.Min(a.Height, b.Height);
 
     void JumpToPdfMatch(int index)
     {
@@ -246,6 +250,7 @@ public partial class PreviewView
         pdfMatches.Clear();
         currentPdfMatch = pdfResult = null;
         pdfText = null;
+        pdfGoesToWords = false;
         pdfTurn = 0;
         pdfTicks.Clear();
     }

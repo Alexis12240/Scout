@@ -1,28 +1,18 @@
 using Microsoft.Data.Sqlite;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace Scout.Core;
 
 public sealed partial class IndexStore
 {
-    static readonly Regex MediaEvidenceWordRegex = new(@"[\p{L}\p{N}_]+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
-
     // Read evidence only for admitted lexical hits. Matching the original body
     // avoids trying to derive a page, timestamp or region from an FTS snippet.
-    MediaEvidence? ReadContentMediaEvidence(SqliteConnection db, long id, string query, CancellationToken token)
+    MediaEvidence? ReadContentMediaEvidence(SqliteConnection db, long id, string query, CancellationToken token, bool phrase, out string? excerpt)
     {
-        var normalizedQuery = Ranking.Normalize(query);
-        var termList = new List<string>(16);
-        foreach (var match in MediaEvidenceWordRegex.EnumerateMatches(normalizedQuery.AsSpan()))
-        {
-            termList.Add(normalizedQuery.Substring(match.Index, match.Length));
-            if (termList.Count == 16)
-            {
-                break;
-            }
-        }
-        if (termList.Count == 0)
+        excerpt = null;
+        string together = phrase ? Together(query) : "";
+        var terms = WordEvidence.Terms(query);
+        if (terms.Length == 0)
         {
             return null;
         }
@@ -70,7 +60,7 @@ public sealed partial class IndexStore
             var evidence = JsonSerializer.Deserialize<MediaEvidence[]>(json) ?? [];
             MediaEvidence? best = null;
             int bestScore = 0;
-            Span<bool> matched = stackalloc bool[termList.Count];
+            int perfect = WordEvidence.Perfect(terms);
             foreach (var item in evidence)
             {
                 token.ThrowIfCancellationRequested();
@@ -79,20 +69,13 @@ public sealed partial class IndexStore
                     continue;
                 }
 
-                string normalizedSnippet = Ranking.Normalize(body.Substring(item.StartUtf16, item.LengthUtf16));
-                matched.Clear();
-                int score = 0;
-                foreach (var match in MediaEvidenceWordRegex.EnumerateMatches(normalizedSnippet.AsSpan()))
+                string passage = body.Substring(item.StartUtf16, item.LengthUtf16);
+                int score = WordEvidence.Score(passage, terms);
+                // Found as a phrase: the passage that has it whole goes before one that has its words apart.
+                bool whole = together.Length > 0 && score > 0 && Together(passage).Contains(together, StringComparison.Ordinal);
+                if (whole)
                 {
-                    var word = normalizedSnippet.AsSpan(match.Index, match.Length);
-                    for (int i = 0; i < termList.Count; i++)
-                    {
-                        if (!matched[i] && word.StartsWith(termList[i], StringComparison.Ordinal))
-                        {
-                            matched[i] = true;
-                            score++;
-                        }
-                    }
+                    score = perfect + 1;
                 }
                 if (score <= bestScore)
                 {
@@ -101,10 +84,15 @@ public sealed partial class IndexStore
 
                 best = item;
                 bestScore = score;
-                if (score == termList.Count)
+                if (whole || score == perfect && together.Length == 0)
                 {
                     break;
                 }
+            }
+            // The text shown and the page or moment it leads to are the same passage.
+            if (best is { Page: not null } or { StartSeconds: not null })
+            {
+                excerpt = WordEvidence.Excerpt(body.Substring(best.StartUtf16, best.LengthUtf16), terms);
             }
             return best;
         }
@@ -113,6 +101,8 @@ public sealed partial class IndexStore
             return null;
         }
     }
+
+    static string Together(string text) => " " + string.Join(' ', System.Text.RegularExpressions.Regex.Matches(Ranking.Normalize(text), @"[\p{L}\p{N}_]+").Select(m => m.Value)) + " ";
 
     static bool IsObservedFileCurrent(string path, long stamp, long bytes, string? nativeId, long created, string? nativeSerial)
     {

@@ -56,8 +56,8 @@ namespace Scout.Setup
             Set("PrimaryOff", White(0.10), button);
             Set("Lighten", White(0.12), clear);
             Set("Darken", Tone(Colors.Black, 0.12), clear);
-            Set("DangerFill", Tone(Color.FromRgb(0xC0, 0x34, 0x2B), 1), chosen);
-            Set("DangerText", Brushes.White, SystemColors.HighlightTextBrush);
+            Set("DangerFill", Tone(Color.FromRgb(0xBE, 0x18, 0x14), 0.40), chosen);
+            Set("DangerText", Tone(Color.FromRgb(0xFF, 0xB3, 0xAB), 1), SystemColors.HighlightTextBrush);
             Set("DangerHover", White(0.05), clear);
             Set("DangerPressed", White(0.10), clear);
             Set("CardFill", White(0.08), window);
@@ -201,12 +201,18 @@ namespace Scout.Setup
     }
 
     /// <summary>A border whose ends are always half circles, also when the Windows text size makes it taller.</summary>
+    /// <remarks>A medium button inside a card is a rectangle: its style gives a smaller share of the height.</remarks>
     public sealed class Capsule : Border
     {
+        public static readonly DependencyProperty ShareProperty = DependencyProperty.RegisterAttached("Share", typeof(double), typeof(Capsule),
+            new FrameworkPropertyMetadata(0.5, FrameworkPropertyMetadataOptions.Inherits));
+        public static double GetShare(DependencyObject piece) => (double)piece.GetValue(ShareProperty);
+        public static void SetShare(DependencyObject piece, double share) => piece.SetValue(ShareProperty, share);
+
         protected override void OnRenderSizeChanged(SizeChangedInfo info)
         {
             base.OnRenderSizeChanged(info);
-            CornerRadius = new CornerRadius(info.NewSize.Height / 2);
+            CornerRadius = new CornerRadius(info.NewSize.Height * GetShare(this));
         }
     }
 

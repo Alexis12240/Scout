@@ -28,7 +28,9 @@ internal sealed class CopiedTexts
     {
         if(string.IsNullOrWhiteSpace(text)||text.Length>Longest)return;
         if(items.Count>0&&items[0]==text)return;
-        items.Remove(text);
+        // Selected again with one more space or line at the end, it is still the same text to whoever reads the list.
+        string read=Read(text);
+        items.RemoveAll(other=>Read(other)==read);
         items.Insert(0,text);
         if(items.Count>Kept)items.RemoveAt(Kept);
         Changed?.Invoke();
@@ -36,6 +38,24 @@ internal sealed class CopiedTexts
 
     /// <summary>Between these two numbers it was Scout who wrote.</summary>
     internal void PutBack(uint before,uint after)=>own=(before,after);
+
+    /// <returns>Where it was, so it can come back to the same place, or -1.</returns>
+    internal int Remove(string text)
+    {
+        int at=items.IndexOf(text);
+        if(at>=0){items.RemoveAt(at);Changed?.Invoke();}
+        return at;
+    }
+
+    /// <summary>Takes back a <see cref="Remove"/>. If it was copied again in the meantime there is nothing to give back.</summary>
+    internal void Restore(string text,int at)
+    {
+        string read=Read(text);
+        if(items.Exists(other=>Read(other)==read))return;
+        items.Insert(Math.Clamp(at,0,items.Count),text);
+        if(items.Count>Kept)items.RemoveAt(Kept);
+        Changed?.Invoke();
+    }
 
     internal void Clear()
     {
@@ -58,6 +78,8 @@ internal sealed class CopiedTexts
         CopiedKind.Link=>english?"Link":"Enlace",
         _=>english?"Text":"Texto"
     };
+
+    static string Read(string text)=>Regex.Replace(text,@"\s+"," ").Trim();
 
     /// <summary>One line of it, enough to recognize it.</summary>
     internal static string Preview(string text)

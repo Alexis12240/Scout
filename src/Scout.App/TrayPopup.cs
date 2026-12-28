@@ -18,6 +18,8 @@ internal class MaterialWindow : Window
     readonly ContactShadow shadow=new();
     readonly GlassRim rim=new(){Top=GlassRim.PanelTop};
     internal Border Surface { get; }=new();
+    /// <summary>The grey of the menus instead of the black of the dialogs.</summary>
+    protected bool LikeMenus { get;init; }
     bool requested,configured,refreshQueued;
     int tint=70;
     internal MaterialWindow(double radius=23)
@@ -40,7 +42,7 @@ internal class MaterialWindow : Window
         requested=useGlass;tint=glassTint;configured=true;
         bool glass=WindowMaterial.Apply(this,requested,tint,out _),contrast=ThemePalette.HighContrast||SystemParameters.HighContrast;
         Background=Brushes.Transparent;
-        if(glass&&ThemePalette.IsDark)Surface.Background=Dark;
+        if(glass&&ThemePalette.IsDark&&!LikeMenus)Surface.Background=Dark;
         else if(glass)Surface.SetResourceReference(Border.BackgroundProperty,"MenuBrush");
         else Surface.Background=WindowMaterial.Tint(false,tint,0);
         // Light cannot be seen over white: there it has the edge of the light menus.
@@ -77,7 +79,7 @@ internal sealed class TrayPopup : MaterialWindow
     /// <summary>Between its edge and its lines, whose corner shares the centre of the menu's.</summary>
     internal const double Edge=8;
     bool closing;
-    internal TrayPopup():base(Corner)=>Surface.Padding=new Thickness(Edge);
+    internal TrayPopup():base(Corner){LikeMenus=true;Surface.Padding=new Thickness(Edge);}
     internal void Dismiss(){if(!closing)Close();}
     // The room of the shadow belongs to the window, and a click there is a click outside the menu.
     protected override void OnPreviewMouseDown(MouseButtonEventArgs e)

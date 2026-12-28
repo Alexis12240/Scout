@@ -26,16 +26,17 @@ internal static class UiChecks
             var picture=new RenderTargetBitmap((int)window.Width*2,(int)window.Height*2,192,192,PixelFormats.Pbgra32);picture.Render(window);
             var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(picture));using var stream=File.Create(path);encoder.Save(stream);
         }
-        // Every button of every drawing: a capsule whose ends are half of its height, with its words inside. Only the buttons
-        // of the window and the rows of the menu have corners.
+        // Every button of every drawing: a capsule whose ends are half of its height, or a corner of 9 in 32 for the medium ones
+        // inside a card, with its words inside. The buttons of the window and the rows of the menu have corners of their own.
         void LookAtButtons(Window window,string name)
         {
             foreach(var button in Under(window).OfType<Button>().Where(b=>b.IsVisible&&b.ActualHeight>0))
             {
                 if(new[]{"ChromeButton","ChromeCloseButton","MenuRow"}.Any(key=>button.Style==window.TryFindResource(key)))continue;
+                bool medium=button.Style==window.TryFindResource("CardButton")||button.Style==window.TryFindResource("Quiet");double part=medium?9.0/32:0.5;
                 var ends=Under(button).OfType<Capsule>().ToArray();
                 string which=$"{name}: {button.Name} ({button.ActualWidth:0} x {button.ActualHeight:0})";
-                if(ends.Length==0||ends.Any(end=>Math.Abs(end.CornerRadius.TopLeft-button.ActualHeight/2)>0.5||button.ActualWidth<button.ActualHeight))throw new Exception(which+" is not a capsule");
+                if(ends.Length==0||ends.Any(end=>Math.Abs(end.CornerRadius.TopLeft-button.ActualHeight*part)>0.5||button.ActualWidth<button.ActualHeight))throw new Exception(which+(medium?" does not have the corner of a medium button":" is not a capsule"));
                 foreach(var words in Under(button).OfType<TextBlock>())
                 {
                     var place=words.TransformToAncestor(button).TransformBounds(new Rect(words.RenderSize));
@@ -192,9 +193,12 @@ internal static class UiChecks
             Run("ShowPercent");progressRing.Show(0.67,false);
             Get<TextBlock>("StageText").Text=language=="Es"?"Verificando archivos":"Verifying files";Get<TextBlock>("ProgressDescription").Text=language=="Es"?"1226/2163 archivos · 433.6 MiB / 764.8 MiB":"1226/2163 files · 433.6 MiB / 764.8 MiB";
             window.UpdateLayout();
+            // At rest: Continue and the colours leave the mascot in the middle of a gesture.
+            var gestures=typeof(InstallerController).GetField("pose",Hidden)!.GetValue(controller)!;var moving=gestures.GetType().GetField("renderingSubscribed",Hidden)!;
+            Settle(()=>moving.GetValue(gestures) is false);window.UpdateLayout();
             Rect ring=Bounds(progressRing),figure=Bounds(Get<TextBlock>("PercentText")),cancel=Bounds(Get<Button>("ProgressCancel")),stage=Bounds(stageText),mascot=Bounds(Get<Canvas>("MascotRig"));
             Check(!progressRing.Turning&&progressRing.Share==0.67&&ring.Width>100&&ring.Bottom<=window.Height&&figure.Left>=ring.Right-30&&figure.Right<=window.Width&&!figure.IntersectsWith(cancel)&&!stage.IntersectsWith(cancel),$"{language} {scale:P0}: the progress ring stands beside its figure and clear of Cancel");
-            Check(ring.Contains(mascot)&&Math.Abs(ring.Left+ring.Width/2-mascot.Left-mascot.Width/2)<2&&Math.Abs(ring.Top+ring.Height/2-mascot.Top-mascot.Height/2)<2,$"{language} {scale:P0}: the only mascot is in the middle of the ring");
+            Check(ring.Contains(mascot)&&Math.Abs(ring.Left+ring.Width/2-mascot.Left-mascot.Width/2)<2&&Math.Abs(ring.Top+ring.Height/2-mascot.Top-mascot.Height/2)<2,$"{language} {scale:P0}: the only mascot is in the middle of the ring ({ring}; {mascot})");
             Shot("3-progress");
             Run("ShowUnmeasured",Scout.Core.UiStrings.SetupStageRollingBack,true);Shot("5-restoring");
             // Something pending: a card for each notice, with its way out in the panel.
@@ -209,6 +213,19 @@ internal static class UiChecks
             Get<Button>("DetailsDone").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(Get<Grid>("DetailsLayer").Visibility==Visibility.Collapsed&&Get<Grid>("PageHost").IsEnabled,$"{language} {scale:P0}: closing the details gives the page back");
             notices.Clear();
+            // The terms, the privacy and the licenses: one step from Install, without another page.
+            Page("Config");window.UpdateLayout();
+            var line=Get<TextBlock>("LegalLine");var legal=line.Inlines.OfType<System.Windows.Documents.Hyperlink>().ToArray();
+            Check(legal.Length==3&&line.ActualHeight>0&&Bounds(line).Top>0&&Bounds(line).Bottom<=Bounds(Get<Button>("ConfigInstall")).Top,$"{language} {scale:P0}: the line that leads to the terms is in sight, over Install");
+            Rect first=default;for(int i=0;i<legal.Length;i++)
+            {
+                legal[i].RaiseEvent(new RoutedEventArgs(System.Windows.Documents.Hyperlink.ClickEvent));window.UpdateLayout();Shot("8-legal-"+(i+1));
+                Check(Get<Grid>("LegalLayer").Visibility==Visibility.Visible&&!Get<Grid>("PageHost").IsEnabled&&Get<RadioButton>("LegalTab"+i).IsChecked==true&&Get<StackPanel>("LegalList").Children.Count==Scout.LegalText.Pages[i].Parts.Length*2&&Bounds(Get<Button>("LegalDone")).Bottom<=window.Height,$"{language} {scale:P0}: link {i+1} opens its text in the same window");
+                if(i==0)first=Bounds(Get<Border>("LegalPanel"));
+                Check(Bounds(Get<Border>("LegalPanel"))==first,$"{language} {scale:P0}: the panel keeps its place and size on text {i+1}");
+                Get<Button>("LegalDone").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(Get<Grid>("LegalLayer").Visibility==Visibility.Collapsed&&Get<Grid>("PageHost").IsEnabled,$"{language} {scale:P0}: closing text {i+1} gives the page back");
+            }
             Run("ShowStopped",Scout.Core.UiStrings.SetupCanceledTitle,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupCanceledDescription,language=="Es"?"es-MX":"en-US"),false);Page("Canceled");Shot("5-canceled");
             Check(Get<System.Windows.Shapes.Path>("FailedIcon").Visibility==Visibility.Collapsed,$"{language} {scale:P0}: a cancelled installation shows no warning");
             Run("ShowStopped",Scout.Core.UiStrings.SetupInstallFailedTitle,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.SetupExitScoutFirst,language=="Es"?"es-MX":"en-US"),true);Page("Canceled");Shot("5-failed");
@@ -270,7 +287,7 @@ internal static class UiChecks
             void Call(string name,params object[] args)=>typeof(UninstallerController).GetMethod(name,Hidden)!.Invoke(panel,args.Length==0?null:args);
             Settle(()=>((LinearGradientBrush)window.Resources["FloorBrush"]).GradientStops[^1].Color==Color.FromRgb(0x23,0x23,0x2B));Shot("2-erase");
             Check(primary.Content is StackPanel{Children:[System.Windows.Shapes.Path,TextBlock]}&&System.Windows.Automation.AutomationProperties.GetName(primary)==((TextBlock)((StackPanel)primary.Content).Children[1]).Text,tongue+": the button that erases carries the bin and still says its name");
-            Check(primary.Style==window.FindResource("Danger")&&!primary.IsDefault,tongue+": erasing is red in its fill and Enter does not trigger it");
+            Check(primary.Style==window.FindResource("Danger")&&!primary.IsDefault,tongue+": erasing is light red over a red veil and Enter does not trigger it");
             Get<RadioButton>("ChoiceUninstall").IsChecked=true;window.UpdateLayout();Shot("1-choose");
             Check(primary.Style==window.FindResource("Secondary")&&!primary.IsDefault,tongue+": uninstalling has no colour and Enter does not trigger it");
             Get<RadioButton>("ChoiceRepair").IsChecked=true;window.UpdateLayout();Shot("3-repair");

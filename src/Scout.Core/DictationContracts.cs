@@ -26,7 +26,8 @@ public sealed record DictationOptions(
     bool UseGpu = true,
     int GpuDevice = DictationOptions.AutoGpuDevice,
     int Threads = 4,
-    string? InitialPrompt = null)
+    string? InitialPrompt = null,
+    string? LiveLanguage = null)
 {
     /// <summary>Let the worker choose, preferring a discrete GPU. Vulkan lists integrated GPUs first on many
     /// laptops, where large Whisper models run ~20x slower.</summary>
@@ -40,6 +41,24 @@ public sealed record DictationOptions(
 
     public int EffectiveThreads =>
         Math.Clamp(Threads <= 0 ? 4 : Threads, 1, Math.Max(1, Environment.ProcessorCount));
+
+    /// <summary>The language for the live text. Whisper guesses "auto" with a whole extra pass over 30 s of sound, and a
+    /// second or two of voice is too little to guess right: Scout's own language is assumed until the final pass.</summary>
+    public string NormalizedLiveLanguage()
+    {
+        string language = NormalizedLanguage();
+        return language == "auto" && !string.IsNullOrWhiteSpace(LiveLanguage)
+            ? (this with { Language = LiveLanguage }).NormalizedLanguage()
+            : language;
+    }
+
+    /// <summary>The language for the final text. With "auto" it goes as "auto-es": Whisper then only weighs Spanish against
+    /// English. Among its 99 languages it took "Busca mi cronograma" for another one and wrote "Buska mikronograma".</summary>
+    public string NormalizedFinalLanguage()
+    {
+        string language = NormalizedLanguage(), live = NormalizedLiveLanguage();
+        return language == "auto" && live is ("es" or "en") ? "auto-" + live : language;
+    }
 
     public string NormalizedLanguage()
     {
@@ -60,6 +79,241 @@ public sealed record DictationOptions(
         }
 
         return "auto";
+    }
+}
+
+public static class DictationText
+{
+    /// <summary>What was dictated, as it is written in the bar: a search has no full stop at the end.</summary>
+    public static string ForSearch(string? text) => (text ?? "").Trim().TrimEnd('.', '…', ',', ' ');
+
+    static readonly HashSet<string> OpenVerbs = new(StringComparer.Ordinal)
+    {
+        "abre", "abrir", "abras", "abra", "abres", "abreme", "cierra", "cerrar", "cierres", "inicia", "iniciar", "lanza", "ejecuta", "open", "close", "launch", "start"
+    };
+
+    static readonly HashSet<string> Articles = new(StringComparer.Ordinal) { "el", "la", "los", "las", "the" };
+
+    // The verb as it is misheard most often. Only with the name of an installed application behind it is it one.
+    static readonly string[][] MisheardOpen = [["a", "ver"], ["ahora"], ["abren"], ["abe"], ["abri"], ["abry"], ["aura"], ["aure"], ["haber"], ["pobre"], ["cabe"], ["hable"], ["our"],
+        ["habras"], ["habra"], ["dabras"], ["gabras"], ["cabras"], ["hablas"], ["arres"]];
+
+    /// <summary>What the engine writes for names that are said in English, by the letters alone.</summary>
+    static readonly Dictionary<string, string[]> Misheard = new(StringComparer.Ordinal)
+    {
+        ["whatsapp"] = ["guasa", "wasa", "wasap", "guasap", "whats", "uasap", "cuasap"], ["chrome"] = ["crom", "cron", "crome", "com", "google", "googlecom", "googlecrom", "googlecron"],
+        ["claude"] = ["clo", "clou", "clod", "clot", "claud", "cloud", "clau", "clous", "cloude", "glode"], ["chatgpt"] = ["chatgtt", "chatquept", "chateat", "chatkpt", "chatgp", "chatgdt", "chatqt", "chatgepete", "chatyipiti", "chatjipiti", "chatjepete", "chatpt", "chatgpete", "chattypitty", "chattypiti", "tgtt"],
+        ["notion"] = ["nauson", "noson", "nocion", "noshon", "naushon", "neson", "newson"], ["gmail"] = ["yimeil", "jimeil", "imeil", "jemail", "gemail", "email", "mail", "tumail", "elemail"], ["word"] = ["wor", "guord", "world", "uord", "ward", "work", "hord"], ["excel"] = ["exel", "eksel", "exce"],
+        ["steam"] = ["estim", "ysteam", "stim", "elsteam", "stin", "stem"], ["outlook"] = ["ampluc", "autluc", "autluk", "anpluc", "ampluca"], ["photoshop"] = ["fotosolo", "fotossolo", "fotoshop", "fotochop"], ["onedrive"] = ["onedray", "oneray", "uandraiv", "onedrai"],
+        ["youtube"] = ["yutub", "yotuve", "yutu", "youtuber"], ["teams"] = ["tims", "tim"], ["zoom"] = ["sum", "zum", "zom"], ["edge"] = ["ech", "edch", "etch", "eche", "each"], ["discord"] = ["discor", "discort", "disco"], ["github"] = ["gitjab", "guitjab", "gitab"], ["obs"] = ["obese", "obeese"]
+    };
+
+    static readonly string[] Makers = ["google", "microsoft", "adobe", "mozilla", "the"];
+
+    /// <summary>The engine writes the names it does not know by ear: "abre Spotific", "blog de notas". Where an order names
+    /// an application (after "abre", or after the last "en"), the installed one that sounds the same is written.</summary>
+    public static string FixAppNames(string text, IReadOnlyCollection<string> titles)
+    {
+        if (titles.Count == 0 || string.IsNullOrWhiteSpace(text))
+        {
+            return text;
+        }
+
+        string[] words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        int verb = OrderText.VerbAt(words, called: true);
+        string[] order = verb < 0 && words.Length > 3 && Letters(words[0]) is "quiero" or "necesito" && Letters(words[1]) == "que" ? words[2..] : words;
+        // «Abrecrom»: the verb and the name in one word.
+        if (verb < 0 && order is [var joined] && Letters(joined) is ['a', 'b', 'r', 'e', _, _, _, ..] glued && Installed(glued[4..], titles) is { } inside)
+        {
+            return "Abre " + inside;
+        }
+
+        if (verb < 0 && MisheardOpen.FirstOrDefault(open => order.Length > open.Length && open.SequenceEqual(order[..open.Length].Select(Letters))) is { } misheard)
+        {
+            string[] rest = order[misheard.Length..OrderText.EndOf(order, misheard.Length + 1)];
+            if (rest.Length > 1 && Articles.Contains(Letters(rest[0]))) rest = rest[1..];
+            return Installed(Letters(string.Concat(rest)), titles) is { } meant ? "Abre " + meant : text;
+        }
+
+        int start = verb >= 0 && OpenVerbs.Contains(Letters(words[verb])) ? verb + 1 : Array.FindLastIndex(words, word => Letters(word) is "en" or "on") + 1;
+        if (verb >= 0 && start == verb + 1 && words.Length > start + 1 && Articles.Contains(Letters(words[start])))
+        {
+            start++;
+        }
+
+        if (start == 0 || start >= words.Length)
+        {
+            return text;
+        }
+
+        int end = OrderText.EndOf(words, start + 1);
+        string heard = Letters(string.Concat(words[start..end]));
+        string? named = Installed(heard, titles);
+        // «Que abras Antigravity» is heard as «que abra santigravity», and «que abras WhatsApp» as «que abra su WhatsApp».
+        if (named is null && verb >= 0 && Letters(words[verb]) == "abra" && heard.Length > 5 && heard[0] == 's')
+        {
+            named = Installed(heard[1..], titles) ?? (heard[1] == 'u' ? Installed(heard[2..], titles) : null);
+        }
+
+        // Already right, and written as whoever dictated would write it.
+        return named is null || Ranking.Normalize(string.Join(' ', words[start..end])).Trim(' ', '.', ',', '?', '!') is var written && (written == Ranking.Normalize(named) || written == Short(named))
+            ? text
+            : string.Join(' ', words[..start].Append(named).Concat(words[end..]));
+    }
+
+    /// <summary>The name without who makes it: «Chrome», «Word».</summary>
+    static string Short(string title)
+    {
+        string name = Ranking.Normalize(title);
+        int space = name.IndexOf(' ');
+        return space > 0 && Makers.Contains(name[..space]) ? name[(space + 1)..] : name;
+    }
+
+    /// <summary>The installed application that was heard, by its letters or by how it sounds. Null when none is close enough.</summary>
+    static string? Installed(string heard, IReadOnlyCollection<string> titles)
+    {
+        if (heard.Length < 2) return null;
+        if (titles.FirstOrDefault(title => Letters(title) == heard) is { } same) return same;
+
+        string sound = Sound(heard);
+        string? best = null;
+        int least = heard.Length >= 8 ? 3 : heard.Length >= 5 ? 2 : 1;
+        foreach (string title in titles)
+        {
+            foreach (string name in new[] { Letters(title), Letters(Short(title)) }.Distinct())
+            {
+                if (name == heard || Misheard.TryGetValue(name, out var wrong) && wrong.Contains(heard)) return title;
+                string like = Sound(name);
+                if (name.Length < 4 || sound.Length < 3 || like.Length == 0 || like[0] != sound[0]) continue;
+                int distance = Math.Min(EditDistance(heard, name), EditDistance(sound, like));
+                if (distance < least) (least, best) = (distance, title);
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>How a name sounds to who writes it by ear in Spanish: «guasap» and «WhatsApp», «espotifai» and «Spotify», «clod» and «Claude».</summary>
+    internal static string Sound(string letters)
+    {
+        letters = letters.Replace("ou", "o").Replace("au", "o").Replace("oo", "u").Replace("ea", "i").Replace("ee", "i");
+        if (letters.Length > 3 && letters[^1] == 'e' && !"aeiou".Contains(letters[^2])) letters = letters[..^1];
+        var heard = new StringBuilder(letters.Length + 1);
+        for (int i = 0; i < letters.Length; i++)
+        {
+            char c = letters[i], next = i + 1 < letters.Length ? letters[i + 1] : ' ';
+            if (i == 0 && c == 's' && "bcdfgklmnpqtv".Contains(next)) heard.Append('e');
+            if (i == 0 && c is 'g' or 'h' && next == 'u' && letters.Length > 2 && "aeio".Contains(letters[2])) { c = 'w'; i++; }
+            else if (c == 'p' && next == 'h') { c = 'f'; i++; }
+            else if (c == 'h') { if (i == 0 || letters[i - 1] != 'c') continue; }
+            else if (c == 'c' && next != 'h') c = next is 'e' or 'i' ? 's' : 'k';
+            else if (c == 'q') c = 'k';
+            else c = c switch { 'v' => 'b', 'z' => 's', 'y' => 'i', _ => c };
+            if (heard.Length == 0 || heard[^1] != c) heard.Append(c);
+        }
+
+        return heard.ToString();
+    }
+
+    internal static string Letters(string text)
+    {
+        var kept = new StringBuilder(text.Length);
+        foreach (char c in text.Normalize(NormalizationForm.FormD))
+        {
+            if (char.IsLetterOrDigit(c))
+            {
+                kept.Append(char.ToLowerInvariant(c));
+            }
+        }
+
+        return kept.ToString();
+    }
+
+    internal static int EditDistance(string a, string b)
+    {
+        int[] row = new int[b.Length + 1];
+        for (int j = 0; j <= b.Length; j++)
+        {
+            row[j] = j;
+        }
+
+        for (int i = 1; i <= a.Length; i++)
+        {
+            int corner = row[0];
+            row[0] = i;
+            for (int j = 1; j <= b.Length; j++)
+            {
+                int replaced = corner + (a[i - 1] == b[j - 1] ? 0 : 1);
+                corner = row[j];
+                row[j] = Math.Min(replaced, Math.Min(row[j], row[j - 1]) + 1);
+            }
+        }
+
+        return row[b.Length];
+    }
+}
+
+/// <summary>Raises a quiet voice while it is being spoken, using only what has been heard so far. The live engine loses
+/// whole words of a low recording: with the same noise, 35 of every 100 words wrong became 6.</summary>
+public sealed class VoiceLeveler
+{
+    /// <summary>100 ms at 16 kHz.</summary>
+    public const int BlockSamples = 1600;
+    const float Target = .5f, Quietest = .015f, MostGain = 20f, Release = .995f;
+
+    readonly float[] pending = new float[BlockSamples];
+    int waiting;
+    float peak = .02f, gain;
+
+    /// <summary>The leveled sound of every whole block; what is left over waits for the next call.</summary>
+    public float[] Append(ReadOnlySpan<float> samples)
+    {
+        var leveled = new float[(waiting + samples.Length) / BlockSamples * BlockSamples];
+        int written = 0;
+        while (!samples.IsEmpty)
+        {
+            int taken = Math.Min(BlockSamples - waiting, samples.Length);
+            samples[..taken].CopyTo(pending.AsSpan(waiting));
+            samples = samples[taken..];
+            waiting += taken;
+            if (waiting == BlockSamples)
+            {
+                Level(leveled.AsSpan(written, BlockSamples));
+                written += BlockSamples;
+            }
+        }
+
+        return leveled;
+    }
+
+    /// <summary>What was still waiting, at the end.</summary>
+    public float[] Flush()
+    {
+        var leveled = new float[waiting];
+        Level(leveled);
+        return leveled;
+    }
+
+    void Level(Span<float> output)
+    {
+        float loudest = 0;
+        foreach (float sample in pending.AsSpan(0, output.Length))
+        {
+            loudest = Math.Max(loudest, Math.Abs(sample));
+        }
+
+        peak = Math.Max(Math.Max(loudest, peak * Release), Quietest);
+        float next = Math.Min(MostGain, Target / peak);
+        // Going down is immediate, or a sudden loud word would be cut off; going up is gradual.
+        float from = gain == 0 ? next : Math.Min(gain, next);
+        for (int i = 0; i < output.Length; i++)
+        {
+            output[i] = pending[i] * (from + ((next - from) * i / output.Length));
+        }
+
+        gain = next;
+        CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(pending.AsSpan()));
+        waiting = 0;
     }
 }
 
@@ -655,7 +909,14 @@ public sealed record DictationWorkerInit(
     int GpuDevice,
     int Threads,
     int IdleTimeoutSeconds,
-    string? InitialPrompt = null);
+    string? InitialPrompt = null,
+    bool RequireGpu = false,
+    LiveSpeechModel? Live = null);
+
+public sealed record SpeechModelFile(string Path, string Sha256);
+
+/// <summary>An engine that writes as it hears, on the processor. When it is there, Whisper is not loaded.</summary>
+public sealed record LiveSpeechModel(SpeechModelFile Encoder, SpeechModelFile Decoder, SpeechModelFile Joiner, SpeechModelFile Tokens);
 
 /// <summary>Bounded length-prefixed binary framing for dictation worker IPC.</summary>
 public static class DictationFraming

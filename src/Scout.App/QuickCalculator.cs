@@ -27,7 +27,7 @@ public partial class MainWindow
         if(!quickCalculations.TryGetValue(item,out var calculation))
         {Notify(UiText.Get(UiStrings.TypeOperationAgainCalculate));return true;}
         if(calculation.Status!=QuickCalculationStatus.Success){NotifyFailure(CalculationError(calculation.ErrorCode));return true;}
-        CopyWithUndo(calculation.InvariantText,UiStrings.ResultCopied);
+        CopyWithUndo(calculation.InvariantText,UiStrings.ResultCopied).Observe("copy");
         return true;
     }
     static string CalculationError(QuickCalculationError error)=>error switch

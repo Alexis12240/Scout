@@ -44,7 +44,7 @@ internal sealed class ClipboardWatch : IDisposable
         lock(gate)
         {
             if(stopped)return;
-            dispatcher=Dispatcher.CurrentDispatcher;
+            dispatcher=Dispatcher.CurrentDispatcher;dispatcher.KeepScoutOpen("clipboard-watch");
             window=new(new HwndSourceParameters("Scout clipboard"){ParentWindow=MessageOnly,WindowStyle=0,Width=0,Height=0});
             settling=new(DispatcherPriority.Normal){Interval=Settled};
             settling.Tick+=(_,_)=>{settling.Stop();Hear();};

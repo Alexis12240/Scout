@@ -206,7 +206,7 @@ public static class ContentReader
         {
             try
             {
-                using var pdf = PdfDocument.Open(path);
+                using var pdf = PdfDocument.Open(SharedFile.ReadAllBytes(path));
                 var output = new StringBuilder((int)Math.Clamp(file.Length, 4096, 65536));
                 var units = new List<ExtractionUnit>();
                 int pages = 0;
@@ -287,7 +287,7 @@ public static class ContentReader
         }
         if (isDocx || isOdt)
         {
-            using var zip = ZipFile.OpenRead(path);
+            using var zip = SharedFile.OpenZip(path);
             var entry = OfficeXmlHelpers.FindEntry(zip, isDocx ? "word/document.xml" : "content.xml");
             if (entry is null) return Empty(ExtractionCoverage.Empty, "office_entry_missing");
             if (entry.Length > OfficeXmlHelpers.MaxDocumentXmlBytes) return Empty(ExtractionCoverage.Skipped, "office_entry_limit");
@@ -999,7 +999,7 @@ public static class ContentReader
 
     static ContentExtraction ExtractPptx(string path, string profile, int version, CancellationToken token)
     {
-        using var zip = ZipFile.OpenRead(path);
+        using var zip = SharedFile.OpenZip(path);
         var slides = OfficeXmlHelpers.GetOrderedSlideEntries(zip);
         if (slides.Count == 0)
         {
@@ -1104,7 +1104,7 @@ public static class ContentReader
 
     static ContentExtraction ExtractXlsx(string path, string profile, int version, CancellationToken token)
     {
-        using var zip = ZipFile.OpenRead(path);
+        using var zip = SharedFile.OpenZip(path);
         var worksheets = OfficeXmlHelpers.GetOrderedWorksheetEntries(zip, token);
         if (worksheets.Count == 0)
         {
