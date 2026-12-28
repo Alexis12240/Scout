@@ -905,6 +905,8 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     MusicDucking New(int before = 0) => new(() => playing.ToArray(), () => note, faults.Add) { Down = TimeSpan.FromMilliseconds(16), Up = TimeSpan.FromMilliseconds(16), Before = TimeSpan.FromMilliseconds(before) };
     static bool Near(float one, float other) => Math.Abs(one - other) < .01f;
     static bool Soon(Func<bool> ready) { for (int i = 0; i < 300 && !ready(); i++) Thread.Sleep(10); return ready(); }
+    // Read while it is written: the usual way of reading would not let the note be written, and what was in it would stay.
+    static string Read(string path) { using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); return new StreamReader(file).ReadToEnd(); }
     var ducking = New();
     ducking.Begin();
     Check(Soon(() => Near(music.Volume, .15f) && Near(web.Volume, .09f)) && quiet.Volume == .8f && File.Exists(note), "music: what is playing goes down, each from its own volume, and what is silent is not touched");
@@ -932,7 +934,7 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
 
     // It closes while it was low: Windows gives it that volume the next time.
     ducking.Begin(); Soon(() => Near(next.Volume, .15f) && Near(web.Volume, .09f)); playing.Remove(next); ducking.End();
-    Check(Soon(() => web.Volume == .6f) && Soon(() => File.Exists(note) && !File.ReadAllText(note).Contains("web")), "music: what is owed to a program that closed is not forgotten");
+    Check(Soon(() => web.Volume == .6f) && Soon(() => File.Exists(note) && !Read(note).Contains("web")), "music: what is owed to a program that closed is not forgotten");
     var back = new FakeSound("music#3", "music", .15f); playing.Add(back);
     ducking.Begin(); Thread.Sleep(150); Check(Near(back.Volume, .15f), "music: back again and low, it is not lowered twice");
     ducking.End(); Check(Soon(() => back.Volume == 1f && !File.Exists(note)), "music: and it gets what it had at first");
