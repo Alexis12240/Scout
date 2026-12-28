@@ -28,6 +28,12 @@ public static class SpokenSum
         ["seiscientos"] = 600, ["seiscientas"] = 600, ["setecientos"] = 700, ["setecientas"] = 700, ["ochocientos"] = 800, ["ochocientas"] = 800, ["novecientos"] = 900, ["novecientas"] = 900
     };
 
+    /// <summary>How the dictation hears «cuánto es»; a whole sum has to follow.</summary>
+    static readonly string[][] HeardLeads =
+    [
+        ["uanto", "es"], ["anto", "es"], ["onto", "es"], ["cuanto", "les"], ["cuanto", "de"], ["cuanto", "que", "es"], ["cuanto", "que"], ["cuantos"], ["cuando", "es"], ["anto", "que", "es"], ["cuanto"]
+    ];
+
     static string[] Split(string text) => [.. text.Replace("%", " % ").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(OrderText.Word).Where(word => word.Length > 0)];
 
     static bool Digits(string word) => char.IsAsciiDigit(word[0]);
@@ -87,7 +93,7 @@ public static class SpokenSum
 
     static ReadOnlySpan<string> WithoutLead(string[] words, out bool asked)
     {
-        var lead = Leads.FirstOrDefault(lead => words.Length > lead.Length && lead.SequenceEqual(words[..lead.Length]));
+        var lead = Leads.Concat(HeardLeads).FirstOrDefault(lead => words.Length > lead.Length && lead.SequenceEqual(words[..lead.Length]));
         asked = lead is not null;
         return lead is null ? words : words.AsSpan(lead.Length);
     }
@@ -97,6 +103,8 @@ public static class SpokenSum
     {
         string[] all = Split(text);
         if (all.Length is < 2 or > 24) return null;
+        // «Doscientos» is heard as two words.
+        if (all.Contains("cientos")) all = [.. string.Join(' ', all).Replace("estos cientos", "doscientos", StringComparison.Ordinal).Split(' ')];
         var words = WithoutLead(all, out bool asked);
         if (words.Length > 0 && words[0] == "=") words = words[1..];
 

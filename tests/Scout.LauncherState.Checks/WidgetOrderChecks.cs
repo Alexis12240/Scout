@@ -46,10 +46,26 @@ static class WidgetOrderChecks
         foreach(var (text,seconds) in new[]{("adelanta 30 segundos","+30"),("Adelanta treinta segundos.","+30"),("adelanta la canción 1 minuto","+60"),("adelanta un minuto","+60"),("adelanta medio minuto","+30"),("avanza 10 segundos la canción","+10"),
             ("atrasa 15 segundos","-15"),("regresa cuarenta y cinco segundos","-45"),("retrocede 2 minutos","-120"),("skip forward 30 seconds","+30"),("go back 10 seconds","-10")})
             check(WidgetOrders.Parse(text) is {Order:WidgetOrder.Seek} jump&&jump.Value==seconds,$"command order: «{text}» moves {seconds} ({WidgetOrders.Parse(text)})");
-        foreach(string text in new[]{"captura","capturas","captura 2026","mis capturas","captura de pago","toma","minimiza","papelera","ventana","cierra","índice","índice de precios","indice.docx","carpeta","documentos","carpeta documentos viejos",
+        foreach(string text in new[]{"captura","capturas","captura 2026","captura de pago","toma","minimiza","papelera","ventana","cierra","índice","índice de precios","indice.docx","carpeta","documentos","carpeta documentos viejos",
             "canción","canción de cuna","qué es esta canción de cuna","adelanta","adelanta la reunión","adelanta 3 días","regresa en 10 minutos","adelanta 0 segundos","adelanta muchos segundos","ajustes","color","cambia el color del texto","qué cambió","espacio","sound","skip 3 pages"})
             check(WidgetOrders.Parse(text) is not {} other||!WidgetOrders.IsCommand(other.Order),$"command order: «{text}» is not one ({WidgetOrders.Parse(text)})");
 
+        foreach(var (text,order,value) in new (string,WidgetOrder,string?)[]{("Hacía la papelera",WidgetOrder.Command,"recycle-empty"),("Saco un pantallazo",WidgetOrder.Command,"screenshot"),("Tómale una captura de pantalla",WidgetOrder.Command,"screenshot"),("Adelante treinta segundos",WidgetOrder.Seek,"+30"),
+            ("Adelanta a la canción un minuto",WidgetOrder.Seek,"+60"),("Atrás a quince segundos",WidgetOrder.Seek,"-15"),("¿Qué canciones esta?",WidgetOrder.Song,null),("¿Cuánto espacio ocupa Scoutch?",WidgetOrder.Command,"scout-storage")})
+            check(WidgetOrders.Parse(text) is {Whole:true} heard&&heard.Order==order&&heard.Value==value,$"command order: heard «{text}», it is still {order} ({WidgetOrders.Parse(text)})");
+        foreach(string text in new[]{"hacia la papelera azul","tras una captura","adelante","atrás","detrás de cámaras","qué canciones tengo","saco de dormir"})
+            check(WidgetOrders.Parse(text) is not {} slip||!WidgetOrders.IsCommand(slip.Order),$"command order: «{text}» is not one ({WidgetOrders.Parse(text)})");
+        foreach(var (order,value,said) in new (WidgetOrder,string?,string[])[]
+        {
+            (WidgetOrder.Latest,"downloads",["abre lo último que descargué","lo último que descargué","ábreme la última descarga","mi última descarga","open my last download"]),(WidgetOrder.Latest,"downloads:pdf",["abre el último PDF que descargué"]),
+            (WidgetOrder.Latest,"pdf",["abre el último PDF","¿puedes abrir el último pdf?"]),(WidgetOrder.Latest,"captures",["abre la última captura","muéstrame mi última captura de pantalla"]),(WidgetOrder.Latest,"image",["abre la última foto"]),(WidgetOrder.Latest,"word",["abre el último documento de Word"]),
+            (WidgetOrder.Captures,null,["mis capturas","abre mis capturas","ver las capturas de pantalla","my screenshots"]),
+            (WidgetOrder.NewFolder,"documents|",["crea una carpeta","crea una carpeta nueva","haz una nueva carpeta","create a folder"]),(WidgetOrder.NewFolder,"documents|Viaje a Perú",["crea una carpeta llamada Viaje a Perú","Créame una carpeta llamada Viaje a Perú."]),
+            (WidgetOrder.NewFolder,"desktop|",["crea una carpeta en el escritorio"]),(WidgetOrder.NewFolder,"downloads|Año 2026",["crea una carpeta llamada Año 2026 en descargas"])
+        })
+            foreach(string text in said)check(WidgetOrders.Parse(text) is {Whole:true} asked&&asked.Order==order&&asked.Value==value,$"file order: «{text}» is {order} ({WidgetOrders.Parse(text)})");
+        foreach(string text in new[]{"último pdf","la última cena","último informe","abre el último informe","capturas de pago","carpeta nueva","crea","crea un documento de Word","carpeta llamada fotos"})
+            check(WidgetOrders.Parse(text)?.Order is null or <WidgetOrder.Latest,$"file order: «{text}» is not one ({WidgetOrders.Parse(text)})");
         foreach(var (order,value,said) in new (WidgetOrder,string?,string[])[]
         {
             (WidgetOrder.Close,"chrome",["cierra Chrome","¿puedes cerrar Chrome?","cierra la aplicación Chrome","cierra todas las ventanas de Chrome","close Chrome"]),
@@ -63,6 +79,17 @@ static class WidgetOrderChecks
             foreach(string text in said)check(WidgetOrders.Parse(text) is {Whole:true} asked&&asked.Order==order&&asked.Value==value,$"machine order: «{text}» is {order} ({WidgetOrders.Parse(text)})");
         foreach(string text in new[]{"cierra sesión","cierra Scout","cierra todas las ventanas","cierre de mes","apaga la compu","apaga la compu en la noche","apaga la compu en 30 minutos si puedes","micrófono","otra pantalla","memoria","memoria descriptiva","cambia el color","vuelve a la canción anterior","ve a WhatsApp"})
             check(WidgetOrders.Parse(text)?.Order is null or <WidgetOrder.Close,$"machine order: «{text}» is not one ({WidgetOrders.Parse(text)})");
+
+        var folder=Directory.CreateTempSubdirectory("scout-newest-");
+        try
+        {
+            void Put(string name,int minute){string path=Path.Combine(folder.FullName,name);File.WriteAllText(path,"x");File.SetLastWriteTimeUtc(path,new(2026,12,28,10,minute,0,DateTimeKind.Utc));File.SetCreationTimeUtc(path,new(2026,12,28,10,minute,0,DateTimeKind.Utc));}
+            Put("viejo.pdf",1);Put("informe.pdf",2);Put("foto.png",3);Put("pelicula.mkv.crdownload",4);
+            check(NewestFile.In(folder.FullName)?.Name=="foto.png"&&NewestFile.In(folder.FullName,"pdf")?.Name=="informe.pdf"&&NewestFile.In(folder.FullName,"video") is null,"file order: the newest that is whole, and of the kind that was asked for");
+            check(NewestFile.In(Path.Combine(folder.FullName,"nada")) is null&&NewestFile.In(null) is null,"file order: with no folder there is none");
+        }
+        finally{folder.Delete(true);}
+        check(NewestFile.Runs("C:/a/instalador.EXE")&&NewestFile.Runs("C:/a/x.msi")&&!NewestFile.Runs("C:/a/informe.pdf"),"file order: a program is not run by itself");
 
         OpenApps.Open[] open=[new("Correo - Google Chrome","C:/Apps/chrome.exe","Google Chrome"),new("Word de ejemplo - Google Chrome","C:/Apps/chrome.exe","Google Chrome"),new("Informe - Word","C:/Office/WINWORD.EXE","Microsoft Word"),
             new("Calculadora","C:/Win/ApplicationFrameHost.exe","Application Frame Host"),new("Fotos","C:/Win/ApplicationFrameHost.exe","Application Frame Host"),new("notas.md - Visual Studio Code","C:/Apps/Code.exe","Visual Studio Code")];

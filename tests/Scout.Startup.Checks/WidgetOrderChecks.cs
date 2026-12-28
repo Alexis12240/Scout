@@ -170,6 +170,30 @@ internal static partial class Program
         var memory=await type("¿qué está usando la memoria?");
         Check(memory.IsBest&&await until(()=>memory.Subtitle.Contains(" MB",StringComparison.Ordinal)||memory.Subtitle.Contains(" GB",StringComparison.Ordinal)),"machine: what uses the memory is said in the row ("+memory.Subtitle+")");
         await Task.Delay(300);DrawRow((ListBox)Get(window,"Results")!,"order-memory.png");
+        string downloads=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Downloads"),arrived=Path.Combine(downloads,"scout-"+Guid.NewGuid().ToString("N")[..8]+".pdf"),made="Scout "+Guid.NewGuid().ToString("N")[..8];
+        string parent=Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        try
+        {
+            Directory.CreateDirectory(downloads);File.WriteAllText(arrived,"%PDF-1.4");
+            var latest=await type("abre lo último que descargué");
+            Check(latest is {IsBest:true,Title:"Lo último que descargaste"}&&await until(()=>latest.Subtitle.StartsWith(Path.GetFileName(arrived),StringComparison.Ordinal)),"files: the last download is named in the row ("+latest.Subtitle+")");
+            await type("mis capturas");await enter();
+            Check(await until(()=>Equals(Get(window,"mode"),SearchModes.Photos)&&((TextBox)Get(window,"QueryBox")!).Text is "captura" or "screenshot"),"files: the captures are seen among the photos");
+            Call(window,"ChooseFilter",SearchModes.All);await Task.Delay(300);
+            await type("crea una carpeta llamada "+made);
+            var answer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};string? offered=null;
+            answer.Tick+=(_,_)=>
+            {
+                if(Application.Current.Windows.OfType<MaterialWindow>().FirstOrDefault(one=>one.Owner==window&&one.IsLoaded&&one.Title=="Carpeta nueva") is not {} dialog)return;
+                answer.Stop();offered=((StackPanel)dialog.Surface.Child!).Children.OfType<TextBox>().Single().Text;dialog.DialogResult=true;
+            };
+            answer.Start();
+            try{await enter();}finally{answer.Stop();}
+            Check(offered==made&&Directory.Exists(Path.Combine(parent,made))&&await until(()=>said($"«{made}» creada en Documentos")),"files: the folder is made with the name that was asked for ("+offered+")");
+            ((Button)Get(window,"ToastButton")!).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(await until(()=>!Directory.Exists(Path.Combine(parent,made))),"files: and undoing takes it away");
+        }
+        finally{File.Delete(arrived);if(Directory.Exists(Path.Combine(parent,made)))Directory.Delete(Path.Combine(parent,made));}
         Check((await type("mueve la ventana a la otra pantalla")).Title=="Pasar a la otra pantalla","machine: the other screen ("+seen()+")");
     }
 

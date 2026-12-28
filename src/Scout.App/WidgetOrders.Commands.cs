@@ -11,6 +11,21 @@ internal static partial class WidgetOrders
 {
     const string One=@"(?:(?:el|la|los|las|un|una|mi|mis|este|esta|the|a|this|my) )?",See=@"(?:(?:abre(?:me)?|abrir|ver|ve a|ir a|muestra(?:me)?|mostrar|ensena(?:me)?|cuales son|quiero ver|open|show(?: me)?|go to) )?";
 
+    /// <summary>How the dictation hears some of these. Each one counts only because the rest of the sentence is whole.</summary>
+    static readonly (Regex Heard,string Meant)[] Slips=
+    [
+        (new(@"^(?:hacia|asia) (?=(?:la )?papelera\b)",Plain),"vacia "),(new(@"^cierrar (?=la |esta )",Plain),"cierra "),
+        (new(@"^(?:sac[oe]|sacame|hago) (?=una? (?:captura|pantallazo)\b)",Plain),"saca "),(new(@"^(?:tomale|toman|tomo) (?=una captura\b)",Plain),"toma "),(new(@"^(?:capture|capturo) (?=la pantalla$)",Plain),"captura "),
+        (new(@"^adelant(?:e|o|as|es)(?: a)? (?=.+(?:segundos?|minutos?)\b)",Plain),"adelanta "),(new(@"^adelanta a (?=(?:la cancion |medio |un |\d).*(?:segundos?|minutos?)\b)",Plain),"adelanta "),
+        (new(@"^(?:atras|tras|detras)(?: a)? (?=.+(?:segundos?|minutos?)$)",Plain),"atrasa "),(new(@"^que canciones (?=esta$)",Plain),"que cancion es "),(new(@"^vuestr[oa] (?=el escritorio$)",Plain),"muestra "),
+        (new(@"(?<=(?:ocupa|ajustes de|de nuevo en) )(?:scoutch|scoute|scote|scode|scow|scope|scalp|stout)$",Plain),"scout")
+    ];
+    static string Misheard(string said)
+    {
+        foreach(var (heard,meant) in Slips)said=heard.Replace(said,meant,1);
+        return said;
+    }
+
     static readonly (string Command,Regex Says)[] Commands=
     [
         ("screenshot",new($@"^(?!captura$)(?:(?:(?:me )?(?:toma|tomar|tomas|tome|tomes|tomame|haz|hacer|haces|hazme|saca|sacar|sacas|sacame|captura|capturar|take|grab) {One})?(?:captura(?: (?:de|a) (?:la |mi )?pantalla)?|pantallazo|foto (?:de|a) (?:la |mi )?pantalla|recorte de (?:la )?pantalla|screenshot|screen shot)|captura(?:r|me)? {One}pantalla)$",Plain)),

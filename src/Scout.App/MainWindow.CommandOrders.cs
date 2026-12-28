@@ -15,6 +15,7 @@ public partial class MainWindow
     /// <summary>What the row says, and whether it can be done now; null when this Windows does not have it.</summary>
     (string Title,string Detail,string Icon,bool Sure)? DescribeCommand(WidgetOrders.Asked asked,NowPlayingSnapshot? track)
     {
+        if(asked.Order>=WidgetOrder.Latest)return DescribeFiles(asked);
         if(asked.Order>=WidgetOrder.Close)return DescribeMachine(asked);
         bool english=EnglishLevels;
         switch(asked.Order)
@@ -69,6 +70,7 @@ public partial class MainWindow
                     Notify(NowSounding()??UiText.Get(UiStrings.VoiceNothingPlaying));
                     return;
                 case WidgetOrder.Seek:await JumpInSong(Jump(asked));return;
+                case >=WidgetOrder.Latest:await RunFileOrder(asked);return;
                 default:await RunMachineOrder(asked);return;
             }
         }

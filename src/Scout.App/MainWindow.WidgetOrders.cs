@@ -85,6 +85,7 @@ public partial class MainWindow
         string id=WidgetOrders.Command(asked,sure);
         var item=new ResultItem(new(title,"cmd:"+id,CommandCategories.Utilities,detail,HitKinds.Command),ResultGroups.BestMatch,new CommandSpec(id,title,CommandCategories.Utilities,icon,detail));
         item.SetFeedback(detail);
+        if(asked.Order==WidgetOrder.Latest)TellLatest(item,asked.Value!).Observe("latest-row");
         if(asked.Order==WidgetOrder.Memory)TellMemory(item).Observe("memory-row");
         if(asked.Page is {} shown){pageIcons.Load([shown]);if(pageIcons.Find(shown) is {} picture)item.ShowIcon(picture);}
         return item;
