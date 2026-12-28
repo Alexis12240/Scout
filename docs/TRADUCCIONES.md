@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2225 (`es-MX` / `en-US`)  
-- `Scout.App`: 1806 claves
+**Total de claves sincronizadas:** 2235 (`es-MX` / `en-US`)  
+- `Scout.App`: 1816 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1947,6 +1947,16 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.WhatsNewOpen` | `Scout.App` | `SettingsWhatsNewOpen` | Ver novedades de la versión | View release highlights |
 | `Wizard.Title` | `Scout.App` | `WizardTitle` | Asistente de Scout | Scout setup wizard |
 | `WhatsNew.Title` | `Scout.App` | `WhatsNewTitle` | Novedades de Scout | What's new in Scout |
+| `Greeting.Title` | `Scout.App` | `GreetingTitle` | Hola de nuevo | Hello again |
+| `Greeting.Version` | `Scout.App` | `GreetingVersion` | Scout se actualizó a la versión {0}. Tus ajustes y cuentas siguen igual. | Scout was updated to version {0}. Your settings and accounts are as you left them. |
+| `Greeting.Start` | `Scout.App` | `GreetingStart` | Empezar | Start |
+| `Greeting.Everything` | `Scout.App` | `GreetingEverything` | Ver todo lo nuevo | See everything new |
+| `Greeting.0140.Widgets` | `Scout.App` | `Greeting0140Widgets` | Widgets a un toque | Widgets one click away |
+| `Greeting.0140.WidgetsNote` | `Scout.App` | `Greeting0140WidgetsNote` | WhatsApp, tu música y tu calendario se abren dentro de Scout. | WhatsApp, your music and your calendar open inside Scout. |
+| `Greeting.0140.Voice` | `Scout.App` | `Greeting0140Voice` | Habla en vez de escribir | Speak instead of typing |
+| `Greeting.0140.VoiceNote` | `Scout.App` | `Greeting0140VoiceNote` | Toca el micrófono y di qué quieres buscar. | Press the microphone and say what to search for. |
+| `Greeting.0140.Look` | `Scout.App` | `Greeting0140Look` | Fotos y documentos sin salir | Photos and documents without leaving |
+| `Greeting.0140.LookNote` | `Scout.App` | `Greeting0140LookNote` | Filtra los resultados y míralos aquí mismo. | Filter the results and look at them right here. |
 | `NowPlaying.Toggle` | `Scout.App` | `NowPlayingToggle` | Mostrar u ocultar Reproduciendo ahora (F4) | Show or hide Now Playing (F4) |
 | `NowPlaying.Title` | `Scout.App` | `NowPlayingTitle` | Reproduciendo ahora | Now Playing |
 | `NowPlaying.PlayPause` | `Scout.App` | `NowPlayingPlayPause` | Reproducir o pausar | Play or pause |
