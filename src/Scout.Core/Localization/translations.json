@@ -13092,8 +13092,8 @@
       "key": "Settings.TimerToneHint",
       "field": "SettingsTimerToneHint",
       "scope": "Scout.App",
-      "es-MX": "Al elegir uno, suena. Cuando se acaba el tiempo se repite hasta que respondas, un minuto como máximo.",
-      "en-US": "Choosing one plays it. When the time is up it repeats until you answer, for a minute at most."
+      "es-MX": "Suena al elegirlo. Al final se repite hasta que respondas, un minuto como máximo.",
+      "en-US": "It plays when you choose it. At the end it repeats until you answer, for a minute at most."
     },
     {
       "key": "Settings.TimerToneFile",
