@@ -186,12 +186,21 @@ public sealed class MusicDucking(Func<IReadOnlyList<SoundSession>> sessions,Func
 
     void Write()
     {
-        try
+        for(int attempt=1;;attempt++)
         {
-            if(Owed.Count==0){if(File.Exists(file()))File.Delete(file());return;}
-            Directory.CreateDirectory(Path.GetDirectoryName(file())!);
-            File.WriteAllText(file(),JsonSerializer.Serialize(Owed));
+            try
+            {
+                if(Owed.Count==0){if(File.Exists(file()))File.Delete(file());return;}
+                Directory.CreateDirectory(Path.GetDirectoryName(file())!);
+                File.WriteAllText(file(),JsonSerializer.Serialize(Owed));
+                return;
+            }
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException)
+            {
+                // Another program, such as an antivirus, may have it open for a moment. An old note would pay back what is no longer owed.
+                if(attempt==6){tolerated(error);return;}
+                Thread.Sleep(20*attempt);
+            }
         }
-        catch(Exception error) when(error is IOException or UnauthorizedAccessException){tolerated(error);}
     }
 }

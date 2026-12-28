@@ -941,6 +941,11 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     var lost = New(); lost.Begin(); Soon(() => Near(back.Volume, .15f) && Near(web.Volume, .09f)); web.Volume = .5f;
     var after = New(); after.Recover();
     Check(back.Volume == 1f && web.Volume == .5f && !File.Exists(note), "music: the next Scout gives back what the one before could not");
+    // Somebody has the note open for a moment, as an antivirus does.
+    web.Volume = .6f; var busy = New(); busy.Begin(); Soon(() => Near(back.Volume, .15f) && Near(web.Volume, .09f));
+    var held = new FileStream(note, FileMode.Open, FileAccess.Read, FileShare.None); busy.End();
+    Soon(() => back.Volume == 1f && web.Volume == .6f); Thread.Sleep(30); held.Dispose();
+    Check(Soon(() => !File.Exists(note)) && faults.Count == 0, "music: a note that is held for a moment is still brought up to date"); web.Volume = .5f;
     File.WriteAllText(note, "{broken"); New().Recover(); Check(back.Volume == 1f && faults.Count == 1, "music: a damaged note is not a reason to fail");
     back.Broken = true; var hurt = New(); hurt.Begin(); Check(Soon(() => Near(web.Volume, .075f)), "music: a program that fails does not stop the others"); hurt.End(); Check(Soon(() => web.Volume == .5f), "music: nor keeps them low");
     Directory.Delete(folder, true);
