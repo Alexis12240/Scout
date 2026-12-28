@@ -1979,6 +1979,11 @@ public static partial class UiStrings
     public static readonly UiString SettingsMicrophone=S("Settings.Microphone","Micrófono","Microphone");
     public static readonly UiString SettingsMicrophoneHint=S("Settings.MicrophoneHint","Dispositivo de entrada de audio para dictado y «Hey Scout».","Audio input device for dictation and \"Hey Scout\".");
     public static readonly UiString SettingsMicrophoneDefault=S("Settings.MicrophoneDefault","Predeterminado del sistema","System default");
+    public static readonly UiString SettingsTalkPlace=S("Settings.TalkPlace","Dónde te escucha","Where it listens");
+    public static readonly UiString SettingsTalkPlaceHint=S("Settings.TalkPlaceHint","Cuando le hablas sin tener Scout abierto.","When you talk to Scout without having it open.");
+    public static readonly UiString TalkPlaceCapsule=S("TalkPlace.Capsule","Una pieza","One piece");
+    public static readonly UiString TalkPlaceEdge=S("TalkPlace.Edge","Se asoma","Peeks out");
+    public static readonly UiString VoiceOpening=S("Voice.Opening","Abriendo {0}","Opening {0}");
     public static readonly UiString VoiceStudioSubtitle=S("Voice.StudioSubtitle","Graba 3 tonos breves para que Scout reconozca tu voz. Nunca se guarda audio.","Record 3 quick tones so Scout learns your voice. Raw audio is never saved.");
     public static readonly UiString VoiceStudioStep1Tone=S("Voice.StudioStep1Tone","Voz normal","Normal voice");
     public static readonly UiString VoiceStudioStep1Prompt=S("Voice.StudioStep1Prompt","«Hey Scout»","\"Hey Scout\"");

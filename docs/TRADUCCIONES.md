@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2314 (`es-MX` / `en-US`)  
-- `Scout.App`: 1895 claves
+**Total de claves sincronizadas:** 2319 (`es-MX` / `en-US`)  
+- `Scout.App`: 1900 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -2028,6 +2028,11 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.Microphone` | `Scout.App` | `SettingsMicrophone` | Micrófono | Microphone |
 | `Settings.MicrophoneHint` | `Scout.App` | `SettingsMicrophoneHint` | Dispositivo de entrada de audio para dictado y «Hey Scout». | Audio input device for dictation and "Hey Scout". |
 | `Settings.MicrophoneDefault` | `Scout.App` | `SettingsMicrophoneDefault` | Predeterminado del sistema | System default |
+| `Settings.TalkPlace` | `Scout.App` | `SettingsTalkPlace` | Dónde te escucha | Where it listens |
+| `Settings.TalkPlaceHint` | `Scout.App` | `SettingsTalkPlaceHint` | Cuando le hablas sin tener Scout abierto. | When you talk to Scout without having it open. |
+| `TalkPlace.Capsule` | `Scout.App` | `TalkPlaceCapsule` | Una pieza | One piece |
+| `TalkPlace.Edge` | `Scout.App` | `TalkPlaceEdge` | Se asoma | Peeks out |
+| `Voice.Opening` | `Scout.App` | `VoiceOpening` | Abriendo {0} | Opening {0} |
 | `Voice.StudioSubtitle` | `Scout.App` | `VoiceStudioSubtitle` | Graba 3 tonos breves para que Scout reconozca tu voz. Nunca se guarda audio. | Record 3 quick tones so Scout learns your voice. Raw audio is never saved. |
 | `Voice.StudioStep1Tone` | `Scout.App` | `VoiceStudioStep1Tone` | Voz normal | Normal voice |
 | `Voice.StudioStep1Prompt` | `Scout.App` | `VoiceStudioStep1Prompt` | «Hey Scout» | "Hey Scout" |

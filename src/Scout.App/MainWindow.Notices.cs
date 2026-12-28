@@ -124,7 +124,7 @@ public partial class MainWindow
 
     void ShowNotice(string message,NoticeKind kind,Action? action,UiString? label=null)
     {
-        if(exiting)return;
+        if(exiting||TalkSays(message,kind,action,label))return;
         bool entering=ToastHost.Visibility!=Visibility.Visible||noticeLeaving;
         StayNotice();
         Toast.Text=message;

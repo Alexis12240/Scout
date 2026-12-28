@@ -127,6 +127,7 @@ internal static partial class Program
                 if(command.Contains("--smoothness"))await RunSmoothnessChecks(window,store,library);
                 if(command.Contains("--small-touches"))await RunSmallTouchChecks(window,store,library);
                 if(command.Contains("--timer"))await RunTimerScreenChecks(window);
+                if(command.Contains("--talk"))await RunTalkChecks(window);
                 if(command.Contains("--quiet-notices"))await RunQuietNoticeChecks(window);
                 if(command.Contains("--entrance"))await RunEntranceChecks(window);
                 if(command.Contains("--first-run"))await RunFirstRunChecks(window);

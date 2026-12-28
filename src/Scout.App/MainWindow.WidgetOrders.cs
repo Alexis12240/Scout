@@ -109,6 +109,8 @@ public partial class MainWindow
             case WidgetOrder.Previous:await RunVoiceOrder(Music(VoiceActionKind.MediaPrevious));return;
         }
         QueryBox.Clear();
+        // Asked for with the capsule, what opens does it beside the bar, as always.
+        if(!IsVisible&&asked.Order is not (WidgetOrder.TimerPause or WidgetOrder.TimerResume or WidgetOrder.TimerRestart or WidgetOrder.TimerRemove))ShowScout();
         switch(asked.Order)
         {
             case WidgetOrder.Page when asked.Page is {} page:

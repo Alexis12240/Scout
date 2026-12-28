@@ -327,12 +327,24 @@ Sale de `feature/cristal-version-2`. Alexis eligió estas catorce. La portada vi
 - **Iconos y palomita:** `IconSwap` cruza un icono con el siguiente; `CheckTrace` dibuja la palomita.
 - **Botones:** si el dedo se sale 12 px se apagan, y al volver se encienden (`LiquidPress`).
 - **Temporizador:** movido despacio se queda justo donde se suelta (junto a una orilla se pega a ella). Lanzado va a una de las cuatro esquinas o al medio de una orilla: la más cercana a donde iba, con la proyección del manual (velocidad por 0.5 s). El manual lo pegaba siempre a una orilla; Alexis lo cambió el 28 de diciembre. Al lanzarlo nunca cambia de pantalla (`TimerPlace`, `TimerAcross` en los ajustes).
-- **Micrófono:** dos anillos siguen el nivel real de la voz (`Glass/MicRings.cs`).
+- **Micrófono:** los dos anillos que seguían la voz se quitaron el mismo día: ahora escucha la mascota (ver «Cómo escucha Scout»).
 - **Bienvenida:** la primera vez, el título entra letra por letra en menos de un segundo (`Glass/LetterReveal.cs`).
 - **Términos, privacidad y licencias:** los textos están en `src/Shared/LegalText.cs` y los enseñan el instalador (enlace junto a «Instalar», sin otra pantalla) y «Acerca de». Dicen lo que hace el código: si algo cambia dónde se guardan o envían datos, se cambia ahí. Las licencias completas viajan en la carpeta `licenses`.
 - **Después de actualizar:** un saludo corto (`Glass/UpdateGreeting.cs`), una vez por versión, con tres cosas que probar; no repite el asistente ni pide cuentas. Las tres de cada versión se ponen en `worthTrying`; sin ellas solo saluda. La versión ya vista es `LastSeenVersion`, así que dos compilaciones de prueba con el mismo número no saludan dos veces.
 
 Todo respeta «Animaciones» apagadas. Se prueba con `Scout.Screens.Checks` y `Scout.Startup.Checks -- --small-touches`.
+
+## Cómo escucha Scout (28 de diciembre): en `feature/cristal-escucha`, sin unir y sin verse en la laptop
+
+Alexis eligió una sola pieza de cristal, o asomarse por la orilla de abajo, y que sea la mascota la que se mueva con el sonido, en el nivel «Viva». Descartó las piezas sueltas, el eco alrededor de la mascota y la gota con luz.
+
+- **Sin la barra a la vista** sale `TalkCapsule`: la mascota, lo que va oyendo a su derecha y después lo que hizo, con su botón si se puede deshacer. No toma el teclado. Una búsqueda se vuelve la barra con sus palabras; lo delicado saca a Scout y pregunta como siempre. Todo eso está en `MainWindow.Talk.cs`.
+- **Con la barra a la vista** no hay cápsula: escucha la mascota que ya está ahí y el micrófono se pone del color de acento, sin cuadro de detener ni anillos.
+- **Las teclas** (`ShortcutMap.Talk`): un toque escucha hasta que se calla; mantenidas, hasta que se sueltan. Esc cancela mientras escucha. **«Hey Scout»** saca la mascota dormida al sospechar que la llamaron, abre los ojos al confirmarlo y se va si no era.
+- **El movimiento** es `MascotListening`, sin WPF. Es el único gesto en el que el cuerpo cambia de forma; los de `MascotReaction` siguen rígidos. Usa el volumen antes de la ganancia automática (`Decibels`), porque después susurrar y gritar suenan igual, y aprende cuánto es lo normal en cada micrófono. No guarda sonido.
+- **En Ajustes, Voz:** «Dónde te escucha» (`TalkPlace`). Por la orilla de abajo el cristal sale recto, sin ensancharse en la base.
+
+Se prueba con `Scout.Widgets.Checks` (movimiento) y `Scout.Startup.Checks -- --talk` (cápsula, con imágenes). Falta oírlo con un micrófono de verdad.
 
 ## Órdenes dichas de otra manera (28 de diciembre): en `feature/cristal-ordenes-voz`, sin unir y sin verse en la laptop
 

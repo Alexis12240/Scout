@@ -83,6 +83,7 @@ public partial class MainWindow
         if(TimerText.Asks(utterance))
         {
             QueryBox.Clear();
+            if(!IsVisible)ShowScout();
             if(widgetsPanel is null)ToggleWidgets().Observe("timer-order");
             return true;
         }
@@ -98,6 +99,7 @@ public partial class MainWindow
     {
         if(countdown.Active&&!countdown.Due)
         {
+            if(!IsVisible)ShowScout(); // The question needs a window behind it.
             string running=TimerWords.Length(countdown.Total,EnglishLevels),next=TimerWords.Length(time,EnglishLevels);
             if(!ConfirmDialog.Ask(this,new Question(UiText.Get(UiStrings.AskReplaceTimer,next),UiText.Get(UiStrings.AskReplaceTimerAfter,running),UiText.Get(UiStrings.AskReplaceTimerAction))))return false;
         }

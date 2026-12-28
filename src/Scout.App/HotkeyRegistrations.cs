@@ -30,7 +30,7 @@ internal enum FavoriteKeysResult
 /// </summary>
 internal sealed class HotkeyRegistrations
 {
-    internal const int PrimaryId=1;
+    internal const int PrimaryId=1,EscapeId=2;
     const int FirstFavoriteId=100,FirstShortcutId=1000;
     // MOD_NOREPEAT: holding the combination must not repeat the action.
     const uint NoRepeat=0x4000;
@@ -227,6 +227,16 @@ internal sealed class HotkeyRegistrations
         PrimaryAvailable=!Capturing&&registrar.Register(PrimaryId,NoRepeat|previousModifiers,previousKey);
     }
 
+    /// <summary>While Scout listens without its bar, nothing of it has the keyboard, and Escape still has to stop it.
+    /// It is given back as soon as it stops: meanwhile the other programs do not get it.</summary>
+    internal void HoldEscape(bool on)
+    {
+        if(on==escape||registrar is null)return;
+        if(on)escape=registrar.Register(EscapeId,NoRepeat,0x1B);
+        else{registrar.Unregister(EscapeId);escape=false;}
+    }
+    bool escape;
+
     /// <summary>Unregisters every shortcut at exit.</summary>
     internal void Release()
     {
@@ -236,6 +246,7 @@ internal sealed class HotkeyRegistrations
         }
         UnregisterFavorites();
         UnregisterShortcuts();
+        HoldEscape(false);
         registrar.Unregister(PrimaryId);
     }
 }

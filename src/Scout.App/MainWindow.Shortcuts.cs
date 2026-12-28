@@ -68,8 +68,11 @@ public partial class MainWindow
                 if(here||!NowPlayingStrip.IsExpanded)ToggleNowPlaying();
                 return;
             case ShortcutMap.Talk:
-                Come();actionPanel?.Close();CloseInternalPage();
+                // Without the bar, a small capsule listens. The same keys again end it, wherever it is.
+                if(!here&&!IsDictationActive){StartTalk();WatchTalkKeys();return;}
+                if(here){actionPanel?.Close();CloseInternalPage();}
                 Dictate_Click(this,new RoutedEventArgs());
+                WatchTalkKeys();
                 return;
         }
         if(!ShortcutMap.IsCommand(id))return;

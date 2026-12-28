@@ -7,7 +7,7 @@ using Scout.Core;
 using Scout.Glass;
 
 /// <summary>What answers the hand: the button that goes off, the icon that becomes another, the check that is drawn, the words that arrive one
-/// letter at a time, the rings of the voice, the photo that grows and what is thrown.</summary>
+/// letter at a time, the photo that grows and what is thrown.</summary>
 static class TouchChecks
 {
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
@@ -39,7 +39,6 @@ static class TouchChecks
         SlidingOff(check, page, pump);
         Icons(check, page, pump, draw);
         Letters(check, page, pump, draw);
-        Rings(check, page, pump, draw);
         Flight(check, page, pump);
         Places(check);
         Opened(check);
@@ -105,23 +104,6 @@ static class TouchChecks
             var again = LetterReveal.Play(phrase, TimeSpan.Zero)!; pump(100); again.Leave();
             check(phrase.Opacity == 1, "letters: cut short, the phrase is whole at once");
         }
-        window.Close();
-    }
-
-    static void Rings(Action<bool, string> check, Func<FrameworkElement, double, double, Window> page, Action<int> pump, Action<Window, string> draw)
-    {
-        var (near, far) = MicRings.Shape(32, 1); var still = MicRings.Shape(32, 0);
-        check(near.Radius > 16 && far.Radius > near.Radius && far.Light < near.Light && still.Near.Light == 0 && still.Far.Light == 0, "rings: the far one is fainter, and in silence there is none");
-        var button = new Button { Width = 32, Height = 32, Content = "" };
-        var window = page(new Grid { Width = 80, Height = 80, Children = { button } }, 160, 160);
-        var rings = MicRings.Around(button); window.UpdateLayout();
-        check(!rings.IsHitTestVisible && ((Panel)button.Parent).Children.IndexOf(rings) < ((Panel)button.Parent).Children.IndexOf(button), "rings: they are under the button and never in the way");
-        rings.Hear(0.4); pump(500); double low = rings.Open;
-        rings.Hear(1); pump(500); double loud = rings.Open;
-        if (Motion.Enabled) { check(Math.Abs(low - 0.4) < 0.02 && Math.Abs(loud - 1) < 0.02, $"rings: they open with the level that is heard ({low:F2}, {loud:F2})"); Picture(window, "mic-rings"); }
-        else check(low == 0 && loud == 0, "rings: without motion they stay out");
-        rings.Rest(); pump(900);
-        check(rings.Open == 0, "rings: and when it stops listening they are gone");
         window.Close();
     }
 

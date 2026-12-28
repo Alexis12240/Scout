@@ -12,15 +12,15 @@ public partial class MainWindow : IPageHolder
     LiquidBackdropCapture? awayGlass;
     Window? awayWindow;
 
-    /// <summary>The live desktop is read for one small window at a time: the widgets first, then the page, then the notice.
+    /// <summary>The live desktop is read for one small window at a time: the capsule that listens first, the widgets, then the page, then the notice.
     /// The others go frosted. With Scout on screen it is the same reading as the bar's; hidden, the window has its own.</summary>
     (LiquidBackdropCapture? Live,Brush Material,double Edge) SmallGlass(Window window)
     {
         bool contrast=SystemParameters.HighContrast;
-        object? first=(object?)(widgetsPanel is {HandedOver:false} widgets?widgets:null)??(object?)webWidget??(object?)countdownNotice??(object?)newsNotice??(object?)ownNotice??timerCapsule;
+        object? first=(object?)(talk is {Leaving:false}?talk:null)??(object?)(widgetsPanel is {HandedOver:false} widgets?widgets:null)??(object?)webWidget??(object?)countdownNotice??(object?)newsNotice??(object?)ownNotice??timerCapsule;
         var live=contrast||!glassLive||!ReferenceEquals(first,window)?null:IsVisible?liquidBackdrop:AwayGlass(window);
         var material=!contrast&&live is null?LiquidBrushes.CreateFrost(true)
-            :window is NoticeWindow or TimerCapsule?LiquidBrushes.CreateBarGlass(LiquidBrushes.ActiveBackdropTint):LiquidBrushes.CreateWidgetsGlass(LiquidBrushes.ActiveBackdropTint);
+            :window is NoticeWindow or TimerCapsule or TalkCapsule?LiquidBrushes.CreateBarGlass(LiquidBrushes.ActiveBackdropTint):LiquidBrushes.CreateWidgetsGlass(LiquidBrushes.ActiveBackdropTint);
         return (live,material,contrast?0:BarRim.Opacity);
     }
 
@@ -72,9 +72,15 @@ public partial class MainWindow : IPageHolder
             capsule.ShowGlass(live,material,edge);
             if(live is not null&&ReferenceEquals(live,liquidBackdrop))companion=capsule.Handle;
         }
+        if(talk is {Leaving:false} listening)
+        {
+            var (live,material,edge)=SmallGlass(listening);
+            listening.ShowGlass(live,material,edge);
+            if(live is not null&&ReferenceEquals(live,liquidBackdrop))companion=listening.Handle;
+        }
         AskTimerRoom();
         // By now nobody draws with it.
-        if(IsVisible||awayWindow is not null&&!ReferenceEquals(awayWindow,(object?)webWidget??(object?)countdownNotice??(object?)newsNotice??(object?)ownNotice??timerCapsule))
+        if(IsVisible||awayWindow is not null&&!ReferenceEquals(awayWindow,(object?)(talk is {Leaving:false}?talk:null)??(object?)webWidget??(object?)countdownNotice??(object?)newsNotice??(object?)ownNotice??timerCapsule))
         {
             bool had=awayGlass is not null;
             DropAwayGlass();
@@ -120,7 +126,7 @@ public partial class MainWindow : IPageHolder
             if(window.IsVisible&&window.PageHandle is var page&&page!=IntPtr.Zero)pages.Add(page);
         }
         // Glass that may lie over a page needs all that is behind it.
-        bool over=widgetsPanel is not null||countdownNotice is not null||newsNotice is not null||ownNotice is not null||timerCapsule is not null;
+        bool over=widgetsPanel is not null||countdownNotice is not null||newsNotice is not null||ownNotice is not null||timerCapsule is not null||talk is not null;
         reading.CoverWith(over?[]:[..pages]);
     }
 }

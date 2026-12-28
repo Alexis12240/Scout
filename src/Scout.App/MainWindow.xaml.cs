@@ -67,9 +67,8 @@ public partial class MainWindow : Window
     DictationController? dictation;
     ISpeechEnhancer? dictationEnhancer;
     bool dictationEnhancerEnabled;
-    long lastDictationLevelTick;
     int dictationLevelQueued;
-    float pendingDictationLevel;
+    double dictationDecibels;
     VoiceEnrollmentView? activeVoiceEnrollmentView;
     WakeWordListenerService? wakeWordService;
     ISpeechEnhancer? wakeWordEnhancer;
@@ -288,7 +287,7 @@ public partial class MainWindow : Window
         else searchTelemetry.RecordShowWindow(showSyncMs);
     }
     IntPtr Hook(IntPtr hwnd,int message,IntPtr wParam,IntPtr lParam,ref bool handled)
-    {if(localRegisteredShortcut?.Receive(message,wParam,lParam)==true){handled=true;return IntPtr.Zero;}var frame=FrameMessage(message,wParam,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){WindowMaterial.InvalidateSystemSettings();QueueSystemBackdropRefresh(force:message!=0x001A);}if(message==0x0312&&hotkeys.TryFavorite(wParam.ToInt32(),out var favorite)){CancelBackgroundBootGrace();ExecuteFavorite(favorite).Observe("favorite-hotkey");handled=true;return IntPtr.Zero;}if(message==0x0312&&hotkeys.TryShortcut(wParam.ToInt32(),out var shortcut)){CancelBackgroundBootGrace();RunShortcut(shortcut).Observe("shortcut");handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==HotkeyRegistrations.PrimaryId){ToggleFromShortcut(false);handled=true;}return IntPtr.Zero;}
+    {if(localRegisteredShortcut?.Receive(message,wParam,lParam)==true){handled=true;return IntPtr.Zero;}var frame=FrameMessage(message,wParam,lParam,ref handled);if(handled)return frame;if(message is 0x001A or 0x031A or 0x031E){WindowMaterial.InvalidateSystemSettings();QueueSystemBackdropRefresh(force:message!=0x001A);}if(message==0x0312&&wParam.ToInt32()==HotkeyRegistrations.EscapeId){CancelTalk();handled=true;return IntPtr.Zero;}if(message==0x0312&&hotkeys.TryFavorite(wParam.ToInt32(),out var favorite)){CancelBackgroundBootGrace();ExecuteFavorite(favorite).Observe("favorite-hotkey");handled=true;return IntPtr.Zero;}if(message==0x0312&&hotkeys.TryShortcut(wParam.ToInt32(),out var shortcut)){CancelBackgroundBootGrace();RunShortcut(shortcut).Observe("shortcut");handled=true;return IntPtr.Zero;}if(message==0x0312 && wParam.ToInt32()==HotkeyRegistrations.PrimaryId){ToggleFromShortcut(false);handled=true;}return IntPtr.Zero;}
     Task? scoutExit;
     async void ExitScout()
     {
@@ -1572,13 +1571,11 @@ public partial class MainWindow : Window
         {
             if(exiting)return;
             ApplyDictateButtonVisual(evt.State);
+            if(Talking){HearTalk(talk!,evt);return;}
             switch(evt.State)
             {
-                case DictationState.Starting:
-                    BrandMascot.Typing(true);
-                    break;
                 case DictationState.Listening:
-                    BrandMascot.Typing(true);
+                    BrandMascot.Listen();
                     if(evt.Text.Length==0)
                     {
                         dictationHeard=false;
@@ -1597,13 +1594,14 @@ public partial class MainWindow : Window
                         }
                         else if(!string.Equals(QueryBox.Text,partial,StringComparison.Ordinal))
                         {
+                            BrandMascot.HearWord();
                             QueryBox.Text=partial;
                             QueryBox.CaretIndex=partial.Length;
                         }
                     }
                     break;
                 case DictationState.Finalized:
-                    BrandMascot.Typing(false);
+                    if(string.IsNullOrWhiteSpace(evt.Text))BrandMascot.StopListening();else BrandMascot.Understand();
                     // Hands-free, silence after the phrase is a change of mind; with the button it is a failure to explain.
                     if(string.IsNullOrWhiteSpace(evt.Text)&&!wakeDictation&&!dictationHeard)SayNothingHeard(evt.ErrorCode);
                     if(!string.IsNullOrWhiteSpace(evt.Text))
@@ -1629,10 +1627,10 @@ public partial class MainWindow : Window
                     break;
                 case DictationState.Cancelled:
                 case DictationState.Idle:
-                    BrandMascot.Typing(false);
+                    BrandMascot.StopListening();
                     break;
                 case DictationState.Error:
-                    BrandMascot.Typing(false);
+                    BrandMascot.StopListening();
                     FailureLog.Record(new InvalidOperationException("dictation"),"dictation",component:"dictation",stateTransition:evt.ErrorCode??"error");
                     NotifyFailure(MapDictationError(evt.ErrorCode),RetryDictation);
                     break;
@@ -1640,7 +1638,7 @@ public partial class MainWindow : Window
         }));
     }
     bool dictationHeard;
-    void RetryDictation()=>StartDictationAsync().Observe("dictation-retry");
+    void RetryDictation(){if(IsVisible)StartDictationAsync().Observe("dictation-retry");else StartTalk();}
     void SayNothingHeard(string? code)
     {
         FailureLog.Record(new InvalidOperationException("dictation"),"dictation",component:"dictation",stateTransition:code??"empty");
@@ -1661,63 +1659,28 @@ public partial class MainWindow : Window
         long now=Environment.TickCount64;
         wakeNoiseFloor=Math.Min(wakeNoiseFloor*1.002f,Math.Max(level,0.0005f));
         if(level>Math.Max(0.006f,wakeNoiseFloor*3f)){wakeLastVoiceTick=now;voiceSeen=true;}
+        if(talkHeld)wakeLastVoiceTick=now; // The keys say when it ends.
         int pause=dictationPause,least=pause==VoiceOrders.SearchPause?2500:1200;
         bool paused=wakeDictation?now-wakeStartTick>least&&now-wakeLastVoiceTick>Math.Min(pause,1400)
             :voiceSeen?now-wakeStartTick>least&&now-wakeLastVoiceTick>pause:now-wakeStartTick>6000;
-        if(!paused&&now-wakeStartTick<(wakeDictation?15000:58000))return;
+        if((!paused||talkHeld)&&now-wakeStartTick<(wakeDictation?15000:58000))return;
         if(Interlocked.Exchange(ref wakeEndRequested,1)!=0)return;
         dictation.StopAndFinalizeAsync().Observe("dictation-end");
     }
     void OnDictationAudioLevelChanged(float level)
     {
         if(!exiting)EndDictationOnSilence(level);
-        if(exiting||Dispatcher.HasShutdownStarted||!windowVisible)return;
-        float clamped=Math.Clamp(level,0f,1f);
-        Volatile.Write(ref pendingDictationLevel,clamped);
-        long now=Environment.TickCount64;
-        if(now-Volatile.Read(ref lastDictationLevelTick)<50)return;
+        if(exiting||Dispatcher.HasShutdownStarted||dictation is not {} source)return;
+        Volatile.Write(ref dictationDecibels,source.Decibels);
         if(Interlocked.CompareExchange(ref dictationLevelQueued,1,0)!=0)return;
-        Volatile.Write(ref lastDictationLevelTick,now);
         Dispatcher.BeginInvoke(DispatcherPriority.Render,new Action(()=>
         {
             Volatile.Write(ref dictationLevelQueued,0);
-            if(exiting||DictateButton is null)return;
-            if(dictation?.State!=DictationState.Listening)
-            {
-                ResetDictateButtonLevelVisual();
-                return;
-            }
-            float current=Volatile.Read(ref pendingDictationLevel);
-            double boosted=Math.Clamp(Math.Sqrt(current)*1.15,0.0,1.0);
-            DictateButton.Opacity=0.72+0.28*boosted;
-            (micRings??=Glass.MicRings.Around(DictateButton)).Hear(boosted);
-            if(LiquidSpring.MotionEnabled)
-            {
-                if(DictateButton.RenderTransform is not System.Windows.Media.ScaleTransform scale)
-                {
-                    scale=new System.Windows.Media.ScaleTransform(1.0,1.0);
-                    DictateButton.RenderTransformOrigin=new Point(0.5,0.5);
-                    DictateButton.RenderTransform=scale;
-                }
-                double factor=1.0+0.12*boosted;
-                scale.ScaleX=factor;
-                scale.ScaleY=factor;
-            }
+            if(exiting||dictation?.State!=DictationState.Listening)return;
+            double heard=Volatile.Read(ref dictationDecibels);
+            if(Talking)talk!.Hear(heard);else BrandMascot.Hear(heard);
         }));
     }
-    void ResetDictateButtonLevelVisual()
-    {
-        if(DictateButton is null)return;
-        micRings?.Rest();
-        DictateButton.ClearValue(UIElement.OpacityProperty);
-        if(DictateButton.RenderTransform is System.Windows.Media.ScaleTransform scale)
-        {
-            scale.ScaleX=1.0;
-            scale.ScaleY=1.0;
-        }
-    }
-    bool dictateShownActive;
-    Glass.MicRings? micRings;
     /// <summary>What dictation is doing goes in the empty bar, where the words will be, and not in a notice.</summary>
     void ApplyDictationHint(DictationState state)
     {
@@ -1734,28 +1697,14 @@ public partial class MainWindow : Window
     {
         ApplyDictationHint(state);
         if(DictateButton is null)return;
-        if(state!=DictationState.Listening)ResetDictateButtonLevelVisual();
         bool active=state is DictationState.Starting or DictationState.Listening or DictationState.Transcribing;
-        if(active!=dictateShownActive)Glass.IconSwap.Turn(DictateButton,()=>DrawDictateButton(active));else DrawDictateButton(active);
-        dictateShownActive=active;
+        DrawDictateButton(active);
         DictateButton.ToolTip=UiText.Get(active?UiStrings.VoiceDictateStopHint:UiStrings.VoiceDictateHint);
     }
     void DrawDictateButton(bool active)
     {
-        if(active)
-        {
-            DictateButton.SetResourceReference(ContentControl.ContentProperty,"StopIcon");
-            DictateButton.ClearValue(ContentControl.ContentTemplateProperty);
-            DictateButton.SetResourceReference(Control.BackgroundProperty,"AccentSoft");
-            DictateButton.SetResourceReference(Control.BorderBrushProperty,"Accent");
-        }
-        else
-        {
-            DictateButton.SetResourceReference(ContentControl.ContentProperty,"MicMaterialIcon");
-            DictateButton.SetResourceReference(ContentControl.ContentTemplateProperty,"MaterialSymbolIconTemplate");
-            DictateButton.Background=System.Windows.Media.Brushes.Transparent;
-            DictateButton.BorderBrush=System.Windows.Media.Brushes.Transparent;
-        }
+        // The icon is drawn with the ink of its surroundings: here, the accent while the microphone is open.
+        if(active)DictateButton.Resources["Ink"]=TryFindResource("Accent");else DictateButton.Resources.Remove("Ink");
     }
     static string MapDictationError(string? code)=>code switch
     {
@@ -1789,8 +1738,10 @@ public partial class MainWindow : Window
         catch{return null;}
     }
 
-    async Task ResolveVoiceIntentAsync(string utterance)
+    /// <param name="still">Whether it is still what counts when it has been understood. In the bar, that nothing else was written meanwhile.</param>
+    async Task ResolveVoiceIntentAsync(string utterance,Func<bool>? still=null)
     {
+        still??=()=>string.Equals(QueryBox.Text.Trim(),utterance.Trim(),StringComparison.Ordinal);
         try
         {
             if(TryWidgetOrder(utterance)||TryTimerOrder(utterance)||TrySongOrder(utterance))return;
@@ -1801,7 +1752,7 @@ public partial class MainWindow : Window
                 if(exiting)return;
                 VoiceIntentResolved?.Invoke(intent);
                 // What was written in the meantime is what counts now.
-                if(string.Equals(QueryBox.Text.Trim(),utterance.Trim(),StringComparison.Ordinal))RunVoiceOrder(intent).Observe("voice-order");
+                if(still())ObeyVoice(intent).Observe("voice-order");
             }));
         }
         catch(Exception ex){FailureLog.RecordTolerated(ex,"voice-intent");}
@@ -2040,7 +1991,7 @@ public partial class MainWindow : Window
             if(!IsVisible&&!IsDictationActive)
             {
                 wakeCandidateShownToken=candidate.SessionToken;
-                ShowScout();
+                if(!Talking){OpenTalk().Doze();talkAnswered=false;}
             }
         }));
     }
@@ -2053,6 +2004,7 @@ public partial class MainWindow : Window
             if(string.Equals(wakeCandidateShownToken,confirmation.SessionToken,StringComparison.Ordinal))
                 wakeCandidateShownToken=null;
             VoiceSessionConfirmed?.Invoke(confirmation);
+            if(Talking&&talkOrder is null)talk!.Mascot.Listen();
         }));
     }
     void OnWakeWordCancelled(WakeWordConfirmationEvent cancellation)
@@ -2065,8 +2017,7 @@ public partial class MainWindow : Window
             if(string.Equals(wakeCandidateShownToken,cancellation.SessionToken,StringComparison.Ordinal))
             {
                 wakeCandidateShownToken=null;
-                if(IsVisible&&!IsDictationActive&&string.IsNullOrWhiteSpace(QueryBox.Text))
-                    Hide();
+                if(!IsDictationActive&&talkOrder is null)talk?.Leave();
             }
         }));
     }
@@ -2077,6 +2028,7 @@ public partial class MainWindow : Window
         {
             if(exiting||IsDictationActive)return;
             wakeCandidateShownToken=null;
+            if(!IsVisible){StartTalk(fromWakeWord:true);return;}
             ShowScout();
             StartDictationAsync(fromWakeWord:true).Observe("wakeword-dictation");
         }));

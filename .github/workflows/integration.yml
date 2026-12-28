@@ -163,7 +163,7 @@ jobs:
         if: always()
         timeout-minutes: 6
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --small-touches
-      - name: Buttons, icons, rings and letters while they move
+      - name: Buttons, icons and letters while they move
         if: always()
         timeout-minutes: 4
         run: dotnet run --project tests/Scout.Screens.Checks -c Release -- --touches
@@ -185,6 +185,18 @@ jobs:
         with:
           name: timer
           path: tests/Scout.Startup.Checks/bin/Release/**/timer-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Talking without the bar
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --talk
+      - name: Upload the capsule that listens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: talk
+          path: tests/Scout.Startup.Checks/bin/Release/**/talk-*.png
           if-no-files-found: ignore
           retention-days: 7
       - name: Coming, going and the music button

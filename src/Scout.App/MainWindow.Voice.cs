@@ -75,7 +75,7 @@ public partial class MainWindow
         {
             switch(VoiceOrders.Outcome(order))
             {
-                case VoiceOutcome.Leave:return;
+                case VoiceOutcome.Leave:TalkToBar();return;
                 case VoiceOutcome.Decline:
                     Notify(UiText.Get(order.Action==VoiceActionKind.DeleteFile?UiStrings.VoiceNoDelete:UiStrings.VoiceNoSend));return;
                 case VoiceOutcome.Ask:
@@ -87,8 +87,11 @@ public partial class MainWindow
             {
                 case VoiceActionKind.OpenApp:
                     if(VoiceOrders.Application(order.Target,apps.OrderByDescending(app=>settings.UseCounts.TryGetValue(app.Path,out int times)?times:0).ToList()) is {} app)
+                    {
+                        TalkOpens(app.Title);
                         await ExecuteItem(new ResultItem(app,ResultGroups.Applications));
-                    else Notify(UiText.Get(UiStrings.VoiceNoApplication,order.Target!)); // The words stay as a search.
+                    }
+                    else{TalkToBar();Notify(UiText.Get(UiStrings.VoiceNoApplication,order.Target!));} // The words stay as a search.
                     return;
                 case VoiceActionKind.SetVolume:case VoiceActionKind.SetBrightness:await VoiceLevel(order);return;
                 case VoiceActionKind.ToggleMute:await VoiceMute(order.Value!="off");return;

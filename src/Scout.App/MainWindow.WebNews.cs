@@ -33,7 +33,7 @@ public partial class MainWindow
         WatchAgenda();
         WatchOwn();
         ResumeCountdown();
-        WatchDictation();
+        WatchDictation();WatchTalk();
         IsVisibleChanged+=(_,_)=>RefreshSmallGlass();
         Closed+=(_,_)=>{newsWatch.Stop();newsNotice?.Leave(atOnce:true);clipboardWatch?.Dispose();DropAwayGlass();};
     }

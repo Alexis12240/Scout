@@ -63,6 +63,7 @@ public partial class MainWindow
     {
         if(asked.Page is not {} page||MusicOrder.Address(page.Id,asked.Song) is not {} address)return;
         QueryBox.Clear();
+        if(!IsVisible)ShowScout();
         var known=webWidgets.GetValueOrDefault(page.Id);
         // Out of sight in the large panel, it comes to the small window: the search takes the place of what was playing anyway.
         if(!InLargePanel(page))CloseLargeTab(page.Id,evenPlaying:true);

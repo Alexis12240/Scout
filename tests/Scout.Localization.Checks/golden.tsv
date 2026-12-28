@@ -3169,6 +3169,10 @@ K	Settings.StartupHint	es-MX	Iniciar Scout al entrar en Windows.
 K	Settings.StartupHint	en-US	Start Scout when you sign in to Windows.
 K	Settings.System	es-MX	Sistema
 K	Settings.System	en-US	System
+K	Settings.TalkPlace	es-MX	Dónde te escucha
+K	Settings.TalkPlace	en-US	Where it listens
+K	Settings.TalkPlaceHint	es-MX	Cuando le hablas sin tener Scout abierto.
+K	Settings.TalkPlaceHint	en-US	When you talk to Scout without having it open.
 K	Settings.Theme	es-MX	Tema
 K	Settings.Theme	en-US	Theme
 K	Settings.ThemeHint	es-MX	Elige claro, oscuro o el tema de Windows. La barra y los resultados siempre son oscuros.
@@ -4185,6 +4189,10 @@ K	Surface.98	es-MX	No se pudo consultar la lista:
 K	Surface.98	en-US	Could not read the list: 
 K	Surface.99	es-MX	Tarjetas: consultando…
 K	Surface.99	en-US	Graphics cards: reading…
+K	TalkPlace.Capsule	es-MX	Una pieza
+K	TalkPlace.Capsule	en-US	One piece
+K	TalkPlace.Edge	es-MX	Se asoma
+K	TalkPlace.Edge	en-US	Peeks out
 K	Telemetry.Background	es-MX	Actualización en segundo plano
 K	Telemetry.Background	en-US	Background refresh
 K	Telemetry.Header	es-MX	Medición de esta sesión (ventana máxima 128 por vía; no certifica objetivos):\n
@@ -4459,6 +4467,8 @@ K	Voice.NoVolume	es-MX	No se pudo cambiar el volumen
 K	Voice.NoVolume	en-US	Could not change the volume
 K	Voice.NothingPlaying	es-MX	No hay nada sonando
 K	Voice.NothingPlaying	en-US	Nothing is playing
+K	Voice.Opening	es-MX	Abriendo {0}
+K	Voice.Opening	en-US	Opening {0}
 K	Voice.Paused	es-MX	Música en pausa
 K	Voice.Paused	en-US	Music paused
 K	Voice.Playing	es-MX	Música en marcha
@@ -6727,6 +6737,13 @@ C	scout-pref-dispositivo-del-motor-nativo	Category	en-US	Scout
 C	scout-pref-dispositivo-del-motor-nativo	Detail	es-MX	Abrir este ajuste de Scout.
 C	scout-pref-dispositivo-del-motor-nativo	Detail	en-US	Open this Scout setting.
 C	scout-pref-dispositivo-del-motor-nativo	Aliases	*	scout Dispositivo del motor nativo Native engine device   Native engine device · Scout
+C	scout-pref-donde-escucha	Title	es-MX	Dónde te escucha · Scout
+C	scout-pref-donde-escucha	Title	en-US	Where it listens · Scout
+C	scout-pref-donde-escucha	Category	es-MX	Scout
+C	scout-pref-donde-escucha	Category	en-US	Scout
+C	scout-pref-donde-escucha	Detail	es-MX	Abrir este ajuste de Scout.
+C	scout-pref-donde-escucha	Detail	en-US	Open this Scout setting.
+C	scout-pref-donde-escucha	Aliases	*	scout Dónde te escucha Where it listens voz hablar escucha hey scout capsula asoma orilla voice talk listen capsule edge  Where it listens · Scout
 C	scout-pref-ejecutable-nativo	Title	es-MX	Ejecutable nativo · Scout
 C	scout-pref-ejecutable-nativo	Title	en-US	Native executable · Scout
 C	scout-pref-ejecutable-nativo	Category	es-MX	Scout
@@ -7641,36 +7658,37 @@ P	0	scout-pref-ejecutable-nativo
 P	1	scout-pref-modelo-nativo
 P	2	scout-pref-movimiento
 P	3	scout-pref-entrada
-P	4	scout-pref-rebote
-P	5	scout-pref-oscurecimiento
-P	6	scout-pref-tema
-P	7	scout-pref-tipografia
-P	8	scout-pref-transparencia
-P	9	scout-pref-actualizaciones
-P	10	scout-pref-atajo-alternativo
-P	11	scout-pref-barra-compacta
-P	12	scout-pref-buscar-actualizaciones
-P	13	scout-pref-desplazamiento-suavizado
-P	14	scout-pref-favoritos-automaticos
-P	15	scout-pref-iconos-de-controles
-P	16	scout-pref-idioma-de-la-interfaz
-P	17	scout-pref-inicio-automatico
-P	18	scout-pref-monitor-de-apertura
-P	19	scout-pref-nucleo-de-indexacion-ntfs
-P	20	scout-pref-preferencias-de-busqueda-locales
-P	21	scout-pref-recordar-mis-elecciones-de-busqueda
-P	22	scout-pref-tecla-windows
-P	23	scout-pref-color-de-scout
-P	24	scout-pref-mascota-de-scout
-P	25	scout-pref-alcance-del-siguiente-plan
-P	26	scout-pref-busqueda-por-significado
-P	27	scout-pref-contenido-multimedia
-P	28	scout-pref-dispositivo-del-motor-nativo
-P	29	scout-pref-idioma-del-texto-en-imagenes
-P	30	scout-pref-leer-texto-de-imagenes
-P	31	scout-pref-motor
-P	32	scout-pref-ocr-selectivo-de-paginas-pdf
-P	33	scout-pref-procesamiento
-P	34	scout-pref-rutas-efectivas-del-motor
-P	35	scout-pref-transcribir-audio
-P	36	scout-pref-lo-ultimo-que-abriste
+P	4	scout-pref-donde-escucha
+P	5	scout-pref-rebote
+P	6	scout-pref-oscurecimiento
+P	7	scout-pref-tema
+P	8	scout-pref-tipografia
+P	9	scout-pref-transparencia
+P	10	scout-pref-actualizaciones
+P	11	scout-pref-atajo-alternativo
+P	12	scout-pref-barra-compacta
+P	13	scout-pref-buscar-actualizaciones
+P	14	scout-pref-desplazamiento-suavizado
+P	15	scout-pref-favoritos-automaticos
+P	16	scout-pref-iconos-de-controles
+P	17	scout-pref-idioma-de-la-interfaz
+P	18	scout-pref-inicio-automatico
+P	19	scout-pref-monitor-de-apertura
+P	20	scout-pref-nucleo-de-indexacion-ntfs
+P	21	scout-pref-preferencias-de-busqueda-locales
+P	22	scout-pref-recordar-mis-elecciones-de-busqueda
+P	23	scout-pref-tecla-windows
+P	24	scout-pref-color-de-scout
+P	25	scout-pref-mascota-de-scout
+P	26	scout-pref-alcance-del-siguiente-plan
+P	27	scout-pref-busqueda-por-significado
+P	28	scout-pref-contenido-multimedia
+P	29	scout-pref-dispositivo-del-motor-nativo
+P	30	scout-pref-idioma-del-texto-en-imagenes
+P	31	scout-pref-leer-texto-de-imagenes
+P	32	scout-pref-motor
+P	33	scout-pref-ocr-selectivo-de-paginas-pdf
+P	34	scout-pref-procesamiento
+P	35	scout-pref-rutas-efectivas-del-motor
+P	36	scout-pref-transcribir-audio
+P	37	scout-pref-lo-ultimo-que-abriste

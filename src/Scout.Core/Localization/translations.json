@@ -13817,6 +13817,41 @@
       "en-US": "System default"
     },
     {
+      "key": "Settings.TalkPlace",
+      "field": "SettingsTalkPlace",
+      "scope": "Scout.App",
+      "es-MX": "Dónde te escucha",
+      "en-US": "Where it listens"
+    },
+    {
+      "key": "Settings.TalkPlaceHint",
+      "field": "SettingsTalkPlaceHint",
+      "scope": "Scout.App",
+      "es-MX": "Cuando le hablas sin tener Scout abierto.",
+      "en-US": "When you talk to Scout without having it open."
+    },
+    {
+      "key": "TalkPlace.Capsule",
+      "field": "TalkPlaceCapsule",
+      "scope": "Scout.App",
+      "es-MX": "Una pieza",
+      "en-US": "One piece"
+    },
+    {
+      "key": "TalkPlace.Edge",
+      "field": "TalkPlaceEdge",
+      "scope": "Scout.App",
+      "es-MX": "Se asoma",
+      "en-US": "Peeks out"
+    },
+    {
+      "key": "Voice.Opening",
+      "field": "VoiceOpening",
+      "scope": "Scout.App",
+      "es-MX": "Abriendo {0}",
+      "en-US": "Opening {0}"
+    },
+    {
       "key": "Voice.StudioSubtitle",
       "field": "VoiceStudioSubtitle",
       "scope": "Scout.App",

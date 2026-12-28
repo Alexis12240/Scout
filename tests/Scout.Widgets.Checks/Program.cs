@@ -834,6 +834,55 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(WebWidgetCatalog.Presets.All(page => WebSession.Leaving(page.Id, []).Count > 0 && WebSession.Owns(WebSession.Leaving(page.Id, []), new Uri(page.Url).Host)), "Every page of the catalog has its site");
 }
 
+// The mascot while it listens.
+{
+    ListeningPose Run(MascotListening ear, double seconds, Func<double, double>? voice = null)
+    {
+        for (double at = 0; at < seconds; at += 1 / 60d) { if (voice is not null) ear.Hear(voice(at)); ear.Advance(1 / 60d); }
+        return ear.Pose;
+    }
+    // Four syllables a second over a quiet room, as loud as asked.
+    static Func<double, double> Talk(double top) => at => at % .25 < .14 ? top : top - 16;
+    double Moved(MascotListening ear, double seconds, Func<double, double> voice)
+    {
+        double most = 0;
+        for (double at = 0; at < seconds; at += 1 / 60d) { ear.Hear(voice(at)); ear.Advance(1 / 60d); most = Math.Max(most, Math.Abs(ear.Pose.Tilt)); }
+        return most;
+    }
+    var ear = new MascotListening();
+    Check(!ear.Active, "Without listening the mascot has nothing to do");
+    ear.Sleep();
+    Check(Run(ear, 1) is { Round: > .9, EyeHeight: < 6, Turn: 0 } && ear.Attending, "Before being sure it is a ball with its eyes closed");
+    ear.Attend(); var awake = Run(ear, 1.5);
+    Check(awake.Round < .02 && awake.EyeHeight > 45 && Math.Abs(awake.Turn - 90) < 1, "It wakes turning into the star, with its eyes open");
+    ear.Hear(-70); double still = Moved(ear, 1, _ => -70); int none = ear.Beats;
+    double lively = Moved(ear, 2, Talk(-28)); int beats = ear.Beats;
+    Check(none == 0 && beats is >= 6 and <= 10 && lively > still + 5, $"Each syllable moves it and a silent room does not ({none}, {beats}, {still:0.0} and {lively:0.0} degrees)");
+    MascotListening.Usual = -28; Run(ear, 1.5, Talk(-28)); int normal = ear.Loudness; Run(ear, 1.5, Talk(-6)); int loud = ear.Loudness; double wide = ear.Pose.EyeHeight;
+    MascotListening.Usual = -28; Run(ear, 2.5, Talk(-43)); int soft = ear.Loudness; double narrow = ear.Pose.EyeHeight;
+    Check(normal == 0 && loud == 1 && soft == -1 && wide > narrow + 15, $"Loud it opens its eyes and quiet it squints ({normal}, {loud}, {soft}; {wide:0} and {narrow:0})");
+    for (int i = 0; i < 400; i++)
+    {
+        ear.Hear(i % 7 == 0 ? 0 : -60); ear.Advance(i % 50 == 0 ? 3 : 1 / 60d);
+        var wild = ear.Pose;
+        if (!double.IsFinite(wild.Tilt + wild.BodyX + wild.BodyY + wild.Turn) || Math.Abs(wild.BodyX) > 60 || Math.Abs(wild.BodyY) > 60 || wild.Stretch is < -.2 or > .13 || wild.Reach(0) is < .69 or > 1.47) throw new Exception($"FAIL: with any sound it stays inside its place ({wild})");
+    }
+    Check(true, "With any sound, and with late frames, it stays inside its place");
+    ear.Hear(double.NaN); ear.Hear(double.NegativeInfinity);
+    ear.Understand(); Check(!ear.Attending && ear.Active, "Having understood it no longer attends");
+    Run(ear, 2.5); Check(!ear.Active && ear.Pose is { Tilt: 0, BodyX: 0, Turn: 0, Round: 0, Stretch: 0 }, "And it goes back to being the star of always");
+}
+// Where Scout listens without its bar.
+{
+    var folder = Directory.CreateTempSubdirectory("scout-talk-").FullName;
+    Check(ScoutSettings.Load(folder).TalkPlace == TalkPlaces.Capsule, "Scout listens in one piece from the start");
+    var kept = ScoutSettings.Load(folder); kept.TalkPlace = TalkPlaces.Edge; kept.Save(folder);
+    Check(ScoutSettings.Load(folder).TalkPlace == TalkPlaces.Edge, "Peeking out of the edge is remembered");
+    kept.TalkPlace = "gone"; kept.Save(folder);
+    Check(TalkPlaces.Normalize(ScoutSettings.Load(folder).TalkPlace) == TalkPlaces.Capsule, "An unknown place is the usual one");
+    Directory.Delete(folder, true);
+}
+
 Console.WriteLine($"OK {checks} checks passed.");
 
 sealed class QuickLevelToggleHarness

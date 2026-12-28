@@ -187,6 +187,15 @@ public static class EntranceModes
     public static UiString? Label(string mode)=>mode switch{Capsule=>UiStrings.EntranceCapsule,Gather=>UiStrings.EntranceGather,Fade=>UiStrings.EntranceFade,None=>UiStrings.EntranceNone,_=>null};
 }
 
+/// <summary><see cref="ScoutSettings.TalkPlace"/> values: where Scout listens when its bar is not on screen.</summary>
+public static class TalkPlaces
+{
+    public const string Capsule="Capsule",Edge="Edge";
+    public static readonly string[] All=[Capsule,Edge];
+    public static string Normalize(string? place)=>place==Edge?Edge:Capsule;
+    public static UiString? Label(string place)=>place switch{Capsule=>UiStrings.TalkPlaceCapsule,Edge=>UiStrings.TalkPlaceEdge,_=>null};
+}
+
 /// <summary><see cref="ScoutSettings.WidgetBounce"/> values.</summary>
 public static class WidgetBounces
 {
