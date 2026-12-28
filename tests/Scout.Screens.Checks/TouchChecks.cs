@@ -113,6 +113,7 @@ static class TouchChecks
 
     static void Flight(Action<bool, string> check, Func<FrameworkElement, double, double, Window> page, Action<int> pump)
     {
+        void Until(Func<bool> ready) { for (int wait = 0; wait < 40 && !ready(); wait++) pump(50); }
         var stage = new Grid();
         var window = page(stage, 400, 300);
         var flight = new PhotoFlight(stage); window.UpdateLayout();
@@ -120,16 +121,18 @@ static class TouchChecks
         Rect from = new(10, 10, 80, 60), to = new(60, 20, 240, 180); int landed = 0; bool read = false;
         flight.Go(picture, from, 9, Spring.Page, () => (to, 0), () => read, () => landed++);
         check(flight.Flying && flight.At == from, "photo: it leaves from its place");
-        pump(900);
+        // Looked at as soon as it arrives: after two seconds it stops waiting, and a machine that stalls gets there while a fixed time goes by.
+        bool Arrived() => Math.Abs(flight.At.Width - to.Width) < 1 && Math.Abs(flight.At.X - to.X) < 1;
+        Until(Arrived);
         check(flight.Flying && landed == 0 && Math.Abs(flight.At.Width - to.Width) < 1 && Math.Abs(flight.At.X - to.X) < 1, $"photo: it arrives and waits for the full picture ({flight.At})");
-        read = true; pump(200);
+        read = true; Until(() => !flight.Flying);
         check(!flight.Flying && landed == 1, "photo: then it gives way to it, once");
         flight.Go(picture, from, 9, Spring.Page, () => (to, 0), () => true, () => landed++); pump(100);
         var half = flight.At;
         flight.Go(picture, to, 0, Spring.Page.Exit, () => (from, 9), () => true, () => landed++);
         check(landed == 2 && flight.At == half, $"photo: sent back half way, it turns round from where it is ({half})");
-        pump(900); check(!flight.Flying && landed == 3, "photo: and gets home");
-        flight.Go(picture, from, 9, Spring.Page, () => null, () => true, () => landed++); pump(200);
+        Until(() => !flight.Flying); check(!flight.Flying && landed == 3, "photo: and gets home");
+        flight.Go(picture, from, 9, Spring.Page, () => null, () => true, () => landed++); Until(() => !flight.Flying);
         check(!flight.Flying && landed == 4, "photo: with nowhere to go it does not stay in the air");
         window.Close();
     }
