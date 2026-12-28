@@ -212,7 +212,7 @@ internal static partial class Program
     {
         using(var writer=new BinaryWriter(File.Create(Path.Combine(folder,"tone.wav"))))
         {
-            const int rate=8000,length=rate*seconds;
+            const int rate=8000;int length=rate*seconds;
             writer.Write("RIFF"u8);writer.Write(36+length);writer.Write("WAVEfmt "u8);writer.Write(16);writer.Write((short)1);writer.Write((short)1);
             writer.Write(rate);writer.Write(rate);writer.Write((short)1);writer.Write((short)8);writer.Write("data"u8);writer.Write(length);
             for(int at=0;at<length;at++)writer.Write((byte)(128+60*Math.Sin(at*2*Math.PI*440/rate)));
