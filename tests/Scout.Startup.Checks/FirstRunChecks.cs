@@ -67,10 +67,20 @@ internal static partial class Program
         OpenAgain();Check(Page() is null,"update: the same version does not greet twice");
         settings.LastSeenVersion="0.13.55";OpenAgain();Hello();Call(window,"CloseInternalPage",true);OpenAgain();
         Check(Page() is null,"update: closing it any other way counts too");
+        // The trial downloads of a version share its number: another one greets once too.
+        string greeted=Path.Combine(ScoutSettings.DataDirectory,"greeted-build");string build=File.ReadAllText(greeted);
+        Check(build.Length>0,"update: it knows which build it is");
+        File.WriteAllText(greeted,"another");OpenAgain();Hello();Call(window,"CloseInternalPage",true);
+        Check(File.ReadAllText(greeted)==build,"update: another download of the same version greets, and is remembered");
+        OpenAgain();Check(Page() is null,"update: the same download does not greet twice");
+        File.Delete(greeted);OpenAgain();Hello();Call(window,"CloseInternalPage",true);
+        File.WriteAllText(greeted,"another");File.WriteAllText(mark,"1");OpenAgain();
+        Check(Page() is not UpdateGreeting,"update: a first time left halfway goes before the greeting of a download");
+        if(Page() is not null)Call(window,"CloseInternalPage",true);File.Delete(mark);
         // Someone who comes from before the wizard existed gets the whole tour, once.
         settings.OnboardingCompleted=false;settings.LastSeenVersion="";OpenAgain();
         Check(App.SuppressAutomaticStartup?Page() is null:Wizard().CurrentStep==0,"update: from a version without a wizard, the tour");
-        Check(settings.LastSeenVersion==version,"update: and the greeting of this version is not left for later");
+        Check(settings.LastSeenVersion==version&&File.ReadAllText(greeted)==build,"update: and the greeting of this version is not left for later");
         if(Page() is not null)await Press(Wizard(),"SkipButton");
         settings.OnboardingCompleted=true;settings.WakeWordEnabled=false;settings.WakeWordProfileJson="";settings.Save();window.Hide();
     }
