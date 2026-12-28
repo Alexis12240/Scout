@@ -1762,6 +1762,7 @@ public partial class MainWindow : Window
     {
         if(exiting||ManualInitialization)return;
         AudioCaptureService.EnsureNativeRmsAcceleratorRegistered();
+        Task.Run(OtherSounds.Music.Recover).Observe("music-volume");
         if(wakeWordService is not null)
         {
             wakeWordService.WakeWordDetected-=OnWakeWordDetected;
@@ -2368,6 +2369,7 @@ public partial class MainWindow : Window
             dictation.Dispose();
             dictation=null;
         }
+        OtherSounds.Music.Finish(TimeSpan.FromSeconds(1));
         dictationEnhancer?.Dispose();dictationEnhancer=null;
         if(wakeWordService is not null)
         {

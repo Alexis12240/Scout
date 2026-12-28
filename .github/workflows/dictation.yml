@@ -8,6 +8,8 @@ on:
       - src/Scout.App/Audio*.cs
       - src/Scout.App/Dictation*.cs
       - src/Scout.App/NativeWhisperApi.cs
+      - src/Scout.App/OtherSounds.cs
+      - src/Scout.Core/MusicDucking.cs
       - src/Scout.App/LiveRecognizer.cs
       - src/Scout.App/Scout.App.csproj
       - src/Scout.Core/ModelCatalog.cs

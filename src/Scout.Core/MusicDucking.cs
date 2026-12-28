@@ -1,0 +1,197 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+namespace Scout.Core;
+
+/// <summary>What one program is playing, with its own volume: the one Windows keeps for each program, not that of the speakers.</summary>
+public abstract class SoundSession
+{
+    /// <summary>This very sound.</summary>
+    public abstract string Id{get;}
+    /// <summary>The program it belongs to. Windows remembers the volume for it, also after it closes.</summary>
+    public abstract string Program{get;}
+    public abstract bool Playing{get;}
+    /// <summary>0 to 1.</summary>
+    public abstract float Volume{get;set;}
+}
+
+/// <summary>
+/// While the microphone is open, what other programs play goes down, and comes back when it closes. Windows remembers the volume of
+/// each program, so what is owed is written down before touching anything: if Scout ends badly, the next one pays it back.
+/// A volume that somebody moved meanwhile is theirs and is left alone.
+/// </summary>
+/// <param name="sessions">What is being played now by other programs.</param>
+/// <param name="file">Where what is owed is written down.</param>
+public sealed class MusicDucking(Func<IReadOnlyList<SoundSession>> sessions,Func<string> file,Action<Exception> tolerated)
+{
+    /// <summary>What is left of the volume, some 16 decibels less: it is still heard, and the voice is over it.</summary>
+    public const float Left=.15f;
+    const float Same=.02f,Audible=.02f;
+    const int Steps=8;
+    /// <summary>How long going down and coming back take, and how long it waits before coming back: «pausa» must not make the song
+    /// louder for a moment just before it stops.</summary>
+    public TimeSpan Down{get;init;}=TimeSpan.FromMilliseconds(120);
+    public TimeSpan Up{get;init;}=TimeSpan.FromMilliseconds(400);
+    public TimeSpan Before{get;init;}=TimeSpan.FromMilliseconds(350);
+
+    public sealed class Debt
+    {
+        public string Id{get;set;}="";
+        public string Program{get;set;}="";
+        public float Was{get;set;}
+        /// <summary>The last volume that Scout gave it.</summary>
+        public float Now{get;set;}
+    }
+
+    readonly object gate=new();
+    readonly object work=new();
+    List<Debt>? owed; // Guarded by work.
+    bool wanted,lowered;
+    Task? running;
+
+    /// <summary>The microphone opens. It does not wait.</summary>
+    public void Begin()=>Want(true);
+    /// <summary>The microphone closed. It does not wait either.</summary>
+    public void End()=>Want(false);
+
+    void Want(bool low)
+    {
+        lock(gate)
+        {
+            wanted=low;
+            Monitor.PulseAll(gate);
+            if(running is null&&wanted!=lowered)running=Task.Run(Follow);
+        }
+    }
+
+    void Follow()
+    {
+        while(true)
+        {
+            bool low;
+            lock(gate)
+            {
+                if(wanted==lowered){running=null;Monitor.PulseAll(gate);return;}
+                low=wanted;
+                if(!low&&Before>TimeSpan.Zero)
+                {
+                    // It is opened again right away: it never came back up.
+                    var until=DateTime.UtcNow+Before;
+                    while(!wanted&&!hurry&&DateTime.UtcNow<until)Monitor.Wait(gate,until-DateTime.UtcNow is {Ticks:>0} left?left:TimeSpan.FromMilliseconds(1));
+                    if(wanted)continue;
+                }
+            }
+            try{lock(work){if(low)Lower();else Return();}}
+            catch(Exception error){tolerated(error);}
+            lock(gate)lowered=low;
+        }
+    }
+    volatile bool hurry;
+
+    /// <summary>Scout is leaving: everything goes back now, and this waits for it, but never for long.</summary>
+    public void Finish(TimeSpan patience)
+    {
+        lock(gate)
+        {
+            hurry=true;wanted=false;
+            Monitor.PulseAll(gate);
+            if(running is null&&lowered)running=Task.Run(Follow);
+            var until=DateTime.UtcNow+patience;
+            while(running is not null&&until-DateTime.UtcNow is {Ticks:>0} left)Monitor.Wait(gate,left);
+            hurry=false;
+        }
+    }
+
+    /// <summary>The Scout before this one ended without giving the volume back.</summary>
+    public void Recover()
+    {
+        lock(gate)if(lowered||running is not null)return;
+        try{lock(work)if(Owed.Count>0)Return(slowly:false);}
+        catch(Exception error){tolerated(error);}
+    }
+
+    List<Debt> Owed=>owed??=Read();
+
+    void Lower()
+    {
+        // A program that closed while it was low comes back low: what it had is what was owed to it.
+        var before=Owed;
+        var lowering=new List<(SoundSession Sound,Debt Debt)>();
+        foreach(var sound in sessions())
+        {
+            if(!sound.Playing)continue;
+            float volume=sound.Volume;
+            var old=Find(before,sound);
+            float was=old is not null&&Math.Abs(volume-old.Now)<Same?old.Was:volume;
+            if(was<Audible)continue;
+            lowering.Add((sound,new(){Id=sound.Id,Program=sound.Program,Was=was,Now=was*Left}));
+        }
+        owed=[..before.Where(debt=>!lowering.Any(one=>one.Debt.Id==debt.Id||one.Debt.Program==debt.Program)),..lowering.Select(one=>one.Debt)];
+        if(lowering.Count==0)return;
+        Write();
+        Move([..lowering.Select(one=>(one.Sound,one.Debt,one.Sound.Volume,one.Debt.Was*Left))],Down);
+    }
+
+    void Return(bool slowly=true)
+    {
+        var paid=new HashSet<Debt>();
+        var rising=new List<(SoundSession,Debt,float,float)>();
+        foreach(var sound in sessions())
+        {
+            if(Find(Owed,sound) is not {} debt)continue;
+            float volume=sound.Volume;
+            paid.Add(debt);
+            if(Math.Abs(volume-debt.Now)<Same)rising.Add((sound,debt,volume,debt.Was));
+        }
+        Move(rising,slowly&&!hurry?Up:TimeSpan.Zero);
+        // What is owed to a program that is no longer there waits for it.
+        owed=[..Owed.Where(debt=>!paid.Contains(debt))];
+        Write();
+    }
+
+    static Debt? Find(List<Debt> debts,SoundSession sound)=>debts.FirstOrDefault(debt=>debt.Id==sound.Id)??debts.FirstOrDefault(debt=>debt.Program==sound.Program);
+
+    void Move(List<(SoundSession Sound,Debt Debt,float From,float To)> moves,TimeSpan time)
+    {
+        if(moves.Count==0)return;
+        int steps=time>TimeSpan.Zero?Steps:1;
+        var last=new Dictionary<SoundSession,float>();
+        for(int step=1;step<=steps;step++)
+        {
+            if(hurry)step=steps;
+            foreach(var (sound,debt,from,to) in moves)
+            {
+                try
+                {
+                    // Somebody took hold of it on the way.
+                    if(last.TryGetValue(sound,out float mine)&&Math.Abs(sound.Volume-mine)>Same)continue;
+                    float next=step==steps?to:from+(to-from)*step/steps;
+                    sound.Volume=next;last[sound]=next;
+                }
+                catch(Exception error){if(step==steps)tolerated(error);} // The program closed meanwhile.
+            }
+            if(step<steps)Thread.Sleep(time/steps);
+        }
+    }
+
+    List<Debt> Read()
+    {
+        try{return File.Exists(file())?JsonSerializer.Deserialize<List<Debt>>(File.ReadAllText(file()))?.Where(debt=>debt is {Was:>0 and <=1,Now:>=0 and <=1}).ToList()??[]:[];}
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException or JsonException){tolerated(error);return [];}
+    }
+
+    void Write()
+    {
+        try
+        {
+            if(Owed.Count==0){if(File.Exists(file()))File.Delete(file());return;}
+            Directory.CreateDirectory(Path.GetDirectoryName(file())!);
+            File.WriteAllText(file(),JsonSerializer.Serialize(Owed));
+        }
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException){tolerated(error);}
+    }
+}

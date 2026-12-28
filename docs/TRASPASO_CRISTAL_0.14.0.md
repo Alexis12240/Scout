@@ -354,6 +354,8 @@ Alexis eligió una sola pieza de cristal, o asomarse por la orilla de abajo, y q
 - **El movimiento** es `MascotListening`, sin WPF. Es el único gesto en el que el cuerpo cambia de forma; los de `MascotReaction` siguen rígidos. Usa el volumen antes de la ganancia automática (`Decibels`), porque después susurrar y gritar suenan igual, y aprende cuánto es lo normal en cada micrófono. No guarda sonido.
 - **En Ajustes, Voz:** «Dónde te escucha» (`TalkPlace`). Por la orilla de abajo el cristal sale recto, sin ensancharse en la base.
 
+- **La música baja** mientras el micrófono está abierto y regresa al cerrarse (`MusicDucking`, `OtherSounds`), por cualquier forma de hablarle. Baja cada programa al 15 % de lo que tenía, no el volumen de Windows, así que no choca con «sube el volumen al setenta». Lo que se debe se escribe antes de tocar nada: si Scout se cierra mal, lo devuelve al volver a abrir. Un volumen que alguien movió mientras tanto se respeta.
+
 Se prueba con `Scout.Widgets.Checks` (movimiento) y `Scout.Startup.Checks -- --talk` (cápsula, con imágenes). Falta oírlo con un micrófono de verdad.
 
 ## Órdenes dichas de otra manera (28 de diciembre): en `feature/cristal-ordenes-voz`, sin unir y sin verse en la laptop
