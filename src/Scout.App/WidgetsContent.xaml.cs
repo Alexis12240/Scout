@@ -46,6 +46,7 @@ public partial class WidgetsContent : UserControl
     {
         InitializeComponent();
         Heading.Text="Widgets";
+        PrepareArranging();
         AutomationProperties.SetName(CloseButton,English?"Close the widgets":"Cerrar los widgets");
         CloseButton.ToolTip=English?"Close (Esc)":"Cerrar (Esc)";
         TaskLabel.Text=English?"What Scout is doing":"Lo que Scout está haciendo";

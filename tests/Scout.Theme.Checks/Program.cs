@@ -219,7 +219,7 @@ internal static class Program
    foreach(var widgets in new[]{full,empty})
    {
     var buttons=Find<Button>(widgets).Where(b=>Shown(b)).ToArray();
-    if(buttons.Length!=(ReferenceEquals(widgets,full)?11:6))throw new Exception("Los widgets enseñan "+buttons.Length+" botones.");
+    if(buttons.Length!=(ReferenceEquals(widgets,full)?12:7))throw new Exception("Los widgets enseñan "+buttons.Length+" botones.");
     if(buttons.Any(b=>b.ActualHeight<32||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))))throw new Exception("Un botón de los widgets es chico o no tiene nombre.");
    }
    {
@@ -242,6 +242,32 @@ internal static class Program
    {
     int closed=0;full.CloseRequested+=()=>closed++;full.CloseButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
     if(closed!=1||!Shown(full.CloseButton))throw new Exception("La equis de los widgets no se ve o no los cierra.");
+   }
+   {
+    // Put in order: one row for each card, dragged to its place, and the order is told whole.
+    void Press(Button button)=>button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+    var place=new Scout.WidgetsContent{Width=400};place.ShowShortcuts([..Scout.Core.WebWidgetCatalog.Presets.Take(4)]);
+    place.ShowOrder([],id=>id!="agenda");
+    IReadOnlyList<string>? told=null;int times=0;place.Arranged+=now=>{told=now;times++;};
+    var black=new Border{Background=new SolidColorBrush(Color.FromRgb(20,20,20)),VerticalAlignment=VerticalAlignment.Top,Child=place};black.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+    host.Content=black;Press(place.ArrangeButton);Layout(black,400,520);
+    var lines=place.ArrangeRows.Children.Cast<Border>().ToArray();
+    if(!place.IsArranging||Shown(place.Cards)||lines.Length!=6||lines.Any(r=>r.ActualHeight<44))throw new Exception("Ordenar no enseña una fila por tarjeta.");
+    var machine=lines.Single(r=>(string)r.Tag=="machine");
+    place.Lift(machine,10);place.DragTo(75);
+    if(told is not null)throw new Exception("El orden se guarda antes de soltar.");
+    Layout(black,400,520);
+    var moving=new RenderTargetBitmap(800,1040,192,192,PixelFormats.Pbgra32);moving.Render(black);
+    var drawn=new PngBitmapEncoder();drawn.Frames.Add(BitmapFrame.Create(moving));using(var arranging=File.Create(Path.Combine(AppContext.BaseDirectory,"arranging.png")))drawn.Save(arranging);
+    place.Drop();
+    if(times!=1||!told!.SequenceEqual(["agenda","tasks","machine","timer","reading","copied","open"]))throw new Exception("Al soltar quedó: "+string.Join(",",told??[]));
+    place.Lift(machine,10);place.DragTo(9999);place.Drop();
+    if(told[^1]!="machine")throw new Exception("Arrastrar hasta abajo no la deja al final.");
+    place.Lift(machine,10);place.Drop();
+    if(times!=2)throw new Exception("Soltar en el mismo lugar guarda otra vez.");
+    Press(place.ArrangeDone);
+    if(place.IsArranging||!place.Movable.Children.Cast<FrameworkElement>().Select(c=>c.Name).SequenceEqual(["AgendaSection","TaskSection","TimerSection","ReadingSection","CopiedSection","OpenSection","MachineSection"]))throw new Exception("Las tarjetas no quedan en el orden elegido.");
+    host.Content=sheet;Layout(sheet,1395,785);
    }
    if(Find<Slider>(full).Any())throw new Exception("Volumen y brillo ya no van en los widgets.");
    full.ShowTask(new(Scout.ScoutTaskKind.Files,"Índice de archivos","Buscando cambios",null),false);

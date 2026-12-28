@@ -48,6 +48,9 @@ public partial class MainWindow
             widgets.TimerPauseRequested+=()=>{if(countdown.Paused)countdown.Resume();else countdown.Pause();panel.Refresh();};
             widgets.TimerRestartRequested+=()=>{countdownNotice?.Leave();countdown.Restart();WatchCountdown();panel.Refresh();};
             ShowCopied(widgets);
+            widgets.Slides=ScoutMotion.Enabled;
+            widgets.ShowOrder(settings.WidgetOrder,id=>id is "open" or ScoutSettings.CopiedWidget||WidgetOn(id));
+            widgets.Arranged+=KeepWidgetOrder;
             widgets.CalendarRequested+=()=>{panel.Leave();OpenPreferences(PreferenceSection.Widgets);};
             widgets.AppointmentOpened+=OpenAppointment;
             widgets.AppointmentPostponed+=PostponeAppointment;
@@ -73,6 +76,13 @@ public partial class MainWindow
             machineTimer.Start();
         }
         finally{widgetsOpening=false;}
+    }
+
+    void KeepWidgetOrder(IReadOnlyList<string> order)
+    {
+        settings.WidgetOrder=[..order];
+        try{settings.Save();}
+        catch(Exception error){NotifyFailure(PlainError.Text(error,UiText.Language));}
     }
 
     (Brush Tint,bool Frosted,double Edge) WidgetsGlass()
