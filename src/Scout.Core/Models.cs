@@ -81,6 +81,8 @@ public sealed class ScoutSettings
     public List<string> QuietWidgets { get; set; } = [];
     /// <summary>The web pages whose notices may say what the message says.</summary>
     public List<string> QuotingWidgets { get; set; } = [];
+    /// <summary>The order the user gave to the cards of the widgets; empty until they change it.</summary>
+    public List<string> WidgetOrder { get; set; } = [];
     public const string CopiedWidget = "copied", AgendaWidget = "agenda";
     public bool CompactLauncher { get; set; } = true;
     public bool SmoothScrolling { get; set; } = true;
@@ -142,7 +144,7 @@ public sealed class ScoutSettings
         value.SemanticNativeRuntimePath??="";value.SemanticNativeModelPath??="";
         value.Media??=new();value.SpeechModel??=ModelCatalog.Automatic;
         value.WakeWordProfileJson??="";value.SpeechLanguage??="auto";value.MicrophoneId??="";
-        value.EnabledWebWidgets??=[];value.EnabledOwnWidgets??=[];value.QuietWidgets??=[];value.QuotingWidgets??=[];
+        value.EnabledWebWidgets??=[];value.EnabledOwnWidgets??=[];value.QuietWidgets??=[];value.QuotingWidgets??=[];value.WidgetOrder??=[];
         value.LastSeenVersion??="";
         return value;
     }
