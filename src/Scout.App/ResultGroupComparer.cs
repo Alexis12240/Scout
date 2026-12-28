@@ -10,7 +10,9 @@ internal sealed class ResultGroupComparer : IComparer
     {
         ResultGroups.Calculator=>-3,
         ResultGroups.BestMatch=>-2,
+        ResultGroups.AlsoIn=>-1,
         ResultGroups.Web=>question?-1:90,
+        ResultGroups.Opened=>0,
         ResultGroups.Scout=>home?4:0,
         ResultGroups.Favorites or ResultGroups.Pinned=>1,
         ResultGroups.AutomaticFavorites or ResultGroups.Frequent=>2,
@@ -23,6 +25,7 @@ internal sealed class ResultGroupComparer : IComparer
         ResultGroups.FilePaths=>11,
         ResultGroups.ContentMatches=>20,
         ResultGroups.Libraries=>30,
+        ResultGroups.ProgramFiles=>40,
         _=>5
     };
     public int Compare(object? a,object? b)

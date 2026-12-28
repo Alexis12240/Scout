@@ -51,5 +51,4 @@ internal sealed class ExtractionWorkPlan
                 graph.Complete(claim,"body-fts-manifest-committed",Current);
         }
     }
-    internal bool Materialized=>store.ExtractionMaterialized(revision);
 }

@@ -13,6 +13,8 @@ public enum MediaPlaybackState
     Paused = 6
 }
 
+/// <param name="MeasuredAt">When the application was at <paramref name="Position"/>, not when the news arrived. Empty if it does not say.</param>
+/// <param name="Rate">How fast it plays: 1 is normal, 1.5 a podcast in a hurry.</param>
 public sealed record NowPlayingSnapshot(
     bool IsAvailable,
     string SourceAppId,
@@ -27,7 +29,9 @@ public sealed record NowPlayingSnapshot(
     TimeSpan Position,
     TimeSpan Duration,
     byte[]? ThumbnailBytes = null,
-    bool CanSeek = false)
+    bool CanSeek = false,
+    DateTimeOffset MeasuredAt = default,
+    double Rate = 1.0)
 {
     public static readonly NowPlayingSnapshot Empty = new(
         IsAvailable: false,
@@ -69,6 +73,8 @@ public sealed record NowPlayingSnapshot(
             && CanSeek == other.CanSeek
             && Position == other.Position
             && Duration == other.Duration
+            && MeasuredAt == other.MeasuredAt
+            && Rate == other.Rate
             && BytesEqual(ThumbnailBytes, other.ThumbnailBytes);
     }
 
@@ -88,6 +94,8 @@ public sealed record NowPlayingSnapshot(
         hash.Add(CanSeek);
         hash.Add(Position);
         hash.Add(Duration);
+        hash.Add(MeasuredAt);
+        hash.Add(Rate);
         if (ThumbnailBytes is { Length: > 0 } bytes)
         {
             hash.Add(bytes.Length);

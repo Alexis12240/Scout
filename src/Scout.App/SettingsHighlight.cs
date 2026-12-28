@@ -70,7 +70,11 @@ internal sealed class SettingsHighlight : Window
             mouseHook=SetWindowsHookEx(14,mouseCallback,GetModuleHandle(null),0);
             GetWindowThreadProcessId(target,out uint pid);
             locationHook=SetWinEventHook(0x800B,0x800B,IntPtr.Zero,locationCallback,pid,0,0);
-            BeginAnimation(OpacityProperty,new DoubleAnimation(1,0,TimeSpan.FromMilliseconds(300)){BeginTime=TimeSpan.FromMilliseconds(1700)});
+            if(Glass.Motion.Level!=Glass.MotionLevel.None)
+            {
+                var fade=Glass.Motion.Fade(0,1);fade.BeginTime=expires-DateTime.UtcNow-fade.Duration.TimeSpan;
+                BeginAnimation(OpacityProperty,fade);
+            }
             timer.Start();
         };
     }
@@ -103,7 +107,6 @@ internal sealed class SettingsHighlight : Window
     [DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int width,int height,uint flags);
     [DllImport("user32.dll")]static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
     [DllImport("gdi32.dll")]static extern IntPtr CreateRoundRectRgn(int left,int top,int right,int bottom,int ellipseWidth,int ellipseHeight);
-    [DllImport("gdi32.dll")]static extern IntPtr CreateRectRgn(int left,int top,int right,int bottom);
     [DllImport("gdi32.dll")]static extern int CombineRgn(IntPtr destination,IntPtr first,IntPtr second,int mode);
     [DllImport("gdi32.dll")]static extern bool DeleteObject(IntPtr value);
     [DllImport("user32.dll")]static extern int SetWindowRgn(IntPtr window,IntPtr region,bool redraw);

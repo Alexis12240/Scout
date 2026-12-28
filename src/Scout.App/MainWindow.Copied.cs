@@ -24,6 +24,7 @@ public partial class MainWindow
             if(webWidgetSizes.Opened(id)&&WebWidgetCatalog.FindById(id) is {} page)EraseSession(page).Observe("web-widget-erase");
         WatchPages();
         RefreshAgenda();
+        RefreshTimerCapsule();
         RefreshShortcuts();
         AskPageIcons().Observe("web-widget-icons");
     }
@@ -66,20 +67,62 @@ public partial class MainWindow
         watch=clipboardWatch=new((text,moment)=>Dispatcher.BeginInvoke(()=>{if(ReferenceEquals(watch,clipboardWatch))copiedTexts.Heard(text,moment);}));
     }
 
-    void RefreshCopied(){if(widgetsPanel is {} panel)panel.Widgets.ShowCopied(copiedTexts.Items);}
+    void RefreshCopied(){if(widgetsPanel is {} panel)ShowCopiedTexts(panel.Widgets);}
+
+    void ShowCopiedTexts(WidgetsContent widgets)
+    {
+        bool on=WidgetOn(ScoutSettings.CopiedWidget);
+        widgets.ShowCopied(copiedTexts.Items,on?EnglishLevels?"Nothing yet. What you copy shows here.":"Nada todavía. Aquí sale lo que copias.":EnglishLevels?"Off: Scout does not look at what you copy.":"Apagado: Scout no mira lo que copias.",off:!on);
+    }
+
+    void TurnOnCopied()
+    {
+        // Settings keep their own copy while they are open and would write over this.
+        if(activePreferences is not null){widgetsPanel?.Leave();OpenPreferences(PreferenceSection.Widgets);return;}
+        if(WidgetOn(ScoutSettings.CopiedWidget))return;
+        settings.EnabledOwnWidgets.Add(ScoutSettings.CopiedWidget);
+        try{settings.Save();}
+        catch(Exception error)
+        {
+            settings.EnabledOwnWidgets.Remove(ScoutSettings.CopiedWidget);
+            NotifyFailure(PlainError.Text(error,UiText.Language));
+            return;
+        }
+        WatchCopies();
+        RefreshCopied();
+    }
 
     void ShowCopied(WidgetsContent widgets)
     {
-        widgets.ShowCopied(copiedTexts.Items);
+        ShowCopiedTexts(widgets);
+        widgets.CopiedTurnedOn+=TurnOnCopied;
         widgets.CopyAgain=CopyAgain;
-        widgets.CopiedCleared+=copiedTexts.Clear;
+        widgets.CopiedCleared+=AskToClearCopied;
+        widgets.CopiedRemoved+=text=>
+        {
+            int at=copiedTexts.Remove(text);
+            if(at>=0)widgets.OfferCopiedBack(()=>copiedTexts.Restore(text,at));
+        };
     }
 
-    bool CopyAgain(string text)
+    /// <summary>All of them at once cannot be taken back, so it asks first.</summary>
+    void AskToClearCopied()
     {
-        uint before=ClipboardWatch.Moment;
-        try{Clipboard.SetText(text);return true;}
-        catch(ExternalException){NotifyFailure(UiText.Get(UiStrings.ClipboardBusyTryAgain),()=>CopyAgain(text));return false;}
-        finally{copiedTexts.PutBack(before,ClipboardWatch.Moment);}
+        int count=copiedTexts.Items.Count;
+        if(count==0)return;
+        var question=count==1?new Question(UiText.Get(UiStrings.AskClearCopiedOne),UiText.Get(UiStrings.AskClearCopiedAfterOne),UiText.Get(UiStrings.AskClearCopiedAction),Destroys:true)
+            :new Question(UiText.Get(UiStrings.AskClearCopied,count),UiText.Get(UiStrings.AskClearCopiedAfter),UiText.Get(UiStrings.AskClearCopiedAction),Destroys:true);
+        if(ConfirmDialog.Ask(this,question))copiedTexts.Clear();
+    }
+
+    async Task<bool> CopyAgain(string text)
+    {
+        try
+        {
+            var written=await SharedClipboard.SetText(text);
+            copiedTexts.PutBack(written.Before,written.After);
+            return true;
+        }
+        catch(ExternalException){NotifyFailure(UiText.Get(UiStrings.ClipboardBusyTryAgain),()=>CopyAgain(text).Observe("copy"));return false;}
     }
 }

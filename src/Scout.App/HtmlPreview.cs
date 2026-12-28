@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
@@ -34,7 +35,7 @@ internal sealed class HtmlPreview : UserControl,IDisposable
     internal readonly WebView2 Browser=new();
     readonly Grid browserSlot=new();
     HwndOverlayWindow? overlay;
-    readonly TextBlock status=new(){FontSize=11,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,7,0,0),Visibility=Visibility.Collapsed};
+    readonly TextBlock status=new(){FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,7,0,0),Visibility=Visibility.Collapsed};
     LocalHtmlDocument? document;bool disposed,hidden,mutedBeforePause,paused;
     readonly CancellationTokenSource lifetime=new();
     void UpdateTheme()
@@ -125,6 +126,14 @@ internal sealed class HtmlPreview : UserControl,IDisposable
     }
     internal Task<HtmlMatches> FindAsync(IReadOnlyList<string> terms,bool go)=>AskPage(HtmlFind.Search(terms,go));
     internal Task<HtmlMatches> StepAsync(int by)=>AskPage(HtmlFind.Step(by));
+    internal Task<HtmlMatches> GoAsync(int at,int from,int to)=>AskPage(HtmlFind.Go(at,from,to));
+    /// <summary>The text of the page as the search read it, or empty.</summary>
+    internal async Task<string> TextAsync()
+    {
+        if(disposed||paused||Browser.CoreWebView2 is not {} core)return "";
+        try{return JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync(HtmlFind.Read).WaitAsync(lifetime.Token))??"";}
+        catch(Exception error) when(error is OperationCanceledException or System.Runtime.InteropServices.COMException or ObjectDisposedException or InvalidOperationException or JsonException){return "";}
+    }
     async Task<HtmlMatches> AskPage(string script)
     {
         if(disposed||paused||Browser.CoreWebView2 is not {} core)return HtmlMatches.None;

@@ -6,6 +6,13 @@ using System.Windows.Media;
 
 namespace Scout.Glass;
 
+/// <summary>A window whose glass must not read the pages over it as part of the desktop.</summary>
+internal interface IPageHolder
+{
+    /// <summary>One of its windows with a page has just been created.</summary>
+    void FollowPages();
+}
+
 /// <summary>
 /// Lightweight non-layered owned <see cref="Window"/> that hosts an <see cref="HwndHost"/> control
 /// (such as <c>WebView2</c> or <c>ShellPreviewHost</c>) pixel-for-pixel over a target
@@ -25,6 +32,9 @@ public sealed class HwndOverlayWindow : Window, IDisposable
     const uint SwpNoZOrder = 0x0004;
     const uint SwpNoActivate = 0x0010;
     const uint SwpNoOwnerZOrder = 0x0200;
+
+    static readonly Brush Empty = MakeEmpty();
+    static SolidColorBrush MakeEmpty() { var brush = new SolidColorBrush(Color.FromRgb(32, 32, 34)); brush.Freeze(); return brush; }
 
     readonly Window owner;
     FrameworkElement? targetSlot;
@@ -48,7 +58,8 @@ public sealed class HwndOverlayWindow : Window, IDisposable
         ShowInTaskbar = false;
         ShowActivated = false;
         ResizeMode = ResizeMode.NoResize;
-        Background = Brushes.Transparent;
+        // It cannot be seen through: without a colour of its own it is white until its content draws.
+        Background = Empty;
         WindowStartupLocation = WindowStartupLocation.Manual;
         UseLayoutRounding = true;
         SnapsToDevicePixels = true;
@@ -149,6 +160,8 @@ public sealed class HwndOverlayWindow : Window, IDisposable
                 Height = dipBounds.Height;
                 Show();
                 hasLastBounds = false;
+                // While it was hidden it did not follow the glass.
+                (owner as IPageHolder)?.FollowPages();
             }
 
             if (hwnd == IntPtr.Zero)
@@ -243,6 +256,7 @@ public sealed class HwndOverlayWindow : Window, IDisposable
         if (hwnd != IntPtr.Zero)
         {
             ApplyNativeStyles(hwnd);
+            (owner as IPageHolder)?.FollowPages();
         }
     }
 

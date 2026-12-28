@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -14,6 +15,8 @@ namespace Scout;
 
 internal enum NativeMediaKind { Image, Audio }
 internal sealed record LlamaArtifact(string Path, string Sha256);
+/// <summary>A file whose SHA-256 this Scout already checked, as it was at that moment.</summary>
+internal sealed record LlamaVerifiedFile(string Path, string Sha256, long Length, long LastWriteUtcTicks);
 
 internal sealed record LlamaBackendOptions(LlamaArtifact Server, LlamaArtifact Model, string Device)
 {
@@ -98,8 +101,6 @@ internal static class LlamaRuntimeContracts
         };
     }
 
-    internal static string NativeProfileId(LlamaBackendOptions options) => BuildNativeProfile(options).Id;
-
     internal static string MediaProfileId(string textProfile, string? projectorSha256 = null)
     {
         string effectiveProjector = projectorSha256 ?? LlamaBackendOptions.PinnedProjectorSha256;
@@ -115,6 +116,41 @@ internal static class LlamaRuntimeContracts
         var actual = await SHA256.HashDataAsync(stream, token).ConfigureAwait(false);
         if (!CryptographicOperations.FixedTimeEquals(actual, Convert.FromHexString(artifact.Sha256)))
             throw new InvalidDataException("SHA256 no coincide: " + Path.GetFileName(artifact.Path));
+    }
+
+    const int MaximumVerifiedFiles = 256;
+    static readonly ConcurrentDictionary<string, LlamaVerifiedFile> verifiedFiles = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Checks every file against its SHA-256, several at once, and returns what it checked. The engine is more than
+    /// 1 GB: a file this process already read in full is read again only if its size or date changed, as dictation does.</summary>
+    internal static async Task<LlamaVerifiedFile[]> VerifyArtifacts(IEnumerable<LlamaArtifact> artifacts, CancellationToken token, IReadOnlyList<LlamaVerifiedFile>? alreadyVerified = null)
+    {
+        foreach (var file in alreadyVerified ?? []) Remember(file);
+        var results = new ConcurrentBag<LlamaVerifiedFile>();
+        await Parallel.ForEachAsync(artifacts,
+            new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4), CancellationToken = token },
+            async (artifact, cancel) =>
+            {
+                if (verifiedFiles.TryGetValue(VerifiedKey(artifact.Path, artifact.Sha256), out var known) && Stamp(artifact) == known) { results.Add(known); return; }
+                var before = Stamp(artifact);
+                await VerifyArtifact(artifact, cancel).ConfigureAwait(false);
+                // A file written while it was being read is not remembered.
+                if (Stamp(artifact) == before) Remember(before);
+                results.Add(before);
+            }).ConfigureAwait(false);
+        return results.ToArray();
+    }
+
+    static string VerifiedKey(string path, string sha256) => path + "|" + sha256.ToUpperInvariant();
+    static void Remember(LlamaVerifiedFile file)
+    {
+        if (verifiedFiles.Count >= MaximumVerifiedFiles) verifiedFiles.Clear();
+        verifiedFiles[VerifiedKey(file.Path, file.Sha256)] = file;
+    }
+    static LlamaVerifiedFile Stamp(LlamaArtifact artifact)
+    {
+        var file = new FileInfo(artifact.Path);
+        return new(artifact.Path, artifact.Sha256.ToUpperInvariant(), file.Length, file.LastWriteTimeUtc.Ticks);
     }
 }
 

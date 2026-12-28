@@ -55,9 +55,6 @@ public sealed class SemanticDocumentProcessor(IndexStore source, SemanticStore v
     internal string ComputeSourceGroup(IndexedDocument doc, string? body) =>
         DurableWorkGraph.Source(doc, profile + "|" + (body is null ? "missing" : NativeHashing.BodyDigest128(body)));
 
-    string ComputeLegacySourceGroup(IndexedDocument doc, string? body) =>
-        DurableWorkGraph.Source(doc, profile + "|" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(body ?? ""))));
-
     internal PreparedTextPlan PreparePlanDetails(IndexedDocument doc, string? body, SemanticDocumentOptions options, SemanticResourceBudget budget, DurableWorkGraph? graph = null)
     {
         graph ??= workGraph;

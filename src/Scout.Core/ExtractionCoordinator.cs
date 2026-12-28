@@ -164,6 +164,9 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
             {
                 break;
             }
+            // Only background indexing comes through here: with the window in use it lets the processor go.
+            try { await ForegroundUse.WaitAsync(lifetime.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { }
             if (!requests.Reader.TryRead(out var request))
             {
                 continue;

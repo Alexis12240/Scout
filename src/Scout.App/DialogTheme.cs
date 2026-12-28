@@ -18,9 +18,17 @@ internal static class DialogTheme
         if(OperatingSystem.IsWindowsVersionAtLeast(10,0,22000)){int caption=-1;DwmSetWindowAttribute(handle,35,ref caption,4);}
         if(Application.Current.MainWindow is MainWindow scout)
         {
-            if(window is MaterialWindow material){material.SetMaterial(scout.UseGlass,scout.GlassTint);return;}
-            bool enabled=WindowMaterial.Apply(window,scout.UseGlass,scout.GlassTint,out _);
-            window.Background=WindowMaterial.Tint(enabled,scout.GlassTint,window.ActualHeight>0?window.ActualHeight:window.Height);
+            Paint(window,scout.UseGlass,scout.GlassTint);
         }
+    }
+
+    /// <summary>The material of a whole window. One that draws its own shape, such as the capsule of a notice, keeps the rest
+    /// clear: a background would fill the rectangle around it.</summary>
+    internal static void Paint(Window window,bool glass,int tint)
+    {
+        if(window is MaterialWindow material){material.SetMaterial(glass,tint);return;}
+        if(Glass.PerPixelAlpha.Owns(window))return;
+        bool enabled=WindowMaterial.Apply(window,glass,tint,out _);
+        window.Background=WindowMaterial.Tint(enabled,tint,window.ActualHeight>0?window.ActualHeight:window.Height);
     }
 }

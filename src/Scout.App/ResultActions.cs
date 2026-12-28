@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.Specialized;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using Scout.Core;
@@ -24,38 +24,41 @@ public partial class MainWindow
         var subject=new ResultActionSubject(result.Hit.Kind,favorite,result.Group==ResultGroups.Frequent,canElevate);
         // When Enter already opens Scout's preview, a second "Preview" row would repeat it.
         bool openIsPreview=OpensInPreview(result.Hit);
-        return ResultActionPlan.For(subject).Where(entry=>!(openIsPreview&&entry.Action==ResultAction.Preview)).Select(entry=>Bind(entry,result,favorite)).ToList();
+        // In the big preview, neither of the two would do anything but close it.
+        bool shown=previewOpen;
+        return ResultActionPlan.For(subject).Where(entry=>!(entry.Action==ResultAction.Preview&&(openIsPreview||shown)||entry.Action==ResultAction.Open&&openIsPreview&&shown)).Select(entry=>Bind(entry,result,favorite)).ToList();
     }
 
     PanelAction Bind(ResultActionEntry entry,ResultItem result,bool favorite)
     {
         var path=result.Hit.Path;
-        void Guard(Action run){try{run();}catch(Exception ex){NotifyFailure(PlainError.Text(ex,UiText.Language));}}
-        void Copy(Action copy,UiString done)=>Guard(()=>{copy();NotifyDone(UiText.Get(done));});
+        async void Guard(Func<Task> run){try{await run();}catch(Exception ex){NotifyFailure(PlainError.Text(ex,UiText.Language));}}
+        // What it opens can take seconds to answer, so it opens off the window and Scout leaves when it has.
+        void Outside(Action open,bool remember=false)=>Guard(()=>OpenAndLeave(path,()=>{open();return true;},remember?result:null));
         string Folder()=>result.Hit.Kind==HitKinds.Folder?path:Path.GetDirectoryName(path)??path;
         (UiString Label,string Icon,Action Run) binding=entry.Action switch
         {
             ResultAction.Open=>(PrimaryLabel(result),"ExternalIcon",async()=>await ExecuteItem(result)),
-            ResultAction.Preview=>(UiStrings.MenuPreview,"EyeIcon",async()=>await ShowPreview()),
-            ResultAction.Reveal=>(UiStrings.MenuLocation,"FolderIcon",()=>Guard(()=>{Launcher.Reveal(RevealTarget(result));Hide();})),
-            ResultAction.OpenWith=>(UiStrings.MenuOpenWith,"AppWindowIcon",()=>Guard(()=>{Launcher.OpenWith(path);Remember(result);Hide();})),
-            ResultAction.RunAsAdmin=>(UiStrings.MenuRunAsAdmin,"ShieldIcon",()=>Guard(()=>{if(Launcher.RunAsAdministrator(path)){Remember(result);Hide();}})),
+            ResultAction.Preview=>(UiStrings.MenuPreview,"EyeIcon",async()=>await SeeInScout(result)),
+            ResultAction.Reveal=>(UiStrings.MenuLocation,"FolderIcon",()=>Outside(()=>Launcher.Reveal(RevealTarget(result)))),
+            ResultAction.OpenWith=>(UiStrings.MenuOpenWith,"AppWindowIcon",()=>Outside(()=>Launcher.OpenWith(path),remember:true)),
+            ResultAction.RunAsAdmin=>(UiStrings.MenuRunAsAdmin,"ShieldIcon",()=>Guard(()=>OpenAndLeave(path,()=>Launcher.RunAsAdministrator(path),result))),
             ResultAction.SearchInside=>(UiStrings.MenuSearchInside,"SearchIcon",()=>SearchInside(path)),
-            ResultAction.OpenTerminal=>(UiStrings.MenuOpenTerminal,"TerminalIcon",()=>Guard(()=>{PowerShellLauncher.OpenAt(Folder());Hide();})),
-            ResultAction.OpenInBrowser=>(UiStrings.MenuOpenInBrowser,"GlobeIcon",()=>Guard(()=>{Launcher.Open(path);Hide();})),
-            ResultAction.CopyPath=>(UiStrings.MenuCopyPath,"CopyIcon",()=>CopyWithUndo(path,UiStrings.ClipboardPathCopied)),
-            ResultAction.CopyFile=>(UiStrings.MenuCopyFile,"FileIcon",()=>Copy(()=>Clipboard.SetFileDropList(new StringCollection{path}),UiStrings.ClipboardFileCopied)),
-            ResultAction.CopyName=>(UiStrings.MenuCopyName,"TypeIcon",()=>CopyWithUndo(Path.GetFileName(Path.TrimEndingDirectorySeparator(path)),UiStrings.ClipboardNameCopied)),
-            ResultAction.CopyLink=>(UiStrings.MenuCopyLink,"LinkIcon",()=>CopyWithUndo(path,UiStrings.ClipboardLinkCopied)),
+            ResultAction.OpenTerminal=>(UiStrings.MenuOpenTerminal,"TerminalIcon",()=>Outside(()=>PowerShellLauncher.OpenAt(Folder()))),
+            ResultAction.OpenInBrowser=>(UiStrings.MenuOpenInBrowser,"GlobeIcon",()=>Outside(()=>Launcher.Open(path))),
+            ResultAction.CopyPath=>(UiStrings.MenuCopyPath,"CopyIcon",()=>CopyWithUndo(path,UiStrings.ClipboardPathCopied).Observe("copy")),
+            ResultAction.CopyFile=>(UiStrings.MenuCopyFile,"FileIcon",()=>Guard(async()=>{await SharedClipboard.SetFile(path);NotifyDone(UiText.Get(UiStrings.ClipboardFileCopied));})),
+            ResultAction.CopyName=>(UiStrings.MenuCopyName,"TypeIcon",()=>CopyWithUndo(Path.GetFileName(Path.TrimEndingDirectorySeparator(path)),UiStrings.ClipboardNameCopied).Observe("copy")),
+            ResultAction.CopyLink=>(UiStrings.MenuCopyLink,"LinkIcon",()=>CopyWithUndo(path,UiStrings.ClipboardLinkCopied).Observe("copy")),
             ResultAction.Information=>(UiStrings.MenuInformation,"InfoIcon",()=>ShowResultDetails(result)),
-            ResultAction.Properties=>(UiStrings.MenuProperties,"ListIcon",()=>Guard(()=>Launcher.ShowProperties(path))),
+            ResultAction.Properties=>(UiStrings.MenuProperties,"ListIcon",()=>Guard(()=>OffWindow.Run(()=>Launcher.ShowProperties(path)))),
             ResultAction.IndexState=>(UiStrings.MenuIndexState,"DatabaseIcon",async()=>await ShowDocumentInspection(path)),
             ResultAction.Pin=>(favorite?UiStrings.MenuEditFavorite:UiStrings.MenuPinFavorite,"PinIcon",async()=>await PinSelected(result)),
-            ResultAction.RemoveFavorite=>(UiStrings.MenuRemoveFavorite,"CloseIcon",async()=>await RemoveFavorite(path)),
+            ResultAction.RemoveFavorite=>(UiStrings.MenuRemoveFavorite,"TrashIcon",async()=>await RemoveFavorite(path)),
             ResultAction.HideSuggestion=>(UiStrings.MenuHideSuggestion,"CloseIcon",async()=>await HideSuggestion(path)),
             _=>throw new ArgumentOutOfRangeException(nameof(entry),entry.Action,null)
         };
-        return new(UiText.Get(binding.Label),UiText.Get(entry.Group),binding.Icon,binding.Run,ShortcutText(entry.Gesture),ShortcutGesture(entry.Gesture));
+        return new(UiText.Get(binding.Label),UiText.Get(entry.Group),binding.Icon,binding.Run,ShortcutText(entry.Gesture),ShortcutGesture(entry.Gesture),Destroys:entry.Action==ResultAction.RemoveFavorite);
     }
 
     /// <summary>Names what Enter does for this result, in the footer button and as the
@@ -64,6 +67,7 @@ public partial class MainWindow
     {
         if(item.Command?.Id==TimerText.Command)return UiStrings.ActionStart;
         if(item.Command?.Id==MusicOrder.Command)return UiStrings.ActionSearch;
+        if(WidgetOrders.Of(item.Command?.Id) is {} order&&!WidgetOrders.IsMusic(order.Order)&&!WidgetOrders.IsTimer(order.Order))return UiStrings.ActionOpen;
         if(item.Command is not null)return UiStrings.ActionRun;
         if(item.Hit.Kind is HitKinds.Web or HitKinds.Semantic)return UiStrings.ActionSearch;
         if(item.Hit.Kind==HitKinds.Calculator)return UiStrings.MenuCopy;
@@ -71,8 +75,8 @@ public partial class MainWindow
         return UiStrings.ActionOpen;
     }
 
-    /// <summary>Enter opens previewable files in Scout's own preview, not in another app.</summary>
-    static bool OpensInPreview(Hit hit) => hit.Kind == HitKinds.File && IsPreviewableFile(hit.Path);
+    /// <summary>Enter shows folders and previewable files in Scout, not in another app.</summary>
+    static bool OpensInPreview(Hit hit) => hit.Kind == HitKinds.Folder || hit.Kind == HitKinds.File && IsPreviewableFile(hit.Path);
 
     /// <summary>An app is revealed at the program its shortcut starts, not at the Start menu shortcut.</summary>
     static string RevealTarget(ResultItem result)
@@ -88,20 +92,9 @@ public partial class MainWindow
         QueryBox.Text="in:\""+folder+"\" ";QueryBox.CaretIndex=QueryBox.Text.Length;QueryBox.Focus();
     }
 
-    /// <summary>Launcher shortcut for the selected result, matched against the same plan the panel shows.</summary>
-    bool TryRunResultShortcut(KeyEventArgs e)
-    {
-        if(Keyboard.Modifiers==ModifierKeys.None||compact||Results.SelectedItem is not ResultItem selected)return false;
-        if(ResultActions(selected).FirstOrDefault(action=>action.Matches(e)) is not { } action)return false;
-        e.Handled=true;action.Run();return true;
-    }
+    /// <summary>The plan names each action by the keys it came with; what is shown and answers are the ones of the user.</summary>
+    string ShortcutText(string gesture)=>gesture.Contains('+')?Said(ResultShortcut(gesture)):gesture=="Enter"?"↵":gesture;
 
-    static string ShortcutText(string gesture)=>gesture switch
-    {
-        "" => "",
-        ResultActionPlan.PreviewGesture=>UiText.Get(UiStrings.ShortcutPreview),
-        _=>string.Join(" ",gesture.Split('+').Select(key=>key=="Enter"?"↵":key))
-    };
-
-    static KeyGesture? ShortcutGesture(string gesture)=>gesture.Contains('+')?(KeyGesture?)new KeyGestureConverter().ConvertFromInvariantString(gesture):null;
+    KeyGesture? ShortcutGesture(string gesture)
+        =>gesture.Contains('+')&&shortcuts[ResultShortcut(gesture)].Chord is {IsEmpty:false} chord?new KeyGesture(KeyInterop.KeyFromVirtualKey((int)chord.Key),(ModifierKeys)chord.Modifiers):null;
 }

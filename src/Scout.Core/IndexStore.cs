@@ -74,7 +74,7 @@ public sealed partial class IndexStore
         var entry=DiagnosticEventLog.Create("extraction","IndexStore",transition,reasonCode,error,elapsedMs,processedCount,pendingCount,retainedCount,blockedCount);
         _=DiagnosticEventLog.Record(entry,()=>directory);
     }
-    readonly SemaphoreSlim writer = new(1);
+    readonly WriterGate writer = new();
     public void ConfigureAccess(IEnumerable<string> roots,IEnumerable<string>? exclusions=null)
     {
         var configured=roots.Select(System.IO.Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -177,18 +177,6 @@ public sealed partial class IndexStore
     }
     public Task<ContentIdentityResult> VerifyContentAsync(string path,string securityScope,long maxBytes,CancellationToken token=default)
         =>VerifyContentAsync(path,securityScope,maxBytes,token,false);
-
-    internal (ContentIdentityResult Result, string? ReplacementRevisionId, int UpdatedEpoch, long UpdatedBodyStamp) TryCommitPrecomputedContentForExtraction(
-        IndexedDocument doc, ContentIdentity.Verified verified, string securityScope, CancellationToken token = default)
-    {
-        if (string.IsNullOrWhiteSpace(securityScope)) throw new ArgumentException("A security scope is required.", nameof(securityScope));
-        token.ThrowIfCancellationRequested();
-        if (VerifiedContent(doc, securityScope) is { } existing && string.Equals(existing, verified.Key, StringComparison.Ordinal))
-        {
-            return (new ContentIdentityResult("verified", existing, doc.Bytes), null, doc.RevisionEpoch, 0);
-        }
-        return CommitVerifiedContentCore(doc.Path, securityScope, doc.RevisionEpoch, verified, token);
-    }
 
     internal Task<(ContentIdentityResult Result, string? ReplacementRevisionId, int UpdatedEpoch, long UpdatedBodyStamp)> VerifyContentForExtractionAsync(
         IndexedDocument doc, FileStream openSource, string securityScope, long maxBytes, long currentBodyStamp, CancellationToken token = default)
@@ -293,8 +281,18 @@ public sealed partial class IndexStore
             // Unified single-pass scan over NameIndexCache: avoids scanning entries twice,
             // repeating root/filter checks, and hashing every path into 'seen' during Pass 2.
             // For large catalogs (>= 8,192 files), partition across cores with thread-local buffers.
-            var pass1=new List<(NameIndexCache.NameEntry Entry,int Score)>();
-            var pass2=new List<(NameIndexCache.NameEntry Entry,int Score)>();
+            // Matches keep the entry's position, not the entry: one letter can match every
+            // file, and moving whole entries while sorting took most of the search.
+            var pass1=new List<(int Index,int Score)>();
+            var pass2=new List<(int Index,int Score)>();
+            Comparison<(int Index,int Score)> byRank=(a,b)=>
+            {
+                int cmp=b.Score.CompareTo(a.Score);
+                if(cmp!=0)return cmp;
+                ref readonly var left=ref entries[a.Index];ref readonly var right=ref entries[b.Index];
+                cmp=NameIndexCache.CompareAsciiNoCase(left.Name,right.Name);
+                return cmp!=0?cmp:StringComparer.Ordinal.Compare(left.Path,right.Path);
+            };
             bool singleNonPhraseToken = queryTokens.Count == 1 && !queryTokens[0].IsPhrase;
             if (entries.Length >= 8192)
             {
@@ -305,7 +303,7 @@ public sealed partial class IndexStore
                     0,
                     chunkCount,
                     new ParallelOptions { CancellationToken = token },
-                    () => (P1: new List<(NameIndexCache.NameEntry Entry, int Score)>(), P2: new List<(NameIndexCache.NameEntry Entry, int Score)>()),
+                    () => (P1: new List<(int Index, int Score)>(), P2: new List<(int Index, int Score)>()),
                     (chunkIdx, _, local) =>
                     {
                         int start = chunkIdx * ChunkSize;
@@ -318,7 +316,7 @@ public sealed partial class IndexStore
                             if (filter is not null && !filter.Matches(entry.Path, entry.Stamp, entry.Bytes)) continue;
                             if (NameIndexCache.MatchesAllTokens(entry.NormalizedName, queryTokens))
                             {
-                                local.P1.Add((entry, DocumentNameRanking.Score(entry.Name, normalizedQuery)));
+                                local.P1.Add((i, DocumentNameRanking.Score(entry.Name, normalizedQuery)));
                             }
                             else if (entry.NormalizedDirectory.Length > 0)
                             {
@@ -327,7 +325,7 @@ public sealed partial class IndexStore
                                     : NameIndexCache.MatchesNameOrDirectory(entry.NormalizedName, entry.NormalizedDirectory, queryTokens);
                                 if (dirMatch)
                                 {
-                                    local.P2.Add((entry, DocumentNameRanking.Score(entry.Name, normalizedQuery)));
+                                    local.P2.Add((i, DocumentNameRanking.Score(entry.Name, normalizedQuery)));
                                 }
                             }
                         }
@@ -353,7 +351,7 @@ public sealed partial class IndexStore
                     if(filter is not null&&!filter.Matches(entry.Path,entry.Stamp,entry.Bytes))continue;
                     if(NameIndexCache.MatchesAllTokens(entry.NormalizedName,queryTokens))
                     {
-                        pass1.Add((entry,DocumentNameRanking.Score(entry.Name,normalizedQuery)));
+                        pass1.Add((i,DocumentNameRanking.Score(entry.Name,normalizedQuery)));
                     }
                     else if(entry.NormalizedDirectory.Length>0)
                     {
@@ -362,20 +360,15 @@ public sealed partial class IndexStore
                             : NameIndexCache.MatchesNameOrDirectory(entry.NormalizedName, entry.NormalizedDirectory, queryTokens);
                         if(dirMatch)
                         {
-                            pass2.Add((entry,DocumentNameRanking.Score(entry.Name,normalizedQuery)));
+                            pass2.Add((i,DocumentNameRanking.Score(entry.Name,normalizedQuery)));
                         }
                     }
                 }
             }
-            pass1.Sort(static (a,b)=>
-            {
-                int cmp=b.Score.CompareTo(a.Score);
-                if(cmp!=0)return cmp;
-                cmp=NameIndexCache.CompareAsciiNoCase(a.Entry.Name,b.Entry.Name);
-                return cmp!=0?cmp:StringComparer.Ordinal.Compare(a.Entry.Path,b.Entry.Path);
-            });
+            pass1.Sort(byRank);
             static void AdmitRanked(
-                List<(NameIndexCache.NameEntry Entry, int Score)> ranked,
+                NameIndexCache.NameEntry[] entries,
+                List<(int Index, int Score)> ranked,
                 string normalizedQuery,
                 int limit,
                 HashSet<string> seen,
@@ -388,7 +381,7 @@ public sealed partial class IndexStore
                 for (int i = 0; i < ranked.Count && hits.Count < limit; i++)
                 {
                     token.ThrowIfCancellationRequested();
-                    var entry = ranked[i].Entry;
+                    ref readonly var entry = ref entries[ranked[i].Index];
                     bool isExact = DocumentNameRanking.Exact(entry.Name, normalizedQuery);
                     string family = DocumentNameRanking.Family(entry.Name);
                     if (!isExact && hits.Count + repeated.Count >= limit && families.Contains(family))
@@ -408,18 +401,26 @@ public sealed partial class IndexStore
                 }
             }
 
-            AdmitRanked(pass1, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
+            // What programs leave on the disk goes last, or it fills the places of what the person keeps.
+            bool askedFor=FileUse.AskedFor(trimmed);
+            var programs1=askedFor?[]:TakeProgramFiles(entries,pass1,trimmed);
+            var programs2=askedFor?[]:TakeProgramFiles(entries,pass2,trimmed);
+            AdmitRanked(entries, pass1, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
 
             if(hits.Count<limit&&pass2.Count>0)
             {
-                pass2.Sort(static (a,b)=>
+                pass2.Sort(byRank);
+                AdmitRanked(entries, pass2, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
+            }
+            if(hits.Count+repeated.Count<limit)
+            {
+                AdmitRanked(entries, programs1, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
+                programs2.Sort((a,b)=>
                 {
                     int cmp=b.Score.CompareTo(a.Score);
-                    if(cmp!=0)return cmp;
-                    cmp=NameIndexCache.CompareAsciiNoCase(a.Entry.Name,b.Entry.Name);
-                    return cmp!=0?cmp:StringComparer.Ordinal.Compare(a.Entry.Path,b.Entry.Path);
+                    return cmp!=0?cmp:StringComparer.Ordinal.Compare(entries[a.Index].Path,entries[b.Index].Path);
                 });
-                AdmitRanked(pass2, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
+                AdmitRanked(entries, programs2, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
             }
             // Pass 3 (zero-hit typo recovery): only runs when normal exact/prefix passes found nothing
             // and at least one query token has >= 5 characters, adding 0 ns overhead to normal searches.
@@ -440,7 +441,7 @@ public sealed partial class IndexStore
                 }
                 if (hasEligibleTypoToken && typoTokens.Count == queryTokens.Count)
                 {
-                    var pass3 = new List<(NameIndexCache.NameEntry Entry, int Score)>();
+                    var pass3 = new List<(int Index, int Score)>();
                     for (int i = 0; i < entries.Length; i++)
                     {
                         if ((i & 255) == 0) token.ThrowIfCancellationRequested();
@@ -450,26 +451,20 @@ public sealed partial class IndexStore
                         if (filter is not null && !filter.Matches(entry.Path, entry.Stamp, entry.Bytes)) continue;
                         if (Ranking.MatchesAllTokensWithTypoTolerance(entry.NormalizedName, typoTokens))
                         {
-                            pass3.Add((entry, 200 - Math.Min(entry.Name.Length, 100)));
+                            pass3.Add((i, 200 - Math.Min(entry.Name.Length, 100)));
                         }
                     }
                     if (pass3.Count > 0)
                     {
-                        pass3.Sort(static (a, b) =>
-                        {
-                            int cmp = b.Score.CompareTo(a.Score);
-                            if (cmp != 0) return cmp;
-                            cmp = NameIndexCache.CompareAsciiNoCase(a.Entry.Name, b.Entry.Name);
-                            return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.Entry.Path, b.Entry.Path);
-                        });
-                        AdmitRanked(pass3, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
+                        pass3.Sort(byRank);
+                        AdmitRanked(entries, pass3, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
                     }
                 }
                 else if (queryTokens.Count == 1 && !queryTokens[0].IsPhrase && queryTokens[0].SinglePrefix.Length is >= 2 and <= 8)
                 {
                     // Pass 3b (zero-hit Raycast/Spotlight-style acronym/camelCase-initials recovery, e.g. "cms" -> computeMotorSpeed.cs)
                     string qPrefix = queryTokens[0].SinglePrefix;
-                    var pass3b = new List<(NameIndexCache.NameEntry Entry, int Score)>();
+                    var pass3b = new List<(int Index, int Score)>();
                     for (int i = 0; i < entries.Length; i++)
                     {
                         if ((i & 255) == 0) token.ThrowIfCancellationRequested();
@@ -479,19 +474,13 @@ public sealed partial class IndexStore
                         if (filter is not null && !filter.Matches(entry.Path, entry.Stamp, entry.Bytes)) continue;
                         if (Ranking.MatchesInitialism(entry.Name, qPrefix))
                         {
-                            pass3b.Add((entry, 180 - Math.Min(entry.Name.Length, 100)));
+                            pass3b.Add((i, 180 - Math.Min(entry.Name.Length, 100)));
                         }
                     }
                     if (pass3b.Count > 0)
                     {
-                        pass3b.Sort(static (a, b) =>
-                        {
-                            int cmp = b.Score.CompareTo(a.Score);
-                            if (cmp != 0) return cmp;
-                            cmp = NameIndexCache.CompareAsciiNoCase(a.Entry.Name, b.Entry.Name);
-                            return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.Entry.Path, b.Entry.Path);
-                        });
-                        AdmitRanked(pass3b, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
+                        pass3b.Sort(byRank);
+                        AdmitRanked(entries, pass3b, normalizedQuery, limit, seen, families, hits, repeated, CanAccessPath, token);
                     }
                 }
             }
@@ -607,6 +596,32 @@ public sealed partial class IndexStore
         // penalty and no arbitrary restriction on code or library documents.
         var phraseQuery = ContentCandidateFusion.PhraseQuery(text);
         var phrase = phraseQuery is null ? null : "body : " + phraseQuery;
+        // A log or a data file full of words must not use up the places of the person's own documents, not even the ones
+        // that a wider search would find: those files wait here until every search is done.
+        var programs = new List<(string Fts, bool Exact, (string Name, string Path, string Root, long Id, long Stamp) Row)>();
+        void Publish(string fts, bool exact, List<(string Name, string Path, string Root, long Id, long Stamp)> selected)
+        {
+            if (selected.Count == 0)
+            {
+                return;
+            }
+            // Generating snippets before sorting forces SQLite to decode
+            // bodies for losing rows. Only admitted candidates need text.
+            var previews = FtsSnippets.Read(db, "search", 2, fts, selected.Select(row => row.Id).ToArray(), token);
+            foreach (var row in selected)
+            {
+                token.ThrowIfCancellationRequested();
+                var preview = previews.GetValueOrDefault(row.Id, "");
+                string? excerpt = null;
+                var place = CanHaveContentMediaEvidence(row.Path) ? ReadContentMediaEvidence(db, row.Id, text, token, exact, out excerpt) : null;
+                hits.Add(new(row.Name, row.Path, System.IO.Path.GetFileName(row.Root), string.IsNullOrEmpty(excerpt) ? preview : excerpt, HitKinds.File)
+                {
+                    PhraseMatch = exact,
+                    Media = place,
+                    StampUtcTicks = row.Stamp
+                });
+            }
+        }
         void Read(string fts, bool exact)
         {
             using var command = db.CreateCommand();
@@ -621,10 +636,6 @@ public sealed partial class IndexStore
                 """;
             command.Parameters.AddWithValue("$query", fts);
             command.Parameters.AddWithValue("$root", (object?)root ?? DBNull.Value);
-            using var snippet = db.CreateCommand();
-            snippet.CommandText = "SELECT snippet(search,2,'[',']',' … ',40) FROM search WHERE rowid=$id AND search MATCH $query";
-            snippet.Parameters.AddWithValue("$query", fts);
-            snippet.Parameters.AddWithValue("$id", 0L);
             token.ThrowIfCancellationRequested();
             using var cancel = token.Register(command.Cancel);
             using var reader = command.ExecuteReader();
@@ -635,6 +646,7 @@ public sealed partial class IndexStore
             var families = hits.Select(h => DocumentNameRanking.Family(h.Title)).ToHashSet(StringComparer.Ordinal);
             var selected = new List<(string Name, string Path, string Root, long Id, long Stamp)>();
             var repeated = new List<(string Name, string Path, string Root, long Id, long Stamp)>();
+            bool askedFor = FileUse.AskedFor(trimmed);
             while (selected.Count < budget && reader.Read())
             {
                 token.ThrowIfCancellationRequested();
@@ -646,7 +658,14 @@ public sealed partial class IndexStore
                 }
 
                 var row = (Name: reader.GetString(0), Path: path, Root: candidateRoot, Id: reader.GetInt64(3), Stamp: reader.GetInt64(4));
-                if (families.Add(DocumentNameRanking.Family(row.Name)))
+                if (FileUse.GoesLast(row.Name, row.Path, row.Root, trimmed, askedFor))
+                {
+                    if (programs.Count < limit)
+                    {
+                        programs.Add((fts, exact, row));
+                    }
+                }
+                else if (families.Add(DocumentNameRanking.Family(row.Name)))
                 {
                     selected.Add(row);
                 }
@@ -656,24 +675,7 @@ public sealed partial class IndexStore
                 }
             }
             selected.AddRange(repeated.Take(budget - selected.Count));
-            if (selected.Count > 0)
-            {
-                using var cancelSnippet = token.Register(snippet.Cancel);
-                foreach (var row in selected)
-                {
-                    token.ThrowIfCancellationRequested();
-                    // Generating snippets before sorting forces SQLite to decode
-                    // bodies for losing rows. Only admitted candidates need text.
-                    snippet.Parameters["$id"].Value = row.Id;
-                    var preview = snippet.ExecuteScalar() as string ?? "";
-                    hits.Add(new(row.Name, row.Path, System.IO.Path.GetFileName(row.Root), preview, HitKinds.File)
-                    {
-                        PhraseMatch = exact,
-                        Media = CanHaveContentMediaEvidence(row.Path) ? ReadContentMediaEvidence(db, row.Id, text, token) : null,
-                        StampUtcTicks = row.Stamp
-                    });
-                }
-            }
+            Publish(fts, exact, selected);
         }
         // Each source gets its own admission budget. When PDF/transcript sidecars exist on disk,
         // scan media.sqlite in parallel with catalog.sqlite phrase retrieval using an independent
@@ -755,18 +757,26 @@ public sealed partial class IndexStore
             token.ThrowIfCancellationRequested();
             phraseReady?.Invoke(initial);
         }
+        if (hits.Count < limit && Queries.ToWholeWordFts(text) is { } whole)
+        {
+            Read("body : (" + whole + ")", false);
+        }
         if (hits.Count < limit)
         {
             Read("body : (" + query + ")", false);
         }
         // Relaxed BM25 coverage fallback for long natural queries (>= 3 terms) when strict AND returned 0 hits.
-        if (hits.Count == 0 && pages.Count == 0 && limit > 0)
+        if (hits.Count == 0 && programs.Count == 0 && pages.Count == 0 && limit > 0)
         {
             string? relaxed = ContentCandidateFusion.BuildRelaxedFtsOrQuery(query);
             if (relaxed is not null)
             {
                 Read("body : (" + relaxed + ")", false);
             }
+        }
+        foreach (var group in programs.Take(Math.Max(0, limit - hits.Count)).GroupBy(p => (p.Fts, p.Exact)).ToArray())
+        {
+            Publish(group.Key.Fts, group.Key.Exact, group.Select(p => p.Row).ToList());
         }
         return ContentCandidateFusion.Merge(hits, pages, limit);
     }
@@ -1000,6 +1010,29 @@ public sealed partial class IndexStore
     public Task UpdatePathsAsync(IEnumerable<string> paths,IEnumerable<string> selectedRoots,CancellationToken token=default)
         =>UpdateMetadataPathsAsync(paths,selectedRoots,true,token);
 
+    static List<(int Index, int Score)> TakeProgramFiles(NameIndexCache.NameEntry[] entries, List<(int Index, int Score)> ranked, string query)
+    {
+        var taken = new List<(int Index, int Score)>();
+        var last = new bool[ranked.Count];
+        void Look(int i)
+        {
+            ref readonly var entry = ref entries[ranked[i].Index];
+            last[i] = FileUse.GoesLast(entry.Name, entry.Path, entry.Root, query, askedFor: false);
+        }
+        // Telling reads the whole path: with one letter typed, it is done for almost every file.
+        if (last.Length >= 2048) Parallel.For(0, last.Length, Look);
+        else for (int i = 0; i < last.Length; i++) Look(i);
+        int kept = 0;
+        for (int i = 0; i < last.Length; i++)
+        {
+            var row = ranked[i];
+            if (last[i]) taken.Add(row);
+            else ranked[kept++] = row;
+        }
+        ranked.RemoveRange(kept, ranked.Count - kept);
+        return taken;
+    }
+
     static string NormalizePath(string path)
         => CatalogPathRange.Normalize(System.IO.Path.GetFullPath(path));
 
@@ -1045,14 +1078,14 @@ public sealed partial class IndexStore
                             if(File.Exists(path))
                             {
                                 var info=new FileInfo(path);if((info.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0)continue;
-                                var observation=ObserveMetadata(batch.Connection,batch.Transaction,path,root,info.LastWriteTimeUtc.Ticks,info.Length);
+                                var observation=ObserveMetadata(batch.Commands,batch.Transaction,path,root,info.LastWriteTimeUtc.Ticks,info.Length);
                                 if(observation is not null)batch.Add(observation);
                                 else batch.FlushIfDue();
                             }
                             else if(Directory.Exists(path))
                             {
                                 if((File.GetAttributes(path)&(FileAttributes.Hidden|FileAttributes.ReparsePoint))!=0)continue;
-                                var observation=ObserveFolderMetadata(batch.Connection,batch.Transaction,path,root);
+                                var observation=ObserveFolderMetadata(batch.Commands,batch.Transaction,path,root);
                                 if(observation is not null)batch.Add(observation);
                                 else batch.FlushIfDue();
                                 if(!descend)continue;
@@ -1095,32 +1128,19 @@ public sealed partial class IndexStore
             finally{while(pending.TryPop(out var enumerator))enumerator.Dispose();}
         },token);
     }
-    bool WriteMetadata(SqliteConnection db,string path,string root,long stamp,long bytes,CancellationToken token)
-    {
-        var observation=ObserveMetadata(db,null,path,root,stamp,bytes);
-        if(observation is null)return false;
-        writer.Wait(token);
-        try
-        {
-            using var tx=db.BeginTransaction();
-            var changed=ApplyMetadata(db,tx,observation);
-            tx.Commit();
-            if(changed)InvalidateNameIndex();
-            return changed;
-        }
-        finally{writer.Release();}
-    }
 
     // `f.path=$p COLLATE BINARY` alone cannot use the NOCASE path index, so every
     // observed file scanned the whole files table (quadratic sweeps). The NOCASE
     // equality is implied by the binary one and lets SQLite seek the index; the
     // binary test still decides, so the selected row is unchanged.
+    // CROSS JOIN and the unary plus fix the plan: without statistics, which a new catalogue does not
+    // have, SQLite started from every location of the root and read it whole per file.
     internal const string UnchangedMetadataSql="""
         SELECT i.native_id,i.created,v.native_serial FROM files f
-        JOIN catalog_location l ON l.path=f.path JOIN catalog_instance i ON i.id=l.file_id
+        CROSS JOIN catalog_location l ON l.path=f.path JOIN catalog_instance i ON i.id=l.file_id
         LEFT JOIN catalog_volume v ON v.id=i.volume_id
         WHERE f.path=$p AND f.path=$p COLLATE BINARY AND f.name=$name AND f.root=$r AND f.stamp=$s AND f.bytes=$b
-          AND l.availability='available' AND l.root=$r
+          AND +l.availability='available' AND +l.root=$r
         """;
 
     // A file observation that differs from the catalogue and must be written.
@@ -1129,19 +1149,15 @@ public sealed partial class IndexStore
     // Read-only half of a metadata write: access policy, native identity and the
     // unchanged check. Returns null when nothing must be written. The caller's
     // transaction is only needed when the connection already has one open.
-    MetadataObservation? ObserveMetadata(SqliteConnection db,SqliteTransaction? tx,string path,string root,long stamp,long bytes)
+    MetadataObservation? ObserveMetadata(ReusedCommands commands,SqliteTransaction? tx,string path,string root,long stamp,long bytes)
     {
         if(Excluded(path,root)||!AccessPolicy(root).Check(path,out var native).Allowed)return null;
         if(native is not null&&(native.Stamp!=stamp||native.Bytes!=bytes))throw new IOException("File changed during metadata observation.");
         // Repeated reconciliations must not rewrite the entire identity catalogue.
         // The scan's seen set already accounts for unchanged locations.
-        using(var unchanged=db.CreateCommand())
+        var unchanged=commands.Get(tx,UnchangedMetadataSql,("$p",path),("$name",System.IO.Path.GetFileName(path)),("$r",root),("$s",stamp),("$b",bytes));
+        using(var row=unchanged.ExecuteReader())
         {
-            unchanged.Transaction=tx;
-            unchanged.CommandText=UnchangedMetadataSql;
-            unchanged.Parameters.AddWithValue("$p",path);unchanged.Parameters.AddWithValue("$name",System.IO.Path.GetFileName(path));
-            unchanged.Parameters.AddWithValue("$r",root);unchanged.Parameters.AddWithValue("$s",stamp);unchanged.Parameters.AddWithValue("$b",bytes);
-            using var row=unchanged.ExecuteReader();
             if(row.Read()&&(native is null?row.IsDBNull(0):!row.IsDBNull(0)&&row.GetString(0)==native.NativeId&&row.GetInt64(1)==native.Created&&row.GetString(2)==native.Volume))return null;
         }
         return new(path,root,stamp,bytes,native);
@@ -1149,34 +1165,19 @@ public sealed partial class IndexStore
 
     // Write half of a metadata observation. The caller holds the writer and owns
     // the transaction; the statements are exactly those of the per-file write.
-    static bool ApplyMetadata(SqliteConnection db,SqliteTransaction tx,MetadataObservation observation)
+    static bool ApplyMetadata(ReusedCommands commands,SqliteTransaction tx,MetadataObservation observation)
     {
         var (path,root,stamp,bytes,native)=observation;
-        using(var folder=db.CreateCommand())
-        {
-            folder.Transaction=tx;
-            folder.CommandText="DELETE FROM catalog_folders WHERE path=$p";
-            folder.Parameters.AddWithValue("$p",path);
-            folder.ExecuteNonQuery();
-        }
-        var replaced=FileCatalog.Observe(db,tx,path,root,stamp,bytes,native);
-        using var c=db.CreateCommand();
-        c.Transaction=tx;
-        c.CommandText="""
+        commands.Get(tx,"DELETE FROM catalog_folders WHERE path=$p",("$p",path)).ExecuteNonQuery();
+        var replaced=FileCatalog.Observe(commands,tx,path,root,stamp,bytes,native);
+        return commands.Get(tx,"""
             INSERT INTO files(path,name,root,stamp,bytes,body,body_stamp,extension) VALUES($p,$n,$r,$s,$b,'',-1,$e)
             ON CONFLICT(path) DO UPDATE SET path=excluded.path,name=excluded.name,root=excluded.root,
                 stamp=excluded.stamp,bytes=excluded.bytes,body='',body_stamp=-1,body_version=0,extension=excluded.extension,
                 content_epoch=files.content_epoch+CASE WHEN $replaced=1 THEN 1 ELSE 0 END
             WHERE files.stamp!=excluded.stamp OR files.bytes!=excluded.bytes OR files.root!=excluded.root OR files.path!=excluded.path COLLATE BINARY OR files.name!=excluded.name OR $replaced=1
-            """;
-        c.Parameters.AddWithValue("$p",path);
-        c.Parameters.AddWithValue("$n",System.IO.Path.GetFileName(path));
-        c.Parameters.AddWithValue("$r",root);
-        c.Parameters.AddWithValue("$s",stamp);
-        c.Parameters.AddWithValue("$b",bytes);
-        c.Parameters.AddWithValue("$e",System.IO.Path.GetExtension(path).ToLowerInvariant());
-        c.Parameters.AddWithValue("$replaced",replaced?1:0);
-        return c.ExecuteNonQuery()>0;
+            """,("$p",path),("$n",System.IO.Path.GetFileName(path)),("$r",root),("$s",stamp),("$b",bytes),
+            ("$e",System.IO.Path.GetExtension(path).ToLowerInvariant()),("$replaced",replaced?1:0)).ExecuteNonQuery()>0;
     }
     bool HasIndexedDescendants(SqliteConnection db, SqliteTransaction? tx, string path)
     {
@@ -1239,7 +1240,6 @@ public sealed partial class IndexStore
         token.ThrowIfCancellationRequested();
         DomainWorkTurn? scanAdmission=null;
         string discoverySource="catalog/"+Guid.NewGuid().ToString("N");
-        int discoverySteps=0;
         long discoveryStarted=System.Diagnostics.Stopwatch.GetTimestamp();
         var extractor=new ExtractionCoordinator(this);
         try
@@ -1260,26 +1260,28 @@ public sealed partial class IndexStore
                 metadataErrors++;
                 ScanIssue(path,phase,error.Message);
             });
-        void RotateDiscovery(bool force=false)
+        // Time alone bounds a turn. Entering one costs the policy's rest (40 ms while the user is
+        // active or on battery), so also yielding every 100 entries left a sweep mostly resting.
+        void RotateDiscovery()
         {
             batch.FlushIfDue();
-            if(!force&&++discoverySteps<100&&System.Diagnostics.Stopwatch.GetElapsedTime(discoveryStarted)<TimeSpan.FromMilliseconds(100))return;
+            if(System.Diagnostics.Stopwatch.GetElapsedTime(discoveryStarted)<TimeSpan.FromMilliseconds(100))return;
             // Never wait for another domain's turn while holding the writer.
             batch.Flush();
             scanAdmission?.Dispose();scanAdmission=null;
             scanAdmission=DomainWorkTurn.EnterAsync(extractor.WorkGraph,WorkDispatchRoute.Catalog,discoverySource,"catalog.discovery",token,BackendWorkKind.Discovery).GetAwaiter().GetResult();
-            discoverySteps=0;discoveryStarted=System.Diagnostics.Stopwatch.GetTimestamp();
+            discoveryStarted=System.Diagnostics.Stopwatch.GetTimestamp();
         }
         // The read-only observation runs on the batch connection so it can share
         // an open batch transaction; only rows that must change are written.
         void BatchFile(string path,string root,long lastWriteUtcTicks,long length)
         {
-            var observation=ObserveMetadata(batch.Connection,batch.Transaction,path,root,lastWriteUtcTicks,length);
+            var observation=ObserveMetadata(batch.Commands,batch.Transaction,path,root,lastWriteUtcTicks,length);
             if(observation is not null)batch.Add(observation);
         }
         void BatchFolder(string path,string root)
         {
-            var observation=ObserveFolderMetadata(batch.Connection,batch.Transaction,path,root);
+            var observation=ObserveFolderMetadata(batch.Commands,batch.Transaction,path,root);
             if(observation is not null)batch.Add(observation);
         }
         progress?.Report(new(0,0,0,IndexPhases.CheckingChanges,0,knownTotal,true));
@@ -1352,7 +1354,7 @@ public sealed partial class IndexStore
             string pruneAfter="";bool rootLost=false;
             while(metadataErrors==rootErrors)
             {
-                token.ThrowIfCancellationRequested();RotateDiscovery(force:true);
+                token.ThrowIfCancellationRequested();RotateDiscovery();
                 if(!Directory.Exists(root)){rootLost=true;break;}
                 var stalePage=new List<string>();int pageCount=0;
                 using(var c=db.CreateCommand())

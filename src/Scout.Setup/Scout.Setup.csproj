@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF><EnableWindowsTargeting>true</EnableWindowsTargeting>
     <EnableDefaultPageItems>false</EnableDefaultPageItems><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>Scout.Setup</AssemblyName><RootNamespace>Scout.Setup</RootNamespace><ApplicationManifest>Scout.Setup.manifest</ApplicationManifest>
@@ -17,6 +17,7 @@
     <Compile Include="../Shared/ScoutStartupTask.cs" Link="ScoutStartupTask.cs" />
     <Compile Include="../Shared/ScoutWindowsStartup.cs" Link="ScoutWindowsStartup.cs" />
     <Compile Include="../Shared/GlowRing.cs" Link="GlowRing.cs" />
+    <Compile Include="../Shared/LegalText.cs" Link="LegalText.cs" />
     <!-- The same reaction and localization table as the app: pure state, no SQLite or native DLLs. -->
     <Compile Include="../Scout.Core/MascotReaction.cs" Link="MascotReaction.cs" />
     <Compile Include="../Scout.Core/UiString.cs" Link="Localization/UiString.cs" />

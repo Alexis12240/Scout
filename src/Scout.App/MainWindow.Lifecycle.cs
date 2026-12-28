@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Threading;
 using System.Windows.Interop;
+using System.Windows;
 using System.Windows.Threading;
 using System;
 
@@ -37,12 +38,6 @@ public partial class MainWindow
         lock(semanticProgressGate)update();
         QueueBackgroundStatusUpdate();
     }
-    // These adapters marshal only UI ownership. Physical execution stays awaited
-    // on a worker, including its synchronous prefix and every durable checkpoint.
-    void SemanticUi(Action action){if(Dispatcher.CheckAccess())action();else Dispatcher.Invoke(action);}
-    T SemanticUi<T>(Func<T> read)=>Dispatcher.CheckAccess()?read():Dispatcher.Invoke(read);
-    Task SemanticUiAsync(Func<Task> action)=>Dispatcher.CheckAccess()?action():Dispatcher.InvokeAsync(action).Task.Unwrap();
-    Task<T> SemanticUiAsync<T>(Func<Task<T>> action)=>Dispatcher.CheckAccess()?action():Dispatcher.InvokeAsync(action).Task.Unwrap();
     internal static Task<DurableWorkGraph> OpenSemanticGraphAsync(string path,CancellationToken token)=>Task.Run(()=>new DurableWorkGraph(path),token);
     internal static Task<TextUnitOutcome> ExecuteTextUnitAsync(TextUnitExecutor executor,WorkDispatch selected,bool continuing,SemanticDocumentOptions options,SemanticDocumentHost host,CancellationToken token)
         =>Task.Run(()=>executor.RunAsync(selected,continuing,options,host,token),token);
@@ -123,6 +118,22 @@ public partial class MainWindow
     readonly UiStallMonitor uiStalls = new();
     int uiStallMonitorStarted;
 
+    FrameLog? frameLog;
+    FrameLog Frames => frameLog ??= new(() => (
+        LevelPanel.IsVisible ? "level" : internalPageOpen ? "page" : actionPanelOpen ? "actions" : webVisible ? "web" : previewOpen ? "preview"
+            : widgetsPanel is not null ? "widgets" : IslandsInMotion ? "motion" : compact ? "bar" : PreviewHost.IsVisible ? "results-beside" : "results",
+        (semanticBusy ? FrameLoad.Meaning : 0) | (indexingBusy || applyingFileChanges ? FrameLoad.Files : 0) | (queryBusy ? FrameLoad.Query : 0)
+            | (IsDictationActive ? FrameLoad.Dictation : 0) | (refreshingApps ? FrameLoad.Apps : 0) | (framesOnBattery ? FrameLoad.Battery : 0)));
+    bool framesOnBattery;
+
+    /// <summary>Frames are only looked at while somebody uses the window, so at rest nothing is drawn for it.</summary>
+    void FollowFrames()
+    {
+        bool inUse = IsVisible && !exiting && ForegroundUse.SinceInput < TimeSpan.FromSeconds(1);
+        if (inUse) framesOnBattery = SystemParameters.PowerLineStatus == PowerLineStatus.Offline;
+        Frames.Follow(inUse, IsVisible && !exiting);
+    }
+
     void StartUiStallMonitor()
     {
         if (Interlocked.Exchange(ref uiStallMonitorStarted, 1) != 0) return;
@@ -158,6 +169,7 @@ public partial class MainWindow
                         ranTicks = Stopwatch.GetTimestamp();
                         lastContext=!IsVisible?"hidden":internalPageOpen?"page":actionPanelOpen?"actions":
                             IslandsInMotion?"motion":queryBusy?"search":refreshingApps?"app-scan":compact?"compact":"results";
+                        FollowFrames();
                         ranAt = DateTime.Now;
                         ran.Set();
                     }));

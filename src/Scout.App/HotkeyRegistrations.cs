@@ -22,20 +22,21 @@ internal enum FavoriteKeysResult
 
 /// <summary>
 /// Owns the window's hotkey registrations: the primary shortcut (id 1), the
-/// favourite shortcuts (ids from 100) and the suspension while a shortcut is
-/// being captured in an editor. It holds no WPF state; the window attaches a
+/// favourite shortcuts (ids from 100), the commands that answer in all of Windows
+/// (ids from 1000) and the suspension while a shortcut is being captured in an editor. It holds no WPF state; the window attaches a
 /// registrar once its handle exists and maps WM_HOTKEY ids back through
 /// <see cref="TryFavorite"/>. Not thread-safe: the window calls it on its
 /// dispatcher thread, which is also the thread RegisterHotKey binds ids to.
 /// </summary>
 internal sealed class HotkeyRegistrations
 {
-    internal const int PrimaryId=1;
-    const int FirstFavoriteId=100;
+    internal const int PrimaryId=1,EscapeId=2;
+    const int FirstFavoriteId=100,FirstShortcutId=1000;
     // MOD_NOREPEAT: holding the combination must not repeat the action.
     const uint NoRepeat=0x4000;
 
     readonly Dictionary<int,Favorite> favorites=new();
+    readonly Dictionary<int,string> shortcuts=new();
     IHotkeyRegistrar? registrar;
 
     internal bool IsAttached=>registrar is not null;
@@ -110,6 +111,43 @@ internal sealed class HotkeyRegistrations
         return true;
     }
 
+    /// <summary>What the command with this id does, as <see cref="ShortcutMap"/> calls it.</summary>
+    internal bool TryShortcut(int id,[MaybeNullWhen(false)] out string shortcut)=>shortcuts.TryGetValue(id,out shortcut);
+
+    /// <summary>Asks Windows for each one. Another application that has one of them does not take the others away.</summary>
+    /// <returns>The ones that Windows did not give.</returns>
+    internal IReadOnlyList<string> ReplaceShortcuts(IEnumerable<ShortcutBinding> next)
+    {
+        UnregisterShortcuts();
+        if(registrar is null||Capturing)
+        {
+            return [];
+        }
+        var refused=new List<string>();
+        int id=FirstShortcutId;
+        foreach(var one in next)
+        {
+            if(registrar.Register(id,NoRepeat|one.Modifiers,one.Key))
+            {
+                shortcuts[id++]=one.Id;
+            }
+            else
+            {
+                refused.Add(one.Id);
+            }
+        }
+        return refused;
+    }
+
+    void UnregisterShortcuts()
+    {
+        foreach(var id in shortcuts.Keys)
+        {
+            registrar!.Unregister(id);
+        }
+        shortcuts.Clear();
+    }
+
     void UnregisterFavorites()
     {
         foreach(var id in favorites.Keys)
@@ -132,10 +170,11 @@ internal sealed class HotkeyRegistrations
         Capturing=true;
         registrar.Unregister(PrimaryId);
         UnregisterFavorites();
+        UnregisterShortcuts();
         return true;
     }
 
-    /// <summary>Registers the primary shortcut again; the caller then restores the favourites.</summary>
+    /// <summary>Registers the primary shortcut again; the caller then restores the favourites and the commands.</summary>
     internal bool ResumeAfterCapture(uint modifiers,uint key)
     {
         if(registrar is null||!Capturing)
@@ -188,6 +227,16 @@ internal sealed class HotkeyRegistrations
         PrimaryAvailable=!Capturing&&registrar.Register(PrimaryId,NoRepeat|previousModifiers,previousKey);
     }
 
+    /// <summary>While Scout listens without its bar, nothing of it has the keyboard, and Escape still has to stop it.
+    /// It is given back as soon as it stops: meanwhile the other programs do not get it.</summary>
+    internal void HoldEscape(bool on)
+    {
+        if(on==escape||registrar is null)return;
+        if(on)escape=registrar.Register(EscapeId,NoRepeat,0x1B);
+        else{registrar.Unregister(EscapeId);escape=false;}
+    }
+    bool escape;
+
     /// <summary>Unregisters every shortcut at exit.</summary>
     internal void Release()
     {
@@ -196,6 +245,8 @@ internal sealed class HotkeyRegistrations
             return;
         }
         UnregisterFavorites();
+        UnregisterShortcuts();
+        HoldEscape(false);
         registrar.Unregister(PrimaryId);
     }
 }

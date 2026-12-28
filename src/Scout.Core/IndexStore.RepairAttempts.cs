@@ -44,19 +44,6 @@ public sealed partial class IndexStore
         c.ExecuteNonQuery();
     }
 
-    void RetainEmptyRepair(SqliteConnection db, string path, long stamp, long bytes, int epoch, int version, string reason)
-    {
-        using var c = db.CreateCommand();
-        c.CommandText = "INSERT INTO catalog_repair_attempt SELECT path,stamp,bytes,content_epoch,$v,$reason FROM files WHERE path=$p AND stamp=$s AND bytes=$b AND content_epoch=$e ON CONFLICT(path) DO UPDATE SET stamp=excluded.stamp,bytes=excluded.bytes,epoch=excluded.epoch,version=excluded.version,reason=excluded.reason";
-        c.Parameters.AddWithValue("$p", path);
-        c.Parameters.AddWithValue("$s", stamp);
-        c.Parameters.AddWithValue("$b", bytes);
-        c.Parameters.AddWithValue("$e", epoch);
-        c.Parameters.AddWithValue("$v", version);
-        c.Parameters.AddWithValue("$reason", reason);
-        c.ExecuteNonQuery();
-    }
-
     public int RetainedRepairCount()
     {
         var reader = ContentReader.Capture();

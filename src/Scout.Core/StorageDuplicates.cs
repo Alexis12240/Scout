@@ -367,18 +367,6 @@ public static partial class StorageDuplicateAnalyzer
         }
     }
 
-    static int ReadFully(Stream stream, byte[] buffer)
-    {
-        int total = 0;
-        while (total < buffer.Length)
-        {
-            int n = stream.Read(buffer, total, buffer.Length - total);
-            if (n == 0) break;
-            total += n;
-        }
-        return total;
-    }
-
     [DllImport("kernel32.dll", EntryPoint = "CreateHardLinkW", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     static extern bool CreateHardLinkW(string lpFileName, string lpExistingFileName, IntPtr lpSecurityAttributes);

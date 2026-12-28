@@ -19,7 +19,7 @@ namespace Scout;
 // What is not a document: a folder shows what changed last in it, and an application its icon, its version and its place.
 public partial class PreviewView
 {
-    const int MostRecent = 60, MostCounted = 400;
+    const int MostRecent = 60, MostCounted = 400, MostMatching = 12;
 
     /// <summary>Programs that start others: their version is not the one of the application.</summary>
     static readonly HashSet<string> Starters = new(StringComparer.OrdinalIgnoreCase)
@@ -30,13 +30,21 @@ public partial class PreviewView
     /// <summary>Opens what is previewed as the list of results does, so that it is remembered.</summary>
     internal event Action? OpenRequested;
 
+    /// <summary>Shows in Scout something that is in the folder. Without who shows it, it opens in its own program.</summary>
+    internal event Action<Hit>? EntryChosen;
+
     sealed record FoundEntry(string Path, bool Folder, long Bytes, DateTime Changed);
-    sealed record FolderLook(IReadOnlyList<FoundEntry> Recent, int Count);
+    sealed record FolderLook(IReadOnlyList<Hit> Matching, IReadOnlyList<FoundEntry> Recent, int Count);
     internal sealed record AppLook(string Version, string Location, bool OnDisk);
 
     /// <summary>A row of a folder. Its icon is read the first time that it is seen.</summary>
-    internal sealed class PlaceEntry(string path, bool folder, string detail, string when) : INotifyPropertyChanged
+    internal sealed class PlaceEntry(string path, bool folder, string detail, string when, Hit? match = null, string group = "") : INotifyPropertyChanged
     {
+        /// <summary>What was found, when it is there for what was searched and not for being recent.</summary>
+        internal Hit? Match => match;
+        public string Group => group;
+        public bool HasText => Says.Length > 0;
+        public string Says { get; } = match is null ? "" : Excerpt(match.Preview);
         ImageSource? icon;
         bool asked;
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -45,7 +53,7 @@ public partial class PreviewView
         public string Detail => detail;
         public string When => when;
         public bool Folder => folder;
-        public string Spoken => string.Join(", ", new[] { Name, detail, when }.Where(part => part.Length > 0));
+        public string Spoken => string.Join(", ", new[] { Name, Says, detail, when }.Where(part => part.Length > 0));
 
         public ImageSource? Icon
         {
@@ -72,8 +80,16 @@ public partial class PreviewView
         row.Setters.Add(new Setter(VerticalContentAlignmentProperty, VerticalAlignment.Center));
         row.Setters.Add(new Setter(System.Windows.Automation.AutomationProperties.NameProperty, new System.Windows.Data.Binding(nameof(PlaceEntry.Spoken))));
         FolderItems.ItemContainerStyle = row;
+        var title = new FrameworkElementFactory(typeof(TextBlock));
+        title.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Name"));
+        title.SetValue(TextBlock.FontSizeProperty, 12.0);
+        title.SetValue(MarginProperty, new Thickness(20, 6, 20, 6));
+        title.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+        title.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        FolderItems.GroupStyle.Add(new GroupStyle { HeaderTemplate = new DataTemplate { VisualTree = title } });
         FolderItems.MouseDoubleClick += FolderItem_Open;
         FolderItems.KeyDown += FolderItem_Key;
+        InitializeInside();
     }
 
     // ---- A folder
@@ -81,27 +97,43 @@ public partial class PreviewView
     async Task LoadFolderAsync(Hit hit, IndexStore store)
     {
         var token = cancellation.Token;
-        var look = await Task.Run(() => Directory.Exists(hit.Path) ? ReadFolder(hit.Path, store, token) : throw new IOException(UiText.Get(UiStrings.FolderNoLongerAvailable)), token);
+        var look = await Task.Run(() => Directory.Exists(hit.Path) ? ReadFolder(hit.Path, store, shownQuery, token) : throw new IOException(UiText.Get(UiStrings.FolderNoLongerAvailable)), token);
         if (token.IsCancellationRequested) return;
         FolderPath.Text = hit.Path;
         FolderPath.ToolTip = hit.Path;
         var today = DateTime.Now;
-        // At the side the name needs the room of the size.
-        showFolderRows = () => FolderItems.ItemsSource = look?.Recent.Select(e => new PlaceEntry(e.Path, e.Folder, e.Folder || beside ? "" : StorageUsage.FormatBytes(e.Bytes), WhenText(e.Changed, today))).ToList();
+        folderStore = store;
+        // At the side, or with a document beside it, the name needs the room of the size.
+        string found = UiText.Get(UiStrings.PreviewFolderMatches, Looked(shownQuery)), recent = UiText.Get(UiStrings.PreviewRecent);
+        showFolderRows = () =>
+        {
+            bool chosen = FolderItems.SelectedItem is not null;
+            var rows = look is null ? [] : look.Matching.Select(m => new PlaceEntry(m.Path, false, "", "", m, found))
+                .Concat(look.Recent.Where(e => !look.Matching.Any(m => string.Equals(m.Path, e.Path, StringComparison.OrdinalIgnoreCase))).Select(e => new PlaceEntry(e.Path, e.Folder, e.Folder || beside || ShowsInside ? "" : StorageUsage.FormatBytes(e.Bytes), WhenText(e.Changed, today), null, recent))).ToList();
+            var view = new System.Windows.Data.ListCollectionView(rows);
+            // With only what is recent, its title is already over the list.
+            if (look is { Matching.Count: > 0 }) view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription(nameof(PlaceEntry.Group)));
+            view.MoveCurrentToPosition(-1);
+            FolderItems.ItemsSource = view;
+            if (chosen) ChooseEntry();
+        };
         showFolderRows();
         // A folder that is not searched can be opened, but Scout does not tell what is in it.
-        FolderRecentLabel.Visibility = look is { Recent.Count: > 0 } ? Visibility.Visible : Visibility.Collapsed;
+        FolderRecentLabel.Visibility = look is { Recent.Count: > 0, Matching.Count: 0 } ? Visibility.Visible : Visibility.Collapsed;
         FolderEmpty.SetResourceReference(TextBlock.TextProperty, "Ui." + (look is null ? UiStrings.PreviewFolderOutside : UiStrings.PreviewFolderEmpty).Key);
         FolderEmpty.Visibility = look is { Recent.Count: > 0 } ? Visibility.Collapsed : Visibility.Visible;
         kindOfFile = UiText.Get(UiStrings.KindFolder);
         if (look is not null) ShowFact(Counted(look.Count, UiStrings.PreviewOneItem, UiStrings.PreviewItems));
         ShowSurface(PreviewSurface.Folder);
+        FolderPanel.UpdateLayout();
+        PlaceInside();
     }
 
     /// <summary>What is directly in a folder, the last that changed first, without what is hidden or excluded. Null when the folder is not one of those that are searched.</summary>
-    static FolderLook? ReadFolder(string path, IndexStore store, CancellationToken token)
+    static FolderLook? ReadFolder(string path, IndexStore store, string query, CancellationToken token)
     {
         if (!store.CanAccessDirectory(path)) return null;
+        var matching = FindInFolder(path, store, query, token);
         var all = new List<FoundEntry>();
         var options = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System };
         foreach (var entry in new DirectoryInfo(path).EnumerateFileSystemInfos("*", options))
@@ -116,9 +148,35 @@ public partial class PreviewView
         if (all.Count <= MostCounted)
         {
             var allowed = all.Where(Allowed).ToList();
-            return new(allowed.Take(MostRecent).ToList(), allowed.Count);
+            return new(matching, allowed.Take(MostRecent).ToList(), allowed.Count);
         }
-        return new(all.Where(Allowed).Take(MostRecent).ToList(), all.Count);
+        return new(matching, all.Where(Allowed).Take(MostRecent).ToList(), all.Count);
+    }
+
+    /// <summary>What there is in a folder for what was searched: first by what it says, and then by its name.</summary>
+    static IReadOnlyList<Hit> FindInFolder(string folder, IndexStore store, string query, CancellationToken token)
+    {
+        string words = Looked(query);
+        if (words.Length == 0) return [];
+        var inside = SearchQuery.Parse("in:\"" + folder + "\" " + words);
+        try
+        {
+            return store.SearchContent(inside.Text, token: token, filter: inside, limit: MostMatching)
+                .Concat(store.SearchNames(inside.Text, token: token, filter: inside, limit: MostMatching))
+                .Where(hit => hit.Kind == HitKinds.File && !string.Equals(hit.Path, folder, StringComparison.OrdinalIgnoreCase))
+                .DistinctBy(hit => hit.Path, StringComparer.OrdinalIgnoreCase).Take(MostMatching).ToList();
+        }
+        // What is recent can be shown even if the index does not answer.
+        catch (Exception error) when (error is not OperationCanceledException) { return []; }
+    }
+
+    /// <summary>What it says around the words, in one line.</summary>
+    static string Excerpt(string preview)
+    {
+        string line = System.Text.RegularExpressions.Regex.Replace(preview, @"\[(?:Página|Diapositiva|Page|Slide) \d+\]|\[(?:Hoja|Sheet): [^\]]*\]", " ");
+        int word = line.IndexOf('[');
+        if (word > 28 && line.LastIndexOf(' ', word - 20) is >= 0 and int from) line = "…" + line[(from + 1)..];
+        return System.Text.RegularExpressions.Regex.Replace(line.Replace("[", "").Replace("]", ""), @"\s+", " ").Trim();
     }
 
     /// <summary>The hour for today, the day for the rest of the year and the whole date before.</summary>
@@ -131,19 +189,25 @@ public partial class PreviewView
 
     void FolderItem_Key(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || FolderItems.SelectedItem is not PlaceEntry entry) return;
+        if (e.Key is not (Key.Enter or Key.Space) || Keyboard.Modifiers != ModifierKeys.None || FolderItems.SelectedItem is not PlaceEntry entry) return;
         e.Handled = true;
         OpenEntry(entry);
     }
 
-    void OpenEntry(PlaceEntry entry)
+    async void OpenEntry(PlaceEntry entry)
     {
         Note.Text = "";
-        try { OpenPath(entry.Path); }
+        if (EntryChosen is { } show && (entry.Folder || MainWindow.IsPreviewableFile(entry.Path)))
+        {
+            show(HitOf(entry));
+            return;
+        }
+        try { await OpenPath(entry.Path); }
         catch (Exception error) when (error is IOException or Win32Exception or InvalidOperationException or UnauthorizedAccessException) { Note.Text = PlainError.Text(error, UiText.Language); PaintPlace(); }
     }
 
-    internal static Action<string> OpenPath = Launcher.Open;
+    /// <summary>Off the window: a folder of a network that does not answer would freeze it.</summary>
+    internal static Func<string, Task> OpenPath = path => OffWindow.Run(() => Launcher.Open(path));
 
     // ---- An application
 
@@ -161,6 +225,7 @@ public partial class PreviewView
         AppVersion.Visibility = look.Version.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         AppLocation.Text = look.Location;
         openPath = look.OnDisk ? look.Location : hit.Path;
+        openIsThere = look.OnDisk;
         AppShowLocation.Visibility = look.OnDisk ? Visibility.Visible : Visibility.Collapsed;
         ShowSurface(PreviewSurface.Application);
     }
@@ -215,5 +280,5 @@ public partial class PreviewView
         else Outside(OpenPath);
     }
 
-    void AppShowLocation_Click(object sender, RoutedEventArgs e) => Outside(Launcher.Reveal);
+    void AppShowLocation_Click(object sender, RoutedEventArgs e) => Outside(path => OffWindow.Run(() => Launcher.Reveal(path)));
 }

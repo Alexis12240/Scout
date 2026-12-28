@@ -182,6 +182,11 @@ public static class MediaQuery
             mergedHit = mergedHit with { StampUtcTicks = incoming.Hit.StampUtcTicks };
             changed = true;
         }
+        // The same file found as text and as media keeps the stronger of the two.
+        if (incoming.Standout is { } standout && !(existing.Standout >= standout))
+        {
+            existing = existing with { Standout = standout };
+        }
         return changed ? existing with { Hit = mergedHit } : existing;
     }
 
