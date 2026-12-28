@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2200 (`es-MX` / `en-US`)  
-- `Scout.App`: 1781 claves
+**Total de claves sincronizadas:** 2201 (`es-MX` / `en-US`)  
+- `Scout.App`: 1782 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -2034,7 +2034,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Status.UpdateFiles` | `Scout.App` | `StatusUpdateFiles` | Actualizar | Update |
 | `Status.Analyze` | `Scout.App` | `StatusAnalyze` | Analizar | Analyze |
 | `Frames.Title` | `Scout.App` | `FramesTitle` | Fluidez: pantalla a {0} Hz · hilo de la ventana al {1} % | Smoothness: {0} Hz screen · window thread at {1} % |
-| `Frames.Line` | `Scout.App` | `FramesLine` | {0}: {1} cuadros por segundo · {2} % tarde · {3} tropiezos · el peor, {4} ms · {5} s | {0}: {1} frames per second · {2} % late · {3} stumbles · worst {4} ms · {5} s |
+| `Frames.Line` | `Scout.App` | `FramesLine` | {0}: {1} cuadros por segundo · 95 de cada 100 en {6} ms · {7} % pierden su turno · {2} % tarde · {3} tropiezos · el peor, {4} ms · {5} s | {0}: {1} frames per second · 95 in 100 within {6} ms · {7} % miss their turn · {2} % late · {3} stumbles · worst {4} ms · {5} s |
+| `Frames.Glass` | `Scout.App` | `FramesGlass` | Cristal: el fondo llega en {0} ms, {1} cuadros · en reposo, {2} fondos nuevos en {3} s | Glass: the background arrives in {0} ms, {1} frames · at rest, {2} new backgrounds in {3} s |
 | `Frames.None` | `Scout.App` | `FramesNone` | Fluidez: todavía sin datos | Smoothness: no data yet |
 | `Status.CopyReport` | `Scout.App` | `StatusCopyReport` | Copiar informe | Copy report |
 | `Update.See` | `Scout.App` | `UpdateSee` | Ver | View |

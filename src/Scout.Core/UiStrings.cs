@@ -1985,7 +1985,8 @@ public static partial class UiStrings
     public static readonly UiString StatusUpdateFiles=S("Status.UpdateFiles","Actualizar","Update");
     public static readonly UiString StatusAnalyze=S("Status.Analyze","Analizar","Analyze");
     public static readonly UiString FramesTitle=S("Frames.Title","Fluidez: pantalla a {0} Hz · hilo de la ventana al {1} %","Smoothness: {0} Hz screen · window thread at {1} %");
-    public static readonly UiString FramesLine=S("Frames.Line","{0}: {1} cuadros por segundo · {2} % tarde · {3} tropiezos · el peor, {4} ms · {5} s","{0}: {1} frames per second · {2} % late · {3} stumbles · worst {4} ms · {5} s");
+    public static readonly UiString FramesLine=S("Frames.Line","{0}: {1} cuadros por segundo · 95 de cada 100 en {6} ms · {7} % pierden su turno · {2} % tarde · {3} tropiezos · el peor, {4} ms · {5} s","{0}: {1} frames per second · 95 in 100 within {6} ms · {7} % miss their turn · {2} % late · {3} stumbles · worst {4} ms · {5} s");
+    public static readonly UiString FramesGlass=S("Frames.Glass","Cristal: el fondo llega en {0} ms, {1} cuadros · en reposo, {2} fondos nuevos en {3} s","Glass: the background arrives in {0} ms, {1} frames · at rest, {2} new backgrounds in {3} s");
     public static readonly UiString FramesNone=S("Frames.None","Fluidez: todavía sin datos","Smoothness: no data yet");
     public static readonly UiString StatusCopyReport=S("Status.CopyReport","Copiar informe","Copy report");
     public static readonly UiString UpdateSee=S("Update.See","Ver","View");

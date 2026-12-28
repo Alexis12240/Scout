@@ -137,7 +137,7 @@ public partial class MainWindow
     {
         bool inUse = IsVisible && !exiting && ForegroundUse.SinceInput < TimeSpan.FromSeconds(1);
         if (inUse) framesOnBattery = SystemParameters.PowerLineStatus == PowerLineStatus.Offline;
-        Frames.Follow(inUse);
+        Frames.Follow(inUse, IsVisible && !exiting);
     }
 
     void StartUiStallMonitor()

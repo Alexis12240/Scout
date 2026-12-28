@@ -203,6 +203,18 @@ public sealed unsafe class DesktopFrameStream : IDisposable
         }
     }
 
+    /// <summary>When Windows put the newest frame on the screen, as a <see cref="Stopwatch"/> timestamp. Zero when it is not known.</summary>
+    internal long PresentedAt
+    {
+        get
+        {
+            lock (gate)
+                return frontPresentedAt;
+        }
+    }
+
+    long presentedAt, frontPresentedAt;
+
     /// <summary>How light the newest frame is behind a rectangle of the screen. Null without a frame there.</summary>
     internal BackdropSample? Sample(Drawing.Rectangle screen)
     {
@@ -419,6 +431,8 @@ public sealed unsafe class DesktopFrameStream : IDisposable
                 return false;
             ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, void>)Slot(context, 47))(context, desktopTexture, texture);
             Marshal.Release(texture);
+            if (info.LastPresentTime != 0)
+                presentedAt = info.LastPresentTime;
             changed |= !desktopValid || Touches(info, region);
             desktopValid = true;
             return true;
@@ -531,6 +545,7 @@ public sealed unsafe class DesktopFrameStream : IDisposable
             (frontSoft, backSoft) = (backSoft, frontSoft);
             softArea = visible;
             frontRegion = region;
+            frontPresentedAt = IsDuplicating ? presentedAt : 0;
             frontSequence++;
         }
     }

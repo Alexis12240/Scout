@@ -131,6 +131,11 @@ internal static partial class Program
             frames.Follow(false);
             string report=frames.Report();Console.WriteLine("INFO smooth report "+report.Replace("\n"," | "));
             Check(report.Contains("results",StringComparison.Ordinal)&&!report.Contains("smoothprobe",StringComparison.Ordinal)&&!report.Contains('\\'),"smooth: the report counts the frames by what was on screen, without words or paths");
+            var counted=new Scout.FrameLog.Tally();
+            for(int i=0;i<100;i++)counted.Add("probe",Scout.FrameLoad.None,i<94?7:12,1500.0/144);
+            Check(counted.Worst(1)[0] is {Missed:6,Late:0,MostMs:12},"smooth: the report tells the frames that missed their turn at 144 Hz, and 95 in 100 of the times instead of an average");
+            var after=new Scout.FrameLog.Spread();for(int i=0;i<100;i++)after.Add(i<96?4.2:900);
+            Check(after.Most==4.5&&after.Count==100,"smooth: one long wait does not hide how soon the background usually arrives");
             await Part("close",async()=>{window.Hide();await Task.Delay(300);});
             Check(!ForegroundUse.Active,"smooth: hidden, background work goes on");
             Check(Scout.Glass.DesktopFrameStream.EchoWait(TimeSpan.Zero,true)==0&&Scout.Glass.DesktopFrameStream.EchoWait(TimeSpan.Zero,false)<12&&Scout.Glass.DesktopFrameStream.EchoWait(TimeSpan.FromSeconds(1),false) is > 12 and < 50,"smooth: a still desktop is looked at less often, and one that moves at once");

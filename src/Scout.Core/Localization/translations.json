@@ -13862,8 +13862,15 @@
       "key": "Frames.Line",
       "field": "FramesLine",
       "scope": "Scout.App",
-      "es-MX": "{0}: {1} cuadros por segundo · {2} % tarde · {3} tropiezos · el peor, {4} ms · {5} s",
-      "en-US": "{0}: {1} frames per second · {2} % late · {3} stumbles · worst {4} ms · {5} s"
+      "es-MX": "{0}: {1} cuadros por segundo · 95 de cada 100 en {6} ms · {7} % pierden su turno · {2} % tarde · {3} tropiezos · el peor, {4} ms · {5} s",
+      "en-US": "{0}: {1} frames per second · 95 in 100 within {6} ms · {7} % miss their turn · {2} % late · {3} stumbles · worst {4} ms · {5} s"
+    },
+    {
+      "key": "Frames.Glass",
+      "field": "FramesGlass",
+      "scope": "Scout.App",
+      "es-MX": "Cristal: el fondo llega en {0} ms, {1} cuadros · en reposo, {2} fondos nuevos en {3} s",
+      "en-US": "Glass: the background arrives in {0} ms, {1} frames · at rest, {2} new backgrounds in {3} s"
     },
     {
       "key": "Frames.None",

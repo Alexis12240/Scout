@@ -1231,8 +1231,10 @@ K	Footer.ShortcutBusy	es-MX	Atajo ocupado: usa la bandeja
 K	Footer.ShortcutBusy	en-US	Shortcut unavailable: use the tray
 K	Footer.Web	es-MX	Internet integrado
 K	Footer.Web	en-US	Built-in browser
-K	Frames.Line	es-MX	{0}: {1} cuadros por segundo · {2} % tarde · {3} tropiezos · el peor, {4} ms · {5} s
-K	Frames.Line	en-US	{0}: {1} frames per second · {2} % late · {3} stumbles · worst {4} ms · {5} s
+K	Frames.Glass	es-MX	Cristal: el fondo llega en {0} ms, {1} cuadros · en reposo, {2} fondos nuevos en {3} s
+K	Frames.Glass	en-US	Glass: the background arrives in {0} ms, {1} frames · at rest, {2} new backgrounds in {3} s
+K	Frames.Line	es-MX	{0}: {1} cuadros por segundo · 95 de cada 100 en {6} ms · {7} % pierden su turno · {2} % tarde · {3} tropiezos · el peor, {4} ms · {5} s
+K	Frames.Line	en-US	{0}: {1} frames per second · 95 in 100 within {6} ms · {7} % miss their turn · {2} % late · {3} stumbles · worst {4} ms · {5} s
 K	Frames.None	es-MX	Fluidez: todavía sin datos
 K	Frames.None	en-US	Smoothness: no data yet
 K	Frames.Title	es-MX	Fluidez: pantalla a {0} Hz · hilo de la ventana al {1} %

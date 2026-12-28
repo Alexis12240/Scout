@@ -59,6 +59,7 @@ public partial class MainWindow
             liquidBackdrop=new LiquidBackdropCapture(this);
             liquidBackdrop.DragStateChanged+=OnLiquidBackdropDragStateChanged;
             liquidBackdrop.SceneChanged+=OnGlassSceneChanged;
+            liquidBackdrop.SceneShown+=after=>Frames.Glass(after);
             liquidBackdrop.StateChanged+=OnGlassStateChanged;
             AttachLegibility(liquidBackdrop);
             liquidBackdrop.AttachSurface(barGlass,isPrimary:true);

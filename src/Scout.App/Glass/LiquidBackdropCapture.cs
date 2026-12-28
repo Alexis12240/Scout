@@ -1496,7 +1496,12 @@ public sealed class LiquidBackdropCapture : IDisposable
             captureTimer.Stop();
         }
         UpdateCrops();
+        if (stream.PresentedAt is > 0 and var at)
+            SceneShown?.Invoke(System.Diagnostics.Stopwatch.GetElapsedTime(at));
     }
+
+    /// <summary>The glass took a new picture of the desktop, this long after it was on the screen.</summary>
+    internal event Action<TimeSpan>? SceneShown;
 
     // A still desktop sends no more frames, so the one that could not be written has to be asked for again.
     void RetryScene()
