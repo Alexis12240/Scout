@@ -59,6 +59,7 @@ Cinco ramas apiladas. La primera sale de `feature/cristal-musica`; la del video 
 | 73 | `feature/cristal-al-seleccionar` | Sale de `feature/cristal-todo-junto`. Al seleccionar un archivo o una carpeta se ve el documento al lado de la lista, sin ficha ni botones repetidos, y abajo dónde está lo buscado (`PaintPlace`). Espacio lo amplía y Esc lo regresa. Los videos esperan quietos. Sin sitio para 320 px, la lista usa todo el ancho | Nada |
 | 104 | `feature/cristal-video-controles` | Los controles del video se van a los 2 segundos aunque el puntero quede sobre un botón, y se reintenta si algo lo impide. `ScreenReader` dice si hay un lector de pantalla | Verlo con un video real |
 | Sin PR | `feature/cristal-elegir-resultado` | Sale de `e954f4b`. Cada documento se abre donde dice el resultado: `PassageLocator` busca el pasaje por parejas de palabras en PDF, Word, Excel, PowerPoint, texto, código y HTML. Se leen los archivos que otro programa tiene abiertos (`SharedFile`). La página de un PDF no espera al lector de fondo y enseña una señal si tarda. La foto pulsada se ve en grande en Scout. Enter en una carpeta la enseña en Scout, primero lo que coincide con la búsqueda | Lo que coincide dentro de una carpeta no incluye la búsqueda por significado |
+| Sin PR | `feature/cristal-office-real` | Sale de `d0d1b0d`. Word, PowerPoint y Excel ya se dibujan dentro de la ventana de Scout: ahí se usaba siempre el texto de respaldo porque el dibujo solo se pedía en ventanas sin transparencia (`LoadDrawnOfficeAsync`). Word se enseña en hojas completas, una debajo de otra: `WordPages` acomoda cada página sin saber nada de WPF, `WordFonts` le da las medidas de las letras y `WordBoard` dibuja solo las hojas cercanas, con búsqueda, selección y copiado | Verlo con documentos reales. No están: notas al pie en su página, marcas de agua, degradados en las formas de Word ni escritura de derecha a izquierda. `.doc`, `.odt`, `.ppt` y `.xls` siguen en texto |
 
 Alexis autorizó cambiar `PdfPreview.cs`, `PdfEvidence.cs`, `PdfSelection.cs`, `PdfSelectionOcr.cs`, `PdfGestures.cs` y `HtmlPreview.cs`. La suite `Preview` abre la vista previa real con archivos inventados y deja sus dibujos en `interface-renders`; el video se prueba con una imagen en su lugar.
 
@@ -288,7 +289,7 @@ Decisión de Alexis: la barra sale de una cápsula y vuelve a ella, aunque el te
 - **`SpringRun`:** un valor que conserva su velocidad al cambiar de destino a la mitad. Lo usan el alto del panel, el lugar del documento y los botones al pulsar. `WebWidgetWindow.TurnTo` y el cierre del menú líquido todavía empiezan desde parado.
 - **Informe de Estado, «Fluidez»:** cuadros por segundo, cuadros tarde y el peor, según lo que había en pantalla y lo que estaba en marcha. Solo mira mientras se usa la ventana y no guarda textos ni rutas.
 - **Prueba:** `Scout.Startup.Checks -- --smoothness`. `feature/cristal-medir-fluidez` es solo para medir: no se une.
-- **Falta:** verlo en la laptop, con cristal real y a 144 Hz. Un documento de Word largo todavía se dibuja de una vez.
+- **Falta:** verlo en la laptop, con cristal real y a 144 Hz. De un documento de Word largo ya solo se dibujan las hojas cercanas.
 
 ## Lo elegido del manual de Apple (28 de diciembre): en `feature/cristal-manual-apple`, sin unir y sin verse en la laptop
 
