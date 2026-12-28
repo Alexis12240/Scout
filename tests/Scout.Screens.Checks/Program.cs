@@ -602,8 +602,16 @@ internal static class Program
         Check(Tree(news).OfType<TextBlock>().All(t => t.FontSize >= 12) && Tree(news).OfType<Button>().Count(b => b.IsVisible && b.Content is string) == 1, "news: nothing under 12 and one way to go on");
         window.Close();
 
-        var about = AboutPage.Build("ShellViolet", "0.14.0", () => { }, () => { }); window = Page(about, 700, 560); Draw(window, "about-1");
-        Tree(about).OfType<Expander>().Single().IsExpanded = true; Pump(300); Draw(window, "about-2-licenses"); window.Close();
+        bool asked = false; var about = AboutPage.Build("ShellViolet", "0.14.0", () => { }, () => asked = true, () => { }); window = Page(about, 700, 560); Draw(window, "about-1");
+        Click(Tree(about).OfType<Button>().Single(one => Equals(one.Content, UiText.Get(UiStrings.LegalTitle)))); Check(asked, "about: it leads to the terms, the privacy and the licenses"); window.Close();
+        // The same three texts as the installer, one at a time.
+        var legal = (TabControl)LegalPage.Build(); window = Page(legal, 700, 560);
+        for (int page = 0; page < LegalText.Pages.Length; page++)
+        {
+            legal.SelectedIndex = page; Pump(400); Draw(window, "legal-" + (page + 1));
+            Check(LegalText.Pages[page].Parts.All(part => Tree(legal).OfType<TextBlock>().Any(one => one.IsVisible && one.Text == UiText.Get(part.Text))), "legal: page " + (page + 1) + " shows all its text");
+        }
+        Check(System.IO.Directory.Exists(LegalPage.LicensesFolder) && System.IO.Directory.GetFiles(LegalPage.LicensesFolder).Length > 20, "legal: the full texts travel with Scout"); window.Close();
     }
 
     // The invitation after the wizard, and the same accounts in Settings.

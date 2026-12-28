@@ -56,18 +56,22 @@ docs/licenses/ (and src/Scout.Setup/Fonts/LICENSE.txt).
 
    - Result ordering by meaning (src/Scout.Core/HybridSearch.cs), adapted from
      DigUp (https://github.com/ARahim3/DigUp), Sources/DigUpKit/Searcher.swift
-     Copyright (c) 2026 Abdur Rahim (MIT License).
+     Copyright (c) 2026 Abdur Rahim (MIT License) — see docs/licenses/DigUp-LICENSE.txt.
 
 3. External Runtime Binaries and AI Models (Downloaded Separately; Not
    Included in Source Control)
    Scout downloads or invokes standalone third-party tools and model
    weights defined in semantic/runtime-lock.json, semantic/model-lock.json,
    and ModelCatalog under their own respective licenses:
-   - llama.cpp (MIT License)
-   - whisper.cpp and Whisper models (MIT License)
-   - Silero VAD via whisper-vad (MIT License)
+   - llama.cpp (MIT License) — see docs/licenses/llama.cpp-LICENSE.txt
+   - whisper.cpp and Whisper models (MIT License) — see
+     docs/licenses/whisper.cpp-LICENSE.txt and docs/licenses/Whisper-LICENSE.txt
+   - Silero VAD via whisper-vad (MIT License) — see docs/licenses/SileroVAD-LICENSE.txt
+   - PDFium (BSD-3-Clause and Apache License 2.0) — see docs/licenses/PDFium-LICENSE.txt
    - Nomic Embed v1.5 models (Apache License 2.0)
-   - Google EmbeddingGemma models (Gemma Terms of Use)
+   - Google EmbeddingGemma 2 models (Apache License 2.0)
+   - Google EmbeddingGemma 300M (Gemma Terms of Use, https://ai.google.dev/gemma/terms;
+     only if the user downloads it)
    - Poppler for Windows (GPL-2.0-or-later; upstream licenses retained in
      downloaded runtime packages)
    - FFmpeg / FFprobe (Gyan.FFmpeg full build; GPL-3.0; upstream licenses
