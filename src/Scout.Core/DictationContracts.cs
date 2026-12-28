@@ -335,7 +335,6 @@ public sealed class DictationRevisionGate
     DictationState currentState = DictationState.Idle;
 
     public long CurrentSessionId { get { lock (sync) return currentSessionId; } }
-    public long CurrentRevision { get { lock (sync) return currentRevision; } }
     public DictationState CurrentState { get { lock (sync) return currentState; } }
 
     public bool IsActive

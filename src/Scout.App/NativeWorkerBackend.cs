@@ -54,7 +54,6 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     TimeSpan startup; bool disposed;
     internal int LastBatchSize { get; private set; }
     internal int LastSyncedCpuPercent { get; private set; }
-    internal int? CurrentJobCpuPercent => job?.CurrentCpuPercent;
     public EmbeddingProfile Profile { get; }
     public int? ProcessId => process is { HasExited: false } ? process.Id : null;
     public long CommitBudgetBytes => LlamaRuntimeContracts.NativeMemoryBudget(HasProjector && options.Device != "none", LlamaRuntimeContracts.HasCudaBackend(options));

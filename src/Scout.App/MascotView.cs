@@ -150,7 +150,6 @@ public sealed class MascotView : FrameworkElement
         // A cancelled or superseded query may never publish a final batch.
         if(revision==searchAnimRevision)searchActive=false;
     }
-    internal void SearchComplete(long revision){if(!IsVisible||!ScoutMotion.Enabled)return;if(revision==searchAnimRevision)searchActive=false;reaction.Publish(revision,1,false,true,Environment.TickCount64);StartReaction();}
     internal void SearchFailed(long revision){if(!IsVisible||!ScoutMotion.Enabled)return;if(revision==searchAnimRevision)searchActive=false;reaction.Fail(revision,Environment.TickCount64);StartReaction();}
 
     // --- Listening. While it does, what is written or searched does not move it.

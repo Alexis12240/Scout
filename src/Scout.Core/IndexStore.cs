@@ -178,18 +178,6 @@ public sealed partial class IndexStore
     public Task<ContentIdentityResult> VerifyContentAsync(string path,string securityScope,long maxBytes,CancellationToken token=default)
         =>VerifyContentAsync(path,securityScope,maxBytes,token,false);
 
-    internal (ContentIdentityResult Result, string? ReplacementRevisionId, int UpdatedEpoch, long UpdatedBodyStamp) TryCommitPrecomputedContentForExtraction(
-        IndexedDocument doc, ContentIdentity.Verified verified, string securityScope, CancellationToken token = default)
-    {
-        if (string.IsNullOrWhiteSpace(securityScope)) throw new ArgumentException("A security scope is required.", nameof(securityScope));
-        token.ThrowIfCancellationRequested();
-        if (VerifiedContent(doc, securityScope) is { } existing && string.Equals(existing, verified.Key, StringComparison.Ordinal))
-        {
-            return (new ContentIdentityResult("verified", existing, doc.Bytes), null, doc.RevisionEpoch, 0);
-        }
-        return CommitVerifiedContentCore(doc.Path, securityScope, doc.RevisionEpoch, verified, token);
-    }
-
     internal Task<(ContentIdentityResult Result, string? ReplacementRevisionId, int UpdatedEpoch, long UpdatedBodyStamp)> VerifyContentForExtractionAsync(
         IndexedDocument doc, FileStream openSource, string securityScope, long maxBytes, long currentBodyStamp, CancellationToken token = default)
         => Task.Run(async () =>
@@ -1143,21 +1131,6 @@ public sealed partial class IndexStore
             catch(SqliteException)when(token.IsCancellationRequested){throw new OperationCanceledException(token);}
             finally{while(pending.TryPop(out var enumerator))enumerator.Dispose();}
         },token);
-    }
-    bool WriteMetadata(SqliteConnection db,string path,string root,long stamp,long bytes,CancellationToken token)
-    {
-        var observation=ObserveMetadata(db,null,path,root,stamp,bytes);
-        if(observation is null)return false;
-        writer.Wait(token);
-        try
-        {
-            using var tx=db.BeginTransaction();
-            var changed=ApplyMetadata(db,tx,observation);
-            tx.Commit();
-            if(changed)InvalidateNameIndex();
-            return changed;
-        }
-        finally{writer.Release();}
     }
 
     // `f.path=$p COLLATE BINARY` alone cannot use the NOCASE path index, so every

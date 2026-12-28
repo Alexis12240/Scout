@@ -35,17 +35,6 @@ public sealed class NtfsVolume : INtfsChangeSource
 {
     static readonly object authorizedGate=new();
     static readonly Dictionary<string,SafeFileHandle> authorized=new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Session-only read handle received from the authorized broker. No credentials persist.</summary>
-    public static void Authorize(string root,SafeFileHandle volume)
-    {
-        string drive=Path.GetPathRoot(Path.GetFullPath(root))!;
-        lock(authorizedGate){if(authorized.Remove(drive,out var old))old.Dispose();authorized[drive]=volume;}
-    }
-    public IntPtr DuplicateTo(IntPtr process)
-    {
-        if(!DuplicateRemote(GetCurrentProcess(),handle,process,out var duplicate,0,false,2))throw new Win32Exception(Marshal.GetLastWin32Error());
-        return duplicate;
-    }
     readonly SafeFileHandle handle;
     public string Key {get;}
     NtfsVolume(SafeFileHandle handle,string key){this.handle=handle;Key=key;}
@@ -318,7 +307,6 @@ public sealed class NtfsVolume : INtfsChangeSource
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern bool GetVolumeNameForVolumeMountPointW(string path,StringBuilder volume,int size);
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern uint GetFinalPathNameByHandleW(SafeFileHandle file,ref char path,uint size,uint flags);
     [DllImport("kernel32.dll",SetLastError=true)]static extern SafeFileHandle OpenFileById(SafeFileHandle volume,ref FileIdDescriptor descriptor,uint access,uint share,IntPtr security,uint flags);
-    [DllImport("kernel32.dll",EntryPoint="DuplicateHandle",SetLastError=true)]static extern bool DuplicateRemote(IntPtr source,SafeFileHandle handle,IntPtr target,out IntPtr duplicate,uint access,bool inherit,uint options);
     [DllImport("kernel32.dll")]static extern IntPtr GetCurrentProcess();
     [DllImport("kernel32.dll",SetLastError=true)]static extern bool DuplicateHandle(IntPtr source,SafeFileHandle handle,IntPtr target,out SafeFileHandle duplicate,uint access,bool inherit,uint options);
 }

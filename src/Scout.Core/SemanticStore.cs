@@ -879,7 +879,6 @@ public sealed partial class SemanticStore : IDisposable
         }
         tx.Commit();
     }
-    public void ClearPending(string path){using var db=Open();using var c=db.CreateCommand();c.CommandText="DELETE FROM semantic_pending WHERE path=$p";c.Parameters.AddWithValue("$p",path);c.ExecuteNonQuery();}
     public int Count(){using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT count(*) FROM semantic_documents";return Convert.ToInt32(c.ExecuteScalar());}
     sealed record SnapshotDocument(string Path,string Root);
     // Match SQLite NOCASE for the document/chunk join: ASCII folding only.

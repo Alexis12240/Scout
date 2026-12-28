@@ -269,31 +269,6 @@ public static class CodeSyntaxHighlighter
         return spans;
     }
 
-    public static IReadOnlyList<IReadOnlyList<SyntaxSpan>> TokenizeLines(IReadOnlyList<string> lines, string? pathOrExtension)
-        => TokenizeLines(lines, DetectLanguage(pathOrExtension));
-
-    public static IReadOnlyList<IReadOnlyList<SyntaxSpan>> TokenizeLines(IReadOnlyList<string> lines, SyntaxLanguage language)
-    {
-        ArgumentNullException.ThrowIfNull(lines);
-        var result = new IReadOnlyList<SyntaxSpan>[lines.Count];
-        var state = SyntaxLineState.Normal;
-        for (int i = 0; i < lines.Count; i++)
-        {
-            string line = lines[i] ?? "";
-            if (line.Length == 0)
-            {
-                result[i] = [];
-            }
-            else
-            {
-                var spans = new List<SyntaxSpan>(16);
-                state = TokenizeLine(line.AsSpan(), language, state, spans);
-                result[i] = spans;
-            }
-        }
-        return result;
-    }
-
     /// <summary>Tokenizes a single line into <paramref name="destination"/> (cleared first), returning the carry-over state for the next line.</summary>
     public static SyntaxLineState TokenizeLine(
         ReadOnlySpan<char> line,

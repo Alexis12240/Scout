@@ -38,17 +38,6 @@ public sealed class SpeakerVoiceprintProfile
 
     public int Dimension { get; }
 
-    public float[] Centroid
-    {
-        get
-        {
-            lock (sync)
-            {
-                return (float[])centroid.Clone();
-            }
-        }
-    }
-
     public float[] Variance
     {
         get
@@ -67,17 +56,6 @@ public sealed class SpeakerVoiceprintProfile
             lock (sync)
             {
                 return sampleCount;
-            }
-        }
-    }
-
-    public DateTimeOffset UpdatedUtc
-    {
-        get
-        {
-            lock (sync)
-            {
-                return updatedUtc;
             }
         }
     }

@@ -1874,26 +1874,6 @@ public partial class MainWindow : Window
             if(entered)wakeVerifyGate.Release();
         }
     }
-    async Task PrewarmWakeVerifierAsync(DictationOptions options)
-    {
-        await wakeVerifyGate.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            if(exiting)return;
-            var proc=await EnsureWakeVerifyWorkerLockedAsync(options).ConfigureAwait(false);
-            if(proc is null)return;
-            // The first inference compiles GPU shaders; pay for it now rather than on the first real phrase.
-            using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            try
-            {
-                await DictationFraming.WriteFrameAsync(proc.StandardInput.BaseStream,DictationMessageKind.Transcribe,
-                    DictationFraming.EncodeTranscribe(options.NormalizedLanguage(),new float[16000]),DictationFraming.MaxTranscribeFrameBytes,deadline.Token).ConfigureAwait(false);
-                await DictationFraming.ReadFrameAsync(proc.StandardOutput.BaseStream,DictationFraming.MaxResponseFrameBytes,deadline.Token).ConfigureAwait(false);
-            }
-            catch{StopWakeVerifyWorkerLocked();}
-        }
-        finally{wakeVerifyGate.Release();}
-    }
     async Task<System.Diagnostics.Process?> EnsureWakeVerifyWorkerLockedAsync(DictationOptions options)
     {
         // Loading has its own deadline: a phrase timeout must not kill a half-loaded worker, or it never gets warm.

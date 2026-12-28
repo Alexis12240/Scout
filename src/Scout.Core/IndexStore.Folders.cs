@@ -32,13 +32,6 @@ public sealed partial class IndexStore
         try{return !Excluded(path,root)&&(File.GetAttributes(path)&FileAttributes.Hidden)==0&&AccessPolicy(root).CheckDirectory(path).Allowed;}
         catch(Exception error)when(error is IOException or UnauthorizedAccessException or ArgumentException){return false;}
     }
-    bool IsObservedFolderCurrent(string path)
-    {
-        if(!foldersAvailable)return false;
-        using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT root,stamp FROM catalog_folders WHERE path=$p";c.Parameters.AddWithValue("$p",path);
-        using var row=c.ExecuteReader();
-        return row.Read()&&CanAccessDirectory(path,row.GetString(0))&&Directory.GetLastWriteTimeUtc(path).Ticks==row.GetInt64(1);
-    }
     /// <summary>
     /// Cataloged file and folder paths strictly below <paramref name="folder"/>, or null
     /// when there are more than <paramref name="limit"/>. Uses the NOCASE path indexes as a
@@ -97,22 +90,6 @@ public sealed partial class IndexStore
         var folders=new List<string>();using var r=c.ExecuteReader();
         while(r.Read()&&folders.Count<limit){string path=r.GetString(0);if(path.IndexOf('\\',prefix.Length+1)<0)folders.Add(path);}
         return folders;
-    }
-    bool FolderCatalogPathExists(string path)
-    {if(!foldersAvailable)return false;using var db=Open();using var c=db.CreateCommand();c.CommandText="SELECT 1 FROM catalog_folders WHERE path=$p";c.Parameters.AddWithValue("$p",path);return c.ExecuteScalar() is not null;}
-    bool WriteFolderMetadata(SqliteConnection db,string path,string root,CancellationToken token)
-    {
-        var observation=ObserveFolderMetadata(db,null,path,root);
-        if(observation is null)return false;
-        writer.Wait(token);
-        try
-        {
-            using var tx=db.BeginTransaction();
-            bool changed=ApplyFolderMetadata(db,tx,observation);
-            tx.Commit();
-            return changed;
-        }
-        finally{writer.Release();}
     }
 
     sealed record FolderObservation(string Path,string Name,string Root,long Stamp);

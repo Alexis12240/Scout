@@ -38,7 +38,6 @@ public static class ModelCatalog
     public const string Embedding = "embedding";
     public const string Automatic = "auto";
     public const string BundledEmbeddingId = "embeddinggemma-2-q8_0";
-    public static string BundledEmbeddingSha256 => RuntimeLockCatalog.Model.Sha256;
 
     const string WhisperModels = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/";
     const string EmbeddingGemma2Models = "https://huggingface.co/ggml-org/embeddinggemma-2-GGUF/resolve/bfcd298762cc34d0357ece5ebdd31791a3a374d8/";

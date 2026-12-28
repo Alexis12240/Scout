@@ -18,7 +18,6 @@ public static class RuntimeLockCatalog
     public static RuntimeLockAsset Model => Get("model");
     public static RuntimeLockAsset Projector => Get("projector");
     public static RuntimeLockAsset SpeechModel => Get("speech_model");
-    public static RuntimeLockAsset SpeechVad => Get("speech_vad");
     public static RuntimeLockAsset Pdfium => Get("pdfium");
 
     static IReadOnlyDictionary<string, RuntimeLockAsset> Load()
