@@ -6369,7 +6369,7 @@ C	scout-ntfs	Category	es-MX	Scout
 C	scout-ntfs	Category	en-US	Scout
 C	scout-ntfs	Detail	es-MX	Mira cómo está y dale permiso si le falta.
 C	scout-ntfs	Detail	en-US	See how it is and give it permission if it needs it.
-C	scout-ntfs	Aliases	*	ntfs usn mft nucleo estado preparacion instalar indexacion rapida auxiliar permisos acceso volumen  Fast disk reading
+C	scout-ntfs	Aliases	*	ntfs usn mft nucleo estado preparacion instalar indexacion rapida auxiliar permisos acceso  Fast disk reading
 C	scout-pause	Title	es-MX	Pausar indexación
 C	scout-pause	Title	en-US	Pause indexing
 C	scout-pause	Category	es-MX	Scout

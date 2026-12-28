@@ -198,7 +198,7 @@ public static partial class ScoutActions
         new("scout-semantic-settings",UiStrings.CommandScoutSemanticSettingsTitle,CommandCategories.Scout,"\uE713",UiStrings.CommandScoutSemanticSettingsDetail,"configuracion semantica ajustes busqueda significado scout"),
         new("scout-widgets",UiStrings.MenuWidgets,CommandCategories.Scout,"\uE916",UiStrings.CommandScoutWidgetsDetail,"widgets temporizador timer cuenta regresiva"),
         new("scout-favorites",UiStrings.CommandScoutFavoritesTitle,CommandCategories.Scout,"\uE734",UiStrings.CommandScoutFavoritesDetail,"favoritos frecuentes fijados scout"),
-        new("scout-ntfs",UiStrings.CommandScoutNtfsTitle,CommandCategories.Scout,"\uE72E",UiStrings.CommandScoutNtfsDetail,"ntfs usn mft nucleo estado preparacion instalar indexacion rapida auxiliar permisos acceso volumen"),
+        new("scout-ntfs",UiStrings.CommandScoutNtfsTitle,CommandCategories.Scout,"\uE72E",UiStrings.CommandScoutNtfsDetail,"ntfs usn mft nucleo estado preparacion instalar indexacion rapida auxiliar permisos acceso"),
         new("scout-storage",UiStrings.CommandScoutStorageTitle,CommandCategories.Scout,"\uE7F1",UiStrings.CommandScoutStorageDetail,"almacenamiento espacio disco scout"),
         new("scout-center",UiStrings.CommandScoutCenterTitle,CommandCategories.Scout,"\uE8A7",UiStrings.CommandScoutCenterDetail,"centrar centro ventana posicion scout"),
         new("scout-resume",UiStrings.CommandScoutResumeTitle,CommandCategories.Scout,"\uE768",UiStrings.CommandScoutResumeDetail,"reanudar continuar indice indexacion local archivos scout"),
