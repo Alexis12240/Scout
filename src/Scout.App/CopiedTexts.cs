@@ -28,7 +28,9 @@ internal sealed class CopiedTexts
     {
         if(string.IsNullOrWhiteSpace(text)||text.Length>Longest)return;
         if(items.Count>0&&items[0]==text)return;
-        items.Remove(text);
+        // Selected again with one more space or line at the end, it is still the same text to whoever reads the list.
+        string read=Read(text);
+        items.RemoveAll(other=>Read(other)==read);
         items.Insert(0,text);
         if(items.Count>Kept)items.RemoveAt(Kept);
         Changed?.Invoke();
@@ -60,6 +62,8 @@ internal sealed class CopiedTexts
         CopiedKind.Link=>english?"Link":"Enlace",
         _=>english?"Text":"Texto"
     };
+
+    static string Read(string text)=>Regex.Replace(text,@"\s+"," ").Trim();
 
     /// <summary>One line of it, enough to recognize it.</summary>
     internal static string Preview(string text)

@@ -72,7 +72,7 @@ public partial class MainWindow
     void ShowCopiedTexts(WidgetsContent widgets)
     {
         bool on=WidgetOn(ScoutSettings.CopiedWidget);
-        widgets.ShowCopied(copiedTexts.Items,on?EnglishLevels?"Copy a text and it shows here. Closing Scout forgets it.":"Copia un texto y sale aquí. Al cerrar Scout se borra.":EnglishLevels?"Off: Scout does not look at what you copy.":"Apagado: Scout no mira lo que copias.",off:!on);
+        widgets.ShowCopied(copiedTexts.Items,on?EnglishLevels?"Nothing yet. What you copy shows here.":"Nada todavía. Aquí sale lo que copias.":EnglishLevels?"Off: Scout does not look at what you copy.":"Apagado: Scout no mira lo que copias.",off:!on);
     }
 
     void TurnOnCopied()
