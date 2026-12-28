@@ -39,7 +39,7 @@ internal static class OwnWidgets
         return null;
     }
 
-    internal static readonly string[] DefaultOrder=["agenda","tasks","timer","reading","copied","machine","open"];
+    internal static readonly string[] DefaultOrder=["agenda","tasks","timer","notes","reading","copied","machine","open"];
 
     /// <summary>The order of the cards. One that was not there when it was saved goes after the one it follows by default.</summary>
     internal static IReadOnlyList<string> Order(IEnumerable<string> saved)

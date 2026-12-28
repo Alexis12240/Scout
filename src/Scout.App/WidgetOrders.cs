@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 using Scout.Core;
 namespace Scout;
 
-internal enum WidgetOrder{Widgets,Pause,Play,Next,Previous,Page,TimerPause,TimerResume,TimerRestart,TimerRemove,Copied,Reading,Agenda,Machine,Tasks,Command,Folder,Shortcuts,Seek,Song,Close,Switch,OtherScreen,MicOff,MicOn,TurnOffLater,TurnOffCancel,Memory,Latest,Captures,NewFolder}
+internal enum WidgetOrder{Widgets,Pause,Play,Next,Previous,Page,TimerPause,TimerResume,TimerRestart,TimerRemove,Copied,Reading,Agenda,Machine,Tasks,Command,Folder,Shortcuts,Seek,Song,Close,Switch,OtherScreen,MicOff,MicOn,TurnOffLater,TurnOffCancel,Memory,Latest,Captures,NewFolder,Remind,RemindWhen,Reminders,RemindCancel,Web,Answer,Note,Notes,NotesClear}
 
 /// <summary>Understands what the widgets and the music already do, asked for in the bar or said: «pausa», «siguiente canción»,
 /// «abre WhatsApp», «mis widgets», «cancela el temporizador». Only when the whole text says it: with another word it is a search.
@@ -67,9 +67,12 @@ internal static partial class WidgetOrders
     static string Spoken(string text)=>Manners().Replace(Marks().Replace(Ranking.Normalize(text)," ").Trim(),"").Trim();
 
     /// <summary>Null when it is a search.</summary>
-    internal static Asked? Parse(string? text)
+    /// <param name="now">For the reminders and the days; the clock of this computer when it is not given.</param>
+    internal static Asked? Parse(string? text,DateTime? now=null)
     {
-        if(string.IsNullOrWhiteSpace(text)||text.Length>80)return null;
+        if(string.IsNullOrWhiteSpace(text))return null;
+        if(ParseAssistant(text,now??DateTime.Now) is {} assistant)return assistant;
+        if(text.Length>80)return null;
         string said=Spoken(text);
         if(said.Length==0)return null;
         foreach(var (order,says) in Phrases)if(says.IsMatch(said))return new(order);

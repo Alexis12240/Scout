@@ -70,6 +70,7 @@ public partial class WidgetsContent : UserControl
         OpenLabel.Text=English?"Open":"Abrir";
         BatteryName.Text=English?"Battery":"Batería";
         NewsLabel.Text=English?"What is new":"Novedades";
+        NotesLabel.Text=English?"Reminders and notes":"Recordatorios y notas";
         CopiedLabel.Text=English?"Last things you copied":"Lo último que copiaste";
         CopiedClear.Content=English?"Clear":"Vaciar";
         AutomationProperties.SetName(CopiedClear,English?"Clear what you copied":"Vaciar lo que copiaste");
@@ -79,7 +80,7 @@ public partial class WidgetsContent : UserControl
         AgendaPostpone.Content=English?"Postpone":"Posponer";
         AgendaConnect.Content=English?"Connect":"Conectar";
         AutomationProperties.SetName(AgendaConnect,English?"Connect your calendar":"Conectar tu calendario");
-        NewsSection.Visibility=AgendaSection.Visibility=CopiedSection.Visibility=TaskSection.Visibility=TimerSection.Visibility=ReadingSection.Visibility=MachineSection.Visibility=Visibility.Collapsed;
+        NewsSection.Visibility=AgendaSection.Visibility=CopiedSection.Visibility=NotesSection.Visibility=TaskSection.Visibility=TimerSection.Visibility=ReadingSection.Visibility=MachineSection.Visibility=Visibility.Collapsed;
         Unloaded+=(_,_)=>Turn(false);
     }
 
@@ -234,17 +235,23 @@ public partial class WidgetsContent : UserControl
                 back.Tick+=(_,_)=>{back.Stop();detail.Text=kind;Glass.IconSwap.Turn(glyph,()=>glyph.Data=(Geometry)Resources["CopyGlyph"]);};
                 back.Start();
             };
-            var remove=new Button{Style=(Style)Resources["RoundButton"],Width=32,Height=32,MinHeight=32,Margin=new Thickness(0,0,8,0),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,Content=Resources["CloseGlyph"],ToolTip=English?"Remove":"Quitar"};
-            AutomationProperties.SetName(remove,(English?"Remove what you copied: ":"Quitar de lo copiado: ")+preview);
-            remove.Click+=(_,_)=>CopiedRemoved?.Invoke(text);
-            var row=new Grid{Margin=new Thickness(0,CopiedRows.Children.Count>0?6:0,0,0),Children={button,remove}};
-            // Out of sight it cannot be pressed either, so a tap on the row never removes it by mistake.
-            void Show(bool on){remove.Visibility=on?Visibility.Visible:Visibility.Hidden;glyph.Margin=new Thickness(12,0,on?34:0,0);}
-            row.MouseEnter+=(_,_)=>Show(true);row.MouseLeave+=(_,_)=>Show(row.IsKeyboardFocusWithin);
-            row.IsKeyboardFocusWithinChanged+=(_,_)=>Show(row.IsMouseOver||row.IsKeyboardFocusWithin);
-            Show(false);
-            CopiedRows.Children.Add(row);
+            CopiedRows.Children.Add(Removable(button,glyph,(English?"Remove what you copied: ":"Quitar de lo copiado: ")+preview,()=>CopiedRemoved?.Invoke(text),first:CopiedRows.Children.Count==0));
         }
+    }
+
+    /// <summary>A row with its X, which shows with the pointer or the keyboard on it.</summary>
+    Grid Removable(Button button,System.Windows.Shapes.Path glyph,string name,Action gone,bool first)
+    {
+        var remove=new Button{Style=(Style)Resources["RoundButton"],Width=32,Height=32,MinHeight=32,Margin=new Thickness(0,0,8,0),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,Content=Resources["CloseGlyph"],ToolTip=English?"Remove":"Quitar"};
+        AutomationProperties.SetName(remove,name);
+        remove.Click+=(_,_)=>gone();
+        var row=new Grid{Margin=new Thickness(0,first?0:6,0,0),Children={button,remove}};
+        // Out of sight it cannot be pressed either, so a tap on the row never removes it by mistake.
+        void Show(bool on){remove.Visibility=on?Visibility.Visible:Visibility.Hidden;glyph.Margin=new Thickness(12,0,on?34:0,0);}
+        row.MouseEnter+=(_,_)=>Show(true);row.MouseLeave+=(_,_)=>Show(row.IsKeyboardFocusWithin);
+        row.IsKeyboardFocusWithinChanged+=(_,_)=>Show(row.IsMouseOver||row.IsKeyboardFocusWithin);
+        Show(false);
+        return row;
     }
 
     readonly DispatcherTimer copiedNotice=new(){Interval=CopiedNoticeTime};

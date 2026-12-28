@@ -116,5 +116,5 @@ internal static partial class WidgetOrders
     internal static bool IsCommand(WidgetOrder order)=>order is WidgetOrder.Command or WidgetOrder.Folder or WidgetOrder.Shortcuts or WidgetOrder.Seek or WidgetOrder.Song||order>=WidgetOrder.Close;
 
     /// <summary>What it empties or closes is asked first, and that question needs the bar behind it.</summary>
-    internal static bool Delicate(Asked asked)=>asked.Order==WidgetOrder.Close||asked.Value is "recycle-empty" or "close-active";
+    internal static bool Delicate(Asked asked)=>asked.Order is WidgetOrder.Close or WidgetOrder.NotesClear||asked.Value is "recycle-empty" or "close-active";
 }

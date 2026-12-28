@@ -15,6 +15,7 @@ public partial class MainWindow
         return asked.Order switch
         {
             _ when WidgetOrders.IsTimer(asked.Order)=>countdown.Active?asked:null,
+            _ when WidgetOrders.IsAssistant(asked.Order)=>AskedAssistant(asked),
             WidgetOrder.TurnOffCancel=>countdown.TurnsOff?asked:null,
             WidgetOrder.Close or WidgetOrder.Switch=>AskedApplication(asked),
             WidgetOrder.Copied=>WidgetOn(ScoutSettings.CopiedWidget)?asked:null,
@@ -96,6 +97,7 @@ public partial class MainWindow
         if(PlaybackCommand(item.Command?.Id) is {} music){await RunVoiceOrder(music);Remember(item);return true;}
         if(WidgetOrders.Of(item.Command?.Id) is not {} asked)return false;
         if(asked.Order==WidgetOrder.Song&&NowSounding() is {} song)await CopyWithUndo(song,UiStrings.ResultCopied);
+        else if(asked.Order==WidgetOrder.Answer)await CopyWithUndo(item.Hit.Title,UiStrings.ResultCopied);
         else await RunWidgetOrder(asked);
         return true;
     }

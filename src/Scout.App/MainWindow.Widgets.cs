@@ -47,9 +47,9 @@ public partial class MainWindow
             widgets.TimerStartRequested+=time=>{if(StartCountdown(time,null))panel.Refresh();};
             widgets.TimerPauseRequested+=()=>{if(countdown.Paused)countdown.Resume();else countdown.Pause();panel.Refresh();};
             widgets.TimerRestartRequested+=()=>{countdownNotice?.Leave();countdown.Restart();WatchCountdown();panel.Refresh();};
-            ShowCopied(widgets);
+            ShowCopied(widgets);ConnectAssistant(widgets);
             widgets.Slides=ScoutMotion.Enabled;
-            widgets.ShowOrder(settings.WidgetOrder,id=>id is "open" or ScoutSettings.CopiedWidget||WidgetOn(id));
+            widgets.ShowOrder(settings.WidgetOrder,id=>id is "open" or "notes" or ScoutSettings.CopiedWidget||WidgetOn(id));
             widgets.Arranged+=KeepWidgetOrder;
             widgets.CalendarRequested+=()=>{panel.Leave();OpenPreferences(PreferenceSection.Widgets);};
             widgets.AppointmentOpened+=OpenAppointment;

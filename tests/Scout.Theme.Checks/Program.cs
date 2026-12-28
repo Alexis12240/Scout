@@ -106,7 +106,7 @@ internal static class Program
   RenderWebFrames();
   GrowWelcomes();RenderMusicWelcome();RenderCalendarWelcome();
   RenderNews();
-  RenderCopied();
+  RenderCopied();RenderNotes();
   HearCopies();
   RenderAgenda();
   KeepCalendar();
@@ -370,6 +370,26 @@ internal static class Program
    Find<Button>(widgets).Single(b=>b.Content as string=="Vaciar").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
    if(texts.Items.Count>0||Find<Button>(widgets).Any(b=>System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Volver a copiar")))throw new Exception("Vaciar no borra lo copiado.");
    Console.WriteLine("PASS Copiado: cinco filas, volver a copiar y vaciar.");
+  }
+  // What is still to come and what was written down; with nothing of that there is no card.
+  void RenderNotes()
+  {
+   var widgets=new Scout.WidgetsContent{Width=400};
+   if(widgets.NotesSection.Visibility!=Visibility.Collapsed)throw new Exception("Sin recordatorios ni notas la tarjeta no debe salir.");
+   var now=new DateTime(2026,12,28,15,40,0);DateTime At(int days,int hour)=>now.Date.AddDays(days).AddHours(hour).ToUniversalTime();
+   Scout.Reminder doctor=new(At(0,17),"Llamar al doctor",false);
+   widgets.ShowNotes([doctor,new(At(1,7),"",true),new(At(18,9),"Pagar la luz y revisar que el recibo venga a nombre de la empresa",false)],["Comprar leche","El taller cierra a las seis y hay que llevar la factura, las llaves y el papel que dieron la última vez"],now);
+   var sheet=new Border{Background=new SolidColorBrush(Color.FromRgb(70,80,96)),Child=new Border{CornerRadius=new CornerRadius(30),Margin=new Thickness(12),VerticalAlignment=VerticalAlignment.Top,Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=widgets}};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   host.Content=sheet;Layout(sheet,424,560);
+   var says=Find<TextBlock>(widgets.NotesRows).Select(t=>t.Text).ToArray();
+   if(widgets.NotesRows.Children.Count!=5||!says.Contains("Hoy, 17:00")||!says.Contains("Mañana, 7:00")||!says.Contains("Alarma"))throw new Exception("Los recordatorios y las notas no dicen lo suyo: "+string.Join(" | ",says));
+   var bitmap=new RenderTargetBitmap(848,1120,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"notes.png"));encoder.Save(stream);
+   string? copied=null;Scout.Reminder? gone=null;widgets.CopyAgain=text=>{copied=text;return Task.FromResult(true);};widgets.ReminderRemoved+=one=>gone=one;
+   void Press(string name)=>Find<Button>(widgets).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)==name).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   Press("Copiar la nota: Comprar leche");Press("Quitar el recordatorio: Llamar al doctor");
+   if(copied!="Comprar leche"||gone!=doctor)throw new Exception("Tocar una nota no la copia, o la equis no quita ese recordatorio.");
+   Console.WriteLine("PASS Recordatorios y notas: cinco filas, copiar y quitar.");
   }
   // The next appointment with a place, with a call, and without a calendar.
   void RenderAgenda()

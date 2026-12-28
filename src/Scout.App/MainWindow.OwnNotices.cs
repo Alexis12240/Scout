@@ -14,7 +14,8 @@ public partial class MainWindow
 {
     static readonly TimeSpan TasksLook=TimeSpan.FromSeconds(5),BatteryEvery=TimeSpan.FromMinutes(1),DriveEvery=TimeSpan.FromHours(1),FirstDriveLook=TimeSpan.FromMinutes(2),StaysNews=TimeSpan.FromMinutes(10);
     /// <param name="Waits">Nothing urgent: with Scout hidden it waits for it, and it leaves with it.</param>
-    sealed record OwnNotice(Notice Said,Action Act,DateTime At,bool Waits);
+    /// <param name="For">A reminder: it goes first, nothing holds it back and it stays until it is answered.</param>
+    sealed record OwnNotice(Notice Said,Action Act,DateTime At,bool Waits,Reminder? For=null);
     readonly List<OwnNotice> ownNotices=[];
     bool ownWaits;
     readonly TaskWatch taskWatch=new(()=>DateTime.UtcNow);
@@ -37,12 +38,14 @@ public partial class MainWindow
         {
             if(exiting){clock.Stop();return;}
             WatchTasks();
+            CheckReminders();
             var now=DateTime.UtcNow;
             if(now-battery>=BatteryEvery){battery=now;CheckBattery();}
             if(now-drive>=DriveEvery){drive=now;CheckDrive().Observe("widgets-drive");}
             SayNext();
         };
         clock.Start();
+        WatchAssistant();
         WatchNotices();
         IsVisibleChanged+=(_,_)=>
         {
@@ -64,14 +67,16 @@ public partial class MainWindow
 
     void SayNext()
     {
-        ownNotices.RemoveAll(old=>DateTime.UtcNow-old.At>StaysNews);
-        if(exiting||ownNotice is not null||ownNotices.Find(one=>IsVisible||!one.Waits) is not {} next||!Interruptible())return;
-        ownNotices.Remove(next);ownWaits=next.Waits;
+        ownNotices.RemoveAll(old=>old.For is null&&DateTime.UtcNow-old.At>StaysNews);
+        if(exiting||ownNotice is not null)return;
+        var next=ownNotices.Find(one=>one.For is not null)??ownNotices.Find(one=>IsVisible||!one.Waits);
+        if(next is null||next.For is null&&!Interruptible())return;
+        ownNotices.Remove(next);ownWaits=next.Waits;reminderSaid=next.For;
         var window=new NoticeWindow(next.Said,scale=>NoticePlace(scale,CountdownRows+(newsNotice is null?0:1)));
         ownNotice=window;
         window.Dropped+=AskTimerRoom;
         window.Finished+=()=>{if(ReferenceEquals(ownNotice,window))ownNotice=null;RefreshSmallGlass();};
-        window.Said.Dismissed+=()=>window.Leave();
+        window.Said.Dismissed+=()=>{window.Leave();if(next.For is {} answered){reminderSaid=null;bell.Stop();Change(()=>assistant.Answer(answered));}};
         window.Said.Acted+=()=>{window.Leave();next.Act();};
         var (live,material,edge)=SmallGlass(window);
         window.Open(live,material,edge);

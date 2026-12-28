@@ -197,6 +197,62 @@ internal static partial class Program
         }
         finally{File.Delete(arrived);if(Directory.Exists(Path.Combine(parent,made)))Directory.Delete(Path.Combine(parent,made));}
         Check((await type("mueve la ventana a la otra pantalla")).Title=="Pasar a la otra pantalla","machine: the other screen ("+seen()+")");
+        await RunAssistantOrderChecks(window,type,enter,until,said,seen);
+    }
+
+    static async Task RunAssistantOrderChecks(MainWindow window,Func<string,Task<ResultItem>> type,Func<Task> enter,Func<Func<bool>,Task<bool>> until,Func<string,bool> said,Func<string> seen)
+    {
+        var assistant=(AssistantList)Get(window,"assistant")!;var list=(ListBox)Get(window,"Results")!;var box=(TextBox)Get(window,"QueryBox")!;
+        string kept=Path.Combine(ScoutSettings.DataDirectory,"assistant.bin");
+        void Undo()=>((Button)Get(window,"ToastButton")!).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        async Task ClosePanel(){(Get(window,"widgetsPanel") as WidgetsPanel)?.Leave(atOnce:true);Check(await until(()=>Get(window,"widgetsPanel") is null),"assistant: the widgets close");}
+        try
+        {
+            Check(await type("cancela la alarma") is not {Command.Id:"scout.order:RemindCancel:alarm"},"assistant: with nothing to cancel, it is a search");
+            Check(await type("recuérdame mañana a las 9 pagar la luz") is {IsBest:true,Title:"Recordarme: Pagar la luz",Subtitle:"Mañana, 9:00"},"assistant: the row says the day and the hour ("+seen()+")");
+            await Task.Delay(300);DrawRow(list,"order-remind.png");
+            await enter();
+            Check(assistant.Reminders is [{What:"Pagar la luz",Alarm:false} one]&&one.At.ToLocalTime()==DateTime.Today.AddDays(1).AddHours(9)&&said("Te lo recuerdo: mañana, 9:00"),"assistant: and Enter keeps it");
+            Check(!System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(kept)).Contains("luz",StringComparison.Ordinal)&&AssistantFile.Read(kept) is {Reminders.Length:1},"assistant: it is kept encrypted");
+            Undo();Check(await until(()=>assistant.Reminders.Count==0),"assistant: undoing takes it away");
+
+            Check(await type("recuérdame comprar leche") is {IsBest:true} open&&open.Subtitle.StartsWith("¿A qué hora?",StringComparison.Ordinal),"assistant: without an hour it asks for it ("+seen()+")");
+            await enter();
+            Check(box.Text=="recuérdame comprar leche a las "&&box.CaretIndex==box.Text.Length&&said("¿A qué hora?"),"assistant: and leaves the words ready for it");
+
+            Check(window.TryWidgetOrder("Apunta comprar leche.")&&await until(()=>said("Apuntado"))&&assistant.Notes.SequenceEqual(["Comprar leche"]),"assistant: a note that was said");
+            Check(window.TryWidgetOrder("Pon una alarma mañana a las siete de la mañana.")&&await until(()=>assistant.Reminders is [{Alarm:true}])&&said("Alarma puesta: mañana, 7:00"),"assistant: an alarm that was said");
+            await type("mis notas");await enter();
+            Check(await until(()=>Get(window,"widgetsPanel") is WidgetsPanel),"assistant: the notes open the widgets");
+            var widgets=((WidgetsPanel)Get(window,"widgetsPanel")!).Widgets;
+            Check(widgets.NotesSection.Visibility==Visibility.Visible&&widgets.NotesRows.Children.Count==2,"assistant: with the alarm and the note");
+            var remove=((Grid)widgets.NotesRows.Children[1]).Children.OfType<Button>().Last();
+            remove.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(assistant.Notes.Count==0&&widgets.NotesRows.Children.Count==1&&said("Nota quitada"),"assistant: the X removes one");
+            Undo();Check(await until(()=>assistant.Notes.Count==1&&widgets.NotesRows.Children.Count==2),"assistant: and it can come back");
+            await ClosePanel();
+            Check(window.TryWidgetOrder("Cancela la alarma.")&&await until(()=>assistant.Reminders.Count==0),"assistant: the alarm is cancelled");
+
+            Check(await type("¿cuántos días faltan para mañana?") is {IsBest:true,Title:"Falta 1 día"},"assistant: days are answered in the row ("+seen()+")");
+            Check(await type("busca tacos al pastor en youtube") is {IsBest:true,Title:"Buscar «tacos al pastor» en YouTube"},"assistant: a search in YouTube ("+seen()+")");
+            await Task.Delay(300);DrawRow(list,"order-youtube.png");
+            Check(await type("notas") is not {Command.Id:"scout.order:Notes"},"assistant: a word alone is a search");
+
+            // Its time comes.
+            Reminder due=new(DateTime.UtcNow,"Llamar al doctor",false);
+            assistant.Add(due);
+            Check(await until(()=>Get(window,"reminderSaid") is Reminder{What:"Llamar al doctor"}&&Get(window,"ownNotice") is NoticeWindow),"assistant: it is said when its time comes");
+            var notice=(NoticeWindow)Get(window,"ownNotice")!;
+            await Task.Delay(8000);Check(ReferenceEquals(Get(window,"ownNotice"),notice)&&assistant.Reminders.Contains(due),"assistant: and it stays until it is answered");
+            ((Button)notice.Said.FindName("Action")!).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(await until(()=>Get(window,"ownNotice") is null)&&assistant.Reminders is [{What:"Llamar al doctor"} again]&&again.At>DateTime.UtcNow.AddMinutes(4),"assistant: five more minutes");
+            assistant.Remove([..assistant.Reminders]);
+            assistant.Add(new Reminder(DateTime.UtcNow,"Otra",false));
+            Check(await until(()=>Get(window,"ownNotice") is NoticeWindow),"assistant: another one");
+            ((Button)((NoticeWindow)Get(window,"ownNotice")!).Said.FindName("Dismiss")!).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(await until(()=>assistant.Reminders.Count==0&&Get(window,"ownNotice") is null),"assistant: answered, it is over");
+        }
+        finally{assistant.Remove([..assistant.Reminders]);assistant.ClearNotes();}
     }
 
     /// <summary>«pausa» with nothing playing, and then with an invented page that really sounds and that Windows knows about.</summary>
