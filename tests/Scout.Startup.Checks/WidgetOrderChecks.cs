@@ -204,15 +204,16 @@ internal static partial class Program
     {
         var assistant=(AssistantList)Get(window,"assistant")!;var list=(ListBox)Get(window,"Results")!;var box=(TextBox)Get(window,"QueryBox")!;
         string kept=Path.Combine(ScoutSettings.DataDirectory,"assistant.bin");
+        static string Hour(int hour)=>DateTime.Today.AddHours(hour).ToString("t",System.Globalization.CultureInfo.GetCultureInfo(UiText.Language));
         void Undo()=>((Button)Get(window,"ToastButton")!).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         async Task ClosePanel(){(Get(window,"widgetsPanel") as WidgetsPanel)?.Leave(atOnce:true);Check(await until(()=>Get(window,"widgetsPanel") is null),"assistant: the widgets close");}
         try
         {
             Check(await type("cancela la alarma") is not {Command.Id:"scout.order:RemindCancel:alarm"},"assistant: with nothing to cancel, it is a search");
-            Check(await type("recuérdame mañana a las 9 pagar la luz") is {IsBest:true,Title:"Recordarme: Pagar la luz",Subtitle:"Mañana, 9:00"},"assistant: the row says the day and the hour ("+seen()+")");
+            Check(await type("recuérdame mañana a las 9 pagar la luz") is {IsBest:true,Title:"Recordarme: Pagar la luz"} remind&&remind.Subtitle=="Mañana, "+Hour(9),"assistant: the row says the day and the hour ("+seen()+")");
             await Task.Delay(300);DrawRow(list,"order-remind.png");
             await enter();
-            Check(assistant.Reminders is [{What:"Pagar la luz",Alarm:false} one]&&one.At.ToLocalTime()==DateTime.Today.AddDays(1).AddHours(9)&&said("Te lo recuerdo: mañana, 9:00 · Pagar la luz"),"assistant: and Enter keeps it");
+            Check(assistant.Reminders is [{What:"Pagar la luz",Alarm:false} one]&&one.At.ToLocalTime()==DateTime.Today.AddDays(1).AddHours(9)&&said("Te lo recuerdo: mañana, "+Hour(9)+" · Pagar la luz"),"assistant: and Enter keeps it");
             Check(!System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(kept)).Contains("luz",StringComparison.Ordinal)&&AssistantFile.Read(kept) is {Reminders.Length:1},"assistant: it is kept encrypted");
             Undo();Check(await until(()=>assistant.Reminders.Count==0)&&box.Text=="recuérdame Pagar la luz","assistant: undoing takes it away, and leaves the words to correct them ("+box.Text+")");
 
@@ -221,7 +222,7 @@ internal static partial class Program
             Check(box.Text=="recuérdame comprar leche a las "&&box.CaretIndex==box.Text.Length&&said("¿A qué hora?"),"assistant: and leaves the words ready for it");
 
             Check(window.TryWidgetOrder("Apunta comprar leche.")&&await until(()=>said("Apuntado: «Comprar leche»"))&&assistant.Notes.SequenceEqual(["Comprar leche"]),"assistant: a note that was said");
-            Check(window.TryWidgetOrder("Pon una alarma mañana a las siete de la mañana.")&&await until(()=>assistant.Reminders is [{Alarm:true}])&&said("Alarma puesta: mañana, 7:00"),"assistant: an alarm that was said");
+            Check(window.TryWidgetOrder("Pon una alarma mañana a las siete de la mañana.")&&await until(()=>assistant.Reminders is [{Alarm:true}])&&said("Alarma puesta: mañana, "+Hour(7)),"assistant: an alarm that was said");
             await type("mis notas");await enter();
             Check(await until(()=>Get(window,"widgetsPanel") is WidgetsPanel),"assistant: the notes open the widgets");
             var widgets=((WidgetsPanel)Get(window,"widgetsPanel")!).Widgets;

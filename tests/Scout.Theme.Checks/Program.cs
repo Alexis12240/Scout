@@ -376,13 +376,13 @@ internal static class Program
   {
    var widgets=new Scout.WidgetsContent{Width=400};
    if(widgets.NotesSection.Visibility!=Visibility.Collapsed)throw new Exception("Sin recordatorios ni notas la tarjeta no debe salir.");
-   var now=new DateTime(2026,12,28,15,40,0);DateTime At(int days,int hour)=>now.Date.AddDays(days).AddHours(hour).ToUniversalTime();
+   var now=new DateTime(2026,12,28,15,40,0);string Hour(int hour)=>now.Date.AddHours(hour).ToString("t",System.Globalization.CultureInfo.GetCultureInfo(Scout.UiText.Language));DateTime At(int days,int hour)=>now.Date.AddDays(days).AddHours(hour).ToUniversalTime();
    Scout.Reminder doctor=new(At(0,17),"Llamar al doctor",false);
    widgets.ShowNotes([doctor,new(At(1,7),"",true),new(At(18,9),"Pagar la luz y revisar que el recibo venga a nombre de la empresa",false)],["Comprar leche","El taller cierra a las seis y hay que llevar la factura, las llaves y el papel que dieron la última vez"],now);
    var sheet=new Border{Background=new SolidColorBrush(Color.FromRgb(70,80,96)),Child=new Border{CornerRadius=new CornerRadius(30),Margin=new Thickness(12),VerticalAlignment=VerticalAlignment.Top,Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=widgets}};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
    host.Content=sheet;Layout(sheet,424,560);
    var says=Find<TextBlock>(widgets.NotesRows).Select(t=>t.Text).ToArray();
-   if(widgets.NotesRows.Children.Count!=5||!says.Contains("Hoy, 17:00")||!says.Contains("Mañana, 7:00")||!says.Contains("Alarma"))throw new Exception("Los recordatorios y las notas no dicen lo suyo: "+string.Join(" | ",says));
+   if(widgets.NotesRows.Children.Count!=5||!says.Contains("Hoy, "+Hour(17))||!says.Contains("Mañana, "+Hour(7))||!says.Contains("Alarma"))throw new Exception("Los recordatorios y las notas no dicen lo suyo: "+string.Join(" | ",says));
    var bitmap=new RenderTargetBitmap(848,1120,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"notes.png"));encoder.Save(stream);
    string? copied=null;Scout.Reminder? gone=null;widgets.CopyAgain=text=>{copied=text;return Task.FromResult(true);};widgets.ReminderRemoved+=one=>gone=one;

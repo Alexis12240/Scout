@@ -30,7 +30,7 @@ internal static partial class DateAnswers
     internal static Answer? To(string text,DateTimeOffset now,bool english)
     {
         var today=now.Date;
-        var culture=CultureInfo.GetCultureInfo(english?"en":"es");
+        var culture=CultureInfo.GetCultureInfo(english?"en-US":"es-MX");
         if(Until().Match(text) is {Success:true} until)
         {
             if(ReminderText.Day(until.Groups["day"].Value,today) is not {} day)return null;

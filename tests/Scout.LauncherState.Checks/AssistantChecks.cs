@@ -7,6 +7,9 @@ static class AssistantChecks
     // A Monday, a little after half past three in the afternoon.
     static readonly DateTime Now=new(2026,12,28,15,40,0);
 
+    /// <summary>As it is written in Mexico, which changes with the version of Windows.</summary>
+    static string Hour(int hour,int minute)=>new DateTime(2026,1,1,hour,minute,0).ToString("t",CultureInfo.GetCultureInfo("es-MX"));
+
     internal static void Run(Action<bool,string> check)
     {
         foreach(var (text,at,what,alarm) in new (string,string?,string,bool)[]
@@ -60,8 +63,8 @@ static class AssistantChecks
         {
             ("cuantos dias faltan para el 15 de enero","Faltan 18 días","Viernes 15 de enero de 2027"),("cuanto falta para navidad","Faltan 362 días","Sábado 25 de diciembre de 2027"),("cuantos dias faltan para el viernes","Faltan 4 días","Viernes 1 de enero de 2027"),
             ("cuantos dias han pasado desde el 1 de diciembre","Hace 27 días","Martes 1 de diciembre de 2026"),("que dia es hoy","Lunes 28 de diciembre de 2026","Hoy"),("que dia cae el 5 de mayo","Miércoles 5 de mayo de 2027","En 128 días"),
-            ("que hora es en tokio","6:40 en Tokio","Mañana · 15 horas más que aquí"),("que hora es en madrid","22:40 en Madrid","7 horas más que aquí"),("que hora es en la ciudad de mexico","15:40 en Ciudad de México","La misma hora que aquí"),
-            ("cuantos dias faltan para manana","Falta 1 día","Martes 29 de diciembre de 2026"),("cuantos dias faltan para el 30 de febrero","",""),("que hora es en la paz","17:40 en Bolivia","2 horas más que aquí")
+            ("que hora es en tokio",Hour(6,40)+" en Tokio","Mañana · 15 horas más que aquí"),("que hora es en madrid",Hour(22,40)+" en Madrid","7 horas más que aquí"),("que hora es en la ciudad de mexico",Hour(15,40)+" en Ciudad de México","La misma hora que aquí"),
+            ("cuantos dias faltan para manana","Falta 1 día","Martes 29 de diciembre de 2026"),("cuantos dias faltan para el 30 de febrero","",""),("que hora es en la paz",Hour(17,40)+" en Bolivia","2 horas más que aquí")
         })
         {
             var answer=DateAnswers.To(text,there,english:false);
