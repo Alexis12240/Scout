@@ -211,6 +211,21 @@ Alexis lo probó y no escribía nada. Quiere que el texto salga en la barra mien
 - **Pruebas:** `dictation.yml` usa whisper.cpp b5454 y el modelo base de verdad, con una grabación pública. Primero directa y después por un micrófono de Windows, con un cable de sonido virtual. Otra prueba compara el sonido que llega con la grabación y falla si algo lo deforma.
 - **Sin probar:** la gráfica, el modelo grande y un micrófono y una voz reales.
 
+### Segunda ronda (28 de diciembre): en `feature/cristal-dictado-2`, sin unir
+
+Alexis lo probó en la laptop, sin enchufar y con una película: tardó mucho y falló. Aceptó probar un motor nuevo para el español.
+
+- **El modelo grande repetía palabras** porque el texto en vivo le daba un tramo recortado. Los modelos de hasta 12 capas (base y small) lo aguantan; los grandes oyen siempre sus 30 s. La pasada final oye todo con cualquiera: base perdía una frase dicha en voz baja.
+- **Otros fallos corregidos:** «auto» elegía entre 99 idiomas y ahora solo entre español e inglés; un modelo hecho para la gráfica ya no corre en el procesador; el índice espera mientras se dicta; se quita el punto final.
+- **Motor en vivo** (`LiveRecognizer.cs`, sherpa-onnx 2.0.4): el modelo Kroko, solo en español y con el procesador. Se descarga en Ajustes, Modelos, «Dictado» (156 MB), y se usa desde ese momento. Con otro idioma elegido, o sin él descargado, dicta Whisper.
+- **Una orden se analiza entera en cada paso**, porque el motor trabaja en trozos de 1.3 s y las palabras salían tarde. Pasados 8 s va por trozos.
+- **El sonido le llega sin limpiar** (`Untreated`) y con el volumen ajustado al vuelo (`VoiceLeveler`). La limpieza de ruido de Scout duplicaba los errores de este motor.
+- **Nombres de aplicaciones** (`DictationText.FixAppNames`): solo tras «abre» y parecidos, o tras el último «en».
+- **Medido** en Linux con cuatro núcleos, 24 órdenes de voces sintéticas mexicanas y 24 personas leyendo. Palabras mal de cada 100: órdenes 3, con ruido 4, con otra voz detrás 11, personas 3. Whisper base, en las mismas: 36, 51, 48 y 16. Son pocas grabaciones y sirven para comparar, no como promesa. Los ajustes se eligieron con esas mismas grabaciones.
+- **Licencia:** la página del autor dice CC-BY-SA, pero su ficha dice «test». Scout no incluye el modelo, solo enlaza a donde está publicado. Hay que aclararlo antes de publicar Scout.
+- **Pruebas:** `dictation.yml` lo descarga y dicta en español, en voz baja, sin sonido y cambiando a inglés.
+- **Sin probar:** la voz de Alexis, su micrófono y cuánto tarda en cargar en la laptop.
+
 ## Avisos sin abrir el panel (27 de diciembre): en `feature/cristal-avisos-sin-panel` (PR 88), sin unir y sin verse en la laptop
 
 Alexis no quiere que el panel grande se abra solo para enseñar un mensaje corto. Eligió la cápsula bajo la barra.

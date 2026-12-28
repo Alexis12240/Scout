@@ -19,6 +19,7 @@ internal static partial class Program
         public event Action<string>? DeviceInterrupted{add{}remove{}}
         public event Action<float>? AudioLevelChanged;
         public string? DeviceName=>"Grabación";
+        public bool Untreated{get;set;}
         public void Start(string? deviceId,int maxUtteranceSeconds)
         {
             Cancel();
@@ -33,7 +34,9 @@ internal static partial class Program
                     lock(sync)
                     {
                         if(stop.IsCancellationRequested)return;
-                        frontEnd.ProcessInPlace(piece);enhancer.ProcessInPlace(piece);heard.AddRange(piece);
+                        if(!Untreated)frontEnd.ProcessInPlace(piece);
+                        enhancer.ProcessInPlace(piece);heard.AddRange(piece);
+                        if(Untreated)frontEnd.ProcessInPlace(piece);
                     }
                     AudioLevelChanged?.Invoke(PcmAudioResampler.ComputeRms(piece));
                 }
@@ -66,6 +69,53 @@ internal static partial class Program
     {
         try{Task.Run(()=>DictationChecks(command[1],command[2],command[3])).GetAwaiter().GetResult();Console.WriteLine($"PASS dictation {checks}");return 0;}
         catch(Exception error){Console.Error.WriteLine(error);return 1;}
+    }
+
+    /// <summary>Live dictation in Spanish with the published Scout.exe, downloading its model as Settings does:
+    /// --dictation-live Scout.exe folder-that-holds-runtime spanish.wav english.wav</summary>
+    static int RunLiveDictationChecks(string[] command)
+    {
+        try{Task.Run(()=>LiveDictationChecks(command[1],command[2],command[3],command[4])).GetAwaiter().GetResult();Console.WriteLine($"PASS live dictation {checks}");return 0;}
+        catch(Exception error){Console.Error.WriteLine(error);return 1;}
+    }
+
+    static async Task LiveDictationChecks(string scout,string home,string spanish,string english)
+    {
+        ScoutSettings.ConfigureDataDirectory(Path.Combine(home,"live"));
+        // With an accent, like the folder of many people.
+        string models=Path.Combine(home,"modelos de José");
+        var store=new ModelStore(models);
+        using(var client=new System.Net.Http.HttpClient())await store.DownloadAsync(ModelCatalog.SpanishDictation,client,null,default);
+        Check(store.Installed(ModelCatalog.SpanishDictation),"live dictation: its model is downloaded and verified");
+        DictationWorkerInit? Assets(DictationOptions options)=>DictationController.ResolveSpeechAssets(options,appBase:home,localAppData:Path.Combine(home,"none"),modelsDirectory:models);
+        Check(Assets(new(LiveLanguage:"es"))?.Live is not null&&Assets(new(LiveLanguage:"en"))?.Live is null&&Assets(new("en",LiveLanguage:"es"))?.Live is null,"live dictation: only for Spanish");
+        float[] voice=ReadWave(spanish),other=ReadWave(english),recording=voice;
+        using var enhancer=new FastDpdfNetEnhancer(new SpeechEnhancerOptions(Enabled:true));
+        using var dictation=new DictationController(tap=>new RecordedMicrophone(tap,()=>recording),Assets,scout,speechEnhancer:enhancer);
+        var clock=Stopwatch.StartNew();var words=new List<(double At,string Text)>();
+        dictation.EventRaised+=e=>{lock(words)if(e is {State:DictationState.Listening,Text.Length:>0})words.Add((clock.Elapsed.TotalSeconds,e.Text));Console.WriteLine($"{clock.Elapsed.TotalSeconds,6:0.0}s {e.State} {e.ErrorCode} {e.Text}");};
+        async Task<DictationEvent?> Say(float[] audio,DictationOptions options)
+        {
+            recording=audio;lock(words)words.Clear();clock.Restart();
+            await dictation.StartListeningAsync(options);await Task.Delay(TimeSpan.FromSeconds(audio.Length/16000d+.3));
+            var before=clock.Elapsed;var final=await dictation.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
+            Console.WriteLine($"first words {(words.Count>0?words[0].At:-1):0.0}s, final text {(clock.Elapsed-before).TotalSeconds:0.00}s after stopping, {(dictation.WorkerProcessId is int id?Process.GetProcessById(id).PrivateMemorySize64>>20:0)} MB");
+            return final;
+        }
+        bool Right(DictationEvent? final)=>final?.Text.Contains("pregunta qué puedes hacer tú por tu país",StringComparison.OrdinalIgnoreCase)==true;
+        Check(Right(await Say(voice,new(LiveLanguage:"es"))),"live dictation: what was said is written");
+        int? first=dictation.WorkerProcessId;
+        Check(Right(await Say(voice,new(LiveLanguage:"es")))&&dictation.WorkerProcessId==first,"live dictation: the engine waits for the next order");
+        Check(words.Count>5&&words[0].At<3&&words[^1].At<voice.Length/16000d+.3,"live dictation: the words appear while they are spoken");
+        Check(Right(await Say([..voice.Select(sample=>sample*.05f)],new(LiveLanguage:"es"))),"live dictation: a quiet voice is written too");
+        Check((await Say(new float[32000],new(LiveLanguage:"es")))?.ErrorCode==DictationController.NoAudio,"live dictation: a microphone without sound is said");
+        var random=new Random(1);
+        Check((await Say([..Enumerable.Range(0,32000).Select(_=>(random.NextSingle()-.5f)*.002f)],new(LiveLanguage:"es")))?.ErrorCode==DictationController.NoSpeech,"live dictation: a quiet room writes nothing");
+        Check((await Say(other,new("en",LiveLanguage:"es")))?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true&&dictation.WorkerProcessId!=first,"live dictation: English is written by Whisper");
+        Check(Right(await Say(voice,new(LiveLanguage:"es"))),"live dictation: and back to Spanish");
+        dictation.Dispose(); // It holds the files while it is loaded.
+        store.Remove(ModelCatalog.SpanishDictation.Parts[0]);
+        Check(Assets(new(LiveLanguage:"es")) is {Live:null},"live dictation: without its model, Whisper writes as before");
     }
 
     /// <summary>The whole way with a microphone of Windows: --microphone Scout.exe folder recording.wav

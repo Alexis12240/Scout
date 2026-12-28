@@ -51,7 +51,10 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     readonly CancellationTokenSource lifetime = new();
     volatile bool engineReady;
     volatile string? engineName;
+    string? workerModel; // guarded by workerGate
+    volatile IReadOnlyCollection<string> appTitles = [];
     float loudest;
+    float quietest = .008f;
     volatile string liveText = string.Empty;
     bool gpuFailed; // guarded by workerGate
     readonly Stopwatch sessionClock = new();
@@ -167,18 +170,18 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
 
         // Fail fast before opening the microphone if speech assets are missing so the user
         // receives immediate feedback instead of speaking and failing only after Stop.
+        DictationWorkerInit? resolvedAssets;
+        try
+        {
+            resolvedAssets = assetResolver(options);
+        }
+        catch
+        {
+            resolvedAssets = null;
+        }
+
         if (workerProcess is not { HasExited: false })
         {
-            DictationWorkerInit? resolvedAssets;
-            try
-            {
-                resolvedAssets = assetResolver(options);
-            }
-            catch
-            {
-                resolvedAssets = null;
-            }
-
             if (resolvedAssets is null)
             {
                 var (errSession, errRev) = gate.BeginSession();
@@ -205,6 +208,19 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             sessionClock.Restart();
         }
 
+        // The live engine was trained with noise: with the sound cleaned it gets twice as many words wrong.
+        bool live = resolvedAssets?.Live is not null;
+        if (live)
+        {
+            options = options with { IdleTimeout = LiveIdleTimeout(options) };
+            lock (sessionSync)
+            {
+                activeOptions = options;
+            }
+        }
+
+        capture.Untreated = streamingTap.Untreated = live;
+        quietest = live ? .001f : .008f;
         streamingTap.Configure(options.EffectiveMaxUtteranceSeconds * PcmAudioResampler.TargetSampleRate);
         EventRaised?.Invoke(new DictationEvent(sessionId, startRev, DictationState.Starting, string.Empty, IsFinal: false));
 
@@ -299,7 +315,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                 return null;
             }
 
-            if (!PcmAudioResampler.HasSpeechActivityAnywhere(pcm))
+            if (!PcmAudioResampler.HasSpeechActivityAnywhere(pcm, quietest))
             {
                 if (!gate.TryAdvance(sessionId, DictationState.Finalized, out long emptyRev))
                 {
@@ -342,6 +358,8 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                 // The final pass discards what it does not take for a voice, also when the words were already in the bar.
                 transcript = liveText;
             }
+
+            transcript = DictationText.FixAppNames(transcript, appTitles);
 
             RecordTiming(transcript.Length == 0 ? "final-empty" : "final-text", finalClock.ElapsedMilliseconds,
                 FormattableString.Invariant($"{pcm.Length / (double)PcmAudioResampler.TargetSampleRate:0.0}s-level-{loudest:0.0000}-{options.NormalizedLanguage()}"));
@@ -500,7 +518,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             {
                 if (currentSamplePosition - lastSamplePosition < MinPartialNewSamples
                     || snapshot.Length < MinPartialTotalSamples
-                    || !PcmAudioResampler.HasSpeechActivityAnywhere(snapshot))
+                    || !PcmAudioResampler.HasSpeechActivityAnywhere(snapshot, quietest))
                 {
                     continue;
                 }
@@ -519,7 +537,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                     break;
                 }
 
-                string cleaned = (rawTranscript ?? string.Empty).Trim();
+                string cleaned = DictationText.FixAppNames((rawTranscript ?? string.Empty).Trim(), appTitles);
                 if (string.IsNullOrEmpty(cleaned)
                     || string.Equals(cleaned, lastEmittedText, StringComparison.Ordinal))
                 {
@@ -632,6 +650,14 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             await workerGate.WaitAsync(token).ConfigureAwait(false);
             try
             {
+                appTitles = ReadCachedAppTitles(ScoutSettings.DataDirectory);
+                if (workerProcess is { HasExited: false }
+                    && assetResolver(gpuFailed ? options with { UseGpu = false } : options) is { } wanted && ModelOf(wanted) != workerModel)
+                {
+                    // Another language or another model since the last time.
+                    StopWorkerLocked();
+                }
+
                 try
                 {
                     await EnsureWorkerLockedAsync(options, lifetime.Token).ConfigureAwait(false);
@@ -869,7 +895,8 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             }
 
             Interlocked.Exchange(ref consecutiveCrashFailures, 0);
-            engineName = $"{(reply.Value.Body.AsSpan().SequenceEqual("gpu"u8) ? "gpu" : "cpu")}-{Path.GetFileNameWithoutExtension(init.ModelPath)}";
+            engineName = $"{(reply.Value.Body.AsSpan().SequenceEqual("gpu"u8) ? "gpu" : "cpu")}-{Path.GetFileNameWithoutExtension(ModelOf(init))}";
+            workerModel = ModelOf(init);
             engineReady = true;
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
@@ -883,6 +910,12 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             throw;
         }
     }
+
+    /// <summary>It weighs a sixth of the large Whisper, so it waits longer for the next order: loading it takes two seconds.</summary>
+    static TimeSpan LiveIdleTimeout(DictationOptions options) =>
+        options.IdleTimeout > TimeSpan.Zero ? options.IdleTimeout : TimeSpan.FromMinutes(5);
+
+    static string ModelOf(DictationWorkerInit init) => init.Live?.Encoder.Path ?? init.ModelPath;
 
     void RecordWorkerCrash()
     {
@@ -1087,6 +1120,16 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
 
         var store = new ModelStore(resolvedModelsDir);
 
+        // In Spanish the live engine writes sooner and gets more words right than Whisper. In any other language, Whisper.
+        if (options.NormalizedLiveLanguage() == "es" && store.Installed(ModelCatalog.SpanishDictation))
+        {
+            SpeechModelFile File(CatalogModel model) => new(Path.GetFullPath(store.PathOf(model)), model.Sha256);
+            var parts = ModelCatalog.SpanishDictation.Parts;
+            return new DictationWorkerInit("", "", "", "", null, null, [], UseGpu: false, options.GpuDevice, Threads: 1,
+                IdleTimeoutSeconds: (int)Math.Clamp(LiveIdleTimeout(options).TotalSeconds, 15, 600),
+                Live: new(File(ModelCatalog.SpanishDictation), File(parts[0]), File(parts[1]), File(parts[2])));
+        }
+
         foreach (string manifest in manifestCandidates)
         {
             if (!File.Exists(manifest))
@@ -1149,11 +1192,14 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         return null;
     }
 
-    static string? BuildCachedAppHotwordPrompt(string? dataDirectory)
+    static string? BuildCachedAppHotwordPrompt(string? dataDirectory) =>
+        ReadCachedAppTitles(dataDirectory) is { Count: > 0 } titles ? DictationHotwordPrompt.Build(titles) : null;
+
+    static IReadOnlyCollection<string> ReadCachedAppTitles(string? dataDirectory)
     {
         if (string.IsNullOrWhiteSpace(dataDirectory))
         {
-            return null;
+            return [];
         }
 
         try
@@ -1161,19 +1207,19 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             string cachePath = Path.Combine(dataDirectory, "apps-cache-v1.json");
             if (!File.Exists(cachePath) || (File.GetAttributes(cachePath) & FileAttributes.ReparsePoint) != 0)
             {
-                return null;
+                return [];
             }
 
             var info = new FileInfo(cachePath);
             if (info.Length <= 2 || info.Length > 512 * 1024)
             {
-                return null;
+                return [];
             }
 
             using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(cachePath));
             if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array)
             {
-                return null;
+                return [];
             }
 
             var titles = new List<string>(64);
@@ -1189,11 +1235,11 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                 }
             }
 
-            return DictationHotwordPrompt.Build(titles);
+            return titles;
         }
         catch
         {
-            return null;
+            return [];
         }
     }
 
@@ -1336,6 +1382,9 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             this.inner = inner;
         }
 
+        /// <summary>Only keep the sound, without passing it through the cleaner.</summary>
+        internal bool Untreated { get; set; }
+
         public string EnhancerId => inner?.EnhancerId ?? "dictation-streaming-tap";
         public bool IsActive => true;
 
@@ -1361,7 +1410,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
 
         public int ProcessInPlace(Span<float> pcm16kMono)
         {
-            int processed = inner is { IsActive: true }
+            int processed = !Untreated && inner is { IsActive: true }
                 ? inner.ProcessInPlace(pcm16kMono)
                 : pcm16kMono.Length;
 

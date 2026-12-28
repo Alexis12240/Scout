@@ -558,4 +558,54 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     Check(opts.InitialPrompt == prompt, "dictation_options_carries_initial_prompt");
 }
 
+// ============================================================================
+// 9. Live dictation: names of applications and level of the voice
+// ============================================================================
+{
+    string[] apps = ["Spotify", "Bloc de notas", "Word", "WhatsApp", "Visual Studio Code", "Fotos"];
+    string Fix(string text) => DictationText.FixAppNames(text, apps);
+    Check(Fix("Abre Spotific") == "Abre Spotify", "names_after_open");
+    Check(Fix("Abre el blog de notas") == "Abre el Bloc de notas", "names_with_article_and_several_words");
+    Check(Fix("Reproduce hasta la raíz en Spotific") == "Reproduce hasta la raíz en Spotify", "names_after_last_in");
+    Check(Fix("Busca fotos de cocodrilo") == "Busca fotos de cocodrilo", "names_never_change_a_search");
+    Check(Fix("Busca el blog de notas") == "Busca el blog de notas", "names_only_where_an_app_is_named");
+    Check(Fix("Abre la carpeta de descargas") == "Abre la carpeta de descargas", "names_unknown_left_alone");
+    Check(Fix("Abre spotify") == "Abre spotify", "names_already_right_left_alone");
+    Check(Fix("Abre") == "Abre" && Fix("") == "" && DictationText.FixAppNames("Abre Spotific", []) == "Abre Spotific", "names_nothing_to_fix");
+
+    var random = new Random(3);
+    var quiet = Enumerable.Range(0, 16000 * 2 + 700).Select(i => MathF.Sin(i * .05f) * .03f * (random.NextSingle() * .2f + .8f)).ToArray();
+    float[] Level(params int[] pieces)
+    {
+        var leveler = new VoiceLeveler();
+        var all = new List<float>();
+        int at = 0;
+        foreach (int piece in pieces) { all.AddRange(leveler.Append(quiet.AsSpan(at, piece))); at += piece; }
+        all.AddRange(leveler.Append(quiet.AsSpan(at)));
+        all.AddRange(leveler.Flush());
+        return [.. all];
+    }
+    float[] whole = Level();
+    Check(whole.Length == quiet.Length, "leveler_keeps_every_sample");
+    Check(whole.Max(Math.Abs) is > .4f and < .6f, $"leveler_raises_a_quiet_voice (peak={whole.Max(Math.Abs):0.00})");
+    Check(whole.AsSpan().SequenceEqual(Level(1, 4799, 1600, 333)), "leveler_same_result_in_any_pieces");
+    var loud = new VoiceLeveler();
+    loud.Append(quiet.AsSpan(0, 16000));
+    Check(loud.Append(Enumerable.Range(0, 1600).Select(i => MathF.Sin(i * .05f) * .9f).ToArray()).Max(Math.Abs) <= .6f, "leveler_sudden_loud_word_not_cut");
+    Check(new VoiceLeveler().Append(new float[1600]).All(sample => sample == 0f), "leveler_silence_stays_silence");
+}
+
+// ============================================================================
+// 10. Live dictation: when it is used
+// ============================================================================
+{
+    var model = ModelCatalog.SpanishDictation;
+    Check(model.TotalBytes == model.Bytes + model.Parts.Sum(part => part.Bytes) && model.Parts.Count == 3, "live_model_counts_all_its_files");
+    Check(new[] { model }.Concat(model.Parts).All(file => file.Sha256.Length == 64 && file.Url!.Contains("/resolve/20cf7a4921613397841d31168796cade5b866585/", StringComparison.Ordinal))
+        && new[] { model }.Concat(model.Parts).Select(file => file.File).Distinct().Count() == 4, "live_model_files_pinned_and_distinct");
+    var live = new LiveSpeechModel(new("a", "1"), new("b", "2"), new("c", "3"), new("d", "4"));
+    var init = new DictationWorkerInit("", "", "", "", null, null, [], false, -1, 1, 300, Live: live);
+    Check(DictationFraming.DecodeInit(DictationFraming.EncodeInit(init)).Live == live, "live_model_travels_to_the_voice_process");
+}
+
 Console.WriteLine($"Scout.Dictation.Checks: {passed}/{passed} passed.");

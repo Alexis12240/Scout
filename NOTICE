@@ -29,6 +29,11 @@ docs/licenses/ (and src/Scout.Setup/Fonts/LICENSE.txt).
      Apache License 2.0 — see docs/licenses/PdfPig-LICENSE.txt.
    - NAudio (NAudio.Core / NAudio.Wasapi)
      Copyright 2020 Mark Heath (MIT License) — see docs/licenses/NAudio-LICENSE.txt.
+   - sherpa-onnx (live dictation)
+     Copyright (c) 2022-2026 Xiaomi Corporation
+     Apache License 2.0 — see docs/licenses/sherpa-onnx-LICENSE.txt.
+   - ONNX Runtime (used by sherpa-onnx)
+     Copyright (c) Microsoft Corporation (MIT License) — see docs/licenses/ONNXRuntime-LICENSE.txt.
 
 2. Fonts and Iconography
    - Inter Font Family (v4.1)
