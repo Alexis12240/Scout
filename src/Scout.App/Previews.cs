@@ -22,7 +22,7 @@ public partial class MainWindow
     // Retained as write-only compatibility shims for MainWindow.xaml.cs; the 24-entry LRU cache lives in PreviewThumbnails.cs.
     string? thumbnailPath { set { } }
     BitmapSource? thumbnailCache { set { } }
-    readonly DispatcherTimer previewSelectionTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
+    readonly DispatcherTimer previewSelectionTimer = new() { Interval = SelectionPause };
     bool previewTimerReady;
     string? selectionCardSignature;
 
@@ -107,6 +107,7 @@ public partial class MainWindow
             preview.Opacity = 1;
             previewSignature = signature;
             HostPreview(preview, null);
+            RevealLaidOut(PreviewHost);
             if (!from.IsEmpty) GrowPhoto(small!.Value, from, preview);
             preview.ResumePlayback();
             preview.Focus();
@@ -114,6 +115,7 @@ public partial class MainWindow
         }
         var view = NewPreview(hit, signature, open);
         HostPreview(view, null);
+        RevealLaidOut(PreviewHost);
         view.Focus();
         if (!from.IsEmpty) GrowPhoto(small!.Value, from, view);
         await view.Load(hit, store, SearchQuery.Parse(QueryBox.Text).Text);
@@ -123,7 +125,7 @@ public partial class MainWindow
     {
         preview?.Dispose();
         previewCardBuilds++;
-        var view = preview = new PreviewView(settings);
+        var view = preview = TakeView();
         previewPath = hit.Path;
         previewSignature = signature;
         view.CloseRequested += () => { if (previewOpen) ClosePreview(); else { Activate(); QueryBox.Focus(); } };
@@ -161,6 +163,7 @@ public partial class MainWindow
                 // never while semantic search ("Consultando por significado...") is still refining results.
                 if (searchTimer.IsEnabled || resultRefresh.AwaitingInitialDocuments)
                 {
+                    previewSelectionTimer.Interval = ResultsPause;
                     previewSelectionTimer.Start();
                     return;
                 }
@@ -168,9 +171,14 @@ public partial class MainWindow
             };
         }
         previewSelectionTimer.Stop();
+        // What is seen changes calmly; with nothing at the side there is nothing to disturb.
+        previewSelectionTimer.Interval = BesideIsOpen || besideLeaves ? SelectionPause : FirstPause;
         previewSelectionTimer.Start();
     }
 
+    static readonly TimeSpan SelectionPause = TimeSpan.FromMilliseconds(180), FirstPause = TimeSpan.FromMilliseconds(90), ResultsPause = TimeSpan.FromMilliseconds(30);
+
+    /// <summary>Who calls it brings it to view with <see cref="RevealLaidOut"/>, once it has what it shows.</summary>
     void OpenPreviewPanel()
     {
         SettleBeside();
@@ -181,7 +189,6 @@ public partial class MainWindow
         showSuggestions = true;
         UpdateLauncherLayout();
         LauncherPanel.Visibility = Visibility.Collapsed;
-        ScoutMotion.Reveal(PreviewHost);
     }
 
     internal void PausePreviewUpdates() { previewSelectionTimer.Stop(); previewCardCancellation?.Cancel(); preview?.PausePlayback(); }
@@ -222,14 +229,14 @@ public partial class MainWindow
 
     void LetBesideGo()
     {
-        PreviewHost.Children.Clear();
-        preview?.Dispose();
-        preview = null;
-        previewPath = previewSignature = null;
-        // It has gone; the list takes its room back, or goes on taking it.
-        bool leaves = !compact && (PreviewHost.Visibility == Visibility.Visible || besideRun?.Running == true);
-        StopPreviewCard();
-        if (leaves) MoveBeside(open: false); else CloseBeside();
+        previewSelectionTimer.Stop();
+        previewCardCancellation?.Cancel();
+        selectionCardSignature = null;
+        if (besideLeaves) return;
+        // A window of its own cannot fade, and one that was not seen yet has nowhere to go from.
+        if (compact || !BesideIsOpen || preview is not { Beside: true, IsWindow: false } shown) { EmptyBeside(); return; }
+        shown.PausePlayback();
+        MoveBeside(open: false);
     }
 
     void ShowResultDetails(ResultItem item)
@@ -260,6 +267,7 @@ public partial class MainWindow
         void Reveal() => OffWindow.OpenAside(() => Launcher.Reveal(item.Hit.Path), "result-reveal", () => NotifyFailure(UiText.Get(UiStrings.ResultGone)));
         PreviewHost.Children.Add(ResultSheet.Build(item.Icon, item.Title, item.Kind, ResultText.Preview(item.Hit), details,
             () => ExecuteItem(item).Observe("result-open"), place ? Reveal : null, ClosePreview));
+        RevealLaidOut(PreviewHost);
     }
 
     /// <summary>The folders that were left to see something that is in them, the last one first.</summary>
@@ -290,8 +298,9 @@ public partial class MainWindow
         PreviewColumn.Width = new GridLength(0);
         Grid.SetColumn(PreviewHost, 1);
         Grid.SetColumnSpan(PreviewHost, 1);
-        if (!webVisible) { LauncherPanel.Visibility = Visibility.Visible; ScoutMotion.Reveal(LauncherPanel); }
+        if (!webVisible) LauncherPanel.Visibility = Visibility.Visible;
         UpdateLauncherLayout();
+        if (!webVisible) RevealLaidOut(LauncherPanel);
         photoBack?.Invoke();
         QueryBox.Focus();
         if (IsVisible && !webVisible && !internalPageOpen) RefreshSelectionPreview();

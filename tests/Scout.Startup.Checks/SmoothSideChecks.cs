@@ -57,12 +57,19 @@ internal static partial class Program
             }
             body.Append($"<w:p><w:r><w:t xml:space=\"preserve\">Paragraph {i} {(i%12==0?"cobaltword ":"")}about the slow river that goes through the valley and the towns that were built beside it, one after another, </w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>with their bridges and their mills.</w:t></w:r></w:p>");
         }
-        using(var zip=ZipFile.Open(Path.Combine(library,"cobaltword report.docx"),ZipArchiveMode.Create))
+        // Without styles Scout does not know how it looks, and shows its text.
+        foreach(bool drawn in new[]{true,false})
+        using(var zip=ZipFile.Open(Path.Combine(library,drawn?"cobaltword report.docx":"cobaltplain report.docx"),ZipArchiveMode.Create))
         {
             void Add(string name,string text){using var to=new StreamWriter(zip.CreateEntry(name).Open(),new UTF8Encoding(false));to.Write("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"+text);}
             Add("[Content_Types].xml","<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>");
             Add("_rels/.rels","<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>");
-            Add("word/document.xml","<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>"+body+"<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\"/></w:sectPr></w:body></w:document>");
+            if(drawn)
+            {
+                Add("word/_rels/document.xml.rels","<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"s\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>");
+                Add("word/styles.xml","<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Arial\"/><w:sz w:val=\"20\"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>");
+            }
+            Add("word/document.xml","<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>"+(drawn?body.ToString():body.ToString().Replace("cobaltword","cobaltplain"))+"<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\"/></w:sectPr></w:body></w:document>");
         }
         var pdf=new PdfDocumentBuilder();var font=pdf.AddStandard14Font(Standard14Font.Helvetica);
         for(int p=0;p<40;p++){var page=pdf.AddPage(PageSize.A4);for(int l=0;l<40;l++)page.AddText($"Line {l} of page {p+1}{(l%10==0?" cobaltpdf":"")} about the slow river that goes through the valley.",11,new PdfPoint(50,780-l*18),font);}
@@ -79,7 +86,7 @@ internal static partial class Program
         var side=(FrameworkElement)Get(window,"PreviewHost")!;var column=(ColumnDefinition)Get(window,"PreviewColumn")!;
         bool Loaded()=>((Panel)side).Children.OfType<Scout.PreviewView>().LastOrDefault() is {Opacity:>0} view&&((FrameworkElement)view.FindName("LoadingShape")).Visibility!=Visibility.Visible&&Get(view,"currentSurface")!.ToString() is not "Nothing";
         bool Gone()=>!side.IsVisible&&column.ActualWidth<1;
-        foreach(string kind in new[]{"text","folder","word","pdf","word"})
+        foreach(string kind in new[]{"text","folder","word","plain","pdf","word"})
         {
             string word="cobalt"+kind;
             Call(window,"ChooseFilter",SearchModes.Apps);query.Text=word;query.CaretIndex=word.Length;

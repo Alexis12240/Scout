@@ -535,8 +535,6 @@ public partial class PreviewView
             doc.Blocks.Add(bottomNotice);
         }
 
-        Text.Document = doc;
-
         matchesArePartial = model.Truncated;
         WrapButton.Visibility = Visibility.Collapsed;
         ShowWrap();
@@ -550,7 +548,26 @@ public partial class PreviewView
         else start = matchedSection is null ? 0 : Math.Max(0, matchAnchors.FindIndex(a => string.Equals(a.Label, matchedSection, StringComparison.OrdinalIgnoreCase)));
         TextLineLabel.Text = !string.IsNullOrWhiteSpace(matchedSection) ? UiText.Get(UiStrings.PillReasonSection, TruncateLabel(matchedSection, 48))
             : headingCount > 0 ? UiText.Get(UiStrings.PreviewWordHeadingCount, headingCount) : "";
+        // WPF lays out a long document for a fifth of a second at a time: first what is around the place where it opens.
+        var all = doc.Blocks.ToList();
+        var opens = start >= 0 && start < matchAnchors.Count ? matchAnchors[start].Paragraph : primaryMatchParagraph;
+        int middle = opens is null ? 0 : Math.Max(0, all.FindIndex(block => ReferenceEquals(block, opens) || opens.ContentStart.CompareTo(block.ContentStart) >= 0 && opens.ContentStart.CompareTo(block.ContentEnd) <= 0));
+        var pieces = all.Select((block, i) => new TextLine(i + 1, "", [], [], 1)).ToList();
+        int first = Math.Max(0, middle - FirstRows / 3), last = Math.Min(all.Count - 1, first + FirstRows);
+        for (int i = all.Count - 1; i > last; i--) doc.Blocks.Remove(all[i]);
+        for (int i = 0; i < first; i++) doc.Blocks.Remove(all[i]);
+        Text.Document = doc;
+        restOfText = DrawRest(new(doc, pieces, 0, 0), first, last, false, (piece, _) => all[piece.Number - 1], token);
         ShowFirstTextMatch(start, token);
+        TicksOfWord(restOfText).Observe("preview-rest");
+        if (!beside) await restOfText;
+    }
+
+    // The marks beside the scroll bar need the height of the whole document.
+    async Task TicksOfWord(Task drawn)
+    {
+        await drawn;
+        if (ReferenceEquals(drawn, restOfText)) DrawTextTicks();
     }
 
     async Task LoadPowerPointPreviewAsync(Hit hit, IndexStore store, string query)
