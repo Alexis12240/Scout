@@ -81,6 +81,8 @@ internal static partial class Native
         SetForegroundWindow(target.Handle);
         return true;
     }
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window,int command);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window,out NativeRect bounds);
     internal static bool SnapWindow(WindowTarget target,Func<int,int,int,int,(int X,int Y,int Width,int Height)> computePlacement)
     {
         if(!ValidExternal(target))return false;

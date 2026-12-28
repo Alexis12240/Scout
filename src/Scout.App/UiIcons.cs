@@ -180,6 +180,8 @@ internal static class UiIcons
         "CaptureMaterialIcon",
         "CloseMaterialIcon",
         "TimerMaterialIcon",
+        "BellMaterialIcon",
+        "CalendarMaterialIcon",
         "CompactMaterialIcon",
         "DescriptionMaterialIcon",
         "EqualizerMaterialIcon",

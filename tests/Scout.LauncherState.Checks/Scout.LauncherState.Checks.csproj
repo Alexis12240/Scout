@@ -9,7 +9,15 @@
     <Compile Include="../../src/Scout.App/LauncherBestMatchRow.cs" Link="LauncherBestMatchRow.cs" />
     <Compile Include="../../src/Scout.App/ScoutTimer.cs" Link="ScoutTimer.cs" />
     <Compile Include="../../src/Scout.App/MusicOrder.cs" Link="MusicOrder.cs" />
+    <Compile Include="../../src/Scout.App/OpenApps.cs" Link="OpenApps.cs" />
+    <Compile Include="../../src/Scout.App/NewestFile.cs" Link="NewestFile.cs" />
+    <Compile Include="../../src/Scout.App/WidgetOrders.Assistant.cs" Link="WidgetOrders.Assistant.cs" />
+    <Compile Include="../../src/Scout.App/ReminderText.cs" Link="ReminderText.cs" />
+    <Compile Include="../../src/Scout.App/Reminders.cs" Link="Reminders.cs" />
+    <Compile Include="../../src/Scout.App/DateAnswers.cs" Link="DateAnswers.cs" />
+    <Compile Include="../../src/Scout.App/WidgetOrders.Files.cs" Link="WidgetOrders.Files.cs" />
     <Compile Include="../../src/Scout.App/WidgetOrders.cs" Link="WidgetOrders.cs" />
+    <Compile Include="../../src/Scout.App/WidgetOrders.Commands.cs" Link="WidgetOrders.Commands.cs" />
     <Compile Include="../../src/Scout.App/OwnWidgets.cs" Link="OwnWidgets.cs" />
     <Compile Include="../../src/Scout.App/ResultRefreshScheduler.cs" Link="ResultRefreshScheduler.cs" />
     <Compile Include="../../src/Scout.App/LauncherSurface.cs" Link="LauncherSurface.cs" />

@@ -631,7 +631,7 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
 // The order of the cards
 {
     Check(OwnWidgets.Order([]).SequenceEqual(OwnWidgets.DefaultOrder), "Until the user changes it, the order is the usual one");
-    Check(OwnWidgets.Order(["machine", "gone", "timer", "machine"]).SequenceEqual(["agenda", "tasks", "machine", "open", "timer", "reading", "copied"]), "What was kept is respected, and new cards go after the one they follow");
+    Check(OwnWidgets.Order(["machine", "gone", "timer", "machine"]).SequenceEqual(["agenda", "tasks", "machine", "open", "timer", "notes", "reading", "copied"]), "What was kept is respected, and new cards go after the one they follow");
     Check(OwnWidgets.Arrange(["agenda", "tasks", "timer", "reading", "copied", "machine", "open"], ["machine", "timer", "copied", "open"]).SequenceEqual(["agenda", "tasks", "machine", "reading", "timer", "copied", "open"]), "The cards that are off do not move");
     string folder = Path.Combine(Path.GetTempPath(), "scout-order-" + Guid.NewGuid().ToString("N"));
     var kept = ScoutSettings.Load(folder); kept.WidgetOrder = ["open", "timer"]; kept.Save(folder);

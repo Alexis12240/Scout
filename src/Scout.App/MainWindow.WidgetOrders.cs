@@ -15,6 +15,9 @@ public partial class MainWindow
         return asked.Order switch
         {
             _ when WidgetOrders.IsTimer(asked.Order)=>countdown.Active?asked:null,
+            _ when WidgetOrders.IsAssistant(asked.Order)=>AskedAssistant(asked),
+            WidgetOrder.TurnOffCancel=>countdown.TurnsOff?asked:null,
+            WidgetOrder.Close or WidgetOrder.Switch=>AskedApplication(asked),
             WidgetOrder.Copied=>WidgetOn(ScoutSettings.CopiedWidget)?asked:null,
             WidgetOrder.Reading=>WidgetOn("reading")?asked:null,
             WidgetOrder.Machine=>WidgetOn("machine")?asked:null,
@@ -62,6 +65,10 @@ public partial class MainWindow
                 };
                 detail=(countdown.Name is {Length:>0} name?name+" · ":"")+TimerWords.Length(countdown.Total,english);
                 break;
+            case var _ when WidgetOrders.IsCommand(asked.Order):
+                if(DescribeCommand(asked,track) is not {} usual)return null;
+                (title,detail,icon,sure)=usual;
+                break;
             default:
                 (title,icon)=asked.Order switch
                 {
@@ -79,6 +86,8 @@ public partial class MainWindow
         string id=WidgetOrders.Command(asked,sure);
         var item=new ResultItem(new(title,"cmd:"+id,CommandCategories.Utilities,detail,HitKinds.Command),ResultGroups.BestMatch,new CommandSpec(id,title,CommandCategories.Utilities,icon,detail));
         item.SetFeedback(detail);
+        if(asked.Order==WidgetOrder.Latest)TellLatest(item,asked.Value!).Observe("latest-row");
+        if(asked.Order==WidgetOrder.Memory)TellMemory(item).Observe("memory-row");
         if(asked.Page is {} shown){pageIcons.Load([shown]);if(pageIcons.Find(shown) is {} picture)item.ShowIcon(picture);}
         return item;
     }
@@ -87,13 +96,22 @@ public partial class MainWindow
     {
         if(PlaybackCommand(item.Command?.Id) is {} music){await RunVoiceOrder(music);Remember(item);return true;}
         if(WidgetOrders.Of(item.Command?.Id) is not {} asked)return false;
-        await RunWidgetOrder(asked);
+        if(asked.Order==WidgetOrder.Song&&NowSounding() is {} song)await CopyWithUndo(song,UiStrings.ResultCopied);
+        else if(asked.Order==WidgetOrder.Answer)await CopyWithUndo(item.Hit.Title,UiStrings.ResultCopied);
+        else await RunWidgetOrder(asked);
         return true;
     }
 
     /// <summary>The same, said. False when it is another thing, and then it may be another order.</summary>
     internal bool TryWidgetOrder(string utterance)
     {
+        if(TrySaidSum(utterance))return true;
+        if(!exiting&&WidgetOrders.NamesApplication(utterance) is {} missing&&AskedWidget(utterance) is null)
+        {
+            // Said and with nothing of that name, any other reading of it would do what was not asked for.
+            Notify(EnglishLevels?$"I can't find “{missing}” open":$"No encuentro «{missing}» abierta");
+            return true;
+        }
         if(exiting||AskedWidget(utterance) is not {Whole:true} asked||asked.Page is {} page&&!PageOn(page))return false;
         RunWidgetOrder(asked).Observe("widget-order");
         return true;
@@ -108,6 +126,7 @@ public partial class MainWindow
             case WidgetOrder.Next:await RunVoiceOrder(Music(VoiceActionKind.MediaNext));return;
             case WidgetOrder.Previous:await RunVoiceOrder(Music(VoiceActionKind.MediaPrevious));return;
         }
+        if(WidgetOrders.IsCommand(asked.Order)){await RunCommandOrder(asked);return;}
         QueryBox.Clear();
         // Asked for with the capsule, what opens does it beside the bar, as always.
         if(!IsVisible&&asked.Order is not (WidgetOrder.TimerPause or WidgetOrder.TimerResume or WidgetOrder.TimerRestart or WidgetOrder.TimerRemove))ShowScout();
