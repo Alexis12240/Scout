@@ -1879,7 +1879,7 @@ public static partial class UiStrings
     public static readonly UiString ToneOwn=S("Tone.Own","Uno tuyo","Your own");
     public static readonly UiString ToneSilence=S("Tone.Silence","Silencio","Silence");
     public static readonly UiString SettingsTimerOnScreen=S("Settings.TimerOnScreen","Temporizador en pantalla","Timer on screen");
-    public static readonly UiString SettingsTimerOnScreenHint=S("Settings.TimerOnScreenHint","Mientras corre queda a la vista, también con Scout escondido. Arrástralo a la orilla que quieras. Se esconde cuando algo ocupa toda la pantalla.","While it runs it stays in sight, also with Scout hidden. Drag it to the side you like. It hides when something fills the whole screen.");
+    public static readonly UiString SettingsTimerOnScreenHint=S("Settings.TimerOnScreenHint","Mientras corre queda a la vista, también con Scout escondido. Muévelo y se queda donde lo sueltes, o lánzalo a una esquina o a media orilla. Se esconde cuando algo ocupa toda la pantalla.","While it runs it stays in sight, also with Scout hidden. Move it and it stays where you let it go, or throw it to a corner or the middle of a side. It hides when something fills the whole screen.");
     public static readonly UiString SettingsTimerTone=S("Settings.TimerTone","Tono del temporizador","Timer tone");
     public static readonly UiString SettingsTimerToneHint=S("Settings.TimerToneHint","Suena al elegirlo. Al final se repite hasta que respondas, un minuto como máximo.","It plays when you choose it. At the end it repeats until you answer, for a minute at most.");
     public static readonly UiString SettingsTimerToneFile=S("Settings.TimerToneFile","Tu sonido","Your sound");

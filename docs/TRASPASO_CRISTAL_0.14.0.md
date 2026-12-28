@@ -324,7 +324,7 @@ Sale de `feature/cristal-version-2`. Alexis eligió estas catorce. La portada vi
 - **Las preguntas** nacen del botón que las pide y regresan a él (`QuestionBirth.cs`). Lo de atrás solo se oscurece cuando no hay regreso. Pedidas con el teclado o un menú, se abren al centro.
 - **Iconos y palomita:** `IconSwap` cruza un icono con el siguiente; `CheckTrace` dibuja la palomita.
 - **Botones:** si el dedo se sale 12 px se apagan, y al volver se encienden (`LiquidPress`).
-- **Temporizador:** se puede lanzar; llega al lado al que va, sin cambiar de pantalla.
+- **Temporizador:** movido despacio se queda justo donde se suelta (junto a una orilla se pega a ella). Lanzado va a una de las cuatro esquinas o al medio de una orilla: la más cercana a donde iba, con la proyección del manual (velocidad por 0.5 s). El manual lo pegaba siempre a una orilla; Alexis lo cambió el 28 de diciembre. Al lanzarlo nunca cambia de pantalla (`TimerPlace`, `TimerAcross` en los ajustes).
 - **Micrófono:** dos anillos siguen el nivel real de la voz (`Glass/MicRings.cs`).
 - **Bienvenida:** la primera vez, el título entra letra por letra en menos de un segundo (`Glass/LetterReveal.cs`).
 - **Después de actualizar:** un saludo corto (`Glass/UpdateGreeting.cs`), una vez por versión, con tres cosas que probar; no repite el asistente ni pide cuentas. Las tres de cada versión se ponen en `worthTrying`; sin ellas solo saluda. La versión ya vista es `LastSeenVersion`, así que dos compilaciones de prueba con el mismo número no saludan dos veces.

@@ -93,6 +93,8 @@ public sealed class ScoutSettings
     /// <summary>The side of the screen it rests on, and how far down from 0 to 1.</summary>
     public bool TimerLeft { get; set; }
     public double TimerHeight { get; set; } = 0.75;
+    /// <summary>How far across, from 0 to 1. Without it, on that side.</summary>
+    public double? TimerAcross { get; set; }
     public const string CopiedWidget = "copied", AgendaWidget = "agenda";
     public bool CompactLauncher { get; set; } = true;
     public bool SmoothScrolling { get; set; } = true;
@@ -159,6 +161,7 @@ public sealed class ScoutSettings
         value.EnabledWebWidgets??=[];value.EnabledOwnWidgets??=[];value.QuietWidgets??=[];value.QuotingWidgets??=[];value.WidgetOrder??=[];
         value.TimerTone=TimerTones.Normalize(value.TimerTone);value.TimerToneFile??="";
         value.TimerHeight=double.IsFinite(value.TimerHeight)?Math.Clamp(value.TimerHeight,0,1):0.75;
+        if(value.TimerAcross is {} across)value.TimerAcross=double.IsFinite(across)?Math.Clamp(across,0,1):null;
         value.LastSeenVersion??="";
         return value;
     }

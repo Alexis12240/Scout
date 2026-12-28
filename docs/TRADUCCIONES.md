@@ -1928,7 +1928,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Tone.Own` | `Scout.App` | `ToneOwn` | Uno tuyo | Your own |
 | `Tone.Silence` | `Scout.App` | `ToneSilence` | Silencio | Silence |
 | `Settings.TimerOnScreen` | `Scout.App` | `SettingsTimerOnScreen` | Temporizador en pantalla | Timer on screen |
-| `Settings.TimerOnScreenHint` | `Scout.App` | `SettingsTimerOnScreenHint` | Mientras corre queda a la vista, también con Scout escondido. Arrástralo a la orilla que quieras. Se esconde cuando algo ocupa toda la pantalla. | While it runs it stays in sight, also with Scout hidden. Drag it to the side you like. It hides when something fills the whole screen. |
+| `Settings.TimerOnScreenHint` | `Scout.App` | `SettingsTimerOnScreenHint` | Mientras corre queda a la vista, también con Scout escondido. Muévelo y se queda donde lo sueltes, o lánzalo a una esquina o a media orilla. Se esconde cuando algo ocupa toda la pantalla. | While it runs it stays in sight, also with Scout hidden. Move it and it stays where you let it go, or throw it to a corner or the middle of a side. It hides when something fills the whole screen. |
 | `Settings.TimerTone` | `Scout.App` | `SettingsTimerTone` | Tono del temporizador | Timer tone |
 | `Settings.TimerToneHint` | `Scout.App` | `SettingsTimerToneHint` | Suena al elegirlo. Al final se repite hasta que respondas, un minuto como máximo. | It plays when you choose it. At the end it repeats until you answer, for a minute at most. |
 | `Settings.TimerToneFile` | `Scout.App` | `SettingsTimerToneFile` | Tu sonido | Your sound |
