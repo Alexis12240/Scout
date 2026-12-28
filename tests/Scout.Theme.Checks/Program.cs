@@ -238,6 +238,7 @@ internal static class Program
     var gone=new Scout.WidgetsContent();var left=new Scout.ScoutTimer(()=>now);left.Start(TimeSpan.FromMinutes(5),null);gone.ShowTimer(left);bool shown=gone.TimerSection.Visibility==Visibility.Visible;left.Clear();gone.ShowTimer(left);
     if(removed!=1||!shown||gone.TimerRunning.Visibility!=Visibility.Collapsed||gone.TimerIdle.Visibility!=Visibility.Visible)throw new Exception("La equis no quita el temporizador.");
    }
+   if(Math.Abs(full.DriveBar.Value-121/476d)>.001||Math.Abs(full.BatteryBar.Value-.41)>.001||full.DriveBar.ActualWidth<100||Math.Abs(full.DriveBar.ActualWidth-full.BatteryBar.ActualWidth)>.5)throw new Exception($"Las barras del equipo no marcan lo que queda o no miden lo mismo: {full.DriveBar.ActualWidth} y {full.BatteryBar.ActualWidth}.");
    if(Find<Slider>(full).Any())throw new Exception("Volumen y brillo ya no van en los widgets.");
    full.ShowTask(new(Scout.ScoutTaskKind.Files,"Índice de archivos","Buscando cambios",null),false);
    if(Find<TextBlock>(full).Any(t=>t.Text.EndsWith('%')&&t.Text.Length<6))throw new Exception("Sin dato real no debe haber porcentaje.");

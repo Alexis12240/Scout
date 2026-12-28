@@ -318,8 +318,9 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
 
     Check(OwnWidgets.Free(121L << 30, false) == "121 GB libres", "Free space");
     var laptop = new MachineState("C", 1, 2, 0.41, TimeSpan.FromMinutes(130));
-    Check(OwnWidgets.Battery(laptop, false) == "2 h 10 min", "Battery shows the time left when Windows knows it");
-    Check(OwnWidgets.Battery(laptop with { Left = null }, false) == "41 %", "Otherwise the percentage");
+    Check(OwnWidgets.Battery(laptop, false) == "41 % · 2 h 10 min", "Battery shows its percentage and the time left when Windows knows it");
+    Check(OwnWidgets.Battery(laptop with { Left = null }, false) == "41 %", "Otherwise only the percentage");
+    Check(new MachineState("C", 1, 4).FreeShare == 0.25 && new MachineState("C", 0, 0).FreeShare == 0, "The drive bar shows what is free, as its text says");
     Check(OwnWidgets.Battery(laptop with { Charging = true }, false) == "41 %, cargando", "And says that it is charging");
 }
 

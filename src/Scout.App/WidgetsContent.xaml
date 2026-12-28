@@ -146,12 +146,12 @@
   <StackPanel x:Name="MachineSection" Style="{StaticResource Section}">
    <DockPanel Style="{StaticResource SectionHead}"><Path Style="{StaticResource SectionIcon}" Data="{StaticResource ComputerGlyph}"/><TextBlock x:Name="MachineLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/></DockPanel>
    <Border Style="{StaticResource Card}">
-    <StackPanel>
-     <Grid x:Name="DriveRow" Height="26"><Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" MinWidth="104"/></Grid.ColumnDefinitions>
-      <TextBlock x:Name="DriveName" FontSize="14.5" VerticalAlignment="Center"/><ProgressBar x:Name="DriveBar" Grid.Column="1" VerticalAlignment="Center"/><TextBlock x:Name="DriveText" Grid.Column="2" FontSize="12.5" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+    <StackPanel Grid.IsSharedSizeScope="True">
+     <Grid x:Name="DriveRow" Height="26"><Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" MinWidth="104" SharedSizeGroup="MachineText"/></Grid.ColumnDefinitions>
+      <TextBlock x:Name="DriveName" FontSize="14.5" VerticalAlignment="Center"/><ProgressBar x:Name="DriveBar" Grid.Column="1" VerticalAlignment="Center"/><TextBlock x:Name="DriveText" Grid.Column="2" Margin="12,0,0,0" FontSize="12.5" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
      </Grid>
-     <Grid x:Name="BatteryRow" Height="26"><Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" MinWidth="104"/></Grid.ColumnDefinitions>
-      <TextBlock x:Name="BatteryName" FontSize="14.5" VerticalAlignment="Center"/><ProgressBar x:Name="BatteryBar" Grid.Column="1" VerticalAlignment="Center"/><TextBlock x:Name="BatteryText" Grid.Column="2" FontSize="12.5" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+     <Grid x:Name="BatteryRow" Height="26"><Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" MinWidth="104" SharedSizeGroup="MachineText"/></Grid.ColumnDefinitions>
+      <TextBlock x:Name="BatteryName" FontSize="14.5" VerticalAlignment="Center"/><ProgressBar x:Name="BatteryBar" Grid.Column="1" VerticalAlignment="Center"/><TextBlock x:Name="BatteryText" Grid.Column="2" Margin="12,0,0,0" FontSize="12.5" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
      </Grid>
     </StackPanel>
    </Border>

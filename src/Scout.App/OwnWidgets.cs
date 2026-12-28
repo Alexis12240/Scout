@@ -23,7 +23,8 @@ internal sealed record ScoutTask(ScoutTaskKind Kind,string Title,string Detail,d
 /// <param name="Left">Only when Windows has an estimate.</param>
 internal sealed record MachineState(string Drive,long Free,long Total,double? Battery=null,TimeSpan? Left=null,bool Charging=false)
 {
-    internal double Used=>Total>0?Math.Clamp(1-(double)Free/Total,0,1):0;
+    /// <summary>What is left, like the battery: both bars empty in the same direction.</summary>
+    internal double FreeShare=>Total>0?Math.Clamp((double)Free/Total,0,1):0;
 }
 
 /// <summary>What the widgets drawn by Scout decide and say. No WPF, so it can be checked anywhere.</summary>
@@ -71,12 +72,12 @@ internal static class OwnWidgets
         return amount+(english?" free":" libres");
     }
 
-    /// <summary>The time left when Windows knows it; otherwise the percentage.</summary>
+    /// <summary>The percentage, and the time left when Windows knows it.</summary>
     internal static string Battery(MachineState state,bool english)
     {
         string percent=$"{Math.Round((state.Battery??0)*100):0} %";
         if(state.Charging)return percent+(english?", charging":", cargando");
-        return state.Left is {} left&&left>=TimeSpan.FromMinutes(1)?Span(left):percent;
+        return state.Left is {} left&&left>=TimeSpan.FromMinutes(1)?$"{percent} · {Span(left)}":percent;
     }
 
     internal static string Span(TimeSpan time)=>time.TotalHours>=1
