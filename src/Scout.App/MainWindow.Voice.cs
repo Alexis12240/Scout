@@ -12,6 +12,35 @@ public partial class MainWindow
 {
     readonly VoiceIntentEngine writtenOrders=new(); // Only the exact rules: what is written is usually a search.
 
+    const int DictationReadyDays=7,DictationReadyMs=1200;
+
+    /// <summary>Who has dictated these days finds the engine ready: it loads a moment after Scout appears, once the bar has
+    /// finished moving, and leaves the memory by itself when it is not used.</summary>
+    void WatchDictation()=>IsVisibleChanged+=async(_,_)=>
+    {
+        if(!IsVisible||ManualInitialization||settings.DictatedOn is not {} last||DateTime.UtcNow-last>TimeSpan.FromDays(DictationReadyDays))return;
+        try
+        {
+            await Task.Delay(DictationReadyMs);
+            if(exiting||!IsVisible)return;
+            EnsureDictationController();
+            if(dictation is {} engine)await engine.WarmUpAsync(DictationChoices());
+        }
+        catch(Exception error){FailureLog.RecordTolerated(error,"dictation-ahead");}
+    };
+
+    DictationOptions DictationChoices()=>new(
+        Language:string.IsNullOrWhiteSpace(settings.SpeechLanguage)?"auto":settings.SpeechLanguage,
+        DeviceId:string.IsNullOrWhiteSpace(settings.MicrophoneId)?null:settings.MicrophoneId,
+        LiveLanguage:UiText.Language[..2]);
+
+    void RememberDictated()
+    {
+        if(settings.DictatedOn?.Date==DateTime.UtcNow.Date)return;
+        settings.DictatedOn=DateTime.UtcNow.Date;
+        try{settings.Save();}catch(Exception error){FailureLog.RecordTolerated(error,"dictation-day");}
+    }
+
     /// <summary>The same order, written: Enter does what saying it would do. False when it is a search, when another row
     /// was chosen or when something is called exactly that; an application is opened from its row, as always.</summary>
     internal async Task<bool> TryWrittenOrder()

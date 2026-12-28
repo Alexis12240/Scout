@@ -1556,10 +1556,7 @@ public partial class MainWindow : Window
     {
         EnsureDictationController();
         if(dictation is null)return Task.CompletedTask;
-        var options=new DictationOptions(
-            Language:string.IsNullOrWhiteSpace(settings.SpeechLanguage)?"auto":settings.SpeechLanguage,
-            DeviceId:string.IsNullOrWhiteSpace(settings.MicrophoneId)?null:settings.MicrophoneId,
-            LiveLanguage:UiText.Language[..2]);
+        var options=DictationChoices();
         wakeDictation=fromWakeWord;
         wakeEndRequested=0;wakeNoiseFloor=1f;voiceSeen=false;
         wakeStartTick=wakeLastVoiceTick=Environment.TickCount64;
@@ -1608,6 +1605,7 @@ public partial class MainWindow : Window
                     if(string.IsNullOrWhiteSpace(evt.Text)&&!wakeDictation&&!dictationHeard)SayNothingHeard(evt.ErrorCode);
                     if(!string.IsNullOrWhiteSpace(evt.Text))
                     {
+                        RememberDictated();
                         if(wakeDictation&&VoiceIntentPolicy.IsBareWakePhrase(evt.Text))break;
                         string finalText=wakeDictation?VoiceIntentPolicy.ExtractCommandAfterWakePhrase(evt.Text):DictationText.ForSearch(evt.Text);
                         if(finalText.Length==0)break;
