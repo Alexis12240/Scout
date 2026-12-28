@@ -22,7 +22,9 @@ internal static partial class Program
             WriteTone(folder.FullName,30);
             byte[] tone=File.ReadAllBytes(Path.Combine(folder.FullName,"tone.wav"));
             const string start="<!doctype html><meta charset='utf-8'><title>Prueba</title><main></main><script>const presses=[];let song=null;"+
-                "function play(name){presses.push(name);if(song){song.pause();song=null;return}song=new Audio('/tone.wav');song.play()}"+
+                // The same button stops it and goes on, and says which of the two it would do.
+                "function play(name){presses.push(name);const by=window.event?.target;if(song){song.paused?song.play():song.pause();return}song=new Audio('/tone.wav');song.loop=true;"+
+                "song.onplay=()=>by?.setAttribute?.('aria-label','Pausar');song.onpause=()=>by?.setAttribute?.('aria-label','Reproducir');song.play()}"+
                 "function add(html){document.querySelector('main').insertAdjacentHTML('beforeend',html)}";
             async Task<CoreWebView2> Serve(string id,Func<Uri,string> page)
             {
@@ -76,6 +78,10 @@ internal static partial class Program
             // As it starts by itself, the window leaves by itself.
             island.SetValue(window,(Func<bool>)(()=>true));
             Check(window.TrySongOrder("reproduce Shakira en Spotify")&&await Until(()=>Task.FromResult(spotify.IsDocumentPlayingAudio&&!windows["spotify-web"].IsVisible)),"song plays: and with the island ready, only the island stays");
+            string presses=await Pressed(spotify);
+            Check(window.TrySongOrder("reproduce Shakira en Spotify"),"song plays: asked for again while it plays");
+            await Task.Delay(3000);
+            Check(await Pressed(spotify)==presses&&spotify.IsDocumentPlayingAudio,"song plays: it goes on and is not stopped ("+presses+", then "+await Pressed(spotify)+")");
         }
         finally
         {

@@ -41,7 +41,9 @@ internal static class SongPress
             "const row=document.querySelector('[data-testid=\"tracklist-row\"] button');if(!row)return '';"+
             // The best result may be a list of anybody; an artist or an album is what was asked for.
             "const card=document.querySelector('[data-testid=\"top-result-card\"]'),kind=card?.querySelector('a[href]')?.getAttribute('href')??'';"+
-            "const button=/\\/(artist|album)\\//.test(kind)&&card.querySelector('[data-testid=\"play-button\"]')||row;button.click();return 'pressed';"),
+            "const button=/\\/(artist|album)\\//.test(kind)&&card.querySelector('[data-testid=\"play-button\"]')||row;"+
+            // Asked for again while it plays, the same button would stop it.
+            "if(/^paus/i.test(button.getAttribute('aria-label')??''))return 'going';button.click();return 'pressed';"),
         _=>Guarded("return 'going';")
     };
 
