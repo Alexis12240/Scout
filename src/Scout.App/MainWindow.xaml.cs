@@ -31,7 +31,7 @@ public partial class MainWindow : Window
     readonly SearchCoordinator searchCoordinator;
     readonly ResultPublisher<ResultItem> results=new(new(h=>h.Hit.Path,h=>h.Group,h=>h.Hit.Kind,(a,b)=>a.Hit==b.Hit&&a.Group==b.Group&&a.Command==b.Command),
         query=>new(new(UiText.Get(UiStrings.SearchGoogle,query),Queries.Google(query),SearchModes.Web,"",HitKinds.Web),ResultGroups.Web));
-    readonly LauncherBestMatchRow<ResultItem> bestMatch=new(new(h=>h.Hit,h=>h.Group,h=>h.Command,(h,group)=>new ResultItem(h.Hit,group,h.Command),(cached,current)=>cached.SameState(current)));
+    readonly LauncherBestMatchRow<ResultItem> bestMatch=new(new(h=>h.Hit,h=>h.Group,h=>h.Command,(h,group)=>h.InGroup(group),(cached,current)=>cached.SameState(current)));
     ListCollectionView? visibleResultsView;
     readonly ResultRefreshScheduler resultRefresh=new();
     long previewCardBuilds,backdropApplications;
@@ -558,7 +558,9 @@ public partial class MainWindow : Window
             }
         }
         if(CreateQuickCalculationItem(plan.Calculation) is {} calculationItem)hits.Add(calculationItem);
-        if(CreateCountdownItem(QueryBox.Text) is {} countdownItem)hits.Add(countdownItem);
+        var widgetOrder=CreateWidgetOrderItem(QueryBox.Text);
+        if(widgetOrder is not null)hits.Add(widgetOrder);
+        else if(CreateCountdownItem(QueryBox.Text) is {} countdownItem)hits.Add(countdownItem);
         else hits.AddRange(CreateSongItems(QueryBox.Text));
         if(plan.Favorites)
         {
@@ -586,7 +588,7 @@ public partial class MainWindow : Window
             {
                 var selected=LauncherSelection.Commands(query,selectedMode,plan.SettingsQuery,
                     new(semanticBusy,semanticPaused,indexingBusy,paused,queryBusy,semanticWorker is not null,settings.SemanticMode),settings.UseCounts);
-                hits.AddRange(selected.Where(c=>levelQuery?.Covers(c.Id)!=true).Select(c=>
+                hits.AddRange(selected.Where(c=>levelQuery?.Covers(c.Id)!=true&&(WidgetOrders.Of(widgetOrder?.Command?.Id) is not {} order||!WidgetOrders.Covers(order,c.Id))).Select(c=>
                 {
                     var item=new ResultItem(new(c.Title,"cmd:"+c.Id,c.Category,c.Detail,HitKinds.Command),c.Category==CommandCategories.Scout?ResultGroups.Scout:selectedMode==SearchModes.System ? c.Category : ResultGroups.Commands,c);
                     if(item.IsScoutToggle)item.RefreshScoutToggleState(paused,settings.SemanticEnabled,semanticBusy,semanticPaused);
@@ -898,7 +900,7 @@ public partial class MainWindow : Window
         CancelBackgroundBootGrace();
         try
         {
-            if(TryStartCountdown(item)||TryLookForSong(item))return;
+            if(TryStartCountdown(item)||TryLookForSong(item)||await TryWidgetOrder(item))return;
             if(TryExecuteQuickCalculation(item))return;
             var selectionQuery=SearchQuery.Parse(QueryBox.Text.Trim()).Text;
             bool isDirectPath=directPathItem is not null&&string.Equals(directPathItem.Hit.Path,item.Hit.Path,StringComparison.OrdinalIgnoreCase);
@@ -1781,7 +1783,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            if(TryTimerOrder(utterance)||TrySongOrder(utterance))return;
+            if(TryWidgetOrder(utterance)||TryTimerOrder(utterance)||TrySongOrder(utterance))return;
             var intent=await EnsureVoiceIntentEngine().ResolveAsync(utterance,CancellationToken.None).ConfigureAwait(false);
             if(exiting||Dispatcher.HasShutdownStarted)return;
             _=Dispatcher.BeginInvoke(new Action(()=>
