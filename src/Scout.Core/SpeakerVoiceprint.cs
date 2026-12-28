@@ -38,6 +38,19 @@ public sealed class SpeakerVoiceprintProfile
 
     public int Dimension { get; }
 
+    // Centroid and UpdatedUtc look unused, but the saved profile is read back through the
+    // constructor, which needs a property for each of its parameters.
+    public float[] Centroid
+    {
+        get
+        {
+            lock (sync)
+            {
+                return (float[])centroid.Clone();
+            }
+        }
+    }
+
     public float[] Variance
     {
         get
@@ -56,6 +69,17 @@ public sealed class SpeakerVoiceprintProfile
             lock (sync)
             {
                 return sampleCount;
+            }
+        }
+    }
+
+    public DateTimeOffset UpdatedUtc
+    {
+        get
+        {
+            lock (sync)
+            {
+                return updatedUtc;
             }
         }
     }
