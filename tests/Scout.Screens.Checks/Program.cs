@@ -583,6 +583,16 @@ internal static class Program
         Check(next.TranslatePoint(new Point(0, next.ActualHeight), window).Y < window.ActualHeight, "wizard: the last step fits without scrolling");
         window.Close();
 
+        // After an update: hello, three things and one main button. A version without its own three says only hello.
+        bool started = false, wanted = false;
+        var hello = new UpdateGreeting("0.14.0", "es-MX"); hello.Started += () => started = true; hello.EverythingWanted += () => wanted = true;
+        window = Page(PageCard.Page(hello), 720, 560); Pump(1600); Draw(window, "greeting-update");
+        Check(hello.Title.Opacity == 1 && hello.News.Children.Count == 3 && Tree(hello).OfType<TextBlock>().All(t => t.FontSize >= 12), "greeting: its phrase ends whole, over three things to try and nothing under 12");
+        Check(hello.Start.TranslatePoint(new Point(0, hello.Start.ActualHeight), window).Y < window.ActualHeight, "greeting: it fits without scrolling");
+        Click(hello.Everything); Click(hello.Start); Check(wanted && started, "greeting: both buttons answer"); window.Close();
+        hello = new UpdateGreeting("0.14.7-rc.1+abc", "es-MX"); window = Page(PageCard.Page(hello), 720, 560); Pump(1600); Draw(window, "greeting-only-hello");
+        Check(hello.News.Children.Count == 0 && Tree(hello).OfType<TextBlock>().Any(t => t.Text.Contains("0.14.7.") && !t.Text.Contains("rc")), "greeting: another version says only hello, with its number"); window.Close();
+
         var news = new WhatsNewView(); news.LoadForVersion("0.14.0", null, "es-MX"); window = Page(new ScrollViewer { Content = news, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 720, 760); Draw(window, "news");
         Check(Tree(news).OfType<TextBlock>().All(t => t.FontSize >= 12) && Tree(news).OfType<Button>().Count(b => b.IsVisible && b.Content is string) == 1, "news: nothing under 12 and one way to go on");
         window.Close();

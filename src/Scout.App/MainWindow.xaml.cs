@@ -2289,28 +2289,6 @@ public partial class MainWindow : Window
         if(!exiting&&!Dispatcher.HasShutdownStarted)
             _ = Dispatcher.BeginInvoke(new Action(wizard.RefreshWindowsSearchStatus));
     }
-    internal void ShowWhatsNew(string? rawNotes=null)
-    {
-        if(exiting)return;
-        string version=CurrentAppVersion();
-        var view=new WhatsNewView();
-        view.LoadForVersion(string.IsNullOrEmpty(version)?ReleaseNotesCatalog.CurrentBuiltInVersion:version,rawNotes,settings.UILanguage);
-        view.SetMascotColor(settings.BrandColor);
-        bool persisted=false;
-        void MarkSeen()
-        {
-            if(persisted)return;
-            persisted=true;
-            if(!string.IsNullOrEmpty(version)&&!string.Equals(settings.LastSeenVersion,version,StringComparison.OrdinalIgnoreCase))
-            {
-                settings.LastSeenVersion=version;
-                try{settings.Save();}
-                catch(Exception ex){FailureLog.RecordTolerated(ex,"whatsnew-save");}
-            }
-        }
-        view.Dismissed+=()=>{MarkSeen();CloseInternalPage();};
-        ShowInternalPage(UiText.Get(UiStrings.WhatsNewTitle),new ScrollViewer{Content=view,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled},MarkSeen);
-    }
     void InitializeMediaAndHardwareWidgets()
     {
         if(mediaWidgetService is not null||exiting)return;
