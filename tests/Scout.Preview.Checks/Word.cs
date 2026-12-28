@@ -116,7 +116,7 @@ internal static partial class Program
             // The middle of what is read stays there when the window changes.
             int page = board.Page;
             Window.GetWindow(view)!.Width = 430; await Settle();
-            Check(board.Page == page, "Word pages: another width does not lose the place");
+            Check(board.Page == page, $"Word pages: another width does not lose the place, {page + 1} and {board.Page + 1}");
         });
     }
 

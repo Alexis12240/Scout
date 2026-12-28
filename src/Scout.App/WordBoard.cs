@@ -44,6 +44,8 @@ internal sealed class WordBoard : FrameworkElement
     Dictionary<int, List<int>> matchesOf = [];
     int current = -1;
     (int First, int Last)? passage;
+    /// <summary>What is in the middle of what is seen: its page and how far down it. Null at the start of the document.</summary>
+    (int Page, double Down)? reading;
     (int Piece, int At)? anchor, head;
 
     internal static Action<string> Copied = text => SharedClipboard.SetText(text).Observe("copy");
@@ -71,7 +73,14 @@ internal sealed class WordBoard : FrameworkElement
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
         // Taking the keys must not move what is being read.
         RequestBringIntoView += (_, e) => e.Handled = e.TargetObject == this;
-        view.ScrollChanged += (_, e) => { if (e.VerticalChange != 0 || e.ViewportHeightChange != 0) { DrawNear(); PageChanged?.Invoke(); } };
+        view.ScrollChanged += (_, e) =>
+        {
+            // What moves only because the pages have another size is not a place that somebody went to.
+            if (e.VerticalChange != 0 && e.ExtentHeightChange == 0) Remember();
+            if (e.VerticalChange == 0 && e.ViewportHeightChange == 0 && e.ExtentHeightChange == 0) return;
+            DrawNear();
+            PageChanged?.Invoke();
+        };
         var copy = new MenuItem { Header = UiText.Get(UiStrings.PdfCopySelection), InputGestureText = "Ctrl C" };
         copy.Click += (_, _) => Copy();
         var menu = new ContextMenu();
@@ -281,15 +290,6 @@ internal sealed class WordBoard : FrameworkElement
     {
         double room = double.IsInfinity(available.Width) ? 816 : available.Width;
         if (room == width || room <= 0) return new(room, height);
-        // What was in the middle stays in it.
-        int middle = 0;
-        double inside = -1;
-        if (!double.IsNaN(width) && view.ViewportHeight > 0 && height > 0 && view.VerticalOffset > 0)
-        {
-            double at = view.VerticalOffset + view.ViewportHeight / 2;
-            middle = PageAt(at);
-            inside = (at - tops[middle]) / zooms[middle];
-        }
         width = room;
         for (int i = 0; i < Pages; i++)
         {
@@ -297,7 +297,8 @@ internal sealed class WordBoard : FrameworkElement
             tops[i + 1] = tops[i] + paper.Pages[i].Height * zooms[i] + Gap;
         }
         height = Math.Max(0, tops[Pages] - Gap);
-        if (inside >= 0) view.ScrollToVerticalOffset(Math.Max(0, tops[middle] + inside * zooms[middle] - view.ViewportHeight / 2));
+        // What was in the middle stays in it. The list asks twice, with its scroll bar and without it, so the place is not read here.
+        if (reading is var (page, down)) view.ScrollToVerticalOffset(Math.Max(0, tops[page] + down * zooms[page] - view.ViewportHeight / 2));
         return new(room, height);
     }
 
@@ -306,6 +307,13 @@ internal sealed class WordBoard : FrameworkElement
         foreach (var (page, sheet) in sheets) Put(page, sheet);
         DrawNear();
         return final;
+    }
+
+    void Remember()
+    {
+        double at = view.VerticalOffset + view.ViewportHeight / 2;
+        int page = PageAt(at);
+        reading = Pages == 0 || view.VerticalOffset <= 0 ? null : (page, (at - tops[page]) / zooms[page]);
     }
 
     void Put(int page, Sheet sheet) => sheet.Transform = new MatrixTransform(zooms[page], 0, 0, zooms[page], LeftOf(page), tops[page]);
@@ -398,6 +406,7 @@ internal sealed class WordBoard : FrameworkElement
         into.Children.Add(drawing);
     }
 
+    static bool Pale(Ink ink) => 0.299 * ink.R + 0.587 * ink.G + 0.114 * ink.B > 170;
     static bool Dark(Ink ink) => 0.299 * ink.R + 0.587 * ink.G + 0.114 * ink.B < 110;
 
     static void Sharp(DrawingContext dc, double[] xs, double[] ys, Action draw)
@@ -481,7 +490,8 @@ internal sealed class WordBoard : FrameworkElement
                 var box = Box(text, from, to);
                 bool now = i == current;
                 dc.DrawRectangle(now ? active : inactive, null, box);
-                if (now || contrast) Write(dc, text, from, to, contrast ? SystemColors.HighlightTextBrush : InkOnAmber);
+                // The amber goes over the page, so the letters are written again over it.
+                Write(dc, text, from, to, contrast ? SystemColors.HighlightTextBrush : now || Pale(text.Look.Color) ? InkOnAmber : SlideArt.Solid(text.Look.Color));
                 if (!now) continue;
                 // A match may be in letters of two kinds; those of the same line are inside one border.
                 if (border.Count > 0 && Math.Abs(border[^1].Right - box.Left) < 1 && border[^1].Top < box.Bottom && border[^1].Bottom > box.Top) border[^1] = Rect.Union(border[^1], box);
