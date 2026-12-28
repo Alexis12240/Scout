@@ -71,10 +71,17 @@
       <Path Data="{Binding Icon}" Width="17" Height="17" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Left" VerticalAlignment="Center">
        <Path.Style><Style TargetType="Path">
         <Setter Property="Stroke" Value="{DynamicResource Ink}"/><Setter Property="StrokeThickness" Value="1.5"/>
-        <Style.Triggers><DataTrigger Binding="{Binding Filled}" Value="True"><Setter Property="StrokeThickness" Value="0"/><Setter Property="Fill" Value="{DynamicResource Ink}"/></DataTrigger></Style.Triggers>
+        <Style.Triggers>
+         <DataTrigger Binding="{Binding Destroys}" Value="True"><Setter Property="Stroke" Value="{DynamicResource DangerInk}"/></DataTrigger>
+         <DataTrigger Binding="{Binding Tag,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="chosen"><Setter Property="Stroke" Value="{DynamicResource Ink}"/></DataTrigger>
+         <DataTrigger Binding="{Binding Filled}" Value="True"><Setter Property="StrokeThickness" Value="0"/><Setter Property="Fill" Value="{Binding Stroke,RelativeSource={RelativeSource Self}}"/></DataTrigger>
+        </Style.Triggers>
        </Style></Path.Style>
       </Path>
-      <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="14.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+      <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="14.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Style.Triggers>
+       <DataTrigger Binding="{Binding Destroys}" Value="True"><Setter Property="Foreground" Value="{DynamicResource DangerInk}"/></DataTrigger>
+       <DataTrigger Binding="{Binding Tag,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="chosen"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></DataTrigger>
+      </Style.Triggers></Style></TextBlock.Style></TextBlock>
       <Border Grid.Column="2" VerticalAlignment="Center" Margin="10,0,0,0"><Border.Style><Style TargetType="Border" BasedOn="{StaticResource KeyChip}"><Setter Property="CornerRadius" Value="5"/><Style.Triggers><DataTrigger Binding="{Binding Shortcut}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style><TextBlock Text="{Binding Shortcut}" FontSize="12" Foreground="{DynamicResource Muted}"/></Border>
       <Path Grid.Column="2" Data="{DynamicResource ChevronRightMaterialIcon}" Height="10" Stretch="Uniform" Fill="{DynamicResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"><Path.Style><Style TargetType="Path"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Opens}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Path.Style></Path>
      </Grid></DataTemplate></ListBox.ItemTemplate>

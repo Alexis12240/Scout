@@ -722,6 +722,8 @@ internal static class Program
     var rows=new ListBox{Height=200,Background=Brushes.Transparent,BorderThickness=new Thickness(0),ItemsSource=Enumerable.Range(1,40).Select(n=>"Presupuesto "+n+".xlsx").ToArray()};
     ScrollViewer.SetHorizontalScrollBarVisibility(rows,ScrollBarVisibility.Disabled);VirtualizingPanel.SetScrollUnit(rows,ScrollUnit.Pixel);return rows;
    }
+   // First as it is without a graphics card; whether this machine has one does not matter, because each half asks for its own.
+   var given=Scout.Glass.ScrollEdge.Softness;Scout.Glass.ScrollEdge.Softness=null;
    var middle=Rows();var start=Rows();var none=Rows();var fits=Rows();fits.ItemsSource=new[]{"Una","Dos"};Scout.Glass.ScrollEdge.SetSize(none,0);
    var sheet=new StackPanel{Background=new SolidColorBrush(Color.FromRgb(20,20,20))};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
    foreach(var rows in new[]{middle,start,none,fits})sheet.Children.Add(new Border{Margin=new Thickness(12),Child=rows});
@@ -782,7 +784,7 @@ internal static class Program
     var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(picture));using var file=File.Create(Path.Combine(AppContext.BaseDirectory,"edges-soft.png"));png.Save(file);
     Console.WriteLine($"PASS Orillas desenfocadas: contraste de la franja de {crisp} a {blurred} y el centro intacto.");
    }
-   finally{Scout.Glass.ScrollEdge.Softness=null;}
+   finally{Scout.Glass.ScrollEdge.Softness=given;}
   }
   // The window is never shown, so IsVisible is always false here.
   static bool Shown(DependencyObject? node)

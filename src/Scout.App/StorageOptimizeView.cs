@@ -160,7 +160,7 @@ internal sealed class StorageOptimizeView : UserControl
 
         selectAll.Click += (_, _) => ToggleSelectAll();
         unifyBtn.Click += async (_, _) => await UnifySelectedAsync();
-        recycleBtn.Click += async (_, _) => await RecycleSelectedAsync();
+        recycleBtn.SetResourceReference(StyleProperty, "DestroyButton"); recycleBtn.Click += async (_, _) => await RecycleSelectedAsync();
         rescanBtn.Click += async (_, _) => await ScanAsync();
         backBtn.Click += (_, _) => Back?.Invoke();
 

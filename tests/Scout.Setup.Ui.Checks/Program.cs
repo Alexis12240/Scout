@@ -26,16 +26,17 @@ internal static class UiChecks
             var picture=new RenderTargetBitmap((int)window.Width*2,(int)window.Height*2,192,192,PixelFormats.Pbgra32);picture.Render(window);
             var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(picture));using var stream=File.Create(path);encoder.Save(stream);
         }
-        // Every button of every drawing: a capsule whose ends are half of its height, with its words inside. Only the buttons
-        // of the window and the rows of the menu have corners.
+        // Every button of every drawing: a capsule whose ends are half of its height, or a corner of 9 in 32 for the medium ones
+        // inside a card, with its words inside. The buttons of the window and the rows of the menu have corners of their own.
         void LookAtButtons(Window window,string name)
         {
             foreach(var button in Under(window).OfType<Button>().Where(b=>b.IsVisible&&b.ActualHeight>0))
             {
                 if(new[]{"ChromeButton","ChromeCloseButton","MenuRow"}.Any(key=>button.Style==window.TryFindResource(key)))continue;
+                bool medium=button.Style==window.TryFindResource("CardButton")||button.Style==window.TryFindResource("Quiet");double part=medium?9.0/32:0.5;
                 var ends=Under(button).OfType<Capsule>().ToArray();
                 string which=$"{name}: {button.Name} ({button.ActualWidth:0} x {button.ActualHeight:0})";
-                if(ends.Length==0||ends.Any(end=>Math.Abs(end.CornerRadius.TopLeft-button.ActualHeight/2)>0.5||button.ActualWidth<button.ActualHeight))throw new Exception(which+" is not a capsule");
+                if(ends.Length==0||ends.Any(end=>Math.Abs(end.CornerRadius.TopLeft-button.ActualHeight*part)>0.5||button.ActualWidth<button.ActualHeight))throw new Exception(which+(medium?" does not have the corner of a medium button":" is not a capsule"));
                 foreach(var words in Under(button).OfType<TextBlock>())
                 {
                     var place=words.TransformToAncestor(button).TransformBounds(new Rect(words.RenderSize));
@@ -270,7 +271,7 @@ internal static class UiChecks
             void Call(string name,params object[] args)=>typeof(UninstallerController).GetMethod(name,Hidden)!.Invoke(panel,args.Length==0?null:args);
             Settle(()=>((LinearGradientBrush)window.Resources["FloorBrush"]).GradientStops[^1].Color==Color.FromRgb(0x23,0x23,0x2B));Shot("2-erase");
             Check(primary.Content is StackPanel{Children:[System.Windows.Shapes.Path,TextBlock]}&&System.Windows.Automation.AutomationProperties.GetName(primary)==((TextBlock)((StackPanel)primary.Content).Children[1]).Text,tongue+": the button that erases carries the bin and still says its name");
-            Check(primary.Style==window.FindResource("Danger")&&!primary.IsDefault,tongue+": erasing is red in its fill and Enter does not trigger it");
+            Check(primary.Style==window.FindResource("Danger")&&!primary.IsDefault,tongue+": erasing is light red over a red veil and Enter does not trigger it");
             Get<RadioButton>("ChoiceUninstall").IsChecked=true;window.UpdateLayout();Shot("1-choose");
             Check(primary.Style==window.FindResource("Secondary")&&!primary.IsDefault,tongue+": uninstalling has no colour and Enter does not trigger it");
             Get<RadioButton>("ChoiceRepair").IsChecked=true;window.UpdateLayout();Shot("3-repair");

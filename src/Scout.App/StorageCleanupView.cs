@@ -60,7 +60,7 @@ internal sealed class StorageCleanupView:UserControl
         var lines=new FrameworkElementFactory(typeof(StackPanel));lines.AppendChild(Text(nameof(Row.Title),14,"Ink"));lines.AppendChild(Text(nameof(Row.Detail),12.5,"Muted"));entry.AppendChild(lines);
         check.AppendChild(entry);list.ItemTemplate=new DataTemplate{VisualTree=check};list.ItemsSource=rows;
         ScrollViewer.SetHorizontalScrollBarVisibility(list,ScrollBarVisibility.Disabled);VirtualizingPanel.SetIsVirtualizing(list,true);VirtualizingPanel.SetVirtualizationMode(list,VirtualizationMode.Recycling);
-        send.Click+=async(_,_)=>await Commit();back.Click+=(_,_)=>Back?.Invoke();UpdateSelection();
+        send.SetResourceReference(StyleProperty,"DestroyButton");send.Click+=async(_,_)=>await Commit();back.Click+=(_,_)=>Back?.Invoke();UpdateSelection();
         Loaded+=async(_,_)=>{if(!loaded){loaded=true;await LoadReview();}};Unloaded+=(_,_)=>lifetime.Cancel();
     }
     internal async Task LoadReview()
