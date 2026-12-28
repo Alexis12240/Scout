@@ -423,6 +423,7 @@ public partial class MainWindow : Window
             return;
         }
         finally{Results.InvalidateMeasure();}
+        if(rows==PreWarmRowCount)WarmPreview().Observe("cold-start-prewarm-preview");
         if(rows<PreWarmRowCount)_ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>PreWarmResultRows(rows+1)));
     }
     void ApplyTypeface()
