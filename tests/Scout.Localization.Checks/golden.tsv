@@ -1265,6 +1265,26 @@ K	Frames.None	es-MX	Fluidez: todavía sin datos
 K	Frames.None	en-US	Smoothness: no data yet
 K	Frames.Title	es-MX	Fluidez: pantalla a {0} Hz · hilo de la ventana al {1} %
 K	Frames.Title	en-US	Smoothness: {0} Hz screen · window thread at {1} %
+K	Greeting.0140.Look	es-MX	Fotos y documentos sin salir
+K	Greeting.0140.Look	en-US	Photos and documents without leaving
+K	Greeting.0140.LookNote	es-MX	Filtra los resultados y míralos aquí mismo.
+K	Greeting.0140.LookNote	en-US	Filter the results and look at them right here.
+K	Greeting.0140.Voice	es-MX	Habla en vez de escribir
+K	Greeting.0140.Voice	en-US	Speak instead of typing
+K	Greeting.0140.VoiceNote	es-MX	Toca el micrófono y di qué quieres buscar.
+K	Greeting.0140.VoiceNote	en-US	Press the microphone and say what to search for.
+K	Greeting.0140.Widgets	es-MX	Widgets a un toque
+K	Greeting.0140.Widgets	en-US	Widgets one click away
+K	Greeting.0140.WidgetsNote	es-MX	WhatsApp, tu música y tu calendario se abren dentro de Scout.
+K	Greeting.0140.WidgetsNote	en-US	WhatsApp, your music and your calendar open inside Scout.
+K	Greeting.Everything	es-MX	Ver todo lo nuevo
+K	Greeting.Everything	en-US	See everything new
+K	Greeting.Start	es-MX	Empezar
+K	Greeting.Start	en-US	Start
+K	Greeting.Title	es-MX	Hola de nuevo
+K	Greeting.Title	en-US	Hello again
+K	Greeting.Version	es-MX	Scout se actualizó a la versión {0}. Tus ajustes y cuentas siguen igual.
+K	Greeting.Version	en-US	Scout was updated to version {0}. Your settings and accounts are as you left them.
 K	Group.AlsoIn	es-MX	También en
 K	Group.AlsoIn	en-US	Also on
 K	Group.Analysis	es-MX	Qué analiza
