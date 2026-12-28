@@ -26,6 +26,21 @@ internal static class TimerPlace
         return (new(left?area.Left+margin:area.Right-margin-size.Width,wanted),left);
     }
 
+    /// <summary>Slower than this when it is let go, in units a second, it was put down and not thrown.</summary>
+    internal const double Throw=250;
+    /// <summary>How much further something that is thrown would go: this many seconds at the speed it had.</summary>
+    internal const double Reach=0.18;
+    static readonly TimeSpan last=TimeSpan.FromMilliseconds(90);
+
+    /// <summary>How fast it was going when it was let go, from its last places. Held still before that, it was not going anywhere.</summary>
+    internal static Vector Speed(IReadOnlyList<(TimeSpan When,Point At)> path,TimeSpan now)
+    {
+        var recent=path.Where(one=>now-one.When<last).ToArray();
+        if(recent.Length<2)return default;
+        double seconds=(now-recent[0].When).TotalSeconds;
+        return (recent[^1].At-recent[0].At)/Math.Max(0.008,seconds);
+    }
+
     /// <summary>What to keep of where the user let it go.</summary>
     internal static (bool Left,double Height) Keep(Rect dropped,Rect area,double gap)
     {

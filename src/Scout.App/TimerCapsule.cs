@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,7 +12,7 @@ using Scout.Glass;
 namespace Scout;
 
 /// <summary>The countdown on the screen, also with Scout hidden. It never takes the keyboard. Dragged, it goes to the nearest
-/// side; the window is only as big as its glass, so what is behind can be used.</summary>
+/// side, and thrown, to the side it was sent to; the window is only as big as its glass, so what is behind can be used.</summary>
 internal sealed class TimerCapsule : Window
 {
     const double Room=12,TravelFrom=6;
@@ -26,6 +27,8 @@ internal sealed class TimerCapsule : Window
     /// <summary>Corner of the glass on the screen, in pixels: where it is, and where it is going.</summary>
     Point at,to;
     Drift drift;
+    Spring back=Spring.Shape;
+    readonly List<(TimeSpan When,Point At)> path=[];
     NativePoint pressed;
     Vector grip;
     double width,open,speed;
@@ -33,8 +36,8 @@ internal sealed class TimerCapsule : Window
 
     internal TimerCapsuleContent Contents{get;}=new();
     internal IntPtr Handle=>new WindowInteropHelper(this).Handle;
-    /// <summary>The user let it go here, in pixels.</summary>
-    internal event Action<Rect>? Dropped;
+    /// <summary>The user let it go here, in pixels, and how much further it was sent.</summary>
+    internal event Action<Rect,Vector>? Dropped;
     internal event Action? Finished;
 
     /// <param name="place">Corner of the glass and its side, in pixels, for a size and a scale.</param>
@@ -158,12 +161,15 @@ internal sealed class TimerCapsule : Window
         if(!dragging)
         {
             if(Math.Max(Math.Abs(now.X-pressed.X),Math.Abs(now.Y-pressed.Y))<TravelFrom*Scale)return;
-            dragging=true;drift.Stop();glass.Held=true;
+            dragging=true;drift.Stop();glass.Held=true;path.Clear();
             grip=new(pressed.X-at.X,pressed.Y-at.Y);
         }
         at=new(now.X-grip.X,now.Y-grip.Y);
+        path.Add((Now,at));
         Move();
     }
+
+    static TimeSpan Now=>System.Diagnostics.Stopwatch.GetElapsedTime(0);
 
     void Release()
     {
@@ -173,8 +179,13 @@ internal sealed class TimerCapsule : Window
         if(dragging)
         {
             dragging=false;glass.Held=false;
-            Dropped?.Invoke(GlassBounds);
+            var speed=TimerPlace.Speed(path,Now);
+            // Without animations nothing is on its way, so nothing is thrown either.
+            bool thrown=ScoutMotion.Enabled&&speed.Length>TimerPlace.Throw*Scale;
+            Dropped?.Invoke(GlassBounds,thrown?speed*TimerPlace.Reach:default);
             Follow();
+            back=thrown?Spring.Liquid with{Duration=0.35}:Spring.Shape;
+            if(thrown)drift.Push(speed);
             if(!IsMouseOver)Want(false);
             return;
         }
@@ -242,7 +253,8 @@ internal sealed class TimerCapsule : Window
         }
         if(drift.Moving&&!dragging)
         {
-            drift.Step(dt,Spring.Shape);
+            drift.Step(dt,back);
+            if(!drift.Moving)back=Spring.Shape;
             at=to+drift.Behind;
             Move();
         }

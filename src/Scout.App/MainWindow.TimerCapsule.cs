@@ -50,12 +50,13 @@ public partial class MainWindow
         return TimerPlace.Find(size,new(area.Left,area.Top,area.Width,area.Height),settings.TimerLeft,settings.TimerHeight,TimerMargin*scale,Glass.LiquidIslandMotion.Gap*scale,[..AroundTimer()]);
     }
 
-    void KeepTimerPlace(Rect dropped)
+    /// <param name="thrown">It goes that much further, but never to another screen: that is only for the hand.</param>
+    void KeepTimerPlace(Rect dropped,Vector thrown)
     {
         timerScreen=new(dropped.X+dropped.Width/2,dropped.Y+dropped.Height/2);
         var area=TimerArea().WorkingArea;
         double scale=dropped.Height/TimerCapsuleContent.CapsuleHeight;
-        (settings.TimerLeft,settings.TimerHeight)=TimerPlace.Keep(dropped,new(area.Left,area.Top,area.Width,area.Height),Glass.LiquidIslandMotion.Gap*scale);
+        (settings.TimerLeft,settings.TimerHeight)=TimerPlace.Keep(Rect.Offset(dropped,thrown),new(area.Left,area.Top,area.Width,area.Height),Glass.LiquidIslandMotion.Gap*scale);
         try{settings.Save();}
         catch(Exception error) when(error is IOException or UnauthorizedAccessException){FailureLog.RecordTolerated(error,"timer-place");}
     }

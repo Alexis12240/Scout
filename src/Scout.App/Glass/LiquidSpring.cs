@@ -108,6 +108,12 @@ internal struct Drift
         Moving = true;
     }
 
+    /// <summary>It was thrown: it leaves with the speed that the hand gave it. Only when it has somewhere to go.</summary>
+    internal void Push(Vector thrown)
+    {
+        if (Moving) speed = thrown;
+    }
+
     internal void Stop()
     {
         Behind = speed = default;
