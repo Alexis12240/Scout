@@ -52,16 +52,20 @@ static class TouchChecks
         var window = page(button, 320, 140);
         double Size() => (button.RenderTransform as ScaleTransform)?.ScaleX ?? 1;
         int changes = 0; void Changed() => changes++; LiquidPress.SlippedChanged += Changed;
-        LiquidPress.Hold(button, new Point(20, 10)); pump(400);
-        double pressed = Size();
+        LiquidPress.Hold(button, new Point(20, 10));
+        // Until it stops growing: a slow machine is still half way after a fixed time.
+        double pressed = LiquidPress.Growth(button).Scale;
+        void Settle() { for (int wait = 0; wait < 20 && Math.Abs(Size() - pressed) >= 0.002; wait++) pump(100); }
+        Settle();
+        check(pressed > 1.01 && Math.Abs(Size() - pressed) < 0.002, $"slide: pressed, it grows all it has to ({Size():F3} of {pressed:F3})");
         LiquidPress.Slide(new Point(-LiquidPress.Around + 1, 10));
         check(!LiquidPress.Slipped && changes == 0, "slide: a little past the edge it is still pressed");
         LiquidPress.Slide(new Point(-LiquidPress.Around - 2, 10)); pump(700);
         check(LiquidPress.Slipped && changes == 1 && Math.Abs(Size() - 1) < 0.002, $"slide: out of it, it goes off before the finger is lifted ({pressed:F3}, then {Size():F3})");
         LiquidPress.Slide(new Point(-4, 10));
         check(LiquidPress.Slipped, "slide: along the edge it does not blink");
-        LiquidPress.Slide(new Point(20, 10)); pump(400);
-        check(!LiquidPress.Slipped && changes == 2 && Math.Abs(Size() - pressed) < 0.005, $"slide: back in it, it is pressed again ({Size():F3})");
+        LiquidPress.Slide(new Point(20, 10)); Settle();
+        check(!LiquidPress.Slipped && changes == 2 && Math.Abs(Size() - pressed) < 0.002, $"slide: back in it, it is pressed again ({Size():F3})");
         button.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.LostMouseCaptureEvent }); pump(700);
         check(!LiquidPress.Slipped && Math.Abs(Size() - 1) < 0.002, "slide: let go, it rests");
         LiquidPress.SlippedChanged -= Changed; window.Close();
