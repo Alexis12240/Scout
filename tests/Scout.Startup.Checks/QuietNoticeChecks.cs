@@ -92,10 +92,13 @@ internal static partial class Program
         async Task Gone(){for(var end=DateTime.UtcNow.AddSeconds(3);Capsule() is not null&&DateTime.UtcNow<end;)await Task.Delay(50);}
         void Tell(bool waits=true){Call(window,"Say",new Notice("CheckGlyph","Análisis semántico listo","214 documentos","Buscar"),(Action)(()=>Call(window,"SearchNow")),waits);if(Capsule() is {} one)((DispatcherTimer)Get(one,"leaving")!).Stop();} // Its six seconds are not what is measured.
         string Seen()=>$"capsule {(Capsule() is {} one?Drawn(one).ToString():"none")}, bar {(window.IsVisible?Screen(bar):default)}, panel {(panel.IsVisible?Screen(panel):default)}";
-        // The desktop of this machine may say it is not a time for notices; that is another check.
-        bool quiet=!(bool)typeof(MainWindow).GetMethod("Interruptible",BindingFlags.Static|BindingFlags.NonPublic)!.Invoke(null,null)!;
-        if(quiet)Console.WriteLine("SKIP capsules: this desktop does not accept notices now");
-        else
+        // Windows answers whether it is a good time for notices, and a machine without anybody in front says no. Here the answer is given.
+        var asks=typeof(MainWindow).GetField("Interruptible",BindingFlags.Static|BindingFlags.NonPublic)!;var asked=(Func<bool>)asks.GetValue(null)!;
+        Console.WriteLine($"INFO capsules: this desktop accepts notices: {asked()}");
+        asks.SetValue(null,(Func<bool>)(()=>false));Tell();await Settle(300);Check(Capsule() is null,"capsules: when Windows says it is not a good time, nothing is said");
+        ((System.Collections.IList)Get(window,"ownNotices")!).Clear();
+        asks.SetValue(null,(Func<bool>)(()=>true));
+        try
         {
             var before=Application.Current.Resources["UseAnimations"];
             foreach(bool moves in new[]{false,true})
@@ -129,6 +132,7 @@ internal static partial class Program
             ((Button)Capsule()!.Said.FindName("Action")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));await Gone();await Settle(400);
             Check(window.IsVisible&&bar.IsVisible,$"capsules: and its button opens Scout · {Now()}");
         }
+        finally{asks.SetValue(null,asked);}
         box.Clear();await Settle(600);window.Hide();
     }
 }
