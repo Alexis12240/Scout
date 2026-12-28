@@ -182,7 +182,7 @@ internal static partial class Program
         }
         async Task Row(string text){await type(text);await enter();}
         Task Island(){Call(window.FindName("NowPlayingStrip")!,"OnPlayPauseClick",window,new RoutedEventArgs());return Task.CompletedTask;}
-        async Task Asleep(Func<Task> act){small.Hide();await Task.Delay(300);Check(await core.TrySuspendAsync(),"playback: the page falls asleep");await act();}
+        async Task Asleep(Func<Task> act){((WebWidgetPage)Get(small,"page")!).Hide(sleep:true);small.Hide();await Task.Delay(300);Check(await core.TrySuspendAsync(),"playback: the page falls asleep");await act();}
         foreach(bool playing in new[]{true,false})
         {
             string what=playing?"pauses":"goes on",word=playing?"pausa":"reanudar",lie=$"navigator.mediaSession.playbackState='{(playing?"paused":"playing")}'";
