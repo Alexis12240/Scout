@@ -13322,280 +13322,280 @@
     {
       "key": "Legal.Terms",
       "field": "LegalTerms",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Términos",
       "en-US": "Terms"
     },
     {
       "key": "Legal.Privacy",
       "field": "LegalPrivacy",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Privacidad",
       "en-US": "Privacy"
     },
     {
       "key": "Legal.Licenses",
       "field": "LegalLicenses",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Licencias",
       "en-US": "Licenses"
     },
     {
       "key": "Legal.Title",
       "field": "LegalTitle",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Términos, privacidad y licencias",
       "en-US": "Terms, privacy and licenses"
     },
     {
       "key": "Legal.Agree",
       "field": "LegalAgree",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Al instalar aceptas los {0}. Lee también la {1} y las {2}.",
       "en-US": "By installing you accept the {0}. See also {1} and {2}."
     },
     {
       "key": "Legal.AgreeTerms",
       "field": "LegalAgreeTerms",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "términos",
       "en-US": "terms"
     },
     {
       "key": "Legal.AgreePrivacy",
       "field": "LegalAgreePrivacy",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "privacidad",
       "en-US": "privacy"
     },
     {
       "key": "Legal.AgreeLicenses",
       "field": "LegalAgreeLicenses",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "licencias",
       "en-US": "licenses"
     },
     {
       "key": "Legal.TermsWhat",
       "field": "LegalTermsWhat",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Qué es Scout",
       "en-US": "What Scout is"
     },
     {
       "key": "Legal.TermsWhatText",
       "field": "LegalTermsWhatText",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Scout busca y abre lo que tienes en tu PC. Es gratis y de código abierto, con licencia Apache 2.0: puedes usarlo, copiarlo y cambiarlo. Si algo de aquí choca con esa licencia, vale la licencia.",
       "en-US": "Scout finds and opens what is on your PC. It is free and open source under the Apache 2.0 license: you may use it, copy it and change it. If anything here conflicts with that license, the license applies."
     },
     {
       "key": "Legal.TermsWarranty",
       "field": "LegalTermsWarranty",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Sin garantía",
       "en-US": "No warranty"
     },
     {
       "key": "Legal.TermsWarrantyText",
       "field": "LegalTermsWarrantyText",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Scout se entrega tal como está. Hasta donde la ley lo permite, su autor no responde por daños ni por datos perdidos. Guarda una copia de lo que te importa.",
       "en-US": "Scout is provided as is. As far as the law allows, its author is not liable for damages or lost data. Keep a copy of what matters to you."
     },
     {
       "key": "Legal.TermsActions",
       "field": "LegalTermsActions",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Lo que le pides",
       "en-US": "What you ask it to do"
     },
     {
       "key": "Legal.TermsActionsText",
       "field": "LegalTermsActionsText",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Scout puede abrir y mover archivos, enviarlos a la papelera y cambiar ajustes de Windows cuando se lo pides. Revisa lo que dice antes de confirmar.",
       "en-US": "Scout can open and move files, send them to the recycle bin and change Windows settings when you ask. Read what it says before you confirm."
     },
     {
       "key": "Legal.TermsOthers",
       "field": "LegalTermsOthers",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Servicios de otras empresas",
       "en-US": "Services of other companies"
     },
     {
       "key": "Legal.TermsOthersText",
       "field": "LegalTermsOthersText",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "WhatsApp, Spotify, Apple Music, Google y las demás páginas tienen sus propias condiciones. Scout solo las muestra: no las representa ni responde por ellas.",
       "en-US": "WhatsApp, Spotify, Apple Music, Google and the other pages have their own terms. Scout only shows them: it does not represent them or answer for them."
     },
     {
       "key": "Legal.PrivacyLocal",
       "field": "LegalPrivacyLocal",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Lo tuyo se queda en tu PC",
       "en-US": "What is yours stays on your PC"
     },
     {
       "key": "Legal.PrivacyLocalText",
       "field": "LegalPrivacyLocalText",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Scout no tiene cuentas ni servidores propios, y no envía estadísticas a su autor. El índice de tus archivos, tus ajustes y lo último que abriste se guardan en tu usuario de Windows.",
       "en-US": "Scout has no accounts or servers of its own, and sends no statistics to its author. The index of your files, your settings and what you opened last are kept in your Windows user."
     },
     {
       "key": "Legal.PrivacyVoice",
       "field": "LegalPrivacyVoice",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Tu voz",
       "en-US": "Your voice"
     },
     {
       "key": "Legal.PrivacyVoiceText",
       "field": "LegalPrivacyVoiceText",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "El dictado y «Hey Scout» funcionan en tu PC, sin enviar audio a internet. Las grabaciones no se conservan. Si entrenas «Hey Scout», tu perfil de voz se guarda en la carpeta de Scout.",
       "en-US": "Dictation and “Hey Scout” run on your PC and send no audio to the internet. Recordings are not kept. If you train “Hey Scout”, your voice profile is kept in the Scout folder."
     },
     {
       "key": "Legal.PrivacyScreen",
       "field": "LegalPrivacyScreen",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Pantalla, teclado y lo que copias",
       "en-US": "Screen, keyboard and what you copy"
     },
     {
       "key": "Legal.PrivacyScreenText",
       "field": "LegalPrivacyScreenText",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Para dibujar el cristal, Scout mira la pantalla detrás de su ventana y no la guarda. Del teclado solo busca su atajo. «Lo último que copiaste» viene apagado; si lo enciendes, se olvida al cerrar Scout.",
       "en-US": "To draw the glass, Scout looks at the screen behind its window and does not keep it. From the keyboard it only looks for its shortcut. “Last copied” starts off; if you turn it on, it is forgotten when Scout closes."
     },
     {
       "key": "Legal.PrivacyInternet",
       "field": "LegalPrivacyInternet",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Cuándo usa internet",
       "en-US": "When it uses the internet"
     },
     {
       "key": "Legal.PrivacyInternetText",
       "field": "LegalPrivacyInternetText",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Para buscar actualizaciones, bajar modelos y piezas de GitHub y Hugging Face, leer el calendario que conectes y mostrar las páginas que enciendas. Si buscas en internet, tu búsqueda va a Google. Esos sitios ven tu dirección de internet. El aviso de actualizaciones se apaga en Ajustes.",
       "en-US": "To look for updates, download models and parts from GitHub and Hugging Face, read the calendar you connect and show the pages you turn on. If you search the web, your search goes to Google. Those sites see your internet address. Update notices can be turned off in Settings."
     },
     {
       "key": "Legal.PrivacyWeb",
       "field": "LegalPrivacyWeb",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Páginas dentro de Scout",
       "en-US": "Pages inside Scout"
     },
     {
       "key": "Legal.PrivacyWebText",
       "field": "LegalPrivacyWebText",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Las muestra WebView2, de Microsoft. Incluye Microsoft Defender SmartScreen, que recopila información tuya y la envía a Microsoft según su declaración de privacidad: aka.ms/privacy. WebView2 también envía a Microsoft datos de diagnóstico. Tus sesiones y las contraseñas que decidas guardar quedan en tu PC.",
       "en-US": "They are shown by Microsoft WebView2. It includes Microsoft Defender SmartScreen, which collects and sends your information to Microsoft as described in its privacy statement: aka.ms/privacy. WebView2 also sends diagnostic data to Microsoft. Your sessions and any passwords you choose to save stay on your PC."
     },
     {
       "key": "Legal.PrivacyErase",
       "field": "LegalPrivacyErase",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Cómo borrarlo",
       "en-US": "How to erase it"
     },
     {
       "key": "Legal.PrivacyEraseText",
       "field": "LegalPrivacyEraseText",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Al desinstalar puedes elegir que se borren también tus datos de Scout.",
       "en-US": "When you uninstall you can choose to erase your Scout data too."
     },
     {
       "key": "Legal.LicensesScout",
       "field": "LegalLicensesScout",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "El programa",
       "en-US": "The program"
     },
     {
       "key": "Legal.LicensesScoutText",
       "field": "LegalLicensesScoutText",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Scout, licencia Apache 2.0. © 2026 Alexis Pérez.",
       "en-US": "Scout, Apache License 2.0. © 2026 Alexis Pérez."
     },
     {
       "key": "Legal.LicensesParts",
       "field": "LegalLicensesParts",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Piezas",
       "en-US": "Parts"
     },
     {
       "key": "Legal.LicensesPartsText",
       "field": "LegalLicensesPartsText",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": ".NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD y DigUp (MIT). SQLitePCLRaw, PdfPig y sherpa-onnx (Apache 2.0). PDFium (BSD y Apache 2.0). SQLite (dominio público). WebView2 (Microsoft).",
       "en-US": ".NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD and DigUp (MIT). SQLitePCLRaw, PdfPig and sherpa-onnx (Apache 2.0). PDFium (BSD and Apache 2.0). SQLite (public domain). WebView2 (Microsoft)."
     },
     {
       "key": "Legal.LicensesTools",
       "field": "LegalLicensesTools",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Programas aparte",
       "en-US": "Separate programs"
     },
     {
       "key": "Legal.LicensesToolsText",
       "field": "LegalLicensesToolsText",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "FFmpeg (GPL 3.0), para leer audio y video, y Poppler (GPL 2.0 o posterior), para leer PDF. Su código está en ffmpeg.org y poppler.freedesktop.org.",
       "en-US": "FFmpeg (GPL 3.0), to read audio and video, and Poppler (GPL 2.0 or later), to read PDFs. Their source code is at ffmpeg.org and poppler.freedesktop.org."
     },
     {
       "key": "Legal.LicensesLook",
       "field": "LegalLicensesLook",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Letra e iconos",
       "en-US": "Typefaces and icons"
     },
     {
       "key": "Legal.LicensesLookText",
       "field": "LegalLicensesLookText",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Google Sans e Inter (SIL OFL 1.1). Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).",
       "en-US": "Google Sans and Inter (SIL OFL 1.1). Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT)."
     },
     {
       "key": "Legal.LicensesModels",
       "field": "LegalLicensesModels",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Modelos",
       "en-US": "Models"
     },
     {
       "key": "Legal.LicensesModelsText",
       "field": "LegalLicensesModelsText",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "EmbeddingGemma 2 de Google (Apache 2.0) y Whisper de OpenAI (MIT). Los que descargues después conservan su propia licencia.",
       "en-US": "Google EmbeddingGemma 2 (Apache 2.0) and OpenAI Whisper (MIT). The ones you download later keep their own license."
     },
     {
       "key": "Legal.Texts",
       "field": "LegalTexts",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "Ver los textos completos",
       "en-US": "See the full texts"
     },
     {
       "key": "Legal.TextsFailed",
       "field": "LegalTextsFailed",
-      "scope": "Scout.Setup",
+      "scope": "Scout.App",
       "es-MX": "No se pudo abrir la carpeta de licencias",
       "en-US": "The licenses folder could not be opened"
     },
