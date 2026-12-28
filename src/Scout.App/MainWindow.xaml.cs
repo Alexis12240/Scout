@@ -195,7 +195,7 @@ public partial class MainWindow : Window
         IsVisibleChanged+=(_,_)=>
         {
             windowVisible=Scout.Core.ForegroundUse.Visible=IsVisible;
-            ApplyTimerCadence();
+            ApplyTimerCadence();FollowFrames();
             if(IsVisible)
             {
                 QueueBackdropRefresh();
