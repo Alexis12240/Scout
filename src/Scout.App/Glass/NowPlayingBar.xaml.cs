@@ -479,7 +479,6 @@ public partial class NowPlayingBar : UserControl
 
     /// <summary>Plays or pauses, and looks whether it happened.</summary>
     internal Func<Task>? Toggle { get; set; }
-    internal Func<Task<bool>>? AskPage { get; set; }
 
     void OnNextClick(object sender, RoutedEventArgs e)
     {
