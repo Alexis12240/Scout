@@ -32,6 +32,7 @@ internal static class Program
         ThemePalette.Apply(app.Resources, "Oscuro", "ShellViolet", new(false, false));
         UiIcons.PreferMaterial = true;
         MotionChecks.Run(Check);
+        TouchChecks.Run(Check, Page, Pump, Draw);
         Veil();
         Icons();
         Updater();
@@ -562,7 +563,9 @@ internal static class Program
         Check(record.ActualWidth == 56 && record.ActualHeight == 56 && !save.IsEnabled && System.Windows.Automation.AutomationProperties.GetName(record).Length > 0, "voice: a round microphone in the middle, with its name, and saving waits for the three samples");
         window.Close();
 
-        var wizard = new MascotWizardView(); wizard.LoadSettings(new ScoutSettings(), "es-MX"); window = Page(Scrolled(wizard), 720, 520); Draw(window, "wizard-1");
+        var wizard = new MascotWizardView(); wizard.LoadSettings(new ScoutSettings(), "es-MX"); window = Page(Scrolled(wizard), 720, 520);
+        // The first time, its main phrase arrives one letter at a time.
+        Pump(1600); Check(((TextBlock)wizard.FindName("StepTitleText")).Opacity == 1, "wizard: its phrase ends whole"); Draw(window, "wizard-1");
         var back = (Button)wizard.FindName("BackButton"); Check(!back.IsVisible, "wizard: the first step has nothing to go back to");
         for (int step = 2; step <= 4; step++) { Click((Button)wizard.FindName("NextButton")); Pump(300); Draw(window, "wizard-" + step); Check(back.IsVisible && ((Border)wizard.FindName("StepPill" + step)).Width == 22, "wizard: the long dot is step " + step);
             Check(Tree(wizard).OfType<CheckBox>().Where(one => one.IsVisible).All(one => ((Image)one.Template.FindName("PART_Glass", one)).Source is not null), "wizard: its switches have the same knob as the settings, in step " + step); }

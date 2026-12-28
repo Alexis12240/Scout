@@ -20,7 +20,7 @@ internal static partial class Program
     /// <summary>A server without a screen comes with the animations of Windows off. WPF asks only once, so this goes before the window.</summary>
     static void AllowAnimations(string[] command)
     {
-        if((command.Contains("--entrance")||command.Contains("--page-turn")||command.Contains("--smoothness"))&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")SystemParametersInfo(0x1043,0,1,0);
+        if((command.Contains("--entrance")||command.Contains("--page-turn")||command.Contains("--smoothness")||command.Contains("--small-touches"))&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")SystemParametersInfo(0x1043,0,1,0);
     }
 
     /// <summary>In the real window: how Scout comes and goes in every way, and the cover that travels to the island and back.</summary>
