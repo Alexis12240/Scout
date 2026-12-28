@@ -624,4 +624,22 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     Check(DictationFraming.DecodeInit(DictationFraming.EncodeInit(init)).Live == live, "live_model_travels_to_the_voice_process");
 }
 
+// ============================================================================
+// 11. The phrase is heard again by a larger engine
+// ============================================================================
+{
+    string[] apps = ["Spotify", "WhatsApp"];
+    string Heard(string live, string careful) => SecondHearing.Choose(live, careful, text => VoiceOrders.Understood(text, apps));
+    Check(VoiceOrders.Understood("Abre Spotify.", apps) && VoiceOrders.Understood("sube el volumen al 70", apps), "again_orders_are_understood");
+    Check(!VoiceOrders.Understood("abre Photoshop", apps) && !VoiceOrders.Understood("contrato de la renta", apps), "again_what_is_not_there_or_not_an_order_is_not");
+    Check(Heard("abre es potifai", "Abre Spotify.") == "Abre Spotify.", "again_the_order_it_heard_wins");
+    Check(Heard("abre Spotify", "Ahora es por ti.") == "abre Spotify", "again_an_order_is_not_lost_to_a_made_up_phrase");
+    Check(Heard("busca a natalia la fourcade", "Busca a Natalia Lafourcade.") == "Busca a Natalia Lafourcade.", "again_names_are_corrected");
+    Check(Heard("contrato de la renta", "Gracias por ver el video.") == "contrato de la renta", "again_a_phrase_from_noise_is_not_believed");
+    Check(Heard("", "Abre Spotify.") == "" && Heard("fotos de la playa", " ") == "fotos de la playa" && Heard("fotos", null!) == "fotos", "again_without_one_of_them_the_live_one_counts");
+    var model = ModelCatalog.CarefulHearing;
+    var files = new[] { model }.Concat(model.Parts).ToArray();
+    Check(files.All(file => file.Sha256.Length == 64 && file.Url!.StartsWith("https://", StringComparison.Ordinal) && !file.Url.Contains("/main/", StringComparison.Ordinal)) && files.Select(file => file.File).Distinct().Count() == 3 && files.All(file => file.Bytes <= model.Bytes), "again_model_files_pinned_and_the_largest_shows_progress");
+}
+
 Console.WriteLine($"Scout.Dictation.Checks: {passed}/{passed} passed.");

@@ -33,6 +33,8 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     internal const string NoSpeech = "no_speech";
 
     readonly Func<DictationOptions, DictationWorkerInit?> assetResolver;
+    /// <summary>Hears the finished phrase again, when its model was downloaded.</summary>
+    internal CarefulHearing Careful { get; init; } = new(static () => new ModelStore(ScoutSettings.ModelsDirectory));
     readonly string workerExecutable;
     readonly Func<ProcessStartInfo, Process?> processStarter;
     readonly DictationRevisionGate gate = new();
@@ -222,6 +224,11 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             }
         }
 
+        if (live)
+        {
+            Careful.Prepare();
+        }
+
         capture.Untreated = streamingTap.Untreated = live;
         quietest = live ? .001f : .008f;
         streamingTap.Configure(options.EffectiveMaxUtteranceSeconds * PcmAudioResampler.TargetSampleRate);
@@ -343,7 +350,26 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                 : CancellationTokenSource.CreateLinkedTokenSource(token);
 
             var finalClock = Stopwatch.StartNew();
+            Task<string?> careful = capture.Untreated ? Careful.HearAsync(pcm, linkedCts.Token) : Task.FromResult<string?>(null);
             string transcript = await TranscribeInWorkerAsync(options, pcm, DictationMessageKind.Transcribe, linkedCts.Token).ConfigureAwait(false);
+
+            if (linkedCts.IsCancellationRequested)
+            {
+                return null;
+            }
+
+            if (string.IsNullOrWhiteSpace(transcript))
+            {
+                // The final pass discards what it does not take for a voice, also when the words were already in the bar.
+                transcript = liveText;
+            }
+
+            transcript = DictationText.FixAppNames(transcript, appTitles);
+            if (await careful.ConfigureAwait(false) is { } heardAgain)
+            {
+                transcript = SecondHearing.Choose(transcript, DictationText.FixAppNames(heardAgain, appTitles), text => VoiceOrders.Understood(text, appTitles) || MusicOrder.Parse(DictationText.ForSearch(text))?.Page is not null);
+                RecordTiming("heard-again", finalClock.ElapsedMilliseconds, Careful.Device);
+            }
 
             if (linkedCts.IsCancellationRequested)
             {
@@ -355,14 +381,6 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                 // Stale result after Escape/hide/new session: discard silently.
                 return null;
             }
-
-            if (string.IsNullOrWhiteSpace(transcript))
-            {
-                // The final pass discards what it does not take for a voice, also when the words were already in the bar.
-                transcript = liveText;
-            }
-
-            transcript = DictationText.FixAppNames(transcript, appTitles);
 
             RecordTiming(transcript.Length == 0 ? "final-empty" : "final-text", finalClock.ElapsedMilliseconds,
                 FormattableString.Invariant($"{pcm.Length / (double)PcmAudioResampler.TargetSampleRate:0.0}s-level-{loudest:0.0000}-{options.NormalizedLanguage()}"));
@@ -661,6 +679,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             catch { return; }
             if (assets?.Live is not null && !gate.IsActive)
             {
+                Careful.Prepare();
                 await WarmWorkerAsync(options with { IdleTimeout = LiveIdleTimeout(options) }, lifetime.Token, ahead: true).ConfigureAwait(false);
             }
         }).ConfigureAwait(false);
@@ -1372,6 +1391,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         capture.DeviceInterrupted -= OnCaptureDeviceInterrupted;
         capture.Dispose();
         streamingTap.Dispose();
+        Careful.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(5));
 
         workerGate.Wait();
         try

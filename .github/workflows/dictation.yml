@@ -7,6 +7,8 @@ on:
       - .github/workflows/dictation.yml
       - src/Scout.App/Audio*.cs
       - src/Scout.App/Dictation*.cs
+      - src/Scout.App/CarefulHearing.cs
+      - src/Scout.Core/SecondHearing.cs
       - src/Scout.App/NativeWhisperApi.cs
       - src/Scout.App/OtherSounds.cs
       - src/Scout.Core/MusicDucking.cs
@@ -32,7 +34,7 @@ jobs:
   # de sonido virtual, porque la máquina no tiene ninguno.
   dictation:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -72,7 +74,7 @@ jobs:
       - name: Dictate live in Spanish
         if: always()
         shell: pwsh
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
           $ErrorActionPreference = 'Stop'
           Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 5 https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06/resolve/20cf7a4921613397841d31168796cade5b866585/test_wavs/0.wav -OutFile "$env:RUNNER_TEMP/22.wav"

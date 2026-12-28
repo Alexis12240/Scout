@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2319 (`es-MX` / `en-US`)  
-- `Scout.App`: 1900 claves
+**Total de claves sincronizadas:** 2320 (`es-MX` / `en-US`)  
+- `Scout.App`: 1901 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1406,6 +1406,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Models.Speech` | `Scout.App` | `ModelsSpeech` | Transcripción de audio y vídeo | Audio and video transcription |
 | `Models.Dictation` | `Scout.App` | `ModelsDictation` | Dictado | Dictation |
 | `Models.DictationSpanish` | `Scout.App` | `ModelsDictationSpanish` | Escribe en español mientras hablas y sin tarjeta gráfica. Con otro idioma, Scout dicta con el modelo de transcripción. | Writes Spanish as you speak, without a graphics card. In any other language, Scout dictates with the transcription model. |
+| `Models.DictationCareful` | `Scout.App` | `ModelsDictationCareful` | Repasa la frase completa cuando terminas de hablar y corrige nombres y órdenes. Funciona junto con Kroko, sin internet, y usa la tarjeta gráfica si hay una. | Hears the whole phrase again when you finish speaking and corrects names and commands. Works together with Kroko, offline, and uses the graphics card if there is one. |
 | `Models.InUse` | `Scout.App` | `ModelsInUse` | En uso: {0} | In use: {0} |
 | `Models.Automatic` | `Scout.App` | `ModelsAutomatic` | Automático | Automatic |
 | `Models.AutomaticHint` | `Scout.App` | `ModelsAutomaticHint` | Elige el mejor modelo instalado para tu equipo. | Picks the best installed model for your computer. |

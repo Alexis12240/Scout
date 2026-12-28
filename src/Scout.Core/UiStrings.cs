@@ -1357,6 +1357,7 @@ public static partial class UiStrings
     public static readonly UiString ModelsSpeech=S("Models.Speech","Transcripción de audio y vídeo","Audio and video transcription");
     public static readonly UiString ModelsDictation=S("Models.Dictation","Dictado","Dictation");
     public static readonly UiString ModelsDictationSpanish=S("Models.DictationSpanish","Escribe en español mientras hablas y sin tarjeta gráfica. Con otro idioma, Scout dicta con el modelo de transcripción.","Writes Spanish as you speak, without a graphics card. In any other language, Scout dictates with the transcription model.");
+    public static readonly UiString ModelsDictationCareful=S("Models.DictationCareful","Repasa la frase completa cuando terminas de hablar y corrige nombres y órdenes. Funciona junto con Kroko, sin internet, y usa la tarjeta gráfica si hay una.","Hears the whole phrase again when you finish speaking and corrects names and commands. Works together with Kroko, offline, and uses the graphics card if there is one.");
     public static readonly UiString ModelsInUse=S("Models.InUse","En uso: {0}","In use: {0}");
     public static readonly UiString ModelsAutomatic=S("Models.Automatic","Automático","Automatic");
     public static readonly UiString ModelsAutomaticHint=S("Models.AutomaticHint","Elige el mejor modelo instalado para tu equipo.","Picks the best installed model for your computer.");

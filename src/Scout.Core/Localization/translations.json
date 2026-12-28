@@ -9463,6 +9463,13 @@
       "en-US": "Writes Spanish as you speak, without a graphics card. In any other language, Scout dictates with the transcription model."
     },
     {
+      "key": "Models.DictationCareful",
+      "field": "ModelsDictationCareful",
+      "scope": "Scout.App",
+      "es-MX": "Repasa la frase completa cuando terminas de hablar y corrige nombres y órdenes. Funciona junto con Kroko, sin internet, y usa la tarjeta gráfica si hay una.",
+      "en-US": "Hears the whole phrase again when you finish speaking and corrects names and commands. Works together with Kroko, offline, and uses the graphics card if there is one."
+    },
+    {
       "key": "Models.InUse",
       "field": "ModelsInUse",
       "scope": "Scout.App",

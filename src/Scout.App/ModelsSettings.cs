@@ -473,11 +473,11 @@ public partial class MainWindow
         });
         panel.Children.Add(cudaCard);
 
-        // --- Dictation: one model, in use from the moment it is downloaded ---
+        // --- Dictation: in use from the moment they are downloaded ---
         panel.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsDictation), FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 20, 0, 8) });
+        foreach (var (model, purpose) in new[] { (ModelCatalog.SpanishDictation, UiStrings.ModelsDictationSpanish), (ModelCatalog.CarefulHearing, UiStrings.ModelsDictationCareful) })
         {
-            var model = ModelCatalog.SpanishDictation;
-            var card = new ModelCard(model.Name, model.TotalBytes, UiText.Get(UiStrings.ModelsDictationSpanish));
+            var card = new ModelCard(model.Name, model.TotalBytes, UiText.Get(purpose));
             string? failure = null;
             refreshers.Add(() =>
             {
@@ -502,7 +502,11 @@ public partial class MainWindow
             {
                 if (!ModelCard.AskToRemove(this, model)) return;
                 // While dictation has it open it cannot be removed.
-                try { await Task.Run(() => store.Remove(model)); failure = null; }
+                try
+                {
+                    if (model == ModelCatalog.CarefulHearing && dictation is not null) await dictation.Careful.RemoveProgramsAsync();
+                    await Task.Run(() => store.Remove(model)); failure = null;
+                }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { failure = error.Message; }
                 ScheduleInventoryRefresh(); Refresh();
             };

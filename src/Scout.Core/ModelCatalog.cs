@@ -63,9 +63,26 @@ public static class ModelCatalog
         ]
     };
 
+    const string CohereTranscribe = "https://huggingface.co/ggml-org/cohere-transcribe-2.0-GGUF/resolve/b26fe47af11efd31155c56ae45299a56840fcfb8/";
+
+    /// <summary>Hears the whole phrase again once the person stops speaking (<see cref="SecondHearing"/>). Nearly all of it is
+    /// the part that listens, so that one is the main file. It needs a newer llama.cpp than the one that searches by meaning.</summary>
+    public static readonly CatalogModel CarefulHearing = new("cohere-transcribe-2.0", Dictation, "Cohere Transcribe 2.0", "mmproj-cohere-transcribe-2.0-Q8_0.gguf",
+        CohereTranscribe + "mmproj-cohere-transcribe-2.0-Q8_0.gguf", "0e454afa0be67a1bd0b9bd9ee04ddd3edaec613a0ba709d0ef9b067000b94a7a", 2105130240, ModelHardware.Any, 2, false, "Apache-2.0")
+    {
+        Parts =
+        [
+            new("cohere-transcribe-2.0-text", Dictation, "Cohere Transcribe 2.0", "cohere-transcribe-2.0-Q8_0.gguf", CohereTranscribe + "cohere-transcribe-2.0-Q8_0.gguf",
+                "5f116bff673ecc27741874ee67d1a21e81afac19ea6bdf0444a49d91dbf1077b", 160930880, ModelHardware.Any, 2, false, "Apache-2.0"),
+            new("llama-b13759", Dictation, "llama.cpp b13759", "llama-b13759-bin-win-vulkan-x64.zip", "https://github.com/ggml-org/llama.cpp/releases/download/b13759/llama-b13759-bin-win-vulkan-x64.zip",
+                "fd87831806e9cfb0287c46d0d923fd31fc040abbc57b0e3c72177a800963d8b8", 31213082, ModelHardware.Any, 2, false, "MIT"),
+        ]
+    };
+
     public static readonly IReadOnlyList<CatalogModel> All =
     [
         SpanishDictation,
+        CarefulHearing,
         new("whisper-base", Speech, "Whisper base", RuntimeLockCatalog.SpeechModel.File, null,
             RuntimeLockCatalog.SpeechModel.Sha256, 147951465, ModelHardware.Any, 1, true, RuntimeLockCatalog.SpeechModel.License),
         new("whisper-small-q5_1", Speech, "Whisper small", "ggml-small-q5_1.bin", WhisperModels + "ggml-small-q5_1.bin",

@@ -113,6 +113,22 @@ internal static partial class Program
         Check((await Say([..Enumerable.Range(0,32000).Select(_=>(random.NextSingle()-.5f)*.002f)],new(LiveLanguage:"es")))?.ErrorCode==DictationController.NoSpeech,"live dictation: a quiet room writes nothing");
         Check((await Say(other,new("en",LiveLanguage:"es")))?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true&&dictation.WorkerProcessId!=first,"live dictation: English is written by Whisper");
         Check(Right(await Say(voice,new(LiveLanguage:"es"))),"live dictation: and back to Spanish");
+        // The larger engine that hears the finished phrase again, on the processor: no graphics card here.
+        using(var client=new System.Net.Http.HttpClient{Timeout=Timeout.InfiniteTimeSpan})await store.DownloadAsync(ModelCatalog.CarefulHearing,client,null,default);
+        await using(var careful=new CarefulHearing(()=>store))
+        {
+            Check(await careful.HearAsync(voice,default) is null,"careful hearing: until it is loaded, nobody waits for it");
+            clock.Restart();Check(await careful.PrepareAsync(default)&&careful.Ready,"careful hearing: it starts");
+            Console.WriteLine($"careful hearing: loaded in {clock.Elapsed.TotalSeconds:0.0}s on {careful.Device}");
+            int? server=careful.ProcessId;string? again=null;
+            // This machine is slower than a laptop: what matters is what it hears, and that it never holds the order for longer than agreed.
+            for(int i=0;i<3;i++){clock.Restart();string? heard=await careful.HearAsync(voice[..Math.Min(voice.Length,48000)],default);Console.WriteLine($"careful hearing: {clock.Elapsed.TotalSeconds:0.00}s «{heard}»");again??=heard;Check(clock.Elapsed<CarefulHearing.Patience+TimeSpan.FromSeconds(1),"careful hearing: it is not waited for longer than agreed");}
+            Check(again?.Contains("pregunta",StringComparison.OrdinalIgnoreCase)==true,"careful hearing: it hears Spanish");
+            Check(await careful.PrepareAsync(default)&&careful.ProcessId==server,"careful hearing: it waits for the next order");
+            await careful.RemoveProgramsAsync();Check(!careful.Ready&&!Directory.Exists(Path.Combine(models,ModelCatalog.CarefulHearing.Parts[1].Id)),"careful hearing: it can be removed");
+        }
+        store.Remove(ModelCatalog.CarefulHearing);
+        Check(Right(await Say(voice,new(LiveLanguage:"es"))),"careful hearing: without it, dictation goes on as before");
         dictation.Dispose(); // It holds the files while it is loaded.
         store.Remove(ModelCatalog.SpanishDictation.Parts[0]);
         Check(Assets(new(LiveLanguage:"es")) is {Live:null},"live dictation: without its model, Whisper writes as before");

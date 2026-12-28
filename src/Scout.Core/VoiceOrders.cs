@@ -69,6 +69,16 @@ public static class VoiceOrders
         }
     }
 
+    /// <summary>Whether Scout can carry out these words as they are: an order it knows by rule and, if it opens something, something that is installed.</summary>
+    public static bool Understood(string text, IReadOnlyCollection<string> applications)
+    {
+        var order = Rules.ResolveAsync(DictationText.ForSearch(text)).GetAwaiter().GetResult(); // Rules alone: nothing to wait for.
+        return Outcome(order) != VoiceOutcome.Leave
+            && (order.Action != VoiceActionKind.OpenApp || applications.Any(name => DictationText.Letters(name) == DictationText.Letters(order.Target ?? "")));
+    }
+
+    static readonly VoiceIntentEngine Rules = new();
+
     /// <summary>The exact level that was asked for, or one step from <paramref name="now"/>.</summary>
     public static int? Level(VoiceIntentResult order, int now)
     {
