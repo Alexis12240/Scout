@@ -373,8 +373,18 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 | 2. La orilla | Hecha | Curva de la lente, línea oscura a los lados y luz abajo | Revisar en pantalla la línea tenue de arriba (alfa 0,18), añadida para verla sobre negro; la guía pedía ninguna |
 | 3. Una sola fórmula | **A medias** | Cápsula, separación de 12, sombra, y misma fórmula en reposo y en fusión | El texto HLSL ya es uno solo, `GlassShader.cs`. Los lados de la barra y de la isla de música se aclaran siguiendo el contorno (`Sides`, 0.35); el panel no, a propósito. `GlassFrame` describe cada cuadro y es la única entrada al sombreador, quieto o en movimiento; cada isla dice de qué está hecha en su `GlassLayers` |
 | 4. Respuesta | **A medias** | Desenfoque de 3 a 5 al escribir (la guía pedía de 0,6 a 2; se leía el texto de atrás), luz al pulsar botones, menú que nace y vuelve a su botón, submenús. Una sola tabla de movimiento, `Spring` (respuesta, forma, líquido, ambiente), y tres niveles en `Motion`: completo, reducido (solo funde) y ninguno. Luz del toque dentro del cristal (`TouchLight`, `GlassTouch`): 4 % encima, 16 % al presionar y 35 % en las islas vecinas. Iconos que se doblan (`IconBend`, fuerza media): los tres de la música cuando se rompe el cuello y al tocarlos, y el micrófono al empezar a dictar | En movimiento reducido las islas y los menús aún se van de golpe, filas del menú que se aclaran desde borrosas, botón que se funde en el menú, sombra del menú que crece, entrada de la lente al abrir, cursor con halo |
-| 5. Efectos y widgets | Hecha | Luz al escribir y al responder («La orilla»). La de buscar se quitó: Alexis la vio redundante con la mascota, anillo en actualizador, instalador y Almacenamiento, ventana de widgets (`Mayús+F4`), rehecha en la etapa 4 del manual | «La orilla» solo se encendió a mano |
+| 5. Efectos y widgets | Hecha | Luz al escribir y al responder («La orilla»). La de buscar se quitó: Alexis la vio redundante con la mascota, anillo en actualizador, instalador y Almacenamiento, ventana de widgets (`Ctrl+G`), rehecha en la etapa 4 del manual | «La orilla» solo se encendió a mano |
 | 6. El resto de la casa | En ramas, sin unir | Ver «Etapa 5 del manual» | Verla en la laptop |
+
+## Atajos que se cambian
+
+`ShortcutMap` (Scout.Core) es la única lista de lo que hace el teclado: las teclas de fábrica, las que cambió el usuario y sus comandos. En `settings.json` solo se guarda lo distinto de fábrica. De fábrica, `Ctrl+G` abre los widgets y `Ctrl+R` el reproductor; `Mayús+F4` y `F4` ya no hacen nada, pero se pueden volver a poner.
+
+- Se cambian en Ajustes, Atajos. Dos acciones no comparten teclas: Ajustes dice de quién son y ofrece intercambiarlas.
+- «En todo Windows» pide las teclas a Windows (`HotkeyRegistrations`, números desde 1000). Lo que actúa sobre un resultado solo sirve dentro de Scout.
+- Hablarle a Scout es la acción `ShortcutMap.Talk`, `Ctrl+Mayús+Espacio` en todo Windows. Un toque hace lo mismo que el micrófono de la barra.
+- Con `Ctrl` sostenido medio segundo, cada icono de la barra enseña su tecla. Falta verlo sobre cristal real.
+- Se rechazan las letras solas, `Ctrl+Alt` con una letra (es AltGr) y copiar, pegar y parecidas.
 
 ## Pendientes, en orden
 

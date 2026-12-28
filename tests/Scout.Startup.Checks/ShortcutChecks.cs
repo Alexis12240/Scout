@@ -136,15 +136,63 @@ internal static partial class Program
                 Expect(await When(()=>(bool)Get(window,"internalPageOpen")!),$"Ctrl , opens Settings, {name}");
 
                 await Clean();await go();
-                Press(Key.F4,Key.LeftShift);
-                Expect(await When(()=>Get(window,"widgetsPanel") is not null),$"Shift F4 opens the widgets, {name}");
-                Press(Key.F4,Key.LeftShift);
+                Press(Key.G,Key.LeftCtrl);
+                Expect(await When(()=>Get(window,"widgetsPanel") is not null),$"Ctrl G opens the widgets, {name}");
+                Press(Key.G,Key.LeftCtrl);
                 await When(()=>Get(window,"widgetsPanel") is null);
             }
 
             await Clean();await Open();
             Press(Key.Space,Key.LeftCtrl);
             Expect(await When(()=>!Big()),"Ctrl Space, which opens the preview, also leaves it");
+
+            // The player has its own key, and the old ones are free again.
+            await Clean();query.Focus();
+            var player=(Scout.Glass.NowPlayingBar)Get(window,"NowPlayingStrip")!;
+            bool playerShown=player.IsExpanded;
+            Expect(!Press(Key.F4)&&!Press(Key.F4,Key.LeftShift),"F4 and Shift F4 are nobody's until the user chooses them");
+            await Task.Delay(200);
+            Expect(player.IsExpanded==playerShown&&Get(window,"widgetsPanel") is null,"and they do nothing");
+            // Without music there is nothing to show, so the island is opened first and the key takes it away.
+            player.SetExpanded(true);
+            Expect(Press(Key.R,Key.LeftCtrl)&&await When(()=>!player.IsExpanded),"Ctrl R takes the player away");
+
+            // The keys that the user chose answer at once, and the ones from before do not.
+            var kept=settings.Shortcuts;
+            try
+            {
+                settings.Shortcuts=[new(ShortcutMap.Widgets,Hotkeys.Control,'E'),new(ShortcutMap.CopyPath,Hotkeys.Control,'D'),new(ShortcutMap.CommandPrefix+"timer",Hotkeys.Control,'T')];
+                Call(window,"ApplyShortcuts");
+                Press(Key.G,Key.LeftCtrl);await Task.Delay(200);
+                Expect(Get(window,"widgetsPanel") is null,"with other keys chosen, Ctrl G no longer opens the widgets");
+                Press(Key.E,Key.LeftCtrl);
+                Expect(await When(()=>Get(window,"widgetsPanel") is not null),"and the chosen ones do");
+                Press(Key.E,Key.LeftCtrl);await When(()=>Get(window,"widgetsPanel") is null);
+                Expect(((Button)Get(window,"WidgetsButton")!).ToolTip?.ToString()?.Contains("Ctrl E")==true,"the button of the widgets says the new keys");
+                await Clean();await Scout.SharedClipboard.SetText("antes");
+                Press(Key.D,Key.LeftCtrl);string? now=null;
+                for(int turn=0;turn<20&&now!=file;turn++){await Task.Delay(200);now=await Scout.SharedClipboard.OnlyText();}
+                Expect(now==file,$"an action of a result answers to its new keys ({now})");
+                await Clean();query.Focus();Press(Key.T,Key.LeftCtrl);
+                Expect(await When(()=>query.Text.EndsWith(' ')&&query.Text.Length>5),$"a command of the user runs ({query.Text})");
+                query.Text=file;
+
+                // From another program: Scout comes with what was asked for.
+                await Clean();window.Hide();
+                await (Task)Call(window,"RunShortcut",ShortcutMap.Widgets)!;
+                Expect(await When(()=>window.IsVisible&&Get(window,"widgetsPanel") is not null),"from another program, the shortcut brings Scout with the widgets");
+                Press(Key.E,Key.LeftCtrl);await When(()=>Get(window,"widgetsPanel") is null);
+            }
+            finally{settings.Shortcuts=kept;Call(window,"ApplyShortcuts");query.Text=file;}
+
+            await Clean();query.Focus();Call(window,"ShowKeyHints");window.UpdateLayout();
+            var hints=(Canvas)Get(window,"keyHints")!;var bar=(FrameworkElement)Get(window,"HeaderDragRegion")!;
+            string[] said=hints.Children.OfType<Border>().Select(cap=>((TextBlock)cap.Child).Text).ToArray();
+            Expect(hints.IsVisible&&said.Contains("G")&&said.Contains("R")&&said.Contains(",")&&said.Contains("Esc"),$"with Control held, each icon says its key ({string.Join(" · ",said)})");
+            var places2=hints.Children.OfType<Border>().Select(cap=>new Rect(cap.TranslatePoint(default,bar),cap.RenderSize)).ToArray();
+            Expect(places2.All(one=>new Rect(bar.RenderSize).Contains(one))&&places2.Zip(places2.Skip(1)).All(two=>two.First.Right<=two.Second.Left),$"and the keys fit in the bar without touching ({bar.RenderSize}: {string.Join("; ",places2)})");
+            Press(Key.I,Key.LeftCtrl);
+            Expect(!hints.IsVisible,"another key takes them away");
 
             // What a result does not have is said, instead of nothing happening.
             await Clean();Choose(new Hit("12","12","","",HitKinds.Calculator));query.Focus();
