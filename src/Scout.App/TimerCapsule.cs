@@ -11,14 +11,14 @@ using System.Windows.Threading;
 using Scout.Glass;
 namespace Scout;
 
-/// <summary>The countdown on the screen, also with Scout hidden. It never takes the keyboard. Dragged, it goes to the nearest
-/// side or below, to the middle, and thrown, to where it was sent; the window is only as big as its glass, so what is behind can be used.</summary>
+/// <summary>The countdown on the screen, also with Scout hidden. It never takes the keyboard. Put down, it stays
+/// there; thrown, it goes to the corner or the middle of a side it was sent to; the window is only as big as its glass, so what is behind can be used.</summary>
 internal sealed class TimerCapsule : Window
 {
     const double Room=12,TravelFrom=6;
     static readonly TimeSpan Touched=TimeSpan.FromSeconds(4);
 
-    readonly Func<Size,double,(Point Corner,TimerSide Side)> place;
+    readonly Func<Size,double,(Point Corner,double Across)> place;
     readonly GlassPlate glass=new(TimerCapsuleContent.CapsuleHeight/2,slim:true);
     internal Border GlassLayer=>glass.Layer;
     readonly Grid body=new(){Margin=new Thickness(Room),Height=TimerCapsuleContent.CapsuleHeight};
@@ -31,8 +31,7 @@ internal sealed class TimerCapsule : Window
     readonly List<(TimeSpan When,Point At)> path=[];
     NativePoint pressed;
     Vector grip;
-    double width,open,speed;
-    TimerSide side=TimerSide.Right;
+    double width,open,speed,across=1;
     bool wanted,down,dragging,ticking,gone,leaving;
 
     internal TimerCapsuleContent Contents{get;}=new();
@@ -41,8 +40,8 @@ internal sealed class TimerCapsule : Window
     internal event Action<Rect,Vector>? Dropped;
     internal event Action? Finished;
 
-    /// <param name="place">Corner of the glass and its side, in pixels, for a size and a scale.</param>
-    internal TimerCapsule(Func<Size,double,(Point Corner,TimerSide Side)> place)
+    /// <param name="place">Corner of the glass, in pixels, and how far across the screen it is, from 0 to 1, for a size and a scale.</param>
+    internal TimerCapsule(Func<Size,double,(Point Corner,double Across)> place)
     {
         this.place=place;
         Title="Scout";WindowStyle=WindowStyle.None;Background=Brushes.Transparent;ResizeMode=ResizeMode.NoResize;
@@ -126,13 +125,11 @@ internal sealed class TimerCapsule : Window
         StartTicking();
     }
 
-    /// <summary>Which part of it stays still when its width changes: the side it rests on, or its middle.</summary>
-    double Still=>side switch{TimerSide.Left=>0,TimerSide.Middle=>0.5,_=>1};
-
+    /// <summary>Against a side, that side stays still; anywhere else it grows to both, so it never leaves the screen.</summary>
     void Resize(double next)
     {
         if(width==next)return;
-        double shift=(width-next)*Scale*Still;
+        double shift=(width-next)*Scale*across;
         width=next;
         at.X+=shift;to.X+=shift;
         Move();Pose();
@@ -141,8 +138,9 @@ internal sealed class TimerCapsule : Window
     void Pose()
     {
         double past=Math.Clamp(open,0,1);
-        body.HorizontalAlignment=side switch{TimerSide.Left=>HorizontalAlignment.Left,TimerSide.Middle=>HorizontalAlignment.Center,_=>HorizontalAlignment.Right};
+        body.HorizontalAlignment=HorizontalAlignment.Left;
         body.Width=Contents.Closed+(Contents.Open-Contents.Closed)*past;
+        body.Margin=new(Room+Math.Max(0,width-body.Width)*across,Room,0,Room);
         glass.Width=Contents.Width=body.Width;
         glass.HorizontalAlignment=Contents.HorizontalAlignment=HorizontalAlignment.Left;
         Contents.Uncover(past);
@@ -183,6 +181,7 @@ internal sealed class TimerCapsule : Window
         {
             dragging=false;glass.Held=false;
             var speed=TimerPlace.Speed(path,Now);
+            if(speed.Length>TimerPlace.Fastest*Scale)speed*=TimerPlace.Fastest*Scale/speed.Length;
             // Without animations nothing is on its way, so nothing is thrown either.
             bool thrown=ScoutMotion.Enabled&&speed.Length>TimerPlace.Throw*Scale;
             Dropped?.Invoke(GlassBounds,thrown?speed*TimerPlace.Reach:default);
@@ -206,8 +205,8 @@ internal sealed class TimerCapsule : Window
         // Looked for with its buttons out, so opening never covers anything nor moves it up or down.
         var whole=new Size(Contents.Open*scale,TimerCapsuleContent.CapsuleHeight*scale);
         var (corner,found)=place(whole,scale);
-        if(found!=side){side=found;Pose();}
-        corner.X+=(whole.Width-width*scale)*Still;
+        if(found!=across){across=found;Pose();}
+        corner.X+=(whole.Width-width*scale)*across;
         if((drift.Moving?to:at)==corner&&!atOnce)return;
         if(atOnce||!IsVisible||!ScoutMotion.Enabled){drift.Stop();at=to=corner;Pose();Move();return;}
         drift.Leave(corner-(drift.Moving?to:at));to=corner;

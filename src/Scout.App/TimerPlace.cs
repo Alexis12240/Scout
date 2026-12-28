@@ -4,44 +4,42 @@ using System.Linq;
 using System.Windows;
 namespace Scout;
 
-internal enum TimerSide { Left, Middle, Right }
-
-/// <summary>Where the timer rests on the screen: against a side, at the height the user left it, or below, in the middle. What is
-/// already there makes it slide along that edge, and with it full it goes to another one.</summary>
+/// <summary>Where the timer rests on the screen: wherever it was put down, or where it was thrown, which is a corner or the middle of a
+/// side. What is already there makes it slide along its edge, or go to the nearest free place.</summary>
 internal static class TimerPlace
 {
     /// <summary>All in the same measure.</summary>
+    /// <param name="across">From 0, at the left, to 1.</param>
     /// <param name="height">From 0, at the top, to 1.</param>
-    /// <param name="margin">To the side of the screen.</param>
-    /// <param name="gap">To anything else.</param>
-    internal static (Point Corner,TimerSide Side) Find(Size size,Rect area,TimerSide side,double height,double margin,double gap,IReadOnlyCollection<Rect> taken)
+    /// <param name="margin">To the left and right of the screen.</param>
+    /// <param name="gap">To its top and bottom, and to anything else.</param>
+    internal static (Point Corner,double Across) Find(Size size,Rect area,double across,double height,double margin,double gap,IReadOnlyCollection<Rect> taken)
     {
-        bool Free(double x,double y)=>!taken.Any(other=>BesideBar.Covers(new Rect(x-gap+1,y-gap+1,size.Width+2*gap-2,size.Height+2*gap-2),other));
-        double first=area.Left+margin,end=area.Right-margin-size.Width;
-        if(side==TimerSide.Middle)
-        {
-            double middle=area.Left+(area.Width-size.Width)/2,y=area.Bottom-gap-size.Height;
-            var along=taken.SelectMany(other=>new[]{other.Left-gap-size.Width,other.Right+gap}).Append(middle)
-                .Where(x=>x>=first&&x<=end&&Free(x,y)).OrderBy(x=>Math.Abs(x-middle)).ToArray();
-            if(along.Length>0||middle<first)return (new(along.Length>0?along[0]:middle,y),side);
-            side=TimerSide.Right;height=1;
-        }
-        double top=area.Top+gap,low=Math.Max(top,area.Bottom-gap-size.Height),wanted=top+(low-top)*Math.Clamp(height,0,1);
-        foreach(var one in side==TimerSide.Left?new[]{TimerSide.Left,TimerSide.Right}:[TimerSide.Right,TimerSide.Left])
-        {
-            double x=one==TimerSide.Left?first:end;
-            var free=taken.SelectMany(other=>new[]{other.Top-gap-size.Height,other.Bottom+gap}).Append(wanted)
-                .Where(y=>y>=top&&y<=low&&Free(x,y))
-                .OrderBy(y=>Math.Abs(y-wanted)).ToArray();
-            if(free.Length>0)return (new(x,free[0]),one);
-        }
-        return (new(side==TimerSide.Left?first:end,wanted),side);
+        var room=Room(size,area,margin,gap);
+        var wanted=new Point(room.X+room.Width*Math.Clamp(across,0,1),room.Y+room.Height*Math.Clamp(height,0,1));
+        double[] beside=[wanted.X,room.Left,room.Right,..taken.SelectMany(other=>new[]{other.Left-gap-size.Width,other.Right+gap})];
+        double[] above=[wanted.Y,room.Top,room.Bottom,..taken.SelectMany(other=>new[]{other.Top-gap-size.Height,other.Bottom+gap})];
+        Point? Nearest(IEnumerable<Point> places)=>places.Where(Free).OrderBy(place=>(place-wanted).LengthSquared).Select(place=>(Point?)place).FirstOrDefault();
+        bool Free(Point at)=>at.X>=room.Left&&at.X<=room.Right&&at.Y>=room.Top&&at.Y<=room.Bottom
+            &&!taken.Any(other=>BesideBar.Covers(new Rect(at.X-gap+1,at.Y-gap+1,size.Width+2*gap-2,size.Height+2*gap-2),other));
+        // Against an edge it stays against it while there is room; a side that is full changes to the other one.
+        var found=Nearest([wanted]);
+        if(found is null&&across is <=0 or >=1)found=Nearest(above.Select(y=>new Point(wanted.X,y)))??Nearest(above.Select(y=>new Point(across<=0?room.Right:room.Left,y)));
+        if(found is null&&height is <=0 or >=1)found=Nearest(beside.Select(x=>new Point(x,wanted.Y)));
+        var corner=found??Nearest(beside.SelectMany(x=>above.Select(y=>new Point(x,y))))??wanted;
+        return (corner,room.Width<=0?across:(corner.X-room.X)/room.Width);
     }
 
+    /// <summary>Everywhere its corner can be.</summary>
+    static Rect Room(Size size,Rect area,double margin,double gap)=>
+        new(area.Left+margin,area.Top+gap,Math.Max(0,area.Width-2*margin-size.Width),Math.Max(0,area.Height-2*gap-size.Height));
+
     /// <summary>Slower than this when it is let go, in units a second, it was put down and not thrown.</summary>
-    internal const double Throw=250;
-    /// <summary>How much further something that is thrown would go: this many seconds at the speed it had.</summary>
-    internal const double Reach=0.3;
+    internal const double Throw=400;
+    /// <summary>A hand is never that fast on purpose.</summary>
+    internal const double Fastest=4200;
+    /// <summary>How much further something that is thrown would go, braking as a list does: this many seconds at the speed it had.</summary>
+    internal const double Reach=0.5;
     static readonly TimeSpan last=TimeSpan.FromMilliseconds(90);
 
     /// <summary>How fast it was going when it was let go, from its last places. Held still before that, it was not going anywhere.</summary>
@@ -53,12 +51,21 @@ internal static class TimerPlace
         return (recent[^1].At-recent[0].At)/Math.Max(0.008,seconds);
     }
 
-    /// <summary>What to keep of where the user let it go. Below and around the middle it stays there: that takes the middle third of the
-    /// width and the last of the height.</summary>
-    internal static (TimerSide Side,double Height) Keep(Rect dropped,Rect area,double gap)
+    /// <summary>The corners and the middle of each side.</summary>
+    static readonly (double Across,double Height)[] landings=[(0,0),(0.5,0),(1,0),(0,0.5),(1,0.5),(0,1),(0.5,1),(1,1)];
+
+    /// <summary>What to keep of where the user let it go. Put down, it is that very place, and next to an edge it goes against it. Thrown, it
+    /// is the landing nearest to where it was going, not to the hand.</summary>
+    /// <param name="thrown">How much further it was sent.</param>
+    internal static (double Across,double Height) Keep(Rect dropped,Vector thrown,Rect area,double margin,double gap)
     {
-        double room=area.Height-2*gap-dropped.Height,x=dropped.Left+dropped.Width/2,y=dropped.Top+dropped.Height/2;
-        if(Math.Abs(x-area.Left-area.Width/2)<area.Width/6&&y>area.Bottom-area.Height/3)return (TimerSide.Middle,1);
-        return (x<area.Left+area.Width/2?TimerSide.Left:TimerSide.Right,room<=0?0:Math.Clamp((dropped.Top-area.Top-gap)/room,0,1));
+        var room=Room(dropped.Size,area,margin,gap);
+        if(thrown!=default)
+        {
+            var going=dropped.TopLeft+thrown;
+            return landings.MinBy(one=>(new Point(room.X+room.Width*one.Across,room.Y+room.Height*one.Height)-going).LengthSquared);
+        }
+        return (Part(dropped.X-room.X,room.Width),Part(dropped.Y-room.Y,room.Height));
+        double Part(double at,double whole)=>at<=gap||whole<=0?0:at>=whole-gap?1:at/whole;
     }
 }

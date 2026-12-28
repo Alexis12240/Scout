@@ -13120,8 +13120,8 @@
       "key": "Settings.TimerOnScreenHint",
       "field": "SettingsTimerOnScreenHint",
       "scope": "Scout.App",
-      "es-MX": "Mientras corre queda a la vista, también con Scout escondido. Arrástralo o lánzalo a un lado, o abajo al centro. Se esconde cuando algo ocupa toda la pantalla.",
-      "en-US": "While it runs it stays in sight, also with Scout hidden. Drag it or throw it to a side, or to the bottom center. It hides when something fills the whole screen."
+      "es-MX": "Mientras corre queda a la vista, también con Scout escondido. Muévelo y se queda donde lo sueltes, o lánzalo a una esquina o a media orilla. Se esconde cuando algo ocupa toda la pantalla.",
+      "en-US": "While it runs it stays in sight, also with Scout hidden. Move it and it stays where you let it go, or throw it to a corner or the middle of a side. It hides when something fills the whole screen."
     },
     {
       "key": "Settings.TimerTone",

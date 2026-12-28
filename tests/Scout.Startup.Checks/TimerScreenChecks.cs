@@ -67,30 +67,32 @@ internal static partial class Program
             Check(!BesideBar.Covers(capsule.GlassBounds,over),$"timer: it never covers the bar ({capsule.GlassBounds}, bar {over})");
             window.Hide();await Task.Delay(700);
             Check(Math.Abs(capsule.GlassBounds.Top-over.Top)<=2,$"timer: with Scout gone it goes back to its height ({capsule.GlassBounds.Top}, {over.Top})");
-            Call(window,"KeepTimerPlace",new Rect(new Point(area.Left+30,area.Top+200),home.Size),default(Vector));
+            Call(window,"KeepTimerPlace",new Rect(new Point(area.Left+22,area.Top+200),home.Size),default(Vector));
             capsule.Follow(atOnce:true);
             Check(settings.TimerLeft&&capsule.GlassBounds.Left-area.Left is >=15 and <=40&&Math.Abs(capsule.GlassBounds.Top-area.Top-200)<=2,$"timer: dropped at the left it stays there ({capsule.GlassBounds})");
 
-            // Let go below, near the middle, it stays there, also as it opens and closes. Thrown from a side it gets there too.
-            double Middle(Rect glass)=>glass.Left+glass.Width/2-area.Left-area.Width/2;
-            Call(window,"KeepTimerPlace",new Rect(new Point(area.Left+area.Width/2-home.Width/2+60,area.Bottom-home.Height-90),home.Size),default(Vector));
-            capsule.Follow(atOnce:true);var below=capsule.GlassBounds;
-            Check(settings.TimerMiddle&&settings.TimerLeft&&Math.Abs(Middle(below))<=2&&area.Bottom-below.Bottom is >=8 and <=30,$"timer: let go below near the middle it stays there ({below} in {area})");
-            Picture(capsule,"middle");
-            Call(capsule,"Want",true);await Until(()=>(double)Get(capsule,"open")! ==1,"it opens in the middle");await Task.Delay(100);
-            Check(Math.Abs(Middle(capsule.GlassBounds))<=2&&capsule.GlassBounds.Width>below.Width+50,$"timer: there it opens towards both sides ({capsule.GlassBounds})");
-            Picture(capsule,"middle-open");
-            Call(capsule,"Want",false);await Until(()=>(double)Get(capsule,"open")! ==0&&!(bool)Get(capsule,"ticking")!,"it closes in the middle");
-            Check(Math.Abs(capsule.GlassBounds.Left-below.Left)<=1,$"timer: and closes where it was ({capsule.GlassBounds})");
-            var side=new Rect(new Point(area.Right-home.Width-16,area.Top+area.Height*.8),home.Size);
-            Call(window,"KeepTimerPlace",side,default(Vector));capsule.Follow(atOnce:true);
-            Check(!settings.TimerMiddle&&!settings.TimerLeft&&area.Right-capsule.GlassBounds.Right is >=15 and <=40,$"timer: and back to a side when it is taken there ({capsule.GlassBounds})");
-            Call(window,"KeepTimerPlace",side,new Vector(-area.Width*.4,20));capsule.Follow();
-            Check(settings.TimerMiddle&&Math.Abs(Middle(capsule.GlassBounds))<=2,$"timer: thrown towards the middle from a side it goes there ({capsule.GlassBounds})");
-            await Until(()=>!(bool)Get(capsule,"ticking")!,"it arrives");
-            GetWindowRect(capsule.Handle,out ScreenArea lands);
-            Check(Math.Abs((lands.Left+lands.Right)/2.0-area.Left-area.Width/2)<=3,$"timer: and its window really is there ({lands.Left} to {lands.Right})");
-            Call(window,"KeepTimerPlace",new Rect(new Point(area.Left+30,area.Top+200),home.Size),default(Vector));capsule.Follow(atOnce:true);
+            // Put down anywhere it stays there, and opens and closes without leaving its place.
+            var loose=new Point(area.Left+area.Width*.4,area.Top+area.Height*.55);
+            Call(window,"KeepTimerPlace",new Rect(loose,home.Size),default(Vector));capsule.Follow(atOnce:true);var put=capsule.GlassBounds;
+            Check(Math.Abs(put.Left-loose.X)<=1&&Math.Abs(put.Top-loose.Y)<=1,$"timer: put down in the middle of the screen it stays there ({put}, let go at {loose})");
+            Call(capsule,"Want",true);await Until(()=>(double)Get(capsule,"open")! ==1,"it opens there");await Task.Delay(100);
+            var opened=capsule.GlassBounds;Picture(capsule,"middle-open");
+            Check(opened.Left<put.Left-5&&opened.Right>put.Right+5,$"timer: there it opens towards both sides ({opened})");
+            var inside=((FrameworkElement)Get(capsule,"body")!).TranslatePoint(new Point(),capsule);
+            Check(Math.Abs(inside.X-12)<=1,$"timer: open, its glass fills its window ({inside})");
+            Call(capsule,"Want",false);await Until(()=>(double)Get(capsule,"open")! ==0&&!(bool)Get(capsule,"ticking")!,"it closes there");
+            Check(Math.Abs(capsule.GlassBounds.Left-put.Left)<=1,$"timer: and closes where it was ({capsule.GlassBounds})");
+            // Thrown, it goes to the corners and to the middle of each side.
+            foreach(var (sent,x,y,where) in new[]{(new Vector(area.Width,area.Height),1.0,1.0,"the corner below"),(new Vector(-area.Width*.42,0),.5,1.0,"the middle below"),(new Vector(0,-area.Height),.5,0.0,"the middle above"),(new Vector(-area.Width,area.Height*.45),0.0,.5,"the middle of a side"),(new Vector(0,-area.Height),0.0,0.0,"the corner above")})
+            {
+                Call(window,"KeepTimerPlace",capsule.GlassBounds,sent);capsule.Follow();
+                await Until(()=>!(bool)Get(capsule,"ticking")!,"it lands: "+where);
+                GetWindowRect(capsule.Handle,out ScreenArea lands);
+                double atX=lands.Left+12,atY=lands.Top+12,wantX=area.Left+16+(area.Width-32-home.Width)*x,wantY=area.Top+12+(area.Height-24-home.Height)*y;
+                Check(Math.Abs(atX-wantX)<=2&&Math.Abs(atY-wantY)<=2,$"timer: thrown, it lands in {where} ({atX},{atY}, expected {wantX:F0},{wantY:F0})");
+            }
+            Check(ScoutSettings.Load() is {TimerAcross:0,TimerHeight:0},"timer: and it is remembered");
+            Call(window,"KeepTimerPlace",new Rect(new Point(area.Left+18,area.Top+200),home.Size),default(Vector));capsule.Follow(atOnce:true);
 
             settings.TimerOnScreen=false;Call(window,"RefreshOwnWidgets");
             await Until(()=>Capsule() is null,"turned off it leaves");
@@ -120,7 +122,7 @@ internal static partial class Program
             await Until(()=>Capsule() is null,"removed");
             Check(!countdown.Active,"timer: its X removes it");
         }
-        finally{countdown.Clear();settings.TimerTone=TimerTones.Wood;settings.TimerOnScreen=true;settings.TimerLeft=settings.TimerMiddle=false;settings.TimerHeight=0.75;settings.Save();}
+        finally{countdown.Clear();settings.TimerTone=TimerTones.Wood;settings.TimerOnScreen=true;settings.TimerLeft=false;settings.TimerAcross=null;settings.TimerHeight=0.75;settings.Save();}
     }
 
     static Process Film()
