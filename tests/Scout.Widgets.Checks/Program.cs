@@ -907,6 +907,8 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     var playing = new List<SoundSession> { music, web, quiet }; var faults = new List<Exception>();
     MusicDucking New(int before = 0) => new(() => playing.ToArray(), () => note, faults.Add) { Down = TimeSpan.FromMilliseconds(16), Up = TimeSpan.FromMilliseconds(16), Before = TimeSpan.FromMilliseconds(before) };
     static bool Near(float one, float other) => Math.Abs(one - other) < .01f;
+    // Looking at it must not be in the way of who is writing it.
+    static string Written(string file) { using var open = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)); return open.ReadToEnd(); }
     static bool Soon(Func<bool> ready) { for (int i = 0; i < 300 && !ready(); i++) Thread.Sleep(10); return ready(); }
     var ducking = New();
     ducking.Begin();
@@ -935,7 +937,7 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
 
     // It closes while it was low: Windows gives it that volume the next time.
     ducking.Begin(); Soon(() => Near(next.Volume, .15f) && Near(web.Volume, .09f)); playing.Remove(next); ducking.End();
-    Check(Soon(() => web.Volume == .6f) && Soon(() => File.Exists(note) && !File.ReadAllText(note).Contains("web")), "music: what is owed to a program that closed is not forgotten");
+    Check(Soon(() => web.Volume == .6f) && Soon(() => File.Exists(note) && !Written(note).Contains("web")), "music: what is owed to a program that closed is not forgotten");
     var back = new FakeSound("music#3", "music", .15f); playing.Add(back);
     ducking.Begin(); Thread.Sleep(150); Check(Near(back.Volume, .15f), "music: back again and low, it is not lowered twice");
     ducking.End(); Check(Soon(() => back.Volume == 1f && !File.Exists(note)), "music: and it gets what it had at first");
