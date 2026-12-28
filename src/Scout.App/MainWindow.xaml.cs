@@ -1731,9 +1731,12 @@ public partial class MainWindow : Window
         if(DictateButton is null)return;
         if(state!=DictationState.Listening)ResetDictateButtonLevelVisual();
         bool active=state is DictationState.Starting or DictationState.Listening or DictationState.Transcribing;
-        if(active&&!dictateShownActive)Glass.IconBend.Tap(DictateButton);
+        if(active!=dictateShownActive)Glass.IconSwap.Turn(DictateButton,()=>DrawDictateButton(active));else DrawDictateButton(active);
         dictateShownActive=active;
         DictateButton.ToolTip=UiText.Get(active?UiStrings.VoiceDictateStopHint:UiStrings.VoiceDictateHint);
+    }
+    void DrawDictateButton(bool active)
+    {
         if(active)
         {
             DictateButton.SetResourceReference(ContentControl.ContentProperty,"StopIcon");
