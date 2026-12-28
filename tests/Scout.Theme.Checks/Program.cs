@@ -102,6 +102,7 @@ internal static class Program
   RenderWidgets();
   PageIconChecks.Run();
   RenderNotice();
+  PlaceTimer();RenderTimerCapsule();
   RenderWebFrames();
   GrowWelcomes();RenderMusicWelcome();RenderCalendarWelcome();
   RenderNews();
@@ -650,6 +651,45 @@ internal static class Program
    var bitmap=new RenderTargetBitmap(762,376,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"notice.png"));encoder.Save(stream);
    Console.WriteLine("PASS Aviso: icono, dos líneas y un botón, también con textos largos.");
+  }
+  // The timer on the screen: where the user left it, and out of the way of the rest.
+  void PlaceTimer()
+  {
+   var size=new Size(186,44);const double margin=16,gap=12;Rect screen=new(0,0,1536,816);
+   (Point Corner,bool Left) Find(bool left,double height,params Rect[] taken)=>Scout.TimerPlace.Find(size,screen,left,height,margin,gap,taken);
+   var free=Find(false,0.75);
+   if(free.Left||free.Corner.X!=1536-16-186||Math.Abs(free.Corner.Y-(12+0.75*(816-24-44)))>0.01||Find(true,0).Corner!=new Point(16,12)||Find(true,1).Corner.Y!=816-12-44)throw new Exception($"El temporizador no va donde se dejó: {free}.");
+   var page=new Rect(1100,500,420,200);var aside=Find(false,0.75,page);
+   if(aside.Left||aside.Corner.X!=free.Corner.X||aside.Corner.Y!=page.Top-gap-44&&aside.Corner.Y!=page.Bottom+gap)throw new Exception($"El temporizador no se aparta por su orilla: {aside}.");
+   var between=Find(false,0.75,page,new Rect(1100,page.Bottom+20,420,90));
+   if(between.Corner.Y!=page.Top-gap-44)throw new Exception($"El temporizador se mete donde no cabe: {between}.");
+   var full=Find(false,0.75,new Rect(1100,0,436,816));
+   if(!full.Left||full.Corner!=new Point(16,free.Corner.Y))throw new Exception($"Con su orilla llena, el temporizador va a la otra: {full}.");
+   if(Find(false,0.75,screen).Corner!=free.Corner)throw new Exception("Sin ningún lugar libre se queda en el suyo.");
+   var other=new Rect(1536,-200,1920,1032);var kept=Scout.TimerPlace.Keep(new(1600,300,186,44),other,gap);
+   if(!kept.Left||Scout.TimerPlace.Find(size,other,kept.Left,kept.Height,margin,gap,[]) is not {Left:true} back||Math.Abs(back.Corner.Y-300)>0.01||back.Corner.X!=1552)throw new Exception("Soltado en otra pantalla no se queda a la misma altura.");
+   if(Scout.TimerPlace.Keep(new(1500,-900,186,44),screen,gap) is not {Left:false,Height:0})throw new Exception("Soltado fuera de la pantalla no vuelve a ella.");
+   Console.WriteLine("PASS Temporizador en pantalla: guarda su orilla y su altura, y se aparta de lo que haya.");
+  }
+  void RenderTimerCapsule()
+  {
+   var now=new DateTime(2026,12,28,12,0,0,DateTimeKind.Utc);var sheet=new WrapPanel{Background=new SolidColorBrush(Color.FromRgb(70,80,96))};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   foreach(var (left,total,paused,open) in new[]{(18.4,25.0,false,false),(18.4,25.0,false,true),(4.0,25.0,true,true),(0.0,25.0,false,false),(82.5,90.0,false,false),(82.5,90.0,false,true)})
+   {
+    var clock=now;var timer=new Scout.ScoutTimer(()=>clock);timer.Start(TimeSpan.FromMinutes(total),null);clock=now.AddMinutes(total-left);if(paused)timer.Pause();
+    var capsule=new Scout.TimerCapsuleContent();capsule.Show(timer,false);capsule.Uncover(open?1:0);capsule.Width=open?capsule.Open:capsule.Closed;
+    sheet.Children.Add(new Border{Width=capsule.Width,Height=44,CornerRadius=new CornerRadius(22),Margin=new Thickness(12),Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=capsule});
+   }
+   host.Content=sheet;Layout(sheet,460,204);
+   foreach(var capsule in Find<Scout.TimerCapsuleContent>(sheet))
+   {
+    var time=Find<TextBlock>(capsule).Single();double end=time.TranslatePoint(new Point(time.ActualWidth,0),capsule).X;
+    if(end>capsule.Closed-10||end<capsule.Closed-30)throw new Exception($"El tiempo «{time.Text}» no cabe bien en su cápsula: termina en {end:0} de {capsule.Closed:0}.");
+    if(capsule.Width==capsule.Open&&(capsule.Pause.TranslatePoint(new Point(),capsule).X<end+4||capsule.Remove.TranslatePoint(new Point(32,0),capsule).X>capsule.Open-4))throw new Exception("Los botones del temporizador no caben.");
+   }
+   var bitmap=new RenderTargetBitmap(920,408,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"timer-capsule.png"));encoder.Save(stream);
+   Console.WriteLine("PASS Temporizador en pantalla: anillo, tiempo y dos botones, también con horas.");
   }
   // A list cut at both ends, and the same list resting at the top, inside a window that asks for the band.
   void RenderEdges()

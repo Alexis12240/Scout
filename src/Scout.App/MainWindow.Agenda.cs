@@ -110,6 +110,7 @@ public partial class MainWindow
         ShowLoaded().Observe("agenda-settings");
         async Task ShowLoaded(){await LoadCalendar();dialog.RefreshCalendar();}
         dialog.MayTurnOffPage=MayTurnOffPage;
+        dialog.TryTone=(tone,file)=>bell.Try(tone,file).Observe("timer-tone-try");
         ConnectAccounts(dialog);
         ConnectPermissions(dialog);
     }

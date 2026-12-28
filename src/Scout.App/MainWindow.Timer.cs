@@ -17,6 +17,9 @@ public partial class MainWindow
     readonly ScoutTimer countdown=new(()=>DateTime.UtcNow);
     DispatcherTimer? countdownClock;
     NoticeWindow? countdownNotice;
+    /// <summary>The end is being said by the bar, where the other notices go.</summary>
+    bool countdownByBar;
+    int CountdownRows=>countdownNotice is not null&&countdownByBar?1:0;
 
     static string TimerMark=>Path.Combine(ScoutSettings.DataDirectory,"timer.json");
 
@@ -24,7 +27,13 @@ public partial class MainWindow
     void ResumeCountdown()
     {
         if(countdown.Restore(TimerFile.Read(TimerMark)))WatchCountdown();
-        countdown.Changed+=()=>TimerFile.Write(TimerMark,countdown.Keep());
+        countdown.Changed+=()=>
+        {
+            TimerFile.Write(TimerMark,countdown.Keep());
+            // Whatever was answered, it no longer has to sound.
+            bell.Stop();
+            RefreshTimerCapsule();
+        };
     }
 
     /// <summary>The tall first row that offers to start what was typed, or null when it does not read as a time.</summary>
@@ -108,29 +117,39 @@ public partial class MainWindow
             LocationChanged+=(_,_)=>countdownNotice?.Follow();
             SizeChanged+=(_,_)=>countdownNotice?.Follow();
             IsVisibleChanged+=(_,_)=>RefreshSmallGlass();
+            WatchTimerRoom();
         }
         countdownClock.Start();
     }
 
     void CheckCountdown()
     {
+        RefreshTimerCapsule();
         if(exiting||!countdown.Active){countdownClock?.Stop();return;}
+        // On the second: a clock of its own would now and then skip one.
+        double rest=countdown.Left.TotalMilliseconds%1000;
+        countdownClock!.Interval=TimeSpan.FromMilliseconds(countdown.Paused||countdown.Due?1000:rest<20?rest+1010:rest+10);
         if(!countdown.Due||!Tells("timer"))return;
         var said=new Notice("TimerGlyph",EnglishLevels?"Time is up":"Se acabó el tiempo",TimerWords.Over(countdown,EnglishLevels),EnglishLevels?"5 more":"5 más",Stays:true);
         if(countdownNotice is {} shown){shown.Update(said);return;}
-        var window=new NoticeWindow(said,scale=>NoticePlace(scale));
+        var (place,fromLeft)=CountdownNoticePlace();
+        countdownByBar=!CapsuleOn;
+        var window=new NoticeWindow(said,place,fromLeft);
         countdownNotice=window;
         window.Finished+=()=>
         {
             if(ReferenceEquals(countdownNotice,window))countdownNotice=null;
             RefreshSmallGlass();
+            RefreshTimerCapsule();
         };
         window.Said.Dismissed+=()=>{countdown.Clear();window.Leave();widgetsPanel?.Refresh();};
         window.Said.Acted+=()=>{countdown.Start(TimerMore,countdown.Name);window.Leave();widgetsPanel?.Refresh();};
         var (live,material,edge)=SmallGlass(window);
         window.Open(live,material,edge);
         RefreshSmallGlass();
-        System.Media.SystemSounds.Asterisk.Play();
+        // One that ended long ago, with the computer asleep, does not call for a minute.
+        var sound=countdown.Late>TimerBell.Longest?bell.Try(settings.TimerTone,settings.TimerToneFile):bell.Ring(settings.TimerTone,settings.TimerToneFile);
+        sound.Observe("timer-bell");
     }
 
     /// <summary>Under the right end of the bar; above it when the music, the results or another notice are already there.</summary>
