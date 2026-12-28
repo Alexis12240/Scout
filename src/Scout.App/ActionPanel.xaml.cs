@@ -248,7 +248,7 @@ public partial class ActionPanel : UserControl
         if(submenuHasKeys&&e.Key is Key.Left or Key.Escape){e.Handled=true;CloseSubmenu();return;}
         if(submenuHasKeys&&e.Key is Key.Up or Key.Down){e.Handled=true;submenu.Select(e.Key==Key.Down?1:-1);return;}
         if(e.Key==Key.Right&&!submenuHasKeys&&Choices.SelectedItem is PanelAction {Opens:true} opening){e.Handled=true;OpenSubmenu(opening,true);return;}
-        if(e.Key==Key.Escape||(e.Key==Key.K&&Keyboard.Modifiers==ModifierKeys.Control)){e.Handled=true;Close();return;}
+        if(e.Key==Key.Escape||owner.Pressed(e,ShortcutMap.Actions)){e.Handled=true;Close();return;}
         if(actions.FirstOrDefault(a=>a.Matches(e)) is { } shortcut){e.Handled=true;Close();shortcut.Run();return;}
         if(e.Key==Key.Enter){e.Handled=true;Execute();return;}
         if(e.Key is Key.Down or Key.Up or Key.PageDown or Key.PageUp)

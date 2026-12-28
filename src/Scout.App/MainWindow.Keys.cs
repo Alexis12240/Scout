@@ -12,10 +12,19 @@ namespace Scout;
 /// </summary>
 public partial class MainWindow
 {
-    static readonly (string Gesture,KeyGesture Keys)[] ResultKeys=
-        [..new[]{ResultActionPlan.RevealGesture,ResultActionPlan.ElevateGesture,ResultActionPlan.CopyGesture,ResultActionPlan.InformationGesture}.Select(gesture=>(gesture,ShortcutGesture(gesture)!))];
+    static readonly string[] ResultKeys=[ResultActionPlan.RevealGesture,ResultActionPlan.ElevateGesture,ResultActionPlan.CopyGesture,ResultActionPlan.InformationGesture];
 
-    static string? ResultGesture(KeyEventArgs e)=>ResultKeys.FirstOrDefault(known=>known.Keys.Matches(null,e)).Gesture;
+    static string ResultShortcut(string gesture)=>gesture switch
+    {
+        ResultActionPlan.PreviewGesture=>ShortcutMap.Preview,
+        ResultActionPlan.RevealGesture=>ShortcutMap.Reveal,
+        ResultActionPlan.CopyGesture=>ShortcutMap.CopyPath,
+        ResultActionPlan.InformationGesture=>ShortcutMap.Information,
+        ResultActionPlan.ElevateGesture=>ShortcutMap.Elevate,
+        _=>""
+    };
+
+    string? ResultGesture(KeyEventArgs e)=>ResultKeys.FirstOrDefault(gesture=>Pressed(e,ResultShortcut(gesture)));
 
     /// <summary>The result that is on screen: the one of the big preview, which may not be in the list, or the selected one.</summary>
     ResultItem? ResultInHand()

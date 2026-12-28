@@ -48,6 +48,8 @@ public sealed class ScoutSettings
     public List<string> Roots { get; set; } = [];
     public uint HotkeyModifiers { get; set; } = 3;
     public uint HotkeyKey { get; set; } = 32;
+    /// <summary>Only the shortcuts that the user changed or added; <see cref="ShortcutMap"/> has the rest.</summary>
+    public List<ShortcutBinding> Shortcuts { get; set; } = [];
     public string Typeface { get; set; } = "Google Sans";
     public string IconPack { get; set; } = "Material Symbols";
     public string BrandShape { get; set; } = "Scout";

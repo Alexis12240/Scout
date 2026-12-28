@@ -92,12 +92,9 @@ public partial class MainWindow
         QueryBox.Text="in:\""+folder+"\" ";QueryBox.CaretIndex=QueryBox.Text.Length;QueryBox.Focus();
     }
 
-    static string ShortcutText(string gesture)=>gesture switch
-    {
-        "" => "",
-        ResultActionPlan.PreviewGesture=>UiText.Get(UiStrings.ShortcutPreview),
-        _=>string.Join(" ",gesture.Split('+').Select(key=>key=="Enter"?"↵":key))
-    };
+    /// <summary>The plan names each action by the keys it came with; what is shown and answers are the ones of the user.</summary>
+    string ShortcutText(string gesture)=>gesture.Contains('+')?Said(ResultShortcut(gesture)):gesture=="Enter"?"↵":gesture;
 
-    static KeyGesture? ShortcutGesture(string gesture)=>gesture.Contains('+')?(KeyGesture?)new KeyGestureConverter().ConvertFromInvariantString(gesture):null;
+    KeyGesture? ShortcutGesture(string gesture)
+        =>gesture.Contains('+')&&shortcuts[ResultShortcut(gesture)].Chord is {IsEmpty:false} chord?new KeyGesture(KeyInterop.KeyFromVirtualKey((int)chord.Key),(ModifierKeys)chord.Modifiers):null;
 }

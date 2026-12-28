@@ -55,8 +55,8 @@ internal static class Program
         page.Backend="Pytorch";page.NativeDevice="CPU";page.RestoreEngineSettings(settings);
         Check(page.Backend=="LlamaCpp"&&page.NativeDevice=="Integrada"&&backendChoice.SelectedItem?.ToString()=="llama.cpp Q8 · experimental"&&saves==0,"Rejected backend change restores controls without another save");
         page.Modifiers=2;page.VirtualKey=0x41;page.RestoreHotkey(settings.HotkeyModifiers,settings.HotkeyKey);
-        var hotkeyEditor=controls.OfType<ShortcutEditor>().Single(c=>c.Name=="HotkeyCapture");
-        Check(page.Modifiers==6&&page.VirtualKey==0x50&&hotkeyEditor.Content is TextBlock ht&&ht.Text.StartsWith(Hotkeys.Describe(6,0x50),StringComparison.Ordinal),"Rejected shortcut restores snapshot and editor so later settings can save");
+        var hotkeyEditor=controls.OfType<ShortcutKeys>().Single(c=>c.Name=="HotkeyCapture");
+        Check(page.Modifiers==6&&page.VirtualKey==0x50&&hotkeyEditor.Chord==new KeyChord(6,0x50)&&Walk(hotkeyEditor).OfType<TextBlock>().Select(t=>t.Text).SequenceEqual(ShortcutMap.Caps(new(6,0x50),"es-MX")),"Rejected shortcut restores snapshot and editor so later settings can save");
         Check(!controls.OfType<Button>().Any(b=>b.Content?.ToString() is "Guardar cambios" or "Cancelar")&&controls.OfType<Button>().Any(b=>b.Content?.ToString()?.StartsWith("Listo")==true),"Immediate preferences have one completion action and no save/cancel pair");
         var motion=controls.OfType<CheckBox>().Single(c=>AutomationProperties.GetName(c)=="Movimiento");motion.IsChecked=true;
         Check(page.Animations&&saves==1&&page.Device=="CUDA"&&!page.Smooth&&page.BrandColor=="Coral","Motion toggle saves immediately without overwriting other sections");

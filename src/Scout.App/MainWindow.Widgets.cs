@@ -23,7 +23,7 @@ public partial class MainWindow
 
     void Widgets_Click(object sender,RoutedEventArgs e)=>ToggleWidgets().Observe("widgets-open");
 
-    /// <summary>Opens the widgets beside the bar, or closes them (Shift+F4).</summary>
+    /// <summary>Opens the widgets beside the bar, or closes them (Ctrl G, unless the user chose other keys).</summary>
     async Task ToggleWidgets()
     {
         if(widgetsPanel is {} open){open.Leave();return;}
