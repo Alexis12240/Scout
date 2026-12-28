@@ -11,6 +11,5 @@
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <Compile Include="../../src/Scout.App/WakeWordListenerService.cs" Link="WakeWordListenerService.cs" />
     <Compile Include="../../src/Scout.App/FailureLog.cs" Link="FailureLog.cs" />
-    <Compile Include="../../src/Scout.App/OpenWakeWordEngine.cs" Link="OpenWakeWordEngine.cs" />
   </ItemGroup>
 </Project>

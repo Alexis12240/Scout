@@ -458,7 +458,6 @@ public partial class PreviewView
     void Pdf_BookmarkSelected(object sender,SelectionChangedEventArgs e){if(PdfBookmarks.SelectedItem is PdfOutlineItem bookmark)JumpPdf(bookmark.Page-1);}
     void Pdf_ZoomIn(object sender,RoutedEventArgs e)=>SetPdfZoom(zoom+.25);
     void Pdf_ZoomOut(object sender,RoutedEventArgs e)=>SetPdfZoom(zoom-.25);
-    void Pdf_Fit(object sender,RoutedEventArgs e)=>SetPdfZoom(1);
     /// <summary>Back to where the result was, after reading somewhere else.</summary>
     void Pdf_Match(object sender,RoutedEventArgs e)
     {

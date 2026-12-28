@@ -46,7 +46,6 @@ internal sealed class TalkCapsule : Window
     /// <summary>What it says now, also when it is not what it heard.</summary>
     internal string Text=>kept.Text+fresh.Text;
     internal MascotView Mascot=>mascot;
-    internal Border GlassLayer=>glass.Layer;
     internal bool Leaving=>leaving||gone;
     internal Button Offer=>button;
     /// <summary>How wide its glass is going to be.</summary>

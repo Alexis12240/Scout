@@ -101,8 +101,6 @@ internal static class LlamaRuntimeContracts
         };
     }
 
-    internal static string NativeProfileId(LlamaBackendOptions options) => BuildNativeProfile(options).Id;
-
     internal static string MediaProfileId(string textProfile, string? projectorSha256 = null)
     {
         string effectiveProjector = projectorSha256 ?? LlamaBackendOptions.PinnedProjectorSha256;

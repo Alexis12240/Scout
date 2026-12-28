@@ -211,19 +211,6 @@ public sealed class StftFrameProcessor
         }
     }
 
-    /// <summary>Flushes the remaining 1-hop overlap-add tail by feeding a zero hop.</summary>
-    public void FlushTail(Span<float> outputHop, SpectralFrameHandler? spectralCallback = null)
-    {
-        if (outputHop.Length != HopSize)
-        {
-            throw new ArgumentException($"Output hop must be exactly {HopSize} samples.", nameof(outputHop));
-        }
-
-        Span<float> zeros = stackalloc float[HopSize];
-        zeros.Clear();
-        ProcessHop(zeros, outputHop, spectralCallback);
-    }
-
     /// <summary>Resets all streaming state and cryptographically zeroes every internal audio buffer.</summary>
     public void Reset()
     {
@@ -876,17 +863,6 @@ public sealed class FarFieldAudioFrontEnd
             lock (sync)
             {
                 return currentGain;
-            }
-        }
-    }
-
-    public float NoiseFloorRms
-    {
-        get
-        {
-            lock (sync)
-            {
-                return noiseFloorRms;
             }
         }
     }

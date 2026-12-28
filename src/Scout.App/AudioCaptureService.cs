@@ -84,17 +84,6 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
     double decibels = -90;
     public double Decibels => Volatile.Read(ref decibels);
 
-    internal bool IsCapturing
-    {
-        get
-        {
-            lock (sync)
-            {
-                return capture is not null;
-            }
-        }
-    }
-
     internal static IReadOnlyList<CaptureDeviceInfo> EnumerateMicrophones() =>
         EnumerateCaptureDevices();
 

@@ -250,7 +250,7 @@ Para quien lleve el back-end (Antigravity). Las rutas son relativas al repositor
 | `src/Scout.App/Glass/` | `src/Scout.Core/` |
 | `MainWindow.xaml`, `MainWindow.Windowing.cs`, `CompactLauncher.cs` | `Semantic*.cs`, `Llama*.cs`, `NativeWorkerBackend.cs`, `EmbeddingBackend.cs` |
 | `ActionPanel.*`, `TrayMenu.cs`, `TrayPopup.cs`, `ThemePalette.cs`, `Appearance.cs`, `WindowMaterial.cs` | `Pdf*.cs`, `Media*.cs`, `PersistentMediaWorker.cs`, `DocumentInspection.cs` |
-| `PreferencesWindow.cs`, `QuickLevels.cs`, `UiIcons.cs`, `MascotView.cs`, `SmoothScroll.cs` | `Dictation*.cs`, `WakeWordListenerService.cs`, `OpenWakeWordEngine.cs`, `NativeWhisperApi.cs`, `AudioCaptureService.cs` |
+| `PreferencesWindow.cs`, `QuickLevels.cs`, `UiIcons.cs`, `MascotView.cs`, `SmoothScroll.cs` | `Dictation*.cs`, `WakeWordListenerService.cs`, `NativeWhisperApi.cs`, `AudioCaptureService.cs` |
 | `docs/DISENO_SCOUT.md` | `Ntfs*.cs`, `src/Scout.Ntfs.Service/`, `src/Scout.KeyBridge/`, `native/`, `semantic/` |
 | Suites `Layout`, `Material`, `Theme`, `LauncherState`, `Widgets` | El resto de suites |
 

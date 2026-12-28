@@ -115,11 +115,6 @@ public sealed class TextPlanLiveCache
         }
     }
 
-    internal int PendingCountSnapshot
-    {
-        get { lock (gate) return pendingRoutes.Count; }
-    }
-
     public void MarkCommitted(string path)
     {
         lock (gate)

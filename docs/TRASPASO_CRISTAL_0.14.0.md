@@ -383,6 +383,47 @@ Alexis pidió «Reproduce Eslabon Armado en YouTube Music» y se escribió «Rep
 - Una canción con su página ya es una orden completa: el dictado termina a los 0,7 s.
 - Con Kroko y seis voces sintéticas: música, de 114 a 373 pedidos bien de 594; niveles, de 271 a 290 de 324. En unas 4300 transcripciones anteriores ninguna búsqueda se tomó por música. Falta la voz de Alexis.
 
+## Más ligero y más rápido por dentro (28 de diciembre): en `feature/cristal-mas-ligero`, sin unir y sin verse en la laptop
+
+Alexis pidió buscar más cuellos de botella, aligerar, quitar lo que ya no se usa y ordenar el código por carpetas.
+
+**Peso, en MiB publicados, antes y después:** aplicación 292 → 276; ayudante del teclado 141 → 79; instalador 203 → 141; instalado, unos 733 → 592.
+
+- `Scout.KeyBridge` ya no lleva WPF: `MessageLoop.cs` hace su bucle de mensajes con Win32. `WindowsKey.cs` se comparte con la aplicación por `SCOUT_KEYBRIDGE`.
+- `Scout.Setup` usa `net10.0-windows` y no arrastra la proyección de WinRT. Las bibliotecas solo traen español e inglés.
+- Fuera el código sin ninguna llamada, incluido `OpenWakeWordEngine.cs`, que nunca se conectó. `LocalContextGraph` tampoco está conectado, pero está terminado y se queda.
+- Ojo al quitar propiedades de clases que se leen de JSON por su constructor: `SpeakerVoiceprintProfile` necesita `Centroid` y `UpdatedUtc` aunque nadie las llame.
+
+**Índice.** Medido en Linux con 33.000 archivos inventados y el ritmo de batería: primera pasada de nombres, de 98,9 s a 20,1. Con 8.250 archivos ya indexados, el repaso pasa de 14,2 s a 0,4. En Windows falta medirlo.
+
+- `UnchangedMetadataSql` leía todas las ubicaciones de la carpeta por cada archivo cuando la base no tenía estadísticas. El orden de la consulta va fijado, y `CatalogStore.Checks` lo vigila.
+- `ReusedCommands` prepara cada orden SQL una vez por pasada.
+- El turno del repaso dura 100 ms; ya no se corta además cada 100 archivos, porque cada corte paga un descanso de 40 ms.
+- `WriterGate` da la escritura en orden de llegada. Sin él, un repaso sin descansos dejaba esperando a los cambios hasta el final.
+- `SearchNames` ordena posiciones y no fichas enteras. Una palabra que está en todos los nombres, de unos 70 ms a 40, con los mismos resultados.
+- La base del trabajo pendiente ya no escribe en reposo: 30 turnos seguidos, ninguna sincronización.
+
+### Mapa de carpetas
+
+Se mueve todo de una vez, sin cambiar lo que hace, cuando estén unidas las ramas abiertas. Ensayado entero: compila igual.
+
+| `Scout.App` | Qué lleva |
+|---|---|
+| `Glass` | El motor de cristal |
+| `Ventana` | La ventana principal: abrir, cerrar, tamaño |
+| `Busqueda` | La barra, los resultados y las órdenes |
+| `VistaPrevia`, con `Pdf` y `Office` | Ver un archivo dentro de Scout |
+| `Widgets` | Calendario, temporizador, copiado |
+| `Musica` | Canciones, volumen y brillo |
+| `Paginas` | Las páginas web y sus ventanitas |
+| `Voz` | Dictado y «Hey Scout» |
+| `Semantica` | Buscar por significado |
+| `Indice` | Leer y vigilar los archivos |
+| `Descargas` | Actualizaciones y modelos |
+| `Ajustes`, `Atajos`, `Avisos`, `Favoritos`, `Almacenamiento`, `Arranque`, `Piezas` | Lo que dice su nombre |
+
+`Scout.Core` usa los mismos nombres y añade `Trabajo` (turnos y reparto en segundo plano), `Documentos`, `Pdf`, `Multimedia`, `Indice/Ntfs`, `Ordenes`, `Textos` y `Sistema`.
+
 ## Dónde está todo
 
 | Rama | Qué es |

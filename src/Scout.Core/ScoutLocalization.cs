@@ -24,6 +24,4 @@ public static class ScoutLocalization
         string value=Text(text,language);
         return arguments.Length==0?value:string.Format(CultureInfo.GetCultureInfo(NormalizeLanguage(language)),value,arguments);
     }
-    /// <summary>Every string by key, for XAML resources (<c>Ui.&lt;key&gt;</c>).</summary>
-    public static IReadOnlyDictionary<string,string> Strings(string? language)=>UiStrings.All.ToDictionary(entry=>entry.Key,entry=>Text(entry,language),StringComparer.Ordinal);
 }
