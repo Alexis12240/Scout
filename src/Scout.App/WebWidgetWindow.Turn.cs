@@ -16,7 +16,7 @@ internal sealed partial class WebWidgetWindow
     /// <summary>The page is opaque and cannot fade: it takes its place once what was there before has gone.</summary>
     const double PageArrives=WebWidgetFrame.ArriveFrom+WebWidgetFrame.ArriveSeconds;
 
-    bool turning;
+    bool turning,settling;
     /// <summary>How fast the sides of the glass were moving in the last frame, and what is left of that after it turns round.</summary>
     Swing pace;
     TurnSwing swing;
@@ -248,9 +248,16 @@ internal sealed partial class WebWidgetWindow
         turning=false;growth=1;speed=0;swing=default;pace=default;
         LeaveGuest();
         Pose(1,size);
-        Span(after);
-        Width=size.Width+Room*2;Height=size.Height+Room*2;
-        UpdateLayout();
+        // Until the window has its own size again there is no telling where the page goes.
+        settling=true;
+        try
+        {
+            Span(after);
+            Width=size.Width+Room*2;Height=size.Height+Room*2;
+            UpdateLayout();
+        }
+        finally{settling=false;}
+        FitPage();
         glass.Moved();
     }
 
