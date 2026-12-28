@@ -883,6 +883,55 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Directory.Delete(folder, true);
 }
 
+// The music goes down while the microphone is open.
+{
+    var folder = Directory.CreateTempSubdirectory("scout-music-").FullName; string note = Path.Combine(folder, "music-volume.json");
+    var music = new FakeSound("music#1", "music", 1f); var web = new FakeSound("web#1", "web", .6f); var quiet = new FakeSound("quiet#1", "quiet", .8f) { On = false };
+    var playing = new List<SoundSession> { music, web, quiet }; var faults = new List<Exception>();
+    MusicDucking New(int before = 0) => new(() => playing.ToArray(), () => note, faults.Add) { Down = TimeSpan.FromMilliseconds(16), Up = TimeSpan.FromMilliseconds(16), Before = TimeSpan.FromMilliseconds(before) };
+    static bool Near(float one, float other) => Math.Abs(one - other) < .01f;
+    static bool Soon(Func<bool> ready) { for (int i = 0; i < 300 && !ready(); i++) Thread.Sleep(10); return ready(); }
+    var ducking = New();
+    ducking.Begin();
+    Check(Soon(() => Near(music.Volume, .15f) && Near(web.Volume, .09f)) && quiet.Volume == .8f && File.Exists(note), "music: what is playing goes down, each from its own volume, and what is silent is not touched");
+    ducking.End();
+    Check(Soon(() => !File.Exists(note)) && music.Volume == 1f && web.Volume == .6f, "music: it all comes back, exactly");
+    ducking.Begin(); Soon(() => Near(music.Volume, .15f) && Near(web.Volume, .09f));
+    web.Volume = .4f; ducking.End();
+    Check(Soon(() => !File.Exists(note)) && music.Volume == 1f && web.Volume == .4f, "music: a volume that was moved meanwhile is respected");
+    web.Volume = .6f;
+
+    // Many openings and closings in a row, as when a dictation is cancelled and another begins.
+    for (int i = 0; i < 60; i++) { ducking.Begin(); if (i % 3 == 0) Thread.Sleep(i % 11); ducking.End(); if (i % 4 == 0) Thread.Sleep(i % 7); }
+    Check(Soon(() => !File.Exists(note) && music.Volume == 1f && web.Volume == .6f), $"music: opened and closed many times, it ends where it was ({music.Volume}, {web.Volume})");
+    var patient = New(before: 300); patient.Begin(); Soon(() => Near(music.Volume, .15f)); int changes = music.Changes;
+    patient.End(); Thread.Sleep(40); patient.Begin(); Thread.Sleep(400);
+    Check(Near(music.Volume, .15f) && music.Changes == changes, "music: listening again right away, it does not go up and down");
+    patient.End(); var clock = System.Diagnostics.Stopwatch.StartNew(); patient.Finish(TimeSpan.FromSeconds(2));
+    Check(music.Volume == 1f && web.Volume == .6f && clock.ElapsedMilliseconds < 250, $"music: leaving Scout gives it back at once ({clock.ElapsedMilliseconds} ms)");
+    patient.Finish(TimeSpan.FromSeconds(2));
+
+    // Another song of the same program, which Windows starts with the volume the program had.
+    ducking.Begin(); Soon(() => Near(music.Volume, .15f) && Near(web.Volume, .09f));
+    var next = new FakeSound("music#2", "music", music.Volume); playing[0] = next; ducking.End();
+    Check(Soon(() => !File.Exists(note)) && next.Volume == 1f, "music: a song that began meanwhile comes back too");
+
+    // It closes while it was low: Windows gives it that volume the next time.
+    ducking.Begin(); Soon(() => Near(next.Volume, .15f) && Near(web.Volume, .09f)); playing.Remove(next); ducking.End();
+    Check(Soon(() => web.Volume == .6f) && Soon(() => File.Exists(note) && !File.ReadAllText(note).Contains("web")), "music: what is owed to a program that closed is not forgotten");
+    var back = new FakeSound("music#3", "music", .15f); playing.Add(back);
+    ducking.Begin(); Thread.Sleep(150); Check(Near(back.Volume, .15f), "music: back again and low, it is not lowered twice");
+    ducking.End(); Check(Soon(() => back.Volume == 1f && !File.Exists(note)), "music: and it gets what it had at first");
+
+    // Scout ends badly in the middle.
+    var lost = New(); lost.Begin(); Soon(() => Near(back.Volume, .15f) && Near(web.Volume, .09f)); web.Volume = .5f;
+    var after = New(); after.Recover();
+    Check(back.Volume == 1f && web.Volume == .5f && !File.Exists(note), "music: the next Scout gives back what the one before could not");
+    File.WriteAllText(note, "{broken"); New().Recover(); Check(back.Volume == 1f && faults.Count == 1, "music: a damaged note is not a reason to fail");
+    back.Broken = true; var hurt = New(); hurt.Begin(); Check(Soon(() => Near(web.Volume, .075f)), "music: a program that fails does not stop the others"); hurt.End(); Check(Soon(() => web.Volume == .5f), "music: nor keeps them low");
+    Directory.Delete(folder, true);
+}
+
 Console.WriteLine($"OK {checks} checks passed.");
 
 sealed class QuickLevelToggleHarness
@@ -936,4 +985,14 @@ sealed class QuickLevelToggleHarness
         IsDimmed = true;
         return 0;
     }
+}
+
+sealed class FakeSound(string id, string program, float volume) : SoundSession
+{
+    public bool On = true, Broken; public int Changes;
+    float volume = volume;
+    public override string Id => id;
+    public override string Program => program;
+    public override bool Playing => On;
+    public override float Volume { get => volume; set { if (Broken) throw new InvalidOperationException("closed"); volume = value; Changes++; } }
 }

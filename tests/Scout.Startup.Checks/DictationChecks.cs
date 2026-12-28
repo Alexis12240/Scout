@@ -135,6 +135,7 @@ internal static partial class Program
 
     static async Task MicrophoneSound(string home,string wave)
     {
+        ScoutSettings.ConfigureDataDirectory(Path.Combine(home,"datos"));
         double seconds=ReadWave(wave).Length/16000d;
         async Task Play(){using var player=new System.Media.SoundPlayer(wave);player.Play();await Task.Delay(TimeSpan.FromSeconds(seconds+1));}
         var original=Spectrum(ReadWave(wave));
@@ -153,6 +154,7 @@ internal static partial class Program
             alone.Start(null,60);await Play();
             Compare(clean?"scout":"scout-plain",alone.StopAndDrain(),.88);
         }
+        await MusicGoesDown(wave);
         void Compare(string name,float[] heard,double least)
         {
             SaveWave(Path.Combine(home,name+".wav"),heard);
@@ -160,6 +162,37 @@ internal static partial class Program
             Console.WriteLine($"{name}: {same:0.000}");
             Check(same>=least,$"microphone sound: {name} is the voice that was spoken");
         }
+    }
+
+    /// <summary>With another program playing, the volume that Windows has for it goes down with the microphone open and comes back.</summary>
+    static async Task MusicGoesDown(string wave)
+    {
+        using var player=Process.Start(new ProcessStartInfo("powershell",["-NoProfile","-Command",$"$p=New-Object System.Media.SoundPlayer '{wave}';$p.PlayLooping();Start-Sleep 120"]){UseShellExecute=false})!;
+        try
+        {
+            SoundSession? Its()=>OtherSounds.Now().FirstOrDefault(sound=>sound.Playing&&sound.Id.Contains("powershell",StringComparison.OrdinalIgnoreCase));
+            async Task<bool> Reaches(Func<bool> ready){for(var end=DateTime.UtcNow.AddSeconds(20);!ready();await Task.Delay(50))if(DateTime.UtcNow>end)return false;return true;}
+            Check(await Reaches(()=>Its() is not null),"music: Windows says what another program plays");
+            string note=Path.Combine(ScoutSettings.DataDirectory,"music-volume.json");
+            Its()!.Volume=.8f;
+            bool Is(float volume)=>Its() is {} its&&Math.Abs(its.Volume-volume)<.02f;
+            Check(await Reaches(()=>Is(.8f)),"music: at its own volume");
+            using(var microphone=new AudioCaptureService())
+            {
+                var clock=Stopwatch.StartNew();
+                microphone.Start(null,60);
+                Check(await Reaches(()=>Is(.8f*MusicDucking.Left)),$"music: with the microphone open it goes down ({clock.ElapsedMilliseconds} ms)");
+                Check(File.Exists(note),"music: and what it had is written down");
+                microphone.StopAndDrain();
+                Check(await Reaches(()=>Is(.8f)&&!File.Exists(note)),"music: it comes back when it closes");
+                microphone.Start(null,60);await Reaches(()=>Is(.8f*MusicDucking.Left));microphone.Cancel();
+                Check(await Reaches(()=>Is(.8f)),"music: also when it is cancelled");
+                microphone.Start(null,60);await Reaches(()=>Is(.8f*MusicDucking.Left));
+            }
+            OtherSounds.Music.Finish(TimeSpan.FromSeconds(2));
+            Check(Is(.8f)&&!File.Exists(note),"music: and before Scout leaves");
+        }
+        finally{player.Kill(true);}
     }
 
     /// <summary>Loudness of each frequency every 10 ms.</summary>
