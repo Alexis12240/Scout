@@ -157,7 +157,7 @@ public partial class PreviewView
         }
         PdfViewPosition? saved=null;preferences?.PdfPositions.TryGetValue(hit.Path,out saved);
         if(saved is not null&&saved.Stamp==pdfStamp){zoom=PdfZoomMath.Clamp(saved.Zoom);sidebar=saved.Sidebar;}
-        ApplySidebar();LayoutPdf(false);PdfPages.UpdateLayout();pdfViewer=SmoothScroll.Find<ScrollViewer>(PdfPages);
+        ApplySidebar();LayoutPdf(false);Glass.Motion.Paper(PdfPages);PdfPages.UpdateLayout();pdfViewer=SmoothScroll.Find<ScrollViewer>(PdfPages);
         if(pdfViewer is not null)pdfSmooth=new SmoothScroll(pdfViewer){Enabled=preferences?.SmoothScrolling??true};
         int target=pdfMatchedPage is int resultPage?resultPage-1:saved is not null&&saved.Stamp==pdfStamp?saved.Page:0;
         double fraction=pdfMatchedPage is not null||saved?.Stamp!=pdfStamp?0:saved?.Fraction??0;
