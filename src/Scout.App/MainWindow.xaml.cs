@@ -166,6 +166,7 @@ public partial class MainWindow : Window
                 {
                     InitializeMediaAndHardwareWidgets();
                     ConfigureWakeWordService();
+                    MicrophoneUsers.Watch(settings.LowerMusicForOthers);
                 }
             }));
             QueueColdStartPreWarm();
@@ -2369,6 +2370,7 @@ public partial class MainWindow : Window
             dictation.Dispose();
             dictation=null;
         }
+        MicrophoneUsers.Watch(false);
         OtherSounds.Music.Finish(TimeSpan.FromSeconds(1));
         dictationEnhancer?.Dispose();dictationEnhancer=null;
         if(wakeWordService is not null)

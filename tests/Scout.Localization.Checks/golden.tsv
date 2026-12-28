@@ -3001,6 +3001,10 @@ K	Settings.LocalSearchHint	es-MX	Elimina las asociaciones guardadas entre consul
 K	Settings.LocalSearchHint	en-US	Delete saved associations between queries and files.
 K	Settings.LocalSearchHint.Brief	es-MX	Borra lo aprendido de tus búsquedas.
 K	Settings.LocalSearchHint.Brief	en-US	Erase what Scout learned from your searches.
+K	Settings.LowerMusic	es-MX	Bajar la música con otras aplicaciones
+K	Settings.LowerMusic	en-US	Lower the music for other apps
+K	Settings.LowerMusicHint	es-MX	Cuando usan el micrófono, como Chrome o una llamada. Si le hablas a Scout, baja siempre.
+K	Settings.LowerMusicHint	en-US	When they use the microphone, such as Chrome or a call. When you talk to Scout, it always goes down.
 K	Settings.MainMonitor	es-MX	Principal
 K	Settings.MainMonitor	en-US	Primary
 K	Settings.Mascot	es-MX	Mascota de Scout
@@ -6688,6 +6692,13 @@ C	scout-pref-atajo-alternativo	Category	en-US	Scout
 C	scout-pref-atajo-alternativo	Detail	es-MX	Abrir este ajuste de Scout.
 C	scout-pref-atajo-alternativo	Detail	en-US	Open this Scout setting.
 C	scout-pref-atajo-alternativo	Aliases	*	scout Atajo alternativo Alternate shortcut   Alternate shortcut · Scout
+C	scout-pref-bajar-musica	Title	es-MX	Bajar la música con otras aplicaciones · Scout
+C	scout-pref-bajar-musica	Title	en-US	Lower the music for other apps · Scout
+C	scout-pref-bajar-musica	Category	es-MX	Scout
+C	scout-pref-bajar-musica	Category	en-US	Scout
+C	scout-pref-bajar-musica	Detail	es-MX	Abrir este ajuste de Scout.
+C	scout-pref-bajar-musica	Detail	en-US	Open this Scout setting.
+C	scout-pref-bajar-musica	Aliases	*	scout Bajar la música con otras aplicaciones Lower the music for other apps musica volumen microfono llamada chrome bajar music volume microphone call lower  Lower the music for other apps · Scout
 C	scout-pref-barra-compacta	Title	es-MX	Barra compacta · Scout
 C	scout-pref-barra-compacta	Title	en-US	Compact bar · Scout
 C	scout-pref-barra-compacta	Category	es-MX	Scout
@@ -7659,36 +7670,37 @@ P	1	scout-pref-modelo-nativo
 P	2	scout-pref-movimiento
 P	3	scout-pref-entrada
 P	4	scout-pref-donde-escucha
-P	5	scout-pref-rebote
-P	6	scout-pref-oscurecimiento
-P	7	scout-pref-tema
-P	8	scout-pref-tipografia
-P	9	scout-pref-transparencia
-P	10	scout-pref-actualizaciones
-P	11	scout-pref-atajo-alternativo
-P	12	scout-pref-barra-compacta
-P	13	scout-pref-buscar-actualizaciones
-P	14	scout-pref-desplazamiento-suavizado
-P	15	scout-pref-favoritos-automaticos
-P	16	scout-pref-iconos-de-controles
-P	17	scout-pref-idioma-de-la-interfaz
-P	18	scout-pref-inicio-automatico
-P	19	scout-pref-monitor-de-apertura
-P	20	scout-pref-nucleo-de-indexacion-ntfs
-P	21	scout-pref-preferencias-de-busqueda-locales
-P	22	scout-pref-recordar-mis-elecciones-de-busqueda
-P	23	scout-pref-tecla-windows
-P	24	scout-pref-color-de-scout
-P	25	scout-pref-mascota-de-scout
-P	26	scout-pref-alcance-del-siguiente-plan
-P	27	scout-pref-busqueda-por-significado
-P	28	scout-pref-contenido-multimedia
-P	29	scout-pref-dispositivo-del-motor-nativo
-P	30	scout-pref-idioma-del-texto-en-imagenes
-P	31	scout-pref-leer-texto-de-imagenes
-P	32	scout-pref-motor
-P	33	scout-pref-ocr-selectivo-de-paginas-pdf
-P	34	scout-pref-procesamiento
-P	35	scout-pref-rutas-efectivas-del-motor
-P	36	scout-pref-transcribir-audio
-P	37	scout-pref-lo-ultimo-que-abriste
+P	5	scout-pref-bajar-musica
+P	6	scout-pref-rebote
+P	7	scout-pref-oscurecimiento
+P	8	scout-pref-tema
+P	9	scout-pref-tipografia
+P	10	scout-pref-transparencia
+P	11	scout-pref-actualizaciones
+P	12	scout-pref-atajo-alternativo
+P	13	scout-pref-barra-compacta
+P	14	scout-pref-buscar-actualizaciones
+P	15	scout-pref-desplazamiento-suavizado
+P	16	scout-pref-favoritos-automaticos
+P	17	scout-pref-iconos-de-controles
+P	18	scout-pref-idioma-de-la-interfaz
+P	19	scout-pref-inicio-automatico
+P	20	scout-pref-monitor-de-apertura
+P	21	scout-pref-nucleo-de-indexacion-ntfs
+P	22	scout-pref-preferencias-de-busqueda-locales
+P	23	scout-pref-recordar-mis-elecciones-de-busqueda
+P	24	scout-pref-tecla-windows
+P	25	scout-pref-color-de-scout
+P	26	scout-pref-mascota-de-scout
+P	27	scout-pref-alcance-del-siguiente-plan
+P	28	scout-pref-busqueda-por-significado
+P	29	scout-pref-contenido-multimedia
+P	30	scout-pref-dispositivo-del-motor-nativo
+P	31	scout-pref-idioma-del-texto-en-imagenes
+P	32	scout-pref-leer-texto-de-imagenes
+P	33	scout-pref-motor
+P	34	scout-pref-ocr-selectivo-de-paginas-pdf
+P	35	scout-pref-procesamiento
+P	36	scout-pref-rutas-efectivas-del-motor
+P	37	scout-pref-transcribir-audio
+P	38	scout-pref-lo-ultimo-que-abriste

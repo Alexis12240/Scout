@@ -355,6 +355,7 @@ Alexis eligió una sola pieza de cristal, o asomarse por la orilla de abajo, y q
 - **En Ajustes, Voz:** «Dónde te escucha» (`TalkPlace`). Por la orilla de abajo el cristal sale recto, sin ensancharse en la base.
 
 - **La música baja** mientras el micrófono está abierto y regresa al cerrarse (`MusicDucking`, `OtherSounds`), por cualquier forma de hablarle. Baja cada programa al 15 % de lo que tenía, no el volumen de Windows, así que no choca con «sube el volumen al setenta». Lo que se debe se escribe antes de tocar nada: si Scout se cierra mal, lo devuelve al volver a abrir. Un volumen que alguien movió mientras tanto se respeta.
+- **También con otras aplicaciones** (`MicrophoneUsers`): Scout duerme hasta que Windows apunta que un programa tomó o soltó el micrófono, y entonces pregunta a los micrófonos quién graba. El programa que lo usa no se baja, porque puede ser la voz de una llamada (`ProgramFamily` junta sus procesos). Por eso, si la música suena en una pestaña del mismo Chrome que tiene el micrófono, no baja: Windows les da un solo volumen. No cuentan los que lo tienen abierto todo el día, como NVIDIA Broadcast u OBS. Se apaga en Ajustes, Voz.
 
 Se prueba con `Scout.Widgets.Checks` (movimiento) y `Scout.Startup.Checks -- --talk` (cápsula, con imágenes). Falta oírlo con un micrófono de verdad.
 

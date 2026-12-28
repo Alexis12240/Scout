@@ -13831,6 +13831,20 @@
       "en-US": "When you talk to Scout without having it open."
     },
     {
+      "key": "Settings.LowerMusic",
+      "field": "SettingsLowerMusic",
+      "scope": "Scout.App",
+      "es-MX": "Bajar la música con otras aplicaciones",
+      "en-US": "Lower the music for other apps"
+    },
+    {
+      "key": "Settings.LowerMusicHint",
+      "field": "SettingsLowerMusicHint",
+      "scope": "Scout.App",
+      "es-MX": "Cuando usan el micrófono, como Chrome o una llamada. Si le hablas a Scout, baja siempre.",
+      "en-US": "When they use the microphone, such as Chrome or a call. When you talk to Scout, it always goes down."
+    },
+    {
       "key": "TalkPlace.Capsule",
       "field": "TalkPlaceCapsule",
       "scope": "Scout.App",

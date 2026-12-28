@@ -447,6 +447,7 @@ public partial class MainWindow
             if(languageChanged){ApplyUiLanguage();dialog.RefreshLanguage();}
             if(glassChanged)ApplyWindowMaterials();
             if(voiceChanged)ConfigureWakeWordService();
+            MicrophoneUsers.Watch(settings.LowerMusicForOthers&&!ManualInitialization);
             dialog.ShowBusyShortcuts(ApplyShortcuts());
             RefreshOwnWidgets();
             dialog.SetBackdropStatus(settings.UseBackdrop,backdropActive,backdropStatus.Show());

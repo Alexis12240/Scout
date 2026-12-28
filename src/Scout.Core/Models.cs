@@ -81,6 +81,8 @@ public sealed class ScoutSettings
     public bool SpeechEnhancerEnabled { get; set; } = true;
     /// <summary>Where it listens when it is called without its bar on screen; see <see cref="TalkPlaces"/>.</summary>
     public string TalkPlace { get; set; } = TalkPlaces.Capsule;
+    /// <summary>The music also goes down while another program uses the microphone; while Scout listens it always does.</summary>
+    public bool LowerMusicForOthers { get; set; } = true;
     public List<string> EnabledWebWidgets { get; set; } = [];
     /// <summary>The widgets drawn by Scout that are on. The last texts copied start off.</summary>
     public List<string> EnabledOwnWidgets { get; set; } = ["reading","tasks","machine","timer","agenda"];

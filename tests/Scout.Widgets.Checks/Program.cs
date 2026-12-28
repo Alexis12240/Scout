@@ -892,6 +892,8 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(ScoutSettings.Load(folder).TalkPlace == TalkPlaces.Capsule, "Scout listens in one piece from the start");
     var kept = ScoutSettings.Load(folder); kept.TalkPlace = TalkPlaces.Edge; kept.Save(folder);
     Check(ScoutSettings.Load(folder).TalkPlace == TalkPlaces.Edge, "Peeking out of the edge is remembered");
+    Check(kept.LowerMusicForOthers, "The music goes down for other programs from the start"); kept.LowerMusicForOthers = false; kept.Save(folder);
+    Check(!ScoutSettings.Load(folder).LowerMusicForOthers, "Turned off, it is remembered");
     kept.TalkPlace = "gone"; kept.Save(folder);
     Check(TalkPlaces.Normalize(ScoutSettings.Load(folder).TalkPlace) == TalkPlaces.Capsule, "An unknown place is the usual one");
     Directory.Delete(folder, true);
@@ -941,6 +943,32 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     var lost = New(); lost.Begin(); Soon(() => Near(back.Volume, .15f) && Near(web.Volume, .09f)); web.Volume = .5f;
     var after = New(); after.Recover();
     Check(back.Volume == 1f && web.Volume == .5f && !File.Exists(note), "music: the next Scout gives back what the one before could not");
+    // Another program uses the microphone, for long.
+    web.Volume = .6f; var call = new FakeSound("call#1", "call", .9f) { Talks = true }; playing.Add(call); int calm = call.Changes;
+    var long1 = New(); void Long(bool use) => long1.Others(use);
+    Long(true); Check(Soon(() => Near(back.Volume, .15f) && Near(web.Volume, .09f)) && call.Volume == .9f, "music: with another program at the microphone the music goes down, and the voice of the call does not");
+    var song = new FakeSound("song#1", "song", .5f); playing.Add(song); Long(true);
+    Check(Soon(() => Near(song.Volume, .075f)) && Near(back.Volume, .15f), "music: a song that begins during the call goes down too");
+    var following = new FakeSound("song#2", "song", song.Volume); playing[playing.IndexOf(song)] = following; Long(true); Thread.Sleep(60);
+    Check(Near(following.Volume, .075f), "music: and the next one of the same program is not lowered twice");
+    web.Volume = .3f; for (int i = 0; i < 5; i++) { Long(true); Thread.Sleep(20); }
+    Check(web.Volume == .3f, "music: turned up by hand during the call, it stays as it was left");
+    long1.Begin(); Thread.Sleep(40); long1.End(); Thread.Sleep(80);
+    Check(Near(back.Volume, .15f) && web.Volume == .3f, "music: Scout listening during the call does not bring it back up, nor touches what was moved");
+    back.Talks = true; Long(true); Check(Soon(() => back.Volume == 1f), "music: a program that joins the call gets its volume back");
+    Long(false); Check(Soon(() => !File.Exists(note)) && following.Volume == .5f && back.Volume == 1f && web.Volume == .3f && call.Changes == calm, "music: when they hang up it all comes back, and the call was never touched");
+    Long(true); Soon(() => Near(following.Volume, .075f)); long1.Finish(TimeSpan.FromSeconds(2)); Check(following.Volume == .5f && !File.Exists(note), "music: leaving Scout during a call gives it back too");
+    back.Talks = false; web.Volume = .6f; playing.Remove(call); playing.Remove(following);
+
+    // Which processes are the same program.
+    var tree = new Dictionary<int, (int, string)> { [10] = (4, "explorer.exe"), [20] = (10, "chrome.exe"), [21] = (20, "chrome.exe"), [22] = (20, "chrome.exe"), [30] = (10, "Scout.exe"), [31] = (30, "msedgewebview2.exe"), [32] = (31, "msedgewebview2.exe"),
+        [40] = (10, "ms-teams.exe"), [41] = (40, "msedgewebview2.exe"), [42] = (41, "msedgewebview2.exe"), [50] = (30, "Spotify.exe"), [60] = (61, "loop.exe"), [61] = (60, "loop.exe"), [70] = (999, "alone.exe") };
+    int Root(int id) => ProgramFamily.Root(id, one => tree.TryGetValue(one, out var found) ? found : null);
+    Check(Root(21) == 20 && Root(22) == 20 && Root(20) == 20, "microphone: a browser that records and plays from two processes is one program");
+    Check(Root(42) == 40 && Root(41) == 40 && Root(32) == 30, "microphone: the web pages of a program are that program");
+    Check(Root(50) == 50 && Root(70) == 70 && Root(12345) == 12345 && Root(60) is 60 or 61, "microphone: one opened from another is not the other, and nothing goes round for ever");
+    Check(ProgramFamily.AlwaysListens("nvidia broadcast.exe") && !ProgramFamily.AlwaysListens("chrome.exe") && !ProgramFamily.AlwaysListens(null), "microphone: what keeps it all day does not count");
+
     // Somebody has the note open for a moment, as an antivirus does.
     web.Volume = .6f; var busy = New(); busy.Begin(); Soon(() => Near(back.Volume, .15f) && Near(web.Volume, .09f));
     var held = new FileStream(note, FileMode.Open, FileAccess.Read, FileShare.None); busy.End();
@@ -1008,10 +1036,11 @@ sealed class QuickLevelToggleHarness
 
 sealed class FakeSound(string id, string program, float volume) : SoundSession
 {
-    public bool On = true, Broken; public int Changes;
+    public bool On = true, Broken, Talks; public int Changes;
     float volume = volume;
     public override string Id => id;
     public override string Program => program;
     public override bool Playing => On;
+    public override bool Speaking => Talks;
     public override float Volume { get => volume; set { if (Broken) throw new InvalidOperationException("closed"); volume = value; Changes++; } }
 }
