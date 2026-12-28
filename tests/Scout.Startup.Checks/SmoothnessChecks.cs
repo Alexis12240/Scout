@@ -47,6 +47,8 @@ internal static partial class Program
         try
         {
             for(int i=0;i<40;i++)File.WriteAllText(Path.Combine(library,$"smoothprobe{i:D2}.txt"),string.Join("\n",Enumerable.Range(0,200).Select(n=>$"smoothprobe line {n} of {i}")));
+            string big=Path.Combine(library,"longprobe.json");
+            File.WriteAllText(big,"[\n"+string.Join(",\n",Enumerable.Range(0,1900).Select(n=>$"  {{ \"id\": {n}, \"kind\": \"{(n%5==0?"longprobe":"other")}\", \"note\": \"line number {n}\" }}"))+"\n]");
             await store.IndexMetadataAsync([library],null,CancellationToken.None);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256,CancellationToken.None)>0){}
             var query=(TextBox)Get(window,"QueryBox")!;var list=(ListBox)Get(window,"Results")!;
             var side=(FrameworkElement)Get(window,"PreviewHost")!;var column=(ColumnDefinition)Get(window,"PreviewColumn")!;
@@ -100,6 +102,26 @@ internal static partial class Program
             await Part("make big",async()=>{Call(window,"ShowPreview");await Until(()=>(bool)Get(window,"previewOpen")!,"the document made big");await Task.Delay(500);});
             await Part("go back",async()=>{Call(window,"BackFromPreview");await Until(()=>!(bool)Get(window,"previewOpen")!,"back to the list");await Task.Delay(500);});
             Check(Math.Abs(column.ActualWidth/room-.45)<.01&&((FrameworkElement)Get(window,"LauncherPanel")!).Opacity==1,"smooth: back from the big document everything is in its place");
+
+            // A long file, with its matches all over it.
+            RichTextBox? Page()=>(RichTextBox?)Document()?.FindName("Text");
+            string Middle(){var box=Page()!;var at=box.GetPositionFromPoint(new Point(60,box.ViewportHeight/2),true);return new System.Windows.Documents.TextRange(at.Paragraph!.ContentStart,at.Paragraph.ContentEnd).Text;}
+            await Part("long file",async()=>
+            {
+                query.Text="longprobe";
+                await Until(()=>list.Items.OfType<Scout.ResultItem>().Any(item=>item.Hit.Path==big),"the long file in the list");
+                list.SelectedItem=list.Items.OfType<Scout.ResultItem>().First(item=>item.Hit.Path==big);
+                await Until(()=>Page()?.Document.Blocks.Count>20&&((TextBlock)Document()!.FindName("Place")).Text.Contains("380"),"the long file at the side, with all its matches counted");
+                await Task.Delay(1200);
+            });
+            Check(Page()!.Document.Blocks.Count<600,$"smooth: at the side only what is near is drawn ({Page()!.Document.Blocks.Count} of 1902 lines)");
+            int drawn=Page()!.Document.Blocks.Count;Page()!.ScrollToEnd();
+            await Until(()=>Page()!.Document.Blocks.Count>drawn+20,"more of the file when it is scrolled");
+            Page()!.ScrollToHome();await Task.Delay(300);string reading=Middle();
+            await Part("make it big",async()=>{Call(window,"ShowPreview");await Until(()=>Page()!.Document.Blocks.Count>=1902,"all of the file when it is big");await Task.Delay(300);});
+            Page()!.ScrollToVerticalOffset(Page()!.ExtentHeight/2);await Task.Delay(200);
+            Check(Page()!.Document.Blocks.Count==1902&&Middle()!=reading,"smooth: made big it is whole");
+            Call(window,"BackFromPreview");await Until(()=>!(bool)Get(window,"previewOpen")!,"back from the long file");
 
             var frames=(Scout.FrameLog)Get(window,"Frames")!;
             // Nobody touches the keyboard here, so Scout itself stops looking.

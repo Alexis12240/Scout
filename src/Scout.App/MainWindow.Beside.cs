@@ -51,6 +51,14 @@ public partial class MainWindow
         BrowserPanel.IsVisibleChanged += (_, _) => CoverBeside(BrowserPanel.IsVisible);
     }
 
+    /// <summary>The first preview reads all its parts. Left for a moment without use, that does not stop the first search.</summary>
+    async Task WarmPreview()
+    {
+        do await Task.Delay(1500); while (ForegroundUse.Active && !exiting);
+        if (exiting || previewCardBuilds > 0) return;
+        await Dispatcher.InvokeAsync(() => new PreviewView(settings).Dispose(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+    }
+
     /// <summary>A page of the web is a window of its own: it has to go away for anything of Scout to be seen over it.</summary>
     void CoverBeside(bool covered)
     {
