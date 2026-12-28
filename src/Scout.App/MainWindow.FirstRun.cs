@@ -1,11 +1,14 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Windows;
+using System.Windows.Controls;
 using Scout.Core;
+using Scout.Glass;
 namespace Scout;
 
 /// <summary>The first time Scout opens: the wizard, with the voice and the services in it. Everything can be skipped, and
-/// what was left halfway goes on where it was.</summary>
+/// what was left halfway goes on where it was. After an update, a short greeting, once for each version.</summary>
 public partial class MainWindow
 {
     const int VoiceStep=2,LastStep=3;
@@ -52,5 +55,38 @@ public partial class MainWindow
     {
         try{File.Delete(FirstRunMark);}
         catch(Exception error) when(error is IOException or UnauthorizedAccessException){FailureLog.RecordTolerated(error,"first-run-mark");}
+    }
+
+    /// <summary>The greeting after an update. It asks for nothing that was already set up.</summary>
+    internal void ShowWhatsNew()
+    {
+        if(exiting)return;
+        string version=CurrentAppVersion();
+        var view=new UpdateGreeting(version,settings.UILanguage);
+        view.SetMascotColor(settings.BrandColor);
+        view.Started+=()=>CloseInternalPage();
+        view.EverythingWanted+=ShowEverythingNew;
+        ShowInternalPage(UiText.Get(UiStrings.WhatsNewTitle),PageCard.Page(view),()=>MarkVersionSeen(version));
+    }
+
+    /// <summary>The whole list of what changed; going back returns to the greeting.</summary>
+    void ShowEverythingNew()
+    {
+        if(exiting)return;
+        string version=CurrentAppVersion();
+        var view=new WhatsNewView();
+        view.LoadForVersion(string.IsNullOrEmpty(version)?ReleaseNotesCatalog.CurrentBuiltInVersion:version,null,settings.UILanguage);
+        view.SetMascotColor(settings.BrandColor);
+        view.Dismissed+=()=>CloseInternalPage();
+        ShowInternalPage(UiText.Get(UiStrings.WhatsNewTitle),PageCard.Page(view));
+        internalPageBack=()=>{CloseInternalPage(false);ShowWhatsNew();return true;};
+    }
+
+    void MarkVersionSeen(string version)
+    {
+        if(string.IsNullOrEmpty(version)||string.Equals(settings.LastSeenVersion,version,StringComparison.OrdinalIgnoreCase))return;
+        settings.LastSeenVersion=version;
+        try{settings.Save();}
+        catch(Exception error){FailureLog.RecordTolerated(error,"whatsnew-save");}
     }
 }

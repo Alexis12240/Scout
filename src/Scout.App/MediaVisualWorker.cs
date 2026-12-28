@@ -213,7 +213,7 @@ internal static class MediaVisualWorker
                     // Windows rejects some readable AES-256 PDFs. Rebuild only the requested
                     // page in a disposable stream using the existing PDF parser. Password-
                     // protected documents still require their password; originals stay intact.
-                    using var source = UglyToad.PdfPig.PdfDocument.Open(request.Path);
+                    using var source = UglyToad.PdfPig.PdfDocument.Open(Scout.Core.SharedFile.ReadAllBytes(request.Path));
                     total = source.NumberOfPages;
                     if (request.Page >= total)
                     {

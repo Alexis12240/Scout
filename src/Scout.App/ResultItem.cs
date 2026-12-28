@@ -163,6 +163,16 @@ internal sealed partial class ResultItem : System.ComponentModel.INotifyProperty
     public Visibility FallbackVisibility=>icon is null ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>A picture that is not the one of a file, such as the icon of a web page.</summary>
     internal void ShowIcon(ImageSource picture){icon=picture;PropertyChanged?.Invoke(this,new(nameof(Icon)));PropertyChanged?.Invoke(this,new(nameof(FallbackVisibility)));}
+    /// <summary>The same row in another group. What an order says about itself and the icon of its page go along; the
+    /// rest of the rows ask for theirs again.</summary>
+    internal ResultItem InGroup(string group)
+    {
+        var copy=new ResultItem(Hit,group,Command);
+        if(WidgetOrders.Of(Command?.Id) is null)return copy;
+        if(feedback is not null)copy.SetFeedback(feedback);
+        if(icon is not null)copy.ShowIcon(icon);
+        return copy;
+    }
     /// <summary>Reloads an icon already shown; rows never bound load on first display.</summary>
     internal void RefreshIcon(){if(iconRequested)LoadIcon();}
     async void LoadIcon()
@@ -187,7 +197,7 @@ internal sealed partial class ResultItem : System.ComponentModel.INotifyProperty
     public ResultItem(Hit hit,string group,CommandSpec? command=null)
     {
         Hit=hit;Group=group;Command=command;
-        subtitle=command?.Category==CommandCategories.Scout?"Scout · "+command.Detail:command?.Category ?? (hit.Kind is HitKinds.File or HitKinds.Folder ? hit.Path : hit.Kind==HitKinds.Web ? "Google" : "");
+        subtitle=command?.Category==CommandCategories.Scout?"Scout · "+command.Detail:command?.Category ?? (group==ResultGroups.Opened ? hit.Project : hit.Kind is HitKinds.File or HitKinds.Folder ? hit.Path : hit.Kind==HitKinds.Web ? "Google" : "");
         if(hit.Media is not null)
         {
             subtitle=ResultText.MediaSubtitle(hit);

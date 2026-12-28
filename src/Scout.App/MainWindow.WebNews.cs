@@ -33,6 +33,7 @@ public partial class MainWindow
         WatchAgenda();
         WatchOwn();
         ResumeCountdown();
+        WatchDictation();WatchTalk();
         IsVisibleChanged+=(_,_)=>RefreshSmallGlass();
         Closed+=(_,_)=>{newsWatch.Stop();newsNotice?.Leave(atOnce:true);clipboardWatch?.Dispose();DropAwayGlass();};
     }
@@ -45,7 +46,7 @@ public partial class MainWindow
         if(WebWidgetPage.Paused){RefreshNews();return;}
         foreach(var page in watched)
         {
-            if(webWidgets.ContainsKey(page.Id)||InLargePanel(page)||!CloseLargeTab(page.Id))continue;
+            if(webWidgets.ContainsKey(page.Id)||InLargePanel(page)&&!LargePanelSleeps||!CloseLargeTab(page.Id))continue;
             var window=WebWindowFor(page);
             window.Announces=true;window.Quotes=settings.QuotingWidgets.Contains(page.Id);
             window.StartAsleep();
@@ -55,6 +56,17 @@ public partial class MainWindow
 
     /// <summary>Some pages only work in one place at a time, and the large panel uses the same session.</summary>
     bool InLargePanel(WebWidgetDescriptor page)=>webVisible&&PageIcons.Owner(browser?.Source?.ToString())?.Id==page.Id;
+
+    /// <summary>With Scout hidden the large panel goes to sleep after a while, and asleep it hears nothing: from then on its page
+    /// is watched like the others.</summary>
+    bool LargePanelSleeps
+    {
+        get
+        {
+            try{return !IsVisible&&browser?.CoreWebView2 is {IsSuspended:true};}
+            catch(Exception error) when(Gone(error)){return false;}
+        }
+    }
 
     IReadOnlyList<WebWidgetWindow> PagesWithNews()=>webWidgets.Values.Where(window=>window.Announces&&window.News.Any).ToArray();
 
@@ -66,8 +78,9 @@ public partial class MainWindow
         newsPage=window.Page;
         var said=NewsNotice(window);
         if(newsNotice is {} shown){shown.Update(said);return;}
-        var notice=new NoticeWindow(said,scale=>NoticePlace(scale,countdownNotice is null?0:1));
+        var notice=new NoticeWindow(said,scale=>NoticePlace(scale,CountdownRows));
         newsNotice=notice;
+        notice.Dropped+=AskTimerRoom;
         notice.Finished+=()=>{if(ReferenceEquals(newsNotice,notice))newsNotice=null;RefreshSmallGlass();};
         notice.Said.Dismissed+=()=>notice.Leave();
         notice.Said.Acted+=()=>{notice.Leave();if(newsPage is {} page)OpenWebWindow(page).Observe("web-news");};
@@ -100,7 +113,7 @@ public partial class MainWindow
 
     /// <summary>Not over a presentation, a game or a film in full screen, nor when Windows asks for quiet: then there is
     /// only the icon.</summary>
-    static bool Interruptible()=>SHQueryUserNotificationState(out int state)!=0||state==AcceptsNotifications;
+    static Func<bool> Interruptible=()=>SHQueryUserNotificationState(out int state)!=0||state==AcceptsNotifications;
     const int AcceptsNotifications=5;
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("shell32.dll")]static extern int SHQueryUserNotificationState(out int state);
 }

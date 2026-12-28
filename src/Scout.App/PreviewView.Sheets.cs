@@ -67,7 +67,7 @@ public partial class PreviewView
     async Task FindInWorkbookAsync(WorkbookLook book, Hit hit, string query, string? typed, int fromSheet, CancellationToken token)
     {
         static bool Has(SheetCell cell, IReadOnlyList<string> words) => cell.Text.Length > 0 && (ContainsAnyTerm(cell.Text, words) || cell.Raw is { } raw && ContainsAnyTerm(raw, words));
-        var (terms, cells) = await Task.Run(() =>
+        var (terms, cells, place) = await Task.Run(() =>
         {
             var words = typed is not null ? [typed] : DocumentTerms(hit, query, some => book.Sheets.Any(s => s.Cells.Values.Any(cell => Has(cell, some))));
             var found = new List<(int, int, int)>();
@@ -78,7 +78,12 @@ public partial class PreviewView
                 // What is hidden in the sheet cannot be shown, so it does not count.
                 found.AddRange(sheet.Cells.Where(c => c.Key.Row < sheet.Rows.Length && c.Key.Column < sheet.Columns.Length && sheet.Rows[c.Key.Row] > 0 && sheet.Columns[c.Key.Column] > 0 && Has(c.Value, words)).Select(c => (s, c.Key.Row, c.Key.Column)).Order());
             }
-            return (words, found);
+            if (typed is not null) return (words, found, null);
+            // The index keeps the numbers as they are, not as the sheet shows them.
+            var all = book.Sheets.SelectMany((sheet, s) => sheet.Cells
+                .Where(c => c.Value.Text.Length > 0 && c.Key.Row < sheet.Rows.Length && c.Key.Column < sheet.Columns.Length && sheet.Rows[c.Key.Row] > 0 && sheet.Columns[c.Key.Column] > 0)
+                .OrderBy(c => c.Key).Select(c => (s, c.Key.Row, c.Key.Column, c.Value.Raw ?? c.Value.Text))).ToArray();
+            return (words, found, PassageInCells(all, hit, query, fromSheet, found, token));
         }, token);
         if (token.IsCancellationRequested) return;
 
@@ -90,7 +95,16 @@ public partial class PreviewView
         for (int s = 0; s < sheetTabButtons.Count; s++)
             sheetTabButtons[s].Content = book.Sheets[s].Name + (excelMatches.Any(m => m.SheetIndex == s) ? " •" : "");
 
-        int start = excelMatches.FindIndex(m => m.SheetIndex >= Math.Max(0, fromSheet));
+        if (place is { } cell && !excelMatches.Contains(cell))
+        {
+            SelectExcelSheet(cell.Sheet);
+            ShowCount();
+            var board = sheetBoard;
+            board?.Show(cell.Row, cell.Column);
+            _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => { if (currentExcelMatchIndex < 0 && ReferenceEquals(board, sheetBoard)) board?.Show(cell.Row, cell.Column); });
+            return;
+        }
+        int start = place is { } there ? excelMatches.IndexOf(there) : excelMatches.FindIndex(m => m.SheetIndex >= Math.Max(0, fromSheet));
         if (start < 0 && excelMatches.Count > 0) start = 0;
         SelectExcelSheet(start >= 0 ? excelMatches[start].SheetIndex : fromSheet >= 0 ? fromSheet : book.Active);
         if (start >= 0) JumpToCellMatch(start);

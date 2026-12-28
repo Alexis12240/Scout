@@ -8,6 +8,28 @@ public sealed record IndexedContentEvidence(string State, string Profile, string
 public sealed partial class IndexStore
 {
     /// <summary>Only persisted, revision-bound evidence; never infer a page/time from a score.</summary>
+    /// <summary>The page or slide where the excerpt of a result was read, or null when it is not known.
+    /// It also answers for a scanned page, which has no letters of its own to look in.</summary>
+    public int? IndexedPageOf(string path, string? excerpt, string? query, CancellationToken token = default)
+    {
+        if (string.IsNullOrWhiteSpace(excerpt) || !CanAccessPath(path) || !IsObservedPathCurrent(path)) return null;
+        string body;
+        ExtractionUnit[] units;
+        using (var db = Open())
+        using (var command = db.CreateCommand())
+        {
+            command.CommandText = "SELECT f.body,e.units_json FROM files f JOIN catalog_extraction e ON e.path=f.path AND e.stamp=f.stamp AND e.bytes=f.bytes AND e.body_version=f.body_version WHERE f.path=$p AND f.stamp=f.body_stamp";
+            command.Parameters.AddWithValue("$p", path);
+            using var row = command.ExecuteReader();
+            if (!row.Read() || row.IsDBNull(0) || row.IsDBNull(1)) return null;
+            body = row.GetString(0);
+            try { units = JsonSerializer.Deserialize<ExtractionUnit[]>(row.GetString(1)) ?? []; }
+            catch (JsonException) { return null; }
+        }
+        var pages = units.Where(u => u.Page is > 0 && u.StartUtf16 >= 0 && u.LengthUtf16 > 0 && u.StartUtf16 + u.LengthUtf16 <= body.Length).OrderBy(u => u.StartUtf16).ToArray();
+        return PassageLocator.Find(pages.Select(u => body.Substring(u.StartUtf16, u.LengthUtf16)).ToArray(), excerpt, query, token) is { } found ? pages[found.Piece].Page : null;
+    }
+
     public IndexedContentEvidence ContentEvidenceFor(string path, string excerpt)
     {
         IndexedContentEvidence Empty(string state) => new(state, "", "", "", [], []);

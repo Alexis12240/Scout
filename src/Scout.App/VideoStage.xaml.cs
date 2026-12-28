@@ -27,8 +27,7 @@ public partial class VideoStage : UserControl
     /// <summary>How close the pointer has to be to a moment, in DIPs.</summary>
     const double Near = 8;
 
-    static readonly TimeSpan FadeTime = TimeSpan.FromMilliseconds(200);
-    static readonly Brush Amber = Frozen(Color.FromRgb(0xFF, 0xB9, 0x28));
+    static readonly Brush Amber = Frozen(ThemePalette.Amber);
 
     readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromMilliseconds(100) };
     readonly DispatcherTimer rest = new() { Interval = TimeSpan.FromSeconds(2) };
@@ -253,7 +252,9 @@ public partial class VideoStage : UserControl
 
     static void Label(Button button, string icon, UiString text)
     {
-        button.SetResourceReference(ContentProperty, icon);
+        if (button.Content is { } before && !Equals(before, button.TryFindResource(icon)))
+            IconSwap.Turn(button, () => button.SetResourceReference(ContentProperty, icon));
+        else button.SetResourceReference(ContentProperty, icon);
         button.SetResourceReference(ToolTipProperty, "Ui." + text.Key);
         button.SetResourceReference(AutomationProperties.NameProperty, "Ui." + text.Key);
     }
@@ -303,8 +304,7 @@ public partial class VideoStage : UserControl
         if (!visible) return;
         foreach (var button in Middle.Children.OfType<Button>()) IconBend.Appear(button);
 
-        static void Fade(UIElement element, double to) => element.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(to, Motion.Level == MotionLevel.None ? TimeSpan.Zero : FadeTime));
+        static void Fade(UIElement element, double to) => element.BeginAnimation(OpacityProperty, Motion.FadeVideo(to));
     }
 
     void Arrange()
@@ -449,7 +449,6 @@ public partial class VideoStage : UserControl
     void Toggle()
     {
         SetPlaying(!playing);
-        IconBend.Tap(PlayButton);
     }
     void Back_Click(object sender, RoutedEventArgs e) { JumpBy(-10); Show(true); IconBend.Tap(BackButton); }
     void Forward_Click(object sender, RoutedEventArgs e) { JumpBy(10); Show(true); IconBend.Tap(ForwardButton); }

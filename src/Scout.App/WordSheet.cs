@@ -11,9 +11,30 @@ using static Scout.OfficeXml;
 namespace Scout;
 
 /// <param name="Font">Null when the document does not say it.</param>
-internal sealed record WordRun(string Text, double Size, bool Bold, bool Italic, bool Underline, bool Strike, Ink Color, Ink? Marker, string? Font, int Raised);
+internal sealed record WordRun(string Text, double Size, bool Bold, bool Italic, bool Underline, bool Strike, Ink Color, Ink? Marker, string? Font, int Raised)
+{
+    /// <summary>What is added between letters.</summary>
+    public double Spacing { get; init; }
+    /// <summary>PAGE or NUMPAGES when the text is a number that depends on the page.</summary>
+    public string? Field { get; init; }
+}
 /// <summary>A picture or a chart in the text. One that floats keeps to a side and lets the text go round it.</summary>
-internal sealed record WordFigure(PicturePaint? Picture, SlideChart? Chart, double Width, double Height, string Side);
+internal sealed record WordFigure(PicturePaint? Picture, SlideChart? Chart, double Width, double Height, string Side)
+{
+    /// <summary>Null when it is one more letter of its line.</summary>
+    public WordPlace? Place { get; init; }
+}
+/// <summary>Where something that is not in the line goes: from what it is measured, to which side it goes, or how far it is.</summary>
+/// <param name="Wrap">square, topAndBottom, or none when the text pays no attention to it.</param>
+internal sealed record WordPlace(string FromX, string? AlignX, double X, string FromY, string? AlignY, double Y, string Wrap, bool Behind);
+/// <summary>A box with its own text, or only a shape. What is in a group keeps its place inside it.</summary>
+internal sealed record WordFrame(double Width, double Height, WordPlace? Place, IReadOnlyList<WordItem> Blocks, Ink? Fill, WordEdge? Line, string Shape, bool Flip, WordEdges4 Pad, string Anchor, bool Grows)
+{
+    public IReadOnlyList<(double X, double Y, object Part)> Inside { get; init; } = [];
+}
+internal readonly record struct WordEdges4(double Left, double Top, double Right, double Bottom);
+/// <param name="Align">left, center, right, decimal or bar.</param>
+internal sealed record WordTab(double At, string Align, string Leader);
 
 internal sealed record WordEdge(Ink Color, double Width);
 /// <summary>Left, top, right and bottom.</summary>
@@ -26,15 +47,39 @@ internal sealed record WordParagraph(IReadOnlyList<object> Parts, string Align, 
     WordRun? Mark, double Hanging, int Heading, Ink? Shade, WordEdges? Edges, double Size) : WordItem
 {
     public string Text { get; } = string.Concat(Parts.OfType<WordRun>().Select(r => r.Text));
+    public IReadOnlyList<WordTab> Tabs { get; init; } = [];
+    /// <summary>What goes after the mark: tab, space or nothing.</summary>
+    public string Suffix { get; init; } = "tab";
+    public bool KeepNext { get; init; }
+    public bool KeepLines { get; init; }
+    public bool Widows { get; init; } = true;
 }
 internal sealed record WordTableCell(IReadOnlyList<WordItem> Blocks, Ink? Fill, WordEdges Edges, double Left, double Top, double Right, double Bottom, int Columns, int Rows, string Anchor);
 internal sealed record WordTable(IReadOnlyList<double> Columns, IReadOnlyList<IReadOnlyList<WordTableCell>> Rows, string Align, double Indent) : WordItem
 {
     /// <summary>The least that each row measures, or 0 when it is as high as its text.</summary>
     public IReadOnlyList<double> Heights { get; init; } = [];
+    /// <summary>The rows that measure what they say, whatever is in them.</summary>
+    public IReadOnlyList<bool> Exact { get; init; } = [];
+    public IReadOnlyList<bool> Whole { get; init; } = [];
+    /// <summary>The first rows, which are drawn again in each page.</summary>
+    public int Heads { get; init; }
+    /// <summary>For a table that is placed on its own: from what its left side is measured, to which side it goes, or how far it is.</summary>
+    public (string From, string? Align, double X)? Place { get; init; }
 }
 /// <summary>Where another page starts.</summary>
-internal sealed record WordPage(int Number) : WordItem;
+/// <param name="Seen">Only where Word ended the page the last time: nobody asked for it.</param>
+internal sealed record WordPage(int Number, bool Seen = false) : WordItem;
+/// <summary>The end of a section: what follows has the paper of the next one.</summary>
+internal sealed record WordSectionEnd : WordItem;
+
+/// <summary>A part of the document with its own paper, header and footer.</summary>
+internal sealed record WordSection(double Width, double Height, WordEdges4 Margins, double HeaderAt, double FooterAt, bool Continuous, int Columns, double Gap, bool FirstApart,
+    IReadOnlyList<WordItem> Header, IReadOnlyList<WordItem> Footer, IReadOnlyList<WordItem> FirstHeader, IReadOnlyList<WordItem> FirstFooter)
+{
+    /// <summary>Of each column, when they are not all the same.</summary>
+    public IReadOnlyList<(double Width, double Gap)> Widths { get; init; } = [];
+}
 
 /// <summary>
 /// A Word document as it looks: its paper, and each paragraph, table and picture with what it takes from its styles, its lists and its theme.
@@ -44,6 +89,13 @@ internal sealed class WordSheet
 {
     public double Width { get; private init; }
     public (double Left, double Top, double Right, double Bottom) Margins { get; private init; }
+    public IReadOnlyList<WordSection> Sections { get; private init; } = [];
+    /// <summary>The distance between the tabs that nobody placed.</summary>
+    public double TabStep { get; private init; } = 48;
+    /// <summary>In the older documents it is the text of a table, and not its border, that is in line with the rest.</summary>
+    public bool TablesOut { get; private init; }
+    /// <summary>Whether the space after a paragraph and the one before the next add up. As a rule only the larger one counts.</summary>
+    public bool AddsSpaces { get; private init; }
     public IReadOnlyList<WordItem> Header { get; private init; } = [];
     public IReadOnlyList<WordItem> Blocks { get; private init; } = [];
     public IReadOnlyList<WordItem> Footer { get; private init; } = [];
@@ -60,7 +112,8 @@ internal sealed class WordSheet
 
     sealed class Reader(OfficePackage package, int maxBlocks, CancellationToken token)
     {
-        const string Main = "word/document.xml";
+        // Word on the web gives it other names.
+        readonly string Main = package.LinkOf("", "/officeDocument") ?? "word/document.xml";
         readonly Dictionary<string, XElement> styles = new();
         readonly Dictionary<string, List<XElement>> chains = new();
         readonly Dictionary<string, (XElement Shape, string Id, Dictionary<int, XElement> Own)> lists = new();
@@ -98,26 +151,53 @@ internal sealed class WordSheet
                         lists[id] = (known, shape, number.Elements().Where(e => e.Name.LocalName == "lvlOverride").GroupBy(e => (int)Num(e, "ilvl", 0)).ToDictionary(g => g.Key, g => g.First()));
             }
 
-            var section = body.Descendants().FirstOrDefault(e => e.Name.LocalName == "sectPr");
-            double width = Twips(section?.Child("pgSz"), "w", 12240);
-            var margin = section?.Child("pgMar");
-            double Side(string name, double usual) => Math.Clamp(Math.Abs(Twips(margin, name, usual)), 0, width * 0.4);
-            var margins = (Side("left", 1440), Side("top", 1440), Side("right", 1440), Side("bottom", 1440));
-            if (width < 100) return null;
-            room = Math.Max(60, width - margins.Item1 - margins.Item3);
+            var settings = package.LinkOf(Main, "/settings") is { } settingsPath ? package.Part(settingsPath) : null;
+            var ends = body.Elements().SelectMany(e => e.Name.LocalName == "sectPr" ? [e] : e.Descendants().Where(d => d.Name.LocalName == "sectPr" && d.Parent?.Name.LocalName == "pPr")).ToList();
+            var section = ends.FirstOrDefault();
+            var margins = Margins(section, out double width, out double tall);
+            if (width < 100 || tall < 100) return null;
+            room = Math.Max(60, width - margins.Left - margins.Right);
 
             var found = Blocks(body, Main, null, 0);
             int saved = package.LinkOf("", "/extended-properties") is { } about ? (int)(double.TryParse(package.Part(about)?.Child("Pages")?.Value, NumberStyles.None, CultureInfo.InvariantCulture, out double count) ? count : 0) : 0;
-            List<WordItem> Edge(string kind)
+            var sections = new List<WordSection>();
+            foreach (var end in ends.DefaultIfEmpty(new XElement("sectPr")))
             {
-                bool first = section?.Child("titlePg") is { } own && On(own);
-                var references = section?.Elements().Where(e => e.Name.LocalName == kind + "Reference").ToList() ?? [];
-                var wanted = references.FirstOrDefault(e => Value(e, "type") == (first ? "first" : "default"));
-                if (package.Link(Main, OfficePackage.Relation(wanted ?? new XElement("none"), "id")) is not { } path || package.Part(path) is not { } part) return [];
-                var all = Blocks(part, path, null, 0);
-                return all.Any(b => b is WordTable || b is WordParagraph { Parts.Count: > 0 }) ? all : [];
+                // A section without a header of its own goes on with the one before.
+                var before = sections.LastOrDefault();
+                var own = Margins(end, out double wide, out double high);
+                room = Math.Max(60, wide - own.Left - own.Right);
+                var columns = end.Child("cols");
+                sections.Add(new(wide, high, own, Twips(end.Child("pgMar"), "header", 720), Twips(end.Child("pgMar"), "footer", 720), sections.Count > 0 && Value(end.Child("type")) == "continuous",
+                    Math.Clamp((int)Num(columns, "num", 1), 1, 6), Math.Clamp(Twips(columns, "space", 720), 0, wide / 4), end.Child("titlePg") is { } apart && On(apart),
+                    Aside(end, "header", "default") ?? before?.Header ?? [], Aside(end, "footer", "default") ?? before?.Footer ?? [], Aside(end, "header", "first") ?? before?.FirstHeader ?? [], Aside(end, "footer", "first") ?? before?.FirstFooter ?? [])
+                {
+                    Widths = columns is not null && Value(columns, "equalWidth") is "0" or "false" ? columns!.Elements().Where(e => e.Name.LocalName == "col").Select(e => (Twips(e, "w", 0), Twips(e, "space", 0))).ToList() : []
+                });
             }
-            return new() { Width = width, Margins = margins, Blocks = found, Header = Edge("header"), Footer = Edge("footer"), Pages = Math.Max(saved, pages), Truncated = truncated };
+            List<WordItem>? Aside(XElement end, string kind, string type)
+            {
+                var wanted = end.Elements().FirstOrDefault(e => e.Name.LocalName == kind + "Reference" && (Value(e, "type") ?? "default") == type);
+                if (wanted is null || package.Link(Main, OfficePackage.Relation(wanted, "id")) is not { } path || package.Part(path) is not { } part) return null;
+                lastStyle = null;
+                return Blocks(part, path, null, 0);
+            }
+            var one = sections[0];
+            string? mode = settings?.Child("compat")?.Elements().Where(e => e.Name.LocalName == "compatSetting" && Value(e, "name") == "compatibilityMode").Select(e => Value(e)).FirstOrDefault();
+            return new()
+            {
+                Width = width, Margins = (margins.Left, margins.Top, margins.Right, margins.Bottom), Blocks = found, Sections = sections, Header = one.FirstApart ? one.FirstHeader : one.Header, Footer = one.FirstApart ? one.FirstFooter : one.Footer,
+                Pages = Math.Max(saved, pages), Truncated = truncated, TabStep = Math.Clamp(Twips(settings?.Child("defaultTabStop"), "val", 720), 6, 400), AddsSpaces = settings?.Child("compat")?.Child("doNotUseHTMLParagraphAutoSpacing") is { } adds && On(adds), TablesOut = settings is not null && !(int.TryParse(mode, out int year) && year >= 15)
+            };
+        }
+
+        static WordEdges4 Margins(XElement? section, out double width, out double height)
+        {
+            double wide = Math.Clamp(Twips(section?.Child("pgSz"), "w", 12240), 0, 4000), high = Math.Clamp(Twips(section?.Child("pgSz"), "h", 15840), 0, 6000);
+            (width, height) = (wide, high);
+            var margin = section?.Child("pgMar");
+            double Side(string name, double whole) => Math.Clamp(Math.Abs(Twips(margin, name, 1440)), 0, whole * 0.4);
+            return new(Side("left", wide), Side("top", high), Side("right", wide), Side("bottom", high));
         }
 
         // ---- Blocks
@@ -187,16 +267,24 @@ internal sealed class WordSheet
             bool Is(string name) => layers.Select(l => l.Child(name)).FirstOrDefault(e => e is not null) is { } e && On(e);
 
             var parts = new List<object>();
-            var boxes = new List<XElement>();
-            bool breaks = Is("pageBreakBefore") && found.Count > 0, breaksAfter = false;
-            Inline(p, path, letters, parts, boxes, ref breaks, ref breaksAfter);
+            field = null;
+            pageBreak = seenBreak = seenLater = false;
+            bool before1 = Is("pageBreakBefore") && found.Count > 0;
+            Inline(p, path, letters, parts, depth);
+            // An end of page with nothing after it is the end of the paragraph itself.
+            bool asked = pageBreak || parts is [.., WordRun { Text: [.., '\f'] }], after1 = asked || seenLater, breaks = before1 || seenBreak;
+            if (parts is [.., WordRun { Text: [.., '\f'] } final])
+            {
+                parts.RemoveAt(parts.Count - 1);
+                if (final.Text.Length > 1) parts.Add(final with { Text = final.Text[..^1] });
+            }
             var plain = Run("", null, letters);
             double size = parts.OfType<WordRun>().Select(r => r.Size).DefaultIfEmpty(Run("", own?.Child("rPr"), letters).Size).Max();
 
             double left = Side("left", "start"), right = Side("right", "end"), hanging = Space("ind", "hanging"), first = hanging > 0 ? -hanging : Space("ind", "firstLine");
             double Side(string a, string b) => Of("ind", a) is not null ? Space("ind", a) : Space("ind", b);
             WordRun? mark = null;
-            if (listLevel is not null && listId is not null && (parts.Count > 0))
+            if (listLevel is not null && listId is not null && (parts.Count > 0 || !asked))
             {
                 string text = Marked(listId, level, listLevel);
                 if (text.Length > 0)
@@ -221,18 +309,42 @@ internal sealed class WordSheet
 
             // A formula alone in its line goes in the middle.
             bool formula = p.Child("oMathPara") is not null && !p.Elements().Any(e => e.Name.LocalName == "r" && e.Child("t") is not null);
-            if (breaks && depth == 0) found.Add(new WordPage(++pages));
+            if (breaks && depth == 0) found.Add(new WordPage(++pages, !before1));
             // An empty paragraph that only carries the end of a page or of a section takes no room of its own.
-            if (parts.Count > 0 || !breaksAfter)
+            if (parts.Count > 0 || !asked && (own?.Child("sectPr") is null || depth > 0))
                 found.Add(new WordParagraph(parts, formula ? "center" : Of("jc", "val") ?? "left", Math.Max(0, left), Math.Max(0, right), first, before, after, rule == "auto" ? Math.Clamp(line / 240, 0.5, 6) : 0, rule == "auto" ? 0 : (rule == "exact" ? 1 : -1) * line / 15,
-                    mark, mark is null ? 0 : hanging > 0 ? hanging : 24, heading, Fill(layers.Select(l => l.Child("shd")).FirstOrDefault(s => s is not null)), edges, size));
-            foreach (var box in boxes) found.AddRange(Blocks(box, path, null, depth + 1));
-            if (breaksAfter && depth == 0) found.Add(new WordPage(++pages));
+                    mark, mark is null ? 0 : hanging > 0 ? hanging : 24, heading, Fill(layers.Select(l => l.Child("shd")).FirstOrDefault(s => s is not null)), edges, size)
+                {
+                    Tabs = Stops(layers), Suffix = Value(listLevel?.Child("suff")) ?? "tab", KeepNext = Is("keepNext"), KeepLines = Is("keepLines"), Widows = !layers.Any(l => l.Child("widowControl") is not null) || Is("widowControl")
+                });
+            if (after1 && depth == 0) found.Add(new WordPage(++pages, !asked));
+            if (own?.Child("sectPr") is not null && depth == 0) found.Add(new WordSectionEnd());
+        }
+
+        /// <summary>From the paragraph to its styles; one that says clear takes away that of the style.</summary>
+        static IReadOnlyList<WordTab> Stops(List<XElement> layers)
+        {
+            Dictionary<int, WordTab>? stops = null;
+            foreach (var layer in Enumerable.Reverse(layers))
+                foreach (var tab in layer.Child("tabs")?.Elements() ?? [])
+                {
+                    double at = Twips(tab, "pos", 0);
+                    stops ??= [];
+                    if (Value(tab) == "clear") stops.Remove((int)Math.Round(at));
+                    else stops[(int)Math.Round(at)] = new(at, Value(tab) switch { "center" => "center", "right" or "end" => "right", "decimal" => "decimal", "bar" => "bar", _ => "left" }, Value(tab, "leader") ?? "none");
+                }
+            return stops is null ? [] : stops.Values.OrderBy(t => t.At).ToList();
         }
 
         // ---- Text
 
-        void Inline(XElement holder, string path, List<XElement> letters, List<object> parts, List<XElement> boxes, ref bool breaks, ref bool breaksAfter)
+        // The field that is open: what it asks for, and whether its result has started.
+        (string Asks, bool Result)? field;
+        bool pageBreak, seenBreak, seenLater;
+
+        static string? Numbers(string asks) => asks.TrimStart().Split(' ', 2)[0].ToUpperInvariant() switch { "PAGE" => "PAGE", "NUMPAGES" or "SECTIONPAGES" => "NUMPAGES", _ => null };
+
+        void Inline(XElement holder, string path, List<XElement> letters, List<object> parts, int depth, string? number = null)
         {
             foreach (var item in holder.Elements())
                 switch (item.Name.LocalName)
@@ -242,7 +354,8 @@ internal sealed class WordSheet
                         var format = item.Child("rPr");
                         if (format?.Child("vanish") is { } hidden && On(hidden)) break;
                         var text = new System.Text.StringBuilder();
-                        void Flush() { if (text.Length > 0) parts.Add(Run(text.ToString(), format, letters)); text.Clear(); }
+                        void Flush() { if (text.Length > 0) parts.Add(Run(text.ToString(), format, letters) with { Field = number ?? (field is { Result: true } open ? Numbers(open.Asks) : null) }); text.Clear(); }
+                        bool Blank() => text.Length == 0 && !parts.Any(p => p is WordRun or WordFigure { Place: null } or WordFrame { Place: null });
                         foreach (var piece in item.Elements())
                             switch (piece.Name.LocalName)
                             {
@@ -251,17 +364,21 @@ internal sealed class WordSheet
                                 case "cr": text.Append('\n'); break;
                                 case "noBreakHyphen": text.Append('‑'); break;
                                 case "sym": text.Append(Symbol((char)(int.TryParse(Value(piece, "char"), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int code) ? code : 0x2022), Value(piece, "font") ?? "", out _)); break;
-                                case "br": if (Value(piece, "type") == "page") { if (parts.Count == 0 && text.Length == 0) breaks = true; else breaksAfter = true; } else if (Value(piece, "type") != "column") text.Append('\n'); break;
+                                case "br" when Value(piece, "type") == "page": if (depth == 0) text.Append('\f'); break;
+                                case "br": text.Append(Value(piece, "type") == "column" && depth == 0 ? '\v' : '\n'); break;
                                 // Word left here where the page ended the last time.
-                                case "lastRenderedPageBreak": if (parts.Count == 0 && text.Length == 0) breaks = true; else breaksAfter = true; break;
+                                case "lastRenderedPageBreak": if (Blank()) seenBreak = true; else seenLater = true; break;
+                                case "fldChar": Flush(); field = Value(piece, "fldCharType") switch { "begin" => ("", false), "separate" => (field?.Asks ?? "", true), _ => null }; break;
+                                case "instrText": if (field is { Result: false } asking) field = (asking.Asks + piece.Value, false); break;
                                 case "footnoteReference" or "endnoteReference": Flush(); if (Value(piece, "id") is { } note) parts.Add(Run(note, format, letters) with { Raised = 1 }); break;
-                                case "drawing" or "pict" or "object" or "AlternateContent": Flush(); Figure(piece, path, parts, boxes); break;
+                                case "drawing" or "pict" or "object" or "AlternateContent": Flush(); Figure(piece, path, parts, depth); break;
                             }
                         Flush();
                         break;
                     }
-                    case "hyperlink" or "ins" or "moveTo" or "smartTag" or "fldSimple" or "customXml" or "dir" or "bdo": Inline(item, path, letters, parts, boxes, ref breaks, ref breaksAfter); break;
-                    case "sdt": if (item.Child("sdtContent") is { } content) Inline(content, path, letters, parts, boxes, ref breaks, ref breaksAfter); break;
+                    case "hyperlink" or "ins" or "moveTo" or "smartTag" or "customXml" or "dir" or "bdo": Inline(item, path, letters, parts, depth, number); break;
+                    case "fldSimple": Inline(item, path, letters, parts, depth, Numbers(Value(item, "instr") ?? "")); break;
+                    case "sdt": if (item.Child("sdtContent") is { } content) Inline(content, path, letters, parts, depth, number); break;
                     case "oMath" or "oMathPara":
                     {
                         foreach (var piece in OfficeMath.Pieces(item)) parts.Add(Run(piece.Text, null, letters) with { Font = "Cambria Math", Italic = piece.Italic, Raised = piece.Raised });
@@ -289,54 +406,163 @@ internal sealed class WordSheet
                 "darkMagenta" => Rgb("800080"), "darkRed" => Rgb("800000"), "darkYellow" => Rgb("808000"), "darkGray" => Rgb("808080"), "lightGray" => Rgb("C0C0C0"), "black" => Rgb("000000"), _ => Fill(Get("shd"))
             };
             string raised = Value(Get("vertAlign")) ?? "";
-            return new(Is("caps") ? text.ToUpper(CultureInfo.CurrentCulture) : text, Math.Clamp(size, 1, 400), Is("b"), Is("i"), Get("u") is { } u && Value(u) is not ("none" or null), Is("strike") || Is("dstrike"), ink, marker, fonts, raised == "superscript" ? 1 : raised == "subscript" ? -1 : 0);
+            return new(Is("caps") ? text.ToUpper(CultureInfo.CurrentCulture) : text, Math.Clamp(size, 1, 400), Is("b"), Is("i"), Get("u") is { } u && Value(u) is not ("none" or null), Is("strike") || Is("dstrike"), ink, marker, fonts, raised == "superscript" ? 1 : raised == "subscript" ? -1 : 0) { Spacing = Math.Clamp(Twips(Get("spacing"), "val", 0), -20, 100) };
         }
 
-        void Figure(XElement piece, string path, List<object> parts, List<XElement> boxes)
+        void Figure(XElement piece, string path, List<object> parts, int depth)
         {
             if (piece.Name.LocalName == "AlternateContent") piece = piece.Child("Choice") ?? piece.Child("Fallback") ?? piece;
             var place = piece.Descendants().FirstOrDefault(e => e.Name.LocalName is "inline" or "anchor");
             if (place is null)
             {
                 // The way of drawing that came before, still written by some programs.
-                var image = piece.Descendants().FirstOrDefault(e => e.Name.LocalName == "imagedata");
-                if (image is not null && package.Link(path, OfficePackage.Relation(image, "id")) is { } old && package.Has(old))
-                {
-                    var style = (image.Parent?.Attribute("style")?.Value ?? "").Split(';').Select(s => s.Split(':', 2)).Where(s => s.Length == 2).GroupBy(s => s[0].Trim()).ToDictionary(g => g.Key, g => g.First()[1].Trim());
-                    double Length(string name) => style.TryGetValue(name, out var text) && text.EndsWith("pt", StringComparison.Ordinal) && double.TryParse(text[..^2], NumberStyles.Float, CultureInfo.InvariantCulture, out double points) ? points * 96 / 72 : 0;
-                    if (Length("width") > 1 && Length("height") > 1) parts.Add(Fitted(new(new PicturePaint(old, (0, 0, 0, 0), 1), null, Length("width"), Length("height"), "")));
-                }
-                boxes.AddRange(piece.Descendants().Where(e => e.Name.LocalName == "txbxContent"));
+                foreach (var old in piece.Elements().Where(e => e.Name.LocalName is "shape" or "rect" or "roundrect" or "oval" or "line" or "group").Take(40)) if (Older(old, path, depth, true) is { } drawn) parts.Add(drawn);
                 return;
             }
             double width = Number(place.Child("extent"), "cx", 0) / 9525, height = Number(place.Child("extent"), "cy", 0) / 9525;
             string side = "";
-            if (place.Name.LocalName == "anchor" && (place.Child("wrapSquare") ?? place.Child("wrapTight") ?? place.Child("wrapThrough")) is not null && width < room * 0.75)
+            WordPlace? at = null;
+            if (place.Name.LocalName == "anchor")
             {
-                var across = place.Child("positionH");
-                double from = double.TryParse(across?.Child("posOffset")?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double offset) ? offset / 9525 : 0;
-                side = across?.Child("align")?.Value switch { "right" or "outside" => "right", "left" or "inside" => "left", "center" => "", _ => from + width / 2 > room / 2 ? "right" : "left" };
+                XElement? across = place.Child("positionH"), down = place.Child("positionV");
+                double Offset(XElement? from) => double.TryParse(from?.Child("posOffset")?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double offset) ? offset / 9525 : 0;
+                bool round = (place.Child("wrapSquare") ?? place.Child("wrapTight") ?? place.Child("wrapThrough")) is not null;
+                at = new(Value(across, "relativeFrom") ?? "column", across?.Child("align")?.Value, Offset(across), Value(down, "relativeFrom") ?? "paragraph", down?.Child("align")?.Value, Offset(down),
+                    round ? "square" : place.Child("wrapTopAndBottom") is not null ? "topAndBottom" : "none", Value(place, "behindDoc") is "1" or "true");
+                if (round && width < room * 0.75) side = at.AlignX switch { "right" or "outside" => "right", "left" or "inside" => "left", "center" => "", _ => at.X + width / 2 > room / 2 ? "right" : "left" };
             }
-            if (width < 1 || height < 1) return;
             var data = place.Child("graphic")?.Child("graphicData");
-            if (data?.Child("chart") is { } chart && package.Link(path, OfficePackage.Relation(chart, "id")) is { } chartPath && package.Part(chartPath) is { } drawn && SlideDeck.Reader.Chart(drawn, look) is { } known)
-                parts.Add(Fitted(new(null, known, width, height, side)));
-            else foreach (var fill in data?.Descendants().Where(e => e.Name.LocalName == "blipFill").Take(12) ?? [])
+            if (width < 1 && height < 1 || data is null) return;
+            if (data.Child("chart") is { } chart)
             {
-                if (fill.Child("blip") is not { } blip || package.Link(path, OfficePackage.Relation(blip, "embed")) is not { } image || !package.Has(image)) continue;
-                var cut = fill.Child("srcRect");
-                double Cut(string name) => Math.Clamp(Number(cut, name, 0) / 100000, 0, 0.99);
-                // In a group each picture has its own size; alone, that of its place.
-                var own = fill.Parent?.Child("spPr")?.Child("xfrm")?.Child("ext");
-                bool alone = data!.Child("pic") is not null;
-                parts.Add(Fitted(new(new PicturePaint(image, (Cut("l"), Cut("t"), Cut("r"), Cut("b")), 1), null, alone ? width : Math.Min(width, Number(own, "cx", width * 9525) / 9525), alone ? height : Math.Min(height, Number(own, "cy", height * 9525) / 9525), side)));
+                if (package.Link(path, OfficePackage.Relation(chart, "id")) is { } chartPath && package.Part(chartPath) is { } drawn && SlideDeck.Reader.Chart(drawn, look) is { } known) parts.Add(Fitted(new(null, known, width, height, side) { Place = at }));
             }
-            boxes.AddRange(place.Descendants().Where(e => e.Name.LocalName == "txbxContent"));
+            else if ((data.Child("wgp") ?? data.Child("wpc")) is { } group)
+            {
+                if (Group(group, path, width, height, depth) is { } together) parts.Add(together with { Place = at });
+            }
+            else if (data.Child("wsp") is { } shape) { if (Shape(shape, path, width, height, depth) is { } box) parts.Add(box with { Place = at }); }
+            else if (data.Descendants().FirstOrDefault(e => e.Name.LocalName == "blipFill") is { } fill && Picture(fill, path) is { } picture) parts.Add(Fitted(new(picture, null, width, height, side) { Place = at }));
+        }
+
+        PicturePaint? Picture(XElement fill, string path)
+        {
+            if (fill.Child("blip") is not { } blip || package.Link(path, OfficePackage.Relation(blip, "embed")) is not { } image || !package.Has(image)) return null;
+            var cut = fill.Child("srcRect");
+            double Cut(string name) => Math.Clamp(Number(cut, name, 0) / 100000, 0, 0.99);
+            return new(image, (Cut("l"), Cut("t"), Cut("r"), Cut("b")), 1);
+        }
+
+        /// <summary>The shapes and the pictures of a group, in the units of the page.</summary>
+        WordFrame? Group(XElement group, string path, double width, double height, int depth)
+        {
+            var inside = new List<(double, double, object)>();
+            var own = (group.Child("grpSpPr") ?? group.Child("bg"))?.Child("xfrm");
+            Add(group, own, 0, 0, width, height, 0);
+            return inside.Count == 0 ? null : new(width, height, null, [], null, null, "none", false, default, "t", false) { Inside = inside };
+
+            void Add(XElement holder, XElement? frame, double x, double y, double wide, double tall, int level)
+            {
+                double fromX = Number(frame?.Child("chOff"), "x", 0) / 9525, fromY = Number(frame?.Child("chOff"), "y", 0) / 9525, unitsX = Number(frame?.Child("chExt"), "cx", 0) / 9525, unitsY = Number(frame?.Child("chExt"), "cy", 0) / 9525;
+                double sx = unitsX > 0 ? wide / unitsX : 1, sy = unitsY > 0 ? tall / unitsY : 1;
+                foreach (var each in holder.Elements())
+                {
+                    if (inside.Count >= 300 || level > 6) return;
+                    var item = each.Name.LocalName == "AlternateContent" ? (each.Child("Choice") ?? each.Child("Fallback"))?.Elements().FirstOrDefault() ?? each : each;
+                    var properties = item.Child("spPr") ?? item.Child("grpSpPr");
+                    if (properties?.Child("xfrm") is not { } box) continue;
+                    double left = x + (Number(box.Child("off"), "x", 0) / 9525 - fromX) * sx, top = y + (Number(box.Child("off"), "y", 0) / 9525 - fromY) * sy, w = Number(box.Child("ext"), "cx", 0) / 9525 * sx, h = Number(box.Child("ext"), "cy", 0) / 9525 * sy;
+                    if (item.Name.LocalName == "grpSp") Add(item, box, left, top, w, h, level + 1);
+                    else if (item.Child("blipFill") is { } fill) { if (Picture(fill, path) is { } picture && w >= 1 && h >= 1) inside.Add((left, top, new WordFigure(picture, null, w, h, ""))); }
+                    else if (Shape(item, path, w, h, depth) is { } shape) inside.Add((left, top, shape));
+                }
+            }
+        }
+
+        WordFrame? Shape(XElement shape, string path, double width, double height, int depth)
+        {
+            var own = shape.Child("spPr");
+            var style = shape.Child("style");
+            Ink? Paint(XElement? holder, string reference)
+            {
+                if (holder?.Child("noFill") is not null) return null;
+                var solid = holder?.Child("solidFill") ?? holder?.Child("gradFill")?.Child("gsLst")?.Child("gs");
+                if (solid is not null) return look.Color(solid);
+                return style?.Child(reference) is { } styled && Number(styled, "idx", 0) > 0 ? look.Color(styled) : null;
+            }
+            var fill = own?.Child("blipFill") is null ? Paint(own, "fillRef") : null;
+            var line = own?.Child("ln");
+            var edge = Paint(line, "lnRef") is { A: > 0 } ink ? new WordEdge(ink, Math.Clamp(Number(line, "w", 9525) / 9525, 0.6, 20)) : null;
+            string kind = own?.Child("prstGeom")?.Attribute("prst")?.Value ?? (own?.Child("custGeom") is null ? "rect" : "none");
+            var body = shape.Child("bodyPr");
+            double Inset(string name, double usual) => Number(body, name, usual) / 9525;
+            var blocks = shape.Child("txbx")?.Child("txbxContent") is { } text && depth < 6 ? Apart(text, path, depth) : [];
+            if (blocks.Count == 0 && fill is null && edge is null) return null;
+            return new(width, height, null, blocks, fill, edge, kind, own?.Child("xfrm") is { } box && (Value(box, "flipV") is "1" or "true") != (Value(box, "flipH") is "1" or "true"),
+                new(Inset("lIns", 91440), Inset("tIns", 45720), Inset("rIns", 91440), Inset("bIns", 45720)), body?.Attribute("anchor")?.Value ?? "t", body?.Child("spAutoFit") is not null);
+        }
+
+        List<WordItem> Apart(XElement text, string path, int depth)
+        {
+            // What is in a box does not change the paragraph that holds it.
+            var (openField, a, b, c, style) = (field, pageBreak, seenBreak, seenLater, lastStyle);
+            lastStyle = null;
+            var found = Blocks(text, path, null, depth + 1);
+            (field, pageBreak, seenBreak, seenLater, lastStyle) = (openField, a, b, c, style);
+            return found.Any(f => f is not WordParagraph { Parts.Count: 0 }) ? found : [];
+        }
+
+        object? Older(XElement shape, string path, int depth, bool outer, double sx = 1, double sy = 1)
+        {
+            var style = (Value(shape, "style") ?? "").Split(';').Select(s => s.Split(':', 2)).Where(s => s.Length == 2).GroupBy(s => s[0].Trim()).ToDictionary(g => g.Key, g => g.First()[1].Trim());
+            double Length(string name, double unit)
+            {
+                if (!style.TryGetValue(name, out var text)) return 0;
+                int digits = text.Length;
+                while (digits > 0 && !char.IsAsciiDigit(text[digits - 1])) digits--;
+                return double.TryParse(text[..digits], NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && double.IsFinite(value) ? value * text[digits..] switch { "pt" => 96 / 72.0, "in" => 96, "cm" => 96 / 2.54, "mm" => 96 / 25.4, "px" => 1, _ => outer ? 1 : unit } : 0;
+            }
+            double width = Length("width", sx), height = Length("height", sy);
+            if (width < 1 && height < 1 || style.GetValueOrDefault("visibility") == "hidden") return null;
+            WordPlace? place = null;
+            if (outer && style.GetValueOrDefault("position") == "absolute")
+            {
+                string? AlignOf(string name) => style.GetValueOrDefault(name) is { } align and not "absolute" ? align : null;
+                var wrap = shape.Elements().FirstOrDefault(e => e.Name.LocalName == "wrap");
+                place = new(style.GetValueOrDefault("mso-position-horizontal-relative") is { } h ? h == "text" ? "column" : h : "column", AlignOf("mso-position-horizontal"), Length("margin-left", 1), style.GetValueOrDefault("mso-position-vertical-relative") is { } v ? v == "text" ? "paragraph" : v : "paragraph", AlignOf("mso-position-vertical"), Length("margin-top", 1),
+                    Value(wrap, "type") switch { "square" or "tight" or "through" => "square", "topAndBottom" => "topAndBottom", _ => "none" }, style.GetValueOrDefault("z-index")?.StartsWith('-') == true);
+            }
+            if (shape.Name.LocalName == "group")
+            {
+                double[] Pair(string name, double usual) => (Value(shape, name) ?? "").Split(',') is { Length: 2 } two && double.TryParse(two[0], CultureInfo.InvariantCulture, out double one) && double.TryParse(two[1], CultureInfo.InvariantCulture, out double other) ? [one, other] : [usual, usual];
+                double[] from = Pair("coordorigin", 0), size = Pair("coordsize", 1000);
+                double kx = width / Math.Max(1, size[0]), ky = height / Math.Max(1, size[1]);
+                var inside = new List<(double, double, object)>();
+                foreach (var child in shape.Elements().Where(e => e.Name.LocalName is "shape" or "rect" or "roundrect" or "oval").Take(100))
+                {
+                    var at = (Value(child, "style") ?? "").Split(';').Select(s => s.Split(':', 2)).Where(s => s.Length == 2).GroupBy(s => s[0].Trim()).ToDictionary(g => g.Key, g => g.First()[1].Trim());
+                    double At(string name) => double.TryParse(at.GetValueOrDefault(name), NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? value : 0;
+                    if (Older(child, path, depth, false, kx, ky) is { } drawn) inside.Add(((At("left") - from[0]) * kx, (At("top") - from[1]) * ky, drawn));
+                }
+                return inside.Count == 0 ? null : new WordFrame(width, height, place, [], null, null, "none", false, default, "t", false) { Inside = inside };
+            }
+            if (shape.Child("imagedata") is { } image)
+                return package.Link(path, OfficePackage.Relation(image, "id")) is { } part && package.Has(part) ? Fitted(new(new PicturePaint(part, (0, 0, 0, 0), 1), null, width, height, "") { Place = place }) : null;
+            var box = shape.Child("textbox");
+            var blocks = box?.Child("txbxContent") is { } text && depth < 6 ? Apart(text, path, depth) : [];
+            Ink? Named(string name, string usual) => Value(shape, name) is { } said ? said.StartsWith('#') ? Rgb(said[1..].Split(' ')[0]) : said switch { "white" or "window" => Rgb("FFFFFF"), "black" => Rgb("000000"), _ => null } : Rgb(usual);
+            // A shape that takes its outline from a type is not known: only its text is drawn.
+            bool plain = shape.Name.LocalName != "shape" || Value(shape, "type")?.EndsWith("_t202", StringComparison.Ordinal) == true;
+            var fill = !plain || Value(shape, "filled") is "f" or "false" ? null : Named("fillcolor", "FFFFFF");
+            var edge = !plain || Value(shape, "stroked") is "f" or "false" || Named("strokecolor", "000000") is not { } ink ? null : new WordEdge(ink, 1);
+            if (blocks.Count == 0 && fill is null && edge is null) return null;
+            return new WordFrame(width, height, place, blocks, fill, edge, shape.Name.LocalName switch { "oval" => "ellipse", "roundrect" => "roundRect", _ => "rect" }, false, new(9.6, 4.8, 9.6, 4.8), "t", (Value(box, "style") ?? "").Contains("mso-fit-shape-to-text:t", StringComparison.Ordinal));
         }
 
         WordFigure Fitted(WordFigure figure)
         {
-            double scale = Math.Min(1, room / figure.Width);
+            // What has its own place may go over the margins; what is in the line may not.
+            double scale = figure.Place is null || figure.Side.Length > 0 ? Math.Min(1, room / figure.Width) : 1;
             return figure with { Width = figure.Width * scale, Height = Math.Max(1, figure.Height * scale) };
         }
 
@@ -407,7 +633,7 @@ internal sealed class WordSheet
             if (columns.Any(c => c <= 1)) { double given = columns.Where(c => c > 1).Sum(), share = Math.Max(24, (room - given) / columns.Count(c => c <= 1)); columns = columns.Select(c => c <= 1 ? share : c).ToList(); }
             double total = columns.Sum();
             // A table wider than the paper is drawn as wide as the paper.
-            if (total > room * 1.02 || Value(own?.Child("tblW"), "type") == "pct" && Num(own?.Child("tblW"), "w", 0) >= 4900) columns = columns.Select(c => c * room / total).ToList();
+            if (total > (depth == 0 ? room * 1.35 : room * 1.02) || total > room * 1.02 && Value(own?.Child("tblLayout"), "type") != "fixed" && Value(own?.Child("tblW"), "type") is not "dxa" || Value(own?.Child("tblW"), "type") == "pct" && Num(own?.Child("tblW"), "w", 0) >= 4900) columns = columns.Select(c => c * room / total).ToList();
 
             var properties = chain.Select(s => s.Child("tblPr")).Prepend(own).Where(p => p is not null).Select(p => p!).ToList();
             double Pad(XElement? cell, string name, string other, double most)
@@ -464,8 +690,12 @@ internal sealed class WordSheet
                 }
                 drawn.Add(row);
             }
-            return new(columns, drawn, properties.Select(p => Value(p.Child("jc"))).FirstOrDefault(j => j is not null) ?? "left", Math.Max(0, Twips(own?.Child("tblInd"), "w", 0)))
+                        int heads = rows.TakeWhile(r => r.Child("trPr")?.Child("tblHeader") is { } repeats && On(repeats)).Count();
+            var place = own?.Child("tblpPr");
+            return new(columns, drawn, properties.Select(p => Value(p.Child("jc"))).FirstOrDefault(j => j is not null) ?? "left", Math.Clamp(Twips(properties.Select(p => p.Child("tblInd")).FirstOrDefault(i => i is not null), "w", 0), -200, room * 0.8))
             {
+                Heads = heads == rows.Count ? 0 : heads, Exact = rows.Select(r => Value(r.Child("trPr")?.Child("trHeight"), "hRule") == "exact").ToList(), Whole = rows.Select(r => r.Child("trPr")?.Child("cantSplit") is { } whole && On(whole)).ToList(),
+                Place = place is null ? null : (Value(place, "horzAnchor") ?? "text", Value(place, "tblpXSpec"), Twips(place, "tblpX", 0)),
                 Heights = rows.Select(r => Math.Clamp(Twips(r.Child("trPr")?.Child("trHeight"), "val", 0), 0, 1200)).ToList()
             };
         }
