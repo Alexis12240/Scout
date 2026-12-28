@@ -141,10 +141,10 @@ internal sealed class NativeWhisperApi : IDisposable
         fullParams.SuppressBlank = 1;
         fullParams.SuppressNst = 1;
         fullParams.NoSpeechThreshold = 0.6f;
-        if (shortWindow)
+        if (partial && shortWindow)
         {
-            // Whisper always encodes 30 s (1500 steps of 20 ms). What has been said is enough, with room to spare:
-            // below about 10 s it starts to invent words.
+            // Whisper always encodes 30 s (1500 steps of 20 ms). For live text what has been said is enough, with room
+            // to spare: below about 10 s it starts to invent words. The final text keeps it all: a quiet phrase needs it.
             fullParams.AudioContext = Math.Clamp((pcm16kMono.Length / 320) + 128, 512, 1500);
         }
 
