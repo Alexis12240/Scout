@@ -24,11 +24,12 @@ public partial class PreviewView : UserControl, IDisposable
     HtmlPreview? html;
     internal bool IsHtml => html is not null;
     /// <summary>What is seen is a window of its own, which covers anything that Scout draws over it.</summary>
-    internal bool IsWindow => showingShellPreview || html is not null && !htmlCode;
+    internal bool IsWindow => showingShellPreview || html is not null && !htmlCode || inside is { IsWindow: true };
 
     internal void PausePlayback()
     {
         suspended = true;
+        inside?.PausePlayback();
         html?.Pause();
         pdfRenderTimer.Stop();
         pdfSizeTimer.Stop();
@@ -39,6 +40,7 @@ public partial class PreviewView : UserControl, IDisposable
     internal void ResumePlayback()
     {
         suspended = false;
+        inside?.ResumePlayback();
         html?.Resume();
         if (pdfItems.Count > 0)
         {
@@ -478,6 +480,7 @@ public partial class PreviewView : UserControl, IDisposable
         slidePictures = null;
         slideSelection = null;
         ClosePaper();
+        CloseInside();
         workbookLook = null;
         sheetPictures = null;
         sheetBoard = null;
