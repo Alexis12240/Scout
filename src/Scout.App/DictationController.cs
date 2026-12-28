@@ -52,6 +52,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     volatile bool engineReady;
     volatile string? engineName;
     float loudest;
+    volatile string liveText = string.Empty;
     bool gpuFailed; // guarded by workerGate
     readonly Stopwatch sessionClock = new();
     float[] seedPcm = []; // guarded by sessionSync
@@ -336,6 +337,12 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                 return null;
             }
 
+            if (string.IsNullOrWhiteSpace(transcript))
+            {
+                // The final pass discards what it does not take for a voice, also when the words were already in the bar.
+                transcript = liveText;
+            }
+
             RecordTiming(transcript.Length == 0 ? "final-empty" : "final-text", finalClock.ElapsedMilliseconds,
                 FormattableString.Invariant($"{pcm.Length / (double)PcmAudioResampler.TargetSampleRate:0.0}s-level-{loudest:0.0000}-{options.NormalizedLanguage()}"));
             var finalEvent = new DictationEvent(sessionId, finalRev, DictationState.Finalized, transcript, IsFinal: true,
@@ -404,6 +411,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         streamingTap.Reset();
         PrependSeed([], consume: true);
         loudest = 0f;
+        liveText = string.Empty;
 
         DictationEvent? cancelled = gate.Cancel();
         if (cancelled is not null)
@@ -540,7 +548,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                         RecordTiming("first-words");
                     }
 
-                    lastEmittedText = stepText;
+                    lastEmittedText = liveText = stepText;
                     EventRaised?.Invoke(new DictationEvent(
                         sessionId,
                         partialRev,
@@ -685,7 +693,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         token.ThrowIfCancellationRequested();
         // Encoded before waiting, because the caller zeroes its audio as soon as it gives up.
         byte[] requestBody = DictationFraming.EncodeTranscribe(
-            kind == DictationMessageKind.TranscribePartial ? options.NormalizedLiveLanguage() : options.NormalizedLanguage(), pcm16kMono);
+            kind == DictationMessageKind.TranscribePartial ? options.NormalizedLiveLanguage() : options.NormalizedFinalLanguage(), pcm16kMono);
         Task<string> exchange = ExchangeWithWorkerAsync(options, requestBody, kind, token);
         try
         {

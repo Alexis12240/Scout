@@ -1586,7 +1586,7 @@ public partial class MainWindow : Window
                     }
                     if(!string.IsNullOrWhiteSpace(evt.Text))
                     {
-                        string partial=wakeDictation?WakeWordListenerService.StripWakePhrase(evt.Text):evt.Text.Trim();
+                        string partial=wakeDictation?WakeWordListenerService.StripWakePhrase(evt.Text):DictationText.ForSearch(evt.Text);
                         if(partial.Length==0)break;
                         if(activeVoiceEnrollmentView is not null)
                         {
@@ -1606,7 +1606,7 @@ public partial class MainWindow : Window
                     if(!string.IsNullOrWhiteSpace(evt.Text))
                     {
                         if(wakeDictation&&VoiceIntentPolicy.IsBareWakePhrase(evt.Text))break;
-                        string finalText=wakeDictation?VoiceIntentPolicy.ExtractCommandAfterWakePhrase(evt.Text):evt.Text.Trim();
+                        string finalText=wakeDictation?VoiceIntentPolicy.ExtractCommandAfterWakePhrase(evt.Text):DictationText.ForSearch(evt.Text);
                         if(finalText.Length==0)break;
                         if(activeVoiceEnrollmentView is not null)
                         {

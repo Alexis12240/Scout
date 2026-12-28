@@ -32,6 +32,10 @@ internal sealed class NativeWhisperApi : IDisposable
     readonly WhisperFullGetSegmentTextDelegate fullGetSegmentText;
     readonly WhisperFullGetSegmentNoSpeechProbDelegate? fullGetSegmentNoSpeechProb;
     readonly WhisperFreeDelegate freeContext;
+    readonly WhisperPcmToMelDelegate pcmToMel;
+    readonly WhisperLangAutoDetectDelegate detectLanguage;
+    readonly WhisperLangIdDelegate languageId;
+    readonly WhisperLangMaxIdDelegate maxLanguageId;
 
     IntPtr context;
     bool disposed;
@@ -61,6 +65,11 @@ internal sealed class NativeWhisperApi : IDisposable
         fullGetSegmentText = GetRequiredExport<WhisperFullGetSegmentTextDelegate>(module, "whisper_full_get_segment_text");
         fullGetSegmentNoSpeechProb = TryGetExport<WhisperFullGetSegmentNoSpeechProbDelegate>(module, "whisper_full_get_segment_no_speech_prob");
         freeContext = GetRequiredExport<WhisperFreeDelegate>(module, "whisper_free");
+
+        pcmToMel = GetRequiredExport<WhisperPcmToMelDelegate>(module, "whisper_pcm_to_mel");
+        detectLanguage = GetRequiredExport<WhisperLangAutoDetectDelegate>(module, "whisper_lang_auto_detect");
+        languageId = GetRequiredExport<WhisperLangIdDelegate>(module, "whisper_lang_id");
+        maxLanguageId = GetRequiredExport<WhisperLangMaxIdDelegate>(module, "whisper_lang_max_id");
 
         VerifyAbiLayout();
 
@@ -140,6 +149,11 @@ internal sealed class NativeWhisperApi : IDisposable
         try
         {
             string effectiveLanguage = string.IsNullOrWhiteSpace(language) ? "auto" : language.Trim().ToLowerInvariant();
+            if (effectiveLanguage is "auto-es" or "auto-en")
+            {
+                effectiveLanguage = ChooseLanguage(pcm16kMono, effectiveLanguage[5..], fullParams.Threads);
+            }
+
             languagePtr = Marshal.StringToCoTaskMemUTF8(effectiveLanguage);
             fullParams.Language = languagePtr;
 
@@ -230,6 +244,20 @@ internal sealed class NativeWhisperApi : IDisposable
                 Marshal.FreeCoTaskMem(vadPathPtr);
             }
         }
+    }
+
+    /// <summary>Spanish or English: the expected one, unless the other is clearly what is heard.</summary>
+    string ChooseLanguage(float[] pcm16kMono, string expected, int threads)
+    {
+        string other = expected == "es" ? "en" : "es";
+        var probabilities = new float[maxLanguageId() + 1];
+        int expectedId = languageId(expected), otherId = languageId(other);
+        return pcmToMel(context, pcm16kMono, pcm16kMono.Length, threads) == 0
+            && detectLanguage(context, 0, threads, probabilities) >= 0
+            && probabilities[otherId] > 0.5f
+            && probabilities[otherId] > probabilities[expectedId] * 2f
+                ? other
+                : expected;
     }
 
     /// <summary>Adapters whisper.cpp can use; -1 when this build cannot tell.</summary>
@@ -497,6 +525,18 @@ internal sealed class NativeWhisperApi : IDisposable
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     delegate void WhisperFreeDelegate(IntPtr ctx);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    delegate int WhisperPcmToMelDelegate(IntPtr ctx, float[] samples, int nSamples, int nThreads);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    delegate int WhisperLangAutoDetectDelegate(IntPtr ctx, int offsetMs, int nThreads, [Out] float[] langProbs);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    delegate int WhisperLangIdDelegate([MarshalAs(UnmanagedType.LPUTF8Str)] string lang);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    delegate int WhisperLangMaxIdDelegate();
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     delegate int GgmlBackendScoreDelegate();

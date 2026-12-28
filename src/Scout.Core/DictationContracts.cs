@@ -52,6 +52,14 @@ public sealed record DictationOptions(
             : language;
     }
 
+    /// <summary>The language for the final text. With "auto" it goes as "auto-es": Whisper then only weighs Spanish against
+    /// English. Among its 99 languages it took "Busca mi cronograma" for another one and wrote "Buska mikronograma".</summary>
+    public string NormalizedFinalLanguage()
+    {
+        string language = NormalizedLanguage(), live = NormalizedLiveLanguage();
+        return language == "auto" && live is ("es" or "en") ? "auto-" + live : language;
+    }
+
     public string NormalizedLanguage()
     {
         if (string.IsNullOrWhiteSpace(Language))
@@ -72,6 +80,12 @@ public sealed record DictationOptions(
 
         return "auto";
     }
+}
+
+public static class DictationText
+{
+    /// <summary>What was dictated, as it is written in the bar: a search has no full stop at the end.</summary>
+    public static string ForSearch(string? text) => (text ?? "").Trim().TrimEnd('.', '…', ',', ' ');
 }
 
 public sealed record DictationEvent(
