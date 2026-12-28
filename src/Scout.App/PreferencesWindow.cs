@@ -301,7 +301,7 @@ internal sealed class PreferencesWindow : InternalPageWindow
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsCompact,UiStrings.SettingsCompactHint,"material:compact",Compact,value=>Compact=value);
         Toggle(PreferenceSection.Search,UiStrings.SettingsFavorites,UiStrings.SettingsFavoritesHintBrief,"material:star",AutoFavorites,value=>AutoFavorites=value);
         Toggle(PreferenceSection.Search,UiStrings.SettingsLearning,UiStrings.SettingsLearningHintBrief,"material:star",QueryLearning,value=>QueryLearning=value);
-        var forgetQueries=new Button{Content=ButtonContent.WithTrash(UiText.Get(UiStrings.SettingsForget)),MinWidth=150};forgetQueries.Click+=(_,_)=>ForgetQueryPreferences?.Invoke();
+        var forgetQueries=new Button{Content=ButtonContent.WithTrash(UiText.Get(UiStrings.SettingsForget)),MinWidth=150};forgetQueries.SetResourceReference(StyleProperty,"DestroyButton");forgetQueries.Click+=(_,_)=>ForgetQueryPreferences?.Invoke();
         Row(PreferenceSection.Search,UiStrings.SettingsLocalSearch,UiStrings.SettingsLocalSearchHintBrief,"material:close",forgetQueries,"privacidad historial consultas olvidar");
         Toggle(PreferenceSection.Appearance,UiStrings.SettingsScroll,UiStrings.SettingsScrollHint,"material:sliders",Smooth,value=>Smooth=value);
         Choice(PreferenceSection.Appearance,UiStrings.SettingsIcons,UiStrings.SettingsIconHint,"material:sliders",new[]{"Lucide","Tabler","Material Symbols"},IconPack,value=>IconPack=value);
