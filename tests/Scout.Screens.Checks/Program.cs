@@ -612,6 +612,15 @@ internal static class Program
         kept.Changed += () => page.RefreshPermissions();
         var content = (FrameworkElement)page.Content; page.Content = null; page.ApplyGlassStyle(Brushes.Transparent); page.RefreshPermissions();
         var window = Page(content, 760, 700); Pump(400);
+        // The timer: its tones, with the one that is chosen, and the file of the user.
+        var played = new List<string>(); page.TryTone = (tone, _) => played.Add(tone);
+        var tones = Tree(content).OfType<ComboBox>().Single(box => box.Items.Contains(TimerTones.Kalimba));
+        ((FrameworkElement)tones.Parent).BringIntoView(new Rect(0, -150, 10, 420)); Pump(600); Draw(window, "settings-4-timer");
+        Check(page.TimerTone == TimerTones.Wood && tones.Items.Count == 7, "timer: Wood is chosen and there are seven to choose from");
+        tones.SelectedItem = TimerTones.Harp; Pump(80); Check(page.TimerTone == TimerTones.Harp && played.SequenceEqual([TimerTones.Harp]), "timer: choosing a tone keeps it and plays it once");
+        var listen = ((Panel)tones.Parent).Children.OfType<Button>().Single();
+        tones.SelectedItem = TimerTones.Silence; Pump(80); Check(!listen.IsEnabled, "timer: with silence there is nothing to listen to");
+        tones.SelectedItem = TimerTones.Wood; Pump(80);
         var lines = Tree(content).OfType<PermissionLines>().Single(); lines.BringIntoView(); Pump(600); Draw(window, "permissions-1-none");
         Check(!Tree(lines).OfType<CheckBox>().Any() && Tree(lines).OfType<TextBlock>().Single().ActualHeight > 0, "permissions: it says that no page has asked yet");
         kept.Answered("https://documentos.example.com", PageAsk.Copied, false); kept.Answered("https://documentos.example.com", PageAsk.Notices, true); kept.Answered("https://noticias.example.org", PageAsk.Notices, false);
