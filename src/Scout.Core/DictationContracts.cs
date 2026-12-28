@@ -94,6 +94,22 @@ public static class DictationText
 
     static readonly HashSet<string> Articles = new(StringComparer.Ordinal) { "el", "la", "los", "las", "the" };
 
+    // The verb as it is misheard most often. Only with the name of an installed application behind it is it one.
+    static readonly string[][] MisheardOpen = [["a", "ver"], ["ahora"], ["abren"], ["abe"], ["abri"], ["abry"], ["aura"], ["aure"], ["haber"], ["pobre"], ["cabe"], ["hable"], ["our"],
+        ["habras"], ["habra"], ["dabras"], ["gabras"], ["cabras"], ["hablas"], ["arres"]];
+
+    /// <summary>What the engine writes for names that are said in English, by the letters alone.</summary>
+    static readonly Dictionary<string, string[]> Misheard = new(StringComparer.Ordinal)
+    {
+        ["whatsapp"] = ["guasa", "wasa", "wasap", "guasap", "whats", "uasap", "cuasap"], ["chrome"] = ["crom", "cron", "crome", "com", "google", "googlecom", "googlecrom", "googlecron"],
+        ["claude"] = ["clo", "clou", "clod", "clot", "claud", "cloud", "clau", "clous", "cloude", "glode"], ["chatgpt"] = ["chatgtt", "chatquept", "chateat", "chatkpt", "chatgp", "chatgdt", "chatqt", "chatgepete", "chatyipiti", "chatjipiti", "chatjepete", "chatpt", "chatgpete", "chattypitty", "chattypiti", "tgtt"],
+        ["notion"] = ["nauson", "noson", "nocion", "noshon", "naushon", "neson", "newson"], ["gmail"] = ["yimeil", "jimeil", "imeil", "jemail", "gemail", "email", "mail", "tumail", "elemail"], ["word"] = ["wor", "guord", "world", "uord", "ward", "work", "hord"], ["excel"] = ["exel", "eksel", "exce"],
+        ["steam"] = ["estim", "ysteam", "stim", "elsteam", "stin", "stem"], ["outlook"] = ["ampluc", "autluc", "autluk", "anpluc", "ampluca"], ["photoshop"] = ["fotosolo", "fotossolo", "fotoshop", "fotochop"], ["onedrive"] = ["onedray", "oneray", "uandraiv", "onedrai"],
+        ["youtube"] = ["yutub", "yotuve", "yutu", "youtuber"], ["teams"] = ["tims", "tim"], ["zoom"] = ["sum", "zum", "zom"], ["edge"] = ["ech", "edch", "etch", "eche", "each"], ["discord"] = ["discor", "discort", "disco"], ["github"] = ["gitjab", "guitjab", "gitab"], ["obs"] = ["obese", "obeese"]
+    };
+
+    static readonly string[] Makers = ["google", "microsoft", "adobe", "mozilla", "the"];
+
     /// <summary>The engine writes the names it does not know by ear: "abre Spotific", "blog de notas". Where an order names
     /// an application (after "abre", or after the last "en"), the installed one that sounds the same is written.</summary>
     public static string FixAppNames(string text, IReadOnlyCollection<string> titles)
@@ -105,6 +121,20 @@ public static class DictationText
 
         string[] words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         int verb = OrderText.VerbAt(words, called: true);
+        string[] order = verb < 0 && words.Length > 3 && Letters(words[0]) is "quiero" or "necesito" && Letters(words[1]) == "que" ? words[2..] : words;
+        // «Abrecrom»: the verb and the name in one word.
+        if (verb < 0 && order is [var joined] && Letters(joined) is ['a', 'b', 'r', 'e', _, _, _, ..] glued && Installed(glued[4..], titles) is { } inside)
+        {
+            return "Abre " + inside;
+        }
+
+        if (verb < 0 && MisheardOpen.FirstOrDefault(open => order.Length > open.Length && open.SequenceEqual(order[..open.Length].Select(Letters))) is { } misheard)
+        {
+            string[] rest = order[misheard.Length..OrderText.EndOf(order, misheard.Length + 1)];
+            if (rest.Length > 1 && Articles.Contains(Letters(rest[0]))) rest = rest[1..];
+            return Installed(Letters(string.Concat(rest)), titles) is { } meant ? "Abre " + meant : text;
+        }
+
         int start = verb >= 0 && OpenVerbs.Contains(Letters(words[verb])) ? verb + 1 : Array.FindLastIndex(words, word => Letters(word) is "en" or "on") + 1;
         if (verb >= 0 && start == verb + 1 && words.Length > start + 1 && Articles.Contains(Letters(words[start])))
         {
@@ -118,42 +148,56 @@ public static class DictationText
 
         int end = OrderText.EndOf(words, start + 1);
         string heard = Letters(string.Concat(words[start..end]));
-        // «Que abras Antigravity» is heard as «que abra santigravity».
-        if (verb >= 0 && Letters(words[verb]) == "abra" && heard.Length > 5 && heard[0] == 's' && "aeiou".Contains(heard[1]) && !titles.Any(title => Letters(title).StartsWith('s') && EditDistance(Letters(title), heard) < 3))
+        string? named = Installed(heard, titles);
+        // «Que abras Antigravity» is heard as «que abra santigravity», and «que abras WhatsApp» as «que abra su WhatsApp».
+        if (named is null && verb >= 0 && Letters(words[verb]) == "abra" && heard.Length > 5 && heard[0] == 's')
         {
-            heard = heard[1..];
+            named = Installed(heard[1..], titles) ?? (heard[1] == 'u' ? Installed(heard[2..], titles) : null);
         }
+
+        // Already right, and written as whoever dictated would write it.
+        return named is null || Ranking.Normalize(string.Join(' ', words[start..end])).Trim(' ', '.', ',', '?', '!') is var written && (written == Ranking.Normalize(named) || written == Short(named))
+            ? text
+            : string.Join(' ', words[..start].Append(named).Concat(words[end..]));
+    }
+
+    /// <summary>The name without who makes it: «Chrome», «Word».</summary>
+    static string Short(string title)
+    {
+        string name = Ranking.Normalize(title);
+        int space = name.IndexOf(' ');
+        return space > 0 && Makers.Contains(name[..space]) ? name[(space + 1)..] : name;
+    }
+
+    /// <summary>The installed application that was heard, by its letters or by how it sounds. Null when none is close enough.</summary>
+    static string? Installed(string heard, IReadOnlyCollection<string> titles)
+    {
+        if (heard.Length < 2) return null;
+        if (titles.FirstOrDefault(title => Letters(title) == heard) is { } same) return same;
 
         string sound = Sound(heard);
         string? best = null;
         int least = heard.Length >= 8 ? 3 : heard.Length >= 5 ? 2 : 1;
         foreach (string title in titles)
         {
-            string name = Letters(title), like = Sound(name);
-            if (name == heard)
+            foreach (string name in new[] { Letters(title), Letters(Short(title)) }.Distinct())
             {
-                // Right, except perhaps for being heard in pieces: «anti gravity».
-                return Ranking.Normalize(string.Join(' ', words[start..end])).Trim(' ', '.', ',') == Ranking.Normalize(title) ? text : string.Join(' ', words[..start].Append(title).Concat(words[end..]));
-            }
-
-            if (name.Length < 4 || sound.Length == 0 || like.Length == 0 || like[0] != sound[0] || Math.Min(Math.Abs(name.Length - heard.Length), Math.Abs(like.Length - sound.Length)) >= least)
-            {
-                continue;
-            }
-
-            int distance = Math.Min(EditDistance(heard, name), EditDistance(sound, like));
-            if (distance < least)
-            {
-                (least, best) = (distance, title);
+                if (name == heard || Misheard.TryGetValue(name, out var wrong) && wrong.Contains(heard)) return title;
+                string like = Sound(name);
+                if (name.Length < 4 || sound.Length < 3 || like.Length == 0 || like[0] != sound[0]) continue;
+                int distance = Math.Min(EditDistance(heard, name), EditDistance(sound, like));
+                if (distance < least) (least, best) = (distance, title);
             }
         }
 
-        return best is null ? text : string.Join(' ', words[..start].Append(best).Concat(words[end..]));
+        return best;
     }
 
-    /// <summary>How a name sounds to who writes it by ear in Spanish: «guasap» and «WhatsApp», «espotifai» and «Spotify».</summary>
+    /// <summary>How a name sounds to who writes it by ear in Spanish: «guasap» and «WhatsApp», «espotifai» and «Spotify», «clod» and «Claude».</summary>
     static string Sound(string letters)
     {
+        letters = letters.Replace("ou", "o").Replace("au", "o").Replace("oo", "u").Replace("ea", "i").Replace("ee", "i");
+        if (letters.Length > 3 && letters[^1] == 'e' && !"aeiou".Contains(letters[^2])) letters = letters[..^1];
         var heard = new StringBuilder(letters.Length + 1);
         for (int i = 0; i < letters.Length; i++)
         {

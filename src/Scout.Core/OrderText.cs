@@ -128,6 +128,12 @@ public sealed record SpokenLevel(bool Brightness, string Value)
         string[] words = [.. OrderText.Plain(text).Replace("%", " % ").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(OrderText.Word).Where(word => word.Length > 0)];
         words = words[..OrderText.EndOf(words, 2)];
         int noun = Array.FindIndex(words, word => word is "brillo" or "brightness" or "volumen" or "volume");
+        // «Baja el brío a la mitad»: after the verb and its article, almost the word is the word.
+        if (noun < 0 && words.Length > 2 && (Up.Contains(words[0]) || Down.Contains(words[0]) || Set.Contains(words[0])) && words[1] is "el" or "al" or "del")
+        {
+            string? meant = words[2] is "brio" or "bri" or "bril" or "brillon" or "bebillo" ? "brillo" : new[] { "brillo", "volumen" }.FirstOrDefault(word => words[2][0] is 'b' or 'v' && Ranking.IsWithinOneTypo(word, words[2]));
+            if (meant is not null) words[noun = 2] = meant;
+        }
         if (noun < 0 || noun > 6) return null;
         bool light = words[noun][0] == 'b';
 

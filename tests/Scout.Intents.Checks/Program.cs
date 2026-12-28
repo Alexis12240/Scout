@@ -492,7 +492,7 @@ foreach (string ignored in new[]
     {
         ("Sube el brillo al cien por ciento", 100), ("Sube el brillo al cien por cien.", 100), ("Baja el brillo a la mitad", 50), ("Pon el brillo al setenta y cinco por ciento", 75), ("Sube el brillo al máximo", 100),
         ("Baja el brillo al mínimo", 0), ("Baja el brillo, a la mita", 50), ("Súbele el brillo al máxi", 100), ("Con el brillo al setenta y cinco por ciento", 75), ("Baja el volumen a veinte", 20),
-        ("Pon el volumen a treinta y cinco", 35), ("Pone el volumen a treinta y", 30), ("Sube el volumen un veinte por ciento", 60), ("Quiero que subas el brillo", 50), ("¿Puedes subirle al brillo?", 50),
+        ("Pon el volumen a treinta y cinco", 35), ("Pone el volumen a treinta y", 30), ("Sube el volumen un veinte por ciento", 60), ("Quiero que subas el brillo", 50), ("Baja el brío a la mitad", 50), ("Sube el bri", 50), ("Baja el bolumen al veinte", 20), ("¿Puedes subirle al brillo?", 50),
         ("Más brillo, por favor", 50), ("Baja un poco el volumen", 30), ("Sube todo el brillo", 100), ("Set the brightness to fifty percent", 50), ("Turn the volume up", 50), ("Oye Scout, me subes el volumen", 50)
     })
         Check(VoiceOrders.Outcome(Hear(phrase)) == VoiceOutcome.Run && Asked(phrase, 40) == level, $"the level of '{phrase}' is {level} (was {Asked(phrase, 40)})");
@@ -505,7 +505,7 @@ foreach (string ignored in new[]
         Check(Hear(phrase).Action == action && VoiceOrders.Outcome(Hear(phrase)) == outcome, $"asked another way '{phrase}' -> {outcome} {action} (was {Hear(phrase).Action})");
     // Text to look for, even with the same words
     foreach (string phrase in new[] { "Manga volumen 3", "Harry Potter volumen 7", "Informe del brillo", "Brillo solar", "Cierre de mes", "Subir de nivel", "Por qué baja el volumen", "Cómo subir el brillo", "Qué es el brillo",
-        "Quiero aprender a cocinar", "Baja el volumen de ventas", "El volumen de un cilindro", "Volumen y brillo", "Más allá del brillo", "No subas el brillo", "Busca el brillo de las estrellas", "Sube el archivo al drive", "Tarea para mañana" })
+        "Quiero aprender a cocinar", "Baja el volumen de ventas", "El volumen de un cilindro", "Volumen y brillo", "Más allá del brillo", "No subas el brillo", "Busca el brillo de las estrellas", "Sube el archivo al drive", "Baja el video", "Sube el vino al cuarto", "Tarea para mañana" })
         Check(VoiceOrders.Outcome(Hear(phrase)) == VoiceOutcome.Leave, $"'{phrase}' stays as a search (was {Hear(phrase).Action})");
     Check(AssistantIntentResolver.Resolve("sube el brillo al cien por ciento")?.CommandId == "brightness-100" && AssistantIntentResolver.Resolve("baja el volumen a la mitad")?.CommandId == "volume-50", "written in words, the level has its row");
 
