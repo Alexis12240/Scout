@@ -191,6 +191,14 @@ internal static partial class Program
             Expect(hints.IsVisible&&said.Contains("G")&&said.Contains("R")&&said.Contains(",")&&said.Contains("Esc"),$"with Control held, each icon says its key ({string.Join(" · ",said)})");
             var places2=hints.Children.OfType<Border>().Select(cap=>new Rect(cap.TranslatePoint(default,bar),cap.RenderSize)).ToArray();
             Expect(places2.All(one=>new Rect(bar.RenderSize).Contains(one))&&places2.Zip(places2.Skip(1)).All(two=>two.First.Right<=two.Second.Left),$"and the keys fit in the bar without touching ({bar.RenderSize}: {string.Join("; ",places2)})");
+            await Task.Delay(400);
+            var stage=(FrameworkElement)Get(window,"Stage")!;
+            var picture=new System.Windows.Media.Imaging.RenderTargetBitmap((int)(stage.ActualWidth*2),(int)(stage.ActualHeight*2),192,192,System.Windows.Media.PixelFormats.Pbgra32);
+            var behind=new System.Windows.Media.DrawingVisual();
+            using(var draw=behind.RenderOpen())draw.DrawRectangle(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(52,64,86)),null,new Rect(stage.RenderSize));
+            picture.Render(behind);picture.Render(stage);
+            var png=new System.Windows.Media.Imaging.PngBitmapEncoder();png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(picture));
+            using(var drawn=File.Create(Path.Combine(AppContext.BaseDirectory,"keys-bar.png")))png.Save(drawn);
             Press(Key.I,Key.LeftCtrl);
             Expect(!hints.IsVisible,"another key takes them away");
 
