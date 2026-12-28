@@ -80,6 +80,12 @@ jobs:
           if (-not $scout.WaitForExit(60000)) { $scout.Kill($true); throw 'Scout no atendió --exit.' }
           if ($scout.ExitCode -ne 0) { throw "Scout terminó con código $($scout.ExitCode)." }
 
+      # Como quien lo instala, lo actualiza o baja otra prueba: el saludo sale solo, y una vez.
+      - name: Welcome on a real first open
+        shell: pwsh
+        timeout-minutes: 6
+        run: ./tools/Test-ScoutWelcome.ps1 -Scout out/preview/Scout.exe
+
       - name: Exercise the download script (Windows PowerShell)
         shell: powershell
         run: |

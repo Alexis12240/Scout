@@ -106,13 +106,6 @@ public partial class MainWindow
             ForgetOnScreen(window);
             if(!exiting)RefreshNews();
         };
-        window.ExpandRequested+=()=>
-        {
-            string? there=PlaceOf(page,window.Core);
-            window.Finish();
-            if(!IsVisible)ShowScout();
-            (there is null?OpenWebWidgetAsync(page):Navigate(there,windowTitle:page.Title,tabId:page.Id)).Observe("web-widget-expand");
-        };
         return window;
     }
 

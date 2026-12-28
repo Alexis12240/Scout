@@ -329,6 +329,12 @@ internal sealed partial class WebWidgetPage : IDisposable
         Tolerate(()=>controller?.NotifyParentWindowPositionChanged());
     }
 
+    /// <summary>The size it is going to have, before the glass around it gets there.</summary>
+    internal void Arrange(int width,int height){if(!disposed)Fit(new Rectangle(0,0,Math.Max(1,width),Math.Max(1,height)));}
+
+    /// <summary>The size the page has, of which only a part may be seen.</summary>
+    internal System.Drawing.Size Arranged{get;private set;}
+
     /// <summary>Only what is seen of it, while the glass around it grows or shrinks: the page keeps the size of its place, so it
     /// does not arrange itself again in every frame.</summary>
     internal void Crop(int x,int y,int width,int height)
@@ -338,8 +344,13 @@ internal sealed partial class WebWidgetPage : IDisposable
 
     void Fit()
     {
-        if(controller is null||!GetClientRect(host.Handle,out var area))return;
-        var bounds=new Rectangle(0,0,area.Right,area.Bottom);
+        if(GetClientRect(host.Handle,out var area))Fit(new Rectangle(0,0,area.Right,area.Bottom));
+    }
+
+    void Fit(Rectangle bounds)
+    {
+        Arranged=bounds.Size;
+        if(controller is null)return;
         Tolerate(()=>
         {
             // Both at once, or it would be seen cut for a moment.

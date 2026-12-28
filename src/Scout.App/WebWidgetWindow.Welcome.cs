@@ -106,7 +106,7 @@ internal sealed partial class WebWidgetWindow
 
     void FitPageSize()
     {
-        var size=sizes.SizeOf(Page.Id);
+        var size=PageSize;
         Width=size.Width+Room*2;Height=size.Height+Room*2;
     }
 
@@ -115,10 +115,11 @@ internal sealed partial class WebWidgetWindow
     {
         if(gone||!HasWelcome||welcoming||closing>=0||!IsVisible)return;
         double title=frame.TitleAt;
+        ForgetLarge();
         SetWelcoming(true);
         ShowState();
         if(ScoutMotion.Enabled){MeasureWelcome();TurnTo(cover,cross:true);SlideTitle(title);}
-        else{FitWelcome();Settle();}
+        else{FitWelcome();Settle();if(kept is {} back){kept=null;MoveTo(new(back.X-Room*Scale,back.Y-Room*Scale));}}
         FocusWelcome();
     }
 
@@ -130,7 +131,7 @@ internal sealed partial class WebWidgetWindow
         double title=frame.TitleAt;
         SetWelcoming(false);
         sizes.MarkOpened(Page.Id);
-        if(IsVisible&&ScoutMotion.Enabled){var size=sizes.SizeOf(Page.Id);TurnTo(new(size.Width,size.Height),cross:true);SlideTitle(title);}
+        if(IsVisible&&ScoutMotion.Enabled){TurnTo(PageSize,cross:true);SlideTitle(title);}
         else{EndTurn();growth=1;FitPageSize();Settle();}
         PlacePage();
         page.Wake();
