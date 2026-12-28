@@ -3,11 +3,15 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Threading.Tasks;
 using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
 using Scout.Core;
 namespace Scout;
 
-/// <summary>A song asked for by its name: its page opens with the search done, and the user plays the one they want.
+/// <summary>A song or an artist asked for by its name: its page opens with the search done and plays the first result; when it was
+/// only to be looked for, the user plays the one they want.
 /// Once it plays, the small window leaves and the music island stays.</summary>
 public partial class MainWindow
 {
@@ -28,10 +32,10 @@ public partial class MainWindow
 
         ResultItem Offer(WebWidgetDescriptor where,string group)
         {
-            string detail=(EnglishLevels?"Search in ":"Buscar en ")+where.Title;
+            string detail=(asked.Plays?EnglishLevels?"Play on ":"Reproducir en ":EnglishLevels?"Search in ":"Buscar en ")+where.Title;
             // One path for each page: two rows with the same one would be taken for the same result.
             var item=new ResultItem(new(asked.Song,"cmd:"+MusicOrder.Command+":"+where.Id,CommandCategories.Utilities,detail,HitKinds.Command),group,
-                new CommandSpec(MusicOrder.Command,asked.Song,CommandCategories.Utilities,"MusicNoteIcon",detail));
+                new CommandSpec(MusicOrder.Command,asked.Song,CommandCategories.Utilities,asked.Plays?MusicOrder.PlayIcon:MusicOrder.LookIcon,detail));
             item.SetFeedback(detail);
             if(pageIcons.Find(where) is {} icon)item.ShowIcon(icon);
             songOffers.Add(item,asked with{Page=where});
@@ -69,7 +73,57 @@ public partial class MainWindow
         if(!InLargePanel(page))CloseLargeTab(page.Id,evenPlaying:true);
         string? before=AddressOf(known);
         OpenWebWindow(page,address).Observe("music-order");
-        if(webWidget is {} window&&window.Page.Id==page.Id)LeaveOncePlaying(window,before);
+        songTurn++;
+        // Asked for again where it already was, what sounds there is what was asked for.
+        if(webWidget is {} window&&window.Page.Id==page.Id)LeaveOncePlaying(window,asked.Plays&&before==address?null:before);
+        if(asked.Plays)PlayFirst(page,asked.Song,songTurn).Observe("music-play");
+    }
+
+    /// <summary>One for each song asked for: the one before no longer matters.</summary>
+    int songTurn;
+
+    /// <summary>The page is left with the search in sight when it has nothing to play, when it changed its shape or when the user goes on by hand.</summary>
+    async Task PlayFirst(WebWidgetDescriptor page,string song,int mine)
+    {
+        // Without a result to follow, it is played where the search is.
+        string? to=SongPress.First(page.Id,song) is null?song:null;
+        int presses=0;
+        DateTime end=DateTime.UtcNow+SongPress.Longest,pressed=default;
+        while(DateTime.UtcNow<end)
+        {
+            await Task.Delay(SongPress.Look);
+            if(exiting||mine!=songTurn)return;
+            var window=webWidgets.GetValueOrDefault(page.Id);
+            bool small=window is {IsVisible:true,Leaving:false};
+            // Closed before it sounded, it is no longer wanted.
+            if(!small&&!InLargePanel(page))return;
+            if((small?window!.Core:webTabs.GetValueOrDefault(page.Id)?.CoreWebView2) is not {} core)continue;
+            // Still going down because another music started: what it says of itself is about to change.
+            if(fading.Contains(core))continue;
+            try
+            {
+                if(to is null)
+                {
+                    if(await Answer(core,SongPress.First(page.Id,song)!) is not {Length:>0} first)continue;
+                    if(!SongPress.Leads(page.Id,first))return;
+                    to=first;
+                    if(small)window!.Go(first);else core.Navigate(first);
+                    continue;
+                }
+                if(DateTime.UtcNow-pressed<SongPress.Again)continue;
+                if(presses>0&&core.IsDocumentPlayingAudio)return;
+                string answer=await Answer(core,SongPress.Press(page.Id,to));
+                if(answer=="going")return;
+                if(answer!="pressed")continue;
+                pressed=DateTime.UtcNow;
+                if(++presses==SongPress.Presses(page.Id))return;
+            }
+            // In the middle of going from one page to the next there is nobody to answer.
+            catch(Exception error) when(Gone(error)||error is TimeoutException or JsonException){}
+        }
+
+        static async Task<string> Answer(CoreWebView2 core,string script)
+            =>JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync(script).WaitAsync(PageAnswer))??"";
     }
 
     // --- From the small window to the island

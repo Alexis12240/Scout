@@ -13,11 +13,14 @@ internal static partial class MusicOrder
 {
     /// <summary>Command of the row that offers to look for it.</summary>
     internal const string Command="scout.music";
+    /// <summary>The icon of the row when the song will sound by itself; with the other one it is only looked for.</summary>
+    internal const string PlayIcon="PlayMaterialIcon",LookIcon="MusicNoteIcon";
     const int Longest=160;
     const RegexOptions Loose=RegexOptions.IgnoreCase|RegexOptions.CultureInvariant;
 
     /// <param name="Page">The page that was named, or null when none was.</param>
-    internal sealed record Asked(string Song,WebWidgetDescriptor? Page);
+    /// <param name="Plays">It was asked to sound: «busca» only looks for it.</param>
+    internal sealed record Asked(string Song,WebWidgetDescriptor? Page,bool Plays=true);
 
     const string Start=@"^(?:(?:por favor|oye|hey|hola|bueno|ahora|entonces|y|please|(?:quiero|quisiera|necesito|me gustar[ií]a) que|(?:me )?(?:puedes?|podr[ií]as?)|(?:can|could|would) you|i want to)[\s,]+)*",
         End=@"(?:[\s,]+(?:por favor|porfa|please|gracias))?$",Gap=@"[\s,:]+";
@@ -70,11 +73,11 @@ internal static partial class MusicOrder
         if(named.Success)
         {
             string id=named.Groups["spotify"].Success?"spotify-web":named.Groups["apple"].Success?"apple-music-web":"youtube-music";
-            return Song(named) is {} one&&WebWidgetCatalog.FindById(id) is {} page?new(one,page):null;
+            return Song(named) is {} one&&WebWidgetCatalog.FindById(id) is {} page?new(one,page,named.Groups["verb"].Success):null;
         }
         if(Elsewhere().IsMatch(said))return null;
         var free=Unnamed().Match(said);
-        if(free.Success&&Song(free) is {} song)return new(song,null);
+        if(free.Success&&Song(free) is {} song)return new(song,null); // Without a page, all of these ask for it to sound.
         free=Performed().Match(said);
         return free.Success&&Artist(free) is {} artist?new(artist,null):null;
     }

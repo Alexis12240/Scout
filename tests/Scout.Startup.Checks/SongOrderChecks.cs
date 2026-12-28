@@ -43,12 +43,14 @@ internal static partial class Program
             Check(!window.TrySongOrder("reproduce la música")&&!window.TrySongOrder("sube el volumen al 60"),"song: the other orders go on as before");
 
             // As the dictation wrote «Reproduce Eslabon Armado en YouTube Music».
-            Check(await Offer("Reproduces la bon armado en YouTube Music") is {IsBest:true,Title:"Eslabon Armado",Subtitle:"Buscar en YouTube Music"},"song: an artist whose name was misheard is the first row");
+            Check(await Offer("Reproduces la bon armado en YouTube Music") is {IsBest:true,Title:"Eslabon Armado",Subtitle:"Reproducir en YouTube Music"},"song: an artist whose name was misheard is the first row");
 
             var row=await Offer("reproduce Noche de verano en Spotify");
-            Check(row is {IsBest:true,Title:"Noche de verano",Subtitle:"Buscar en Spotify"}&&row.BestAction==UiText.Get(UiStrings.ActionSearch),$"song: the tall row names the song and where it is looked for (best {row?.IsBest}, '{row?.Title}', '{row?.Subtitle}', '{row?.BestAction}', page {Get(window,"internalPageOpen")})");
+            Check(row is {IsBest:true,Title:"Noche de verano",Subtitle:"Reproducir en Spotify"}&&row.BestAction==UiText.Get(UiStrings.Play),$"song: the tall row names the song and where it is looked for (best {row?.IsBest}, '{row?.Title}', '{row?.Subtitle}', '{row?.BestAction}', page {Get(window,"internalPageOpen")})");
             Check(ReferenceEquals(((ListBox)Get(window,"Results")!).SelectedItem,row),"song: it is the one that Enter runs");
             Check(!await window.TryWrittenOrder()&&windows.Count==0,"song: written, Enter leaves it to its row");
+            Check(await Offer("busca Noche de verano en Spotify") is {Subtitle:"Buscar en Spotify"} only&&only.BestAction==UiText.Get(UiStrings.ActionSearch),"song: «busca» only looks for it");
+            row=await Offer("reproduce Noche de verano en Spotify");
 
             await ((Task)Call(window,"ExecuteItem",row)!).WaitAsync(limit);
             const string first="https://open.spotify.com/search/Noche%20de%20verano";
@@ -69,7 +71,7 @@ internal static partial class Program
             settings.EnabledWebWidgets=["apple-music-web","spotify-web","youtube-music"];
             await Offer("reproduce Noche de verano");
             var offers=((ResultPublisher<ResultItem>)Get(window,"results")!).Visible.Where(one=>one.Command?.Id==MusicOrder.Command).ToArray();
-            Check(offers.Select(one=>one.Subtitle).SequenceEqual(["Buscar en Spotify","Buscar en Apple Music","Buscar en YouTube Music"])
+            Check(offers.Select(one=>one.Subtitle).SequenceEqual(["Reproducir en Spotify","Reproducir en Apple Music","Reproducir en YouTube Music"])
                 &&offers[0].IsBest&&offers.Skip(1).All(one=>one.Group==ResultGroups.AlsoIn),"song: with no page named, the others that are on are offered below ("+string.Join(", ",((ResultPublisher<ResultItem>)Get(window,"results")!).Visible.Select(one=>one.Group+"/"+one.Title+"/"+one.Subtitle))+")");
             Check(ReferenceEquals(((ListBox)Get(window,"Results")!).SelectedItem,offers[0]),"song: and Enter still runs the first one");
             await Task.Delay(400);
@@ -80,6 +82,7 @@ internal static partial class Program
                 &&((ResultPublisher<ResultItem>)Get(window,"results")!).Visible.Count(one=>one.Command?.Id==MusicOrder.Command)==1,"song: with the page named, only that one is offered");
 
             await RunSongToIslandChecks(window,windows,limit);
+            await RunSongPlayChecks(window,windows,limit);
             await RunOneMusicChecks(window,windows,limit);
         }
         finally
