@@ -67,4 +67,20 @@ Check(QuickCalculator.Evaluate("-300 c to k").Status == QuickCalculationStatus.I
 Check(QuickCalculator.Evaluate("-300 °C to K").Status == QuickCalculationStatus.Invalid && QuickCalculator.Evaluate("-300 °C to K").ErrorCode == QuickCalculationError.Domain, "sub-absolute-zero degree conversion fails with Domain error");
 Check(QuickCalculator.Evaluate("=10 km to kg").Status == QuickCalculationStatus.Invalid && QuickCalculator.Evaluate("=10 km to kg").ErrorCode == QuickCalculationError.Domain, "explicit incompatible unit conversion fails with Domain error");
 Check(QuickCalculator.Evaluate("=10 °C to kg").Status == QuickCalculationStatus.Invalid && QuickCalculator.Evaluate("=10 °C to kg").ErrorCode == QuickCalculationError.Domain, "explicit incompatible degree conversion fails with Domain error");
+foreach (var (said, expected) in new (string, double)[]
+{
+    ("¿Cuánto es 240 por 12?", 2880), ("240 por 12", 2880), ("cuánto es 240 x 12", 2880), ("cuánto es doscientos cuarenta por doce", 2880),
+    ("el 15 por ciento de 320", 48), ("¿cuánto es el 15% de 320?", 48), ("quince por ciento de trescientos veinte", 48), ("cuánto es el quince por ciento de mil doscientos", 180),
+    ("cuánto es dos por ciento veinte", 240), ("cuánto es 200 más 15 por ciento", 230), ("cuánto es 200 menos 10%", 180),
+    ("120 entre 4", 30), ("120 dividido entre 4", 30), ("cuánto es ciento veinte entre cuatro", 30), ("cuánto es 7 más 8 menos 3", 12), ("cuánto es 2 más 3 por 4", 14),
+    ("cuánto es 1,250 por 3", 3750), ("cuánto es 1,5 por 2", 3), ("cuánto es 20 mil entre 8", 2500), ("cuánto es treinta y cinco mil cuatrocientos doce más uno", 35413), ("cuánto es tres punto cinco por dos", 7), ("cuánto es dos punto cinco por dos", 5),
+    ("cuánto es la mitad de 90", 45), ("cuánto es el doble de cuarenta y cinco", 90), ("cuánto es la raíz cuadrada de 144", 12), ("cuánto es 12 al cuadrado", 144),
+    ("what is 240 times 12", 2880), ("how much is 15 percent of 320", 48),
+    ("30 grados celsius a fahrenheit", 86), ("convierte 5 pies a metros", 1.524), ("cuánto son cinco pies en metros", 1.524)
+})
+    Value(said, expected);
+foreach (string search in new[] { "uno más uno", "dos por dos", "1920 x 1080", "1920x1080", "acta 3 por 4", "240 por", "cuánto es", "cuánto es la renta", "15 por ciento de descuento", "cien por ciento", "cien por ciento real",
+    "por 12", "mil maneras", "tres", "entre 5 y 10", "cuánto es 240 por persona", "calcula 5", "cuánto es 5", "convierte pdf a word", "pasa 3 archivos a word", "2 de 7", "el doble", "mas 5", "half life 2", "la mitad de todo" })
+    Check(QuickCalculator.Evaluate(search).Status == QuickCalculationStatus.NotExpression, "a search with numbers stays a search: " + search);
+Check(QuickCalculator.Evaluate("cuánto es 5 entre 0").ErrorCode == QuickCalculationError.DivisionByZero, "said, a division by zero is explained too");
 Console.WriteLine($"{checks} calculator checks passed; arithmetic only, no script engine or external process.");

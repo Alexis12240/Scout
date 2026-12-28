@@ -205,7 +205,15 @@ public static partial class QuickCalculator
 
         if (!explicitRequest && !LooksLikeExpression(expression, datePattern))
         {
-            return new(QuickCalculationStatus.NotExpression, expression);
+            if (SpokenSum.Conversion(expression) is { } said && TryUnitConversion(said, false, out conversion))
+            {
+                return conversion;
+            }
+            if (SpokenSum.Expression(expression) is not { } sum)
+            {
+                return new(QuickCalculationStatus.NotExpression, expression);
+            }
+            expression = sum;
         }
 
         try
