@@ -42,7 +42,7 @@ public partial class MainWindow
     DispatcherTimer? keyBridgeWatch;
     void PrepareKeyBridge()
     {
-        if(exiting||hotkeyCapture||!settings.UseWindowsKey||Scout.Core.ScoutSettings.UsesCustomDataDirectory||!File.Exists(ScoutKeyBridgeProtocol.Executable))return;
+        if(exiting||hotkeyCapture||!settings.UseWindowsKey||Scout.Core.ScoutSettings.UsesCustomDataDirectory||!IsKeyBridgeInstalledForCurrentApp())return;
         CreateKeyBridgeTarget();
         backendActivities.RunAsync(()=>Task.Run(()=>
         {
@@ -162,8 +162,8 @@ public partial class MainWindow
     void ApplyShortcutRequest(bool probe,bool? requestedVisible)
     {
         if(exiting||hotkeyCapture)return;
-        bool show=requestedVisible??!ScoutOwnsForeground;
-        if(show)ShowScout();else{shortcutActivationRevision++;Hide();}
+        bool show=requestedVisible??(leaving!=0||!ScoutOwnsForeground);
+        if(show)ShowScout();else LeaveScout();
         if(probe)QueueShortcutProbe(show);
     }
 }

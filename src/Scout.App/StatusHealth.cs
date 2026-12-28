@@ -25,6 +25,7 @@ public partial class MainWindow
     string? lastKnownEngineIdentityKey;
     string? lastKnownScopeKey;
     int? scopeSemanticCurrent, scopeSemanticTotal, scopeExcludedCount;
+    (string Profile, int Pending, DateTime ReadUtc) namesPending = ("", 0, DateTime.MinValue);
     readonly SemanticPowerGate statusPowerGate = new();
 
     static string EngineIdentityKey(SemanticEngineOptions options) =>
@@ -166,6 +167,11 @@ public partial class MainWindow
             }
             lastKnownScopeKey = activeScope + "|" + scopeProfile;
         }
+        if (indexReady && engineOptions.Native && verifiedTextProfile is { } namesProfile && vectorsSnapshot is not null
+            && (namesPending.Profile != namesProfile || DateTime.UtcNow - namesPending.ReadUtc > TimeSpan.FromSeconds(10)))
+        {
+            namesPending = (namesProfile, await Task.Run(() => vectorsSnapshot.UnnamedCount(namesProfile, SemanticModelContract.Dimension)), DateTime.UtcNow);
+        }
         var failures = await Task.Run(() => FailureLog.Recent(200).Where(e => e.CapturedUtc >= since && e.Origin != "ui-stall")
             .GroupBy(e => e.Origin).Select(g => (g.Key, g.Count())).ToArray());
         string? device = semanticWorker?.DeviceDescription is { Length: > 0 } description && semanticWorker.ActiveDeviceId is not null
@@ -179,7 +185,8 @@ public partial class MainWindow
             activity.Pending, activity.Done, device, gpu,
             settings.Media.AsrEnabled, speech?.Name, speechGpu, recommended,
             recommended is not null && modelDownloads.TryGetValue(recommended.Id, out var download) ? download.Done : null,
-            failures, uiStalls.Since(DateTime.Now.AddHours(-1)));
+            failures, uiStalls.Since(DateTime.Now.AddHours(-1)),
+            verifiedTextProfile is not null && namesPending.Profile == verifiedTextProfile ? namesPending.Pending : null);
     }
 
     void RenderHealth(StatusView panel, HealthFacts facts, Action refresh)

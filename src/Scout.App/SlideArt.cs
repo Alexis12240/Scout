@@ -122,6 +122,17 @@ internal static class SlideArt
         return place;
     }
 
+    /// <summary>Only the shape of a box of Word, from its corner.</summary>
+    internal static void Outline(DrawingContext dc, WordFrame frame)
+    {
+        if (frame.Fill is null && frame.Line is null) return;
+        var fill = frame.Fill is { } ink ? Solid(ink) : null;
+        var pen = frame.Line is { } line ? new Pen(Solid(line.Color), line.Width) { LineJoin = PenLineJoin.Round } : null;
+        if (frame.Flip) dc.PushTransform(new ScaleTransform(1, -1, 0, frame.Height / 2));
+        foreach (var (outline, filled, stroked) in Outline(new SlideShape(0, 0, frame.Width, frame.Height, 0, false, false) { Geometry = frame.Shape })) dc.DrawGeometry(filled ? fill : null, stroked ? pen : null, outline);
+        if (frame.Flip) dc.Pop();
+    }
+
     static System.Windows.Media.Effects.Effect Fall(SlideShadow shadow)
     {
         var effect = new System.Windows.Media.Effects.DropShadowEffect

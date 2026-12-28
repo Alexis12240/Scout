@@ -10,7 +10,10 @@ public static class IndexActivityGate
     /// <param name="inference">The turn is an embedding batch: pace it by the inference policy.</param>
     public static async Task<bool> WaitAsync(Func<IndexActivitySnapshot> capture,CancellationToken token,Action? check=null,bool yieldOnPause=false,Action<IndexActivitySnapshot>? observe=null,bool inference=false)
     {
-        ArgumentNullException.ThrowIfNull(capture);await (inference?ResourceGovernor.Process.WaitForInferenceAsync(token):ResourceGovernor.Process.WaitAsync(token));
+        ArgumentNullException.ThrowIfNull(capture);
+        // Before anything that shares the graphics card or the processor with the window: it draws first.
+        await ForegroundUse.WaitAsync(token).ConfigureAwait(false);
+        await (inference?ResourceGovernor.Process.WaitForInferenceAsync(token):ResourceGovernor.Process.WaitAsync(token));
         while(true)
         {
             token.ThrowIfCancellationRequested();var state=capture();observe?.Invoke(state);

@@ -19,8 +19,8 @@ internal sealed class FindBar : Border
     /// <summary>Another text was written. It waits for a pause in the typing.</summary>
     internal event Action<string>? TermChanged;
 
-    readonly TextBox term = new() { Width = 116, Padding = new Thickness(6, 0, 6, 0), VerticalContentAlignment = VerticalAlignment.Center, FontSize = 13, FontWeight = FontWeights.Medium, MaxLength = 200 };
-    readonly TextBlock count = new() { FontSize = 13, MinWidth = 46, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBox term = new() { Width = 116, Padding = new Thickness(6, 0, 6, 0), VerticalContentAlignment = VerticalAlignment.Center, FontSize = 12.5, FontWeight = FontWeights.Medium, MaxLength = 200 };
+    readonly TextBlock count = new() { FontSize = 12.5, MinWidth = 46, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
     readonly Button previous = Arrow("ArrowUpMaterialIcon", UiStrings.PreviewPreviousMatch, "Shift+F3");
     readonly Button next = Arrow("ArrowDownMaterialIcon", UiStrings.PreviewNextMatch, "F3");
     readonly DispatcherTimer pause = new() { Interval = TimeSpan.FromMilliseconds(220) };

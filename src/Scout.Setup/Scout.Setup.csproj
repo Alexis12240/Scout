@@ -17,6 +17,7 @@
     <Compile Include="../Shared/ScoutStartupTask.cs" Link="ScoutStartupTask.cs" />
     <Compile Include="../Shared/ScoutWindowsStartup.cs" Link="ScoutWindowsStartup.cs" />
     <Compile Include="../Shared/GlowRing.cs" Link="GlowRing.cs" />
+    <Compile Include="../Shared/LegalText.cs" Link="LegalText.cs" />
     <!-- The same reaction and localization table as the app: pure state, no SQLite or native DLLs. -->
     <Compile Include="../Scout.Core/MascotReaction.cs" Link="MascotReaction.cs" />
     <Compile Include="../Scout.Core/UiString.cs" Link="Localization/UiString.cs" />

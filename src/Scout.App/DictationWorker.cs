@@ -47,6 +47,7 @@ public static class DictationWorker
         using var output = Console.OpenStandardOutput();
         var artifactLocks = new List<FileStream>();
         NativeWhisperApi? whisper = null;
+        LiveRecognizer? live = null;
 
         try
         {
@@ -81,7 +82,19 @@ public static class DictationWorker
 
             try
             {
-                whisper = new NativeWhisperApi(init.WhisperDllPath, init.ModelPath, init.UseGpu, init.GpuDevice);
+                if (init.Live is not null)
+                {
+                    live = new LiveRecognizer(init.Live);
+                }
+                else
+                {
+                    whisper = new NativeWhisperApi(init.WhisperDllPath, init.ModelPath, init.UseGpu, init.GpuDevice, init.RequireGpu);
+                    if (whisper.UsingGpu)
+                    {
+                        // The graphics card prepares its programs on the first use, about ten seconds: now, and not with the first words.
+                        whisper.Transcribe(new float[16000], "es", 4, partial: true);
+                    }
+                }
             }
             catch (InvalidDataException)
             {
@@ -94,7 +107,7 @@ public static class DictationWorker
                 return 4;
             }
 
-            await DictationFraming.WriteFrameAsync(output, DictationMessageKind.Ready, ReadOnlyMemory<byte>.Empty, DictationFraming.MaxResponseFrameBytes, CancellationToken.None).ConfigureAwait(false);
+            await DictationFraming.WriteFrameAsync(output, DictationMessageKind.Ready, whisper is { UsingGpu: true } ? "gpu"u8.ToArray() : "cpu"u8.ToArray(), DictationFraming.MaxResponseFrameBytes, CancellationToken.None).ConfigureAwait(false);
 
             TimeSpan idleTimeout = TimeSpan.FromSeconds(Math.Clamp(init.IdleTimeoutSeconds <= 0 ? 90 : init.IdleTimeoutSeconds, 15, 86400));
             int threads = Math.Clamp(init.Threads <= 0 ? 4 : init.Threads, 1, Math.Max(1, Environment.ProcessorCount));
@@ -129,9 +142,10 @@ public static class DictationWorker
                 {
                     var (language, decodedSamples) = DictationFraming.DecodeTranscribe(frame.Value.Body);
                     samples = decodedSamples;
+                    bool partial = frame.Value.Kind == DictationMessageKind.TranscribePartial;
                     string transcript = samples.Length == 0
                         ? string.Empty
-                        : (whisper.Transcribe(samples, language, threads, init.VadModelPath, init.InitialPrompt, partial: frame.Value.Kind == DictationMessageKind.TranscribePartial) ?? string.Empty).Trim();
+                        : (live?.Transcribe(samples, partial) ?? whisper?.Transcribe(samples, language, threads, init.VadModelPath, init.InitialPrompt, partial: partial) ?? string.Empty).Trim();
                     byte[] payload = DictationFraming.EncodeTranscript(transcript);
                     await DictationFraming.WriteFrameAsync(output, DictationMessageKind.Transcript, payload, DictationFraming.MaxResponseFrameBytes, CancellationToken.None).ConfigureAwait(false);
                 }
@@ -153,6 +167,7 @@ public static class DictationWorker
         finally
         {
             whisper?.Dispose();
+            live?.Dispose();
             foreach (var stream in artifactLocks)
             {
                 await stream.DisposeAsync().ConfigureAwait(false);
@@ -164,6 +179,21 @@ public static class DictationWorker
 
     static async Task VerifyAndLockArtifactsAsync(DictationWorkerInit init, List<FileStream> locks, CancellationToken token)
     {
+        if (init.Live is { } live)
+        {
+            foreach (var file in new[] { live.Encoder, live.Decoder, live.Joiner, live.Tokens })
+            {
+                if (!Path.IsPathFullyQualified(file.Path))
+                {
+                    throw new InvalidDataException("Absolute paths required.");
+                }
+
+                await VerifyAndLockAsync(Path.GetFullPath(file.Path), file.Sha256, locks, token).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
         if (!Path.IsPathFullyQualified(init.WhisperDllPath) || !Path.IsPathFullyQualified(init.ModelPath))
         {
             throw new InvalidDataException("Absolute paths required.");
@@ -203,42 +233,47 @@ public static class DictationWorker
 
         foreach (var (path, expectedHex) in toVerify)
         {
-            if (expectedHex is not { Length: 64 })
+            await VerifyAndLockAsync(path, expectedHex, locks, token).ConfigureAwait(false);
+        }
+    }
+
+    static async Task VerifyAndLockAsync(string path, string expectedHex, List<FileStream> locks, CancellationToken token)
+    {
+        if (expectedHex is not { Length: 64 })
+        {
+            throw new InvalidDataException("Invalid artifact hash.");
+        }
+
+        byte[] expectedBytes = Convert.FromHexString(expectedHex);
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        locks.Add(stream);
+
+        string cacheKey = path + "|" + expectedHex.ToUpperInvariant();
+        long length = stream.Length;
+        long lastWriteTicks = File.GetLastWriteTimeUtc(stream.SafeFileHandle).Ticks;
+
+        if (length > LargeArtifactThresholdBytes
+            && VerifiedLargeArtifacts.TryGetValue(cacheKey, out var cached)
+            && cached.Length == length
+            && cached.LastWriteUtcTicks == lastWriteTicks)
+        {
+            return;
+        }
+
+        byte[] actual = await SHA256.HashDataAsync(stream, token).ConfigureAwait(false);
+        if (!CryptographicOperations.FixedTimeEquals(actual, expectedBytes))
+        {
+            throw new InvalidDataException("Artifact SHA-256 mismatch.");
+        }
+
+        if (length > LargeArtifactThresholdBytes)
+        {
+            if (VerifiedLargeArtifacts.Count >= MaxCachedArtifacts)
             {
-                throw new InvalidDataException("Invalid artifact hash.");
+                VerifiedLargeArtifacts.Clear();
             }
 
-            byte[] expectedBytes = Convert.FromHexString(expectedHex);
-            var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            locks.Add(stream);
-
-            string cacheKey = path + "|" + expectedHex.ToUpperInvariant();
-            long length = stream.Length;
-            long lastWriteTicks = File.GetLastWriteTimeUtc(stream.SafeFileHandle).Ticks;
-
-            if (length > LargeArtifactThresholdBytes
-                && VerifiedLargeArtifacts.TryGetValue(cacheKey, out var cached)
-                && cached.Length == length
-                && cached.LastWriteUtcTicks == lastWriteTicks)
-            {
-                continue;
-            }
-
-            byte[] actual = await SHA256.HashDataAsync(stream, token).ConfigureAwait(false);
-            if (!CryptographicOperations.FixedTimeEquals(actual, expectedBytes))
-            {
-                throw new InvalidDataException("Artifact SHA-256 mismatch.");
-            }
-
-            if (length > LargeArtifactThresholdBytes)
-            {
-                if (VerifiedLargeArtifacts.Count >= MaxCachedArtifacts)
-                {
-                    VerifiedLargeArtifacts.Clear();
-                }
-
-                VerifiedLargeArtifacts[cacheKey] = new VerifiedStamp(length, lastWriteTicks);
-            }
+            VerifiedLargeArtifacts[cacheKey] = new VerifiedStamp(length, lastWriteTicks);
         }
     }
 

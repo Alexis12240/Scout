@@ -53,6 +53,9 @@ internal static partial class Program
             settings.UseBackdrop=false;Call(window,"ApplyWindowMaterials");
             ReadThemeDwm(popupHandle,38,out int solid,4);
             Check(((SolidColorBrush)popup.Surface.Background).Color.A==255&&solid!=3,"disabled glass is opaque in both actual native window and client surface");
+            Console.WriteLine("INFO glass before going solid: "+(Get(window,"glassLive") is true?"alive":"not alive here"));
+            await Task.Delay(500);
+            Check(Get(window,"glassLive") is false&&((System.Collections.ICollection)Get(window,"veils")!).Count==0&&((SolidColorBrush)((Border)Get(window,"BarTint")!).Background).Color.A==255,"without transparency the bar ends solid, with nothing over it");
             phases.Add(new{phase="theme-live-transition",open_page_reused=true,tints=new[]{30,50,85},native_backdrop=3,solid_fallback=1,renders=new[]{"theme-live-Claro.png","theme-live-Oscuro.png"}});
         }
         finally{Call(window,"CloseInternalPage",true);popup.Close();settings.ThemeMode=oldMode;settings.UseBackdrop=oldGlass;settings.BackdropTint=oldTint;Call(window,"ApplyTheme");settings.Save();}

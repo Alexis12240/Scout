@@ -17,7 +17,7 @@ public partial class MainWindow
     bool CommitFavorites(List<Favorite> next)
     {
         var old=settings.Favorites;if(!RegisterFavoriteKeys(next))return false;
-        try{settings.Favorites=next;settings.Save();return true;}
+        try{settings.Favorites=next;settings.Save();ApplyShortcuts();return true;}
         catch(Exception ex){settings.Favorites=old;RegisterFavoriteKeys(old);NotifyFailure(UiText.Get(UiStrings.FavoriteChangesWereNot)+PlainError.Text(ex,UiText.Language));return false;}
     }
     string ResolveFavoriteTarget(Favorite f)=>LauncherHistory.ReconcileApplications(new[]{new UsageItem(f.Title,f.Target,f.Kind,f.Project,1,DateTime.UnixEpoch)},apps,ShortcutMetadata.CachedTarget).FirstOrDefault()?.Target??f.Target;

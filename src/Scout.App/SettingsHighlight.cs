@@ -70,7 +70,11 @@ internal sealed class SettingsHighlight : Window
             mouseHook=SetWindowsHookEx(14,mouseCallback,GetModuleHandle(null),0);
             GetWindowThreadProcessId(target,out uint pid);
             locationHook=SetWinEventHook(0x800B,0x800B,IntPtr.Zero,locationCallback,pid,0,0);
-            BeginAnimation(OpacityProperty,new DoubleAnimation(1,0,TimeSpan.FromMilliseconds(300)){BeginTime=TimeSpan.FromMilliseconds(1700)});
+            if(Glass.Motion.Level!=Glass.MotionLevel.None)
+            {
+                var fade=Glass.Motion.Fade(0,1);fade.BeginTime=expires-DateTime.UtcNow-fade.Duration.TimeSpan;
+                BeginAnimation(OpacityProperty,fade);
+            }
             timer.Start();
         };
     }

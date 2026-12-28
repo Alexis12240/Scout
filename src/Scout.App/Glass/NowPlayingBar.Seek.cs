@@ -90,7 +90,7 @@ public partial class NowPlayingBar
         var song = track;
         var before = line;
         to = to < TimeSpan.Zero ? TimeSpan.Zero : to > line.Duration ? line.Duration : to;
-        var asked = line = new(to, line.Duration, Environment.TickCount64, isPlaying ? 1 : 0);
+        var asked = line = new(to, line.Duration, Environment.TickCount64, line.Rate);
         ShowLine();
         var service = mediaService;
         bool moved = MoveSong is { } move ? await move(to) : service is not null && await Task.Run(() => service.TrySeekAsync(to));

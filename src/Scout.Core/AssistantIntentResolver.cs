@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Scout.Core;
@@ -209,6 +210,7 @@ public static partial class AssistantIntentResolver
             return null;
         }
 
+        trimmed = OrderText.Plain(trimmed);
         string normalized = Ranking.Normalize(trimmed);
         if (EnglishNegatedContractionRegex().IsMatch(normalized))
         {
@@ -232,7 +234,7 @@ public static partial class AssistantIntentResolver
             return toggleIntent;
         }
 
-        if (TryResolveAudioAndMedia(tokens) is { } audioIntent)
+        if (TryResolveAudioAndMedia(trimmed, tokens) is { } audioIntent)
         {
             return audioIntent;
         }
@@ -497,7 +499,7 @@ public static partial class AssistantIntentResolver
         return remaining.All(t => t is "hotspot" or "mobile" or "movil" or "tethering" or "zona" or "con" or "cobertura" or "inalambrica" or "punto" or "acceso" or "compartir" or "internet");
     }
 
-    static AssistantIntent? TryResolveAudioAndMedia(List<string> tokens)
+    static AssistantIntent? TryResolveAudioAndMedia(string text, List<string> tokens)
     {
         var meaningful = StripFillers(tokens);
         if (meaningful.Count == 0)
@@ -518,6 +520,7 @@ public static partial class AssistantIntentResolver
         if (joined is "silencia" or "silenciar" or "silenciame" or "silencia sonido" or "silencia audio" or "silencia volumen"
             or "silenciar sonido" or "silenciar audio" or "silenciar volumen" or "pon silencio" or "poner silencio"
             or "ponlo silencio" or "ponle silencio" or "activa silencio" or "activar silencio"
+            or "quita sonido" or "quitar sonido" or "quitale sonido" or "quita volumen" or "quitar volumen" or "quitale volumen" or "apaga sonido" or "apagar sonido" or "sin sonido"
             or "mute" or "mute audio" or "mute sound" or "mute volume")
         {
             return new AssistantIntent(AssistantIntentKind.Command, "mute", DesiredToggleState.On);
@@ -548,6 +551,13 @@ public static partial class AssistantIntentResolver
                     return new AssistantIntent(AssistantIntentKind.Command, $"volume-{level}");
                 }
             }
+        }
+
+        // The same levels said in words, «sube el brillo al cien por ciento», show the same row.
+        if (SpokenLevel.Parse(text) is { } spoken && int.TryParse(spoken.Value, NumberStyles.None, CultureInfo.InvariantCulture, out int said)
+            && (spoken.Brightness ? SupportedBrightnessLevels : SupportedVolumeLevels).Contains(said))
+        {
+            return new AssistantIntent(AssistantIntentKind.Command, $"{(spoken.Brightness ? "brightness" : "volume")}-{said}");
         }
 
         // Exact brightness percentage (25, 50, 75, 100)

@@ -19,52 +19,90 @@ internal static partial class MusicOrder
     /// <param name="Page">The page that was named, or null when none was.</param>
     internal sealed record Asked(string Song,WebWidgetDescriptor? Page);
 
-    const string Start=@"^(?:(?:por favor|please|quiero que|puedes|podr[ií]as|can you)[\s,]+)?",End=@"(?:[\s,]+(?:por favor|porfa|please))?$",Gap=@"[\s,:]+";
-    const string Play=@"(?:reproduce(?:me)?|reprod[uú]ceme|reproducir|reproduzcas|pon(?:me|er|gas)?|toca(?:me|r)?|(?:quiero |quisiera )?escuchar|play|put on|listen to)";
+    const string Start=@"^(?:(?:por favor|oye|hey|hola|bueno|ahora|entonces|y|please|(?:quiero|quisiera|necesito|me gustar[ií]a) que|(?:me )?(?:puedes?|podr[ií]as?)|(?:can|could|would) you|i want to)[\s,]+)*",
+        End=@"(?:[\s,]+(?:por favor|porfa|please|gracias))?$",Gap=@"[\s,:]+";
+    const string Listen=@"(?:(?:quiero |quisiera |me gustar[ií]a )?(?:escuchar|o[ií]r)|listen to)";
+    const string Reproduce=@"(?:reproduce(?:me|s)?|reprod[uú]ceme|reproducir|reproduzcas?|(?:te|el|él|pero|e) produces?|preproduce)";
+    const string Play=@"(?:"+Reproduce+@"|pon(?:me|er(?:me)?|gas?|es)?|toca(?:me|r|s)?|toques?|"+Listen+"|play|put on)";
     const string Look=@"(?:busca(?:me|r)?|b[uú]scame|search(?: for)?|find)";
+    // The same verbs as the dictation hears them. They are words of any sentence, so they only count with a page or with a known artist.
+    const string Unsure=@"(?:(?:(?:se|lo|y|de) )?produces?|pone|pong|con|kon|come|conme|forme|f[oó]n(?:me)?|bon|ponde|pome|colme|por|tome|pon (?:de|mi)|bona|cona|jona|una|tocan|toco|tocaba|poca|quieren escuchar|quiero escucharle)";
     // As they are written, and as the dictation writes them.
-    const string Pages=@"(?:(?<spotify>[e]?spotif(?:y|ai|i))|(?<apple>apple(?: ?music| ?m[uú]sica?)?)|(?<youtube>(?:you ?tube|yt) ?m(?:usic|[uú]sica?)))";
-    const string Noun=@"(?:canci[oó]n(?:es)?|m[uú]sica|rolas?|tema|[aá]lbum|disco|songs?|music|album|track)";
+    const string Pages=@"(?:(?<spotify>[e]?s[pc]otif(?:y|ai|i))|(?<apple>apple(?: ?music| ?m[uú]sica?)?|(?:g?a[cbkp]{1,2}le|n?ap[oe]l[ei]?|naple|nple) ?music|(?:por|paul|poem) music)|(?<youtube>(?:[yl]o?[uo]?t[uú]b?[em]? ?|you ?tube,? ?|yt ?)m(?:usic|[uú]sica?)))";
+    const string At=@"[\s,]+(?:(?:que\s+)?(?:en|on|in|con|with|desde|el)\s+)?";
+    const string Noun=@"(?:canci[oó]n(?:es)?|m?[uú]sica|rolas?|tema|[aá]lbum|disco|songs?|music|album|track)";
 
-    [GeneratedRegex(Start+"(?:"+Play+"|"+Look+")"+Gap+@"(?<song>.+?)[\s,]+(?:en|on|in|con|with|desde)\s+"+Pages+End,Loose)]
+    [GeneratedRegex(Start+"(?:(?<verb>"+Play+")|"+Look+")"+Gap+@"(?<song>.+?)"+At+Pages+End,Loose)]
     private static partial Regex Named();
-    [GeneratedRegex(@"^(?:abre|abrir|open)\s+"+Pages+@"[\s,]+(?:y|and)\s+(?:"+Play+"|"+Look+")"+Gap+"(?<song>.+?)"+End,Loose)]
+    [GeneratedRegex(Start+@"(?:(?:abre|abrir|open)\s+"+Pages+@"[\s,]+(?:y|and)\s+(?:(?<verb>"+Play+")|"+Look+@")|(?:en|on)\s+"+Pages+@"[\s,]+(?:(?<verb>"+Play+")|"+Look+")|(?:(?<verb>"+Play+")|"+Look+@")\s+(?:en|on)\s+"+Pages+")"+Gap+"(?<song>.+?)"+End,Loose)]
     private static partial Regex Opened();
+    // «Con noche de verano en Apple Music», when «pon» was said.
+    [GeneratedRegex(Start+"(?<verb>"+Unsure+")"+Gap+@"(?<song>.+?)[\s,]+(?:en|on|in|el)\s+"+Pages+End,Loose)]
+    private static partial Regex Overheard();
     // Without a page only what can be nothing but music: «pon» alone opens applications and «busca» looks for files.
-    [GeneratedRegex(Start+@"(?:(?:reproduce(?:me)?|reprod[uú]ceme|reproducir)"+Gap+"(?<song>.+?)|"+Play+Gap+@"(?<song>(?:(?:la|el|una?|the|a|some|algo de)\s+)?"+Noun+@"\s+.+?))"+End,Loose)]
+    [GeneratedRegex(Start+@"(?:(?<verb>"+Reproduce+"|"+Listen+")"+Gap+"(?<song>.+?)|"+Play+Gap+@"(?<song>(?:(?:la|el|una?|the|a|some|algo de)\s+)?"+Noun+@"\s+.+?)|(?<verb>"+Unsure+@")\s+(?<song>m?[uú]sica\s+del?\s+(?!fondo).+?))"+End,Loose)]
     private static partial Regex Unnamed();
-    [GeneratedRegex(@"^(?:(?:la|el|las|los|una?|the|a|some)\s+)?"+Noun+@"(?:\s+(?:llamad[ao]|called|que se llama))?(?:\s+(?:de|del|by|from)(?=\s))?(?:\s+|$)|^algo de\s+",Loose)]
+    // With a known artist, any of the verbs will do.
+    [GeneratedRegex(Start+"(?<verb>"+Play+"|"+Unsure+")"+Gap+"(?<song>.+?)"+End,Loose)]
+    private static partial Regex Performed();
+    [GeneratedRegex(@"^(?:(?:la|el|las|los|una?|mi|de|the|a|some)\s+)?"+Noun+@"(?:\s+(?:llamad[ao]|called|que se llama))?(?:\s+(?:de|del|by|from)(?=\s))?(?:\s+|$)|^algo de\s+",Loose)]
     private static partial Regex Preface();
     // Another player, or something that is on this computer.
     [GeneratedRegex(@"\b(?:v[ií]deos?|pel[ií]culas?|archivos?|grabaci[oó]n(?:es)?|audios?|notas? de voz|movies?|files?|recordings?)\b|\.\w{2,4}$|\s(?:en|on)\s+(?:youtube|deezer|tidal|amazon(?: music)?|soundcloud|vlc|netflix)$",Loose)]
     private static partial Regex Elsewhere();
     // What the music island already does, or nothing in particular.
-    [GeneratedRegex(@"^(?:(?:la|el|lo|mi|the|my|otra|another)\s+)?(?:m[uú]sica|music|canci[oó]n|song|reproducci[oó]n|playback|siguiente|anterior|pr[oó]xima|next|previous|pista|track|algo|something|eso|esto|it|this|that|[uú]ltima?)(?:\s+(?:canci[oó]n|pista|song|track|siguiente|anterior))?$",Loose)]
+    [GeneratedRegex(@"^(?:(?:la|el|lo|mi|the|my|otra|another)\s+)?(?:m?[uú]sica|music|canci[oó]n|song|reproducci[oó]n|playback|siguiente|anterior|pr[oó]xima|next|previous|pista|track|algo|something|eso|esto|it|this|that|[uú]ltima?|de|del|a)(?:\s+(?:canci[oó]n|pista|song|track|siguiente|anterior))?$",Loose)]
     private static partial Regex Nothing();
 
     /// <summary>Null when it does not ask for a song.</summary>
     internal static Asked? Parse(string? text)
     {
         if(string.IsNullOrWhiteSpace(text)||text.Length>Longest)return null;
-        string said=VoiceIntentPolicy.ExtractCommandAfterWakePhrase(text);
-        var named=Named().Match(said);
-        if(!named.Success)named=Opened().Match(said);
+        string said=VoiceIntentPolicy.ExtractCommandAfterWakePhrase(text).Trim(Around);
+        var named=Opened().Match(said);
+        if(!named.Success)named=Named().Match(said);
+        if(!named.Success)
+        {
+            named=Overheard().Match(said);
+            // «Una factura en Spotify» may be anything; «una Shakira en Spotify» was «pon a Shakira».
+            if(named.Success&&named.Groups["verb"].Value.ToLowerInvariant() is "una" or "por" or "de"&&Artist(named) is null)return null;
+        }
         if(named.Success)
         {
             string id=named.Groups["spotify"].Success?"spotify-web":named.Groups["apple"].Success?"apple-music-web":"youtube-music";
             return Song(named) is {} one&&WebWidgetCatalog.FindById(id) is {} page?new(one,page):null;
         }
+        if(Elsewhere().IsMatch(said))return null;
         var free=Unnamed().Match(said);
-        return free.Success&&!Elsewhere().IsMatch(free.Groups["song"].Value)&&Song(free) is {} song?new(song,null):null;
+        if(free.Success&&Song(free) is {} song)return new(song,null);
+        free=Performed().Match(said);
+        return free.Success&&Artist(free) is {} artist?new(artist,null):null;
     }
 
     static string? Song(Match match)
     {
         string whole=match.Groups["song"].Value.Trim(Around);
         if(Nothing().IsMatch(whole))return null;
+        if(Artist(match) is {} artist)return artist;
         string song=Preface().Replace(whole,"").Trim(Around);
-        return song.Length==0||Nothing().IsMatch(song)?null:song;
+        // «Pon a Los Faroles», but «reproduce A Dios le pido».
+        if(!match.Groups["verb"].Value.StartsWith("rep",StringComparison.OrdinalIgnoreCase))song=To().Replace(song,"");
+        if(song.Length==0||Nothing().IsMatch(song))return null;
+        // «Noche de verano de Los Faroles»
+        int by=song.LastIndexOf(" de ",StringComparison.OrdinalIgnoreCase);
+        return by>0&&ArtistNames.Meant(song[(by+4)..]) is {} author?song[..(by+4)]+author:song;
     }
+
+    /// <summary>The artist, when that is all that was asked for.</summary>
+    static string? Artist(Match match)
+    {
+        string whole=match.Groups["song"].Value.Trim(Around);
+        // «Reproduce Eslabon» is heard as «reproduces la bon».
+        return ArtistNames.Meant(To().Replace(Preface().Replace(whole,"").Trim(Around),""),match.Groups["verb"].Value.EndsWith('s'));
+    }
+
+    [GeneratedRegex(@"^(?:a|al)\s+",Loose)]
+    private static partial Regex To();
 
     static readonly char[] Around=[' ',',','.',';',':','"','\'','«','»','“','”','¿','?','¡','!'];
 
@@ -82,7 +120,7 @@ internal static partial class MusicOrder
         };
     }
 
-    static string Country(string? country)
+    internal static string Country(string? country)
     {
         try{country??=RegionInfo.CurrentRegion.TwoLetterISORegionName;}
         catch(ArgumentException){}
@@ -90,6 +128,10 @@ internal static partial class MusicOrder
     }
 
     internal static bool IsMusic(WebWidgetDescriptor page)=>Address(page.Id,"")is not null;
+
+    /// <summary>The other pages of music that are on.</summary>
+    internal static IReadOnlyList<WebWidgetDescriptor> Others(WebWidgetDescriptor page,IEnumerable<string>? enabled)
+        =>[..WebWidgetCatalog.ResolveEnabled(enabled).Where(other=>IsMusic(other)&&other.Id!=page.Id)];
 
     /// <summary>Where to look when no page was named: the last one used, then the first one that is on.</summary>
     internal static WebWidgetDescriptor? Usual(string? last,IEnumerable<string>? enabled)
