@@ -509,6 +509,10 @@ foreach (string ignored in new[]
         Check(VoiceOrders.Outcome(Hear(phrase)) == VoiceOutcome.Leave, $"'{phrase}' stays as a search (was {Hear(phrase).Action})");
     Check(AssistantIntentResolver.Resolve("sube el brillo al cien por ciento")?.CommandId == "brightness-100" && AssistantIntentResolver.Resolve("baja el volumen a la mitad")?.CommandId == "volume-50", "written in words, the level has its row");
 
+    // Folders and tools of Windows are opened, not looked for as an application
+    foreach (var (phrase, command) in new[] { ("Puedes abrir documentos", "documents"), ("Abre documentos", "documents"), ("¿Puedes abrir mis descargas?", "downloads"), ("Abre descargas", "downloads"), ("Abre el administrador de tareas", "taskmgr") })
+        Check(Hear(phrase) is { Action: VoiceActionKind.OpenSettings } opened && opened.CommandId == command && VoiceOrders.Outcome(opened) == VoiceOutcome.Run, $"'{phrase}' opens {command} (was {Hear(phrase).Action} {Hear(phrase).Target})");
+
     // «Al» is misheard more than any other word
     foreach (string phrase in new[] { "Sube el volumen de setenta", "Sube el volumen del setenta", "Pon el volumen hay setenta", "Sube el volumen al setenta", "Sube el volumen asetenta", "Con el volumen del setenta por ciento" })
         Check(VoiceOrders.Outcome(Hear(phrase)) == VoiceOutcome.Run && VoiceOrders.Level(Hear(phrase), 40) == 70, $"'{phrase}' sets the volume to 70 (was {Hear(phrase).Value})");
