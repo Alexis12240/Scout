@@ -30,6 +30,9 @@ public partial class NoticeContent : UserControl
     /// <summary>The icon on its own, without the circle around it.</summary>
     internal FrameworkElement Drawing=>Own.Source is null?Icon:Own;
 
+    /// <summary>The drawing, when it is the check of something that is done.</summary>
+    internal System.Windows.Shapes.Path? Check=>Own.Source is null&&ReferenceEquals(Icon.Data,Resources["CheckGlyph"])?Icon:null;
+
     internal void Show(Notice notice)
     {
         Icon.Data=(Geometry)Resources[notice.Icon];

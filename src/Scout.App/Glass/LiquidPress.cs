@@ -1,5 +1,7 @@
 using System;
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
@@ -9,10 +11,20 @@ using System.Windows.Media.Animation;
 namespace Scout.Glass;
 
 /// <summary>Buttons give way under the pointer: they swell a little and light up from the point that was pressed, then
-/// settle back. The click itself never waits for it.</summary>
+/// settle back. The click itself never waits for it. Slid off the button before letting go, it settles there and then: what is
+/// not lit is not going to happen.</summary>
 internal static class LiquidPress
 {
     static bool registered;
+
+    /// <summary>How far past its edge a button that is held still counts as pressed: a hand is not that exact.</summary>
+    internal const double Around = 12.0;
+    static Button? held;
+    static bool away;
+
+    /// <summary>The button that is held is no longer under the pointer: letting go now does nothing.</summary>
+    internal static bool Slipped => held is not null && away;
+    internal static event Action? SlippedChanged;
 
     /// <summary>True when the glass under the button lights up by itself; then only the filled buttons need their own light.</summary>
     internal static Func<Button, bool>? LitByIsland { get; set; }
@@ -28,14 +40,41 @@ internal static class LiquidPress
         registered = true;
         EventManager.RegisterClassHandler(typeof(Button), UIElement.PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler(OnDown), true);
         EventManager.RegisterClassHandler(typeof(Button), UIElement.PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler(OnUp), true);
+        EventManager.RegisterClassHandler(typeof(Button), UIElement.PreviewMouseMoveEvent, new MouseEventHandler(OnMove), true);
         EventManager.RegisterClassHandler(typeof(Button), UIElement.LostMouseCaptureEvent, new MouseEventHandler(OnLost), true);
     }
 
     static void OnDown(object sender, MouseButtonEventArgs e)
     {
         if (sender is not Button button || !button.IsEnabled || !ScoutMotion.Enabled || button.ActualHeight < 8) return;
-        Press(button, e.GetPosition(button));
+        Hold(button, e.GetPosition(button));
     }
+
+    internal static void Hold(Button button, Point at)
+    {
+        held = button;
+        away = false;
+        Press(button, at);
+    }
+
+    static void OnMove(object sender, MouseEventArgs e)
+    {
+        if (ReferenceEquals(sender, held) && e.LeftButton == MouseButtonState.Pressed) Slide(e.GetPosition(held));
+    }
+
+    /// <summary>The pointer moves without letting go of the button. Out of it, it goes off; back in it, it lights up again.</summary>
+    internal static void Slide(Point at)
+    {
+        if (held is not { } button) return;
+        // It has to come all the way back, so it does not blink along the edge.
+        if (Near(button, at, away ? 0.0 : Around) != away) return;
+        away = !away;
+        if (away) Settle(button);
+        else Press(button, at);
+        SlippedChanged?.Invoke();
+    }
+
+    static bool Near(Button button, Point at, double around) => Rect.Inflate(new Rect(button.RenderSize), around, around).Contains(at);
 
     internal static void Press(Button button, Point at)
     {
@@ -85,12 +124,31 @@ internal static class LiquidPress
         return free;
     }
 
-    static void OnUp(object sender, MouseButtonEventArgs e) => Release(sender);
+    static void OnUp(object sender, MouseButtonEventArgs e)
+    {
+        // Still lit, but past the edge, where WPF no longer counts it.
+        if (sender is Button { IsEnabled: true, ClickMode: ClickMode.Release } button && ReferenceEquals(button, held) && !away && button.IsMouseCaptured)
+        {
+            var at = e.GetPosition(button);
+            if (!Near(button, at, 0.0) && Near(button, at, Around)) ((IInvokeProvider)new ButtonAutomationPeer(button)).Invoke();
+        }
+        Release(sender);
+    }
     static void OnLost(object sender, MouseEventArgs e) => Release(sender);
 
     static void Release(object sender)
     {
         if (sender is not Button button) return;
+        if (ReferenceEquals(button, held))
+        {
+            held = null;
+            if (away) { away = false; SlippedChanged?.Invoke(); }
+        }
+        Settle(button);
+    }
+
+    static void Settle(Button button)
+    {
         if (button.GetValue(ScaleProperty) is ScaleTransform scale)
         {
             if (!ScoutMotion.Enabled) Clear(scale);

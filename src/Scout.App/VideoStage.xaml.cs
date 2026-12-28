@@ -252,7 +252,9 @@ public partial class VideoStage : UserControl
 
     static void Label(Button button, string icon, UiString text)
     {
-        button.SetResourceReference(ContentProperty, icon);
+        if (button.Content is { } before && !Equals(before, button.TryFindResource(icon)))
+            IconSwap.Turn(button, () => button.SetResourceReference(ContentProperty, icon));
+        else button.SetResourceReference(ContentProperty, icon);
         button.SetResourceReference(ToolTipProperty, "Ui." + text.Key);
         button.SetResourceReference(AutomationProperties.NameProperty, "Ui." + text.Key);
     }
@@ -447,7 +449,6 @@ public partial class VideoStage : UserControl
     void Toggle()
     {
         SetPlaying(!playing);
-        IconBend.Tap(PlayButton);
     }
     void Back_Click(object sender, RoutedEventArgs e) { JumpBy(-10); Show(true); IconBend.Tap(BackButton); }
     void Forward_Click(object sender, RoutedEventArgs e) { JumpBy(10); Show(true); IconBend.Tap(ForwardButton); }

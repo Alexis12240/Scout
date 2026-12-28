@@ -136,6 +136,7 @@ public partial class MainWindow
         PlaceNotice();
         FollowNotices(glide:true);
         if(entering)Motion.Float(ToastHost);
+        if(kind==NoticeKind.Done)CheckTrace.Draw(ToastIcon);else CheckTrace.Leave(ToastIcon);
         toastTimer.Stop();
         toastTimer.Interval=action is null?NoticeTime:NoticeTimeWithButton;
         ContinueNotice();

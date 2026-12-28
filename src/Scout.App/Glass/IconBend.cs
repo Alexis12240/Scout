@@ -104,7 +104,7 @@ float4 main(float2 uv : TEXCOORD0) : COLOR0 {
         bend.BeginAnimation(GrowProperty, frames);
     }
 
-    static FrameworkElement? Icon(DependencyObject element)
+    internal static FrameworkElement? Icon(DependencyObject element)
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
         {

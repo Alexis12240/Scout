@@ -341,6 +341,7 @@ public partial class NowPlayingBar : UserControl
     }
 
     /// <summary>Refreshes Liquid Glass brushes and edge relief after a theme or High Contrast change.</summary>
+    bool? playingShown;
     void RefreshMediaIcons()
     {
         void Assign(Button button,string key)
@@ -350,7 +351,9 @@ public partial class NowPlayingBar : UserControl
             if(UiIcons.IsMaterialSymbol(selected))button.SetResourceReference(ContentTemplateProperty,"MaterialSymbolIconTemplate");
             else button.ClearValue(ContentTemplateProperty);
         }
-        Assign(PlayPauseButton,isPlaying?"PauseIcon":"PlayIcon");
+        void Play()=>Assign(PlayPauseButton,isPlaying?"PauseIcon":"PlayIcon");
+        if(playingShown is {} before&&before!=isPlaying)IconSwap.Turn(PlayPauseButton,Play);else Play();
+        playingShown=isPlaying;
         Assign(PrevButton,"SkipBackIcon");
         Assign(NextButton,"SkipForwardIcon");
     }

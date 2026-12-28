@@ -158,7 +158,7 @@ public partial class NoticeWindow : Window
         if(drift.Moving)Travel(dt);
         Pose(growth);
         // The glass forms the icon as it comes into sight.
-        if(!formed&&closing<0&&growth>ContentFrom){formed=true;IconBend.Appear(Contents.Drawing);}
+        if(!formed&&closing<0&&growth>ContentFrom){formed=true;if(Contents.Check is {} check)CheckTrace.Draw(check);else IconBend.Appear(Contents.Drawing);}
         glass.Moved();
     }
 

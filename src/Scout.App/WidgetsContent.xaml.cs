@@ -229,9 +229,9 @@ public partial class WidgetsContent : UserControl
             button.Click+=async(_,_)=>
             {
                 if(CopyAgain is not {} copy||!await copy(text))return;
-                detail.Text=English?"Copied":"Copiado";glyph.Data=(Geometry)Resources["CheckGlyph"];
+                detail.Text=English?"Copied":"Copiado";Glass.IconSwap.Turn(glyph,()=>glyph.Data=(Geometry)Resources["CheckGlyph"]);Glass.CheckTrace.Draw(glyph);
                 var back=new DispatcherTimer{Interval=CopiedFor};
-                back.Tick+=(_,_)=>{back.Stop();detail.Text=kind;glyph.Data=(Geometry)Resources["CopyGlyph"];};
+                back.Tick+=(_,_)=>{back.Stop();detail.Text=kind;Glass.IconSwap.Turn(glyph,()=>glyph.Data=(Geometry)Resources["CopyGlyph"]);};
                 back.Start();
             };
             var remove=new Button{Style=(Style)Resources["RoundButton"],Width=32,Height=32,MinHeight=32,Margin=new Thickness(0,0,8,0),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,Content=Resources["CloseGlyph"],ToolTip=English?"Remove":"Quitar"};
