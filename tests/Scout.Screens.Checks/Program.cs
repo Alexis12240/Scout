@@ -221,10 +221,17 @@ internal static class Program
         ShortcutKeys Of(string id) => Keys().Single(keys => keys.Chord == page.Shortcuts[id].Chord);
         double[] ends = Keys().Select(keys => Math.Round(keys.TranslatePoint(new Point(keys.ActualWidth, 0), content).X)).Distinct().ToArray();
         Check(Keys().Length == 1 + ShortcutMap.All.Count() && ends.Length == 1, $"shortcuts: every action has its line and they end together ({Keys().Length}: {string.Join(", ", ends)})");
+        double line = Tree(content).OfType<CheckBox>().Where(c => c.IsVisible).Select(c => c.TranslatePoint(new Point(c.ActualWidth - 4, 0), content).X).First();
+        Check(Math.Abs(ends[0] - line) <= 1, $"shortcuts: the keys end on the line of the other controls ({ends[0]}, {line:0.#})");
         Check(Keys().SelectMany(Tree).OfType<TextBlock>().All(t => t.FontSize >= 12) && Keys().All(keys => keys.ActualHeight >= 32), "shortcuts: no key is written under 12 nor is its button lower than 32");
         Of(ShortcutMap.Widgets).Pressed!(new(Hotkeys.Control, 'R')); Pump(80);
         Check(page.Shortcuts[ShortcutMap.Widgets].Key == 'G' && Tree(content).OfType<TextBlock>().Any(t => t.IsVisible && t.Text == UiText.Get(UiStrings.ShortcutTaken, "Ctrl R", UiText.Get(UiStrings.NowPlayingTitle))), "shortcuts: keys that belong to another are not taken, and it says whose they are");
         Draw(window, "settings-5-shortcut-taken");
+        if (text == 1)
+        {
+            var ways = new[] { UiStrings.ShortcutSwap, UiStrings.Cancel }.Select(name => Tree(content).OfType<Button>().Single(b => b.IsVisible && Equals(b.Content, UiText.Get(name)))).Select(b => b.TranslatePoint(default, content).Y).ToArray();
+            Check(Math.Abs(ways[0] - ways[1]) < 1, "shortcuts: swapping and leaving it are side by side");
+        }
         Tree(content).OfType<Button>().Single(b => b.IsVisible && Equals(b.Content, UiText.Get(UiStrings.ShortcutSwap))).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(80);
         Check(page.Shortcuts[ShortcutMap.Widgets].Key == 'R' && page.Shortcuts[ShortcutMap.NowPlaying].Key == 'G', "shortcuts: one press swaps them");
         Of(ShortcutMap.Preferences).Pressed!(new(0, 'P')); Pump(80);

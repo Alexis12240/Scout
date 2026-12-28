@@ -221,8 +221,8 @@ internal sealed partial class PreferencesWindow
 
     void OfferSwap(ShortcutLine line,string id,string other)
     {
-        var swap=new Button{Content=UiText.Get(UiStrings.ShortcutSwap),MinHeight=32,Margin=new Thickness(0,0,8,0)};
-        var cancel=new Button{Content=UiText.Get(UiStrings.Cancel),MinHeight=32};cancel.SetResourceReference(StyleProperty,"QuietButton");
+        var swap=new Button{Content=UiText.Get(UiStrings.ShortcutSwap),MinHeight=32,Padding=new Thickness(12,3,12,3),Margin=new Thickness(0,0,4,4)};
+        var cancel=new Button{Content=UiText.Get(UiStrings.Cancel),MinHeight=32,Padding=new Thickness(12,3,12,3),Margin=new Thickness(0,0,0,4)};cancel.SetResourceReference(StyleProperty,"QuietButton");
         swap.Click+=(_,_)=>{bool was=Shortcuts[id].Everywhere;HideShortcutNotes();Shortcuts.Swap(id,other);ShowLine(other);Settled(id,line,was);line.Keys.Focus();};
         cancel.Click+=(_,_)=>{HideShortcutNotes();line.Keys.Focus();};
         line.Ways.Children.Add(swap);line.Ways.Children.Add(cancel);line.Ways.Visibility=Visibility.Visible;

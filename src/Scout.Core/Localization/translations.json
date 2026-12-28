@@ -16018,8 +16018,8 @@
       "key": "Shortcut.Mine",
       "field": "ShortcutMine",
       "scope": "Scout.App",
-      "es-MX": "Tus comandos",
-      "en-US": "Your commands"
+      "es-MX": "Agregar comandos",
+      "en-US": "Add commands"
     },
     {
       "key": "Shortcut.MineHint",
