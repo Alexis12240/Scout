@@ -57,8 +57,9 @@ public sealed class MusicDucking(Func<IReadOnlyList<SoundSession>> sessions,Func
     readonly HashSet<string> seen=[]; // What was already playing in this turn. Guarded by work.
     Task? running;
 
-    /// <summary>Scout opens the microphone. It does not wait.</summary>
-    public void Begin()=>Want(ref mine,true);
+    /// <summary>Scout opens the microphone. It does not wait. Opened again right after closing, nothing had come back up yet: what has
+    /// begun to play in between goes down too.</summary>
+    public void Begin()=>Want(ref mine,true,look:true);
     /// <summary>Scout closed it. It does not wait either.</summary>
     public void End()=>Want(ref mine,false);
     /// <summary>Whether another program is using it. Told again while it lasts, what has begun to play since then goes down too.</summary>

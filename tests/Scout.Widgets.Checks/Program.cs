@@ -944,6 +944,11 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     ducking.Begin(); Thread.Sleep(150); Check(Near(back.Volume, .15f), "music: back again and low, it is not lowered twice");
     ducking.End(); Check(Soon(() => back.Volume == 1f && !File.Exists(note)), "music: and it gets what it had at first");
 
+    // Closed and opened again before it comes back up, with a song that has just begun.
+    var again = New(300); again.Begin(); Soon(() => Near(back.Volume, .15f) && Near(web.Volume, .09f)); again.End(); Thread.Sleep(50);
+    var begun = new FakeSound("begun#1", "begun", .8f); playing.Add(begun); again.Begin();
+    Check(Soon(() => Near(begun.Volume, .12f)) && Near(back.Volume, .15f), "music: opened again right away, a song that has just begun goes down too");
+    again.End(); Check(Soon(() => begun.Volume == .8f && back.Volume == 1f && web.Volume == .6f && !File.Exists(note)), "music: and all of it comes back"); playing.Remove(begun);
     // Scout ends badly in the middle.
     var lost = New(); lost.Begin(); Soon(() => Near(back.Volume, .15f) && Near(web.Volume, .09f)); web.Volume = .5f;
     var after = New(); after.Recover();
