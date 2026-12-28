@@ -23,6 +23,9 @@ internal static class Program
     [STAThread]
     static void Main()
     {
+        // A server without a screen comes with the animations of Windows off, and WPF asks only once.
+        bool touches = Environment.GetCommandLineArgs().Contains("--touches");
+        if (touches) TouchChecks.AllowAnimations();
         Directory.CreateDirectory(Renders);
         App.SuppressAutomaticStartup = true;
         var app = new App();
@@ -31,6 +34,13 @@ internal static class Program
         UiText.Configure("es-MX");
         ThemePalette.Apply(app.Resources, "Oscuro", "ShellViolet", new(false, false));
         UiIcons.PreferMaterial = true;
+        if (touches)
+        {
+            Check(Motion.Enabled, "touches: Windows lets things move in this session");
+            TouchChecks.Run(Check, Page, Pump, Draw);
+            Console.WriteLine($"{checks} touch checks passed.");
+            Environment.Exit(0);
+        }
         MotionChecks.Run(Check);
         TouchChecks.Run(Check, Page, Pump, Draw);
         Veil();

@@ -10,6 +10,24 @@ using Scout.Glass;
 /// letter at a time, the rings of the voice, the photo that grows and what is thrown.</summary>
 static class TouchChecks
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+    static extern bool SystemParametersInfo(uint action, uint number, nint value, uint notify);
+
+    /// <summary>Only in the machine of the tests: at home it is a setting of the user.</summary>
+    internal static void AllowAnimations()
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true") SystemParametersInfo(0x1043, 0, 1, 0);
+    }
+
+    /// <summary>The whole window, also with what is drawn over its content while it moves.</summary>
+    static void Picture(Window window, string name)
+    {
+        var picture = new System.Windows.Media.Imaging.RenderTargetBitmap((int)window.ActualWidth * 2, (int)window.ActualHeight * 2, 192, 192, PixelFormats.Pbgra32);
+        picture.Render(window);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(picture));
+        using var file = System.IO.File.Create(System.IO.Path.Combine(AppContext.BaseDirectory, "touch-" + name + ".png")); encoder.Save(file);
+    }
+
     internal static void Run(Action<bool, string> told, Func<FrameworkElement, double, double, Window> page, Action<int> pump, Action<Window, string> draw)
     {
         // A server without a screen may come with the animations of Windows off: then there is nothing to look at, only that all is in its place.
@@ -66,7 +84,7 @@ static class TouchChecks
 
         double Drawn(double part) => CheckTrace.Until(part, Matrix.Identity).Bounds.Right;
         check(Drawn(0.2) < Drawn(0.5) && Drawn(0.5) < Drawn(0.8) && Drawn(0.8) < Drawn(1), "check: it is drawn from its short side to its long one");
-        CheckTrace.Draw(tick); pump(600);
+        CheckTrace.Draw(tick); pump(130); if (Motion.Enabled) Picture(window, "check-half"); pump(470);
         check(tick.Clip is null, "check: and it ends whole");
         window.Close();
     }
@@ -82,7 +100,7 @@ static class TouchChecks
         if (reveal is not null)
         {
             check(phrase.Opacity == 0 && phrase.Text.Length > 0 && phrase.RenderSize == size, "letters: the phrase keeps its place, and its text for whoever has it read aloud");
-            pump(1600);
+            pump(450); Picture(window, "letters-half"); pump(1150);
             check(phrase.Opacity == 1 && AdornerLayer.GetAdornerLayer(phrase)!.GetAdorners(phrase) is null, "letters: at the end it is the phrase of always");
             var again = LetterReveal.Play(phrase, TimeSpan.Zero)!; pump(100); again.Leave();
             check(phrase.Opacity == 1, "letters: cut short, the phrase is whole at once");
@@ -100,7 +118,7 @@ static class TouchChecks
         check(!rings.IsHitTestVisible && ((Panel)button.Parent).Children.IndexOf(rings) < ((Panel)button.Parent).Children.IndexOf(button), "rings: they are under the button and never in the way");
         rings.Hear(0.4); pump(500); double low = rings.Open;
         rings.Hear(1); pump(500); double loud = rings.Open;
-        if (Motion.Enabled) { check(Math.Abs(low - 0.4) < 0.02 && Math.Abs(loud - 1) < 0.02, $"rings: they open with the level that is heard ({low:F2}, {loud:F2})"); draw(window, "mic-rings"); }
+        if (Motion.Enabled) { check(Math.Abs(low - 0.4) < 0.02 && Math.Abs(loud - 1) < 0.02, $"rings: they open with the level that is heard ({low:F2}, {loud:F2})"); Picture(window, "mic-rings"); }
         else check(low == 0 && loud == 0, "rings: without motion they stay out");
         rings.Rest(); pump(900);
         check(rings.Open == 0, "rings: and when it stops listening they are gone");

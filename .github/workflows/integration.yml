@@ -146,12 +146,16 @@ jobs:
         if: always()
         timeout-minutes: 6
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --small-touches
+      - name: Buttons, icons, rings and letters while they move
+        if: always()
+        timeout-minutes: 4
+        run: dotnet run --project tests/Scout.Screens.Checks -c Release -- --touches
       - name: Upload what answers the hand
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: touches
-          path: tests/Scout.Startup.Checks/bin/Release/**/touch-*.png
+          path: tests/*/bin/Release/**/touch-*.png
           if-no-files-found: ignore
           retention-days: 7
       - name: The timer on the screen and its tone
