@@ -726,6 +726,8 @@ public sealed class VoiceIntentEngine
             "recycle-empty" => VoiceActionKind.EmptyRecycleBin,
             "scout-exit" => VoiceActionKind.ExitScout,
             string id when id is "settings" or "taskmgr" || id.StartsWith("win:", StringComparison.Ordinal) => VoiceActionKind.OpenSettings,
+            // «Abre documentos», «abre descargas»: they are not looked for as an application with that name.
+            "documents" or "downloads" or "explorer" or "desktop" => VoiceActionKind.OpenSettings,
             _ => VoiceActionKind.None
         };
     }
