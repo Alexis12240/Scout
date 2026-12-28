@@ -117,6 +117,7 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
             int initialCpu = interactiveQuery ? 100 : ResolveTargetCpuPercent();
             job = new ProcessResourceJob(CommitBudgetBytes, initialCpu); job.Assign(process);
             LastSyncedCpuPercent = initialCpu;
+            WorkerPriority.Yield(process);
             diagnostics = Drain(process.StandardError);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token); deadline.CancelAfter(options.StartupTimeout);
             // The files are checked here while the worker process boots, so the next start does not read them again.
@@ -210,6 +211,26 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
     }
     public async ValueTask DisposeAsync()
     { lifetime.Cancel(); await gate.WaitAsync().ConfigureAwait(false); try { disposed = true; Stop(); if (diagnostics is not null) await diagnostics.ConfigureAwait(false); } finally { gate.Release(); } }
+}
+
+/// <summary>Puts a worker behind the windows of the person, for the processor and for the graphics card. It takes the same
+/// share when nobody else wants it; with a frame waiting to be drawn, the frame goes first.</summary>
+internal static class WorkerPriority
+{
+    const int BelowNormal = 1; // D3DKMT_SCHEDULINGPRIORITYCLASS_BELOW_NORMAL
+
+    [DllImport("gdi32.dll", ExactSpelling = true)] static extern int D3DKMTSetProcessSchedulingPriorityClass(IntPtr process, int priority);
+
+    /// <summary>Best effort: without it the worker answers just the same.</summary>
+    internal static void Yield(Process process)
+    {
+        try
+        {
+            process.PriorityClass = ProcessPriorityClass.BelowNormal;
+            _ = D3DKMTSetProcessSchedulingPriorityClass(process.Handle, BelowNormal);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException or EntryPointNotFoundException) { }
+    }
 }
 
 internal static class NativeWorkerProtocol

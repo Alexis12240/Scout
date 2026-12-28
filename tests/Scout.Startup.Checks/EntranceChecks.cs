@@ -20,7 +20,7 @@ internal static partial class Program
     /// <summary>A server without a screen comes with the animations of Windows off. WPF asks only once, so this goes before the window.</summary>
     static void AllowAnimations(string[] command)
     {
-        if((command.Contains("--entrance")||command.Contains("--page-turn"))&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")SystemParametersInfo(0x1043,0,1,0);
+        if((command.Contains("--entrance")||command.Contains("--page-turn")||command.Contains("--smoothness"))&&Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")SystemParametersInfo(0x1043,0,1,0);
     }
 
     /// <summary>In the real window: how Scout comes and goes in every way, and the cover that travels to the island and back.</summary>
@@ -82,6 +82,27 @@ internal static partial class Program
         Call(window,"LeaveScout");await Task.Delay(60);Call(window,"ShowScout");await Film(()=>{},Still,"called back");
         await Task.Delay(400);
         Check(window.IsVisible,"entrance: called back while it was leaving, it stays");Whole("after being called back");
+
+        // Called back half gone: it returns from there, and does not appear whole at once.
+        foreach(string mode in new[]{EntranceModes.Gather,EntranceModes.Fade})
+        {
+            settings.Entrance=mode;
+            double gone=1,small=1;int from=-1;
+            void CallBack(object? sender,EventArgs e)
+            {
+                if(from>=0||stage.Opacity>=0.9)return;
+                from=frames.Count;gone=stage.Opacity;small=(stage.RenderTransform as ScaleTransform)?.ScaleX??1;
+                Call(window,"ShowScout");
+            }
+            CompositionTarget.Rendering+=CallBack;
+            try{await Film(()=>Call(window,"LeaveScout"),()=>from>=0&&watch.ElapsedMilliseconds>700||!window.IsVisible,mode+" called back");}finally{CompositionTarget.Rendering-=CallBack;}
+            var returned=frames.Skip(from+1).ToList();
+            Console.WriteLine($"INFO {mode} called back at {gone:F2}, size {small:F3}: "+string.Join(" ",returned.Take(12).Select(f=>$"{f.Stage:F2}/{f.Scale:F3}")));
+            Check(from>=0&&window.IsVisible&&returned.Count>0&&returned.All(f=>f.Stage>=gone-0.02),"entrance: called back half gone, it does not go on leaving");
+            if(mode==EntranceModes.Gather)Check(returned.Any(f=>f.Scale>small+0.002&&f.Scale<0.999),"entrance: and it grows back from the size it had");
+            Whole("after being called back as "+mode);
+        }
+        settings.Entrance=EntranceModes.Capsule;
 
         // Drawn at fixed moments, so the pictures do not depend on how fast this computer is.
         Set(window,"barMoving",true);object fused=Get(window,"islandsFused")!;Set(window,"islandsFused",false);

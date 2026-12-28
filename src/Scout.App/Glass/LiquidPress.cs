@@ -111,17 +111,19 @@ internal static class LiquidPress
         return scale;
     }
 
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ScaleTransform, SpringRun> runs = new();
+
     static void Animate(ScaleTransform scale, double to, Spring spring)
     {
-        var animation = Motion.To(to, spring);
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, animation);
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, animation);
+        // A short press turns round before it is all the way in: it keeps its speed.
+        var run = runs.GetValue(scale, static moved => new(now => moved.ScaleX = moved.ScaleY = now));
+        run.To(to, spring, scale.ScaleX);
     }
 
     static void Clear(ScaleTransform scale)
     {
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        if (runs.TryGetValue(scale, out var run)) run.Stop();
+        scale.ScaleX = scale.ScaleY = 1;
     }
 
     // Paint that hides the glass also hides the light in it.

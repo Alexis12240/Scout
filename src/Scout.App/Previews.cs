@@ -168,6 +168,7 @@ public partial class MainWindow
 
     void OpenPreviewPanel()
     {
+        SettleBeside();
         PreviewColumn.Width = new GridLength(0);
         Grid.SetColumn(PreviewHost, 0);
         Grid.SetColumnSpan(PreviewHost, 2);
@@ -182,12 +183,23 @@ public partial class MainWindow
 
     internal void HidePreviewCard()
     {
+        StopPreviewCard();
+        CloseBeside();
+    }
+
+    void CloseBeside()
+    {
+        SettleBeside();
+        PreviewColumn.Width = new GridLength(0);
+    }
+
+    void StopPreviewCard()
+    {
         previewSelectionTimer.Stop();
         previewCardCancellation?.Cancel();
         selectionCardSignature = null;
         if (preview is { Beside: true }) preview.PausePlayback();
         PreviewHost.Visibility = Visibility.Collapsed;
-        PreviewColumn.Width = new GridLength(0);
     }
 
     /// <summary>What is selected, seen without opening it: the document itself, at the side of the list.</summary>
@@ -209,7 +221,10 @@ public partial class MainWindow
         preview?.Dispose();
         preview = null;
         previewPath = previewSignature = null;
-        HidePreviewCard();
+        // It has gone; the list takes its room back, or goes on taking it.
+        bool leaves = !compact && (PreviewHost.Visibility == Visibility.Visible || besideRun?.Running == true);
+        StopPreviewCard();
+        if (leaves) MoveBeside(open: false); else CloseBeside();
     }
 
     void ShowResultDetails(ResultItem item)
@@ -269,7 +284,7 @@ public partial class MainWindow
         PreviewColumn.Width = new GridLength(0);
         Grid.SetColumn(PreviewHost, 1);
         Grid.SetColumnSpan(PreviewHost, 1);
-        if (!webVisible) LauncherPanel.Visibility = Visibility.Visible;
+        if (!webVisible) { LauncherPanel.Visibility = Visibility.Visible; ScoutMotion.Reveal(LauncherPanel); }
         UpdateLauncherLayout();
         QueryBox.Focus();
         if (IsVisible && !webVisible && !internalPageOpen) RefreshSelectionPreview();

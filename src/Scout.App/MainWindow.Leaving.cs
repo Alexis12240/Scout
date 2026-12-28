@@ -17,6 +17,8 @@ public partial class MainWindow
     static readonly Duration GatherFade=TimeSpan.FromMilliseconds(80);
     int leaving,leavingTurn;
     bool gathering;
+    /// <summary>Grows back to its place when it is asked for again on its way out.</summary>
+    SpringRun? comeBack;
 
     bool barMoving,barLeaving,barSwallows;
     double barOpen=1.0,barSpeed,barLeaveSeconds;
@@ -52,7 +54,8 @@ public partial class MainWindow
         string mode=IsVisible&&!exiting?Entrance():EntranceModes.None;
         if(mode==EntranceModes.None){Hide();return;}
         // From where it was, if it was still coming.
-        arriving=false;ShowPresence();
+        double scale=ReferenceEquals(Stage.RenderTransform,arriveScale)?arriveScale.ScaleX:1.0;
+        arriving=false;comeBack?.Stop();ShowPresence();
         int mine=leaving=++leavingTurn;
         Stage.IsHitTestVisible=false;
         widgetsPanel?.Leave(atOnce:true);
@@ -60,7 +63,7 @@ public partial class MainWindow
         switch(mode)
         {
             case EntranceModes.Capsule:CloseCapsule();break;
-            case EntranceModes.Gather:Gather(mine);break;
+            case EntranceModes.Gather:Gather(mine,scale);break;
             default:FadeAway(mine,LeaveTime,TimeSpan.Zero);break;
         }
     }
@@ -81,11 +84,11 @@ public partial class MainWindow
         Stage.BeginAnimation(OpacityProperty,fade);
     }
 
-    void Gather(int mine)
+    void Gather(int mine,double from)
     {
         arriveScale.CenterX=Stage.ActualWidth*0.5;arriveScale.CenterY=CompactBarHeight*0.5;
         Stage.RenderTransform=arriveScale;
-        var shrink=Motion.To(GatheredScale,Spring.Shape.Exit,1.0);
+        var shrink=Motion.To(GatheredScale,Spring.Shape.Exit,from);
         gathering=true;
         arriveScale.Changed+=FollowGather;
         arriveScale.BeginAnimation(ScaleTransform.ScaleXProperty,shrink);
@@ -96,11 +99,14 @@ public partial class MainWindow
 
     void EndLeaving(){Hide();StopLeaving();}
 
-    /// <summary>Asked for again before it had gone, or already hidden: everything is as it was.</summary>
+    /// <summary>Asked for again before it had gone, or already hidden: everything is as it was. In sight, it goes back from
+    /// how far it had gone.</summary>
     void StopLeaving()
     {
         if(leaving==0)return;
         leaving=0;
+        bool seen=IsVisible&&!exiting&&Motion.Level!=MotionLevel.None;
+        double opacity=Stage.Opacity,scale=gathering?arriveScale.ScaleX:1.0;
         Stage.IsHitTestVisible=true;
         Stage.BeginAnimation(OpacityProperty,null);Stage.Opacity=1.0;
         // WPF refuses to take away what was never added.
@@ -108,6 +114,9 @@ public partial class MainWindow
         arriveScale.BeginAnimation(ScaleTransform.ScaleXProperty,null);arriveScale.BeginAnimation(ScaleTransform.ScaleYProperty,null);
         if(Topmost)Topmost=false;
         ResultsAnswer.Clear();
+        if(seen&&opacity<1.0)
+            Stage.BeginAnimation(OpacityProperty,new DoubleAnimation(opacity,1.0,TimeSpan.FromMilliseconds(80*(1.0-opacity))){FillBehavior=FillBehavior.Stop});
+        if(seen&&Motion.Enabled&&scale<1.0)(comeBack??=new(_=>ShowPresence())).To(1.0,Spring.Shape with{Bounce=0},scale);
         // Still on the screen, the capsule opens again from where it was.
         if(barLeaving){if(IsVisible)ReopenCapsule();else RestoreBar();}
         ShowPresence();

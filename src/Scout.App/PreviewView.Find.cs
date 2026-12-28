@@ -112,6 +112,7 @@ public partial class PreviewView
     Task searchDone = Task.CompletedTask;
     string searchedInScout = "";
     bool matchesArePartial, drawingTicks;
+    int ticksTurn;
 
     void InitializeFind()
     {
@@ -126,6 +127,7 @@ public partial class PreviewView
         Text.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
         {
             if (e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0) DrawTextTicks();
+            AskForMoreText();
             PlaceMatchBorder();
         }));
         PreviewKeyDown += Find_Key;
@@ -220,7 +222,7 @@ public partial class PreviewView
         if (currentSurface == PreviewSurface.Pdf) find.Show(CurrentPdfMatchIndex, pdfMatches.Count, matchesArePartial,
             pdfItems.Count > PdfEvidence.MaxSearchedPages ? UiText.Get(UiStrings.PreviewFindWithinPages, PdfEvidence.MaxSearchedPages) : "");
         else if (currentSurface == PreviewSurface.Html) find.Show(htmlMatches.Current, htmlMatches.Total, htmlMatches.Partial);
-        else if (currentSurface == PreviewSurface.Text) find.Show(currentMatchIndex, matchAnchors.Count, matchesArePartial);
+        else if (currentSurface == PreviewSurface.Text) find.Show(currentMatchIndex < 0 ? -1 : currentMatchIndex + (ShownText?.MatchesAbove ?? 0), ShownText?.Matches ?? matchAnchors.Count, matchesArePartial);
         else if (officeIsPowerPoint) find.Show(currentSlideMatchIndex, slideMatches.Count);
         else find.Show(currentExcelMatchIndex, excelMatches.Count);
     }
@@ -263,21 +265,51 @@ public partial class PreviewView
     {
         if (drawingTicks) return;
         drawingTicks = true;
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, async () =>
         {
             drawingTicks = false;
+            int turn = ++ticksTurn;
             if (cancellation.IsCancellationRequested || searchAgain is null || currentSurface != PreviewSurface.Text || !searchDone.IsCompleted) return;
+            if (ShownText is { } text) { DrawTextTicks(text); return; }
             double height = Text.ExtentHeight;
             // A document that fits whole has nothing to look for further down.
             if (matchAnchors.Count == 0 || height <= Text.ViewportHeight) { textTicks.Clear(); return; }
             var places = new double[matchAnchors.Count];
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
             for (int i = 0; i < places.Length; i++)
             {
+                // WPF lays out again each line that it is asked about: many matches are many turns, not one long stop.
+                if (System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds > SliceMs)
+                {
+                    await Dispatcher.Yield(DispatcherPriority.Background);
+                    if (turn != ticksTurn || cancellation.IsCancellationRequested || places.Length != matchAnchors.Count) return;
+                    started = System.Diagnostics.Stopwatch.GetTimestamp();
+                }
                 var place = matchAnchors[i].Mark.First.ContentStart.GetCharacterRect(LogicalDirection.Forward);
                 places[i] = place.IsEmpty ? 1 : (Text.VerticalOffset + place.Top) / height;
             }
             textTicks.Show(places, currentMatchIndex);
         });
+    }
+
+    /// <summary>Letters that the number of the line takes, more or less.</summary>
+    const int Gutter = 6;
+
+    /// <summary>By the lines themselves: asking WPF where each match is lays out the whole document, and part of it may not be drawn yet.</summary>
+    void DrawTextTicks(DrawnText text)
+    {
+        if (text.Matches == 0 || text.Whole && Text.ExtentHeight <= Text.ViewportHeight) { textTicks.Clear(); return; }
+        // The letter of code is 6.6 wide and the other one about the same.
+        double across = wrapLines ? Math.Max(20, (Text.ViewportWidth - 20) / 6.6) : double.PositiveInfinity;
+        double Rows(int letters) => 1 + Math.Floor((letters + Gutter) / across);
+        double all = text.Lines.Sum(line => Rows(line.Text.Length)), above = 0;
+        var places = new List<double>(text.Matches);
+        foreach (var line in text.Lines)
+        {
+            foreach (var (start, _) in line.Found) places.Add((above + Rows(start) - .5) / all);
+            above += Rows(line.Text.Length);
+        }
+        textTicks.Show(places, currentMatchIndex < 0 ? -1 : currentMatchIndex + text.MatchesAbove);
     }
 
     // ---- What is looked for

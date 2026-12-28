@@ -22,6 +22,15 @@ public sealed unsafe class DesktopFrameStream : IDisposable
     const int RetryMs = 500;
     const int InsideMs = 100;
 
+    /// <summary>With the desktop still for this long, what keeps waking this thread is Scout drawing itself.</summary>
+    const int SettledMs = 120;
+
+    /// <summary>The same while something moves behind, such as a film: its next frame is at least this far.</summary>
+    const int BetweenMs = 8;
+
+    /// <summary>Time between two looks at a still desktop while Scout draws.</summary>
+    const int EchoMs = 33;
+
     /// <summary>How far under a page the glass around it still reaches, in DIPs: what the lens bends plus its blur.</summary>
     const double PageShore = 60.0;
 
@@ -194,6 +203,25 @@ public sealed unsafe class DesktopFrameStream : IDisposable
         }
     }
 
+    /// <summary>How light the newest frame is behind a rectangle of the screen. Null without a frame there.</summary>
+    internal BackdropSample? Sample(Drawing.Rectangle screen)
+    {
+        lock (gate)
+        {
+            if (frontRegion.IsEmpty)
+                return null;
+            fixed (int* pixels = front)
+                return BackdropSample.Read((IntPtr)pixels, frontRegion.Width * 4, frontRegion.Width, frontRegion.Height,
+                    screen.Left - frontRegion.X, screen.Top - frontRegion.Y, screen.Right - frontRegion.X, screen.Bottom - frontRegion.Y);
+        }
+    }
+
+    /// <summary>How long to leave the desktop alone after a look that found nothing new. Every frame that Scout draws counts as
+    /// a change for Windows, which then composes the screen once more without Scout and copies it: at 144 Hz that takes from the
+    /// graphics card the time that the frames of Scout need. A look that does find something new is
+    /// followed by the next one at once.</summary>
+    internal static int EchoWait(TimeSpan sinceChange, bool hot) => hot ? 0 : sinceChange.TotalMilliseconds < SettledMs ? BetweenMs : EchoMs;
+
     public void Dispose()
     {
         if (disposed)
@@ -207,6 +235,7 @@ public sealed unsafe class DesktopFrameStream : IDisposable
     {
         serving = mine;
         Drawing.Rectangle delivered = Drawing.Rectangle.Empty;
+        long newAt = Stopwatch.GetTimestamp();
         try
         {
             while (mine.Running)
@@ -242,11 +271,17 @@ public sealed unsafe class DesktopFrameStream : IDisposable
                     ReleaseDuplication();
                     continue;
                 }
-                if (changed && desktopValid && ReadDuplicated(region, region != delivered))
+                if (!changed || !desktopValid)
+                    continue;
+                if (ReadDuplicated(region, region != delivered))
                 {
                     delivered = region;
+                    newAt = Stopwatch.GetTimestamp();
                     frameReady();
                 }
+                // A new region wakes it at once.
+                else if (EchoWait(Stopwatch.GetElapsedTime(newAt), hot) is > 0 and var pause)
+                    wake.WaitOne(pause);
             }
         }
         catch (Exception ex)
