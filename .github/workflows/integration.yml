@@ -122,6 +122,10 @@ jobs:
           path: tests/Scout.Startup.Checks/bin/Release/**/turn-*.png
           if-no-files-found: ignore
           retention-days: 7
+      - name: Daily use without jumps
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --smoothness
       - name: The window does not freeze
         if: always()
         timeout-minutes: 6
