@@ -28,7 +28,7 @@ sealed class QueryCompletion : StackPanel
         IsHitTestVisible = false; Visibility = Visibility.Collapsed;
         ghost.SetResourceReference(TextBlock.FontFamilyProperty, "UiFont");
         ghost.SetResourceReference(TextBlock.ForegroundProperty, "PlaceholderBrush");
-        var arrow = new TextBlock { Text = "Tab", FontSize = 11 };
+        var arrow = new TextBlock { Text = "Tab", FontSize = 12 };
         arrow.SetResourceReference(TextBlock.ForegroundProperty, "PlaceholderBrush");
         key.Child = arrow; key.SetResourceReference(StyleProperty, "KeyChip");
         Children.Add(ghost); Children.Add(key);
