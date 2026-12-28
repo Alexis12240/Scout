@@ -93,7 +93,9 @@
     <TextBlock x:Name="NothingExcerpt" FontSize="12.5" Margin="0,12,0,0" MaxHeight="90" HorizontalAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" TextAlignment="Center"/>
     <StackPanel x:Name="NothingActions" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,18,0,0"><Button Style="{DynamicResource PrimaryButton}" Content="{DynamicResource Ui.Extra.38}" Click="NothingOpen_Click"/><Button Style="{DynamicResource SecondaryButton}" Margin="8,0,0,0" Content="{DynamicResource Ui.Menu.OpenWith}" Click="NothingOpenWith_Click"/></StackPanel>
    </StackPanel>
-   <DockPanel x:Name="FolderPanel" Visibility="Collapsed">
+   <Grid x:Name="FolderPanel" Visibility="Collapsed">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="InsideColumn" Width="0*"/></Grid.ColumnDefinitions>
+    <DockPanel x:Name="FolderRows">
     <DockPanel x:Name="FolderTools" DockPanel.Dock="Top" Margin="0,0,0,14">
      <Button DockPanel.Dock="Right" Style="{DynamicResource PrimaryButton}" Margin="16,0,0,0" Content="{DynamicResource Ui.Preview.OpenInWindows}" Click="PlaceOpen_Click"/>
      <TextBlock x:Name="FolderPath" FontSize="12.5" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -101,7 +103,7 @@
     <TextBlock x:Name="FolderRecentLabel" DockPanel.Dock="Top" Text="{DynamicResource Ui.Preview.Recent}" FontSize="12" Foreground="{DynamicResource Muted}" Margin="20,0,0,6"/>
     <Grid>
      <TextBlock x:Name="FolderEmpty" Text="{DynamicResource Ui.Preview.FolderEmpty}" FontSize="12.5" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420"/>
-     <ListBox x:Name="FolderItems" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="{DynamicResource Ui.Preview.Recent}">
+     <ListBox x:Name="FolderItems" VirtualizingPanel.IsVirtualizingWhenGrouping="True" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="{DynamicResource Ui.Preview.Recent}">
       <ListBox.ItemTemplate><DataTemplate><Grid Margin="10,0"><Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto" MinWidth="92"/></Grid.ColumnDefinitions>
        <Viewbox x:Name="FolderGlyph" Width="24" Height="24" HorizontalAlignment="Left" Visibility="Collapsed"><Canvas Width="24" Height="24"><Path Data="{DynamicResource FolderMaterialIcon}" Fill="{DynamicResource Muted}"/></Canvas></Viewbox>
        <Image Width="24" Height="24" HorizontalAlignment="Left" Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality"/>
@@ -111,7 +113,10 @@
        <DataTemplate.Triggers><DataTrigger Binding="{Binding HasText}" Value="True"><Setter TargetName="FolderSays" Property="Visibility" Value="Visible"/></DataTrigger><DataTrigger Binding="{Binding Folder}" Value="True"><Setter TargetName="FolderGlyph" Property="Visibility" Value="Visible"/></DataTrigger></DataTemplate.Triggers></DataTemplate></ListBox.ItemTemplate>
      </ListBox>
     </Grid>
-   </DockPanel>
+    </DockPanel>
+    <Border Grid.Column="1" Width="1" HorizontalAlignment="Left" Margin="3,8,0,8" Background="#24FFFFFF" IsHitTestVisible="False" Visibility="{Binding Visibility, ElementName=InsideHost}"/>
+    <Grid x:Name="InsideHost" Grid.Column="1" Visibility="Collapsed"/>
+   </Grid>
    <StackPanel x:Name="AppPanel" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520">
     <Image x:Name="AppIcon" Width="72" Height="72" Margin="0,0,0,18" RenderOptions.BitmapScalingMode="HighQuality"/>
     <Viewbox x:Name="AppGlyph" Width="72" Height="72" Margin="0,0,0,18"><Canvas Width="24" Height="24"><Path Data="{DynamicResource AppsMaterialIcon}" Fill="{DynamicResource Muted}"/></Canvas></Viewbox>

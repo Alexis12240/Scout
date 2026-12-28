@@ -43,6 +43,7 @@ public partial class PreviewView
             PaintPlace();
             ShowWaysOut();
             showFolderRows?.Invoke();
+            PlaceInside();
             // Big it was asked for; at the side it is only seen in passing.
             AskForMoreText();
             if (value) Video.Rest(); else Video.Start();
