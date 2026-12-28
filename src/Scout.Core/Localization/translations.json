@@ -14037,8 +14037,8 @@
       "key": "Status.Page",
       "field": "StatusPage",
       "scope": "Scout.App",
-      "es-MX": "Estado",
-      "en-US": "Status"
+      "es-MX": "Estado de Scout",
+      "en-US": "Scout status"
     },
     {
       "key": "Snapshot.Saved",
@@ -15537,6 +15537,48 @@
       "scope": "Scout.App",
       "es-MX": "Aparece al bajar con la flecha sin escribir nada. Se guarda solo en este equipo.",
       "en-US": "Shows when you press the Down arrow without typing. It stays on this computer."
+    },
+    {
+      "key": "Ask.ClearCopied",
+      "field": "AskClearCopied",
+      "scope": "Scout.App",
+      "es-MX": "¿Vaciar los {0} textos que copiaste?",
+      "en-US": "Clear the {0} texts you copied?"
+    },
+    {
+      "key": "Ask.ClearCopiedOne",
+      "field": "AskClearCopiedOne",
+      "scope": "Scout.App",
+      "es-MX": "¿Vaciar el texto que copiaste?",
+      "en-US": "Clear the text you copied?"
+    },
+    {
+      "key": "Ask.ClearCopied.After",
+      "field": "AskClearCopiedAfter",
+      "scope": "Scout.App",
+      "es-MX": "Se borran de esta lista y no se pueden recuperar.",
+      "en-US": "They are deleted from this list and cannot be recovered."
+    },
+    {
+      "key": "Ask.ClearCopied.AfterOne",
+      "field": "AskClearCopiedAfterOne",
+      "scope": "Scout.App",
+      "es-MX": "Se borra de esta lista y no se puede recuperar.",
+      "en-US": "It is deleted from this list and cannot be recovered."
+    },
+    {
+      "key": "Ask.ClearCopied.Action",
+      "field": "AskClearCopiedAction",
+      "scope": "Scout.App",
+      "es-MX": "Vaciar lo copiado",
+      "en-US": "Clear what I copied"
+    },
+    {
+      "key": "Copied.Removed",
+      "field": "CopiedRemoved",
+      "scope": "Scout.App",
+      "es-MX": "Texto quitado",
+      "en-US": "Text removed"
     }
   ]
 }

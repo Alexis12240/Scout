@@ -97,8 +97,22 @@ public partial class MainWindow
         ShowCopiedTexts(widgets);
         widgets.CopiedTurnedOn+=TurnOnCopied;
         widgets.CopyAgain=CopyAgain;
-        widgets.CopiedCleared+=copiedTexts.Clear;
-        widgets.CopiedRemoved+=copiedTexts.Remove;
+        widgets.CopiedCleared+=AskToClearCopied;
+        widgets.CopiedRemoved+=text=>
+        {
+            int at=copiedTexts.Remove(text);
+            if(at>=0)widgets.OfferCopiedBack(()=>copiedTexts.Restore(text,at));
+        };
+    }
+
+    /// <summary>All of them at once cannot be taken back, so it asks first.</summary>
+    void AskToClearCopied()
+    {
+        int count=copiedTexts.Items.Count;
+        if(count==0)return;
+        var question=count==1?new Question(UiText.Get(UiStrings.AskClearCopiedOne),UiText.Get(UiStrings.AskClearCopiedAfterOne),UiText.Get(UiStrings.AskClearCopiedAction),Destroys:true)
+            :new Question(UiText.Get(UiStrings.AskClearCopied,count),UiText.Get(UiStrings.AskClearCopiedAfter),UiText.Get(UiStrings.AskClearCopiedAction),Destroys:true);
+        if(ConfirmDialog.Ask(this,question))copiedTexts.Clear();
     }
 
     async Task<bool> CopyAgain(string text)

@@ -101,6 +101,16 @@ K	AppPreview.StartMenu	es-MX	Acceso del menú Inicio
 K	AppPreview.StartMenu	en-US	Start menu shortcut
 K	AppPreview.Store	es-MX	Catálogo de aplicaciones de Windows
 K	AppPreview.Store	en-US	Windows app catalog
+K	Ask.ClearCopied	es-MX	¿Vaciar los {0} textos que copiaste?
+K	Ask.ClearCopied	en-US	Clear the {0} texts you copied?
+K	Ask.ClearCopied.Action	es-MX	Vaciar lo copiado
+K	Ask.ClearCopied.Action	en-US	Clear what I copied
+K	Ask.ClearCopied.After	es-MX	Se borran de esta lista y no se pueden recuperar.
+K	Ask.ClearCopied.After	en-US	They are deleted from this list and cannot be recovered.
+K	Ask.ClearCopied.AfterOne	es-MX	Se borra de esta lista y no se puede recuperar.
+K	Ask.ClearCopied.AfterOne	en-US	It is deleted from this list and cannot be recovered.
+K	Ask.ClearCopiedOne	es-MX	¿Vaciar el texto que copiaste?
+K	Ask.ClearCopiedOne	en-US	Clear the text you copied?
 K	Ask.CloseAction	es-MX	Cerrar ventanas
 K	Ask.CloseAction	en-US	Close windows
 K	Ask.CloseMany	es-MX	¿Cerrar {0} ventanas?
@@ -827,6 +837,8 @@ K	Command.windows-terminal.Detail	es-MX	Abre Windows Terminal; si no está dispo
 K	Command.windows-terminal.Detail	en-US	Open Windows Terminal; if unavailable, open PowerShell.
 K	Command.windows-terminal.Title	es-MX	Windows Terminal
 K	Command.windows-terminal.Title	en-US	Windows Terminal
+K	Copied.Removed	es-MX	Texto quitado
+K	Copied.Removed	en-US	Text removed
 K	Diagnostics.EventsHeading	es-MX	\nEventos de diagnóstico:
 K	Diagnostics.EventsHeading	en-US	\nDiagnostic events:
 K	Diagnostics.InferencePolicy	es-MX	 · inferencia GPU: {0}, lotes de {1}; GPU de otros programas: {2}
@@ -3449,8 +3461,8 @@ K	Status.LocalIndexPrefix	es-MX	Índice local:
 K	Status.LocalIndexPrefix	en-US	Local index: 
 K	Status.Multimedia	es-MX	Multimedia · imágenes, PDF, audio y vídeo
 K	Status.Multimedia	en-US	Media · images, PDF, audio and video
-K	Status.Page	es-MX	Estado
-K	Status.Page	en-US	Status
+K	Status.Page	es-MX	Estado de Scout
+K	Status.Page	en-US	Scout status
 K	Status.Preparing	es-MX	Preparando el índice local…
 K	Status.Preparing	en-US	Preparing the local index…
 K	Status.TextSemantic	es-MX	Texto · búsqueda por significado

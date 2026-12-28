@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -19,7 +20,7 @@ internal sealed record PageNews(WebWidgetDescriptor Page,string Text);
 public partial class WidgetsContent : UserControl
 {
     const double UnknownShare=0.25,TurnSeconds=1.6;
-    static readonly TimeSpan CopiedFor=TimeSpan.FromSeconds(1.6);
+    static readonly TimeSpan CopiedFor=TimeSpan.FromSeconds(1.6),CopiedNoticeTime=TimeSpan.FromSeconds(6);
     static readonly TimeSpan[] TimerTimes=[TimeSpan.FromMinutes(5),TimeSpan.FromMinutes(10),TimeSpan.FromMinutes(25),TimeSpan.FromHours(1)];
     bool turning,ringShown;
 
@@ -46,7 +47,7 @@ public partial class WidgetsContent : UserControl
     {
         InitializeComponent();
         Heading.Text="Widgets";
-        PrepareArranging();
+        PrepareArranging();PrepareCopiedNotice();
         AutomationProperties.SetName(CloseButton,English?"Close the widgets":"Cerrar los widgets");
         CloseButton.ToolTip=English?"Close (Esc)":"Cerrar (Esc)";
         TaskLabel.Text=English?"What Scout is doing":"Lo que Scout está haciendo";
@@ -213,6 +214,7 @@ public partial class WidgetsContent : UserControl
         CopiedClear.Visibility=texts.Count>0?Visibility.Visible:Visibility.Collapsed;
         CopiedTurnOn.Visibility=off?Visibility.Visible:Visibility.Collapsed;
         CopiedHint.Text=hint??"";
+        if(off)HideCopiedNotice();
         CopiedRows.Children.Clear();
         foreach(string text in texts)
         {
@@ -244,6 +246,37 @@ public partial class WidgetsContent : UserControl
             CopiedRows.Children.Add(row);
         }
     }
+
+    readonly DispatcherTimer copiedNotice=new(){Interval=CopiedNoticeTime};
+    Action? copiedBack;
+
+    /// <summary>What was just removed can come back for a few seconds, right where it was removed. The time stops while the pointer or
+    /// the keyboard is on it.</summary>
+    internal void OfferCopiedBack(Action back)
+    {
+        copiedBack=back;
+        CopiedNoticeText.Text=UiText.Get(UiStrings.CopiedRemoved);CopiedUndo.Content=UiText.Get(UiStrings.PageUndo);
+        bool entering=CopiedNotice.Visibility!=Visibility.Visible;
+        CopiedNotice.Visibility=Visibility.Visible;
+        if(entering)Glass.Motion.Reveal(CopiedNotice);
+        copiedNotice.Stop();
+        if(!CopiedNotice.IsMouseOver&&!CopiedNotice.IsKeyboardFocusWithin)copiedNotice.Start();
+        if(AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+            UIElementAutomationPeer.CreatePeerForElement(CopiedNoticeText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
+
+    void PrepareCopiedNotice()
+    {
+        void Wait(){copiedNotice.Stop();if(copiedBack is not null&&!CopiedNotice.IsMouseOver&&!CopiedNotice.IsKeyboardFocusWithin)copiedNotice.Start();}
+        copiedNotice.Tick+=(_,_)=>HideCopiedNotice();
+        CopiedNotice.MouseEnter+=(_,_)=>Wait();CopiedNotice.MouseLeave+=(_,_)=>Wait();
+        CopiedNotice.IsKeyboardFocusWithinChanged+=(_,_)=>Wait();
+        // Closed with the panel, the text is not kept anywhere.
+        Unloaded+=(_,_)=>HideCopiedNotice();
+    }
+
+    void HideCopiedNotice(){copiedNotice.Stop();copiedBack=null;CopiedNotice.Visibility=Visibility.Collapsed;}
+    void CopiedUndo_Click(object sender,RoutedEventArgs e){var back=copiedBack;HideCopiedNotice();back?.Invoke();}
 
     internal void ShowMachine(MachineState? state)
     {

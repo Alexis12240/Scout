@@ -39,7 +39,23 @@ internal sealed class CopiedTexts
     /// <summary>Between these two numbers it was Scout who wrote.</summary>
     internal void PutBack(uint before,uint after)=>own=(before,after);
 
-    internal void Remove(string text){if(items.Remove(text))Changed?.Invoke();}
+    /// <returns>Where it was, so it can come back to the same place, or -1.</returns>
+    internal int Remove(string text)
+    {
+        int at=items.IndexOf(text);
+        if(at>=0){items.RemoveAt(at);Changed?.Invoke();}
+        return at;
+    }
+
+    /// <summary>Takes back a <see cref="Remove"/>. If it was copied again in the meantime there is nothing to give back.</summary>
+    internal void Restore(string text,int at)
+    {
+        string read=Read(text);
+        if(items.Exists(other=>Read(other)==read))return;
+        items.Insert(Math.Clamp(at,0,items.Count),text);
+        if(items.Count>Kept)items.RemoveAt(Kept);
+        Changed?.Invoke();
+    }
 
     internal void Clear()
     {

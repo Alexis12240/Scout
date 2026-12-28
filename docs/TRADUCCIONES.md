@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2219 (`es-MX` / `en-US`)  
-- `Scout.App`: 1800 claves
+**Total de claves sincronizadas:** 2225 (`es-MX` / `en-US`)  
+- `Scout.App`: 1806 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -2059,7 +2059,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Ask.PageOffAfter` | `Scout.App` | `AskPageOffAfter` | Se cierra su sesión en Scout. Si la enciendes otra vez, tendrás que entrar de nuevo. | Its session in Scout closes. If you turn it back on, you will have to sign in again. |
 | `Ask.PageOffShared` | `Scout.App` | `AskPageOffShared` | Se cierra su sesión en Scout. La cuenta sigue abierta para {0}. | Its session in Scout closes. The account stays open for {0}. |
 | `Ask.PageOffAction` | `Scout.App` | `AskPageOffAction` | Apagar | Turn off |
-| `Status.Page` | `Scout.App` | `StatusPage` | Estado | Status |
+| `Status.Page` | `Scout.App` | `StatusPage` | Estado de Scout | Scout status |
 | `Snapshot.Saved` | `Scout.App` | `SnapshotSaved` | Imagen guardada en Imágenes, carpeta Scout | Image saved in Pictures, Scout folder |
 | `Snapshot.Failed` | `Scout.App` | `SnapshotFailed` | No se pudo guardar la imagen. Revisa que haya espacio en el disco. | The image could not be saved. Check that there is free disk space. |
 | `Disk.Title` | `Scout.App` | `DiskTitle` | Lectura del disco | Disk reading |
@@ -2274,4 +2274,10 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Opened.Cleared` | `Scout.App` | `OpenedCleared` | Lista borrada | List cleared |
 | `Settings.Opened` | `Scout.App` | `SettingsOpened` | Lo último que abriste | Last opened |
 | `Settings.Opened.Hint` | `Scout.App` | `SettingsOpenedHint` | Aparece al bajar con la flecha sin escribir nada. Se guarda solo en este equipo. | Shows when you press the Down arrow without typing. It stays on this computer. |
+| `Ask.ClearCopied` | `Scout.App` | `AskClearCopied` | ¿Vaciar los {0} textos que copiaste? | Clear the {0} texts you copied? |
+| `Ask.ClearCopiedOne` | `Scout.App` | `AskClearCopiedOne` | ¿Vaciar el texto que copiaste? | Clear the text you copied? |
+| `Ask.ClearCopied.After` | `Scout.App` | `AskClearCopiedAfter` | Se borran de esta lista y no se pueden recuperar. | They are deleted from this list and cannot be recovered. |
+| `Ask.ClearCopied.AfterOne` | `Scout.App` | `AskClearCopiedAfterOne` | Se borra de esta lista y no se puede recuperar. | It is deleted from this list and cannot be recovered. |
+| `Ask.ClearCopied.Action` | `Scout.App` | `AskClearCopiedAction` | Vaciar lo copiado | Clear what I copied |
+| `Copied.Removed` | `Scout.App` | `CopiedRemoved` | Texto quitado | Text removed |
 <!-- END_TRANSLATION_INDEX -->

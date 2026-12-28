@@ -157,6 +157,10 @@
     </DockPanel>
    </Border>
    <StackPanel x:Name="CopiedRows"/>
+   <DockPanel x:Name="CopiedNotice" Margin="8,6,0,0" MinHeight="32" Visibility="Collapsed">
+    <Button x:Name="CopiedUndo" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0" MinHeight="32" VerticalAlignment="Center" Click="CopiedUndo_Click"/>
+    <TextBlock x:Name="CopiedNoticeText" Style="{StaticResource CardText}" Margin="0" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+   </DockPanel>
   </StackPanel>
   <StackPanel x:Name="MachineSection" Style="{StaticResource Section}">
    <DockPanel Style="{StaticResource SectionHead}"><Path Style="{StaticResource SectionIcon}" Data="{StaticResource ComputerGlyph}"/><TextBlock x:Name="MachineLabel" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/></DockPanel>

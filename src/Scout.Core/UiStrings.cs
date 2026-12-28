@@ -2010,7 +2010,7 @@ public static partial class UiStrings
     public static readonly UiString AskPageOffAfter=S("Ask.PageOffAfter","Se cierra su sesión en Scout. Si la enciendes otra vez, tendrás que entrar de nuevo.","Its session in Scout closes. If you turn it back on, you will have to sign in again.");
     public static readonly UiString AskPageOffShared=S("Ask.PageOffShared","Se cierra su sesión en Scout. La cuenta sigue abierta para {0}.","Its session in Scout closes. The account stays open for {0}.");
     public static readonly UiString AskPageOffAction=S("Ask.PageOffAction","Apagar","Turn off");
-    public static readonly UiString StatusPage=S("Status.Page","Estado","Status");
+    public static readonly UiString StatusPage=S("Status.Page","Estado de Scout","Scout status");
     public static readonly UiString SnapshotSaved=S("Snapshot.Saved","Imagen guardada en Imágenes, carpeta Scout","Image saved in Pictures, Scout folder");
     public static readonly UiString SnapshotFailed=S("Snapshot.Failed","No se pudo guardar la imagen. Revisa que haya espacio en el disco.","The image could not be saved. Check that there is free disk space.");
     public static readonly UiString DiskTitle=S("Disk.Title","Lectura del disco","Disk reading");
@@ -2225,4 +2225,10 @@ public static partial class UiStrings
     public static readonly UiString OpenedCleared=S("Opened.Cleared","Lista borrada","List cleared");
     public static readonly UiString SettingsOpened=S("Settings.Opened","Lo último que abriste","Last opened");
     public static readonly UiString SettingsOpenedHint=S("Settings.Opened.Hint","Aparece al bajar con la flecha sin escribir nada. Se guarda solo en este equipo.","Shows when you press the Down arrow without typing. It stays on this computer.");
+    public static readonly UiString AskClearCopied=S("Ask.ClearCopied","¿Vaciar los {0} textos que copiaste?","Clear the {0} texts you copied?");
+    public static readonly UiString AskClearCopiedOne=S("Ask.ClearCopiedOne","¿Vaciar el texto que copiaste?","Clear the text you copied?");
+    public static readonly UiString AskClearCopiedAfter=S("Ask.ClearCopied.After","Se borran de esta lista y no se pueden recuperar.","They are deleted from this list and cannot be recovered.");
+    public static readonly UiString AskClearCopiedAfterOne=S("Ask.ClearCopied.AfterOne","Se borra de esta lista y no se puede recuperar.","It is deleted from this list and cannot be recovered.");
+    public static readonly UiString AskClearCopiedAction=S("Ask.ClearCopied.Action","Vaciar lo copiado","Clear what I copied");
+    public static readonly UiString CopiedRemoved=S("Copied.Removed","Texto quitado","Text removed");
 }

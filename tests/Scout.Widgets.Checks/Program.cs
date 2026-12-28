@@ -668,6 +668,15 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     texts.Remove("d");
     texts.Remove("never copied");
     Check(changes == 1 && !texts.Items.Contains("d") && texts.Items.Count == 4, "One text can be forgotten without touching the others");
+    var three = texts.Items.ToArray();
+    int place = texts.Remove(three[1]);
+    texts.Restore(three[1], place);
+    Check(place == 1 && texts.Items.SequenceEqual(three), "Taking back a removal puts the text in the same place");
+    place = texts.Remove(three[2]); texts.Heard(three[2] + " ", 30); texts.Restore(three[2], place);
+    Check(texts.Items.Count(text => text.Trim() == three[2].Trim()) == 1, "Copied again before taking it back, it is not repeated");
+    texts.Remove("w"); foreach (string text in new[] { "p", "q", "r", "s", "t" }) texts.Add(text);
+    texts.Remove("p"); texts.Add("u"); texts.Restore("p", 4);
+    Check(texts.Items.Count == CopiedTexts.Kept, "What comes back never makes the list longer than it is");
     texts.Clear();
     Check(texts.Items.Count == 0, "Emptying forgets everything");
 
