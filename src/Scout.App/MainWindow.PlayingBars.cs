@@ -18,6 +18,7 @@ public partial class MainWindow
 
     void InitializePlayingBars()
     {
+        Surface.Resources[ButtonCapsule.RoundPlace]=true;
         PlayingBars.Level=()=>hardwareSliderService?.PlaybackPeak;
         NowPlayingStrip.CoverChanged+=OnCoverChanged;
         CoverTravel.RenderTransform=coverPlace;

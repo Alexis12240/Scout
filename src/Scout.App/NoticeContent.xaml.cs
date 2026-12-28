@@ -19,6 +19,8 @@ public partial class NoticeContent : UserControl
     public NoticeContent()
     {
         InitializeComponent();
+        // The notice is round, so its button is a capsule too.
+        Resources["RoundButtons"]=true;
         AutomationProperties.SetLiveSetting(this,AutomationLiveSetting.Assertive);
         MouseLeftButtonUp+=(_,e)=>{e.Handled=true;Dismissed?.Invoke();};
         Cursor=Cursors.Hand;

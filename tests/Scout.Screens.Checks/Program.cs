@@ -50,7 +50,7 @@ internal static class Program
         Notices();
         NoticeOverDocument();
         NoticeWithoutScout(); WithoutFocus(); Thickness();
-        Menus();
+        Menus(); MenuRows(); Red();
         DropDown();
         Levels();
         Nothing();
@@ -1183,9 +1183,72 @@ internal static class Program
             if (text == 1) LookAtPress(button, screen);
             if (text == 1 && button.Content is string && chrome.ActualHeight is not (26 or 32 or 40)) Tall.Add($"{screen}: {button.Content} {chrome.ActualHeight:0.#}");
             bool row = button.HorizontalContentAlignment != HorizontalAlignment.Center || button.ActualHeight > ButtonCapsule.Tallest;
-            if (corner == 8 || row || Math.Abs(corner - half) < 0.5) continue;
+            if (corner == 8 || row) continue;
+            // A medium button with words is a rectangle in a panel, and a capsule in a round piece like the large ones and the circles.
+            bool rectangle = button.MinHeight < 40 && chrome.ActualWidth > chrome.ActualHeight * 1.25 && button.TryFindResource(ButtonCapsule.RoundPlace) is not true;
+            if (rectangle) rectangles++; else capsules++;
+            if (Math.Abs(corner - (rectangle ? chrome.ActualHeight * 9 / 32 : half)) < 0.5) continue;
             Square.Add($"{screen}: {button.Name} {System.Windows.Automation.AutomationProperties.GetName(button)} {button.Content} {chrome.ActualWidth:0}x{chrome.ActualHeight:0} corner {corner:0.#}");
         }
+    }
+
+    static int rectangles, capsules;
+
+    /// <summary>Almost equal actions share the icon of the first one, and only what deletes is red.</summary>
+    static void MenuRows()
+    {
+        PanelAction Row(string label, string group, string icon, bool destroys = false) => new(label, group, icon, () => { }, label == "Copiar ruta" ? "Ctrl ⇧ C" : "", Destroys: destroys);
+        PanelAction[] copy = [Row("Copiar ruta", "Copiar", "CopyIcon"), Row("Copiar archivo", "Copiar", "CopyIcon"), Row("Copiar nombre", "Copiar", "CopyIcon")];
+        PanelAction[] other = [Row("Información", "Detalles", "InfoIcon"), Row("Propiedades", "Detalles", "ListIcon"), Row("Quitar de favoritos", "Detalles", "TrashIcon", true)];
+        PanelAction.ShareIcons(copy); PanelAction.ShareIcons(other);
+        Check(copy.Select(r => r.Leads).SequenceEqual([true, false, false]) && other.All(r => r.Leads), "menus: one icon for each group of actions that are almost the same");
+        // Filtering can leave only the second one in the list.
+        PanelAction.ShareIcons([copy[1]]);
+        Check(copy[1].Leads, "menus: alone in the list, a row has its icon");
+        PanelAction.ShareIcons([copy[0], other[0], copy[1]]);
+        Check(copy[0].Leads && !copy[1].Leads, "menus: the icon goes by its group");
+        var twin = copy[0] with { };
+        Check(!twin.Equals(copy[0]) && copy[0].Equals(copy[0]), "menus: two rows that read the same are still two rows");
+        PanelAction.ShareIcons(copy);
+
+        var shown = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+        var bodies = new List<ListBox>();
+        foreach (var rows in new[] { copy, other })
+        {
+            var menu = new Submenu(); var body = (Grid)menu.Child; menu.Child = null;
+            ((Border)body.Children[1]).Background = LiquidBrushes.CreateMenuGlass();
+            var list = body.Children.OfType<ListBox>().Single(); list.ItemsSource = rows; bodies.Add(list);
+            shown.Children.Add(body);
+        }
+        var window = Page(shown, 580, 180); Draw(window, "menus-submenus");
+        var red = ((SolidColorBrush)Application.Current.FindResource("DangerInk")).Color;
+        foreach (var list in bodies)
+            foreach (PanelAction row in list.Items)
+            {
+                var holder = (FrameworkElement)list.ItemContainerGenerator.ContainerFromItem(row);
+                var icon = Tree(holder).OfType<System.Windows.Shapes.Path>().First(); var label = Tree(holder).OfType<TextBlock>().First(t => t.Text == row.Label);
+                Check(icon.IsVisible == row.Leads, "menus: the icon shows only in the first of its kind: " + row.Label);
+                Check(((SolidColorBrush)label.Foreground).Color == red == row.Destroys && ((SolidColorBrush)icon.Fill).Color == red == row.Destroys, "menus: letters and icon are red only in what deletes: " + row.Label);
+                Check(label.ActualWidth > 0 && label.DesiredSize.Width <= ((FrameworkElement)label.Parent).ActualWidth, "menus: its words fit: " + row.Label);
+            }
+        window.Close();
+    }
+
+    /// <summary>The light red letters over their veil, on the lightest that the glass can get with a white window behind.</summary>
+    static void Red()
+    {
+        Color On(string key) => ((SolidColorBrush)ThemePalette.OnGlass(key)!).Color;
+        Color Over(Color front, Color back) { double a = front.A / 255.0; byte Mix(byte f, byte b) => (byte)Math.Round(f * a + b * (1 - a)); return Color.FromRgb(Mix(front.R, back.R), Mix(front.G, back.G), Mix(front.B, back.B)); }
+        double Light(Color c) { double One(byte v) { double s = v / 255.0; return s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); } return 0.2126 * One(c.R) + 0.7152 * One(c.G) + 0.0722 * One(c.B); }
+        double Contrast(Color a, Color b) { double x = Light(a), y = Light(b); return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05); }
+        Color Gray(byte level) => Color.FromRgb(level, level, level);
+        foreach (var (place, back) in new[] { ("dark glass", Gray(8)), ("a card over a white window", Over(On("GlassControlFill"), Gray(59))), ("a panel over a white window", Gray(84)) })
+        {
+            double seen = Contrast(On("DangerInk"), Over(On("DangerFill"), back));
+            Check(seen >= 4.5, $"red: the button that deletes is read on {place}: {seen:0.0} to 1");
+        }
+        double chosen = Contrast(On("DangerInk"), Over(On("SelectionBrush"), Color.FromRgb(24, 24, 24)));
+        Check(chosen >= 4.5, $"red: and so is its row in a menu, also while it is chosen: {chosen:0.0} to 1");
     }
 
     static readonly List<string> Leaning = [], Cut = [];
@@ -1341,8 +1404,8 @@ internal static class Program
         foreach (var tall in Tall) Console.WriteLine("HEIGHT " + tall);
         foreach (var small in Small) Console.WriteLine("SMALL TEXT " + small);
         Check(Small.Count == 0 && textsSeen > 300, $"text: none of the {textsSeen} lines that were drawn is under 12");
-        foreach (var square in Square) Console.WriteLine("NOT A CAPSULE " + square);
-        Check(Square.Count == 0 && buttonsSeen > 100, $"buttons: all the {buttonsSeen} buttons that were drawn are capsules");
+        foreach (var square in Square) Console.WriteLine("WRONG CORNER " + square);
+        Check(Square.Count == 0 && buttonsSeen > 100 && rectangles > 20 && capsules > 20, $"buttons: of the {buttonsSeen} that were drawn, {capsules} are capsules and {rectangles} medium ones in panels have a corner of 9");
     }
 
     /// <param name="halo">Room around a piece that floats: it is drawn too, over the desktop and not over a window.</param>
