@@ -13019,6 +13019,125 @@
       "en-US": "The last five texts live only in memory and are gone when Scout closes. A program can mark a password so nobody keeps it, and Scout respects that mark. Not all of them do: a password copied by hand from a note would show up."
     },
     {
+      "key": "Tone.Wood",
+      "field": "ToneWood",
+      "scope": "Scout.App",
+      "es-MX": "Madera",
+      "en-US": "Wood"
+    },
+    {
+      "key": "Tone.Marimba",
+      "field": "ToneMarimba",
+      "scope": "Scout.App",
+      "es-MX": "Marimba",
+      "en-US": "Marimba"
+    },
+    {
+      "key": "Tone.Kalimba",
+      "field": "ToneKalimba",
+      "scope": "Scout.App",
+      "es-MX": "Kalimba",
+      "en-US": "Kalimba"
+    },
+    {
+      "key": "Tone.Harp",
+      "field": "ToneHarp",
+      "scope": "Scout.App",
+      "es-MX": "Arpa",
+      "en-US": "Harp"
+    },
+    {
+      "key": "Tone.Keys",
+      "field": "ToneKeys",
+      "scope": "Scout.App",
+      "es-MX": "Teclas",
+      "en-US": "Keys"
+    },
+    {
+      "key": "Tone.Own",
+      "field": "ToneOwn",
+      "scope": "Scout.App",
+      "es-MX": "Uno tuyo",
+      "en-US": "Your own"
+    },
+    {
+      "key": "Tone.Silence",
+      "field": "ToneSilence",
+      "scope": "Scout.App",
+      "es-MX": "Silencio",
+      "en-US": "Silence"
+    },
+    {
+      "key": "Settings.TimerOnScreen",
+      "field": "SettingsTimerOnScreen",
+      "scope": "Scout.App",
+      "es-MX": "Temporizador en pantalla",
+      "en-US": "Timer on screen"
+    },
+    {
+      "key": "Settings.TimerOnScreenHint",
+      "field": "SettingsTimerOnScreenHint",
+      "scope": "Scout.App",
+      "es-MX": "Mientras corre queda a la vista, también con Scout escondido. Arrástralo a la orilla que quieras. Se esconde cuando algo ocupa toda la pantalla.",
+      "en-US": "While it runs it stays in sight, also with Scout hidden. Drag it to the side you like. It hides when something fills the whole screen."
+    },
+    {
+      "key": "Settings.TimerTone",
+      "field": "SettingsTimerTone",
+      "scope": "Scout.App",
+      "es-MX": "Tono del temporizador",
+      "en-US": "Timer tone"
+    },
+    {
+      "key": "Settings.TimerToneHint",
+      "field": "SettingsTimerToneHint",
+      "scope": "Scout.App",
+      "es-MX": "Al elegir uno, suena. Cuando se acaba el tiempo se repite hasta que respondas, un minuto como máximo.",
+      "en-US": "Choosing one plays it. When the time is up it repeats until you answer, for a minute at most."
+    },
+    {
+      "key": "Settings.TimerToneFile",
+      "field": "SettingsTimerToneFile",
+      "scope": "Scout.App",
+      "es-MX": "Tu sonido",
+      "en-US": "Your sound"
+    },
+    {
+      "key": "Settings.TimerToneFileHint",
+      "field": "SettingsTimerToneFileHint",
+      "scope": "Scout.App",
+      "es-MX": "Una canción o un sonido de tu equipo. Si lo mueves o lo borras, suena Madera.",
+      "en-US": "A song or a sound on your computer. If you move or delete it, Wood plays."
+    },
+    {
+      "key": "Settings.TimerToneListen",
+      "field": "SettingsTimerToneListen",
+      "scope": "Scout.App",
+      "es-MX": "Escuchar",
+      "en-US": "Listen"
+    },
+    {
+      "key": "Settings.TimerTonePick",
+      "field": "SettingsTimerTonePick",
+      "scope": "Scout.App",
+      "es-MX": "Elegir archivo…",
+      "en-US": "Choose a file…"
+    },
+    {
+      "key": "Settings.TimerTonePickTitle",
+      "field": "SettingsTimerTonePickTitle",
+      "scope": "Scout.App",
+      "es-MX": "Elige un sonido",
+      "en-US": "Choose a sound"
+    },
+    {
+      "key": "Settings.TimerToneFiles",
+      "field": "SettingsTimerToneFiles",
+      "scope": "Scout.App",
+      "es-MX": "Sonidos|*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac",
+      "en-US": "Sounds|*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac"
+    },
+    {
       "key": "Menu.Widgets",
       "field": "MenuWidgets",
       "scope": "Scout.App",

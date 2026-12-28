@@ -3013,6 +3013,26 @@ K	Settings.Theme	es-MX	Tema
 K	Settings.Theme	en-US	Theme
 K	Settings.ThemeHint	es-MX	Elige claro, oscuro o el tema de Windows. La barra y los resultados siempre son oscuros.
 K	Settings.ThemeHint	en-US	Choose light, dark, or the Windows theme. The bar and results are always dark.
+K	Settings.TimerOnScreen	es-MX	Temporizador en pantalla
+K	Settings.TimerOnScreen	en-US	Timer on screen
+K	Settings.TimerOnScreenHint	es-MX	Mientras corre queda a la vista, también con Scout escondido. Arrástralo a la orilla que quieras. Se esconde cuando algo ocupa toda la pantalla.
+K	Settings.TimerOnScreenHint	en-US	While it runs it stays in sight, also with Scout hidden. Drag it to the side you like. It hides when something fills the whole screen.
+K	Settings.TimerTone	es-MX	Tono del temporizador
+K	Settings.TimerTone	en-US	Timer tone
+K	Settings.TimerToneFile	es-MX	Tu sonido
+K	Settings.TimerToneFile	en-US	Your sound
+K	Settings.TimerToneFileHint	es-MX	Una canción o un sonido de tu equipo. Si lo mueves o lo borras, suena Madera.
+K	Settings.TimerToneFileHint	en-US	A song or a sound on your computer. If you move or delete it, Wood plays.
+K	Settings.TimerToneFiles	es-MX	Sonidos|*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac
+K	Settings.TimerToneFiles	en-US	Sounds|*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac
+K	Settings.TimerToneHint	es-MX	Al elegir uno, suena. Cuando se acaba el tiempo se repite hasta que respondas, un minuto como máximo.
+K	Settings.TimerToneHint	en-US	Choosing one plays it. When the time is up it repeats until you answer, for a minute at most.
+K	Settings.TimerToneListen	es-MX	Escuchar
+K	Settings.TimerToneListen	en-US	Listen
+K	Settings.TimerTonePick	es-MX	Elegir archivo…
+K	Settings.TimerTonePick	en-US	Choose a file…
+K	Settings.TimerTonePickTitle	es-MX	Elige un sonido
+K	Settings.TimerTonePickTitle	en-US	Choose a sound
 K	Settings.Tint	es-MX	Tinte del cristal
 K	Settings.Tint	en-US	Glass tint
 K	Settings.Tint.Former	es-MX	Oscurecimiento
@@ -3969,6 +3989,20 @@ K	Tint.Normal	es-MX	Normal
 K	Tint.Normal	en-US	Normal
 K	Tint.Recommended	es-MX	Recomendado
 K	Tint.Recommended	en-US	Recommended
+K	Tone.Harp	es-MX	Arpa
+K	Tone.Harp	en-US	Harp
+K	Tone.Kalimba	es-MX	Kalimba
+K	Tone.Kalimba	en-US	Kalimba
+K	Tone.Keys	es-MX	Teclas
+K	Tone.Keys	en-US	Keys
+K	Tone.Marimba	es-MX	Marimba
+K	Tone.Marimba	en-US	Marimba
+K	Tone.Own	es-MX	Uno tuyo
+K	Tone.Own	en-US	Your own
+K	Tone.Silence	es-MX	Silencio
+K	Tone.Silence	en-US	Silence
+K	Tone.Wood	es-MX	Madera
+K	Tone.Wood	en-US	Wood
 K	Tray.Appearance	es-MX	Apariencia y atajo…
 K	Tray.Appearance	en-US	Appearance and shortcut…
 K	Tray.CancelSemantic	es-MX	Cancelar tarea semántica

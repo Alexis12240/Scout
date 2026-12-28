@@ -83,6 +83,15 @@ public sealed class ScoutSettings
     public List<string> QuotingWidgets { get; set; } = [];
     /// <summary>The order the user gave to the cards of the widgets; empty until they change it.</summary>
     public List<string> WidgetOrder { get; set; } = [];
+    /// <summary>What sounds when a timer ends; see <see cref="TimerTones"/>.</summary>
+    public string TimerTone { get; set; } = TimerTones.Wood;
+    /// <summary>The file of the user's own tone. It stays where they have it.</summary>
+    public string TimerToneFile { get; set; } = "";
+    /// <summary>The countdown stays on the screen while it runs, also with Scout hidden.</summary>
+    public bool TimerOnScreen { get; set; } = true;
+    /// <summary>The side of the screen it rests on, and how far down from 0 to 1.</summary>
+    public bool TimerLeft { get; set; }
+    public double TimerHeight { get; set; } = 0.75;
     public const string CopiedWidget = "copied", AgendaWidget = "agenda";
     public bool CompactLauncher { get; set; } = true;
     public bool SmoothScrolling { get; set; } = true;
@@ -145,6 +154,8 @@ public sealed class ScoutSettings
         value.Media??=new();value.SpeechModel??=ModelCatalog.Automatic;
         value.WakeWordProfileJson??="";value.SpeechLanguage??="auto";value.MicrophoneId??="";
         value.EnabledWebWidgets??=[];value.EnabledOwnWidgets??=[];value.QuietWidgets??=[];value.QuotingWidgets??=[];value.WidgetOrder??=[];
+        value.TimerTone=TimerTones.Normalize(value.TimerTone);value.TimerToneFile??="";
+        value.TimerHeight=double.IsFinite(value.TimerHeight)?Math.Clamp(value.TimerHeight,0,1):0.75;
         value.LastSeenVersion??="";
         return value;
     }
