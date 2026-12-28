@@ -217,7 +217,7 @@
     </ToggleButton>
     <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding ItemTemplate}" ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" Margin="14,5,34,5" VerticalAlignment="Center" IsHitTestVisible="False"/>
     <Border x:Name="Focus" Margin="-3" CornerRadius="20" BorderBrush="{DynamicResource ButtonFocusBrush}" BorderThickness="2" Visibility="Collapsed" IsHitTestVisible="False"/>
-    <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" HorizontalOffset="-8" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+    <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" HorizontalOffset="-8" AllowsTransparency="True" Focusable="False" PopupAnimation="None">
      <Grid Margin="8,6,8,12" MinWidth="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}">
       <Control Tag="16" Template="{DynamicResource MenuShadow}" Focusable="False" IsHitTestVisible="False"/>
       <Border x:Name="DropSurface" Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource MenuRim}" BorderThickness="1" CornerRadius="16" Padding="5">

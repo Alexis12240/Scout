@@ -32,6 +32,7 @@ internal sealed class LiquidMenuMorph
     readonly bool keys;
     readonly ContactShadow? shadow;
     bool buttonGone;
+    bool keepButton;
     readonly UIElement? rows;
     BlurEffect? haze;
     readonly RectangleGeometry clip = new();
@@ -60,11 +61,12 @@ internal sealed class LiquidMenuMorph
 
     /// <param name="keys">Asked for with the keyboard.</param>
     /// <param name="rows">What comes into focus while the menu grows.</param>
+    /// <param name="keepButton">The menu is born under its button and not in its place, so the button stays.</param>
     /// <param name="shadow">Its shadow, as large as the menu and outside it, which grows with it.</param>
-    public static LiquidMenuMorph? Open(FrameworkElement menu, FrameworkElement origin, double corner, bool keys = false, UIElement? rows = null, ContactShadow? shadow = null)
+    public static LiquidMenuMorph? Open(FrameworkElement menu, FrameworkElement origin, double corner, bool keys = false, UIElement? rows = null, ContactShadow? shadow = null, bool keepButton = false)
     {
         if (!ScoutMotion.Enabled || !origin.IsVisible) return null;
-        var morph = new LiquidMenuMorph(menu, origin, corner, keys, rows, shadow);
+        var morph = new LiquidMenuMorph(menu, origin, corner, keys, rows, shadow) { keepButton = keepButton };
         morph.Begin();
         return morph;
     }
@@ -99,6 +101,8 @@ internal sealed class LiquidMenuMorph
 
     void HideButton()
     {
+        if (keepButton)
+            return;
         buttonGone = true;
         origin.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.0, TimeSpan.FromSeconds(MeltSeconds)));
     }
@@ -287,7 +291,10 @@ internal sealed class LiquidMenuMorph
     {
         try
         {
-            var button = origin.TransformToVisual(menu).TransformBounds(new Rect(origin.RenderSize));
+            // A menu in a window of its own only shares the screen with its button.
+            var button = PresentationSource.FromVisual(origin) == PresentationSource.FromVisual(menu)
+                ? origin.TransformToVisual(menu).TransformBounds(new Rect(origin.RenderSize))
+                : new Rect(menu.PointFromScreen(origin.PointToScreen(new Point())), menu.PointFromScreen(origin.PointToScreen(new Point(origin.ActualWidth, origin.ActualHeight))));
             return Nearest(button, end);
         }
         catch (InvalidOperationException)

@@ -22,6 +22,7 @@ internal static class MenuMaterial
         if (attached)
             return;
         attached = true;
+        DropDown.Attach();
         Application.Current.Resources["MenuShadow"] = Shadow();
         ToolTipService.InitialShowDelayProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(HintDelay));
         EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent, new RoutedEventHandler((sender, _) =>

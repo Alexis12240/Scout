@@ -781,14 +781,32 @@ internal static class Program
     {
         var combo = new ComboBox { Width = 220, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, ItemsSource = new[] { "Como Windows", "Claro", "Oscuro" }, SelectedIndex = 2 };
         var window = Page(combo, 420, 320); Draw(window, "common-4-dropdown-closed");
-        combo.IsDropDownOpen = true; Pump(400);
+        var popup = (System.Windows.Controls.Primitives.Popup)combo.Template.FindName("PART_Popup", combo);
+        combo.IsDropDownOpen = true; Pump(60);
+        if (Motion.Enabled) Check(popup.IsOpen && ((Border)combo.Template.FindName("DropSurface", combo)).Clip is not null, "drop-down: it grows out of its button");
+        Pump(900);
         var surface = (Border)combo.Template.FindName("DropSurface", combo);
         Check(((SolidColorBrush)surface.Background).Color == ((SolidColorBrush)ThemePalette.OnGlass("MenuBrush")!).Color && surface.ActualWidth >= combo.ActualWidth, "drop-down: it opens a menu as wide as its button or more");
         CheckShadow((DependencyObject)surface.Parent, surface);
         var marks = Enumerable.Range(0, 3).Select(i => (ComboBoxItem)combo.ItemContainerGenerator.ContainerFromIndex(i)).Select(item => ((Viewbox)item.Template.FindName("Check", item)).IsVisible);
         Check(marks.SequenceEqual([false, false, true]), "drop-down: only the current choice has a check");
         DrawPopup((FrameworkElement)surface.Parent, "common-5-dropdown-open");
-        combo.IsDropDownOpen = false; window.Close();
+        Check(surface.Clip is null && surface.Opacity == 1 && ((UIElement)surface.Child).Effect is null, "drop-down: open, all of it is in sight");
+        var tall = surface.ActualHeight;
+        combo.IsDropDownOpen = false;
+        if (Motion.Enabled)
+        {
+            Check(popup.IsOpen, "drop-down: closed, its window waits for the list");
+            var folding = System.Diagnostics.Stopwatch.StartNew(); double least = tall;
+            while (popup.IsOpen && folding.ElapsedMilliseconds < 3000) { Pump(15); if (popup.IsOpen && surface.Clip is RectangleGeometry seen) least = Math.Min(least, seen.Rect.Height); }
+            Check(least < tall * 0.8, $"drop-down: the list goes back into its button ({least:F0} of {tall:F0})");
+        }
+        Pump(50); Check(!popup.IsOpen && surface.Visibility == Visibility.Visible, "drop-down: and then its window goes");
+        combo.IsDropDownOpen = true; Pump(120); combo.IsDropDownOpen = false; Pump(40); combo.IsDropDownOpen = true; Pump(900);
+        Check(popup.IsOpen && surface.Clip is null && surface.IsVisible, "drop-down: asked for again while it closes, it is all there");
+        combo.SelectedIndex = 0; combo.IsDropDownOpen = false; Pump(400);
+        Check(!popup.IsOpen && surface.Opacity == 1 && ((UIElement)surface.Parent).Opacity == 1, "drop-down: after a choice it fades in its place");
+        window.Close();
     }
 
     static void Levels()
