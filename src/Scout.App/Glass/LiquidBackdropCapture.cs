@@ -94,13 +94,13 @@ public sealed class LiquidBackdropCapture : IDisposable
     Drawing.Rectangle fetchingDragBounds;
     int dragGeneration;
 
-    // Live scene: one blurred copy of the desktop, shared by every lens and by the island fusion. The desktop as it is
-    // stays in memory only to measure how light it is.
+    // Live scene: one blurred copy of the desktop, shared by every lens and by the island fusion. The desktop as it is stays
+    // in the stream, which measures how light it is: writing it here too took window time with every frame.
     const int SceneMargin = 128;
     const int DragSceneMargin = 320;
     const int SceneMinMargin = 48;
     DesktopFrameStream? stream;
-    WriteableBitmap? scene, softScene;
+    WriteableBitmap? softScene;
     Drawing.Rectangle sceneRegion;
     Drawing.Rectangle requestedRegion;
     long sceneSeen;
@@ -1184,7 +1184,7 @@ public sealed class LiquidBackdropCapture : IDisposable
         DeactivateCapture(null);
         stream?.Dispose();
         stream = null;
-        scene = null;
+        softScene = null;
         for (int i = 0; i < surfaces.Count; i++)
         {
             surfaces[i].Dispose();
@@ -1291,7 +1291,7 @@ public sealed class LiquidBackdropCapture : IDisposable
         StopStream();
         if (!string.Equals(reason, "window-hidden", StringComparison.Ordinal))
         {
-            scene = null;
+            softScene = null;
         }
         epoch++;
         bool wasSessionActive = dragSessionActive;
@@ -1520,55 +1520,35 @@ public sealed class LiquidBackdropCapture : IDisposable
     {
         // The scene is the whole desktop and each read refreshes one part of it, so a crop never falls outside.
         var desktop = System.Windows.Forms.SystemInformation.VirtualScreen;
-        if (scene is null || softScene is null || sceneRegion != desktop)
+        if (softScene is null || sceneRegion != desktop)
         {
-            scene = new WriteableBitmap(desktop.Width, desktop.Height, 96, 96, PixelFormats.Bgr32, null);
             softScene = CreateSoftBitmap((desktop.Width + 1) / BackdropCopy.Factor, (desktop.Height + 1) / BackdropCopy.Factor);
             sceneRegion = desktop;
         }
-        var part = Drawing.Rectangle.Intersect(region, desktop);
-        if (part.IsEmpty)
+        if (!region.IntersectsWith(desktop))
         {
             return true;
         }
-        var now = new Duration(TimeSpan.Zero);
-        if (!scene.TryLock(now))
+        if (!softScene.TryLock(new Duration(TimeSpan.Zero)))
         {
             sceneBusy = true;
             return false;
         }
         try
         {
-            if (!softScene.TryLock(now))
+            // Requested regions start on a whole pixel of the copy, see AlignToCopy.
+            int softX = (softArea.X - desktop.X) / BackdropCopy.Factor, softY = (softArea.Y - desktop.Y) / BackdropCopy.Factor;
+            if (softX >= 0 && softY >= 0 && softX + soft.Width <= softScene.PixelWidth && softY + soft.Height <= softScene.PixelHeight)
             {
-                sceneBusy = true;
-                return false;
+                softScene.WritePixels(new Int32Rect(0, 0, soft.Width, soft.Height), soft.Pixels, soft.Width * 4, softX, softY);
             }
-            try
-            {
-                WriteLocked(scene, softScene, desktop, part, pixels, region, soft, softArea);
-            }
-            finally { softScene.Unlock(); }
         }
-        finally { scene.Unlock(); }
+        finally { softScene.Unlock(); }
         if (isDragging && region == requestedRegion)
         {
             dragSceneFilled = true;
         }
         return true;
-    }
-
-    static void WriteLocked(WriteableBitmap scene, WriteableBitmap softScene, Drawing.Rectangle desktop, Drawing.Rectangle part,
-        int[] pixels, Drawing.Rectangle region, BackdropCopy soft, Drawing.Rectangle softArea)
-    {
-        scene.WritePixels(new Int32Rect(part.X - region.X, part.Y - region.Y, part.Width, part.Height), pixels, region.Width * 4,
-            part.X - desktop.X, part.Y - desktop.Y);
-        // Requested regions start on a whole pixel of the copy, see AlignToCopy.
-        int softX = (softArea.X - desktop.X) / BackdropCopy.Factor, softY = (softArea.Y - desktop.Y) / BackdropCopy.Factor;
-        if (softX >= 0 && softY >= 0 && softX + soft.Width <= softScene.PixelWidth && softY + soft.Height <= softScene.PixelHeight)
-        {
-            softScene.WritePixels(new Int32Rect(0, 0, soft.Width, soft.Height), soft.Pixels, soft.Width * 4, softX, softY);
-        }
     }
 
     // At this resolution a pixel of the copy measures the same as the desktop pixels it stands for, so every crop is
@@ -1605,13 +1585,13 @@ public sealed class LiquidBackdropCapture : IDisposable
     /// <summary>Points every lens at the piece of desktop that is exactly behind it.</summary>
     public void UpdateCrops()
     {
-        if (!streaming || scene is null || softScene is null)
+        if (!streaming || softScene is null)
         {
             return;
         }
         for (int i = 0; i < surfaces.Count; i++)
         {
-            surfaces[i].ShowScene(softScene, scene, ShownRegion);
+            surfaces[i].ShowScene(softScene, ShownRegion);
         }
         SceneChanged?.Invoke();
     }
@@ -2506,7 +2486,7 @@ public sealed class LiquidBackdropCapture : IDisposable
         }
 
         /// <summary>Shows the live desktop behind this lens, 1:1 with the screen.</summary>
-        public void ShowScene(WriteableBitmap soft, WriteableBitmap scene, Drawing.Rectangle region)
+        public void ShowScene(WriteableBitmap soft, Drawing.Rectangle region)
         {
             if (!Lens.IsVisible || Lens.ActualWidth < 32 || Lens.ActualHeight < 16
                 || PresentationSource.FromVisual(Lens)?.CompositionTarget is not { } target)
@@ -2517,7 +2497,7 @@ public sealed class LiquidBackdropCapture : IDisposable
             Point topLeft = Lens.PointToScreen(new Point());
             Point bottomRight = Lens.PointToScreen(new Point(Lens.ActualWidth, Lens.ActualHeight));
             CropScene(sceneBrush, soft, region, topLeft, bottomRight);
-            SampleBackdrop(scene, region, topLeft, bottomRight);
+            SampleBackdrop(topLeft, bottomRight);
             var dpi = target.TransformToDevice;
             ConfigureShaderIfChanged(
                 (int)Math.Round(Lens.ActualWidth * dpi.M11),
@@ -2541,8 +2521,8 @@ public sealed class LiquidBackdropCapture : IDisposable
         const long SampleIntervalMs = 48;
         long lastSampleTick;
 
-        // The scene is already in memory here: a sparse read costs microseconds and never waits for the graphics card.
-        void SampleBackdrop(WriteableBitmap scene, Drawing.Rectangle region, Point topLeft, Point bottomRight)
+        // The frame is already in memory: a sparse read costs microseconds and never waits for the graphics card.
+        void SampleBackdrop(Point topLeft, Point bottomRight)
         {
             long now = Environment.TickCount64;
             if (owner.BackdropSampled is not { } sampled || now - lastSampleTick < SampleIntervalMs)
@@ -2550,8 +2530,8 @@ public sealed class LiquidBackdropCapture : IDisposable
                 return;
             }
             lastSampleTick = now;
-            if (BackdropSample.Read(scene.BackBuffer, scene.BackBufferStride, scene.PixelWidth, scene.PixelHeight,
-                (int)topLeft.X - region.X, (int)topLeft.Y - region.Y, (int)bottomRight.X - region.X, (int)bottomRight.Y - region.Y) is { } sample)
+            if (owner.stream?.Sample(Drawing.Rectangle.FromLTRB((int)topLeft.X + owner.aheadX, (int)topLeft.Y + owner.aheadY,
+                (int)bottomRight.X + owner.aheadX, (int)bottomRight.Y + owner.aheadY)) is { } sample)
             {
                 sampled(Lens, sample);
             }

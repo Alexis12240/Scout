@@ -79,7 +79,7 @@ internal static partial class Program
             bool Glass() { Array.Fill(pixels, 0x101010 * (++shade % 15)); return (bool)Call(capture, "WriteScene", pixels, region, soft, region)!; }
             void Plain() { Array.Fill(pixels, 0x101010 * (++shade % 15)); picture.WritePixels(new Int32Rect(0, 0, 256, 256), pixels, 1024, 0); }
             Check(Glass(), "the first frame of the glass is written");
-            glass.Fill = new ImageBrush((ImageSource)Get(capture, "scene")!);
+            glass.Fill = new ImageBrush((ImageSource)Get(capture, "softScene")!);
             Plain();
             await Task.Delay(800);
             uint graphics = GraphicsThread();
