@@ -20,6 +20,8 @@ internal interface IMicrophoneCapture : IDisposable
     event Action<float>? AudioLevelChanged;
     /// <summary>The device in use, or the last one used.</summary>
     string? DeviceName { get; }
+    /// <summary>How loud the last piece of sound was as Windows gave it, before any correction, in decibels; 0 is the most there can be.</summary>
+    double Decibels => -90;
     /// <summary>Hand over the sound as Windows gives it, without cleaning the noise. The level is still told as always.</summary>
     bool Untreated { get; set; }
     void Start(string? deviceId, int maxUtteranceSeconds);
@@ -78,6 +80,9 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
     }
 
     public string? DeviceName { get; private set; }
+
+    double decibels = -90;
+    public double Decibels => Volatile.Read(ref decibels);
 
     internal bool IsCapturing
     {
@@ -255,6 +260,7 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
 
             if (resampled.Length > 0)
             {
+                Volatile.Write(ref decibels, 20 * Math.Log10(Math.Max(PcmAudioResampler.ComputeRms(resampled), 0.00003f)));
                 bool untreated = Untreated;
                 if (!untreated)
                 {

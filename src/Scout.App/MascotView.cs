@@ -53,8 +53,13 @@ public sealed class MascotView : FrameworkElement
     readonly TranslateTransform bodyMove=new();
     readonly RotateTransform bodyTilt=new(0,128,128);
     Window? hostWindow;
+    readonly MascotListening ear=new();
+    long earTimestamp;
     bool IsAnalyzing=>searchActive||analyzeBlend>0.001||Environment.TickCount64<dotsUntil;
-    bool CanAnimate=>IsVisible&&ScoutMotion.Enabled&&(hostWindow is null||hostWindow.IsVisible&&hostWindow.IsActive);
+    /// <summary>Its window never takes the keyboard, so it cannot wait for it to be the one in use.</summary>
+    internal bool Floating{get;set;}
+    bool HostActive=>hostWindow is null||hostWindow.IsVisible&&(Floating||hostWindow.IsActive);
+    bool CanAnimate=>IsVisible&&ScoutMotion.Enabled&&HostActive;
     public MascotView()
     {
         IsHitTestVisible=true;MouseEnter+=(_,_)=>Greet();
@@ -64,7 +69,7 @@ public sealed class MascotView : FrameworkElement
         Loaded+=(_,_)=>{AttachHost();SystemParameters.StaticPropertyChanged-=MotionChanged;SystemParameters.StaticPropertyChanged+=MotionChanged;ScheduleBlink();};
         Unloaded+=(_,_)=>{DetachHost();SystemParameters.StaticPropertyChanged-=MotionChanged;StopMotion();};
         blinkTimer.Tick+=(_,_)=>{blinkTimer.Stop();if(CanAnimate&&!IsAnalyzing){var blink=new DoubleAnimationUsingKeyFrames();blink.KeyFrames.Add(new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.Zero)));blink.KeyFrames.Add(new LinearDoubleKeyFrame(.10,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(85))));blink.KeyFrames.Add(new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(175))));BeginAnimation(BlinkProperty,blink);}ScheduleBlink();};
-        IsVisibleChanged+=(_,_)=>{if(IsVisible){ScheduleBlink();if(pose.Phase!=MascotPhase.Idle||IsAnalyzing){lastAnalyzeTick=Environment.TickCount64;StartReaction();}}else{StopMotion();}};
+        IsVisibleChanged+=(_,_)=>{if(IsVisible){ScheduleBlink();if(pose.Phase!=MascotPhase.Idle||IsAnalyzing||ear.Active){lastAnalyzeTick=Environment.TickCount64;StartReaction();}}else{StopMotion();}};
     }
     void AttachHost()
     {
@@ -88,9 +93,9 @@ public sealed class MascotView : FrameworkElement
     void HostActivated(object? sender,EventArgs e)
     {
         ScheduleBlink();
-        if(pose.Phase!=MascotPhase.Idle||IsAnalyzing){lastAnalyzeTick=Environment.TickCount64;StartReaction();}
+        if(pose.Phase!=MascotPhase.Idle||IsAnalyzing||ear.Active){lastAnalyzeTick=Environment.TickCount64;StartReaction();}
     }
-    void HostDeactivated(object? sender,EventArgs e){blinkTimer.Stop();idleTimer.Stop();StopReaction();}
+    void HostDeactivated(object? sender,EventArgs e){if(Floating)return;blinkTimer.Stop();idleTimer.Stop();StopReaction();}
     void StartReaction()
     {
         if(!IsVisible||!ScoutMotion.Enabled||(hostWindow is not null&&!hostWindow.IsVisible))return;
@@ -100,6 +105,7 @@ public sealed class MascotView : FrameworkElement
             lastRenderingTime=TimeSpan.MinValue;
             lastRenderTimestamp=Stopwatch.GetTimestamp();
             lastAnalyzeTick=Environment.TickCount64;
+            earTimestamp=lastRenderTimestamp;
             CompositionTarget.Rendering+=OnCompositionRendering;
         }
     }
@@ -122,7 +128,7 @@ public sealed class MascotView : FrameworkElement
         AdvanceReaction();
     }
     void MotionChanged(object? sender,PropertyChangedEventArgs args){if(args.PropertyName is "ClientAreaAnimation" or "HighContrast"){StopMotion();ScheduleBlink();}}
-    void StopMotion(){blinkTimer.Stop();idleTimer.Stop();idleTimer.Interval=TimeSpan.FromMilliseconds(MascotReaction.FirstIdleDelay);StopReaction();searchActive=false;dotsUntil=0;analyzeBlend=0;analyzePhase=0;reaction.Reset();pose=MascotPose.Neutral;BeginAnimation(GazeProperty,null);BeginAnimation(BlinkProperty,null);Gaze=0;Blink=1;InvalidateVisual();}
+    void StopMotion(){blinkTimer.Stop();idleTimer.Stop();idleTimer.Interval=TimeSpan.FromMilliseconds(MascotReaction.FirstIdleDelay);StopReaction();searchActive=false;dotsUntil=0;analyzeBlend=0;analyzePhase=0;reaction.Reset();ear.Stop();pose=MascotPose.Neutral;BeginAnimation(GazeProperty,null);BeginAnimation(BlinkProperty,null);Gaze=0;Blink=1;InvalidateVisual();}
     internal void RefreshMotion(){StopMotion();ScheduleBlink();InvalidateVisual();}
     internal void SetColor(string name){bodyBrush=BrandArt.Paint(name);bodyBaseColor=bodyBrush is SolidColorBrush scb?scb.Color:Color.FromRgb(66,156,255);InvalidateVisual();}
     void ScheduleBlink(){if(IsVisible&&ScoutMotion.Enabled){idleTimer.Start();blinkTimer.Interval=TimeSpan.FromMilliseconds(Random.Shared.Next(2400,5200));blinkTimer.Start();}}
@@ -146,13 +152,35 @@ public sealed class MascotView : FrameworkElement
     }
     internal void SearchComplete(long revision){if(!IsVisible||!ScoutMotion.Enabled)return;if(revision==searchAnimRevision)searchActive=false;reaction.Publish(revision,1,false,true,Environment.TickCount64);StartReaction();}
     internal void SearchFailed(long revision){if(!IsVisible||!ScoutMotion.Enabled)return;if(revision==searchAnimRevision)searchActive=false;reaction.Fail(revision,Environment.TickCount64);StartReaction();}
+
+    // --- Listening. While it does, what is written or searched does not move it.
+
+    /// <summary>The microphone is not open yet, or it may not have been called: a ball with its eyes closed.</summary>
+    internal void Doze(){if(!IsVisible||!ScoutMotion.Enabled)return;ear.Sleep();StartReaction();}
+    /// <summary>It is listening.</summary>
+    internal void Listen(){if(!IsVisible||!ScoutMotion.Enabled)return;ear.Attend();StartReaction();}
+    /// <param name="decibels">How loud it is now; 0 is the most there can be.</param>
+    internal void Hear(double decibels)=>ear.Hear(decibels);
+    internal void HearWord()=>ear.Word();
+    /// <summary>It turns, and then makes the gesture of what it is going to do, if it has one.</summary>
+    internal void Understand(MascotPhase gesture=MascotPhase.Idle)
+    {
+        if(!ear.Attending)return;
+        dotsUntil=0;ear.Understand();
+        if(gesture==MascotPhase.Launch)Launch();else if(gesture==MascotPhase.Selected)Selection();else reaction.Cancel(reaction.Revision,Environment.TickCount64);
+    }
+    internal void StopListening(){if(!ear.Attending)return;dotsUntil=0;ear.Rest();}
+
     void AdvanceReaction()
     {
         if(!IsVisible||!ScoutMotion.Enabled){StopMotion();return;}
+        long moment=Stopwatch.GetTimestamp();
+        ear.Advance(Stopwatch.GetElapsedTime(earTimestamp,moment).TotalSeconds);
+        earTimestamp=moment;
         long nowTicks=Environment.TickCount64;
         double dtSec=Math.Clamp((nowTicks-lastAnalyzeTick)/1000.0,0.001,0.05);
         lastAnalyzeTick=nowTicks;
-        if(searchActive||nowTicks<dotsUntil)
+        if(!ear.Active&&(searchActive||nowTicks<dotsUntil))
         {
             analyzeBlend=Math.Min(1.0,analyzeBlend+dtSec/0.155);
             analyzePhase+=dtSec*6.8;
@@ -162,9 +190,9 @@ public sealed class MascotView : FrameworkElement
             analyzeBlend=Math.Max(0.0,analyzeBlend-dtSec/0.22);
             analyzePhase+=dtSec*6.8;
         }
-        bool analyzingNow=IsAnalyzing;
+        bool analyzingNow=IsAnalyzing||ear.Active;
         var next=reaction.Sample(nowTicks);
-        bool hostInactive=hostWindow is not null&&(!hostWindow.IsVisible||!hostWindow.IsActive);
+        bool hostInactive=!HostActive;
         bool stopping=(!analyzingNow&&next.Phase==MascotPhase.Idle)||(hostInactive&&next.Phase!=MascotPhase.Attention);
         // 60 Hz during crisp analyzing morph/wave; ~30 Hz for subtle idle/eye reactions.
         long minFrameMs=analyzingNow?16:33;
@@ -279,10 +307,43 @@ public sealed class MascotView : FrameworkElement
         dc.Pop();
         dc.Pop();
     }
+    /// <summary>The star with its tips, its turn and its roundness, and over it the gesture of the answer, if it already came.</summary>
+    void RenderListening(DrawingContext dc)
+    {
+        var listening=ear.Pose;var gesture=ear.Attending?MascotPose.Neutral:pose;
+        var shape=new StreamGeometry();
+        double turn=listening.Turn*Math.PI/180,sin=Math.Sin(turn),cos=Math.Cos(turn);
+        using(var path=shape.Open())
+        {
+            for(int i=0;i<starOutline.Length;i++)
+            {
+                double x=starOutline[i].X-128,y=starOutline[i].Y-128;
+                (x,y)=(x*cos-y*sin,x*sin+y*cos);
+                double length=Math.Sqrt(x*x+y*y);
+                if(length<0.001)continue;
+                double reach=length*listening.Reach(Math.Atan2(x,-y));
+                double scale=(reach+(78-reach)*listening.Round)/length;
+                var point=new Point(128+x*scale,128+y*scale);
+                if(i==0)path.BeginFigure(point,true,true);else path.LineTo(point,true,true);
+            }
+        }
+        shape.Freeze();
+        dc.PushTransform(viewScale);
+        dc.PushTransform(new TranslateTransform(listening.BodyX+gesture.BodyX,listening.BodyY));
+        dc.PushTransform(new RotateTransform(listening.Tilt+gesture.Tilt,128,128));
+        dc.PushTransform(new ScaleTransform(1-.55*listening.Stretch,1+listening.Stretch,128,128));
+        dc.DrawGeometry(bodyBrush,null,shape);
+        dc.PushClip(shape);
+        double height=Math.Max(4,listening.EyeHeight*Blink*gesture.EyeHeight/48);
+        for(int i=0;i<2;i++)
+            dc.DrawRoundedRectangle(eyeBrush,null,new Rect((i==0?106.5:147.5)+listening.EyeX+gesture.EyeX-8.5,127+listening.EyeY+gesture.EyeY-height/2,17,height),8.5,8.5);
+        for(int i=0;i<5;i++)dc.Pop();
+    }
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
         viewScale.ScaleX=ActualWidth/256;viewScale.ScaleY=ActualHeight/256;
+        if(ear.Active&&analyzeBlend<=0.001&&ScoutMotion.Enabled){RenderListening(dc);return;}
         if(analyzeBlend>0.001&&ScoutMotion.Enabled)
         {
             RenderAnalyzing(dc);

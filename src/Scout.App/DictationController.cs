@@ -80,6 +80,8 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     public bool IsEngineReady => engineReady;
     /// <summary>The microphone of the latest session, as Windows names it.</summary>
     public string? MicrophoneName => capture.DeviceName;
+    /// <summary>How loud the voice is now, before the corrections that make every voice alike.</summary>
+    public double Decibels => capture.Decibels;
     public SpeechEnhancerMetrics? SpeechEnhancerMetrics => speechEnhancer?.GetMetrics();
     public bool IsCrashCooldownActive
     {
