@@ -231,7 +231,7 @@
 
     <!-- Términos, privacidad y licencias, también dentro de la misma ventana. -->
     <Grid x:Name="LegalLayer" Grid.ColumnSpan="3" Panel.ZIndex="15" Visibility="Collapsed" Background="{DynamicResource Scrim}">
-      <Border x:Name="LegalPanel" Width="620" MaxHeight="560" Margin="20,58,20,20" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="22" Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource CardLine}" BorderThickness="1" Padding="26,20,20,20">
+      <Border x:Name="LegalPanel" Width="620" MaxHeight="560" Margin="20,58,20,20" HorizontalAlignment="Center" VerticalAlignment="Stretch" CornerRadius="22" Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource CardLine}" BorderThickness="1" Padding="26,20,20,20">
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
           <WrapPanel x:Name="LegalTabs" Margin="-6,0,0,14">
