@@ -21,6 +21,8 @@ public partial class MainWindow
             WidgetOrder.Tasks=>WidgetOn("tasks")?asked:null,
             // Without the appointments of Scout, the calendar is the page that is on.
             WidgetOrder.Agenda=>AgendaOn?asked:WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets).FirstOrDefault(page=>page.Id is "google-calendar" or "outlook-calendar") is {} calendarPage?new(WidgetOrder.Page,calendarPage):null,
+            // «paus» is only the music while there is some to pause; otherwise it is the beginning of another word.
+            _ when WidgetOrders.IsMusic(asked.Order)&&!asked.Whole=>mediaWidgetService?.CurrentSnapshot is {IsAvailable:true} track&&(asked.Order switch{WidgetOrder.Pause=>track.IsPlaying,WidgetOrder.Play=>!track.IsPlaying,_=>true})?asked:null,
             _=>asked
         };
     }
@@ -83,6 +85,7 @@ public partial class MainWindow
 
     async Task<bool> TryWidgetOrder(ResultItem item)
     {
+        if(PlaybackCommand(item.Command?.Id) is {} music){await RunVoiceOrder(music);Remember(item);return true;}
         if(WidgetOrders.Of(item.Command?.Id) is not {} asked)return false;
         await RunWidgetOrder(asked);
         return true;

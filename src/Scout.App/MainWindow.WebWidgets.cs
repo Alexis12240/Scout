@@ -96,7 +96,7 @@ public partial class MainWindow
         window.NewsChanged+=announce=>OnWebNews(window,announce);
         WatchAccount(window);
         window.Sounding+=()=>OnPageHeard(page.Id,window.Core);
-        window.UseWelcome(()=>(mediaWidgetService,TryTogglePlayPauseWebTabAsync));
+        window.UseWelcome(()=>(mediaWidgetService,TogglePlayback));
         WelcomeCalendar(window);
         window.Slept+=()=>ForgetOnScreen(window);
         window.PageShown+=FollowPages;
