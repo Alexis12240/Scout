@@ -19,7 +19,7 @@ namespace Scout;
 internal sealed class TalkCapsule : Window
 {
     internal const double GlassHeight=64,Longest=560,EdgeRise=66,PeekRise=36;
-    const double Room=12,MascotSize=40,WordsFrom=38,WordsEnd=28,EdgeCorner=30,Hidden=34,Smallest=0.82;
+    const double Room=12,MascotSize=40,WordsFrom=38,WordsEnd=28,WordsHeight=56,WordsSize=17,SmallSize=14,EdgeCorner=30,Hidden=34,Smallest=0.82;
     static readonly TimeSpan Reading=TimeSpan.FromSeconds(1.8),ReadingFailure=TimeSpan.FromSeconds(4),ReadingWithButton=TimeSpan.FromSeconds(6);
 
     readonly bool edge;
@@ -27,8 +27,8 @@ internal sealed class TalkCapsule : Window
     readonly GlassPlate glass;
     readonly MascotView mascot=new(){Width=MascotSize,Height=MascotSize,Floating=true,IsHitTestVisible=false};
     readonly TextBlock kept=Words(),fresh=Words();
-    readonly StackPanel line=new(){Orientation=Orientation.Horizontal,Height=28};
-    readonly Canvas view=new(){ClipToBounds=true,Height=28};
+    readonly StackPanel line=new(){Orientation=Orientation.Horizontal,Height=WordsHeight};
+    readonly Canvas view=new(){ClipToBounds=true,Height=WordsHeight};
     readonly Path check=new(){Width=24,Height=24};
     readonly Viewbox checkBox;
     readonly Button button=new(){MinHeight=30,Padding=new Thickness(12,3,12,3),Visibility=Visibility.Collapsed};
@@ -58,7 +58,7 @@ internal sealed class TalkCapsule : Window
     /// <summary>A click on it while it listens: that was all.</summary>
     internal event Action? Pressed;
 
-    static TextBlock Words()=>new(){FontSize=17,FontWeight=FontWeights.Medium,VerticalAlignment=VerticalAlignment.Center};
+    static TextBlock Words()=>new(){FontSize=WordsSize,FontWeight=FontWeights.Medium,VerticalAlignment=VerticalAlignment.Center};
 
     /// <param name="edge">Out of the bottom of the screen instead of on its own.</param>
     /// <param name="place">For a scale, in pixels: the middle of its top side; at the edge, the middle of that side of the screen.</param>
@@ -205,7 +205,8 @@ internal sealed class TalkCapsule : Window
     {
         string before=Text;
         // What was already there stays still and only the new word comes in.
-        string stays=!dim&&before.Length>0&&text.StartsWith(before,StringComparison.Ordinal)?before:"";
+        fresh.FontSize=WordsSize;fresh.TextWrapping=TextWrapping.NoWrap;fresh.MaxWidth=double.PositiveInfinity;
+        string stays=!dim&&!settled&&before.Length>0&&text.StartsWith(before,StringComparison.Ordinal)?before:"";
         kept.Text=stays;fresh.Text=text[stays.Length..];
         foreach(var part in new[]{kept,fresh})part.SetResourceReference(TextBlock.ForegroundProperty,dim?"Muted":"Ink");
         fresh.BeginAnimation(OpacityProperty,Motion.Level==MotionLevel.None?null:Motion.Fade(1,0));
@@ -219,10 +220,20 @@ internal sealed class TalkCapsule : Window
         // Measuring only the line would give its old size: the letters that changed are further inside.
         UpdateLayout();
         natural=Math.Ceiling(line.DesiredSize.Width);
+        // What it answers is read from the start and whole: if it is long, in smaller letters and more than one line.
+        if(settled&&natural>Most)
+        {
+            fresh.FontSize=SmallSize;fresh.TextWrapping=TextWrapping.Wrap;fresh.TextTrimming=TextTrimming.CharacterEllipsis;fresh.MaxWidth=Most;
+            UpdateLayout();
+            natural=Math.Min(Most,Math.Ceiling(line.DesiredSize.Width));
+        }
         if(Text.Length==0){wide=edge?high<=PeekRise?84:100:GlassHeight;centre=wide/2;return;}
         centre=edge?46:GlassHeight/2;
         wide=Math.Min(Longest,centre+WordsFrom+natural+After+WordsEnd);
     }
+
+    /// <summary>How long the words can be.</summary>
+    double Most=>Longest-(edge?46:GlassHeight/2)-WordsFrom-WordsEnd-After;
 
     /// <summary>What goes after the words.</summary>
     double After
@@ -248,7 +259,7 @@ internal sealed class TalkCapsule : Window
         Canvas.SetLeft(view,from);Canvas.SetTop(view,row-view.Height/2);
         view.Opacity=shown;
         // Too long to fit, the end is what matters: it is what was just said.
-        double most=Longest-centre-WordsFrom-WordsEnd-after,past=Math.Max(0,natural-most);
+        double past=Math.Max(0,natural-Most);
         Canvas.SetLeft(line,-past);
         view.OpacityMask=past>0?longFade:null;
         Canvas.SetLeft(checkBox,left+w-WordsEnd-20);Canvas.SetTop(checkBox,row-10);
