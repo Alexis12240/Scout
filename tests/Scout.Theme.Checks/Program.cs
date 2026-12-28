@@ -206,20 +206,20 @@ internal static class Program
    var row=new StackPanel{Orientation=Orientation.Horizontal};row.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
    foreach(var widgets in new[]{full,empty,first})row.Children.Add(new Border{CornerRadius=new CornerRadius(30),Margin=new Thickness(16),VerticalAlignment=VerticalAlignment.Top,Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=widgets});
    var sheet=new Border{Background=new SolidColorBrush(Color.FromRgb(70,80,96)),Child=row};
-   host.Content=sheet;Layout(sheet,1395,740);
+   host.Content=sheet;Layout(sheet,1395,785);
    {
     var asked=new List<TimeSpan>();first.TimerStartRequested+=asked.Add;int on=0;first.CopiedTurnedOn+=()=>on++;
     var choices=Find<Button>(first).Where(b=>Shown(b)&&System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Temporizador de")).ToArray();
     foreach(var choice in choices)choice.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
     first.CopiedTurnOn.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
     if(!asked.SequenceEqual([TimeSpan.FromMinutes(5),TimeSpan.FromMinutes(10),TimeSpan.FromMinutes(25),TimeSpan.FromHours(1)])||choices.Any(b=>b.ActualHeight<32||b.ActualWidth<70)||on!=1)throw new Exception("El temporizador no se puede empezar desde los widgets, o lo copiado no se puede encender.");
-    if(first.ActualHeight>700||first.ReadingCard.Visibility==Visibility.Visible||first.ReadingEmpty.Visibility!=Visibility.Visible)throw new Exception($"Los widgets sin datos miden {first.ActualHeight} o no dicen para qué son.");
+    if(first.ActualHeight>745||first.ReadingCard.Visibility==Visibility.Visible||first.ReadingEmpty.Visibility!=Visibility.Visible)throw new Exception($"Los widgets sin datos miden {first.ActualHeight} o no dicen para qué son.");
    }
-   if(empty.ActualHeight>165||full.ActualHeight<560||full.ActualHeight>670)throw new Exception($"La ventana de widgets mide {full.ActualHeight} llena y {empty.ActualHeight} vacía.");
+   if(empty.ActualHeight>210||full.ActualHeight<600||full.ActualHeight>715)throw new Exception($"La ventana de widgets mide {full.ActualHeight} llena y {empty.ActualHeight} vacía.");
    foreach(var widgets in new[]{full,empty})
    {
     var buttons=Find<Button>(widgets).Where(b=>Shown(b)).ToArray();
-    if(buttons.Length!=(ReferenceEquals(widgets,full)?10:5))throw new Exception("Los widgets enseñan "+buttons.Length+" botones.");
+    if(buttons.Length!=(ReferenceEquals(widgets,full)?12:7))throw new Exception("Los widgets enseñan "+buttons.Length+" botones.");
     if(buttons.Any(b=>b.ActualHeight<32||string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))))throw new Exception("Un botón de los widgets es chico o no tiene nombre.");
    }
    {
@@ -239,11 +239,41 @@ internal static class Program
     if(removed!=1||!shown||gone.TimerRunning.Visibility!=Visibility.Collapsed||gone.TimerIdle.Visibility!=Visibility.Visible)throw new Exception("La equis no quita el temporizador.");
    }
    if(Math.Abs(full.DriveBar.Value-121/476d)>.001||Math.Abs(full.BatteryBar.Value-.41)>.001||full.DriveBar.ActualWidth<100||Math.Abs(full.DriveBar.ActualWidth-full.BatteryBar.ActualWidth)>.5)throw new Exception($"Las barras del equipo no marcan lo que queda o no miden lo mismo: {full.DriveBar.ActualWidth} y {full.BatteryBar.ActualWidth}.");
+   {
+    int closed=0;full.CloseRequested+=()=>closed++;full.CloseButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+    if(closed!=1||!Shown(full.CloseButton))throw new Exception("La equis de los widgets no se ve o no los cierra.");
+   }
+   {
+    // Put in order: one row for each card, dragged to its place, and the order is told whole.
+    void Press(Button button)=>button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+    var place=new Scout.WidgetsContent{Width=400};place.ShowShortcuts([..Scout.Core.WebWidgetCatalog.Presets.Take(4)]);
+    place.ShowOrder([],id=>id!="agenda");
+    IReadOnlyList<string>? told=null;int times=0;place.Arranged+=now=>{told=now;times++;};
+    var black=new Border{Background=new SolidColorBrush(Color.FromRgb(20,20,20)),VerticalAlignment=VerticalAlignment.Top,Child=place};black.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+    host.Content=black;Press(place.ArrangeButton);Layout(black,400,520);
+    var lines=place.ArrangeRows.Children.Cast<Border>().ToArray();
+    if(!place.IsArranging||Shown(place.Cards)||lines.Length!=6||lines.Any(r=>r.ActualHeight<44))throw new Exception("Ordenar no enseña una fila por tarjeta.");
+    var machine=lines.Single(r=>(string)r.Tag=="machine");
+    place.Lift(machine,10);place.DragTo(75);
+    if(told is not null)throw new Exception("El orden se guarda antes de soltar.");
+    Layout(black,400,520);
+    var moving=new RenderTargetBitmap(800,1040,192,192,PixelFormats.Pbgra32);moving.Render(black);
+    var drawn=new PngBitmapEncoder();drawn.Frames.Add(BitmapFrame.Create(moving));using(var arranging=File.Create(Path.Combine(AppContext.BaseDirectory,"arranging.png")))drawn.Save(arranging);
+    place.Drop();
+    if(times!=1||!told!.SequenceEqual(["agenda","tasks","machine","timer","reading","copied","open"]))throw new Exception("Al soltar quedó: "+string.Join(",",told??[]));
+    place.Lift(machine,10);place.DragTo(9999);place.Drop();
+    if(told[^1]!="machine")throw new Exception("Arrastrar hasta abajo no la deja al final.");
+    place.Lift(machine,10);place.Drop();
+    if(times!=2)throw new Exception("Soltar en el mismo lugar guarda otra vez.");
+    Press(place.ArrangeDone);
+    if(place.IsArranging||!place.Movable.Children.Cast<FrameworkElement>().Select(c=>c.Name).SequenceEqual(["AgendaSection","TaskSection","TimerSection","ReadingSection","CopiedSection","OpenSection","MachineSection"]))throw new Exception("Las tarjetas no quedan en el orden elegido.");
+    host.Content=sheet;Layout(sheet,1395,785);
+   }
    if(Find<Slider>(full).Any())throw new Exception("Volumen y brillo ya no van en los widgets.");
    full.ShowTask(new(Scout.ScoutTaskKind.Files,"Índice de archivos","Buscando cambios",null),false);
    if(Find<TextBlock>(full).Any(t=>t.Text.EndsWith('%')&&t.Text.Length<6))throw new Exception("Sin dato real no debe haber porcentaje.");
-   full.ShowTask(new(Scout.ScoutTaskKind.Meaning,"Análisis semántico","144 de 214 documentos",144/214d,Others:2),false);Layout(sheet,1395,740);
-   var bitmap=new RenderTargetBitmap(2790,1480,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   full.ShowTask(new(Scout.ScoutTaskKind.Meaning,"Análisis semántico","144 de 214 documentos",144/214d,Others:2),false);Layout(sheet,1395,785);
+   var bitmap=new RenderTargetBitmap(2790,1570,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"widgets.png"));encoder.Save(stream);
    Console.WriteLine("PASS Widgets: llena y vacía, sin volumen ni reproductor, y sin porcentaje cuando no hay dato.");
   }
@@ -313,16 +343,28 @@ internal static class Program
    var widgets=new Scout.WidgetsContent{Width=400};widgets.ShowShortcuts([..Scout.Core.WebWidgetCatalog.Presets.Take(4)]);
    widgets.ShowCopied([]);
    var sheet=new Border{Background=new SolidColorBrush(Color.FromRgb(70,80,96)),Child=new Border{CornerRadius=new CornerRadius(30),Margin=new Thickness(12),VerticalAlignment=VerticalAlignment.Top,Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=widgets}};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
-   host.Content=sheet;Layout(sheet,424,480);double empty=widgets.ActualHeight;
-   widgets.ShowCopied(texts.Items);Layout(sheet,424,480);
-   if(empty>165||widgets.ActualHeight>450)throw new Exception($"Lo copiado mide {widgets.ActualHeight}, y vacío {empty}.");
+   host.Content=sheet;Layout(sheet,424,525);double empty=widgets.ActualHeight;
+   widgets.ShowCopied(texts.Items);Layout(sheet,424,525);
+   if(empty>210||widgets.ActualHeight>495)throw new Exception($"Lo copiado mide {widgets.ActualHeight}, y vacío {empty}.");
    var rows=Find<Button>(widgets).Where(b=>System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Volver a copiar")).ToArray();
    if(rows.Length!=5||rows.Any(b=>b.ActualHeight<36||b.ActualHeight>52))throw new Exception("Las filas de lo copiado no son cinco o no miden lo suyo: "+string.Join(", ",rows.Select(b=>b.ActualHeight)));
    string? again=null;widgets.CopyAgain=text=>{again=text;return Task.FromResult(true);};
    rows[1].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
    if(again!=texts.Items[1]||Find<TextBlock>(rows[1]).Count(t=>t.Text=="Copiado")!=1)throw new Exception("Tocar una fila no la vuelve a copiar o no lo dice.");
-   var bitmap=new RenderTargetBitmap(848,960,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var bitmap=new RenderTargetBitmap(848,1050,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
    var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"copied.png"));encoder.Save(stream);
+   {
+    // The cross of a row shows with the pointer over it, and only takes that text.
+    var cross=Find<Button>(widgets).Where(b=>System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Quitar de lo copiado")).ToArray();
+    string? gone=null;widgets.CopiedRemoved+=text=>gone=text;again=null;
+    cross[2].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+    if(cross.Length!=5||cross.Any(b=>b.Visibility!=Visibility.Hidden)||gone!=texts.Items[2]||again is not null)throw new Exception("La equis de una fila no quita solo ese texto.");
+    var over=(Grid)VisualTreeHelper.GetParent(cross[0]);over.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0){RoutedEvent=System.Windows.Input.Mouse.MouseEnterEvent});
+    Layout(sheet,424,525);
+    if(cross[0].Visibility!=Visibility.Visible||cross[0].ActualHeight<32)throw new Exception("La equis no sale al pasar el puntero.");
+    bitmap=new RenderTargetBitmap(848,1050,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+    encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var hovered=File.Create(Path.Combine(AppContext.BaseDirectory,"copied-over.png"));encoder.Save(hovered);
+   }
    widgets.CopiedCleared+=texts.Clear;texts.Changed+=()=>widgets.ShowCopied(texts.Items);
    Find<Button>(widgets).Single(b=>b.Content as string=="Vaciar").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
    if(texts.Items.Count>0||Find<Button>(widgets).Any(b=>System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Volver a copiar")))throw new Exception("Vaciar no borra lo copiado.");

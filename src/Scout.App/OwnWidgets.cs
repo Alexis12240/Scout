@@ -39,6 +39,24 @@ internal static class OwnWidgets
         return null;
     }
 
+    internal static readonly string[] DefaultOrder=["agenda","tasks","timer","reading","copied","machine","open"];
+
+    /// <summary>The order of the cards. One that was not there when it was saved goes after the one it follows by default.</summary>
+    internal static IReadOnlyList<string> Order(IEnumerable<string> saved)
+    {
+        var order=saved.Where(DefaultOrder.Contains).Distinct().ToList();
+        for(int at=0;at<DefaultOrder.Length;at++)
+            if(!order.Contains(DefaultOrder[at]))order.Insert(at==0?0:order.IndexOf(DefaultOrder[at-1])+1,DefaultOrder[at]);
+        return order;
+    }
+
+    /// <summary>The ones in sight take their new order in the places they already had; the others do not move.</summary>
+    internal static IReadOnlyList<string> Arrange(IReadOnlyList<string> order,IReadOnlyList<string> seen)
+    {
+        int next=0;
+        return [..order.Select(id=>seen.Contains(id)?seen[next++]:id)];
+    }
+
     /// <summary>One task to show, with the number of the others. What failed waits behind what is running.</summary>
     internal static ScoutTask? Foremost(IReadOnlyList<ScoutTask> tasks)
         =>tasks.OrderBy(t=>t.Failed).ThenBy(t=>t.Paused).ThenBy(t=>t.Kind).FirstOrDefault() is {} first?first with{Others=tasks.Count-1}:null;

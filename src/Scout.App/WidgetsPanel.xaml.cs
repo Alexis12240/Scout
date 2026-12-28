@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -48,6 +49,9 @@ public partial class WidgetsPanel : Popup
         LensMask.SizeChanged+=(_,_)=>ClipLens();
         Contents.SizeChanged+=(_,_)=>{if(!ticking)Pose(growth);};
         clock.Tick+=(_,_)=>Refresh();
+        Contents.CloseRequested+=()=>Leave();
+        // After a click in here the keyboard is here too, and the launcher does not hear it.
+        Body.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape&&!Leaving){e.Handled=true;Leave();}};
         _=new SmoothScroll(Scroller);
         Opened+=(_,_)=>FollowCapture();
     }

@@ -26,10 +26,11 @@ public partial class WidgetsContent : UserControl
     internal event Action<ScoutTask>? TaskAction;
     internal event Action<ReadingItem>? ReadingOpened;
     internal event Action<WebWidgetDescriptor>? WebOpened;
-    internal event Action? AddRequested;
+    internal event Action? AddRequested,CloseRequested;
     /// <summary>Copies the text again and says whether it could.</summary>
     internal Func<string,System.Threading.Tasks.Task<bool>>? CopyAgain;
     internal event Action? CopiedCleared,CopiedTurnedOn;
+    internal event Action<string>? CopiedRemoved;
     internal event Action? CalendarRequested;
     internal event Action<Appointment>? AppointmentOpened,AppointmentPostponed;
     internal event Action<TimeSpan>? TimerStartRequested;
@@ -44,6 +45,10 @@ public partial class WidgetsContent : UserControl
     public WidgetsContent()
     {
         InitializeComponent();
+        Heading.Text="Widgets";
+        PrepareArranging();
+        AutomationProperties.SetName(CloseButton,English?"Close the widgets":"Cerrar los widgets");
+        CloseButton.ToolTip=English?"Close (Esc)":"Cerrar (Esc)";
         TaskLabel.Text=English?"What Scout is doing":"Lo que Scout está haciendo";
         TimerLabel.Text=English?"Timer":"Temporizador";
         AutomationProperties.SetName(TimerRestart,English?"Start the timer again":"Volver a empezar el temporizador");
@@ -217,7 +222,7 @@ public partial class WidgetsContent : UserControl
             DockPanel.SetDock(glyph,Dock.Right);
             var detail=new TextBlock{Text=kind,Style=(Style)Resources["CardText"],FontSize=12,Margin=new Thickness(0)};
             var words=new StackPanel{Children={new TextBlock{Text=preview,FontSize=14.5,TextTrimming=TextTrimming.CharacterEllipsis},detail}};
-            var button=new Button{Style=(Style)Resources["CopiedButton"],Content=new DockPanel{Children={glyph,words}},Margin=new Thickness(0,CopiedRows.Children.Count>0?6:0,0,0)};
+            var button=new Button{Style=(Style)Resources["CopiedButton"],Content=new DockPanel{Children={glyph,words}},Margin=new Thickness(0)};
             AutomationProperties.SetName(button,(English?"Copy again: ":"Volver a copiar: ")+preview);
             button.Click+=async(_,_)=>
             {
@@ -227,7 +232,16 @@ public partial class WidgetsContent : UserControl
                 back.Tick+=(_,_)=>{back.Stop();detail.Text=kind;glyph.Data=(Geometry)Resources["CopyGlyph"];};
                 back.Start();
             };
-            CopiedRows.Children.Add(button);
+            var remove=new Button{Style=(Style)Resources["RoundButton"],Width=32,Height=32,MinHeight=32,Margin=new Thickness(0,0,8,0),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,Content=Resources["CloseGlyph"],ToolTip=English?"Remove":"Quitar"};
+            AutomationProperties.SetName(remove,(English?"Remove what you copied: ":"Quitar de lo copiado: ")+preview);
+            remove.Click+=(_,_)=>CopiedRemoved?.Invoke(text);
+            var row=new Grid{Margin=new Thickness(0,CopiedRows.Children.Count>0?6:0,0,0),Children={button,remove}};
+            // Out of sight it cannot be pressed either, so a tap on the row never removes it by mistake.
+            void Show(bool on){remove.Visibility=on?Visibility.Visible:Visibility.Hidden;glyph.Margin=new Thickness(12,0,on?34:0,0);}
+            row.MouseEnter+=(_,_)=>Show(true);row.MouseLeave+=(_,_)=>Show(row.IsKeyboardFocusWithin);
+            row.IsKeyboardFocusWithinChanged+=(_,_)=>Show(row.IsMouseOver||row.IsKeyboardFocusWithin);
+            Show(false);
+            CopiedRows.Children.Add(row);
         }
     }
 
@@ -280,6 +294,7 @@ public partial class WidgetsContent : UserControl
         return null;
     }
 
+    void Close_Click(object sender,RoutedEventArgs e)=>CloseRequested?.Invoke();
     void Task_Click(object sender,RoutedEventArgs e){if(Task is {} task)TaskAction?.Invoke(task);}
     void TimerPause_Click(object sender,RoutedEventArgs e)=>TimerPauseRequested?.Invoke();
     void TimerRestart_Click(object sender,RoutedEventArgs e)=>TimerRestartRequested?.Invoke();

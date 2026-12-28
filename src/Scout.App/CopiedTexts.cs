@@ -37,6 +37,8 @@ internal sealed class CopiedTexts
     /// <summary>Between these two numbers it was Scout who wrote.</summary>
     internal void PutBack(uint before,uint after)=>own=(before,after);
 
+    internal void Remove(string text){if(items.Remove(text))Changed?.Invoke();}
+
     internal void Clear()
     {
         if(items.Count==0)return;

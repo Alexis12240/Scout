@@ -609,6 +609,17 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(WebNap.Words(all[0], 1, false) == "1 mensaje sin leer" && WebNap.Words(all[0], 3, false) == "3 mensajes sin leer" && WebNap.Words(all[3], 2, false) == "2 avisos nuevos", "The words agree with the number");
 }
 
+// The order of the cards
+{
+    Check(OwnWidgets.Order([]).SequenceEqual(OwnWidgets.DefaultOrder), "Until the user changes it, the order is the usual one");
+    Check(OwnWidgets.Order(["machine", "gone", "timer", "machine"]).SequenceEqual(["agenda", "tasks", "machine", "open", "timer", "reading", "copied"]), "What was kept is respected, and new cards go after the one they follow");
+    Check(OwnWidgets.Arrange(["agenda", "tasks", "timer", "reading", "copied", "machine", "open"], ["machine", "timer", "copied", "open"]).SequenceEqual(["agenda", "tasks", "machine", "reading", "timer", "copied", "open"]), "The cards that are off do not move");
+    string folder = Path.Combine(Path.GetTempPath(), "scout-order-" + Guid.NewGuid().ToString("N"));
+    var kept = ScoutSettings.Load(folder); kept.WidgetOrder = ["open", "timer"]; kept.Save(folder);
+    Check(ScoutSettings.Load(folder).WidgetOrder.SequenceEqual(["open", "timer"]), "The order is remembered");
+    Directory.Delete(folder, true);
+}
+
 // Last things copied
 {
     var texts = new CopiedTexts();
@@ -632,6 +643,10 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     texts.PutBack(uint.MaxValue, 1);
     texts.Heard("z", 0);
     Check(texts.Items[0] == "c", "The number of the clipboard may start over");
+    changes = 0;
+    texts.Remove("d");
+    texts.Remove("never copied");
+    Check(changes == 1 && !texts.Items.Contains("d") && texts.Items.Count == 4, "One text can be forgotten without touching the others");
     texts.Clear();
     Check(texts.Items.Count == 0, "Emptying forgets everything");
 
