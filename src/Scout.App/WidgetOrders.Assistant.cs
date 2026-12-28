@@ -19,7 +19,7 @@ internal static partial class WidgetOrders
         TheirNotes=new(@"^(?:(?:abre|abrir|ver|muestra(?:me)?|mostrar|ensena(?:me)?|lee(?:me)?|open|show(?: me)?|read) )?(?:mis|my) (?:notas|notes|apuntes)$|^que (?:tengo apuntado|tengo anotado|apunte|anote)$",Plain),
         LessNotes=new(@"^(?:borra(?:r)?|elimina(?:r)?|quita(?:r)?|vacia(?:r)?|delete|clear|remove) (?:todas )?(?:mis|las|my|all my) (?:notas|notes|apuntes)$",Plain);
 
-    [GeneratedRegex(Politely+@"(?:(?:ap[uú]nta(?:me|lo|r)?|a punta|an[oó]ta(?:me|lo|r)?|toma(?:r)? nota|(?:escribe|escribir|crea|crear|haz|hacer|agrega|a[ñn]ade|guarda|pon) una nota|take a note|make a note|write down|jot down)(?:\s*:\s*|\s+(?:de\s+que\s+|de\s+|que\s+(?:diga\s+)?|of\s+|that\s+)?)|(?:nota|note)\s*:\s*)(?<note>\S.*?)"+Thanks,Written)]
+    [GeneratedRegex(Politely+@"(?:(?:ap[uú]nta(?:me|lo|r)?|a punta|an[oó]ta(?:me|lo|r)?|toma(?:r)? nota|(?:escribe|escribir|crea|crear|haz|hacer|agrega|a[ñn]ade|guarda|pon) una nota|take a note|make a note|write down|jot down)(?:\s*:\s*|\s+(?:a\s+(?=\p{L}+[aeiéí]r(?:l[aeo]s?)?\b)|de\s+que\s+|de\s+|que\s+(?:diga\s+)?|of\s+|that\s+)?)|(?:nota|note)\s*:\s*)(?<note>\S.*?)"+Thanks,Written)]
     private static partial Regex Noting();
     [GeneratedRegex(Politely+@"(?:(?:b[uú]sca(?:me|r)?|encuentra(?:me)?|search(?: for)?|look for|look up|find)\s+(?:(?:en|on)\s+(?<where>you ?tube|google|internet|la web|the web)\s+(?:for\s+)?(?<what>\S.*?)|(?<what>\S.*?)\s+(?:en|on)\s+(?:the\s+|la\s+)?(?<where>you ?tube|google|internet|web))|googlea(?:me|r)?\s+(?<what>\S.*?)|(?:pon(?:me|er)?|ver|quiero ver|ens[eé][ñn]ame|mu[eé]strame|play|watch|reproduce)\s+(?<what>\S.*?)\s+(?:en|on)\s+(?<where>you ?tube))"+Thanks,Written)]
     private static partial Regex Online();
@@ -28,9 +28,20 @@ internal static partial class WidgetOrders
 
     internal static bool IsAssistant(WidgetOrder order)=>order>=WidgetOrder.Remind;
 
+    /// <summary>How the dictation hears how these begin. Each one counts only because of what follows.</summary>
+    static readonly (Regex Heard,string Meant)[] Begins=
+    [
+        (new(@"^(?:con|como|pongo|pone|por)\s+(?=una?\s+alarma\s+(?:a|al|para|mañana|en)\b)",Written),"pon "),
+        (new(@"^(?:(?:a\s*)?punta|punto|junta)\s+(?:a\s+)?(?=\p{L}+[aeiéí]r(?:l[aeo]s?)?\b)",Written),"apunta "),
+        (new(@"^(?:se\s+)?nota\s+que\s+",Written),"anota que "),
+        (new(@"^(?:recuerdan|recuerda\s+me|recuerdo\s+tambi[eé]n|procu[eé]rame)\s+(?=(?:a\s+las?|al|en|el|ma[ñn]ana|pasado|hoy|esta|dentro|que)\b)",Written),"recuérdame "),
+        (new(@"^despierta\s+m[ei]\s+",Written),"despiértame "),(new(@"^(?:dis|y)\s+(?=notas[.\s]*$)",Written),"mis "),(new(@"^([¿\s]*qu[eé])\s+[dg]ora\s+(?=es\s+en\b)",Written),"$1 hora ")
+    ];
+
     static Asked? ParseAssistant(string text,DateTime now)
     {
         if(text.Length>LongestNote)return null;
+        foreach(var (heard,meant) in Begins)text=heard.Replace(text,meant,1);
         string said=Spoken(text);
         if(TheirReminders.IsMatch(said))return new(WidgetOrder.Reminders);
         if(LessReminders.Match(said) is {Success:true} less)

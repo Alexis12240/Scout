@@ -212,15 +212,15 @@ internal static partial class Program
             Check(await type("recuérdame mañana a las 9 pagar la luz") is {IsBest:true,Title:"Recordarme: Pagar la luz",Subtitle:"Mañana, 9:00"},"assistant: the row says the day and the hour ("+seen()+")");
             await Task.Delay(300);DrawRow(list,"order-remind.png");
             await enter();
-            Check(assistant.Reminders is [{What:"Pagar la luz",Alarm:false} one]&&one.At.ToLocalTime()==DateTime.Today.AddDays(1).AddHours(9)&&said("Te lo recuerdo: mañana, 9:00"),"assistant: and Enter keeps it");
+            Check(assistant.Reminders is [{What:"Pagar la luz",Alarm:false} one]&&one.At.ToLocalTime()==DateTime.Today.AddDays(1).AddHours(9)&&said("Te lo recuerdo: mañana, 9:00 · Pagar la luz"),"assistant: and Enter keeps it");
             Check(!System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(kept)).Contains("luz",StringComparison.Ordinal)&&AssistantFile.Read(kept) is {Reminders.Length:1},"assistant: it is kept encrypted");
-            Undo();Check(await until(()=>assistant.Reminders.Count==0),"assistant: undoing takes it away");
+            Undo();Check(await until(()=>assistant.Reminders.Count==0)&&box.Text=="recuérdame Pagar la luz","assistant: undoing takes it away, and leaves the words to correct them ("+box.Text+")");
 
             Check(await type("recuérdame comprar leche") is {IsBest:true} open&&open.Subtitle.StartsWith("¿A qué hora?",StringComparison.Ordinal),"assistant: without an hour it asks for it ("+seen()+")");
             await enter();
             Check(box.Text=="recuérdame comprar leche a las "&&box.CaretIndex==box.Text.Length&&said("¿A qué hora?"),"assistant: and leaves the words ready for it");
 
-            Check(window.TryWidgetOrder("Apunta comprar leche.")&&await until(()=>said("Apuntado"))&&assistant.Notes.SequenceEqual(["Comprar leche"]),"assistant: a note that was said");
+            Check(window.TryWidgetOrder("Apunta comprar leche.")&&await until(()=>said("Apuntado: «Comprar leche»"))&&assistant.Notes.SequenceEqual(["Comprar leche"]),"assistant: a note that was said");
             Check(window.TryWidgetOrder("Pon una alarma mañana a las siete de la mañana.")&&await until(()=>assistant.Reminders is [{Alarm:true}])&&said("Alarma puesta: mañana, 7:00"),"assistant: an alarm that was said");
             await type("mis notas");await enter();
             Check(await until(()=>Get(window,"widgetsPanel") is WidgetsPanel),"assistant: the notes open the widgets");

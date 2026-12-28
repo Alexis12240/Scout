@@ -80,7 +80,7 @@ public partial class MainWindow
                 if(!assistant.Add(one)){NotifyFailure(english?"There are too many reminders. Remove some in the widgets.":"Ya hay demasiados recordatorios. Quita alguno en los widgets.");return;}
                 QueryBox.Clear();
                 string when=At(one);
-                NotifyDone((one.Alarm?english?"Alarm set: ":"Alarma puesta: ":english?"I will remind you: ":"Te lo recuerdo: ")+char.ToLower(when[0],Words)+when[1..],()=>assistant.Remove([one]));
+                NotifyDone((one.Alarm?english?"Alarm set: ":"Alarma puesta: ":english?"I will remind you: ":"Te lo recuerdo: ")+char.ToLower(when[0],Words)+when[1..]+(one.What.Length>0?" · "+one.What:""),()=>{assistant.Remove([one]);Correct(one.Alarm?null:(english?"remind me to ":"recuérdame ")+one.What);});
                 return;
             case WidgetOrder.RemindWhen:
                 if(!IsVisible)ShowScout();
@@ -104,7 +104,7 @@ public partial class MainWindow
             case WidgetOrder.Note:
                 if(!assistant.Add(asked.Value!)){NotifyFailure(english?"There are too many notes. Remove some in the widgets.":"Ya hay demasiadas notas. Quita alguna en los widgets.");return;}
                 QueryBox.Clear();
-                NotifyDone(english?"Written down":"Apuntado",()=>assistant.Remove(asked.Value!));
+                NotifyDone((english?"Written down: ":"Apuntado: ")+Quoted(asked.Value!),()=>{assistant.Remove(asked.Value!);Correct((english?"note: ":"apunta ")+asked.Value);});
                 return;
             case WidgetOrder.NotesClear:
                 if(!IsVisible)ShowScout(); // The question needs a window behind it.
@@ -126,6 +126,13 @@ public partial class MainWindow
                 if(widgetsPanel is null)await ToggleWidgets();
                 return;
         }
+    }
+
+    /// <summary>What was heard may have a wrong word: undone, it goes back to the bar to be corrected.</summary>
+    void Correct(string? words)
+    {
+        if(words is null||!IsVisible||QueryBox.Text.Length>0)return;
+        QueryBox.Text=words;QueryBox.CaretIndex=words.Length;QueryBox.Focus();
     }
 
     // --- In the widgets

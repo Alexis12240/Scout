@@ -20,7 +20,7 @@ internal static partial class DateAnswers
     private static partial Regex Since();
     [GeneratedRegex(@"^(?:dime )?(?:(?:que|cual) (?:dia|fecha)(?: de la semana)? es(?: hoy)?|que dia es hoy|(?:a|en) que (?:dia|fecha) estamos(?: hoy)?|a cuanto estamos(?: hoy)?|cual es la fecha(?: de hoy)?|(?:la )?fecha de hoy|what day is (?:it|today)|what(?: s| is) (?:the date(?: today)?|today s date)|today s date)$",Plain)]
     private static partial Regex Today();
-    [GeneratedRegex(@"^(?:dime )?(?:en |a )?que (?:dia|fecha)(?: de la semana)? (?:es|cae|sera|fue|era|cayo) (?<day>.+)$|^(?:cuando (?:es|cae)|when is) (?<day>.+)$|^what day(?: of the week)? (?:is|was|does) (?<day>.+?)(?: fall)?(?: on)?$",Plain)]
+    [GeneratedRegex(@"^(?:dime )?(?:en |a )?que (?:dia|fecha)(?: de la semana)? (?:es|cae|sera|fue|era|cayo) (?:en )?(?<day>.+)$|^(?:cuando (?:es|cae)|when is) (?<day>.+)$|^what day(?: of the week)? (?:is|was|does) (?<day>.+?)(?: fall)?(?: on)?$",Plain)]
     private static partial Regex Which();
     [GeneratedRegex(@"^(?:dime )?(?:(?:que|la) hora (?:es|son|tienen|sera)?(?: ahora| ahorita)?|a que hora estan|hora(?: actual)?|what time is it(?: now)?|what(?: s| is) the time|time) (?:en|de|in) (?<place>.+?)(?: (?:ahora|ahorita|now|right now))?$",Plain)]
     private static partial Regex Hour();

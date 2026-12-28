@@ -39,6 +39,9 @@ static class AssistantChecks
             ("Busca tacos al pastor en YouTube",WidgetOrder.Web,"youtube|tacos al pastor"),("busca en google vuelos a Oaxaca",WidgetOrder.Web,"google|vuelos a Oaxaca"),("googlea recetas de mole",WidgetOrder.Web,"google|recetas de mole"),
             ("pon videos de gatos en youtube",WidgetOrder.Web,"youtube|videos de gatos"),("busca zapatos en internet",WidgetOrder.Web,"google|zapatos"),
             ("¿Cuántos días faltan para el 15 de enero?",WidgetOrder.Answer,"cuantos dias faltan para el 15 de enero"),("¿Qué hora es en Tokio?",WidgetOrder.Answer,"que hora es en tokio"),
+            // As the dictation hears them.
+            ("Punta a comprar leche",WidgetOrder.Note,"Comprar leche"),("Junta a comprar leche.",WidgetOrder.Note,"Comprar leche"),("Apunta a comprar leche",WidgetOrder.Note,"Comprar leche"),("Se nota que el taller cierra a las seis",WidgetOrder.Note,"El taller cierra a las seis"),
+            ("Dis notas",WidgetOrder.Notes,null),("Qué dora es en Tokio",WidgetOrder.Answer,"que hora es en tokio"),("Qué día cae en Navidad",WidgetOrder.Answer,"que dia cae en navidad"),
             ("recuérdame comprar leche a las",WidgetOrder.RemindWhen,"recuérdame comprar leche")
         })
         {
@@ -47,7 +50,9 @@ static class AssistantChecks
         }
         check(WidgetOrders.Parse("recuérdame a las 5 llamar al doctor | urgente",Now) is {} fixedTime&&WidgetOrders.Reminds(WidgetOrders.Of(WidgetOrders.Command(fixedTime,true))!) is {What:"Llamar al doctor | urgente",Alarm:false} kept&&kept.At.ToLocalTime()==Now.Date.AddHours(17),"assistant: the row keeps its moment and its words");
         check(WidgetOrders.Parse("apunta "+new string('x',200),Now) is {Order:WidgetOrder.Note},"assistant: a note may be long");
-        foreach(string text in new[]{"notas","nota de voz","apuntes de historia","apunta","busca facturas","busca shakira en youtube music","reproduce weltita en youtube music","google","youtube","hora","dias festivos","que hora es en narnia","cuantos dias faltan para que llegue","quita la alarma del carro.docx"})
+        foreach(string text in new[]{"Con una alarma a las siete de la mañana","Despierta me mañana a las siete","Procuérame mañana a las siete salir","Recuerdan a las siete salir"})
+            check(WidgetOrders.Parse(text,Now) is {Order:WidgetOrder.Remind},$"assistant: heard «{text}» ({WidgetOrders.Parse(text,Now)})");
+        foreach(string text in new[]{"punto de venta","junta directiva","punta cana","como una flor","con una alarma","recuerdan aquella tarde","notas","nota de voz","apuntes de historia","apunta","busca facturas","busca shakira en youtube music","reproduce weltita en youtube music","google","youtube","hora","dias festivos","que hora es en narnia","cuantos dias faltan para que llegue","quita la alarma del carro.docx"})
             check(WidgetOrders.Parse(text,Now) is null or {Order:<WidgetOrder.Remind},$"assistant: «{text}» is another thing ({WidgetOrders.Parse(text,Now)})");
 
         var there=new DateTimeOffset(Now,TimeSpan.FromHours(-6));
