@@ -220,6 +220,22 @@ public partial class MainWindow
         DrawIslands();
     }
 
+    /// <summary>Between two islands there is one shadow. It is told whenever one of them comes, goes or changes its width.</summary>
+    void WatchShadows()
+    {
+        BarIsland.SizeChanged+=(_,_)=>ShareShadows();ResultsIsland.SizeChanged+=(_,_)=>ShareShadows();
+        ResultsIsland.IsVisibleChanged+=(_,_)=>ShareShadows();NowPlayingStrip.IsVisibleChanged+=(_,_)=>ShareShadows();
+    }
+    void ShareShadows()
+    {
+        if(NowPlayingStrip is null||ResultsIsland is null)return;
+        double bar=BarIsland.ActualWidth,player=NowPlayingStrip.Visibility==Visibility.Visible?NowPlayingBar.BarWidth:0,panel=ResultsIsland.Visibility==Visibility.Visible?ResultsIsland.ActualWidth:0;
+        BarShadow.Below=player>0?player:panel;
+        var strip=NowPlayingStrip.ContactShadowLayer;
+        strip.Above=player>0?bar:0;strip.Below=player>0?panel:0;
+        ResultsShadow.Above=panel>0?player>0?player:bar:0;
+    }
+
     void StopIslandMotion()
     {
         if(!islandsTicking)return;

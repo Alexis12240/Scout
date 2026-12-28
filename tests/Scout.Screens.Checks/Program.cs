@@ -784,8 +784,9 @@ internal static class Program
         var popup = (System.Windows.Controls.Primitives.Popup)combo.Template.FindName("PART_Popup", combo);
         combo.IsDropDownOpen = true; Pump(60);
         if (Motion.Enabled) Check(popup.IsOpen && ((Border)combo.Template.FindName("DropSurface", combo)).Clip is not null, "drop-down: it grows out of its button");
-        Pump(900);
         var surface = (Border)combo.Template.FindName("DropSurface", combo);
+        void Open() { var watch = System.Diagnostics.Stopwatch.StartNew(); do Pump(20); while ((surface.Clip is not null || surface.ActualWidth == 0) && watch.ElapsedMilliseconds < 3000); }
+        Open();
         Check(((SolidColorBrush)surface.Background).Color == ((SolidColorBrush)ThemePalette.OnGlass("MenuBrush")!).Color && surface.ActualWidth >= combo.ActualWidth, "drop-down: it opens a menu as wide as its button or more");
         CheckShadow((DependencyObject)surface.Parent, surface);
         var marks = Enumerable.Range(0, 3).Select(i => (ComboBoxItem)combo.ItemContainerGenerator.ContainerFromIndex(i)).Select(item => ((Viewbox)item.Template.FindName("Check", item)).IsVisible);
@@ -802,9 +803,9 @@ internal static class Program
             Check(least < tall * 0.8, $"drop-down: the list goes back into its button ({least:F0} of {tall:F0})");
         }
         Pump(50); Check(!popup.IsOpen && surface.Visibility == Visibility.Visible, "drop-down: and then its window goes");
-        combo.IsDropDownOpen = true; Pump(120); combo.IsDropDownOpen = false; Pump(40); combo.IsDropDownOpen = true; Pump(900);
+        combo.IsDropDownOpen = true; Pump(120); combo.IsDropDownOpen = false; Pump(40); combo.IsDropDownOpen = true; Open();
         Check(popup.IsOpen && surface.Clip is null && surface.IsVisible, "drop-down: asked for again while it closes, it is all there");
-        combo.SelectedIndex = 0; combo.IsDropDownOpen = false; Pump(400);
+        combo.SelectedIndex = 0; combo.IsDropDownOpen = false; Pump(250);
         Check(!popup.IsOpen && surface.Opacity == 1 && ((UIElement)surface.Parent).Opacity == 1, "drop-down: after a choice it fades in its place");
         window.Close();
     }

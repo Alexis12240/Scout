@@ -108,7 +108,7 @@ public partial class MainWindow : Window
             // Avoid rebuilding an invisible list when the last character is deleted.
             if(compact&&string.IsNullOrWhiteSpace(QueryBox.Text))return;
             await RefreshResults();};
-        PrepareNotices();MenuMaterial.Attach();QuietScroll.Attach();
+        PrepareNotices();WatchShadows();MenuMaterial.Attach();QuietScroll.Attach();
         PrepareFilters();PrepareCompletion();
         fileChangesTimer.Tick+=async(_,_)=>await ApplyFileChanges();
         webIdleTeardownTimer.Tick+=(_,_)=>TeardownIdleBrowser();

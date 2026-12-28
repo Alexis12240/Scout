@@ -32,6 +32,14 @@ public sealed class ContactShadow : FrameworkElement
         set{if(area==value)return;area=value;InvalidateVisual();}
     }
     Rect area=Rect.Empty;
+    /// <summary>Width of the island that hangs from this one, or that this one hangs from; zero, none. Each point of the gap takes
+    /// the shadow of the nearest island and not the two together, as when they are one drop.</summary>
+    internal double Below{get=>below;set{if(below==value)return;below=value;InvalidateVisual();}}
+    internal double Above{get=>above;set{if(above==value)return;above=value;InvalidateVisual();}}
+    double below,above;
+    /// <summary>The shadow falls <see cref="Drop"/> lower than its island, so the middle of the gap is not where it changes hands.</summary>
+    const double Drop=2,Upper=LiquidIslandMotion.Gap/2+Drop,Lower=LiquidIslandMotion.Gap/2-Drop;
+    const double Over=6,Under=10;
     // A thick piece halfway between a flat background and one full of text, for the menus and dialogs, which are not measured.
     int level=11;
     double presence=1.0;
@@ -70,14 +78,18 @@ public sealed class ContactShadow : FrameworkElement
         if(LiquidBrushes.IsHighContrast||piece.Width<20||piece.Height<16)return;
         double radius=Math.Min(Radius,Math.Min(piece.Width,piece.Height)/2);
         var mask=new GeometryGroup{FillRule=FillRule.EvenOdd};
-        mask.Children.Add(new RectangleGeometry(new Rect(piece.X-8,piece.Y-6,piece.Width+16,piece.Height+16)));
+        mask.Children.Add(new RectangleGeometry(new Rect(piece.X-8,piece.Y-Over,piece.Width+16,piece.Height+Over+Under)));
         mask.Children.Add(new RectangleGeometry(piece,radius,radius));
+        // Even and odd: what is counted twice is left out.
+        double under=Math.Min(below,piece.Width),over=Math.Min(above,piece.Width),middle=piece.X+piece.Width/2;
+        if(under>0)mask.Children.Add(new RectangleGeometry(new Rect(middle-under/2,piece.Bottom+Upper,under,Under-Upper)));
+        if(over>0)mask.Children.Add(new RectangleGeometry(new Rect(middle-over/2,piece.Y-Over,over,Over-Lower)));
         mask.Freeze();
         dc.PushClip(mask);
         var brushes=ShadowBrushes[Level]??=CreateShadowBrushes(Level/16.0);
         for(int i=7;i>=0;i--)
         {
-            dc.DrawRoundedRectangle(brushes[i],null,new Rect(piece.X-i,piece.Y+2-i,piece.Width+i*2,piece.Height+i*2),radius+i,radius+i);
+            dc.DrawRoundedRectangle(brushes[i],null,new Rect(piece.X-i,piece.Y+Drop-i,piece.Width+i*2,piece.Height+i*2),radius+i,radius+i);
         }
         dc.Pop();
     }

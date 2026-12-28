@@ -37,6 +37,7 @@ float4 rims : register(c10);        // light on the upper edge of the bar, of th
 float4 sides : register(c11);       // how much the tint opens at the ends of the bar, the player, the panel
 float4 touch : register(c12);       // light under the pointer: x, y, reach
 float4 touched : register(c13);     // how much of it reaches the bar, the player, the panel
+float4 drop : register(c14);        // joined to what hangs from them: share of the whole drop, reach from the middle; of the bar, of the player
 
 // Offsets in sigmas. The scene is already blurred, so few samples are enough and they leave no grain.
 static const float2 ring[8] = {
@@ -112,7 +113,8 @@ float join(float a, float b, float k) {
     float h = max(k - abs(a - b), 0.0) / max(k, 0.001);
     return min(a, b) - h * h * h * k * 0.1666667;
 }
-// Liquid column: narrowest in the middle, flaring into both islands. After it breaks, both tips retract.
+// Liquid column: narrowest in the middle, flaring into both islands. After it breaks, both tips retract;
+// until then nothing cuts it in the middle, where the light of an edge would cross it.
 float neck(float2 p, float x, float retract, float4 n) {
     float along = abs(p.y - n.x);
     float u = along / n.y;
@@ -121,7 +123,7 @@ float neck(float2 p, float x, float retract, float4 n) {
     float half_ = n.z + reach * open * open * open;
     float slope = min(3.0 * reach * open * open / n.y, 2.0); // steeper would flatten the field far from the liquid
     float side = (abs(p.x - x) - half_) / sqrt(1.0 + slope * slope);
-    return max(side, max(along - n.y - 30.0, (retract - u) * n.y));
+    return max(side, max(along - n.y - 30.0, lerp(-30.0, (retract - u) * n.y, saturate(retract * 8.0))));
 }
 // One signed distance field for every island: bar, player and results panel, plus the liquid necks between them.
 float field(float2 p) {
@@ -145,11 +147,15 @@ float4 joined(float2 uv : TEXCOORD0) : COLOR0 {
     float tall = dot(w, min(2.0 * float3(bar.w, player.w, panel.w), optics.w)) / max(dot(w, 1.0), 0.0001);
 
     float3 v = saturate((p.y - float3(bar.y, player.y, panel.y)) / (2.0 * float3(bar.w, player.w, panel.w)) + 0.5);
+    // Over the liquid that joins them the tint runs through the whole drop, so it does not open above the neck to close in it.
+    float2 over = smoothstep(-110.0, 30.0, drop.yw - abs(p.x - float2(bar.x, player.x)));
+    v.xy *= lerp(1.0, drop.xz, over * over);
     float3 keep = kept(float3(bar.z, player.z, panel.z) - abs(p.x - float3(bar.x, player.x, panel.x)), v, sides.xyz);
-    float4 tint = lerp(tex2D(ramp, float2(0.1666667, v.x)) * keep.x, tex2D(ramp, float2(0.5, v.y)) * keep.y, outBar);
-    tint = lerp(tint, tex2D(ramp, float2(0.8333333, v.z)) * keep.z, outBar * outPlayer);
+    // What hangs from the bar first: a player that is not there would leave a light seam between the other two.
+    float4 tint = lerp(tex2D(ramp, float2(0.5, v.y)) * keep.y, tex2D(ramp, float2(0.8333333, v.z)) * keep.z, outPlayer);
+    tint = lerp(tex2D(ramp, float2(0.1666667, v.x)) * keep.x, tint, outBar);
 
-    float power = lerp(lerp(touched.x, touched.y, outBar), touched.z, outBar * outPlayer);
+    float power = lerp(touched.x, lerp(touched.y, touched.z, outPlayer), outBar);
     float4 c = glass(uv, d, n, max(tall, 1.0), lerp(optics.x, optics.y, outBar), tint, lerp(rims.x, rims.y, outBar), lerp(rims.z, rims.w, outBar), power);
     float coverage = saturate(0.5 - d * units.z);
     float fall = saturate(1.0 - field(p - float2(0.0, 2.0)) * 0.125);
