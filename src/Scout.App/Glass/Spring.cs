@@ -15,6 +15,12 @@ public readonly record struct Spring(double Duration, double Bounce)
     /// <summary>A small window or a notice that is born by the bar.</summary>
     public static readonly Spring Floating = new(0.35, 0.25);
 
+    /// <summary>The widgets, that open to stay and do not call for attention.</summary>
+    public static readonly Spring Opening = new(0.35, 0.10);
+
+    /// <summary>A piece that turns into another one: the widgets into a page, and back.</summary>
+    public static readonly Spring Page = new(0.35, 0.00);
+
     /// <summary>Glass that parts, or that is let go with impulse.</summary>
     public static readonly Spring Liquid = new(0.40, 0.20);
 
