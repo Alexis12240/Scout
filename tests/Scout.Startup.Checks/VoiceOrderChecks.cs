@@ -72,6 +72,13 @@ internal static partial class Program
         Check(countdown.Active&&countdown.Total==TimeSpan.FromMinutes(5)&&Said("Temporizador de 5 minutos, en marcha")&&box.Text.Length==0,"voice: a timer that is asked for starts, and it is said");
         countdown.Clear();
 
+        // «Al» heard as «de» does not turn the order into a search.
+        await Quiet();box.Text="Sube el volumen de setenta";
+        await ((Task)Call(window,"ResolveVoiceIntentAsync",box.Text,null)!).WaitAsync(TimeSpan.FromSeconds(20));
+        for(int wait=0;wait<200&&host.Visibility!=Visibility.Visible;wait++)await Task.Delay(50);
+        if(now.VolumeAvailable){Check((await levels.RefreshAsync(false)).VolumePercent==70&&Said(UiText.Get(UiStrings.VoiceVolume,70)),"voice: the volume is set though a short word was misheard");await Undo(()=>levels.CurrentLevels.VolumePercent==now.VolumePercent);}
+        else Check(Said(UiText.Get(UiStrings.VoiceNoVolume)),"voice: a misheard short word is still an order (this machine has no sound)");
+
         // Written or said, an order is answered the same way.
         async Task<bool> Write(string phrase){await Quiet();box.Text=phrase;return await window.TryWrittenOrder().WaitAsync(TimeSpan.FromSeconds(20));}
         await Say("pausa la música");string said=notice.Text;

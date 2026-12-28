@@ -12,6 +12,11 @@ static class LevelQueryChecks
         foreach(var text in new[]{"","v","voll","volver","volumen 101","volumen -5","volumen 40 50","volumen de ventas","brisa","mi volumen","|"})check(Read(text) is null,"level: this is a search: "+text);
         check(LevelQuery.Parse("vo") is {Certain:false}&&LevelQuery.Parse("vol") is {Certain:true},"level: two letters may still mean something else");
 
+        // A whole order shows its control as soon as it is written, not only when Enter is pressed.
+        foreach(var text in new[]{"Sube el volumen al setenta","sube el volumen al 70","Sube el volumen de setenta","pon el volumen al 70 %","¿Puedes subir el volumen al setenta?"})check(Read(text)==(false,"volumen 70",70),"level: the order shows its control: "+text);
+        check(Read("baja el brillo a la mitad")==(true,"brillo 50",50)&&LevelQuery.Parse("sube el volumen un veinte por ciento") is {Value:null,Change:20} more&&more.Target(65)==85&&more.Target(95)==100,"level: a half, and so much more than now");
+        foreach(var text in new[]{"sube el volumen","baja el volumen de ventas","cómo subir el brillo al 70","calcula el volumen de 20 cilindros","manga volumen 3","no subas el volumen al 70"})check(LevelQuery.Parse(text) is null,"level: without a level or as a search, there is no control: "+text);
+
         var volume=LevelQuery.Parse("volumen")!;
         check(volume.Covers("volume-50")&&!volume.Covers("brightness-50")&&!volume.Covers("disk-management")&&LevelQuery.Parse("bri")!.Covers("brightness-50"),"level: only the rows that do the same are left out");
         foreach(var word in new[]{"vol","volu","volumen"})

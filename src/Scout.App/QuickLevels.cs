@@ -85,7 +85,7 @@ public partial class MainWindow
     /// <summary>Windows has answered. Until then nothing can be said to be unavailable.</summary>
     bool levelRead;
     LevelQuery? levelQuery;
-    int? typedLevel => levelQuery?.Value;
+    int? typedLevel => levelQuery?.Target(brightnessMode ? lastPaintedLevels.BrightnessPercent : lastPaintedLevels.VolumePercent);
     /// <summary>The control is the answer: no row is chosen until the user goes down to one.</summary>
     bool levelLeads;
     (bool brightness, int? value, bool? setMute)? pendingLevel;

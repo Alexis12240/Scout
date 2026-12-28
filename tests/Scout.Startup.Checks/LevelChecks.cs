@@ -26,14 +26,18 @@ internal static partial class Program
         void Press(UIElement at,Key key)=>at.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(at)!,Environment.TickCount,key){RoutedEvent=Keyboard.PreviewKeyDownEvent});
 
         await Write("vol");string[] clean=Rows();
-        foreach(string text in new[]{"vol","vol|","volu","volumen","volumen 40","brillo","brillo 40"})
+        foreach(string text in new[]{"vol","vol|","volu","volumen","volumen 40","brillo","brillo 40","Sube el volumen de setenta","Sube el volumen al setenta","pon el brillo al cien por ciento"})
         {
             await Write(text);
             Check(panel.IsVisible&&!filters.IsVisible&&!nothing.IsVisible,"level: the control is shown, without filters and without «nothing found»: "+text);
-            Check(!Rows().Any(path=>path.StartsWith(text[0]=='v'?"cmd:volume-":"cmd:brightness-",StringComparison.Ordinal)||path=="cmd:scout-ntfs"),"level: no row repeats it: "+text);
+            Check(!Rows().Any(path=>path.StartsWith(text.Contains("vol")?"cmd:volume-":"cmd:brightness-",StringComparison.Ordinal)||path=="cmd:scout-ntfs"),"level: no row repeats it: "+text);
             Check(list.SelectedItem is null,"level: nothing else is chosen: "+text);
         }
         await Write("vol|");Check(Rows().SequenceEqual(clean),"level: with a sign that slipped in the results are the same");
+
+        // An order corrected by hand after dictating says what Enter will do.
+        await Write("Sube el volumen al setenta");
+        if(slider.IsEnabled)Check(((TextBlock)Get(window,"LevelHint")!).Text.Contains("70"),"level: the order says the level that Enter sets");
 
         // Enter is for the control: nothing is opened, and with a sound device the arrows move the level.
         await Write("volumen");Press(box,Key.Enter);await Task.Delay(200);

@@ -115,6 +115,9 @@ public sealed record SpokenLevel(bool Brightness, string Value)
         return (value, 1);
     }
 
+    static string? Joined(string word) => new[] { 1, 2 }.Select(skip => word[skip..].Replace("beint", "veint"))
+        .FirstOrDefault(rest => Numbers.TryGetValue(rest, out int value) && value >= 10);
+
     /// <summary>«por ciento», «%» or nothing: how many of the words they are.</summary>
     internal static int Percent(ReadOnlySpan<string> words) => words switch
     {
@@ -131,7 +134,7 @@ public sealed record SpokenLevel(bool Brightness, string Value)
         // «Baja el brío a la mitad»: after the verb and its article, almost the word is the word.
         if (noun < 0 && words.Length > 2 && (Up.Contains(words[0]) || Down.Contains(words[0]) || Set.Contains(words[0])) && words[1] is "el" or "al" or "del")
         {
-            string? meant = words[2] is "brio" or "bri" or "bril" or "brillon" or "bebillo" ? "brillo" : new[] { "brillo", "volumen" }.FirstOrDefault(word => words[2][0] is 'b' or 'v' && Ranking.IsWithinOneTypo(word, words[2]));
+            string? meant = words[2] is "brio" or "bri" or "bril" or "brillon" or "bebillo" or "orillo" ? "brillo" : words[2] is "golmen" or "columen" ? "volumen" : new[] { "brillo", "volumen" }.FirstOrDefault(word => words[2][0] is 'b' or 'v' && Ranking.IsWithinOneTypo(word, words[2]));
             if (meant is not null) words[noun = 2] = meant;
         }
         if (noun < 0 || noun > 6) return null;
@@ -151,7 +154,7 @@ public sealed record SpokenLevel(bool Brightness, string Value)
             else if (word == "todo") whole = true;
             else if (word is "un" or "poco" or "bit" or "little" or "a" or "el" or "al" or "del" or "de" or "en" or "la" or "the" or "of" or "nivel") { }
             // One word that was not understood does not hide a level that was: «con el brillo al setenta».
-            else if (i == 0 && noun == 2 && words[1] is "el" or "al") unknown = true;
+            else if (i == 0 && (noun == 1 || noun == 2 && words[1] is "el" or "al")) unknown = true;
             else return null;
         }
 
@@ -174,6 +177,19 @@ public sealed record SpokenLevel(bool Brightness, string Value)
             bool to = rest is ["al" or "a" or "en" or "el" or "to" or "at" or "hasta", ..];
             if (to) rest = rest[1..];
             if (rest is ["el" or "la" or "un" or "al" or "a" or "the", ..]) rest = rest[1..];
+            // «Al» is so short that it is heard as almost anything: «sube el volumen de setenta», «pon el brillo hay quince por ciento».
+            // With the verb and a number that ends the sentence, it is clear without it.
+            else if (!to && rest.Length > 1 && rest[0].Length <= 3 && rest[0] is not ("mas" or "no" or "por" or "sin" or "y") && Number(rest[1..]) is { Words: > 0 } next
+                && Percent(rest[(1 + next.Words)..]) is var signs && 1 + next.Words + signs == rest.Length && (known || way != 0 || unknown && signs > 0))
+            {
+                rest = rest[1..];
+                to = true;
+            }
+            // Or it is joined to the number: «albeinte», «asesenta».
+            else if (!to && (known || way != 0) && rest is [{ Length: > 5 } joined, ..] && Joined(joined) is { } apart)
+            {
+                words[^rest.Length] = apart;
+            }
             if (Number(rest) is { Words: > 0 } number)
             {
                 // «Manga volumen 3» is a book.

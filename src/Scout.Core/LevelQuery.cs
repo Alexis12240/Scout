@@ -1,9 +1,12 @@
+using System.Globalization;
+
 namespace Scout.Core;
 
-/// <summary>The words that ask for the volume or the brightness, and nothing else: «vol», «brillo 40», «volume to 60».</summary>
+/// <summary>The words that ask for the volume or the brightness, and nothing else: «vol», «brillo 40», «volume to 60», «sube el volumen al setenta».</summary>
 /// <param name="Term">What was written of the word.</param>
 /// <param name="Value">The level that was asked for, from 0 to 100.</param>
-public sealed record LevelQuery(bool Brightness, string Term, int? Value)
+/// <param name="Change">How much more or less was asked for, «un veinte por ciento más», when it was not a level.</param>
+public sealed record LevelQuery(bool Brightness, string Term, int? Value, int? Change = null)
 {
     static readonly string[] Volume = ["volumen", "volume"], Light = ["brillo", "brightness"];
 
@@ -13,7 +16,20 @@ public sealed record LevelQuery(bool Brightness, string Term, int? Value)
     /// <summary>The same words without the signs that slipped in, so the results are always the same.</summary>
     public string Text => Value is { } value ? Term + " " + value : Term;
 
-    public static LevelQuery? Parse(string text)
+    /// <summary>The level to set, from the one there is now.</summary>
+    public int? Target(int now) => Value ?? (Change is { } change ? Math.Clamp(now + change, 0, 100) : null);
+
+    public static LevelQuery? Parse(string text) => Named(text) ?? Ordered(text);
+
+    /// <summary>A whole order with its level, as it is said. Without a level, «sube el volumen», it has its own row.</summary>
+    static LevelQuery? Ordered(string text)
+    {
+        if (text.Length > 120 || SpokenLevel.Parse(text) is not { } order || !int.TryParse(order.Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int level)) return null;
+        string term = order.Brightness ? Light[0] : Volume[0];
+        return order.Value[0] is '+' or '-' ? new(order.Brightness, term, null, level) : new(order.Brightness, term, level);
+    }
+
+    static LevelQuery? Named(string text)
     {
         // A key next to the one that was meant, as in «vol|», changes nothing.
         var words = Ranking.Normalize(text).Split(' ', StringSplitOptions.RemoveEmptyEntries)
