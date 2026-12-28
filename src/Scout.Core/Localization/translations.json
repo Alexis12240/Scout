@@ -1840,6 +1840,34 @@
       "en-US": "At once"
     },
     {
+      "key": "Settings.WidgetBounce",
+      "field": "SettingsWidgetBounce",
+      "scope": "Scout.App",
+      "es-MX": "Al abrir los widgets",
+      "en-US": "When the widgets open"
+    },
+    {
+      "key": "Settings.WidgetBounceHint",
+      "field": "SettingsWidgetBounceHint",
+      "scope": "Scout.App",
+      "es-MX": "Cuánto rebota el cristal al abrirse: suave es 10 %; con más rebote, 25 %, como antes.",
+      "en-US": "How much the glass bounces as it opens: soft is 10%; livelier is 25%, as before."
+    },
+    {
+      "key": "WidgetBounce.Soft",
+      "field": "WidgetBounceSoft",
+      "scope": "Scout.App",
+      "es-MX": "Suave",
+      "en-US": "Soft"
+    },
+    {
+      "key": "WidgetBounce.Lively",
+      "field": "WidgetBounceLively",
+      "scope": "Scout.App",
+      "es-MX": "Con más rebote",
+      "en-US": "Livelier"
+    },
+    {
       "key": "Settings.MonitorHint",
       "field": "SettingsMonitorHint",
       "scope": "Scout.App",

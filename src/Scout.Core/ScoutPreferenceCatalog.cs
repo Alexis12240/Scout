@@ -13,6 +13,7 @@ public static class ScoutPreferenceCatalog
         new("scout-pref-modelo-nativo",PreferenceSection.Semantic,UiStrings.SettingsModel),
         new("scout-pref-movimiento",PreferenceSection.Appearance,UiStrings.SettingsMotion,"animacion animaciones mascota movimiento animations"),
         new("scout-pref-entrada",PreferenceSection.Appearance,UiStrings.SettingsEntrance,"abrir cerrar capsula entrada salida desvanecer open close capsule fade"),
+        new("scout-pref-rebote",PreferenceSection.Widgets,UiStrings.SettingsWidgetBounce,"rebote rebota animacion resorte bounce spring"),
         new("scout-pref-oscurecimiento",PreferenceSection.Appearance,UiStrings.SettingsTint,"oscurecimiento opacidad tinte opacity tint"),
         new("scout-pref-tema",PreferenceSection.Appearance,UiStrings.SettingsTheme),
         new("scout-pref-tipografia",PreferenceSection.Appearance,UiStrings.SettingsFont),
