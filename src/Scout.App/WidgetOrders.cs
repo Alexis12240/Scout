@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 using Scout.Core;
 namespace Scout;
 
-internal enum WidgetOrder{Widgets,Pause,Play,Next,Previous,Page,TimerPause,TimerResume,TimerRestart,TimerRemove,Copied,Reading,Agenda,Machine,Tasks,Command,Folder,Shortcuts,Seek,Song}
+internal enum WidgetOrder{Widgets,Pause,Play,Next,Previous,Page,TimerPause,TimerResume,TimerRestart,TimerRemove,Copied,Reading,Agenda,Machine,Tasks,Command,Folder,Shortcuts,Seek,Song,Close,Switch,OtherScreen,MicOff,MicOn,TurnOffLater,TurnOffCancel,Memory}
 
 /// <summary>Understands what the widgets and the music already do, asked for in the bar or said: «pausa», «siguiente canción»,
 /// «abre WhatsApp», «mis widgets», «cancela el temporizador». Only when the whole text says it: with another word it is a search.
@@ -17,7 +17,7 @@ internal static partial class WidgetOrders
     const int Beginning=4;
 
     /// <param name="Whole">False while only the beginning of a name has been written.</param>
-    /// <param name="Value">The command, the folder or the seconds, with their sign.</param>
+    /// <param name="Value">The command, the folder, the application or the seconds, with their sign.</param>
     internal sealed record Asked(WidgetOrder Order,WebWidgetDescriptor? Page=null,bool Whole=true,string? Value=null);
 
     const string Open=@"(?:(?:abre(?:me)?|abrir|abras|ens[e]na(?:me)?|muestra(?:me)?|mostrar|mu[e]strame|ver|ve a|ir a|entra(?:r)? a|quiero ver|open|show(?: me)?|go to) )?",
@@ -73,6 +73,7 @@ internal static partial class WidgetOrders
         foreach(var (order,says) in Phrases)if(says.IsMatch(said))return new(order);
         if(ParseCommand(said) is {} usual)return usual;
         if(said.Length>=Beginning&&Begun.FirstOrDefault(one=>one.Word.StartsWith(said,StringComparison.Ordinal)) is {Word:not null} half)return new(half.Order,Whole:false);
+        if(ParseApplication(said) is {} application)return application;
         string name=Named.Match(said).Groups["name"].Value;
         if(name.Length==0)return null;
         if(WebWidgetCatalog.Presets.FirstOrDefault(page=>Names(page.Id).Contains(name)) is {} whole)return new(WidgetOrder.Page,whole);

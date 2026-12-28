@@ -38,8 +38,9 @@ public partial class MainWindow
         if(MusicOrder.Parse(DictationText.ForSearch(heard)) is {Page:not null}){dictationPause=VoiceOrders.WholePause;return;}
         if(WidgetOrders.Parse(DictationText.ForSearch(heard)) is {} usual&&WidgetOrders.IsCommand(usual.Order))
         {
-            // «Adelanta treinta segundos» is whole; what empties or closes is given time to be taken back.
-            dictationPause=WidgetOrders.Delicate(usual)||usual.Order==WidgetOrder.Folder?VoiceOrders.OpenEndedPause:VoiceOrders.WholePause;
+            // «Adelanta treinta segundos» is whole; a name or a time may go on, and what empties or closes is given time to be taken back.
+            if(usual.Order is WidgetOrder.Close or WidgetOrder.Switch&&AskedApplication(usual) is null){dictationPause=VoiceOrders.SearchPause;return;}
+            dictationPause=WidgetOrders.Delicate(usual)||usual.Order is WidgetOrder.Folder or WidgetOrder.Switch or WidgetOrder.TurnOffLater?VoiceOrders.OpenEndedPause:VoiceOrders.WholePause;
             return;
         }
         var understood=writtenOrders.ResolveAsync(DictationText.ForSearch(heard)); // Only rules: it is already done.

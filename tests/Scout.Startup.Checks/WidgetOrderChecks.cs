@@ -108,6 +108,7 @@ internal static partial class Program
             await Type("adelanta 30 segundos");await Enter();
             Check(await Until(()=>Said(UiText.Get(UiStrings.VoiceNothingPlaying))),"commands: with nothing playing there is nothing to skip, and it is said");
 
+            await RunMachineOrderChecks(window,Type,Enter,Until,Said,Seen);
             await RunMusicOrderChecks(window,windows,Type,Enter,Until,Said,Seen,limit);
         }
         finally
@@ -117,6 +118,59 @@ internal static partial class Program
             foreach(var open in windows.Values.ToArray())open.Finish();
             Call(window,"HideNotice");box.Clear();
         }
+    }
+
+    /// <summary>An application that really opens and closes, and a turning off that only says it was asked for.</summary>
+    static async Task RunMachineOrderChecks(MainWindow window,Func<string,Task<ResultItem>> type,Func<Task> enter,Func<Func<bool>,Task<bool>> until,Func<string,bool> said,Func<string> seen)
+    {
+        Check(await type("cierra notepad") is not {Command.Id:var none}||none?.StartsWith("scout.order:",StringComparison.Ordinal)!=true,"machine: what is not open is not offered to close ("+seen()+")");
+        using var notepad=System.Diagnostics.Process.Start("notepad.exe")!;
+        try
+        {
+            Check(await until(()=>Native.AppWindows().Any(one=>one.ProcessId==notepad.Id)),"machine: notepad opens");
+            var row=await type("cierra notepad");
+            Check(row is {IsBest:true}&&row.Title.StartsWith("Cerrar ",StringComparison.Ordinal),"machine: it is offered to close ("+seen()+")");
+            await Task.Delay(300);DrawRow((ListBox)Get(window,"Results")!,"order-close.png");
+            Check((await type("cambia a notepad")).Title.StartsWith("Ir a ",StringComparison.Ordinal),"machine: and to go to it ("+seen()+")");
+            foreach(bool agree in new[]{false,true})
+            {
+                await type("cierra notepad");
+                bool asked=false;
+                var answer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};
+                answer.Tick+=(_,_)=>
+                {
+                    if(Application.Current.Windows.OfType<MaterialWindow>().FirstOrDefault(one=>one.Owner==window&&one.IsLoaded&&one.Title.StartsWith("¿Cerrar",StringComparison.Ordinal)) is not {} dialog)return;
+                    asked=true;answer.Stop();dialog.DialogResult=agree;
+                };
+                answer.Start();
+                try{await enter();}finally{answer.Stop();}
+                Check(asked,"machine: it asks before closing");
+                if(agree)Check(await until(()=>notepad.HasExited),"machine: with a yes, it closes");
+                else{await Task.Delay(500);Check(!notepad.HasExited,"machine: with a no, it stays");}
+            }
+        }
+        finally{if(!notepad.HasExited)notepad.Kill();}
+
+        int turnedOff=0;var before=window.TurnOffNow;window.TurnOffNow=()=>{turnedOff++;return Task.CompletedTask;};
+        var countdown=(ScoutTimer)Get(window,"countdown")!;
+        try
+        {
+            Check(await type("apaga la compu en 30 minutos") is {IsBest:true,Title:"Apagar en 30 minutos"},"machine: turning off later is offered ("+seen()+")");
+            await enter();
+            Check(countdown is {Active:true,TurnsOff:true}&&await until(()=>Get(window,"timerCapsule") is not null)&&said("La computadora se apaga en 30 minutos"),"machine: it counts where it can be seen");
+            Check(window.TryWidgetOrder("Cancela el apagado.")&&await until(()=>!countdown.Active&&said("La computadora ya no se apaga"))&&turnedOff==0,"machine: said, it is called off");
+            Check(await type("cancela el apagado") is not {Command.Id:"scout.order:TurnOffCancel"},"machine: with nothing to call off, it is a search");
+            window.StartCountdown(TimeSpan.FromSeconds(4),null,turnsOff:true);
+            Check(await until(()=>Get(window,"countdownNotice") is not null)&&turnedOff==0,"machine: a minute before, a notice offers to cancel");
+            Check(await until(()=>turnedOff>0)&&!countdown.Active,"machine: at the end it turns off");
+            await Task.Delay(1500);Check(turnedOff==1,"machine: once");
+        }
+        finally{window.TurnOffNow=before;countdown.Clear();(Get(window,"countdownNotice") as NoticeWindow)?.Leave(atOnce:true);}
+
+        var memory=await type("¿qué está usando la memoria?");
+        Check(memory.IsBest&&await until(()=>memory.Subtitle.Contains(" MB",StringComparison.Ordinal)||memory.Subtitle.Contains(" GB",StringComparison.Ordinal)),"machine: what uses the memory is said in the row ("+memory.Subtitle+")");
+        await Task.Delay(300);DrawRow((ListBox)Get(window,"Results")!,"order-memory.png");
+        Check((await type("mueve la ventana a la otra pantalla")).Title=="Pasar a la otra pantalla","machine: the other screen ("+seen()+")");
     }
 
     /// <summary>«pausa» with nothing playing, and then with an invented page that really sounds and that Windows knows about.</summary>

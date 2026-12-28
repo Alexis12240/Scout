@@ -73,6 +73,8 @@ internal sealed class ScoutTimer(Func<DateTime> utcNow)
     internal string? Name{get;private set;}
     internal bool Active{get;private set;}
     internal bool Paused{get;private set;}
+    /// <summary>When it ends, the computer turns off. It is not kept: closing Scout calls it off.</summary>
+    internal bool TurnsOff{get;private set;}
     internal TimeSpan Left=>!Active?TimeSpan.Zero:Paused?held:ends>utcNow()?ends-utcNow():TimeSpan.Zero;
     internal bool Due=>Active&&!Paused&&Left==TimeSpan.Zero;
     /// <summary>How long ago it ended; more than a moment when the computer was asleep.</summary>
@@ -81,15 +83,15 @@ internal sealed class ScoutTimer(Func<DateTime> utcNow)
     /// <summary>It started, stopped or changed its end; the seconds going by do not count.</summary>
     internal event Action? Changed;
 
-    internal void Start(TimeSpan time,string? name){Total=time;Name=name;Active=true;Paused=false;ends=utcNow()+time;Changed?.Invoke();}
-    internal void Restart(){if(Active)Start(Total,Name);}
+    internal void Start(TimeSpan time,string? name,bool turnsOff=false){TurnsOff=turnsOff;Total=time;Name=name;Active=true;Paused=false;ends=utcNow()+time;Changed?.Invoke();}
+    internal void Restart(){if(Active)Start(Total,Name,TurnsOff);}
     internal void Pause(){if(!Active||Paused||Due)return;held=Left;Paused=true;Changed?.Invoke();}
     internal void Resume(){if(!Active||!Paused)return;Paused=false;ends=utcNow()+held;Changed?.Invoke();}
-    internal void Clear(){Active=Paused=false;Total=held=TimeSpan.Zero;Name=null;Changed?.Invoke();}
+    internal void Clear(){Active=Paused=TurnsOff=false;Total=held=TimeSpan.Zero;Name=null;Changed?.Invoke();}
 
     /// <summary>What has to stay on disk for the countdown to go on when Scout opens again.</summary>
     internal sealed record Kept(DateTime Ends,TimeSpan Total,TimeSpan? Held,string? Name);
-    internal Kept? Keep()=>Active?new(ends,Total,Paused?held:null,Name):null;
+    internal Kept? Keep()=>Active&&!TurnsOff?new(ends,Total,Paused?held:null,Name):null;
 
     /// <summary>Takes it up where it was. One that ended more than a day ago no longer matters to anyone.</summary>
     internal bool Restore(Kept? kept)

@@ -130,6 +130,8 @@ internal static class SystemActions
         string title=CommandLocalization.Title(command,UiText.Language);
         return new(UiText.Language=="en-US"?title+"?":"¿"+title+"?",CommandLocalization.Detail(command,UiText.Language),title,Destroys:command.Id=="clipboard-clear");
     }
+    /// <summary>Now, but nobody is closed by force: with a delay, Windows would.</summary>
+    internal static Task TurnOff()=>Run(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"shutdown.exe"),["/s","/t","0"]);
     static async Task Run(string file,string[] args)
     {
         var info=new ProcessStartInfo(file){UseShellExecute=false,CreateNoWindow=true};

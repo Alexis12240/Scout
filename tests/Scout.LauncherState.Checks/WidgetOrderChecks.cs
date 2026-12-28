@@ -50,6 +50,32 @@ static class WidgetOrderChecks
             "canción","canción de cuna","qué es esta canción de cuna","adelanta","adelanta la reunión","adelanta 3 días","regresa en 10 minutos","adelanta 0 segundos","adelanta muchos segundos","ajustes","color","cambia el color del texto","qué cambió","espacio","sound","skip 3 pages"})
             check(WidgetOrders.Parse(text) is not {} other||!WidgetOrders.IsCommand(other.Order),$"command order: «{text}» is not one ({WidgetOrders.Parse(text)})");
 
+        foreach(var (order,value,said) in new (WidgetOrder,string?,string[])[]
+        {
+            (WidgetOrder.Close,"chrome",["cierra Chrome","¿puedes cerrar Chrome?","cierra la aplicación Chrome","cierra todas las ventanas de Chrome","close Chrome"]),
+            (WidgetOrder.Switch,"word",["cambia a Word","ve a Word","vuelve a Word","switch to Word"]),
+            (WidgetOrder.OtherScreen,null,["mueve la ventana a la otra pantalla","pasa la ventana al otro monitor","manda esta ventana a la segunda pantalla","move the window to the other screen"]),
+            (WidgetOrder.MicOff,null,["silencia el micrófono","apaga el micrófono","mute the microphone"]),(WidgetOrder.MicOn,null,["activa el micrófono","prende el micrófono","quita el silencio del micrófono"]),
+            (WidgetOrder.TurnOffLater,"1800",["apaga la compu en 30 minutos","Apaga la computadora en treinta minutos.","apaga el equipo dentro de media hora"]),(WidgetOrder.TurnOffLater,"3600",["apaga la laptop en una hora"]),
+            (WidgetOrder.TurnOffCancel,null,["cancela el apagado","ya no apagues la compu"]),
+            (WidgetOrder.Memory,null,["¿qué está usando la memoria?","qué me está comiendo la memoria","qué programas usan más memoria","qué usa más RAM"])
+        })
+            foreach(string text in said)check(WidgetOrders.Parse(text) is {Whole:true} asked&&asked.Order==order&&asked.Value==value,$"machine order: «{text}» is {order} ({WidgetOrders.Parse(text)})");
+        foreach(string text in new[]{"cierra sesión","cierra Scout","cierra todas las ventanas","cierre de mes","apaga la compu","apaga la compu en la noche","apaga la compu en 30 minutos si puedes","micrófono","otra pantalla","memoria","memoria descriptiva","cambia el color","vuelve a la canción anterior","ve a WhatsApp"})
+            check(WidgetOrders.Parse(text)?.Order is null or <WidgetOrder.Close,$"machine order: «{text}» is not one ({WidgetOrders.Parse(text)})");
+
+        OpenApps.Open[] open=[new("Correo - Google Chrome","C:/Apps/chrome.exe","Google Chrome"),new("Word de ejemplo - Google Chrome","C:/Apps/chrome.exe","Google Chrome"),new("Informe - Word","C:/Office/WINWORD.EXE","Microsoft Word"),
+            new("Calculadora","C:/Win/ApplicationFrameHost.exe","Application Frame Host"),new("Fotos","C:/Win/ApplicationFrameHost.exe","Application Frame Host"),new("notas.md - Visual Studio Code","C:/Apps/Code.exe","Visual Studio Code")];
+        foreach(var (name,which) in new (string,int[])[]{("Chrome",[0,1]),("google chrome",[0,1]),("word",[2]),("Calculadora",[3]),("fotos",[4]),("Visual Studio Code",[5]),("code",[5]),("ejemplo",[]),("correo",[]),("excel",[]),("c",[])})
+            check(OpenApps.Find(name,open).SequenceEqual(which),$"machine order: «{name}» is the windows {string.Join(",",which)} ({string.Join(",",OpenApps.Find(name,open))})");
+        check(OpenApps.Find("Bloc",open,"c:/apps/code.exe").SequenceEqual([5]),"machine order: what is installed with that name goes first");
+        check(OpenApps.Heaviest([("A",5),("B",7),("a",4),("C",1)],2).SequenceEqual([("A",9L),("B",7L)]),"machine order: the processes of a program count together");
+        var turning=new ScoutTimer(()=>new(2026,12,28));turning.Start(TimeSpan.FromMinutes(5),null,turnsOff:true);
+        check(turning.TurnsOff&&turning.Keep() is null,"machine order: closing Scout calls the turning off off");
+        turning.Start(TimeSpan.FromMinutes(5),null);check(!turning.TurnsOff&&turning.Keep() is not null,"machine order: another timer does not turn anything off");
+        foreach(var (window,moved) in new[]{(new WindowWorkRect(0,0,800,600),new WindowSnapPlacement(1920,0,800,600)),(new WindowWorkRect(1120,480,1920,1080),new WindowSnapPlacement(2400,168,800,600)),(new WindowWorkRect(-8,-8,1928,1088),new WindowSnapPlacement(1920,0,1280,768))})
+            check(WindowLayoutMath.ComputeMove(window,new(0,0,1920,1080),new(1920,0,3200,768))==moved,$"machine order: a window keeps its place in the other screen ({WindowLayoutMath.ComputeMove(window,new(0,0,1920,1080),new(1920,0,3200,768))})");
+
         foreach(var (page,said) in new (string,string[])[]
         {
             ("whatsapp-web",["WhatsApp","abre WhatsApp","ábreme el WhatsApp","abrir whatsapp web","entra a WhatsApp","wasap","open WhatsApp"]),

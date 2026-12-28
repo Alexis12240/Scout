@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Scout.Core;
 namespace Scout;
@@ -42,6 +43,29 @@ internal static partial class WidgetOrders
         Sounding=new(@"^(?:(?:dime )?(?:que|cual|como se llama)(?: es)?(?: (?:esta|esa|la))? (?:cancion|musica|rola)(?: (?:es(?: esta| esa)?|suena|esta sonando|que (?:suena|esta sonando)|se escucha|se esta escuchando))?|(?:dime )?(?:que|quien) (?:suena|esta sonando|esta tocando|canta|canta esta(?: cancion)?|canta esto)|what song is (?:this|playing)|what s playing|whats playing)$",Plain),
         Moves=new(@"^(?<way>adelanta(?:r|le|la)?|avanza(?:r|le)?|atrasa(?:r|le|la)?|retrocede(?:r)?|regresa(?:r|le|la)?|skip(?: forward)?|forward|rewind|go back)(?: (?:la |el |en |de |the )?(?:cancion|musica|video|song|music))?(?: (?:unos|como|by))? (?<much>.+?) (?<unit>segundos?|minutos?|seconds?|minutes?)(?: (?:la |el |en |de |a |the )+(?:cancion|musica|video|song|music))?$",Plain);
 
+    const string Mic=@"(?:micro(?:fono)?|mic(?:rophone)?)",Computer=@"(?:compu(?:tadora|tador)?|pc|laptop|equipo|ordenador|maquina|computer)";
+    static readonly (WidgetOrder Order,Regex Says)[] Machine=
+    [
+        (WidgetOrder.OtherScreen,new(@"^(?:mueve(?:r|me)?|mover|pasa(?:r|me)?|manda(?:r|me)?|lleva(?:r|me)?|cambia(?:r)?|pon(?:er)?|move) (?:(?:la|esta|the|this) (?:ventana|window) )?(?:a|al|en|de|del|hacia|to) (?:la |el |the )?(?:(?:otra|segunda|other|second) (?:pantalla|screen)|(?:otro|segundo|other|second) monitor|(?:pantalla|monitor) (?:de al lado|externa|externo))$",Plain)),
+        (WidgetOrder.MicOff,new($"^(?:silencia(?:r|me)?|apaga(?:r|me)?|desactiva(?:r)?|calla(?:r)?|cierra|mutea(?:r)?|mute|turn off) {One}{Mic}$",Plain)),
+        (WidgetOrder.MicOn,new($"^(?:(?:activa(?:r)?|enciende|encender|prende(?:r)?|abre|reactiva(?:r)?|desmutea(?:r)?|unmute|turn on) {One}{Mic}|quita(?:r|le)? el silencio (?:del|al) {Mic})$",Plain)),
+        (WidgetOrder.TurnOffCancel,new($"^(?:(?:cancela(?:r)?|quita(?:r)?|deten(?:er)?|para(?:r)?) (?:el )?apagado(?: (?:de la|del) {Computer})?|(?:ya )?no apagues (?:la |el |mi )?{Computer}|cancel (?:the )?shutdown)$",Plain)),
+        (WidgetOrder.Memory,new($"^(?:(?:dime )?que (?:me )?(?:(?:se )?esta (?:usando|comiendo|ocupando|consumiendo|gastando)|usa|consume|ocupa|gasta)(?: (?:mas|tanta|toda))?(?: la| mi)? (?:memoria|ram)(?: ram)?|que (?:aplicaciones|programas|apps) (?:usan|consumen|gastan) mas (?:memoria|ram)|what(?: s| is) using (?:my |the )?(?:memory|ram))$",Plain))
+    ];
+    static readonly Regex Later=new($"^(?:apaga(?:r|me)?|turn off|shut down) (?:la |el |mi |the |my )?{Computer} (?:en|dentro de|in) (?<when>.+)$",Plain),
+        Closing=new(@"^(?:cierra(?:me)?|cerrar|close|quit) (?:(?:todas las ventanas|la aplicacion|la app|el programa) (?:de )?)?(?:el |la |the )?(?<app>.+)$",Plain),
+        Changing=new(@"^(?:cambia(?:r|me)? a|pasa(?:r|me)? a|ve a|ir a|vuelve a|volver a|regresa a|switch to|go to) (?:la aplicacion |la app |el programa )?(?:de )?(?:el |la |the )?(?<app>.+)$",Plain);
+
+    /// <summary>These are closed in their own way: the session of Windows, Scout itself, the windows all together.</summary>
+    static readonly string[] NotAnApplication=["sesion","scout","ventana","ventanas","todo","todas","todas las ventanas","las ventanas","session","window","windows","everything"];
+
+    /// <summary>The name as it was said. Whether something is open with it is looked at afterwards; if not, it is a search.</summary>
+    static Asked? ParseApplication(string said)
+    {
+        if(Closing.Match(said) is {Success:true} closing&&closing.Groups["app"].Value is var gone&&!NotAnApplication.Contains(gone))return new(WidgetOrder.Close,Value:gone);
+        return Changing.Match(said) is {Success:true} changing&&changing.Groups["app"].Value is var next&&!NotAnApplication.Contains(next)&&!WebWidgetCatalog.Presets.Any(page=>Names(page.Id).Contains(next))?new(WidgetOrder.Switch,Value:next):null;
+    }
+
     /// <summary>The longest jump that makes sense inside a song or a long recording.</summary>
     const int LongestJump=3600;
 
@@ -51,6 +75,9 @@ internal static partial class WidgetOrders
         foreach(var (folder,says) in Folders)if(says.IsMatch(said))return new(WidgetOrder.Folder,Value:folder.ToString());
         if(Shortcuts.IsMatch(said))return new(WidgetOrder.Shortcuts);
         if(Sounding.IsMatch(said))return new(WidgetOrder.Song);
+        foreach(var (order,says) in Machine)if(says.IsMatch(said))return new(order);
+        if(Later.Match(said) is {Success:true} later)
+            return TimerText.Ordered("temporizador de "+later.Groups["when"].Value) is {Name:null} time?new(WidgetOrder.TurnOffLater,Value:((int)time.Time.TotalSeconds).ToString(CultureInfo.InvariantCulture)):null;
         if(Moves.Match(said) is not {Success:true} move)return null;
         string much=move.Groups["much"].Value;
         string[] words=much.Split(' ');
@@ -62,8 +89,8 @@ internal static partial class WidgetOrders
         return new(WidgetOrder.Seek,Value:(back?"-":"+")+((int)seconds).ToString(CultureInfo.InvariantCulture));
     }
 
-    internal static bool IsCommand(WidgetOrder order)=>order is WidgetOrder.Command or WidgetOrder.Folder or WidgetOrder.Shortcuts or WidgetOrder.Seek or WidgetOrder.Song;
+    internal static bool IsCommand(WidgetOrder order)=>order is WidgetOrder.Command or WidgetOrder.Folder or WidgetOrder.Shortcuts or WidgetOrder.Seek or WidgetOrder.Song||order>=WidgetOrder.Close;
 
     /// <summary>What it empties or closes is asked first, and that question needs the bar behind it.</summary>
-    internal static bool Delicate(Asked asked)=>asked.Value is "recycle-empty" or "close-active";
+    internal static bool Delicate(Asked asked)=>asked.Order==WidgetOrder.Close||asked.Value is "recycle-empty" or "close-active";
 }

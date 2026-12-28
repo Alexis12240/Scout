@@ -95,16 +95,23 @@ public partial class MainWindow
     }
 
     /// <summary>One countdown at a time: another one asks before taking its place.</summary>
-    internal bool StartCountdown(TimeSpan time,string? name)
+    internal bool StartCountdown(TimeSpan time,string? name,bool turnsOff=false)
     {
         if(countdown.Active&&!countdown.Due)
         {
             if(!IsVisible)ShowScout(); // The question needs a window behind it.
             string running=TimerWords.Length(countdown.Total,EnglishLevels),next=TimerWords.Length(time,EnglishLevels);
-            if(!ConfirmDialog.Ask(this,new Question(UiText.Get(UiStrings.AskReplaceTimer,next),UiText.Get(UiStrings.AskReplaceTimerAfter,running),UiText.Get(UiStrings.AskReplaceTimerAction))))return false;
+            if(countdown.TurnsOff||turnsOff)
+            {
+                string what=turnsOff?EnglishLevels?"turn off the computer":"apagar la computadora":EnglishLevels?"start the timer":"poner el temporizador";
+                if(!ConfirmDialog.Ask(this,new Question(EnglishLevels?$"Cancel what is running and {what}?":$"¿Cancelar lo que está en marcha y {what}?",
+                    countdown.TurnsOff?EnglishLevels?"The computer was going to turn off by itself.":"La computadora se iba a apagar sola.":EnglishLevels?$"There is a timer of {running}.":$"Hay un temporizador de {running}.",EnglishLevels?"Change":"Cambiar")))return false;
+            }
+            else if(!ConfirmDialog.Ask(this,new Question(UiText.Get(UiStrings.AskReplaceTimer,next),UiText.Get(UiStrings.AskReplaceTimerAfter,running),UiText.Get(UiStrings.AskReplaceTimerAction))))return false;
         }
         countdownNotice?.Leave();
-        countdown.Start(time,name);
+        turnOffWarned=false;
+        countdown.Start(time,name,turnsOff);
         WatchCountdown();
         return true;
     }
@@ -130,9 +137,18 @@ public partial class MainWindow
         // On the second: a clock of its own would now and then skip one.
         double rest=countdown.Left.TotalMilliseconds%1000;
         countdownClock!.Interval=TimeSpan.FromMilliseconds(countdown.Paused||countdown.Due?1000:rest<20?rest+1010:rest+10);
+        if(countdown.TurnsOff){CheckTurnOff();return;}
         if(!countdown.Due||!Tells("timer"))return;
         var said=new Notice("TimerGlyph",EnglishLevels?"Time is up":"Se acabó el tiempo",TimerWords.Over(countdown,EnglishLevels),EnglishLevels?"5 more":"5 más",Stays:true);
         if(countdownNotice is {} shown){shown.Update(said);return;}
+        OpenCountdownNotice(said,()=>countdown.Start(TimerMore,countdown.Name),countdown.Clear);
+        // One that ended long ago, with the computer asleep, does not call for a minute.
+        var sound=countdown.Late>TimerBell.Longest?bell.Try(settings.TimerTone,settings.TimerToneFile):bell.Ring(settings.TimerTone,settings.TimerToneFile);
+        sound.Observe("timer-bell");
+    }
+
+    void OpenCountdownNotice(Notice said,Action act,Action dismiss)
+    {
         var (place,fromLeft)=CountdownNoticePlace();
         countdownByBar=!CapsuleOn;
         var window=new NoticeWindow(said,place,fromLeft);
@@ -144,14 +160,11 @@ public partial class MainWindow
             RefreshSmallGlass();
             RefreshTimerCapsule();
         };
-        window.Said.Dismissed+=()=>{countdown.Clear();window.Leave();widgetsPanel?.Refresh();};
-        window.Said.Acted+=()=>{countdown.Start(TimerMore,countdown.Name);window.Leave();widgetsPanel?.Refresh();};
+        window.Said.Dismissed+=()=>{dismiss();window.Leave();widgetsPanel?.Refresh();};
+        window.Said.Acted+=()=>{act();window.Leave();widgetsPanel?.Refresh();};
         var (live,material,edge)=SmallGlass(window);
         window.Open(live,material,edge);
         RefreshSmallGlass();
-        // One that ended long ago, with the computer asleep, does not call for a minute.
-        var sound=countdown.Late>TimerBell.Longest?bell.Try(settings.TimerTone,settings.TimerToneFile):bell.Ring(settings.TimerTone,settings.TimerToneFile);
-        sound.Observe("timer-bell");
     }
 
     /// <summary>Under the right end of the bar; above it when the music, the results or another notice are already there.</summary>

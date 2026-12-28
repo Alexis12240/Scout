@@ -24,7 +24,7 @@ public partial class MainWindow
     /// <summary>Shows it, takes it away or brings it up to date. Once a second is enough, and it is also asked when something changes.</summary>
     void RefreshTimerCapsule()
     {
-        bool shows=!exiting&&CapsuleOn&&countdown.Active&&countdownNotice is null&&!(countdown.Due&&Tells("timer"))&&!FullScreenOver(TimerArea().Bounds);
+        bool shows=!exiting&&(CapsuleOn||countdown.TurnsOff)&&countdown.Active&&countdownNotice is null&&!(countdown.Due&&Tells("timer"))&&!FullScreenOver(TimerArea().Bounds);
         if(!shows){timerCapsule?.Leave(atOnce:exiting);return;}
         if(timerCapsule is {Leaving:false} shown){shown.ShowTime(countdown,EnglishLevels);shown.Follow();return;}
         // One on its way out goes first; the next look brings it back.

@@ -15,6 +15,8 @@ public partial class MainWindow
         return asked.Order switch
         {
             _ when WidgetOrders.IsTimer(asked.Order)=>countdown.Active?asked:null,
+            WidgetOrder.TurnOffCancel=>countdown.TurnsOff?asked:null,
+            WidgetOrder.Close or WidgetOrder.Switch=>AskedApplication(asked),
             WidgetOrder.Copied=>WidgetOn(ScoutSettings.CopiedWidget)?asked:null,
             WidgetOrder.Reading=>WidgetOn("reading")?asked:null,
             WidgetOrder.Machine=>WidgetOn("machine")?asked:null,
@@ -62,7 +64,7 @@ public partial class MainWindow
                 };
                 detail=(countdown.Name is {Length:>0} name?name+" · ":"")+TimerWords.Length(countdown.Total,english);
                 break;
-            case WidgetOrder.Command:case WidgetOrder.Folder:case WidgetOrder.Shortcuts:case WidgetOrder.Seek:case WidgetOrder.Song:
+            case var _ when WidgetOrders.IsCommand(asked.Order):
                 if(DescribeCommand(asked,track) is not {} usual)return null;
                 (title,detail,icon,sure)=usual;
                 break;
@@ -83,6 +85,7 @@ public partial class MainWindow
         string id=WidgetOrders.Command(asked,sure);
         var item=new ResultItem(new(title,"cmd:"+id,CommandCategories.Utilities,detail,HitKinds.Command),ResultGroups.BestMatch,new CommandSpec(id,title,CommandCategories.Utilities,icon,detail));
         item.SetFeedback(detail);
+        if(asked.Order==WidgetOrder.Memory)TellMemory(item).Observe("memory-row");
         if(asked.Page is {} shown){pageIcons.Load([shown]);if(pageIcons.Find(shown) is {} picture)item.ShowIcon(picture);}
         return item;
     }
