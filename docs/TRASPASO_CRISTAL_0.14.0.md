@@ -340,7 +340,7 @@ Sale de `feature/cristal-version-2`. Alexis eligió estas catorce. La portada vi
 - **Micrófono:** los dos anillos que seguían la voz se quitaron el mismo día: ahora escucha la mascota (ver «Cómo escucha Scout»).
 - **Bienvenida:** la primera vez, el título entra letra por letra en menos de un segundo (`Glass/LetterReveal.cs`).
 - **Términos, privacidad y licencias:** los textos están en `src/Shared/LegalText.cs` y los enseñan el instalador (enlace junto a «Instalar», sin otra pantalla) y «Acerca de». Dicen lo que hace el código: si algo cambia dónde se guardan o envían datos, se cambia ahí. Las licencias completas viajan en la carpeta `licenses`.
-- **Después de actualizar:** un saludo corto (`Glass/UpdateGreeting.cs`), una vez por versión, con tres cosas que probar; no repite el asistente ni pide cuentas. Las tres de cada versión se ponen en `worthTrying`; sin ellas solo saluda. La versión ya vista es `LastSeenVersion`, así que dos compilaciones de prueba con el mismo número no saludan dos veces.
+- **Después de actualizar:** un saludo corto (`Glass/UpdateGreeting.cs`), una vez por versión, con tres cosas que probar; no repite el asistente ni pide cuentas. Las tres de cada versión se ponen en `worthTrying`; sin ellas solo saluda. La versión ya vista es `LastSeenVersion`; la compilación exacta se guarda en `greeted-build`, así que cada descarga de prueba saluda una vez aunque repita número. Sale también al abrir Scout a mano o desde el instalador, no solo con el atajo; lo comprueba `tools/Test-ScoutWelcome.ps1` con el programa real.
 
 Todo respeta «Animaciones» apagadas. Se prueba con `Scout.Screens.Checks` y `Scout.Startup.Checks -- --small-touches`.
 
