@@ -40,6 +40,7 @@ public partial class PreviewView
     /// <summary>Takes the page away while something of Scout is drawn over it, and brings it back.</summary>
     internal void CoverPage(bool covered)
     {
+        inside?.CoverPage(covered);
         if (covered) html?.Pause();
         else if (!suspended) html?.Resume();
     }
