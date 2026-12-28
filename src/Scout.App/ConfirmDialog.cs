@@ -27,8 +27,16 @@ internal static class ConfirmDialog
     internal static bool Ask(Window owner,Question question,Func<FrameworkElement>? field=null)
     {
         if(!activeOwners.Add(owner))return false;
-        var shades=Shade.Over(owner);
-        try{return Create(owner,question,field?.Invoke()).ShowDialog()==true;}
+        var origin=QuestionBirth.Origin();
+        // What can be taken back does not stop everything else: only what cannot is said with the rest in the dark.
+        var shades=question.Destroys?Shade.Over(owner):[];
+        if(Glass.Motion.Level!=Glass.MotionLevel.None)foreach(var shade in shades)shade.BeginAnimation(UIElement.OpacityProperty,Glass.Motion.Fade(1,0));
+        try
+        {
+            var dialog=Create(owner,question,field?.Invoke());
+            if(origin is not null)QuestionBirth.From(origin,dialog,owner);
+            return dialog.ShowDialog()==true;
+        }
         finally{foreach(var shade in shades)shade.Remove();activeOwners.Remove(owner);}
     }
     // Separate construction allows layout and native-composition verification

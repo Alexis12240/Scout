@@ -38,6 +38,7 @@ internal static class LiquidPress
     {
         if (registered) return;
         registered = true;
+        QuestionBirth.Watch();
         EventManager.RegisterClassHandler(typeof(Button), UIElement.PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler(OnDown), true);
         EventManager.RegisterClassHandler(typeof(Button), UIElement.PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler(OnUp), true);
         EventManager.RegisterClassHandler(typeof(Button), UIElement.PreviewMouseMoveEvent, new MouseEventHandler(OnMove), true);
