@@ -178,9 +178,9 @@ public partial class MainWindow
 
     // --- The computer
 
-    async Task ShowMachine(WidgetsContent widgets)=>widgets.ShowMachine(WidgetOn("machine")?await Task.Run(ReadMachine):null);
+    async Task ShowMachine(WidgetsContent widgets){HearBattery();widgets.ShowMachine(WidgetOn("machine")?await Task.Run(ReadMachine):null);}
 
-    static MachineState? ReadMachine()
+    MachineState? ReadMachine()
     {
         string root=Path.GetPathRoot(Environment.SystemDirectory)??"C:\\";
         long free=0,total=0;
@@ -189,7 +189,7 @@ public partial class MainWindow
         var power=System.Windows.Forms.SystemInformation.PowerStatus;
         bool battery=(power.BatteryChargeStatus&System.Windows.Forms.BatteryChargeStatus.NoSystemBattery)==0&&power.BatteryLifePercent<=1;
         return new(root[..1],free,total,battery?power.BatteryLifePercent:null,
-            power.BatteryLifeRemaining>0?TimeSpan.FromSeconds(power.BatteryLifeRemaining):null,
+            batteryTime.Left(DateTime.UtcNow),
             power.PowerLineStatus==System.Windows.Forms.PowerLineStatus.Online);
     }
 }
