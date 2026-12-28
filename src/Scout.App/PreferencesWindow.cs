@@ -88,7 +88,7 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
     bool engineBusy;
     ComboBox? referenceDeviceChoice;
     bool restoringEngine;
-    internal bool Smooth,Semantic,Backdrop,LiquidRefraction,WakeWordEnabled,SpeechEnhancerEnabled,UseWindowsKey,Startup,Compact,AutoFavorites,LastOpened,Animations,QueryLearning;
+    internal bool Smooth,Semantic,Backdrop,LiquidRefraction,WakeWordEnabled,SpeechEnhancerEnabled,LowerMusic,UseWindowsKey,Startup,Compact,AutoFavorites,LastOpened,Animations,QueryLearning;
     internal string Entrance=EntranceModes.Capsule,WidgetBounce=WidgetBounces.Soft;
     internal string SpeechLanguage,MicrophoneId,TalkPlace;
     internal List<string> EnabledWebWidgets,EnabledOwnWidgets,QuietWidgets,QuotingWidgets;
@@ -172,7 +172,7 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
         Backend=settings.SemanticBackend;NativeDevice=settings.SemanticNativeDevice;NativeRuntimePath=settings.SemanticNativeRuntimePath;NativeModelPath=settings.SemanticNativeModelPath;
         Media=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(settings.Media))??new();
         FrostFromDesktop=settings.FrostFromDesktop;Smooth=settings.SmoothScrolling;Semantic=settings.SemanticEnabled;Backdrop=settings.UseBackdrop;LiquidRefraction=settings.LiquidRefraction;LiquidGlassIntensity=Math.Clamp(settings.LiquidGlassIntensity,0,100);if(LiquidGlassIntensity==0&&LiquidRefraction)LiquidGlassIntensity=65;LiquidRefraction=LiquidGlassIntensity>=15;
-        WakeWordEnabled=settings.WakeWordEnabled;SpeechEnhancerEnabled=settings.SpeechEnhancerEnabled;SpeechLanguage=string.IsNullOrWhiteSpace(settings.SpeechLanguage)?"auto":settings.SpeechLanguage;MicrophoneId=settings.MicrophoneId??"";TalkPlace=TalkPlaces.Normalize(settings.TalkPlace);
+        WakeWordEnabled=settings.WakeWordEnabled;SpeechEnhancerEnabled=settings.SpeechEnhancerEnabled;SpeechLanguage=string.IsNullOrWhiteSpace(settings.SpeechLanguage)?"auto":settings.SpeechLanguage;MicrophoneId=settings.MicrophoneId??"";TalkPlace=TalkPlaces.Normalize(settings.TalkPlace);LowerMusic=settings.LowerMusicForOthers;
         EnabledWebWidgets=[..settings.EnabledWebWidgets];EnabledOwnWidgets=[..settings.EnabledOwnWidgets];QuietWidgets=[..settings.QuietWidgets];QuotingWidgets=[..settings.QuotingWidgets];
         WidgetBounce=WidgetBounces.Normalize(settings.WidgetBounce);TimerTone=TimerTones.Normalize(settings.TimerTone);TimerToneFile=settings.TimerToneFile??"";TimerOnScreen=settings.TimerOnScreen;
         hasVoiceProfile=!string.IsNullOrWhiteSpace(settings.WakeWordProfileJson);
@@ -309,6 +309,7 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
         Row(PreferenceSection.Voice,UiStrings.SettingsVoiceEnrollment,UiStrings.SettingsVoiceEnrollmentHint,"material:mic",enrollButton,"hey scout voz perfil voice enrollment");
         Toggle(PreferenceSection.Voice,UiStrings.SettingsWakeWord,UiStrings.SettingsWakeWordHint,"material:mic",WakeWordEnabled,value=>WakeWordEnabled=value);
         Choice(PreferenceSection.Voice,UiStrings.SettingsTalkPlace,UiStrings.SettingsTalkPlaceHint,"material:mic",TalkPlaces.All,TalkPlace,value=>TalkPlace=value,TalkPlaces.Label,"voz hablar escucha capsula asoma orilla voice talk listen capsule edge");
+        Toggle(PreferenceSection.Voice,UiStrings.SettingsLowerMusic,UiStrings.SettingsLowerMusicHint,"material:mic",LowerMusic,value=>LowerMusic=value);
         Toggle(PreferenceSection.Voice,UiStrings.SettingsSpeechEnhancer,UiStrings.SettingsSpeechEnhancerHint,"material:mic",SpeechEnhancerEnabled,value=>SpeechEnhancerEnabled=value);
         Choice(PreferenceSection.Voice,UiStrings.SettingsSpeechLanguage,UiStrings.SettingsSpeechLanguageHint,"material:globe",new[]{"auto","es","en"},SpeechLanguage,value=>SpeechLanguage=value,value=>value switch{"auto"=>UiStrings.SettingsAuto,"es"=>UiStrings.SpeechSpanish,"en"=>UiStrings.SpeechEnglish,_=>null},"voz dictado idioma voice dictation language");
         var microphoneNames=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
@@ -702,7 +703,7 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
         (UiStrings.GroupOnResult,[UiStrings.ShortcutPreviewName,UiStrings.ShortcutRevealName,UiStrings.ShortcutCopyName,UiStrings.ShortcutInformationName,UiStrings.ShortcutElevateName]),
         (UiStrings.GroupRestore,[UiStrings.ShortcutRestore]),
         (UiStrings.GroupHeyScout,[UiStrings.SettingsVoiceEnrollment,UiStrings.SettingsWakeWord,UiStrings.SettingsTalkPlace]),
-        (UiStrings.GroupDictation,[UiStrings.SettingsMicrophone,UiStrings.SettingsSpeechLanguage,UiStrings.SettingsSpeechEnhancer]),
+        (UiStrings.GroupDictation,[UiStrings.SettingsMicrophone,UiStrings.SettingsSpeechLanguage,UiStrings.SettingsSpeechEnhancer,UiStrings.SettingsLowerMusic]),
         (UiStrings.GroupVersions,[UiStrings.UpdatesTitle,UiStrings.UpdatesChannelTitle,UiStrings.UpdatesCheck]),
         (UiStrings.GroupGettingToKnow,[UiStrings.SettingsMascotWizard,UiStrings.SettingsWhatsNew]),
         (UiStrings.SettingsOwnWidgets,[UiStrings.SettingsOwnWidgets,UiStrings.SettingsWidgetBounce,UiStrings.SettingsTimerOnScreen,UiStrings.SettingsTimerTone,UiStrings.SettingsTimerToneFile,UiStrings.SettingsWidgetAgenda]),
@@ -1028,7 +1029,7 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
         settings.Media=System.Text.Json.JsonSerializer.Deserialize<MediaOptions>(System.Text.Json.JsonSerializer.Serialize(Media))??new();
         settings.QueryLearningEnabled=QueryLearning;settings.AutomaticFavorites=AutoFavorites;settings.ShowLastOpened=LastOpened;settings.CompactLauncher=Compact;
         settings.GlassRelief=GlassRelief;settings.FrostFromDesktop=FrostFromDesktop;settings.BackdropTint=Tint;settings.UseBackdrop=Backdrop;settings.LiquidGlassIntensity=Math.Clamp(LiquidGlassIntensity,0,100);settings.LiquidRefraction=settings.LiquidGlassIntensity>=15;
-        settings.WakeWordEnabled=WakeWordEnabled;settings.SpeechEnhancerEnabled=SpeechEnhancerEnabled;settings.SpeechLanguage=SpeechLanguage;settings.MicrophoneId=MicrophoneId;settings.TalkPlace=TalkPlace;
+        settings.WakeWordEnabled=WakeWordEnabled;settings.SpeechEnhancerEnabled=SpeechEnhancerEnabled;settings.SpeechLanguage=SpeechLanguage;settings.MicrophoneId=MicrophoneId;settings.TalkPlace=TalkPlace;settings.LowerMusicForOthers=LowerMusic;
         settings.EnabledWebWidgets=[..EnabledWebWidgets];settings.EnabledOwnWidgets=[..EnabledOwnWidgets];settings.QuietWidgets=[..QuietWidgets];settings.QuotingWidgets=[..QuotingWidgets];
         settings.WidgetBounce=WidgetBounce;settings.TimerTone=TimerTone;settings.TimerToneFile=TimerToneFile;settings.TimerOnScreen=TimerOnScreen;
         settings.IconPack=IconPack;
