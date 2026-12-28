@@ -735,7 +735,7 @@ internal static class Program
     static void BrowserRow()
     {
         // The row is read from the window's own file, as Layout does: opening MainWindow would start the whole app.
-        var file = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/Scout.App/MainWindow.xaml"));
+        var file = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/Scout.App/Ventana/MainWindow.xaml"));
         System.Xml.Linq.XNamespace w = "http://schemas.microsoft.com/winfx/2006/xaml/presentation", x = "http://schemas.microsoft.com/winfx/2006/xaml";
         var markup = System.Xml.Linq.XDocument.Load(file).Descendants(w + "Grid").Single(e => (string?)e.Attribute(x + "Name") == "BrowserPanel");
         markup.SetAttributeValue(System.Xml.Linq.XNamespace.Xmlns + "x", x.NamespaceName); markup.SetAttributeValue("Visibility", null);
@@ -754,7 +754,7 @@ internal static class Program
     static T Piece<T>(string name) where T : FrameworkElement
     {
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml", w = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
-        var markup = XDocument.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/Scout.App/MainWindow.xaml"))).Descendants().Single(e => (string?)e.Attribute(x + "Name") == name);
+        var markup = XDocument.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/Scout.App/Ventana/MainWindow.xaml"))).Descendants().Single(e => (string?)e.Attribute(x + "Name") == name);
         foreach (var piece in markup.DescendantsAndSelf().Where(e => e.Name.NamespaceName == "clr-namespace:Scout.Glass").ToList()) piece.Name = XName.Get(piece.Name.LocalName, "clr-namespace:Scout.Glass;assembly=Scout");
         var root = new XElement(w + "Grid", new XAttribute(XNamespace.Xmlns + "x", x.NamespaceName), markup);
         root.Elements().Single().SetAttributeValue("Visibility", null);

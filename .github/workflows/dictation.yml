@@ -5,21 +5,15 @@ on:
     branches: [ 'feature/**' ]
     paths:
       - .github/workflows/dictation.yml
-      - src/Scout.App/Audio*.cs
-      - src/Scout.App/Dictation*.cs
-      - src/Scout.App/CarefulHearing.cs
-      - src/Scout.Core/SecondHearing.cs
-      - src/Scout.App/NativeWhisperApi.cs
-      - src/Scout.App/OtherSounds.cs
-      - src/Scout.App/MicrophoneUsers.cs
-      - src/Scout.Core/ProgramFamily.cs
-      - src/Scout.Core/MusicDucking.cs
-      - src/Scout.App/LiveRecognizer.cs
+      - src/Scout.App/Voz/**
+      - src/Scout.Core/Voz/SecondHearing.cs
+      - src/Scout.App/Musica/OtherSounds.cs
+      - src/Scout.Core/Busqueda/ProgramFamily.cs
+      - src/Scout.Core/Voz/MusicDucking.cs
       - src/Scout.App/Scout.App.csproj
-      - src/Scout.Core/ModelCatalog.cs
-      - src/Scout.App/WakeWordListenerService.cs
-      - src/Scout.Core/DictationContracts.cs
-      - src/Scout.Core/SpeechEnhancerContracts.cs
+      - src/Scout.Core/Descargas/ModelCatalog.cs
+      - src/Scout.Core/Voz/DictationContracts.cs
+      - src/Scout.Core/Voz/SpeechEnhancerContracts.cs
       - tests/Scout.Startup.Checks/DictationChecks.cs
   workflow_dispatch:
 

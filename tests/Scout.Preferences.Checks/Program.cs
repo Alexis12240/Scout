@@ -181,7 +181,7 @@ internal static class Program
     static FrameworkElement MakeHeader(FrameworkElement content,string root)
     {
         XNamespace w="http://schemas.microsoft.com/winfx/2006/xaml/presentation",x="http://schemas.microsoft.com/winfx/2006/xaml";
-        var source=XDocument.Load(Path.Combine(root,"src/Scout.App/MainWindow.xaml"));var markup=new XElement(source.Descendants(w+"Grid").Single(e=>(string?)e.Attribute(x+"Name")=="HeaderDragRegion"));markup.SetAttributeValue(XNamespace.Xmlns+"x",x.NamespaceName);
+        var source=XDocument.Load(Path.Combine(root,"src/Scout.App/Ventana/MainWindow.xaml"));var markup=new XElement(source.Descendants(w+"Grid").Single(e=>(string?)e.Attribute(x+"Name")=="HeaderDragRegion"));markup.SetAttributeValue(XNamespace.Xmlns+"x",x.NamespaceName);
         foreach(var mascot in markup.Descendants().Where(e=>e.Name.LocalName=="MascotView").ToList())mascot.ReplaceWith(new XElement(w+"Image",new XAttribute(x+"Name","BrandMascot"),new XAttribute("Width",30),new XAttribute("Height",30),new XAttribute("VerticalAlignment","Center"),new XAttribute("IsHitTestVisible",false)));
         foreach(var halo in markup.Descendants().Where(e=>e.Name.LocalName=="ActivityHalo").ToList())halo.Remove();
         // The music button keeps its size; Scout.Startup.Checks --entrance draws it.

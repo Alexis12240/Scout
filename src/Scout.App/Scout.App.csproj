@@ -7,7 +7,7 @@
 <PropertyGroup><ScoutIncludePythonReference Condition="'$(ScoutIncludePythonReference)' == ''">false</ScoutIncludePythonReference></PropertyGroup>
 <ItemGroup Condition="'$(ScoutIncludePythonReference)' != 'true'"><Content Remove="../../semantic/embedding_worker.py"/></ItemGroup>
 <PropertyGroup Condition="'$(ScoutIncludePythonReference)' != 'true'"><DefineConstants>$(DefineConstants);SCOUT_NATIVE_ONLY</DefineConstants></PropertyGroup>
-<ItemGroup Condition="'$(ScoutIncludePythonReference)' != 'true'"><Compile Remove="SemanticWorker.cs"/></ItemGroup>
+<ItemGroup Condition="'$(ScoutIncludePythonReference)' != 'true'"><Compile Remove="Semantica/SemanticWorker.cs"/></ItemGroup>
 <Target Name="RemoveRetiredPythonPayload" AfterTargets="Publish" Condition="'$(ScoutIncludePythonReference)' != 'true' And (Exists('$(PublishDir)semantic/embedding_worker.py') Or Exists('$(PublishDir)semantic/model-lock.json'))">
  <Delete Files="$(PublishDir)semantic/embedding_worker.py;$(PublishDir)semantic/model-lock.json"/>
 </Target>

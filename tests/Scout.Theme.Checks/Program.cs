@@ -145,7 +145,7 @@ internal static class Program
   // The rows as the launcher draws them: the tall one selected, and with the selection already on another row.
   void RenderResults()
   {
-   var list=XDocument.Load(Path.Combine(root,"MainWindow.xaml")).Descendants(w+"ListBox").Single(e=>(string?)e.Attribute(x+"Name")=="Results");
+   var list=XDocument.Load(Path.Combine(root,"Ventana","MainWindow.xaml")).Descendants(w+"ListBox").Single(e=>(string?)e.Attribute(x+"Name")=="Results");
    var source=new XElement(w+"ListBox",new XAttribute(XNamespace.Xmlns+"x",x.NamespaceName),list.Element(w+"ListBox.Resources"),list.Element(w+"ListBox.ItemTemplate"));
    source.Descendants().Attributes("Click").Remove();
    source.Descendants(w+"Setter").Where(e=>((string?)e.Attribute("Property"))?.StartsWith("glass:")==true).Remove();

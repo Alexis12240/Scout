@@ -19,10 +19,10 @@
     <Compile Include="../Shared/GlowRing.cs" Link="GlowRing.cs" />
     <Compile Include="../Shared/LegalText.cs" Link="LegalText.cs" />
     <!-- The same reaction and localization table as the app: pure state, no SQLite or native DLLs. -->
-    <Compile Include="../Scout.Core/MascotReaction.cs" Link="MascotReaction.cs" />
-    <Compile Include="../Scout.Core/UiString.cs" Link="Localization/UiString.cs" />
-    <Compile Include="../Scout.Core/ScoutLocalization.cs" Link="Localization/ScoutLocalization.cs" />
-    <Compile Include="../Scout.Core/UiStrings.cs" Link="Localization/UiStrings.cs" />
+    <Compile Include="../Scout.Core/Voz/MascotReaction.cs" Link="MascotReaction.cs" />
+    <Compile Include="../Scout.Core/Textos/UiString.cs" Link="Localization/UiString.cs" />
+    <Compile Include="../Scout.Core/Textos/ScoutLocalization.cs" Link="Localization/ScoutLocalization.cs" />
+    <Compile Include="../Scout.Core/Textos/UiStrings.cs" Link="Localization/UiStrings.cs" />
     <ProjectReference Include="../Scout.Setup.Core/Scout.Setup.Core.csproj" />
     <EmbeddedResource Include="ScoutInstaller.xaml" LogicalName="ScoutInstaller.xaml" />
     <EmbeddedResource Include="ScoutUninstaller.xaml" LogicalName="ScoutUninstaller.xaml" />

@@ -34,7 +34,7 @@
      </Grid.ColumnDefinitions>
      <Grid x:Name="WindowDragHandle" Background="Transparent" Cursor="SizeAll" ToolTip="{DynamicResource Ui.Window.MoveHint}" AutomationProperties.Name="{DynamicResource Ui.Window.Move}">
       <local:MascotView x:Name="BrandMascot" Width="32" Height="32" VerticalAlignment="Center"/>
-      <Image x:Name="BrandImage" Source="Assets/scout.png" Width="32" Height="32" VerticalAlignment="Center" Visibility="Collapsed"/>
+      <Image x:Name="BrandImage" Source="/Assets/scout.png" Width="32" Height="32" VerticalAlignment="Center" Visibility="Collapsed"/>
       <local:ActivityHalo x:Name="IndexHalo" Width="40" Height="40" HorizontalAlignment="Center" VerticalAlignment="Center"/>
      </Grid>
      <Grid x:Name="SearchHeader" Grid.Column="1" Margin="6,0,10,0" Background="Transparent" MouseLeftButtonDown="SearchHeader_MouseDown">

@@ -9,7 +9,7 @@ Este documento define la arquitectura canónica de localización de Scout para e
 1. **Base de datos única (`es-MX` / `en-US`):**  
    [`src/Scout.Core/Localization/translations.json`](../src/Scout.Core/Localization/translations.json) es la única fuente editable de textos visibles de interfaz, mensajes de error orientados al usuario, instalador/desinstalador y resúmenes locales. Cada clave declara su identificador estable (`key`), su campo tipado en C# (`field`), su ámbito (`scope`) y ambas traducciones (`es-MX` y `en-US`) lado a lado.
 2. **Contrato tipado compilado (sin búsquedas por cadena mágica):**  
-   `Scout.Build sync-translations` valida duplicados, textos vacíos y marcadores de formato (`{0}`, `{1:N0}`, …) y genera [`src/Scout.Core/UiStrings.cs`](../src/Scout.Core/UiStrings.cs) y actualiza el inventario de este documento.
+   `Scout.Build sync-translations` valida duplicados, textos vacíos y marcadores de formato (`{0}`, `{1:N0}`, …) y genera [`src/Scout.Core/Textos/UiStrings.cs`](../src/Scout.Core/Textos/UiStrings.cs) y actualiza el inventario de este documento.
    - `Scout.Core` y `Scout.App` consumen `UiStrings.<Campo>` mediante `UiText.Get(...)`, `UiText.Bind(...)` o `{DynamicResource Ui.<clave>}`.
    - `Scout.Setup` (instalador y desinstalador) y `Scout.KeyBridge` compilan directamente `UiString.cs`, `ScoutLocalization.cs` y `UiStrings.cs` (sin arrastrar SQLite ni librerías nativas) eliminando las antiguas tablas `Tr(es, en)` duplicadas.
 3. **Alias de búsqueda multilingüe (`ActionLanguages.json`):**  
@@ -19,7 +19,7 @@ Este documento define la arquitectura canónica de localización de Scout para e
 
 ## 2. Regla estricta sobre identificadores guardados vs. texto visible
 
-Los valores que se persisten en `settings.json`, favoritos (`cmd:...`), historial de uso, etiquetas de grupos internos y preferencias **nunca se traducen ni se renombran** (`src/Scout.Core/UiIdentifiers.cs`):
+Los valores que se persisten en `settings.json`, favoritos (`cmd:...`), historial de uso, etiquetas de grupos internos y preferencias **nunca se traducen ni se renombran** (`src/Scout.Core/Textos/UiIdentifiers.cs`):
 - `HitKinds` (`Archivo`, `Carpeta`, `App`, `Sistema`, `Web`, `Semántica`, `Calculadora`)
 - `SearchModes` (`Todo`, `Favoritos`, `Apps`, `Archivos`, `Sistema`, `Internet`, `Semántica`)
 - `SemanticModes` (`Economico`, `Equilibrado`, `Máximo rendimiento`) y `SemanticScopes` (`Todo`, `Documentos`)

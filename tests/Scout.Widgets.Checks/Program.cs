@@ -273,7 +273,7 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
 
     // Source-contract guards for QuickLevels.cs and HardwareSliderService.cs
     var appRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/Scout.App"));
-    var quickLevelsSource = File.ReadAllText(Path.Combine(appRoot, "QuickLevels.cs"));
+    var quickLevelsSource = File.ReadAllText(Path.Combine(appRoot, "Musica","QuickLevels.cs"));
     Check(quickLevelsSource.Contains("LastNonZeroVolume", StringComparison.Ordinal)
         && quickLevelsSource.Contains("LastNonZeroBrightness", StringComparison.Ordinal)
         && quickLevelsSource.Contains("IsDimmed", StringComparison.Ordinal)
@@ -281,7 +281,7 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
         && quickLevelsSource.Contains("ToggleLevelIcon()", StringComparison.Ordinal),
         "QuickLevels.cs implements Volume mute/restore and Brightness dim/restore with default 50%");
 
-    var hwSource = File.ReadAllText(Path.Combine(appRoot, "HardwareSliderService.cs"));
+    var hwSource = File.ReadAllText(Path.Combine(appRoot, "Musica","HardwareSliderService.cs"));
     Check(hwSource.Contains("volatile HardwareLevelsSnapshot _currentLevels", StringComparison.Ordinal)
         && hwSource.Contains("CurrentLevels => _currentLevels;", StringComparison.Ordinal)
         && hwSource.Contains("TrySetVolumeAndMuteAsync", StringComparison.Ordinal),
