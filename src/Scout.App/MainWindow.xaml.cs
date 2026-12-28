@@ -564,6 +564,8 @@ public partial class MainWindow : Window
         else hits.AddRange(CreateSongItems(QueryBox.Text));
         if(plan.Favorites)
         {
+            if(query.Length==0&&selectedMode==SearchModes.All)hits.AddRange(await LastOpened());
+            if(!searchSession.IsCurrent)return;
             var matches=LauncherSelection.Favorites(settings.Favorites,query);
             hits.AddRange(matches.Select(FavoriteItem));
             hits.AddRange(LauncherSelection.Suggestions(SmartSuggestions(appsOnly:query.Length==0&&selectedMode==SearchModes.All),query).Select(u=>new ResultItem(new(u.Title,u.Target,u.Project,"",u.Kind),ResultGroups.Frequent)));
@@ -1201,7 +1203,7 @@ public partial class MainWindow : Window
                 return;
             }
             if((QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)&&Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.C&&TryCopySelectedResult()){e.Handled=true;return;}
-            if(e.Key==Key.Tab&&QueryBox.IsKeyboardFocusWithin&&StepFilter()){e.Handled=true;return;}
+            if(e.Key==Key.Tab&&QueryBox.IsKeyboardFocusWithin&&(Keyboard.Modifiers==ModifierKeys.None&&completion?.Take()==true||StepFilter())){e.Handled=true;return;}
             if(e.Key==Key.Enter && QueryBox.IsKeyboardFocusWithin && AnswerWithLevel(e.IsRepeat)){e.Handled=true;return;}
             if(e.Key==Key.Enter && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)){e.Handled=true;if(compact){showSuggestions=true;UpdateLauncherLayout();searchTimer.Stop();await RefreshResults();if(showSuggestions&&!compact&&QueryBox.Text.Length==0)Results.Focus();return;}if(searchTimer.IsEnabled){searchTimer.Stop();await RefreshResults();}if(!e.IsRepeat&&QueryBox.IsKeyboardFocusWithin&&(AnswerWithLevel(false)||await TryWrittenOrder()))return;await ExecuteSelected();}
             else if(StepPhoto(e.Key))e.Handled=true;
