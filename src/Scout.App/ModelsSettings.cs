@@ -473,6 +473,42 @@ public partial class MainWindow
         });
         panel.Children.Add(cudaCard);
 
+        // --- Dictation: one model, in use from the moment it is downloaded ---
+        panel.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsDictation), FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 20, 0, 8) });
+        {
+            var model = ModelCatalog.SpanishDictation;
+            var card = new ModelCard(model.Name, model.TotalBytes, UiText.Get(UiStrings.ModelsDictationSpanish));
+            string? failure = null;
+            refreshers.Add(() =>
+            {
+                bool running = modelDownloads.TryGetValue(model.Id, out var job), installed = Available(model);
+                long partial = CachedPartialBytes(model);
+                card.Show(failure is not null ? ModelState.Failed : running ? ModelState.Downloading : installed ? ModelState.InUse : partial > 0 ? ModelState.Partial : ModelState.Missing,
+                    failure is not null ? UiText.Get(UiStrings.ModelsFailed, failure)
+                    : running ? UiText.Get(UiStrings.ModelsDownloading, Size(job.Done), Size(model.TotalBytes))
+                    : installed ? UiText.Get(UiStrings.ModelsInUseNow)
+                    : partial > 0 ? UiText.Get(UiStrings.ModelsPartial, Size(partial), Size(model.TotalBytes))
+                    : UiText.Get(UiStrings.ModelsNotInstalled),
+                    (double)(running ? job.Done : partial) / model.TotalBytes, true);
+            });
+            card.Download.Click += async (_, _) =>
+            {
+                if (modelDownloads.TryGetValue(model.Id, out var running)) { running.Cancel.Cancel(); return; }
+                failure = null;
+                failure = await DownloadModelAsync(model, Refresh);
+                ScheduleInventoryRefresh();
+            };
+            card.Remove.Click += async (_, _) =>
+            {
+                if (!ModelCard.AskToRemove(this, model)) return;
+                // While dictation has it open it cannot be removed.
+                try { await Task.Run(() => store.Remove(model)); failure = null; }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { failure = error.Message; }
+                ScheduleInventoryRefresh(); Refresh();
+            };
+            panel.Children.Add(card);
+        }
+
         // --- Section 2: Speech Transcription Models (Whisper) ---
         panel.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsSpeech), FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 20, 0, 8) });
         var inUse = new TextBlock { TextWrapping = TextWrapping.Wrap };

@@ -26,7 +26,8 @@ public sealed record DictationOptions(
     bool UseGpu = true,
     int GpuDevice = DictationOptions.AutoGpuDevice,
     int Threads = 4,
-    string? InitialPrompt = null)
+    string? InitialPrompt = null,
+    string? LiveLanguage = null)
 {
     /// <summary>Let the worker choose, preferring a discrete GPU. Vulkan lists integrated GPUs first on many
     /// laptops, where large Whisper models run ~20x slower.</summary>
@@ -40,6 +41,24 @@ public sealed record DictationOptions(
 
     public int EffectiveThreads =>
         Math.Clamp(Threads <= 0 ? 4 : Threads, 1, Math.Max(1, Environment.ProcessorCount));
+
+    /// <summary>The language for the live text. Whisper guesses "auto" with a whole extra pass over 30 s of sound, and a
+    /// second or two of voice is too little to guess right: Scout's own language is assumed until the final pass.</summary>
+    public string NormalizedLiveLanguage()
+    {
+        string language = NormalizedLanguage();
+        return language == "auto" && !string.IsNullOrWhiteSpace(LiveLanguage)
+            ? (this with { Language = LiveLanguage }).NormalizedLanguage()
+            : language;
+    }
+
+    /// <summary>The language for the final text. With "auto" it goes as "auto-es": Whisper then only weighs Spanish against
+    /// English. Among its 99 languages it took "Busca mi cronograma" for another one and wrote "Buska mikronograma".</summary>
+    public string NormalizedFinalLanguage()
+    {
+        string language = NormalizedLanguage(), live = NormalizedLiveLanguage();
+        return language == "auto" && live is ("es" or "en") ? "auto-" + live : language;
+    }
 
     public string NormalizedLanguage()
     {
@@ -60,6 +79,167 @@ public sealed record DictationOptions(
         }
 
         return "auto";
+    }
+}
+
+public static class DictationText
+{
+    /// <summary>What was dictated, as it is written in the bar: a search has no full stop at the end.</summary>
+    public static string ForSearch(string? text) => (text ?? "").Trim().TrimEnd('.', '…', ',', ' ');
+
+    static readonly HashSet<string> OpenVerbs = new(StringComparer.Ordinal)
+    {
+        "abre", "abrir", "abreme", "cierra", "cerrar", "inicia", "iniciar", "lanza", "ejecuta", "open", "close", "launch", "start"
+    };
+
+    static readonly HashSet<string> Articles = new(StringComparer.Ordinal) { "el", "la", "los", "las", "the" };
+
+    /// <summary>The engine writes the names it does not know by ear: "abre Spotific", "blog de notas". Where an order names
+    /// an application (after "abre", or after the last "en"), the installed one that sounds the same is written.</summary>
+    public static string FixAppNames(string text, IReadOnlyCollection<string> titles)
+    {
+        if (titles.Count == 0 || string.IsNullOrWhiteSpace(text))
+        {
+            return text;
+        }
+
+        string[] words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        int start = OpenVerbs.Contains(Letters(words[0])) ? 1 : Array.FindLastIndex(words, word => Letters(word) is "en" or "on") + 1;
+        if (start == 1 && words.Length > 2 && Articles.Contains(Letters(words[1])))
+        {
+            start = 2;
+        }
+
+        if (start == 0 || start >= words.Length)
+        {
+            return text;
+        }
+
+        string heard = Letters(string.Concat(words[start..]));
+        string? best = null;
+        int least = heard.Length >= 8 ? 3 : heard.Length >= 5 ? 2 : 1;
+        foreach (string title in titles)
+        {
+            string name = Letters(title);
+            if (name.Length < 4 || heard.Length == 0 || name[0] != heard[0] || Math.Abs(name.Length - heard.Length) >= least)
+            {
+                continue;
+            }
+
+            int distance = EditDistance(heard, name);
+            if (distance == 0)
+            {
+                return text;
+            }
+
+            if (distance < least)
+            {
+                (least, best) = (distance, title);
+            }
+        }
+
+        return best is null ? text : string.Join(' ', words[..start].Append(best));
+    }
+
+    static string Letters(string text)
+    {
+        var kept = new StringBuilder(text.Length);
+        foreach (char c in text.Normalize(NormalizationForm.FormD))
+        {
+            if (char.IsLetterOrDigit(c))
+            {
+                kept.Append(char.ToLowerInvariant(c));
+            }
+        }
+
+        return kept.ToString();
+    }
+
+    static int EditDistance(string a, string b)
+    {
+        int[] row = new int[b.Length + 1];
+        for (int j = 0; j <= b.Length; j++)
+        {
+            row[j] = j;
+        }
+
+        for (int i = 1; i <= a.Length; i++)
+        {
+            int corner = row[0];
+            row[0] = i;
+            for (int j = 1; j <= b.Length; j++)
+            {
+                int replaced = corner + (a[i - 1] == b[j - 1] ? 0 : 1);
+                corner = row[j];
+                row[j] = Math.Min(replaced, Math.Min(row[j], row[j - 1]) + 1);
+            }
+        }
+
+        return row[b.Length];
+    }
+}
+
+/// <summary>Raises a quiet voice while it is being spoken, using only what has been heard so far. The live engine loses
+/// whole words of a low recording: with the same noise, 35 of every 100 words wrong became 6.</summary>
+public sealed class VoiceLeveler
+{
+    /// <summary>100 ms at 16 kHz.</summary>
+    public const int BlockSamples = 1600;
+    const float Target = .5f, Quietest = .015f, MostGain = 20f, Release = .995f;
+
+    readonly float[] pending = new float[BlockSamples];
+    int waiting;
+    float peak = .02f, gain;
+
+    /// <summary>The leveled sound of every whole block; what is left over waits for the next call.</summary>
+    public float[] Append(ReadOnlySpan<float> samples)
+    {
+        var leveled = new float[(waiting + samples.Length) / BlockSamples * BlockSamples];
+        int written = 0;
+        while (!samples.IsEmpty)
+        {
+            int taken = Math.Min(BlockSamples - waiting, samples.Length);
+            samples[..taken].CopyTo(pending.AsSpan(waiting));
+            samples = samples[taken..];
+            waiting += taken;
+            if (waiting == BlockSamples)
+            {
+                Level(leveled.AsSpan(written, BlockSamples));
+                written += BlockSamples;
+            }
+        }
+
+        return leveled;
+    }
+
+    /// <summary>What was still waiting, at the end.</summary>
+    public float[] Flush()
+    {
+        var leveled = new float[waiting];
+        Level(leveled);
+        return leveled;
+    }
+
+    void Level(Span<float> output)
+    {
+        float loudest = 0;
+        foreach (float sample in pending.AsSpan(0, output.Length))
+        {
+            loudest = Math.Max(loudest, Math.Abs(sample));
+        }
+
+        peak = Math.Max(Math.Max(loudest, peak * Release), Quietest);
+        float next = Math.Min(MostGain, Target / peak);
+        // Going down is immediate, or a sudden loud word would be cut off; going up is gradual.
+        float from = gain == 0 ? next : Math.Min(gain, next);
+        for (int i = 0; i < output.Length; i++)
+        {
+            output[i] = pending[i] * (from + ((next - from) * i / output.Length));
+        }
+
+        gain = next;
+        CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(pending.AsSpan()));
+        waiting = 0;
     }
 }
 
@@ -655,7 +835,14 @@ public sealed record DictationWorkerInit(
     int GpuDevice,
     int Threads,
     int IdleTimeoutSeconds,
-    string? InitialPrompt = null);
+    string? InitialPrompt = null,
+    bool RequireGpu = false,
+    LiveSpeechModel? Live = null);
+
+public sealed record SpeechModelFile(string Path, string Sha256);
+
+/// <summary>An engine that writes as it hears, on the processor. When it is there, Whisper is not loaded.</summary>
+public sealed record LiveSpeechModel(SpeechModelFile Encoder, SpeechModelFile Decoder, SpeechModelFile Joiner, SpeechModelFile Tokens);
 
 /// <summary>Bounded length-prefixed binary framing for dictation worker IPC.</summary>
 public static class DictationFraming

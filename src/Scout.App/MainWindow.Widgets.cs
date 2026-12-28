@@ -136,7 +136,7 @@ public partial class MainWindow
         var tasks=new List<ScoutTask>();
         foreach(var (id,job) in modelDownloads)
             if(ModelCatalog.Find(id) is {} model)
-                tasks.Add(new(ScoutTaskKind.Download,model.Name,EnglishLevels?$"{Size(job.Done)} of {Size(model.Bytes)}":$"{Size(job.Done)} de {Size(model.Bytes)}",Known(job.Done,model.Bytes)));
+                tasks.Add(new(ScoutTaskKind.Download,model.Name,EnglishLevels?$"{Size(job.Done)} of {Size(model.TotalBytes)}":$"{Size(job.Done)} de {Size(model.TotalBytes)}",Known(job.Done,model.TotalBytes)));
         string meaning=EnglishLevels?"Semantic analysis":"Análisis semántico";
         if(semanticBusy)
         {

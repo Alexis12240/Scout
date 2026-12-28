@@ -35,9 +35,12 @@ public partial class MainWindow
     static string RecentFailuresReport()
     {
         var recent=FailureLog.Recent(FailureLog.DefaultDiagnosticRecentCount);
-        var events=DiagnosticEventLog.Recent(DiagnosticEventLog.DefaultRecentCount);
+        // Dictation is measured in few events, which the index would push out of the latest ones.
+        var all=DiagnosticEventLog.Recent(1000);
+        var events=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Concat(System.Linq.Enumerable.Take(all,DiagnosticEventLog.DefaultRecentCount),
+            System.Linq.Enumerable.Take(System.Linq.Enumerable.Where(System.Linq.Enumerable.Skip(all,DiagnosticEventLog.DefaultRecentCount),entry=>entry.Origin=="dictation"),12)));
         string failuresText=UiText.Get(UiStrings.RecentFailures)+(recent.Count==0?UiText.Get(UiStrings.NoRecentFailures):string.Concat(System.Linq.Enumerable.Select(recent,entry=>"\n  "+FailureLog.Summarize(entry))));
-        if(events.Count==0)return failuresText;
+        if(events.Length==0)return failuresText;
         return failuresText+UiText.Get(UiStrings.DiagnosticsEventsHeading)+string.Concat(System.Linq.Enumerable.Select(events,entry=>"\n  "+DiagnosticEventLog.Summarize(entry)));
     }
     static string FormatRetainedBlockedSuffix(long retained,long blocked)
