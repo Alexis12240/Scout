@@ -38,6 +38,7 @@ internal static partial class Program
                 clock.Restart();string text=whisper.Transcribe(audio,language,4,command[2],words,partial);
                 Line(group.Key,variant,row[0],audio.Length/16000d,clock.ElapsedMilliseconds,text);
             }
+            if(engine.Contains("large")){Run("vivo es",plain,"es",prompt,true);Run("final auto-es",heard,"auto-es",prompt,false);continue;}
             Run("es",plain,"es",null,false);
             Run("es+scout",heard,"es",null,false);
             Run("es+nombres",plain,"es",prompt,false);

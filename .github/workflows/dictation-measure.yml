@@ -34,47 +34,6 @@ jobs:
           path: grabaciones
           retention-days: 7
 
-  others:
-    needs: recordings
-    runs-on: windows-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        engine:
-          - sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11
-          - sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-160ms-int8-2026-06-11
-          - sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06
-          - sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
-          - sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8
-          - sherpa-onnx-cohere-transcribe-2.0-nano-int8
-          - sherpa-onnx-nemo-fast-conformer-transducer-es-1424-int8
-    env:
-      PYTHONUTF8: 1
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: actions/download-artifact@v4
-        with:
-          name: grabaciones
-          path: grabaciones
-      - shell: bash
-        run: |
-          set -e
-          pip install -q sherpa-onnx numpy psutil
-          mkdir motores; curl -sfL --retry 5 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/${{ matrix.engine }}.tar.bz2 | tar xj -C motores
-          ls -la motores/*
-          python tests/dictation-measure/sherpa.py grabaciones motores ${{ matrix.engine }} resultados.tsv
-          python tests/dictation-measure/table.py grabaciones resultados.tsv
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: medida-${{ matrix.engine }}
-          path: resultados.tsv
-          retention-days: 7
-
   scout:
     needs: recordings
     runs-on: windows-latest
@@ -84,8 +43,7 @@ jobs:
       matrix:
         include:
           - { model: ggml-base.bin, limit: 24 }
-          - { model: ggml-small-q5_1.bin, limit: 24 }
-          - { model: ggml-large-v3-turbo-q5_0.bin, limit: 6 }
+          - { model: ggml-large-v3-turbo-q5_0.bin, limit: 8 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
