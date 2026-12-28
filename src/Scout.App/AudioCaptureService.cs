@@ -20,6 +20,8 @@ internal interface IMicrophoneCapture : IDisposable
     event Action<float>? AudioLevelChanged;
     /// <summary>The device in use, or the last one used.</summary>
     string? DeviceName { get; }
+    /// <summary>Hand over the sound as Windows gives it, without cleaning the noise. The level is still told as always.</summary>
+    bool Untreated { get; set; }
     void Start(string? deviceId, int maxUtteranceSeconds);
     float[] StopAndDrain();
     void Cancel();
@@ -51,6 +53,8 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
     int sourceSampleRate;
     int sourceChannels;
     bool disposed;
+
+    public bool Untreated { get; set; }
 
     public event Action<string>? DeviceInterrupted;
     public event Action<float>? AudioLevelChanged;
@@ -251,7 +255,11 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
 
             if (resampled.Length > 0)
             {
-                farFieldFrontEnd.ProcessInPlace(resampled);
+                bool untreated = Untreated;
+                if (!untreated)
+                {
+                    farFieldFrontEnd.ProcessInPlace(resampled);
+                }
 
                 if (speechEnhancer is { IsActive: true })
                 {
@@ -259,6 +267,11 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
                 }
 
                 targetBuffer.Write(resampled);
+                if (untreated)
+                {
+                    farFieldFrontEnd.ProcessInPlace(resampled); // Only to tell the level.
+                }
+
                 float rms = PcmAudioResampler.ComputeRms(resampled);
                 AudioLevelChanged?.Invoke(rms);
             }

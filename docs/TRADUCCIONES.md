@@ -1401,6 +1401,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Models.Title` | `Scout.App` | `ModelsTitle` | Modelos de Scout | Scout models |
 | `Models.Intro` | `Scout.App` | `ModelsIntro` | Descarga modelos opcionales para transcribir audio y video. Solo se descargan cuando lo pides. | Download optional models for audio and video transcription. Downloads only start when you request them. |
 | `Models.Speech` | `Scout.App` | `ModelsSpeech` | Transcripción de audio y vídeo | Audio and video transcription |
+| `Models.Dictation` | `Scout.App` | `ModelsDictation` | Dictado | Dictation |
+| `Models.DictationSpanish` | `Scout.App` | `ModelsDictationSpanish` | Escribe en español mientras hablas y sin tarjeta gráfica. Con otro idioma, Scout dicta con el modelo de transcripción. | Writes Spanish as you speak, without a graphics card. In any other language, Scout dictates with the transcription model. |
 | `Models.InUse` | `Scout.App` | `ModelsInUse` | En uso: {0} | In use: {0} |
 | `Models.Automatic` | `Scout.App` | `ModelsAutomatic` | Automático | Automatic |
 | `Models.AutomaticHint` | `Scout.App` | `ModelsAutomaticHint` | Elige el mejor modelo instalado para tu equipo. | Picks the best installed model for your computer. |
