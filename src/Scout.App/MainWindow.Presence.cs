@@ -111,10 +111,11 @@ public partial class MainWindow
 
         // It grows from the middle of the bar, which neither rises nor falls.
         arriveScale.CenterX=Stage.ActualWidth*0.5;arriveScale.CenterY=CompactBarHeight*0.5;
-        double scale=!arriving||barMoving?1.0:arriveGathered?GatheredScale+(1.0-GatheredScale)*Spring.Shape.At(arriveSeconds):0.985+0.015*arrived;
+        bool back=comeBack is {Running:true};
+        double scale=back?comeBack!.At:!arriving||barMoving?1.0:arriveGathered?GatheredScale+(1.0-GatheredScale)*Spring.Shape.At(arriveSeconds):0.985+0.015*arrived;
         bool scaled=arriveScale.ScaleX!=scale;
         arriveScale.ScaleX=arriveScale.ScaleY=scale;
-        var transform=arriving?arriveScale:Transform.Identity;
+        var transform=arriving||back?arriveScale:Transform.Identity;
         if(!ReferenceEquals(Stage.RenderTransform,transform))Stage.RenderTransform=transform;
 
         // Text and icons go down to half. What is being looked at in the preview does not.
