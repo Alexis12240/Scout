@@ -1325,6 +1325,8 @@ K	Group.Learning	es-MX	Lo que aprende de ti
 K	Group.Learning	en-US	What it learns from you
 K	Group.Libraries	es-MX	Contenido · bibliotecas
 K	Group.Libraries	en-US	Content · libraries
+K	Group.Modes	es-MX	Modos
+K	Group.Modes	en-US	Modes
 K	Group.MostUsed	es-MX	Lo que más usas
 K	Group.MostUsed	en-US	Most used
 K	Group.MyCommands	es-MX	Tus comandos
@@ -1713,22 +1715,40 @@ K	Menu.WebWidgets	es-MX	Widgets web
 K	Menu.WebWidgets	en-US	Web widgets
 K	Menu.Widgets	es-MX	Widgets
 K	Menu.Widgets	en-US	Widgets
+K	Mode.Add	es-MX	Agregar un modo
+K	Mode.Add	en-US	Add a mode
 K	Mode.All	es-MX	Todo
 K	Mode.All	en-US	All
 K	Mode.AllFiles	es-MX	Todos los archivos
 K	Mode.AllFiles	en-US	All files
 K	Mode.Apps	es-MX	Apps
 K	Mode.Apps	en-US	Apps
+K	Mode.Does	es-MX	Qué hace. Escríbelo como se lo pedirías, con comas o «y»
+K	Mode.Does	en-US	What it does. Write it as you would ask for it, with commas or “and”
 K	Mode.Favorites	es-MX	Favoritos
 K	Mode.Favorites	en-US	Favorites
 K	Mode.Files	es-MX	Archivos
 K	Mode.Files	en-US	Files
+K	Mode.Name	es-MX	Nombre del modo
+K	Mode.Name	en-US	Name of the mode
+K	Mode.NotUnderstood	es-MX	No entiendo «{0}»
+K	Mode.NotUnderstood	en-US	I don’t understand “{0}”
 K	Mode.Photos	es-MX	Fotos
 K	Mode.Photos	en-US	Photos
 K	Mode.Semantic	es-MX	Semántica
 K	Mode.Semantic	en-US	Semantic
+K	Mode.Sleep	es-MX	Modo dormir
+K	Mode.Sleep	en-US	Sleep mode
+K	Mode.SleepDoes	es-MX	pon pausa y baja el brillo al 20
+K	Mode.SleepDoes	en-US	pause the music and set the brightness to 20
+K	Mode.Study	es-MX	Modo estudio
+K	Mode.Study	en-US	Study mode
+K	Mode.StudyDoes	es-MX	baja el volumen al 20 y pon un temporizador de 25 minutos
+K	Mode.StudyDoes	en-US	set the volume to 20 and set a timer for 25 minutes
 K	Mode.System	es-MX	Sistema
 K	Mode.System	en-US	System
+K	Mode.Understood	es-MX	Hará: {0}
+K	Mode.Understood	en-US	It will do: {0}
 K	Mode.Videos	es-MX	Videos
 K	Mode.Videos	en-US	Videos
 K	Mode.Web	es-MX	Internet
@@ -3045,6 +3065,10 @@ K	Settings.Models	es-MX	Modelos
 K	Settings.Models	en-US	Models
 K	Settings.ModelsHint	es-MX	Modelos locales para transcribir audio y video.
 K	Settings.ModelsHint	en-US	Local models for audio and video transcription.
+K	Settings.Modes	es-MX	Tus modos
+K	Settings.Modes	en-US	Your modes
+K	Settings.ModesHint	es-MX	Dices o escribes el nombre y Scout hace todo lo demás.
+K	Settings.ModesHint	en-US	Say or type the name and Scout does all the rest.
 K	Settings.Monitor	es-MX	Monitor de apertura
 K	Settings.Monitor	en-US	Opening monitor
 K	Settings.MonitorHint	es-MX	Dónde aparece Scout al abrirlo.
@@ -6834,6 +6858,13 @@ C	scout-pref-modelo-nativo	Category	en-US	Scout
 C	scout-pref-modelo-nativo	Detail	es-MX	Abrir este ajuste de Scout.
 C	scout-pref-modelo-nativo	Detail	en-US	Open this Scout setting.
 C	scout-pref-modelo-nativo	Aliases	*	scout Modelo nativo Native model   Native model · Scout
+C	scout-pref-modos	Title	es-MX	Tus modos · Scout
+C	scout-pref-modos	Title	en-US	Your modes · Scout
+C	scout-pref-modos	Category	es-MX	Scout
+C	scout-pref-modos	Category	en-US	Scout
+C	scout-pref-modos	Detail	es-MX	Abrir este ajuste de Scout.
+C	scout-pref-modos	Detail	en-US	Open this Scout setting.
+C	scout-pref-modos	Aliases	*	scout Tus modos Your modes modo rutina ordenes comandos estudio dormir routine orders mode  Your modes · Scout
 C	scout-pref-monitor-de-apertura	Title	es-MX	Monitor de apertura · Scout
 C	scout-pref-monitor-de-apertura	Title	en-US	Opening monitor · Scout
 C	scout-pref-monitor-de-apertura	Category	es-MX	Scout
@@ -7673,36 +7704,37 @@ P	2	scout-pref-movimiento
 P	3	scout-pref-entrada
 P	4	scout-pref-donde-escucha
 P	5	scout-pref-bajar-musica
-P	6	scout-pref-rebote
-P	7	scout-pref-oscurecimiento
-P	8	scout-pref-tema
-P	9	scout-pref-tipografia
-P	10	scout-pref-transparencia
-P	11	scout-pref-actualizaciones
-P	12	scout-pref-atajo-alternativo
-P	13	scout-pref-barra-compacta
-P	14	scout-pref-buscar-actualizaciones
-P	15	scout-pref-desplazamiento-suavizado
-P	16	scout-pref-favoritos-automaticos
-P	17	scout-pref-iconos-de-controles
-P	18	scout-pref-idioma-de-la-interfaz
-P	19	scout-pref-inicio-automatico
-P	20	scout-pref-monitor-de-apertura
-P	21	scout-pref-nucleo-de-indexacion-ntfs
-P	22	scout-pref-preferencias-de-busqueda-locales
-P	23	scout-pref-recordar-mis-elecciones-de-busqueda
-P	24	scout-pref-tecla-windows
-P	25	scout-pref-color-de-scout
-P	26	scout-pref-mascota-de-scout
-P	27	scout-pref-alcance-del-siguiente-plan
-P	28	scout-pref-busqueda-por-significado
-P	29	scout-pref-contenido-multimedia
-P	30	scout-pref-dispositivo-del-motor-nativo
-P	31	scout-pref-idioma-del-texto-en-imagenes
-P	32	scout-pref-leer-texto-de-imagenes
-P	33	scout-pref-motor
-P	34	scout-pref-ocr-selectivo-de-paginas-pdf
-P	35	scout-pref-procesamiento
-P	36	scout-pref-rutas-efectivas-del-motor
-P	37	scout-pref-transcribir-audio
-P	38	scout-pref-lo-ultimo-que-abriste
+P	6	scout-pref-modos
+P	7	scout-pref-rebote
+P	8	scout-pref-oscurecimiento
+P	9	scout-pref-tema
+P	10	scout-pref-tipografia
+P	11	scout-pref-transparencia
+P	12	scout-pref-actualizaciones
+P	13	scout-pref-atajo-alternativo
+P	14	scout-pref-barra-compacta
+P	15	scout-pref-buscar-actualizaciones
+P	16	scout-pref-desplazamiento-suavizado
+P	17	scout-pref-favoritos-automaticos
+P	18	scout-pref-iconos-de-controles
+P	19	scout-pref-idioma-de-la-interfaz
+P	20	scout-pref-inicio-automatico
+P	21	scout-pref-monitor-de-apertura
+P	22	scout-pref-nucleo-de-indexacion-ntfs
+P	23	scout-pref-preferencias-de-busqueda-locales
+P	24	scout-pref-recordar-mis-elecciones-de-busqueda
+P	25	scout-pref-tecla-windows
+P	26	scout-pref-color-de-scout
+P	27	scout-pref-mascota-de-scout
+P	28	scout-pref-alcance-del-siguiente-plan
+P	29	scout-pref-busqueda-por-significado
+P	30	scout-pref-contenido-multimedia
+P	31	scout-pref-dispositivo-del-motor-nativo
+P	32	scout-pref-idioma-del-texto-en-imagenes
+P	33	scout-pref-leer-texto-de-imagenes
+P	34	scout-pref-motor
+P	35	scout-pref-ocr-selectivo-de-paginas-pdf
+P	36	scout-pref-procesamiento
+P	37	scout-pref-rutas-efectivas-del-motor
+P	38	scout-pref-transcribir-audio
+P	39	scout-pref-lo-ultimo-que-abriste

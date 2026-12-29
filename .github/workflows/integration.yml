@@ -84,6 +84,29 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Scout cerrado del todo: a la hora de un recordatorio lo abre Windows.
+  closed-reminders:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Reminders with Scout closed
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --closed-reminders
+      - name: Upload the reminder
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: closed-reminder
+          path: tests/Scout.Startup.Checks/bin/Release/**/closed-reminder*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
   startup:
     runs-on: windows-latest
     timeout-minutes: 25

@@ -148,7 +148,7 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
         static FrameworkElement Missing(UiString name)=>new TextBlock{Text=UiText.Get(name),Margin=new Thickness(0,16,0,0)}.UseTheme(TextBlock.ForegroundProperty,"Ink");
         // Snapshot all sections before creating controls. An edit must never
         // overwrite another section with an uninitialized field's default.
-        Modifiers=settings.HotkeyModifiers;VirtualKey=settings.HotkeyKey;ReadShortcuts(settings);
+        Modifiers=settings.HotkeyModifiers;VirtualKey=settings.HotkeyKey;ReadShortcuts(settings);ReadModes(settings);
         Typeface=settings.Typeface;Device=settings.SemanticDevice;Scope=settings.SemanticScope;SemanticMode=SemanticModes.Normalize(settings.SemanticMode);
         MonitorMode=settings.MonitorMode;IconPack=settings.IconPack;BrandShape="Scout";BrandColor=settings.BrandColor;SelectedTheme=settings.ThemeMode;UILanguage=ScoutLocalization.NormalizeLanguage(settings.UILanguage);UpdateMode=settings.UpdateCheckMode;UpdateChannel=UpdateChannels.Normalize(settings.UpdateChannel);
         Backend=settings.SemanticBackend;NativeDevice=settings.SemanticNativeDevice;NativeRuntimePath=settings.SemanticNativeRuntimePath;NativeModelPath=settings.SemanticNativeModelPath;
@@ -291,6 +291,7 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
         Row(PreferenceSection.Voice,UiStrings.SettingsVoiceEnrollment,UiStrings.SettingsVoiceEnrollmentHint,"material:mic",enrollButton,"hey scout voz perfil voice enrollment");
         Toggle(PreferenceSection.Voice,UiStrings.SettingsWakeWord,UiStrings.SettingsWakeWordHint,"material:mic",WakeWordEnabled,value=>WakeWordEnabled=value);
         Choice(PreferenceSection.Voice,UiStrings.SettingsTalkPlace,UiStrings.SettingsTalkPlaceHint,"material:mic",TalkPlaces.All,TalkPlace,value=>TalkPlace=value,TalkPlaces.Label,"voz hablar escucha capsula asoma orilla voice talk listen capsule edge");
+        AddModeRows();
         Toggle(PreferenceSection.Voice,UiStrings.SettingsLowerMusic,UiStrings.SettingsLowerMusicHint,"material:mic",LowerMusic,value=>LowerMusic=value);
         Toggle(PreferenceSection.Voice,UiStrings.SettingsSpeechEnhancer,UiStrings.SettingsSpeechEnhancerHint,"material:mic",SpeechEnhancerEnabled,value=>SpeechEnhancerEnabled=value);
         Choice(PreferenceSection.Voice,UiStrings.SettingsSpeechLanguage,UiStrings.SettingsSpeechLanguageHint,"material:globe",new[]{"auto","es","en"},SpeechLanguage,value=>SpeechLanguage=value,value=>value switch{"auto"=>UiStrings.SettingsAuto,"es"=>UiStrings.SpeechSpanish,"en"=>UiStrings.SpeechEnglish,_=>null},"voz dictado idioma voice dictation language");
@@ -697,6 +698,7 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
         (UiStrings.GroupOnResult,[UiStrings.ShortcutPreviewName,UiStrings.ShortcutRevealName,UiStrings.ShortcutCopyName,UiStrings.ShortcutInformationName,UiStrings.ShortcutElevateName]),
         (UiStrings.GroupRestore,[UiStrings.ShortcutRestore]),
         (UiStrings.GroupHeyScout,[UiStrings.SettingsVoiceEnrollment,UiStrings.SettingsWakeWord,UiStrings.SettingsTalkPlace]),
+        (UiStrings.GroupModes,[UiStrings.SettingsModes]),
         (UiStrings.GroupDictation,[UiStrings.SettingsMicrophone,UiStrings.SettingsSpeechLanguage,UiStrings.SettingsSpeechEnhancer,UiStrings.SettingsLowerMusic]),
         (UiStrings.GroupVersions,[UiStrings.UpdatesTitle,UiStrings.UpdatesChannelTitle,UiStrings.UpdatesCheck]),
         (UiStrings.GroupGettingToKnow,[UiStrings.SettingsMascotWizard,UiStrings.SettingsWhatsNew]),
@@ -816,7 +818,7 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
     {
         updateMascot?.Invoke();
         foreach(var choice in choices){choice.ItemTemplate=ChoiceLabelTemplate(choiceLabels[choice],choice==colorChoice,choiceDisplayTexts.GetValueOrDefault(choice));choice.Items.Refresh();NameChoice(choice);}
-        RefreshShortcutLanguage();
+        RefreshShortcutLanguage();DrawModes();
         foreach(var entry in accessibleNames)AutomationProperties.SetName(entry.Key,UiText.Get(entry.Value));
         RefreshVoiceEnrollmentStatus(hasVoiceProfile);
         refreshWindowsSearchUi?.Invoke();RefreshCalendar();
@@ -1013,7 +1015,7 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
     }
     void CopyTo(ScoutSettings settings)
     {
-        settings.HotkeyModifiers=Modifiers;settings.HotkeyKey=VirtualKey;settings.Shortcuts=Shortcuts.Changed(shortcutsBefore,settings.Shortcuts);
+        settings.HotkeyModifiers=Modifiers;settings.HotkeyKey=VirtualKey;settings.Shortcuts=Shortcuts.Changed(shortcutsBefore,settings.Shortcuts);settings.Modes=KeptModes();
         settings.Typeface=Typeface;settings.SmoothScrolling=Smooth;settings.UseAnimations=Animations;settings.Entrance=Entrance;settings.ThemeMode=SelectedTheme;settings.UILanguage=UILanguage;settings.UpdateCheckMode=UpdateMode;settings.UpdateChannel=UpdateChannels.Normalize(UpdateChannel);
         settings.UseWindowsKey=UseWindowsKey;settings.StartWithWindows=Startup;
         settings.SemanticMode=SemanticMode;settings.MonitorMode=MonitorMode;

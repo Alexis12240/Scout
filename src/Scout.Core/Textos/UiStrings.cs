@@ -183,6 +183,7 @@ public static partial class UiStrings
     public static readonly UiString GroupEngine=S("Group.Engine","Motor","Engine");
     public static readonly UiString GroupOpening=S("Group.Opening","Abrir Scout","Opening Scout");
     public static readonly UiString GroupHeyScout=S("Group.HeyScout","Hey Scout","Hey Scout");
+    public static readonly UiString GroupModes=S("Group.Modes","Modos","Modes");
     public static readonly UiString GroupDictation=S("Group.Dictation","Dictado","Dictation");
     public static readonly UiString GroupVersions=S("Group.Versions","Versiones","Versions");
     public static readonly UiString GroupGettingToKnow=S("Group.GettingToKnow","Conocer Scout","Getting to know Scout");
@@ -1982,6 +1983,17 @@ public static partial class UiStrings
     public static readonly UiString SettingsMicrophoneDefault=S("Settings.MicrophoneDefault","Predeterminado del sistema","System default");
     public static readonly UiString SettingsTalkPlace=S("Settings.TalkPlace","Dónde te escucha","Where it listens");
     public static readonly UiString SettingsTalkPlaceHint=S("Settings.TalkPlaceHint","Cuando le hablas sin tener Scout abierto.","When you talk to Scout without having it open.");
+    public static readonly UiString SettingsModes=S("Settings.Modes","Tus modos","Your modes");
+    public static readonly UiString SettingsModesHint=S("Settings.ModesHint","Dices o escribes el nombre y Scout hace todo lo demás.","Say or type the name and Scout does all the rest.");
+    public static readonly UiString ModeAdd=S("Mode.Add","Agregar un modo","Add a mode");
+    public static readonly UiString ModeName=S("Mode.Name","Nombre del modo","Name of the mode");
+    public static readonly UiString ModeDoes=S("Mode.Does","Qué hace. Escríbelo como se lo pedirías, con comas o «y»","What it does. Write it as you would ask for it, with commas or “and”");
+    public static readonly UiString ModeUnderstood=S("Mode.Understood","Hará: {0}","It will do: {0}");
+    public static readonly UiString ModeNotUnderstood=S("Mode.NotUnderstood","No entiendo «{0}»","I don’t understand “{0}”");
+    public static readonly UiString ModeStudy=S("Mode.Study","Modo estudio","Study mode");
+    public static readonly UiString ModeStudyDoes=S("Mode.StudyDoes","baja el volumen al 20 y pon un temporizador de 25 minutos","set the volume to 20 and set a timer for 25 minutes");
+    public static readonly UiString ModeSleep=S("Mode.Sleep","Modo dormir","Sleep mode");
+    public static readonly UiString ModeSleepDoes=S("Mode.SleepDoes","pon pausa y baja el brillo al 20","pause the music and set the brightness to 20");
     public static readonly UiString SettingsLowerMusic=S("Settings.LowerMusic","Bajar la música con otras aplicaciones","Lower the music for other apps");
     public static readonly UiString SettingsLowerMusicHint=S("Settings.LowerMusicHint","Cuando usan el micrófono, como Chrome o una llamada. Si le hablas a Scout, baja siempre.","When they use the microphone, such as Chrome or a call. When you talk to Scout, it always goes down.");
     public static readonly UiString TalkPlaceCapsule=S("TalkPlace.Capsule","Una pieza","One piece");

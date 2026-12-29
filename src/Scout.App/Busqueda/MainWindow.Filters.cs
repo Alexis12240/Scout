@@ -28,7 +28,7 @@ public partial class MainWindow
     {
         string text=QueryBox.Text.Trim();
         if(text.Length==0){askedKind=null;chosenByHand=false;return;}
-        if(chosenByHand||filters.Selected!=(askedKind??SearchModes.All)||KindAsked(text) is var wanted&&wanted==askedKind)return;
+        if(chosenByHand||filters.Selected!=(askedKind??SearchModes.All)||(AskedPlan(text) is null?KindAsked(text):null) is var wanted&&wanted==askedKind)return;
         askedKind=wanted;following=true;
         try{filters.Selected=wanted??SearchModes.All;}
         finally{following=false;}

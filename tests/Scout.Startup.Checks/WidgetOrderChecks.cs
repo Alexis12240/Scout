@@ -198,6 +198,7 @@ internal static partial class Program
         finally{File.Delete(arrived);if(Directory.Exists(Path.Combine(parent,made)))Directory.Delete(Path.Combine(parent,made));}
         Check((await type("mueve la ventana a la otra pantalla")).Title=="Pasar a la otra pantalla","machine: the other screen ("+seen()+")");
         await RunAssistantOrderChecks(window,type,enter,until,said,seen);
+        await RunPlanChecks(window,type,enter,until,said,seen);
     }
 
     static async Task RunAssistantOrderChecks(MainWindow window,Func<string,Task<ResultItem>> type,Func<Task> enter,Func<Func<bool>,Task<bool>> until,Func<string,bool> said,Func<string> seen)

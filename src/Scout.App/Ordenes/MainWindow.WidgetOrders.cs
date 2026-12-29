@@ -9,7 +9,9 @@ namespace Scout;
 public partial class MainWindow
 {
     /// <summary>What was asked for, when it can be done now; the other orders and the search go on without it.</summary>
-    WidgetOrders.Asked? AskedWidget(string text)
+    WidgetOrders.Asked? AskedWidget(string text)=>AskedPlan(text)??AskedOne(text);
+
+    WidgetOrders.Asked? AskedOne(string text)
     {
         if(WidgetOrders.Parse(text) is not {} asked)return null;
         return asked.Order switch
@@ -112,7 +114,7 @@ public partial class MainWindow
             Notify(EnglishLevels?$"I can't find “{missing}” open":$"No encuentro «{missing}» abierta");
             return true;
         }
-        if(!exiting&&TrySaidSearch(utterance))return true;
+        if(!exiting&&AskedPlan(utterance) is null&&TrySaidSearch(utterance))return true;
         if(exiting||AskedWidget(utterance) is not {Whole:true} asked||asked.Page is {} page&&!PageOn(page))return false;
         RunWidgetOrder(asked).Observe("widget-order");
         return true;
@@ -127,6 +129,7 @@ public partial class MainWindow
             case WidgetOrder.Next:await RunVoiceOrder(Music(VoiceActionKind.MediaNext));return;
             case WidgetOrder.Previous:await RunVoiceOrder(Music(VoiceActionKind.MediaPrevious));return;
         }
+        if(asked.Order is WidgetOrder.Seek or WidgetOrder.Page or WidgetOrder.Folder||asked.Order==WidgetOrder.Command&&!WidgetOrders.Delicate(asked))lastOrder=(DateTime.UtcNow,()=>RunWidgetOrder(asked));
         if(WidgetOrders.IsCommand(asked.Order)){await RunCommandOrder(asked);return;}
         QueryBox.Clear();
         // Asked for with the capsule, what opens does it beside the bar, as always.
