@@ -38,7 +38,7 @@ internal static partial class Program
                 {
                     var asked=new Uri(e.Request.Uri);
                     bool sound=asked.AbsolutePath=="/tone.wav";
-                    e.Response=core.Environment.CreateWebResourceResponse(new MemoryStream(sound?tone:Encoding.UTF8.GetBytes(start+page(asked)+"</script>")),200,"OK","Content-Type: "+(sound?"audio/wav":"text/html; charset=utf-8"));
+                    e.Response=core.Environment.CreateWebResourceResponse(new MemoryStream(sound?tone:Encoding.UTF8.GetBytes(start+(OwnMusicPage(id,asked)??page(asked))+"</script>")),200,"OK","Content-Type: "+(sound?"audio/wav":"text/html; charset=utf-8"));
                 };
                 return core;
             }
@@ -63,9 +63,21 @@ internal static partial class Program
             Check(apple.Source.EndsWith("/search?term=Noche%20de%20verano",StringComparison.Ordinal)&&!apple.IsDocumentPlayingAudio,"song plays: it stays in the results and nothing sounds ("+apple.Source+")");
 
             var spotify=await Serve("spotify-web",asked=>"setTimeout(()=>add(\"<div data-testid='top-result-card'><a href='\"+(location.pathname.includes('Shakira')?'/intl-es/artist/7':'/playlist/7')+\"'>Mejor</a><button data-testid='play-button' onclick=\\\"play('mejor')\\\">Oír</button></div>"+
-                "<div data-testid='tracklist-row'><button onclick=\\\"play('primera')\\\">Oír</button><button data-testid='more-button'>Más</button></div>\"),500);");
+                "<div data-testid='tracklist-row'><button onclick=\\\"play('primera')\\\">Oír</button><button data-testid='more-button'>Más</button></div>\"),500);"+
+                "const hear=play;if(location.pathname.includes('Tarde')){let lost=2;play=name=>{if(lost-->0)return;hear(name)}}"+
+                "if(location.pathname.includes('Cuenta')){add(\"<button data-testid='login-button'>Entrar</button>\");play=name=>{if(document.querySelector('[data-testid=login-button]'))window.invited=(window.invited??0)+1;else hear(name)}}");
             Check(window.TrySongOrder("reproduce Noche de verano en Spotify")&&await Until(async()=>await Pressed(spotify)=="\"primera\""),"song plays: in Spotify, the first song and not a list of anybody ("+await Pressed(spotify)+")");
             Check(await Until(()=>Task.FromResult(spotify.IsDocumentPlayingAudio)),"song plays: and it sounds");
+            // The player was still getting ready: the first press is lost.
+            Check(window.TrySongOrder("reproduce Tarde en Spotify")&&await Until(()=>Task.FromResult(spotify.Source.Contains("Tarde",StringComparison.Ordinal)&&spotify.IsDocumentPlayingAudio),TimeSpan.FromSeconds(25)),"song plays: in Spotify, pressed again until it is heard");
+            await Task.Delay(3000);
+            Check(await Pressed(spotify)=="\"primera\""&&spotify.IsDocumentPlayingAudio,"song plays: and not once more ("+await Pressed(spotify)+")");
+            // Without an account it invites to sign in, and the order waits.
+            Check(window.TrySongOrder("reproduce Cuenta en Spotify")&&await Until(async()=>await spotify.ExecuteScriptAsync("window.invited??0")=="1"),"song plays: without an account, its invitation to sign in");
+            await Task.Delay(3000);
+            Check(await spotify.ExecuteScriptAsync("window.invited")=="1"&&!spotify.IsDocumentPlayingAudio,"song plays: only once");
+            await spotify.ExecuteScriptAsync("document.querySelector('[data-testid=login-button]').remove()");
+            Check(await Until(()=>Task.FromResult(spotify.IsDocumentPlayingAudio))&&await Pressed(spotify)=="\"primera\"","song plays: once signed in it plays by itself ("+await Pressed(spotify)+")");
             Check(window.TrySongOrder("reproduce Shakira en Spotify")&&await Until(async()=>await Pressed(spotify)=="\"mejor\""),"song plays: the artist, when that is the best result ("+await Pressed(spotify)+")");
             await Task.Delay(3000);
             Check(await Pressed(spotify)=="\"mejor\"","song plays: pressed once ("+await Pressed(spotify)+")");
@@ -74,6 +86,8 @@ internal static partial class Program
                 ?"setTimeout(()=>add(\"<ytmusic-card-shelf-renderer><a href='channel/7'>Artista</a><a href='watch?v=abc&list=x'>Primera</a></ytmusic-card-shelf-renderer>\"),500);"
                 :"play(new URL(location.href).searchParams.get('v'));");
             Check(window.TrySongOrder("reproduce Noche de verano en YouTube Music")&&await Until(()=>Task.FromResult(youtube.IsDocumentPlayingAudio))&&await Pressed(youtube)=="\"abc\"","song plays: in YouTube Music, the first song of the results ("+youtube.Source+")");
+
+            await RunOwnMusicChecks(window,apple,spotify,youtube,Until);
 
             // As it starts by itself, the window leaves by itself.
             island.SetValue(window,(Func<bool>)(()=>true));

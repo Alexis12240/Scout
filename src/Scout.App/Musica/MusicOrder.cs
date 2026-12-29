@@ -20,7 +20,8 @@ internal static partial class MusicOrder
 
     /// <param name="Page">The page that was named, or null when none was.</param>
     /// <param name="Plays">It was asked to sound: «busca» only looks for it.</param>
-    internal sealed record Asked(string Song,WebWidgetDescriptor? Page,bool Plays=true);
+    /// <param name="Own">Their own music, and then there is nothing to look for among everybody's.</param>
+    internal sealed record Asked(string Song,WebWidgetDescriptor? Page,bool Plays=true,OwnMusic? Own=null);
 
     const string Start=@"^(?:(?:por favor|oye|hey|hola|bueno|ahora|entonces|y|please|(?:quiero|quisiera|necesito|me gustar[ií]a) que|(?:me )?(?:puedes?|podr[ií]as?)|(?:can|could|would) you|i want to)[\s,]+)*",
         End=@"(?:[\s,]+(?:por favor|porfa|please|gracias))?$",Gap=@"[\s,:]+";
@@ -45,6 +46,9 @@ internal static partial class MusicOrder
     // Without a page only what can be nothing but music: «pon» alone opens applications and «busca» looks for files.
     [GeneratedRegex(Start+@"(?:(?<verb>"+Reproduce+"|"+Listen+")"+Gap+"(?<song>.+?)|"+Play+Gap+@"(?<song>(?:(?:la|el|una?|the|a|some|algo de)\s+)?"+Noun+@"\s+.+?)|(?<verb>"+Unsure+@")\s+(?<song>m?[uú]sica\s+del?\s+(?!fondo).+?))"+End,Loose)]
     private static partial Regex Unnamed();
+    // Their own music leaves no doubt, whatever verb was heard. «Mis favoritos de Apple Music»
+    [GeneratedRegex(Start+"(?:(?<verb>"+Play+"|"+Look+@"|abre(?:me)?|abrir|open|(?<unsure>"+Unsure+"))"+Gap+@")?(?<song>.+?)(?:[\s,]+(?:(?:que (?:tengo|est[aá]n?) )?(?:en|on|in|de|del|from|con|desde)\s+)?"+Pages+")?"+End,Loose)]
+    private static partial Regex Theirs();
     // With a known artist, any of the verbs will do.
     [GeneratedRegex(Start+"(?<verb>"+Play+"|"+Unsure+")"+Gap+"(?<song>.+?)"+End,Loose)]
     private static partial Regex Performed();
@@ -63,6 +67,7 @@ internal static partial class MusicOrder
         if(string.IsNullOrWhiteSpace(text)||text.Length>Longest)return null;
         string said=VoiceIntentPolicy.ExtractCommandAfterWakePhrase(text).Trim(Around);
         var named=Opened().Match(said);
+        if(Own(named.Success?named:Theirs().Match(said)) is {} own)return own;
         if(!named.Success)named=Named().Match(said);
         if(!named.Success)
         {
@@ -72,8 +77,7 @@ internal static partial class MusicOrder
         }
         if(named.Success)
         {
-            string id=named.Groups["spotify"].Success?"spotify-web":named.Groups["apple"].Success?"apple-music-web":"youtube-music";
-            return Song(named) is {} one&&WebWidgetCatalog.FindById(id) is {} page?new(one,page,named.Groups["verb"].Success):null;
+            return Song(named) is {} one&&PageOf(named) is {} page?new(one,page,named.Groups["verb"].Success):null;
         }
         if(Elsewhere().IsMatch(said))return null;
         var free=Unnamed().Match(said);
@@ -81,6 +85,22 @@ internal static partial class MusicOrder
         free=Performed().Match(said);
         return free.Success&&Artist(free) is {} artist?new(artist,null):null;
     }
+
+    static Asked? Own(Match match)
+    {
+        if(!match.Success)return null;
+        var page=PageOf(match);
+        // «Mis favoritos» alone may be those of Scout, and «abre mis favoritos» too.
+        string verb=match.Groups["verb"].Value;
+        if(page is null&&(verb.Length==0||match.Groups["unsure"].Success||verb.StartsWith("ab",StringComparison.OrdinalIgnoreCase)||verb.StartsWith("op",StringComparison.OrdinalIgnoreCase)||Looks().IsMatch(verb)))return null;
+        return OwnMusic.Of(match.Groups["song"].Value,page is not null) is {} own?new(own.Playlist??"",page,!Looks().IsMatch(verb),own):null;
+    }
+
+    [GeneratedRegex("^"+Look+"$",Loose)]
+    private static partial Regex Looks();
+
+    static WebWidgetDescriptor? PageOf(Match named)
+        =>named.Groups["spotify"].Success?WebWidgetCatalog.FindById("spotify-web"):named.Groups["apple"].Success?WebWidgetCatalog.FindById("apple-music-web"):named.Groups["youtube"].Success?WebWidgetCatalog.FindById("youtube-music"):null;
 
     static string? Song(Match match)
     {

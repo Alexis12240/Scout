@@ -112,6 +112,7 @@ public partial class MainWindow
             Notify(EnglishLevels?$"I can't find “{missing}” open":$"No encuentro «{missing}» abierta");
             return true;
         }
+        if(!exiting&&TrySaidSearch(utterance))return true;
         if(exiting||AskedWidget(utterance) is not {Whole:true} asked||asked.Page is {} page&&!PageOn(page))return false;
         RunWidgetOrder(asked).Observe("widget-order");
         return true;

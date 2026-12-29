@@ -1020,7 +1020,9 @@ public sealed partial record SearchQuery
                     {
                         // Only strip "<noun> <bridge>" when either a request verb preceded it OR it is a clear relative clause ("donde"/"where"/"sobre"/"about")
                         bool isStrongBridge = tokens[bridgePos].Normalized is "donde" or "where" or "sobre" or "about" or "acerca";
-                        if (matchedVerb || isStrongBridge)
+                        // «El código de barras» and «el texto de la canción» are the thing itself, not a kind of file.
+                        bool itself = !isStrongBridge && detectedType is "code" or "text" && !NaturalScopeNouns.Contains(noun);
+                        if (!itself && (matchedVerb || isStrongBridge))
                         {
                             int nextCursor = bridgePos + 1;
                             if (tokens[bridgePos].Normalized == "acerca" && nextCursor < tokens.Count && !tokens[nextCursor].Quoted && tokens[nextCursor].Normalized == "de")

@@ -10,6 +10,7 @@
   <Compile Include="../../src/Scout.App/Musica/MusicWelcome.xaml.cs" Link="MusicWelcome.xaml.cs"/>
   <Compile Include="../../src/Scout.App/Musica/MusicPlaces.cs" Link="MusicPlaces.cs"/>
   <Compile Include="../../src/Scout.App/Musica/MusicOrder.cs" Link="MusicOrder.cs"/>
+  <Compile Include="../../src/Scout.App/Musica/OwnMusic.cs" Link="OwnMusic.cs"/>
   <Compile Include="../../src/Scout.App/Glass/TrackLine.cs" Link="TrackLine.cs"/>
   <Page Include="../../src/Scout.App/Widgets/CalendarWelcome.xaml" Link="CalendarWelcome.xaml"/>
   <Compile Include="../../src/Scout.App/Widgets/CalendarWelcome.xaml.cs" Link="CalendarWelcome.xaml.cs"/>

@@ -132,7 +132,7 @@ public sealed partial class IndexStore
             return [];
         }
         using var c = db.CreateCommand();
-        c.CommandText = "SELECT f.name,f.path,f.root FROM folder_search JOIN catalog_folders f ON f.id=folder_search.rowid WHERE folder_search MATCH $q AND ($root IS NULL OR f.root=$root) AND scout_filter(f.path,f.stamp,0)=1 ORDER BY CASE WHEN f.id IN (SELECT rowid FROM folder_search WHERE folder_search MATCH $name) THEN 0 ELSE 1 END,scout_name_score(f.name) DESC,f.name COLLATE NOCASE,f.path";
+        c.CommandText = "SELECT f.name,f.path,f.root FROM folder_search JOIN catalog_folders f ON f.id=folder_search.rowid WHERE folder_search MATCH $q AND ($root IS NULL OR f.root=$root) AND scout_filter(f.path,f.stamp,-1)=1 ORDER BY CASE WHEN f.id IN (SELECT rowid FROM folder_search WHERE folder_search MATCH $name) THEN 0 ELSE 1 END,scout_name_score(f.name) DESC,f.name COLLATE NOCASE,f.path";
         c.Parameters.AddWithValue("$q", "{name path} : (" + query + ")");
         c.Parameters.AddWithValue("$name", "name : (" + query + ")");
         c.Parameters.AddWithValue("$root", (object?)root ?? DBNull.Value);
