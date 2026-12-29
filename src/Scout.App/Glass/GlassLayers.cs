@@ -11,6 +11,7 @@ public sealed class GlassLayers
 {
     static readonly DependencyPropertyDescriptor TintBrush = DependencyPropertyDescriptor.FromProperty(Border.BackgroundProperty, typeof(Border));
     static readonly DependencyPropertyDescriptor RimOpacity = DependencyPropertyDescriptor.FromProperty(UIElement.OpacityProperty, typeof(GlassRim));
+    static readonly DependencyPropertyDescriptor RimBoost = DependencyPropertyDescriptor.FromProperty(GlassRim.BoostProperty, typeof(GlassRim));
 
     readonly Border? tint;
     readonly GlassRim? rim;
@@ -31,6 +32,21 @@ public sealed class GlassLayers
     }
 
     public Border Lens { get; }
+
+    /// <summary>The island when its lens is larger, see <see cref="LensRoom"/>. It starts at the corner of the lens.</summary>
+    internal Size? Piece { get; private set; }
+
+    /// <summary>The glass has another size: its outline goes with it in this same frame, whatever the size of the lens.</summary>
+    internal void Fit(Size piece)
+    {
+        if (Piece == piece)
+            return;
+        Piece = piece;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Told whether the shader paints it, outline included when the lens is larger.</summary>
+    internal event Action<bool>? Shaded;
 
     /// <summary>Raised when the glass must be drawn again even if nothing moves behind it.</summary>
     internal event Action? Changed;
@@ -84,11 +100,13 @@ public sealed class GlassLayers
         }
     }
 
-    public GlassMaterial Material => new(tint?.Background, blur, rim is { Flat: false } ? rim.Opacity : 0.0, rim?.Top ?? 0.0, shadow?.Shown ?? 0.0, Sides, touch, presence);
+    public GlassMaterial Material => new(tint?.Background, blur, rim is { Flat: false } ? rim.Opacity : 0.0, rim?.Top ?? 0.0, shadow?.Shown ?? 0.0, Sides, touch,
+        presence with { Light = presence.Light * (rim?.Boost ?? 1.0) });
 
     /// <summary>The tint and the edge are painted once: by the shader, or by their own layers when it has no picture to bend.</summary>
     internal void LetShaderPaint(bool shaded)
     {
+        Shaded?.Invoke(shaded);
         var own = shaded ? Visibility.Hidden : Visibility.Visible;
         if (tint is not null && tint.Visibility != own)
             tint.Visibility = own;
@@ -100,6 +118,7 @@ public sealed class GlassLayers
     {
         Follow(TintBrush, tint, on);
         Follow(RimOpacity, rim, on);
+        Follow(RimBoost, rim, on);
     }
 
     void Follow(DependencyPropertyDescriptor property, FrameworkElement? layer, bool on)
