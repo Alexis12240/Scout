@@ -51,9 +51,10 @@ static class LeftWhileReadChecks
         check(found.Result?.State == ExtractionCommitState.Published && index.DocumentBody(elsewhere).Contains("se mueve"),
             $"the moved file is read in its new place ({found.Result?.State}, {found.Error?.Message})");
 
-        // How Word and many others save: a new file takes the place of the old one.
+        // The Windows call to put a new version in the place of the old one. A plain move over the old file is refused
+        // by Windows while anyone has it open, however it was opened.
         string saved = New("saved.txt", "texto de antes"), draft = New("saved.tmp", "texto recien guardado");
-        var replaced = await Read(saved, () => File.Move(draft, saved, overwrite: true));
+        var replaced = await Read(saved, () => File.Replace(draft, saved, null));
         check(replaced.Refused == "" && File.ReadAllText(saved) == "texto recien guardado", "another program can save over the file Scout reads " + replaced.Refused);
         check(replaced.Error is null && replaced.Result?.State == ExtractionCommitState.RevisionChanged,
             $"what was read is not published as the new file ({replaced.Result?.State}, {replaced.Error?.Message})");
