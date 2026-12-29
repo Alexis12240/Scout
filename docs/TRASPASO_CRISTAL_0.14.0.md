@@ -387,7 +387,7 @@ Alexis dictó «Sube el brillo al cien por ciento»: se escribió bien y se busc
 - Los nombres que se dicen en inglés se comparan sin quien los hace («Chrome» y «Google Chrome») y con lo que el motor suele escribir en su lugar. El verbo mal oído («a ver WhatsApp», «Abrecrom») solo cuenta si detrás va una aplicación instalada o una de las páginas de los widgets.
 - Con 26 nombres: de 192 órdenes en las voces con las que se ajustó, y en otras 192 de tres voces que no se usaron para ajustar, se abre la que se pidió en más de la mitad y nunca otra. Dar a Kroko la lista de nombres no lo mejora.
 - `WarmUpAsync` carga el motor en vivo un momento después de abrir la barra si se dictó en los últimos siete días; se suelta a los cinco minutos sin usarse.
-- El dictado termina a los 0,7 s de silencio si lo dicho ya es una orden completa, a los 1,2 s si puede seguir («abre Word» con WordPad instalado, «sube el brillo») y a los 1,8 s en lo demás (`VoiceOrders.Pause`). Con «Hey Scout», a los 1,4 s como mucho, salvo que la frase haya quedado a medias y pida una espera mayor; y a los 15 s en total, o 30 s si siguen saliendo palabras (`Silence`, `Longest`).
+- El dictado termina a los 0,7 s de silencio si lo dicho ya es una orden completa, a los 1,2 s si puede seguir («abre Word» con WordPad instalado, «sube el brillo») y a los 1,8 s en lo demás (`VoiceOrders.Pause`). Lo que quedó claramente a medias, «abre…», «busca…», «anota que…», espera 3,5 s (`OrderText.Halfway`, `feature/cristal-frases-a-medias`). Con «Hey Scout», a los 1,4 s como mucho, salvo que la frase haya quedado a medias y pida una espera mayor; y a los 15 s en total, o 30 s si siguen saliendo palabras (`Silence`, `Longest`).
 - Medido con `LiveRecognizer` y tres voces sintéticas en español que dicen 32 frases: de 90 órdenes se cumplían 38 y ahora 71; ninguna hizo otra cosa. Falta la voz de Alexis.
 - TinyASR (Telegram) medido con las mismas grabaciones: palabras mal en órdenes 9 %, con ruido 14 %, con película 22 %; Kroko 3, 4 y 11 %. Usa unos 110 MB frente a 280 y su licencia es GPL 3. No se cambia.
 
@@ -428,7 +428,7 @@ Alexis probó la 75c2706 y a ratos se quedaba detenida. Su informe, con batería
 
 - **Ajustes** preguntaba a Windows, en el hilo de la ventana y cada vez que se abría, por los micrófonos, los idiomas para leer imágenes y el servicio de búsqueda. Ahora `WindowsFacts` lo pregunta aparte, un momento después de que sale Scout; la página se dibuja con la última respuesta y agrega lo que haya cambiado. Lo mismo vale para el informe de Estado.
 - **Micrófono:** cancelar un dictado, o empezar otro, lo cerraba en el hilo de la ventana, y si Windows todavía lo estaba abriendo, la ventana lo esperaba. Todo lo que se le pide va en orden y aparte (`DictationController.OnMicrophone`). «Hey Scout» también (`OnWakeMicrophone`).
-- **«Hey Scout» con música:** a lo que oye el micrófono se le resta lo que suena en Windows (`PlaybackTap`, `PlaybackCanceller`), porque con una canción nunca hay silencio y la frase no se distinguía. Aprende solo el retraso y el eco del cuarto; con audífonos o sin nada sonando no cambia nada. Con cinco voces artificiales, cuatro canciones y la música igual de fuerte que la voz, se sospechan 132 de 200 llamadas y antes 34. Lo que suena se queda en memoria y se borra. Falta un cuarto de verdad.
+- **«Hey Scout» con música:** a lo que oye el micrófono se le resta lo que suena en Windows (`PlaybackTap`, `PlaybackCanceller`), porque con una canción nunca hay silencio y la frase no se distinguía. Aprende solo el retraso y el eco del cuarto; con audífonos o sin nada sonando no cambia nada. Con cinco voces artificiales, cuatro canciones y la música igual de fuerte que la voz, se sospechan 133 de 200 llamadas y antes 34. Con la computadora ocupada lo que suena llega tarde: el micrófono lo espera hasta 300 ms, y solo entonces. Si la canción salta unos milisegundos (al volver, o si Windows se atora) `Jumped` busca cuánto y conserva lo aprendido del cuarto. Lo que suena se queda en memoria y se borra. Falta un cuarto de verdad.
 - **Modelo de voz grande** (2.3 GB en la tarjeta gráfica): se cargaba 1.2 s después de abrir la barra. Ahora espera a que nadie toque nada (`ForegroundUse.RestAsync`) y no se carga si Scout se esconde antes; al empezar a dictar se carga como siempre. Él y el que confirma «Hey Scout» ceden el paso a las ventanas (`WorkerPriority.Yield`). En la sesión del informe no aparece usado, así que esa pausa no venía de ahí.
 - **Queda:** con una página abierta la mitad de los cuadros pierde su turno a 144 Hz. El hilo de la ventana está libre, así que apunta al dibujo del cristal grande con batería; sin medir con tarjeta real.
 - Pruebas: `Scout.Startup.Checks -- --window-freeze` (Windows y micrófono lentos a propósito) y `--smoothness`, que ahora abre también Ajustes, Estado, los widgets y el menú.
@@ -484,6 +484,16 @@ Sale del informe de Estado de Alexis con la 15553e1: una pausa de 2,5 s al abrir
 - `DesktopFrameStream.Duplicate` suelta lo que tomó si falla a medias; antes quedaba una lectura sin dónde copiar que se daba por buena.
 - El equipo de Windows de las pruebas sí dibuja el cristal en vivo, por procesador: sirve para comprobarlo y fotografiarlo (`SCOUT_GLASS_SHOTS`), no para medir su velocidad.
 - Prueba: `--graphics-memory`.
+
+### Memoria de la ventana oculta (29 de diciembre): en `feature/cristal-memoria-ventana`, sin unir y sin verse en la laptop
+
+El informe de Alexis con la f20a3e5 da 438 MB de memoria propia a la ventana con Scout oculto.
+
+- En Windows de pruebas, sin tarjeta gráfica y con 30 000 archivos inventados: de 130 a 200 MB. Lo que guarda el código son unos 40 MB; .NET reserva unos 90 en total. Lo demás hasta los 438 no aparece ahí: puede ser el controlador de la gráfica, las páginas o el catálogo real.
+- Probado sin mejora clara, descartado: `GCConserveMemory`, `GCgen0size`, `TieredPGO=0` y `gcConcurrent=0`. Dos medidas iguales ya se separan 37 MB.
+- Oculto y sin nada pendiente, gasta 0,2 s de procesador por minuto.
+- El informe de Estado dice ahora de qué se compone, en ese momento y la última vez con Scout oculto (`WindowMemory`). Con el siguiente informe de la laptop se sabe qué parte hay que bajar.
+- Prueba: `--quiet-engine`.
 
 ### Mapa de carpetas
 

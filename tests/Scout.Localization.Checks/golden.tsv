@@ -4585,6 +4585,10 @@ K	Window.Hide	es-MX	Ocultar Scout
 K	Window.Hide	en-US	Hide Scout
 K	Window.HideHint	es-MX	Ocultar · Escape
 K	Window.HideHint	en-US	Hide · Escape
+K	Window.Memory.Hidden	es-MX	La última vez con Scout oculto ({4}): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}
+K	Window.Memory.Hidden	en-US	Last time with Scout hidden ({4}): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}
+K	Window.Memory.Now	es-MX	Memoria propia de la ventana, ahora ({4}): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}
+K	Window.Memory.Now	en-US	Window's own memory, now ({4}): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}
 K	Window.Move	es-MX	Mover ventana
 K	Window.Move	en-US	Move window
 K	Window.MoveHint	es-MX	Arrastra para mover Scout · Alt + arrastrar desde cualquier zona

@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2339 (`es-MX` / `en-US`)  
-- `Scout.App`: 1920 claves
+**Total de claves sincronizadas:** 2341 (`es-MX` / `en-US`)  
+- `Scout.App`: 1922 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1537,6 +1537,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Semantic.Details.Config` | `Scout.App` | `SemanticDetailsConfig` | Última actividad: {0}<br>Modo: {1}<br>Alcance elegido: {2} (se aplica al plan nuevo) | Last activity: {0}<br>Mode: {1}<br>Selected scope: {2} (applies to new plan) |
 | `Semantic.Details.Worker` | `Scout.App` | `SemanticDetailsWorker` | Dispositivo: {0}<br>Política de alimentación: {1}<br>Memoria del motor: {2}<br>Última sesión: {3}<br>Motor: {4}<br>Perfil: {5}<br>Modelo: {6}<br>Índice: {7} | Device: {0}<br>Power policy: {1}<br>Engine memory: {2}<br>Last session: {3}<br>Engine: {4}<br>Profile: {5}<br>Model: {6}<br>Index: {7} |
 | `Semantic.Details.Process` | `Scout.App` | `SemanticDetailsProcess` | PID del motor de significado: {0} (es un proceso aparte; no es la ventana)<br>RAM del motor de significado: {1}<br>RAM de su proceso principal: {2:F0} MB<br>RAM de la ventana de Scout: {6:F0} MB<br>Python: {3}<br>Último error: {4}<br>Diagnóstico del proceso: {5} | Meaning engine PID: {0} (a separate process; not the window)<br>Meaning engine RAM: {1}<br>Its main process RAM: {2:F0} MB<br>Scout window RAM: {6:F0} MB<br>Python: {3}<br>Last error: {4}<br>Process diagnostics: {5} |
+| `Window.Memory.Now` | `Scout.App` | `WindowMemoryNow` | Memoria propia de la ventana, ahora ({4}): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0} | Window's own memory, now ({4}): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0} |
+| `Window.Memory.Hidden` | `Scout.App` | `WindowMemoryHidden` | La última vez con Scout oculto ({4}): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0} | Last time with Scout hidden ({4}): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0} |
 | `Backdrop.NotRequested` | `Scout.App` | `BackdropNotRequested` | No solicitado | Not requested |
 | `Backdrop.AcrylicAccepted` | `Scout.App` | `BackdropAcrylicAccepted` | Acrylic activo · DWM tipo {0} · composición NC {1} · tinte {2}% | Acrylic active · DWM type {0} · NC composition {1} · tint {2}% |
 | `Backdrop.SolidSelected` | `Scout.App` | `BackdropSolidSelected` | Fondo sólido seleccionado | Solid background selected |
