@@ -33,7 +33,7 @@ internal static partial class Program
             // The first one only loads the engine.
             var all=File.ReadAllLines(Path.Combine(voices,"frases.tsv"));
             // Called with «Hey Scout» it waits less.
-            foreach(var (line,called) in all.Take(1).Select(line=>(line,false)).Concat(all.Where(line=>line.Contains("-2.0")||line.Contains("-3.0")||line.StartsWith("sola")).Select(line=>(line,true))))
+            foreach(var (line,called) in all.Take(1).Select(line=>(line,false)).Concat(all.Where(line=>line.Contains("-2.0")||line.Contains("-3.0")||line.StartsWith("sola")).Select(line=>(line,false))).Concat(all.Where(line=>line.Contains("-2.0")||line.Contains("-3.0")||line.StartsWith("sola")).Select(line=>(line,true))))
             {
                 var part=line.Split('\t');lock(words)words.Clear();
                 done=new(TaskCreationOptions.RunContinuationsAsynchronously);
