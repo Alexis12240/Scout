@@ -491,7 +491,9 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     bool Understood(string text)
     {
         string plain = DictationText.ForSearch(text);
-        return VoiceOrders.Understood(plain, appTitles) || WidgetOrders.Parse(plain) is { Whole: true } || MusicOrder.Parse(plain)?.Page is not null;
+        return VoiceOrders.Understood(plain, appTitles) || WidgetOrders.Parse(plain) is { Whole: true } || MusicOrder.Parse(plain)?.Page is not null
+            // «Pon pausa y baja el volumen al veinte».
+            || new OrderPlan(name => VoiceOrders.Understood("abre " + name, appTitles)).Parse(plain, DateTime.Now) is not null;
     }
 
     /// <summary>Immediately cancels active listening or transcription (Escape, hide, exit),
