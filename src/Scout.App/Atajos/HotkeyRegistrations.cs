@@ -30,7 +30,8 @@ internal enum FavoriteKeysResult
 /// </summary>
 internal sealed class HotkeyRegistrations
 {
-    internal const int PrimaryId=1,EscapeId=2;
+    // One window, one list of ids: letting go of an id lets go of every key registered with it.
+    internal const int PrimaryId=1,WindowsKeyId=2,EscapeId=3;
     const int FirstFavoriteId=100,FirstShortcutId=1000;
     // MOD_NOREPEAT: holding the combination must not repeat the action.
     const uint NoRepeat=0x4000;
