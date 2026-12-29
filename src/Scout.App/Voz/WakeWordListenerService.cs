@@ -51,6 +51,8 @@ public sealed class WakeWordListenerService : IDisposable
     DeviceNotificationClient? notificationClient;
     MMDevice? device;
     WasapiCapture? capture;
+    PlaybackTap? playing;
+    readonly PlaybackCanceller withoutMusic = new();
     BoundedPcmRingBuffer? preRollBuffer;
     System.Threading.Timer? powerPollTimer;
     string? activeDeviceId;
@@ -958,6 +960,7 @@ public sealed class WakeWordListenerService : IDisposable
         capture.RecordingStopped += OnRecordingStopped;
         captureLeaving = false;
         capture.StartRecording();
+        playing ??= new PlaybackTap((sound, at) => withoutMusic.Play(sound, at));
     }
 
     void ReleaseHardwareCaptureOnlyLocked()
@@ -1070,7 +1073,8 @@ public sealed class WakeWordListenerService : IDisposable
             Monitor.Exit(sync);
         }
 
-        float[]? resampled = null;
+        double arrived = PlaybackTap.Now;
+        float[]? resampled = null, clean = null;
         try
         {
             ReadOnlySpan<byte> raw = e.Buffer.AsSpan(0, e.BytesRecorded);
@@ -1080,7 +1084,9 @@ public sealed class WakeWordListenerService : IDisposable
 
             if (resampled.Length > 0)
             {
-                ProcessFrame(resampled, fromCapture: true);
+                // The song that is playing would hide the phrase, and it never goes quiet for the listener to tell one apart.
+                clean = withoutMusic.Hear(resampled, arrived);
+                ProcessFrame(clean, fromCapture: true);
             }
         }
         finally
@@ -1088,6 +1094,11 @@ public sealed class WakeWordListenerService : IDisposable
             if (resampled is not null && resampled.Length > 0)
             {
                 CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(resampled.AsSpan()));
+            }
+
+            if (clean is not null)
+            {
+                CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(clean.AsSpan()));
             }
         }
     }
@@ -1138,6 +1149,8 @@ public sealed class WakeWordListenerService : IDisposable
 
     void TeardownCaptureLocked(bool clearBuffer)
     {
+        playing?.Dispose();
+        playing = null;
         if (capture is not null)
         {
             captureLeaving = true;
@@ -1224,6 +1237,7 @@ public sealed class WakeWordListenerService : IDisposable
         engine.Reset();
         farFieldFrontEnd.Reset();
         speechEnhancer?.Reset();
+        withoutMusic.Reset();
 
         if (enhancerScratch is not null)
         {
