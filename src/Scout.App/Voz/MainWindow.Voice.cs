@@ -40,11 +40,11 @@ public partial class MainWindow
         if(WidgetOrders.Parse(DictationText.ForSearch(heard)) is {} usual&&WidgetOrders.IsCommand(usual.Order))
         {
             // «Adelanta treinta segundos» is whole; a name or a time may go on, and what empties or closes is given time to be taken back.
-            if(usual.Order is WidgetOrder.Close or WidgetOrder.Switch&&AskedApplication(usual) is null){dictationPause=VoiceOrders.SearchPause;return;}
+            if(usual.Order is WidgetOrder.Close or WidgetOrder.Switch&&AskedApplication(usual) is null||usual.Order==WidgetOrder.Arrange&&AskedArrangement(usual) is null){dictationPause=VoiceOrders.SearchPause;return;}
             // «Recuérdame en cinco minutos…»: what is still to come is the most important.
             if(usual.Order is WidgetOrder.Remind or WidgetOrder.RemindWhen&&ReminderText.Unfinished(DictationText.ForSearch(heard),DateTime.Now)){dictationPause=VoiceOrders.UnfinishedPause;return;}
             if(usual.Order is WidgetOrder.Note or WidgetOrder.Remind or WidgetOrder.RemindWhen){dictationPause=VoiceOrders.ReminderPause;return;}
-            dictationPause=WidgetOrders.Delicate(usual)||usual.Order is WidgetOrder.Folder or WidgetOrder.Switch or WidgetOrder.TurnOffLater or WidgetOrder.Answer?VoiceOrders.OpenEndedPause:VoiceOrders.WholePause;
+            dictationPause=WidgetOrders.Delicate(usual)||usual.Order is WidgetOrder.Folder or WidgetOrder.Switch or WidgetOrder.Arrange or WidgetOrder.TurnOffLater or WidgetOrder.Answer?VoiceOrders.OpenEndedPause:VoiceOrders.WholePause;
             return;
         }
         var understood=writtenOrders.ResolveAsync(DictationText.ForSearch(heard)); // Only rules: it is already done.

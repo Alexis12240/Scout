@@ -20,6 +20,7 @@ public partial class MainWindow
             _ when WidgetOrders.IsAssistant(asked.Order)=>AskedAssistant(asked),
             WidgetOrder.TurnOffCancel=>countdown.TurnsOff?asked:null,
             WidgetOrder.Close or WidgetOrder.Switch=>AskedApplication(asked),
+            WidgetOrder.Arrange=>AskedArrangement(asked),
             WidgetOrder.Copied=>WidgetOn(ScoutSettings.CopiedWidget)?asked:null,
             WidgetOrder.Reading=>WidgetOn("reading")?asked:null,
             WidgetOrder.Machine=>WidgetOn("machine")?asked:null,

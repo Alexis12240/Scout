@@ -37,6 +37,9 @@ internal sealed partial class WebWidgetWindow
         return (new(area.X+Math.Max(0,(area.Width-size.Width)/2),area.Y+Math.Max(0,(area.Height-size.Height)/2)),fromRight);
     }
 
+    /// <summary>Asked for by its name: «maximiza WhatsApp».</summary>
+    internal void Enlarge(bool grows){if(large!=grows)ToggleLarge();}
+
     void ToggleLarge()
     {
         if(gone||closing>=0||!IsVisible||page is null)return;
