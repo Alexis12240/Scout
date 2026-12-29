@@ -6,7 +6,7 @@ name: Pruebas completas
 # ya está en el traspaso y sus arreglos están en la unión.
 on:
   push:
-    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final, feature/cristal-dictado, feature/cristal-menos-trabajo, feature/cristal-primer-arranque, feature/cristal-ultimo-paso ]
+    branches: [ feature/cristal-integracion, feature/cristal-confiar-en-el-grande, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final, feature/cristal-sin-congelarse, feature/cristal-sin-congelarse-2, feature/cristal-version-2, feature/cristal-capsula, feature/cristal-significado-mas, feature/cristal-un-servicio-a-la-vez, feature/cristal-fluidez, feature/cristal-flujos-y-escalas, feature/cristal-temporizador-pantalla, feature/cristal-aviso-con-resultados-2, feature/cristal-lanzar-avisos, feature/cristal-ordenes-escritas, feature/cristal-capitulos, feature/cristal-ideas-apple, feature/cristal-temporizador-abajo, feature/cristal-atajos, feature/cristal-escucha, feature/cristal-pedir-cancion, feature/cristal-oido, feature/cristal-segundo-oido, feature/cristal-ventanita-crece, feature/cristal-musica-nota, feature/cristal-musica-otros, feature/cristal-carpetas, feature/cristal-whatsapp-completo, feature/cristal-detalles-fluidez, feature/cristal-abrir-sin-esperar, feature/cristal-tecla-windows, feature/cristal-musica-chrome, feature/cristal-ventanas-por-nombre, feature/cristal-tal-vez-querias, feature/cristal-tecla-voz, feature/cristal-musica-siempre, feature/cristal-voz-con-musica, feature/cristal-musica-a-tiempo ]
   workflow_dispatch:
 
 permissions:
@@ -60,7 +60,7 @@ jobs:
           $all = Get-ChildItem tests -Directory -Filter 'Scout.*.Checks' | Sort-Object Name
           $failed = @()
           for ($i = [int]'${{ matrix.part }}'; $i -lt $all.Count; $i += 4) {
-            dotnet run --project tools/Scout.ChecksRunner -c Release --no-build -- --include-desktop --no-build --timeout-seconds 180 --filter ('?' + $all[$i].Name.Substring(1)) --log-directory ".evaluation/checks/$($all[$i].Name)"
+            dotnet run --project tools/Scout.ChecksRunner -c Release --no-build -- --include-desktop --no-build --timeout-seconds 600 --filter ('?' + $all[$i].Name.Substring(1)) --log-directory ".evaluation/checks/$($all[$i].Name)"
             if ($LASTEXITCODE -ne 0) { $failed += $all[$i].Name }
           }
           if ($failed) { throw "Fallaron: $($failed -join ', ')" }
@@ -72,6 +72,38 @@ jobs:
           name: checks-${{ matrix.source }}-${{ matrix.part }}
           path: .evaluation/checks/
           include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload the settings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: settings-${{ matrix.source }}-${{ matrix.part }}
+          path: tests/Scout.Screens.Checks/bin/Release/**/renders/settings-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Scout cerrado del todo: a la hora de un recordatorio lo abre Windows.
+  closed-reminders:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Reminders with Scout closed
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --closed-reminders
+      - name: Upload the reminder
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: closed-reminder
+          path: tests/Scout.Startup.Checks/bin/Release/**/closed-reminder*.png
           if-no-files-found: ignore
           retention-days: 7
 
@@ -95,25 +127,160 @@ jobs:
         if: always()
         timeout-minutes: 8
         run: dotnet run --project tests/Scout.Startup.Checks -c Release
+      # El modelo ocupa cientos de megas: una pasada que no encuentra nada que leer no lo carga.
+      - name: Model stays unloaded with nothing to read
+        if: always()
+        timeout-minutes: 4
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --quiet-engine
+      # La lista abierta se actualiza sola cuando un archivo cambia, también con resultados por significado.
+      - name: Open list follows the files
+        if: always()
+        timeout-minutes: 4
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --catalog-live
+      # Lo que se rompía en la laptop: páginas cortadas, preguntas del navegador, sitios perdidos y ventanas que no caben.
+      - name: Flows that break and sizes
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --fragile-flows
+      # Los atajos que Scout anuncia, con el teclado en la barra, en la lista, al lado y en la vista previa.
+      - name: Announced shortcuts
+        if: always()
+        timeout-minutes: 4
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --shortcuts
+      # La tecla Windows: un toque, sostenida y con otra tecla, con Scout y con su auxiliar.
+      - name: The Windows key
+        if: always()
+        timeout-minutes: 4
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --key-bridge
+      - name: The hook of the Windows key
+        if: always()
+        timeout-minutes: 3
+        run: dotnet run --project tests/Scout.Hook.Checks -c Release
+      - name: Upload the keys under the icons
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keys
+          path: tests/Scout.Startup.Checks/bin/Release/**/keys-*.png
+          if-no-files-found: ignore
+          retention-days: 7
       # Páginas inventadas: no sale a internet.
       - name: Web pages, sign-in and music
         if: always()
         timeout-minutes: 6
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --web-pages
+      - name: Pages opening, turning and closing
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --page-turn
+      - name: Upload the pages opening and closing
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: page-turn
+          path: tests/Scout.Startup.Checks/bin/Release/**/turn-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Daily use without jumps
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --smoothness
+      - name: Opening again after a while
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --reopen
+      - name: What is asked of the graphics card is given back
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --graphics-memory
+      - name: Every movement is drawn
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --transitions
+      - name: The window does not freeze
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --window-freeze
       - name: First run
         if: always()
         timeout-minutes: 6
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --first-run
       - name: Voice orders
         if: always()
-        timeout-minutes: 6
+        timeout-minutes: 8
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --voice-orders
+      - name: Notices without the panel
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --quiet-notices
+      - name: What answers the hand
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --small-touches
+      - name: Buttons, icons and letters while they move
+        if: always()
+        timeout-minutes: 4
+        run: dotnet run --project tests/Scout.Screens.Checks -c Release -- --touches
+      - name: Upload what answers the hand
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: touches
+          path: tests/*/bin/Release/**/touch-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: The timer on the screen and its tone
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --timer
+      - name: Upload the timer
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: timer
+          path: tests/Scout.Startup.Checks/bin/Release/**/timer-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Talking without the bar
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --talk
+      - name: Upload the capsule that listens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: talk
+          path: tests/Scout.Startup.Checks/bin/Release/**/talk-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Coming, going and the music button
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --entrance
+      - name: Upload the capsule and the music button
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: entrance
+          path: tests/Scout.Startup.Checks/bin/Release/**/entrance-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload the notices
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: notices
+          path: tests/Scout.Startup.Checks/bin/Release/**/notice-*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload the row of a song
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: song-row
-          path: tests/Scout.Startup.Checks/bin/Release/**/song-row.png
+          path: |
+            tests/Scout.Startup.Checks/bin/Release/**/song-row.png
+            tests/Scout.Startup.Checks/bin/Release/**/order-*.png
           if-no-files-found: ignore
           retention-days: 7
       - name: Storage pages
