@@ -445,6 +445,16 @@ Alexis probó la 15553e1. El navegador cambiaba de tamaño a la vista: al amplia
 - La foto se pide al acercar el puntero al botón, y el movimiento no la espera. Vive solo en memoria. Si el navegador no la da a tiempo, la ventanita se comporta como antes.
 - Prueba: `--page-turn`, con una página de mensajes que tarda 120 ms en acomodarse, comprueba que nunca toma su tamaño a la vista.
 
+### Lo que se juntaba al aparecer y al cerrar los resultados (29 de diciembre): en `feature/cristal-detalles-fluidez`, sin unir y sin verse en la laptop
+
+Pedido de Alexis: «de vez en cuando hay algún que otro detallito en cuanto a rendimiento». Sin decir dónde.
+
+- La vista previa espera a que el panel haya salido y el cristal se haya asentado (`IslandsInMotion`, `RowInTurn.Waiting`). Antes se construía a mitad de la apertura.
+- Al cerrar los resultados o el menú de la barra, el panel se esconde y la ventana se encoge cuando ya nada se mueve (`whenStill`, `SettleClosing`). Cambiar el alto de la ventana espera a todo lo pendiente de dibujar, y caía en el último cuadro del cierre. Si se vuelve a escribir en ese momento, los resultados regresan sin encogerse.
+- Al cerrar se suelta el documento de esa búsqueda. Antes salía junto a los resultados de la siguiente.
+- Medido en Windows sin tarjeta gráfica, mismo equipo, dos veces antes y dos después: la peor pausa mientras los resultados se cierran baja de 123-159 ms a 72-91 ms. La primera apertura no mejora con claridad. Abrir el menú y Ajustes queda igual.
+- `--transitions` comprueba todo lo anterior, y `WindowPace` dice aparte lo que se retrasa mientras algo se mueve.
+
 ### Mapa de carpetas
 
 Hecho en `feature/cristal-carpetas`: solo se mueven archivos y se corrigen rutas. `App.xaml` se queda en la raíz, porque WPF lo busca ahí. Un archivo nuevo va en la carpeta de su parte, y una ruta a `Assets` desde un XAML empieza por `/`.
