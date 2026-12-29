@@ -23,16 +23,18 @@ internal sealed class WebWidgetState(string file)
     /// <summary>These two ask for a wide window, and at 400 they had to shrink until they could hardly be read.</summary>
     static Size First(string page)=>page.ToLowerInvariant() switch
     {
-        "whatsapp-web" or "spotify-web"=>new(640,620),
+        // Its list of chats and the chat, side by side.
+        "whatsapp-web"=>new(780,620),
+        "spotify-web"=>new(640,620),
         _=>new(DefaultWidth,DefaultHeight)
     };
 
     // The first size is written down on opening a page, without anybody having chosen it, and it has been others before.
-    static bool Untouched(string page,Size size)=>size==new Size(DefaultWidth,DefaultHeight)||size==page.ToLowerInvariant() switch
+    static bool Untouched(string page,Size size)=>size==new Size(DefaultWidth,DefaultHeight)||page.ToLowerInvariant() switch
     {
-        "whatsapp-web"=>new Size(520,560),
-        "spotify-web"=>new Size(560,560),
-        _=>null
+        "whatsapp-web"=>size==new Size(520,560)||size==new Size(640,620),
+        "spotify-web"=>size==new Size(560,560),
+        _=>false
     };
     internal Size SizeOf(string page)=>Sizes.TryGetValue(page,out var size)&&!Untouched(page,size)?Fit(page,size):First(page);
 
