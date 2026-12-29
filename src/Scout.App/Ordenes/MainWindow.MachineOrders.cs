@@ -76,6 +76,7 @@ public partial class MainWindow
                 var found=FindApplication(asked.Value!);
                 if(found.Windows.Count==0)return ((english?"Open ":"Abrir ")+found.Name,english?"It is not open yet":"Todavía no está abierta","AppsMaterialIcon",true);
                 return ((close?english?"Close ":"Cerrar ":english?"Go to ":"Ir a ")+found.Name,close&&found.Windows.Count>1?english?$"{found.Windows.Count} windows":$"{found.Windows.Count} ventanas":found.Windows[0].Title,icon,true);
+            case WidgetOrder.Arrange:return DescribeArrangement(asked);
             case WidgetOrder.OtherScreen:
                 bool several=System.Windows.Forms.Screen.AllScreens.Length>1;
                 return (english?"Move to the other screen":"Pasar a la otra pantalla",!several?english?"Only one screen is connected":"Solo hay una pantalla conectada":Native.ValidExternal(previous)?previous.Title:UiText.Get(UiStrings.NoValidPreviousWindow),"MonitorMaterialIcon",several);
@@ -95,6 +96,7 @@ public partial class MainWindow
         bool english=EnglishLevels;
         switch(asked.Order)
         {
+            case WidgetOrder.Arrange:await Arrange(asked);return;
             case WidgetOrder.Close:await CloseApplication(asked.Value!);return;
             case WidgetOrder.Switch:
                 if(OpenPage(asked.Value!) is {} page){QueryBox.Clear();Hide();page.Activate();return;}

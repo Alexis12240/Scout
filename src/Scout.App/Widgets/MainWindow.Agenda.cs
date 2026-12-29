@@ -55,7 +55,7 @@ public partial class MainWindow
         // With a presentation or a game in front it waits: there may still be time when it ends.
         if(!Interruptible()||reminder.Due(calendar.Agenda,now) is not {} one)return;
         string action=AgendaWords.Action(one,EnglishLevels);
-        var said=new Notice("CalendarGlyph",AgendaWords.Title(one,EnglishLevels),AgendaWords.Notice(one,now,EnglishLevels),action.Length>0?action:EnglishLevels?"Postpone":"Posponer");
+        var said=new Notice("CalendarGlyph",AgendaWords.Title(one,EnglishLevels),AgendaWords.Notice(one,now,EnglishLevels),action.Length>0?action:EnglishLevels?"Postpone":"Posponer",Whole:action.Length>0);
         Say(said,()=>{if(action.Length>0)OpenAppointment(one);else PostponeAppointment(one);});
         RefreshAgenda();
     }

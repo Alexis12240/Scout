@@ -17,6 +17,13 @@ internal static partial class Program
         var page=new WebWidgetDescriptor("probe-pinned","Prueba","https://scout-probe.invalid/","music",WebWidgetCatalog.DefaultUnloadAfterIdleSeconds,true);
         Call(window,"ShowScout");
         await Until(()=>window.IsVisible,"Scout on screen");
+        await ((Task)Call(window,"ToggleWidgets")!).WaitAsync(limit);
+        await Until(()=>Get(window,"widgetsPanel") is Scout.WidgetsPanel {IsOpen:true},"the widgets open");
+        var panel=(Scout.WidgetsPanel)Get(window,"widgetsPanel")!;
+        Call(window,"OnFocusGone",null,EventArgs.Empty);
+        await Until(()=>!panel.IsOpen&&Get(window,"widgetsPanel") is null,"the widgets go");
+        Check(window.IsVisible,"widgets: they do not stay in front of another application, and the bar is still there");
+        Call(window,"OnFocusBack",null,EventArgs.Empty);
         var small=(Scout.WebWidgetWindow)Call(window,"WebWindowFor",page)!;
         try
         {
@@ -46,6 +53,15 @@ internal static partial class Program
             window.Hide();
             await Until(()=>!small.Behind&&!(bool)Get(small,"gliding")!,"the page comes back");
             Check(small.IsVisible&&small.Topmost&&small.GlassBounds==home,"pinned: with Scout gone it is in front, where the user had it");
+
+            Call(window,"ShowScout");
+            await Until(()=>window.IsVisible,"Scout is back");
+            Call(small,"Escape");
+            await Until(()=>!window.IsVisible,"Esc in the page takes Scout away");
+            await Task.Delay(600);
+            Check(small.IsVisible&&!small.Leaving&&small.Pinned,"pinned: Esc in it closes Scout and the page stays");
+            Call(small,"Escape");await Task.Delay(400);
+            Check(small.IsVisible&&!small.Leaving,"pinned: and with Scout gone Esc does not close it either");
 
             // Moved aside by hand here: the screen of the test may have no room at the sides.
             Call(window,"ShowScout");

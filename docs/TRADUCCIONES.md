@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2334 (`es-MX` / `en-US`)  
-- `Scout.App`: 1915 claves
+**Total de claves sincronizadas:** 2338 (`es-MX` / `en-US`)  
+- `Scout.App`: 1919 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -325,6 +325,10 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.MonitorHint` | `Scout.App` | `SettingsMonitorHint` | Dónde aparece Scout al abrirlo. | Where Scout appears when opened. |
 | `Settings.WindowsKey` | `Scout.App` | `SettingsWindowsKey` | Tecla Windows | Windows key |
 | `Settings.WindowsKeyHint` | `Scout.App` | `SettingsWindowsKeyHint` | Usar Windows sola para mostrar Scout. | Press the Windows key alone to show Scout. |
+| `Settings.HoldWindows` | `Scout.App` | `SettingsHoldWindows` | Mantener Windows para hablar | Hold Windows to talk |
+| `Settings.HoldWindowsHint` | `Scout.App` | `SettingsHoldWindowsHint` | Con la tecla Windows encendida: un toque abre Scout, sostenerla lo pone a escuchar. | With the Windows key on: a tap opens Scout, holding it makes it listen. |
+| `Settings.KeyBridgeUpdate` | `Scout.App` | `SettingsKeyBridgeUpdate` | Actualizar | Update |
+| `Settings.KeyBridgeOld` | `Scout.App` | `SettingsKeyBridgeOld` | Actualízalo para hablarle a Scout con la tecla Windows. | Update it to talk to Scout with the Windows key. |
 | `Settings.KeyBridge` | `Scout.App` | `SettingsKeyBridge` | Auxiliar de tecla Windows (UAC) | Windows key helper (UAC) |
 | `Settings.KeyBridgeHint` | `Scout.App` | `SettingsKeyBridgeHint` | Opcional: captura la tecla Windows sola incluso sobre ventanas elevadas. | Optional: captures the standalone Windows key even over elevated windows. |
 | `Settings.KeyBridgePrepare` | `Scout.App` | `SettingsKeyBridgePrepare` | Preparar | Set up |

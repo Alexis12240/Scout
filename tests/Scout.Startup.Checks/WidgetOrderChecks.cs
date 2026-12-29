@@ -124,6 +124,17 @@ internal static partial class Program
     static async Task RunMachineOrderChecks(MainWindow window,Func<string,Task<ResultItem>> type,Func<Task> enter,Func<Func<bool>,Task<bool>> until,Func<string,bool> said,Func<string> seen)
     {
         Check(await type("cierra notepad") is not {Command.Id:var none}||none?.StartsWith("scout.order:",StringComparison.Ordinal)!=true,"machine: what is not open is not offered to close ("+seen()+")");
+        // Installed and not open: it opens, already as it was asked for.
+        var installed=Get(window,"apps")!;var there=System.Diagnostics.Process.GetProcessesByName("notepad").Select(one=>one.Id).ToHashSet();
+        System.Diagnostics.Process[] Opened()=>[..System.Diagnostics.Process.GetProcessesByName("notepad").Where(one=>!there.Contains(one.Id))];
+        try
+        {
+            Set(window,"apps",new List<Hit>{new("Notepad",Path.Combine(Environment.SystemDirectory,"notepad.exe"),"","","App")});
+            Check(await type("maximiza notepad") is {IsBest:true,Title:"Abrir Notepad"} closed&&closed.Subtitle=="Todavía no está abierta. Se abre maximizada","arrange: what is not open is offered to open ("+seen()+")");
+            await enter();
+            Check(await until(()=>Opened() is [{} one,..]&&Native.AppWindows().Any(pad=>pad.ProcessId==one.Id&&PadZoomed(pad.Handle))),"arrange: and it opens maximized");
+        }
+        finally{Set(window,"apps",installed);foreach(var one in Opened()){one.Kill();one.WaitForExit(5000);one.Dispose();}}
         using var notepad=System.Diagnostics.Process.Start("notepad.exe")!;
         try
         {
@@ -132,6 +143,22 @@ internal static partial class Program
             Check(row is {IsBest:true}&&row.Title.StartsWith("Cerrar ",StringComparison.Ordinal),"machine: it is offered to close ("+seen()+")");
             await Task.Delay(300);DrawRow((ListBox)Get(window,"Results")!,"order-close.png");
             Check((await type("cambia a notepad")).Title.StartsWith("Ir a ",StringComparison.Ordinal),"machine: and to go to it ("+seen()+")");
+            // Its window, asked for by the name of the application.
+            var pad=Native.AppWindows().First(one=>one.ProcessId==notepad.Id);
+            row=await type("Maximiza notepad");
+            Check(row is {IsBest:true}&&row.Title.StartsWith("Maximizar ",StringComparison.Ordinal),"arrange: it is offered, and not files with that word ("+seen()+")");
+            await Task.Delay(300);DrawRow((ListBox)Get(window,"Results")!,"order-maximize.png");
+            await enter();
+            Check(await until(()=>PadZoomed(pad.Handle))&&!window.IsVisible,"arrange: Enter maximizes it, and Scout gives way");
+            Check(RunningApps.Activate(pad),"arrange: going to it");await Task.Delay(500);Check(PadZoomed(pad.Handle),"arrange: leaves it maximized");
+            Check(window.TryWidgetOrder("Restaura notepad.")&&await until(()=>!PadZoomed(pad.Handle)),"arrange: said, it goes back");
+            Check(window.TryWidgetOrder("Minimiza notepad.")&&await until(()=>Native.Minimized(pad.Handle)),"arrange: minimized");
+            Check(window.TryWidgetOrder("Maximiza notepad.")&&await until(()=>PadZoomed(pad.Handle)&&!Native.Minimized(pad.Handle)),"arrange: maximized while it was minimized");
+            Check(window.TryWidgetOrder("Minimiza notepad.")&&await until(()=>Native.Minimized(pad.Handle)),"arrange: and minimized again");
+            Check(window.TryWidgetOrder("Pon notepad a la izquierda.")&&await until(()=>!Native.Minimized(pad.Handle)&&GetWindowRect(pad.Handle,out ScreenArea half)&&half.Left<=System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea.Left+20&&half.Right<=System.Windows.Forms.Screen.PrimaryScreen.WorkingArea.Width/2+40),"arrange: on the left half, from being minimized");
+            if(!window.IsVisible)Call(window,"ShowScout");
+            Call(window,"HideNotice");
+            Check(window.TryWidgetOrder("Maximiza Zanquilandia.")&&said("No encuentro «zanquilandia» abierta"),"arrange: a name nobody has is said");
             Call(window,"HideNotice");
             Check(window.TryWidgetOrder("Cierra Zanquilandia.")&&said("No encuentro «zanquilandia» abierta")&&!notepad.HasExited,"machine: said with a name nobody has, it says so and closes nothing");
             foreach(bool agree in new[]{false,true})
@@ -373,4 +400,8 @@ internal static partial class Program
         await Try("goes on with the order, asleep",false,"",()=>Asleep(()=>Row("reanudar")));
         await Try("goes on with the island, asleep",false,"",()=>Asleep(Island));
     }
+}
+internal static partial class Program
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="IsZoomed")][return:System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]static extern bool PadZoomed(IntPtr window);
 }

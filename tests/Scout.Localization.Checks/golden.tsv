@@ -2957,6 +2957,10 @@ K	Settings.GlassRelief	es-MX	Relieve del cristal
 K	Settings.GlassRelief	en-US	Glass relief
 K	Settings.GlassReliefHint	es-MX	Luz y profundidad en los bordes.
 K	Settings.GlassReliefHint	en-US	Light and depth at the edges.
+K	Settings.HoldWindows	es-MX	Mantener Windows para hablar
+K	Settings.HoldWindows	en-US	Hold Windows to talk
+K	Settings.HoldWindowsHint	es-MX	Con la tecla Windows encendida: un toque abre Scout, sostenerla lo pone a escuchar.
+K	Settings.HoldWindowsHint	en-US	With the Windows key on: a tap opens Scout, holding it makes it listen.
 K	Settings.IconHint	es-MX	Estilo de los botones y las acciones.
 K	Settings.IconHint	en-US	Style of buttons and actions.
 K	Settings.IconPackHint	es-MX	Elige el estilo de iconos vectoriales para controles y categorías (Lucide, Tabler, Material Symbols y OpenMoji).
@@ -2985,12 +2989,16 @@ K	Settings.KeyBridgeHint	es-MX	Opcional: captura la tecla Windows sola incluso s
 K	Settings.KeyBridgeHint	en-US	Optional: captures the standalone Windows key even over elevated windows.
 K	Settings.KeyBridgeMove	es-MX	Usar aquí
 K	Settings.KeyBridgeMove	en-US	Use here
+K	Settings.KeyBridgeOld	es-MX	Actualízalo para hablarle a Scout con la tecla Windows.
+K	Settings.KeyBridgeOld	en-US	Update it to talk to Scout with the Windows key.
 K	Settings.KeyBridgePrepare	es-MX	Preparar
 K	Settings.KeyBridgePrepare	en-US	Set up
 K	Settings.KeyBridgeRemove	es-MX	Quitar
 K	Settings.KeyBridgeRemove	en-US	Remove
 K	Settings.KeyBridgeUnavailable	es-MX	No incluido aquí
 K	Settings.KeyBridgeUnavailable	en-US	Not bundled here
+K	Settings.KeyBridgeUpdate	es-MX	Actualizar
+K	Settings.KeyBridgeUpdate	en-US	Update
 K	Settings.Language	es-MX	Idioma de la interfaz
 K	Settings.Language	en-US	Interface language
 K	Settings.LanguageHint	es-MX	El idioma elegido se conserva al actualizar Scout.

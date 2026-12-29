@@ -33,6 +33,8 @@ public sealed class ScoutSettings
     public Dictionary<string,PdfViewPosition> PdfPositions { get; set; } = new();
     public List<Favorite> Favorites { get; set; } = [];
     public bool UseWindowsKey { get; set; }
+    /// <summary>With the Windows key: held, Scout listens.</summary>
+    public bool HoldWindowsToTalk { get; set; } = true;
     public bool StartWithWindows { get; set; }
     public bool NtfsSetupExplained { get; set; }
     public bool NtfsRuntimeAuthorizationAttempted { get; set; }

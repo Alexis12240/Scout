@@ -122,6 +122,29 @@ internal static partial class Program
             await Until(()=>Talk() is null,"the capsule gives way");
             box.Clear();window.Hide();
 
+            // Almost an order: it asks, and does not search.
+            async Task<TalkCapsule> Doubt(bool bar=false)
+            {
+                countdown.Start(TimeSpan.FromMinutes(5),null);
+                if(bar){if(Talk() is {} old){old.Leave(atOnce:true);await Until(()=>Talk() is null,"the one before leaves");}Call(window,"ShowScout");await Until(()=>window.IsVisible,"the bar shows");}
+                else{await Open();await Hear(DictationState.Listening,"");}
+                await Hear(DictationState.Finalized,"cansela el temporisador");
+                await Until(()=>Talk() is {Other.IsVisible:true},"it asks");
+                return Talk()!;
+            }
+            capsule=await Doubt();await Task.Delay(700);Picture("guess");
+            Check(capsule.Spare>=-1&&capsule.Text=="¿Quitar el temporizador?"&&Equals(capsule.Offer.Content,"Hacerlo")&&Equals(capsule.Other.Content,"Buscarlo")&&!window.IsVisible&&countdown.Active,"guess: it asks what was probably meant, and does nothing yet ('"+capsule.Text+"')");
+            capsule.Offer.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            await Until(()=>!countdown.Active,"it does it");Check(!window.IsVisible&&!capsule.Other.IsVisible,"guess: with the button, it does it in the same capsule ('"+capsule.Text+"')");
+            capsule=await Doubt();await Hear(DictationState.Finalized,"Sí, por favor.");
+            await Until(()=>!countdown.Active,"yes, by voice");Check(!window.IsVisible,"guess: «sí» does it too");
+            capsule=await Doubt();await Hear(DictationState.Finalized,"");Check(!capsule.Leaving&&capsule.Other.IsVisible,"guess: silence leaves the question there");
+            await Hear(DictationState.Finalized,"No.");await Until(()=>Talk() is null,"no, by voice");Check(countdown.Active&&!window.IsVisible,"guess: «no» does nothing");
+            capsule=await Doubt(bar:true);Check(!window.IsVisible&&capsule.Text=="¿Quitar el temporizador?","guess: with the bar out, the question takes its place");
+            capsule.Other.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            await Until(()=>window.IsVisible,"the bar comes");Check(box.Text=="cansela el temporisador"&&countdown.Active,"guess: or it is searched with the words that were heard ('"+box.Text+"')");
+            await Until(()=>Talk() is null,"the capsule gives way");countdown.Clear();box.Clear();window.Hide();
+
             // More words than fit: the capsule stops growing.
             capsule=await Open();await Hear(DictationState.Listening,"busca el presupuesto que le mandamos en marzo a la gente de la oficina de Toronto sobre el edificio nuevo");
             await Task.Delay(700);Picture("7-long");

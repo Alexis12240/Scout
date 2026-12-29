@@ -91,6 +91,7 @@ public partial class MainWindow
     /// <summary>What the dictation says, while the capsule is the one that listens.</summary>
     void HearTalk(TalkCapsule capsule,DictationEvent evt)
     {
+        if(guessAsked is not null&&HearAnswer(evt))return;
         switch(evt.State)
         {
             case DictationState.Listening:
@@ -112,6 +113,8 @@ public partial class MainWindow
                 AnswerTalk(order).Observe("talk-order");
                 break;
             case DictationState.Cancelled:
+                // What was answered with a button is already being done.
+                if(talkOrder is not null)break;
                 NoRest(leave:true);hotkeys.HoldEscape(false);capsule.Leave();
                 break;
             case DictationState.Idle:
@@ -139,6 +142,7 @@ public partial class MainWindow
     /// <summary>The order itself. While it runs, however long it takes, the capsule stays.</summary>
     async Task ObeyVoice(VoiceIntentResult intent)
     {
+        if(Guessed(intent) is {} meant){AskGuess(meant.Said,meant.Order);return;}
         bool mine=Talking;
         if(mine)answeringTalk=true;
         try{await RunVoiceOrder(intent);}
