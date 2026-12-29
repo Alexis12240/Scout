@@ -143,10 +143,11 @@ internal static partial class Program
             string manual = Path.Combine(library, "Manual topacio.pdf");
             WriteFar(manual);
             await ((IndexStore)Get("store")!).UpdatePathsAsync([manual], [library]);
+            while (await ((IndexStore)Get("store")!).ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256, default) > 0) { }
             foreach (int wait in new[] { 0, 200, 1500 })
             {
                 window.Results.SelectedItem = null;
-                window.QueryBox.Text = wait == 200 ? "topacio azul" : "topacio";
+                window.QueryBox.Text = wait == 200 ? "topacio taller" : "topacio";
                 ((DispatcherTimer)Get("searchTimer")!).Stop();
                 await ((Task)typeof(MainWindow).GetMethod("RefreshResults", any)!.Invoke(window, [false])!).WaitAsync(TimeSpan.FromSeconds(20));
                 window.Results.SelectedItem = window.Results.Items.OfType<ResultItem>().Single(r => r.Hit.Path == manual);
