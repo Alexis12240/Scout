@@ -202,6 +202,9 @@ public partial class MainWindow
     // timeline, or one image. Each quantum returns to the global selector.
     async Task<MediaUnitState> IndexNativeMediaUnit(NativeMediaPass pass,IndexedDocument doc,CancellationToken token)
     {
+        // Audio and video load the speech model besides this one: not by itself from the battery.
+        if(automaticSemanticRunning&&ResourceGovernor.Unplugged&&MediaFormats.IsAudioVideo(doc.Path))
+        {RecordSemanticProgress(RetryAutomaticSemantics);return MediaUnitState.Deferred;}
         var executor=new MediaUnitExecutor(store,jobs:null,pass.Sidecar,pass.Graph);
         var result=await Task.Run(()=>executor.RunAsync(pass.Definition,doc,new MediaUnitExecution
         {
@@ -242,7 +245,7 @@ public partial class MainWindow
             Progress=activity=>RecordSemanticProgressAndStatus(()=>
             {
                 pass.Encoded+=activity.Encoded;pass.Reused+=activity.Reused;mediaEmbedMilliseconds+=activity.Milliseconds;
-                semanticLastUse=lastSemanticActivity=DateTime.UtcNow;semanticStatus=UiText.Get(UiStrings.ImagePrefix)+doc.Title;UpdateNativeMediaPass(pass);
+                lastSemanticActivity=DateTime.UtcNow;if(activity.Encoded+activity.Reused>0)semanticLastUse=DateTime.UtcNow;semanticStatus=UiText.Get(UiStrings.ImagePrefix)+doc.Title;UpdateNativeMediaPass(pass);
             })
         },token);return true;
     }
