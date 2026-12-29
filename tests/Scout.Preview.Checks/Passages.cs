@@ -107,6 +107,34 @@ internal static partial class Program
                 finally { Save((FrameworkElement)view.Parent, $"Pasaje-{Path.GetFileNameWithoutExtension(file)}-{how}"); window.Close(); }
             }
         }
+        // At the side of the list and then big, as soon as it is chosen or after a while: what was found stays in sight.
+        async Task Grows(string file, Func<PreviewView, FindBar, Task<bool>> there)
+        {
+            foreach (int wait in new[] { 0, 60, 250, 1500 })
+                foreach (bool words in new[] { true, false })
+                    await Try($"{file}, en grande a los {wait} ms, por {(words ? "palabras" : "significado")}", async () =>
+                    {
+                        var hit = words ? found[file] : new Hit(file, File_(file), "", string.Join(' ', Procedure), HitKinds.File);
+                        using var view = new PreviewView { Width = 312, Height = 420, Beside = true };
+                        var window = Host(view);
+                        try
+                        {
+                            var loading = view.Load(hit, store, words ? "calibrar sensor" : "sensor manometro");
+                            await Task.Delay(wait);
+                            view.Beside = false;
+                            view.Width = view.Height = double.NaN;
+                            view.UpdateLayout();
+                            await loading;
+                            var find = (FindBar)((ContentControl)view.FindName("FindHost")).Content;
+                            // It has to be there and to stay: a page that is still being laid out can pass by the place.
+                            int seen = 0;
+                            for (int i = 0; i < 80 && seen < 6; i++) { seen = await there(view, find) ? seen + 1 : 0; await Task.Delay(100); }
+                            if (seen < 6 || wait == 1500 && words) Save((FrameworkElement)view.Parent, $"Agrandado-{Path.GetFileNameWithoutExtension(file)}-{wait}-{(words ? "palabras" : "significado")}");
+                            Check(seen >= 6, $"Passage: {file} made big after {wait} ms keeps what was found in sight, {(words ? "by words" : "by meaning")}, {Count(find)}");
+                        }
+                        finally { window.Close(); }
+                    });
+        }
         Task<bool> Reads(PreviewView view, FindBar find) => Task.FromResult(Board(view) is null ? InSight((RichTextBox)view.FindName("Text"), "sensor de presion") : Placed(view, "sensor de presion"));
 
         foreach (string file in new[] { "notas.txt", "guia.md", "rutina.py", "seguido.txt", "informe.docx", "tesis.docx", "sencillo.docx" }) await Both(file, Reads);
@@ -123,6 +151,13 @@ internal static partial class Program
         await Both("pagina.html", async (view, _) => ((HtmlPreview)((Grid)view.FindName("HtmlHost")).Children[0]).Browser.CoreWebView2 is { } core
             && await core.ExecuteScriptAsync("[...document.querySelectorAll('p')].some(p=>{const r=p.getBoundingClientRect();return p.textContent.includes('sensor de presion')&&r.top>=0&&r.bottom<=innerHeight})") == "true");
         await Both("columnas.pdf", (view, _) => Task.FromResult(PdfPassage(view, 14, .60, .72)));
+
+        foreach (string file in new[] { "notas.txt", "guia.md", "rutina.py", "seguido.txt", "informe.docx", "tesis.docx", "sencillo.docx" }) await Grows(file, Reads);
+        await Grows("curso.pptx", (view, _) => Task.FromResult((string)((Button)view.FindName("SlideLabel")).Content == "Diapositiva 14 de 18"));
+        await Grows("dibujado.xlsx", (view, _) => Task.FromResult(Visuals((Grid)view.FindName("SheetGridHost")).OfType<SheetBoard>().FirstOrDefault()?.Lit.Current is (149, _)));
+        await Grows("pagina.html", async (view, _) => ((HtmlPreview)((Grid)view.FindName("HtmlHost")).Children[0]).Browser.CoreWebView2 is { } core
+            && await core.ExecuteScriptAsync("[...document.querySelectorAll('p')].some(p=>{const r=p.getBoundingClientRect();return p.textContent.includes('sensor de presion')&&r.top>=0&&r.bottom<=innerHeight})") == "true");
+        await Grows("columnas.pdf", (view, _) => Task.FromResult(PdfPassage(view, 14, .60, .72)));
 
         // A page is drawn even while the reader that works behind is busy with another file for a long time.
         await Try("PDF con el lector ocupado", async () =>

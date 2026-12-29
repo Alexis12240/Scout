@@ -11,6 +11,20 @@ using Scout.Core;
 
 internal static partial class Program
 {
+    /// <summary>Nine pages, and what is looked for only in the sixth, past its middle.</summary>
+    static void WriteFar(string path)
+    {
+        var writer = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
+        var font = writer.AddStandard14Font(UglyToad.PdfPig.Fonts.Standard14Fonts.Standard14Font.Helvetica);
+        for (int number = 1; number <= 9; number++)
+        {
+            var page = writer.AddPage(UglyToad.PdfPig.Content.PageSize.A4);
+            for (int i = 0; i < 45; i++)
+                page.AddText(number == 6 && i == 26 ? "El topacio azul se guarda en la caja del taller." : $"Renglon {i + 1} de la hoja {number}, sin novedad en el turno.", 10, new UglyToad.PdfPig.Core.PdfPoint(60, 800 - i * 17), font);
+        }
+        File.WriteAllBytes(path, writer.Build());
+    }
+
     /// <summary>The real window: the document at the side of the list, big, and back one step each time.</summary>
     static async Task Beside(string root)
     {
@@ -123,6 +137,30 @@ internal static partial class Program
                 await Task.Delay(400);
                 Save(window, "Grande-" + kind);
                 await Ask("BackFromPreview");
+            }
+
+            // A PDF at the side has its page small: big, the place that was found would be under what is seen.
+            string manual = Path.Combine(library, "Manual topacio.pdf");
+            WriteFar(manual);
+            await ((IndexStore)Get("store")!).UpdatePathsAsync([manual], [library]);
+            foreach (int wait in new[] { 0, 200, 1500 })
+            {
+                window.Results.SelectedItem = null;
+                window.QueryBox.Text = wait == 200 ? "topacio azul" : "topacio";
+                ((DispatcherTimer)Get("searchTimer")!).Stop();
+                await ((Task)typeof(MainWindow).GetMethod("RefreshResults", any)!.Invoke(window, [false])!).WaitAsync(TimeSpan.FromSeconds(20));
+                window.Results.SelectedItem = window.Results.Items.OfType<ResultItem>().Single(r => r.Hit.Path == manual);
+                for (int i = 0; i < 200 && !(Shown() is not null && Reading() == manual); i++) await Task.Delay(20);
+                await Task.Delay(wait);
+                if (wait == 1500) Save(window, "AlLado-pdf");
+                await Ask("ShowPreview");
+                int seen = 0;
+                for (int i = 0; i < 80 && seen < 6; i++) { seen = Shown() is { Beside: false } big && PdfPassage(big, 6, .55, .59) ? seen + 1 : 0; await Task.Delay(100); }
+                Save(window, $"Grande-pdf-{wait}");
+                Check(seen >= 6, $"Beside: a PDF made big after {wait} ms keeps in sight what was found");
+                await Ask("BackFromPreview");
+                await Task.Delay(500);
+                Check(Shown() is { Beside: true } side && PdfPassage(side, 6, .55, .59), $"Beside: and back at the side too, {wait}");
             }
 
             var film = new VideoStage();
