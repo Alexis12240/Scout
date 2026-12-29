@@ -54,11 +54,8 @@ internal static partial class Program
             await Twice("photo",async()=>{Call(window,"ShowPreview");await Until(()=>(bool)Get(window,"previewOpen")!,"the photo made big");await Task.Delay(700);},
                 async()=>{Call(window,"BackFromPreview");await Until(()=>!(bool)Get(window,"previewOpen")!,"back from the photo");await Task.Delay(700);});
             await Clear();
-<<<<<<< HEAD
-=======
             await CheckPreviewGrowth(window,Twice,Until,()=>Type("transitionprobe00"));
             await Clear();
->>>>>>> feature/cristal-transiciones
             await Twice("menu",async()=>{Call(window,"ShowActions");await Task.Delay(600);},async()=>{Call(Get(window,"actionPanel")!,"Close");await Task.Delay(500);});
             await Twice("settings",async()=>{Call(window,"Preferences");await Task.Delay(900);},async()=>{Call(window,"CloseInternalPage",true);await Task.Delay(600);});
             await Twice("notice",async()=>{Call(window,"Notify","Un aviso de prueba");await Task.Delay(700);},async()=>{Call(window,"HideNotice");await Task.Delay(600);});
@@ -98,12 +95,6 @@ internal static partial class Program
         }
         finally
         {
-<<<<<<< HEAD
-            small?.Finish();window.Hide();settings.EnabledWebWidgets=pages;settings.SemanticEnabled=semantic;Application.Current.Resources["UseAnimations"]=motion;
-            try{folder.Delete(true);}catch(IOException){}
-        }
-    }
-=======
             window.WindowState=WindowState.Normal;small?.Finish();window.Hide();settings.EnabledWebWidgets=pages;settings.SemanticEnabled=semantic;Application.Current.Resources["UseAnimations"]=motion;
             try{folder.Delete(true);}catch(IOException){}
         }
@@ -148,5 +139,4 @@ internal static partial class Program
         finally{island.SizeChanged-=Laid;CompositionTarget.Rendering-=Watch;}
         Call(window,"BackFromPreview");await until(()=>!(bool)Get(window,"previewOpen")!,"the list again");await Task.Delay(700);
     }
->>>>>>> feature/cristal-transiciones
 }
