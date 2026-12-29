@@ -11,6 +11,7 @@ public sealed class GlassLayers
 {
     static readonly DependencyPropertyDescriptor TintBrush = DependencyPropertyDescriptor.FromProperty(Border.BackgroundProperty, typeof(Border));
     static readonly DependencyPropertyDescriptor RimOpacity = DependencyPropertyDescriptor.FromProperty(UIElement.OpacityProperty, typeof(GlassRim));
+    static readonly DependencyPropertyDescriptor RimBoost = DependencyPropertyDescriptor.FromProperty(GlassRim.BoostProperty, typeof(GlassRim));
 
     readonly Border? tint;
     readonly GlassRim? rim;
@@ -84,7 +85,8 @@ public sealed class GlassLayers
         }
     }
 
-    public GlassMaterial Material => new(tint?.Background, blur, rim is { Flat: false } ? rim.Opacity : 0.0, rim?.Top ?? 0.0, shadow?.Shown ?? 0.0, Sides, touch, presence);
+    public GlassMaterial Material => new(tint?.Background, blur, rim is { Flat: false } ? rim.Opacity : 0.0, rim?.Top ?? 0.0, shadow?.Shown ?? 0.0, Sides, touch,
+        presence with { Light = presence.Light * (rim?.Boost ?? 1.0) });
 
     /// <summary>The tint and the edge are painted once: by the shader, or by their own layers when it has no picture to bend.</summary>
     internal void LetShaderPaint(bool shaded)
@@ -100,6 +102,7 @@ public sealed class GlassLayers
     {
         Follow(TintBrush, tint, on);
         Follow(RimOpacity, rim, on);
+        Follow(RimBoost, rim, on);
     }
 
     void Follow(DependencyPropertyDescriptor property, FrameworkElement? layer, bool on)

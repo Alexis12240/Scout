@@ -55,8 +55,8 @@ internal static class Program
         page.Backend="Pytorch";page.NativeDevice="CPU";page.RestoreEngineSettings(settings);
         Check(page.Backend=="LlamaCpp"&&page.NativeDevice=="Integrada"&&backendChoice.SelectedItem?.ToString()=="llama.cpp Q8 · experimental"&&saves==0,"Rejected backend change restores controls without another save");
         page.Modifiers=2;page.VirtualKey=0x41;page.RestoreHotkey(settings.HotkeyModifiers,settings.HotkeyKey);
-        var hotkeyEditor=controls.OfType<ShortcutEditor>().Single(c=>c.Name=="HotkeyCapture");
-        Check(page.Modifiers==6&&page.VirtualKey==0x50&&hotkeyEditor.Content is TextBlock ht&&ht.Text.StartsWith(Hotkeys.Describe(6,0x50),StringComparison.Ordinal),"Rejected shortcut restores snapshot and editor so later settings can save");
+        var hotkeyEditor=controls.OfType<ShortcutKeys>().Single(c=>c.Name=="HotkeyCapture");
+        Check(page.Modifiers==6&&page.VirtualKey==0x50&&hotkeyEditor.Chord==new KeyChord(6,0x50)&&Walk(hotkeyEditor).OfType<TextBlock>().Select(t=>t.Text).SequenceEqual(ShortcutMap.Caps(new(6,0x50),"es-MX")),"Rejected shortcut restores snapshot and editor so later settings can save");
         Check(!controls.OfType<Button>().Any(b=>b.Content?.ToString() is "Guardar cambios" or "Cancelar")&&controls.OfType<Button>().Any(b=>b.Content?.ToString()?.StartsWith("Listo")==true),"Immediate preferences have one completion action and no save/cancel pair");
         var motion=controls.OfType<CheckBox>().Single(c=>AutomationProperties.GetName(c)=="Movimiento");motion.IsChecked=true;
         Check(page.Animations&&saves==1&&page.Device=="CUDA"&&!page.Smooth&&page.BrandColor=="Coral","Motion toggle saves immediately without overwriting other sections");
@@ -181,9 +181,11 @@ internal static class Program
     static FrameworkElement MakeHeader(FrameworkElement content,string root)
     {
         XNamespace w="http://schemas.microsoft.com/winfx/2006/xaml/presentation",x="http://schemas.microsoft.com/winfx/2006/xaml";
-        var source=XDocument.Load(Path.Combine(root,"src/Scout.App/MainWindow.xaml"));var markup=new XElement(source.Descendants(w+"Grid").Single(e=>(string?)e.Attribute(x+"Name")=="HeaderDragRegion"));markup.SetAttributeValue(XNamespace.Xmlns+"x",x.NamespaceName);
+        var source=XDocument.Load(Path.Combine(root,"src/Scout.App/Ventana/MainWindow.xaml"));var markup=new XElement(source.Descendants(w+"Grid").Single(e=>(string?)e.Attribute(x+"Name")=="HeaderDragRegion"));markup.SetAttributeValue(XNamespace.Xmlns+"x",x.NamespaceName);
         foreach(var mascot in markup.Descendants().Where(e=>e.Name.LocalName=="MascotView").ToList())mascot.ReplaceWith(new XElement(w+"Image",new XAttribute(x+"Name","BrandMascot"),new XAttribute("Width",30),new XAttribute("Height",30),new XAttribute("VerticalAlignment","Center"),new XAttribute("IsHitTestVisible",false)));
         foreach(var halo in markup.Descendants().Where(e=>e.Name.LocalName=="ActivityHalo").ToList())halo.Remove();
+        // The music button keeps its size; Scout.Startup.Checks --entrance draws it.
+        foreach(var bars in markup.Descendants().Where(e=>e.Name.LocalName=="PlayingBars").ToList())bars.ReplaceWith(new XElement(w+"Border",new XAttribute("Width",36),new XAttribute("Height",32)));
         foreach(var imageSource in markup.Descendants(w+"Image").Attributes("Source").ToList())imageSource.Remove();
         foreach(var attr in markup.DescendantsAndSelf().Attributes().Where(a=>a.Name.LocalName is "MouseLeftButtonDown" or "TextChanged" or "Click" or "SelectionChanged").ToList())attr.Remove();
         var header=(Grid)XamlReader.Parse(markup.ToString());((Image)header.FindName("BrandMascot")).Source=BrandArt.Vector("ShellViolet");((Grid)header.FindName("SearchHeader")).Visibility=Visibility.Collapsed;((DockPanel)header.FindName("PageHeader")).Visibility=Visibility.Visible;((TextBlock)header.FindName("PageTitle")).Text="Apariencia";((ColumnDefinition)header.FindName("ModeColumn")).Width=new GridLength(0);

@@ -3,8 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text.Json;
-using System.Windows.Interop;
-using System.Windows.Threading;
+using Scout.KeyBridge.Loop;
 using Scout.Shell;
 namespace Scout.KeyBridge;
 
@@ -12,7 +11,7 @@ internal static class Program
 {
     internal const int UnacknowledgedTapThreshold=4;
     internal sealed record Configuration(string Sid,string Client);
-    static HwndSource? source;
+    static MessageWindow? source;
     static WindowsKey? capture;
     static Task lastCaptureTeardown=Task.CompletedTask;
     static DispatcherTimer? pollTimer;
@@ -62,8 +61,7 @@ internal static class Program
             if(config.Sid!=ScoutKeyBridgeProtocol.Sid||!Path.IsPathFullyQualified(config.Client))return 3;
             clientExecutable=config.Client;
             using var mutex=new Mutex(true,@"Local\Scout.KeyBridge."+ScoutKeyBridgeProtocol.Scope(config.Sid),out bool created);if(!created)return 0;
-            var parameters=new HwndSourceParameters("Scout.KeyBridge.v1"){ParentWindow=new IntPtr(-3),WindowStyle=0};
-            using var receiver=new HwndSource(parameters);source=receiver;receiver.AddHook(Message);
+            using var receiver=new MessageWindow("Scout.KeyBridge.v1",Message);source=receiver;
             if(!ChangeWindowMessageFilterEx(receiver.Handle,ScoutKeyBridgeProtocol.Message,1,IntPtr.Zero)||!ChangeWindowMessageFilterEx(receiver.Handle,ScoutKeyBridgeProtocol.ActivationTargetMessage,1,IntPtr.Zero))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
             var timer=pollTimer=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(250)};
             timer.Tick+=(_,_)=>Poll();timer.Start();
