@@ -200,7 +200,7 @@ internal static partial class Program
             raw.StartRecording();await Play();await Play();raw.StopRecording();
         }
         double less=10*Math.Log10(left/Math.Max(before,1e-9));Console.WriteLine($"microphone without what plays: {less:0.0} dB");
-        Check(before>1&&less<-10,$"microphone sound: what Windows plays is taken away ({less:0.0} dB, {before:0.0})");
+        Check(before>1&&less<-15,$"microphone sound: what Windows plays is taken away ({less:0.0} dB, {before:0.0})");
         await MusicGoesDown(wave);
         void Compare(string name,float[] heard,double least)
         {

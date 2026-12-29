@@ -671,7 +671,9 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     for (int i = 0; i < heard.Length; i++)
     {
         float echo = 0;
-        for (int d = 500; d < room.Length && d <= i; d++) echo += song[i - d] * room[d];
+        // After the pause the same sound comes nine samples later, as Windows does.
+        int later = i >= rate * 7 ? 9 : 0;
+        for (int d = 500; d < room.Length && d + later <= i; d++) echo += song[i - d - later] * room[d];
         heard[i] = echo + voice[i] + (Noise() * .0005f);
     }
 

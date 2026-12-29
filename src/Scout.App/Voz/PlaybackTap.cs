@@ -13,7 +13,7 @@ namespace Scout;
 /// played, and it gives nothing while nothing plays. It is never saved nor given to anything else.</summary>
 sealed class PlaybackTap : IDisposable
 {
-    const int WhilePlaying = 20, WhileQuiet = 100, LookAgain = 5000;
+    const int LookAgain = 5000;
     /// <summary>What Windows keeps for whoever comes late, in units of 100 ns.</summary>
     const long Buffer = 5_000_000;
 
@@ -60,7 +60,11 @@ sealed class PlaybackTap : IDisposable
             return; // What Windows mixes is always this.
         }
 
-        client.Initialize(AudioClientShareMode.Shared, AudioClientStreamFlags.Loopback, Buffer, 0, format, Guid.Empty);
+        client.Initialize(AudioClientShareMode.Shared, AudioClientStreamFlags.Loopback | AudioClientStreamFlags.EventCallback, Buffer, 0, format, Guid.Empty);
+        // Windows calls when there is something: nothing is spent while nothing plays, and the first piece is not late.
+        using var ready = new AutoResetEvent(false);
+        client.SetEventHandle(ready.SafeWaitHandle.DangerousGetHandle());
+        WaitHandle[] either = [leaving.WaitHandle, ready];
         AudioCaptureClient sound = client.AudioCaptureClient;
         client.Start();
         int frameBytes = format.BlockAlign, piece = format.SampleRate / 100;
@@ -69,10 +73,8 @@ sealed class PlaybackTap : IDisposable
         long looked = Environment.TickCount64;
         try
         {
-            bool playing = false;
-            while (!leaving.Wait(playing ? WhilePlaying : WhileQuiet))
+            while (WaitHandle.WaitAny(either, LookAgain) != 0)
             {
-                playing = false;
                 while (sound.GetNextPacketSize() > 0)
                 {
                     IntPtr data = sound.GetBuffer(out int frames, out AudioClientBufferFlags flags, out _, out long at);
@@ -108,8 +110,6 @@ sealed class PlaybackTap : IDisposable
                     {
                         sound.ReleaseBuffer(frames);
                     }
-
-                    playing = true;
                 }
 
                 if (Environment.TickCount64 - looked > LookAgain)

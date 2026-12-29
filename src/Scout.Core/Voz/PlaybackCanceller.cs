@@ -14,7 +14,10 @@ public sealed class PlaybackCanceller
     /// <summary>What is playing arrives a little after the microphone that hears it: the microphone waits this long.</summary>
     const int Wait = 768;
     const int Kept = Rate * 2;
-    const float Keep = .9995f;
+    /// <summary>How much of what it knows it still believes a moment later. With more, a small jump in the sound of Windows
+    /// took seconds to be learnt; with less, a voice over the song spoils it.</summary>
+    const float Keep = .998f;
+    const float Unsure = .1f;
     /// <summary>Arrivals looked at to know when a sample was heard: the earliest is the one nobody delayed.</summary>
     const int Arrivals = 24;
 
@@ -45,16 +48,12 @@ public sealed class PlaybackCanceller
     {
         lock (sync)
         {
-            foreach (var part in history.Concat(path).Append(work).Append(echo).Append(error))
+            foreach (var part in new[] { work, echo, error })
             {
                 Array.Clear(part);
             }
 
-            foreach (float[] part in doubt)
-            {
-                Array.Fill(part, 1f);
-            }
-
+            Forget();
             foreach (float[] sound in new[] { played, waiting, before, reference, block, voice, total })
             {
                 CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(sound.AsSpan()));
@@ -85,6 +84,7 @@ public sealed class PlaybackCanceller
             }
             else
             {
+                Forget();
                 for (long i = Math.Max(playedUntil, from - Kept); i < from; i++)
                 {
                     played[Slot(i)] = 0;
@@ -162,6 +162,7 @@ public sealed class PlaybackCanceller
         if (start is null || (arrivals < Arrivals && arrival < start - 80))
         {
             start = arrival;
+            Forget();
         }
 
         if (++arrivals < Arrivals)
@@ -171,11 +172,29 @@ public sealed class PlaybackCanceller
 
         if (Math.Abs(earliest - start.Value) > 80)
         {
+            Forget();
             start = earliest; // The microphone stopped for a while, or its clock is not the one of the computer.
         }
 
         arrivals = 0;
         earliest = long.MaxValue;
+    }
+
+    /// <summary>After a silence the same sound comes some samples earlier or later, and correcting what it knew took seconds:
+    /// from nothing it learns in half a second.</summary>
+    void Forget()
+    {
+        foreach (Complex[] part in path.Concat(history))
+        {
+            Array.Clear(part);
+        }
+
+        Array.Clear(voice);
+        powerIn = powerOut = 0;
+        foreach (float[] part in doubt)
+        {
+            Array.Fill(part, Unsure);
+        }
     }
 
     void Subtract(Span<float> microphone)
@@ -220,7 +239,7 @@ public sealed class PlaybackCanceller
         for (int k = 0; k < Bins; k++)
         {
             voice[k] = (.8f * voice[k]) + (.2f * Power(error[k]));
-            total[k] = (2 * voice[k]) + 1e-6f;
+            total[k] = voice[k] + 1e-6f;
         }
 
         for (int p = 0; p < Parts; p++)
@@ -262,6 +281,10 @@ public sealed class PlaybackCanceller
         if (powerOut < powerIn)
         {
             block.CopyTo(microphone);
+        }
+        else if (powerOut > powerIn * 1.5f)
+        {
+            Forget(); // It adds instead of taking away: the speakers, the volume or the place changed.
         }
     }
 
