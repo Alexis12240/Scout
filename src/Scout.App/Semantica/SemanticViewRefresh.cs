@@ -47,7 +47,7 @@ public partial class MainWindow
         {
             SemanticStore? legacy=null;
             if(view.LegacyPath is {} path&&File.Exists(path))legacy=await LegacySearchStoreAsync(path,token);
-            var media=await Task.Run(()=>new MultimodalStore(NativeMediaStorePath,coordinatorHealth),token);
+            var media=await Task.Run(()=>GetOrOpenMultimodalStore(NativeMediaStorePath),token);
             return (await view.Query.SearchAsync(store,view.Vectors,media,InSemanticScope,token,legacy,view.LegacyProfile)).ToList();
         }
         finally{backgroundSearchReads--;backgroundSearchLastUse=DateTime.UtcNow;}

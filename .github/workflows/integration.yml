@@ -104,6 +104,11 @@ jobs:
         if: always()
         timeout-minutes: 8
         run: dotnet run --project tests/Scout.Startup.Checks -c Release
+      # La lista abierta se actualiza sola cuando un archivo cambia, también con resultados por significado.
+      - name: Open list follows the files
+        if: always()
+        timeout-minutes: 4
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --catalog-live
       # Lo que se rompía en la laptop: páginas cortadas, preguntas del navegador, sitios perdidos y ventanas que no caben.
       - name: Flows that break and sizes
         if: always()

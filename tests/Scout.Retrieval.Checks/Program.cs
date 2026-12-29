@@ -194,6 +194,7 @@ try
         Check(joinedPlan.Contains("semantic_documents_profile",StringComparison.Ordinal)&&joinedPlan.Contains("semantic_chunks_path_nocase_ordinal",StringComparison.Ordinal),"GetSearchSnapshot join uses semantic_documents_profile and semantic_chunks_path_nocase_ordinal ("+joinedPlan+")");
     }
     IncrementalSnapshotChecks.Run(temp,Check);
+    await ReadyIndexChecks.Run(temp,Check);
     await NameVectorChecks.RunAsync(temp,Check);
     SearchPerformanceChecks.Run(temp,Check);
     Console.WriteLine($"{checks}/{checks} checks passed; SIMD={Vector.IsHardwareAccelerated}, lanes={Vector<float>.Count}");
