@@ -153,7 +153,7 @@ internal static class Program
    var lists=new List<ListBox>();
    foreach(int selected in new[]{0,1})
    {
-    var rows=(ListBox)XamlReader.Parse(source.ToString());rows.Background=Brushes.Transparent;rows.BorderThickness=new Thickness(0);
+    var rows=(ListBox)XamlReader.Parse(source.ToString().Replace("\"clr-namespace:Scout.Glass\"","\"clr-namespace:Scout.Glass;assembly="+typeof(Scout.Glass.RowInTurn).Assembly.GetName().Name+"\""));rows.Background=Brushes.Transparent;rows.BorderThickness=new Thickness(0);
     rows.ItemsSource=new[]{new TestRow("Presupuesto 2026.xlsx","Documentos","Archivo",true),new TestRow("Presupuesto viejo.xlsx","Documentos","Archivo",false),new TestRow("Presupuestos","Documentos","Carpeta",false)};
     rows.SelectedIndex=selected;lists.Add(rows);
     sheet.Children.Add(new Border{Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Padding=new Thickness(0,12,0,12),Child=rows});

@@ -13,7 +13,7 @@ namespace Scout.Glass;
 /// else that is moving: each frame makes the ones it has time for, from the top. Meanwhile the row already has its place,
 /// its height and its selection.
 /// </summary>
-sealed class RowInTurn : Decorator
+public sealed class RowInTurn : Decorator
 {
     /// <summary>What a frame may spend on rows. At 144 Hz a frame lasts almost 7 ms and the glass needs the rest.</summary>
     internal const double FrameMs = 2.5;
