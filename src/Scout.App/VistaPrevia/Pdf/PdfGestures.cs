@@ -67,7 +67,7 @@ public partial class PreviewView
     void QueuePdfZoom(int delta,Point point)
     {
         if(delta==0)return;
-        pdfSmooth?.Stop();pdfZoomActive=true;pdfRenderTimer.Stop();
+        MovedByHand();pdfSmooth?.Stop();pdfZoomActive=true;pdfRenderTimer.Stop();
         pdfZoomTarget=PdfZoomMath.FromWheel(pdfZoomTarget??zoom,delta);pdfZoomPoint=point;
         pdfZoomIdleTimer.Stop();pdfZoomIdleTimer.Start();
         if(pdfZoomFramePending)return;

@@ -878,6 +878,7 @@ public partial class PreviewView
         ShowSlideNumber(index);
         var entry = slideEntries[index];
         SlidesScroller.ScrollIntoView(entry);
+        Keep(() => JumpToSlideIndex(index));
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             if (ScrollerOf(SlidesScroller) is { } view && SlidesScroller.ItemContainerGenerator.ContainerFromItem(entry) is UIElement card && view.IsAncestorOf(card))
@@ -898,6 +899,7 @@ public partial class PreviewView
         ShowCount();
         DrawSlideTicks();
         SlidesScroller.ScrollIntoView(entry);
+        Keep(() => { if (index == currentSlideMatchIndex) JumpToSlideMatch(index); });
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             if (index != currentSlideMatchIndex || mark is null || ScrollerOf(SlidesScroller) is not { } view) return;
@@ -1040,7 +1042,11 @@ public partial class PreviewView
         {
             SelectExcelSheet(cell.Sheet);
             ShowCount();
-            if (activeSheetList is { } list && activeSheetRows is { } rows && cell.Row < rows.Count) list.ScrollIntoView(rows[cell.Row]);
+            if (activeSheetList is { } list && activeSheetRows is { } rows && cell.Row < rows.Count)
+            {
+                list.ScrollIntoView(rows[cell.Row]);
+                Keep(() => { if (ReferenceEquals(list, activeSheetList)) list.ScrollIntoView(rows[cell.Row]); });
+            }
             return;
         }
         int start = place is { } there ? excelMatches.IndexOf(there) : excelMatches.FindIndex(m => m.SheetIndex >= fromSheet);
@@ -1280,6 +1286,7 @@ public partial class PreviewView
         ShowCount();
         DrawSheetTicks();
         list.ScrollIntoView(rows[row]);
+        Keep(() => { if (index == currentExcelMatchIndex) JumpToCellMatch(index); });
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             if (index != currentExcelMatchIndex || !ReferenceEquals(list, activeSheetList)) return;

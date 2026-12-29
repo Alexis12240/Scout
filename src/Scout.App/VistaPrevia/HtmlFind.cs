@@ -35,6 +35,31 @@ internal static class HtmlFind
         (terms, by, place) => {
           const key = Symbol.for('scout.find'), none = [-1, 0, false];
           if (!window.CSS || !CSS.highlights || !document.body) return none;
+          const centre = range => {
+            // The paragraph first, for the boxes that scroll on their own, and then the place itself.
+            range.startContainer.parentElement.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+            const spot = range.getBoundingClientRect();
+            window.scrollBy({ top: spot.top + spot.height / 2 - innerHeight / 2, behavior: 'instant' });
+          };
+          // With another size, what was found stays in sight if it was.
+          const sight = window[Symbol.for('scout.sight')] ??= (() => {
+            const kept = { range: null, seen: false };
+            let size = innerWidth + 'x' + innerHeight;
+            const usable = () => kept.range?.startContainer.isConnected;
+            addEventListener('scroll', () => {
+              if (size !== innerWidth + 'x' + innerHeight || !usable()) return;
+              const spot = kept.range.getBoundingClientRect();
+              kept.seen = spot.bottom > 0 && spot.top < innerHeight;
+            }, { passive: true });
+            addEventListener('resize', () => {
+              size = innerWidth + 'x' + innerHeight;
+              if (kept.seen && usable() && innerHeight > 0) kept.centre(kept.range);
+            });
+            return kept;
+          })();
+          sight.centre = centre;
+          const goTo = range => { sight.range = range; centre(range); sight.seen = true; };
+          if (terms) { sight.range = null; sight.seen = false; }
           const search = words => {
             const maxText = 2000000, maxMatches = 5000;
             const nodes = [], owner = [], spots = [], blocks = new Map(), seen = new Map();
@@ -107,9 +132,7 @@ internal static class HtmlFind
                 const here = new Range();
                 here.setStart(...start);
                 here.setEnd(start[0], Math.min(start[0].length, start[1] + 1));
-                start[0].parentElement.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
-                const spot = here.getBoundingClientRect();
-                window.scrollBy({ top: spot.top + spot.height / 2 - innerHeight / 2, behavior: 'instant' });
+                goTo(here);
               }
             }
           }
@@ -137,10 +160,7 @@ internal static class HtmlFind
           const now = ranges[state.current], strong = new Highlight(now);
           strong.priority = 1;
           CSS.highlights.set('scout-current', strong);
-          // The paragraph first, for the boxes that scroll on their own, and then the match itself.
-          now.startContainer.parentElement.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
-          const spot = now.getBoundingClientRect();
-          window.scrollBy({ top: spot.top + spot.height / 2 - innerHeight / 2, behavior: 'instant' });
+          goTo(now);
           return [state.current, total, state.partial];
         }
         """;
