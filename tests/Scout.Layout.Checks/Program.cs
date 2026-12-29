@@ -20,7 +20,7 @@ internal static class Program
         resources.SetAttributeValue(XNamespace.Xmlns+"x",x.NamespaceName);
         foreach(var source in resources.Descendants().Attributes("Source"))source.Value=new Uri(Path.Combine(root,source.Value)).AbsoluteUri;
         application.Resources=(ResourceDictionary)XamlReader.Parse(resources.ToString());
-        var xml=XDocument.Load(Path.Combine(root,"ActionPanel.xaml"));
+        var xml=XDocument.Load(Path.Combine(root,"Piezas","ActionPanel.xaml"));
         xml.Root!.Attribute(x+"Class")!.Remove();
         foreach(var attr in xml.Descendants().Attributes().Where(a=>a.Name.LocalName is "PreviewKeyDown" or "MouseLeftButtonUp" or "TextChanged").ToList())attr.Remove();
         var panel=(UserControl)XamlReader.Parse(xml.ToString());
@@ -96,7 +96,7 @@ internal static class Program
     }
     static void CheckStatusView(string root,XNamespace w,XNamespace x)
     {
-        var xml=XDocument.Load(Path.Combine(root,"StatusView.xaml"));xml.Root!.Attribute(x+"Class")!.Remove();
+        var xml=XDocument.Load(Path.Combine(root,"Ajustes","StatusView.xaml"));xml.Root!.Attribute(x+"Class")!.Remove();
         // The ring is compiled app code; loose XAML keeps its 72 px footprint.
         foreach(var ring in xml.Descendants().Where(e=>e.Name.LocalName=="StatusRing").ToList())
             ring.ReplaceWith(new XElement(w+"Ellipse",new XAttribute(x+"Name",(string)ring.Attribute(x+"Name")!),new XAttribute("Width",72),new XAttribute("Height",72),new XAttribute("Stroke","Gray"),new XAttribute("StrokeThickness",7)));
@@ -124,12 +124,14 @@ internal static class Program
     {
         var icons=(ResourceDictionary)XamlReader.Load(File.OpenRead(Path.Combine(root,"Assets/Controls/Lucide.xaml")));
         foreach(var key in new[]{"LauncherIcon","BackIcon","ReloadIcon","CloseIcon","SettingsIcon","ExternalIcon"})Application.Current.Resources[key]=icons[key];
-        var window=XDocument.Load(Path.Combine(root,"MainWindow.xaml"));
+        var window=XDocument.Load(Path.Combine(root,"Ventana","MainWindow.xaml"));
         var header=new XElement(window.Descendants(w+"Grid").Single(e=>(string?)e.Attribute(x+"Name")=="HeaderDragRegion"));
         header.SetAttributeValue(XNamespace.Xmlns+"x",x.NamespaceName);
         // Match the mascot's production IsHitTestVisible=false without creating timers.
         foreach(var mascot in header.Descendants().Where(e=>e.Name.LocalName=="MascotView").ToList())
             mascot.ReplaceWith(new XElement(w+"Border",new XAttribute("Width",30),new XAttribute("Height",30),new XAttribute("IsHitTestVisible",false)));
+        // The music button keeps its size; Scout.Startup.Checks --entrance draws it.
+        foreach(var bars in header.Descendants().Where(e=>e.Name.LocalName=="PlayingBars").ToList())bars.ReplaceWith(new XElement(w+"Border",new XAttribute("Width",36),new XAttribute("Height",32)));
         foreach(var source in header.Descendants().Where(e=>e.Name.LocalName=="Image").Attributes("Source").ToList())source.Remove();
         foreach(var attr in header.DescendantsAndSelf().Attributes().Where(a=>a.Name.LocalName is "MouseLeftButtonDown" or "TextChanged" or "Click" or "SelectionChanged").ToList())attr.Remove();
         foreach(var halo in header.Descendants().Where(e=>e.Name.LocalName=="ActivityHalo"))halo.Name=XName.Get("ActivityHalo","clr-namespace:Scout;assembly=Scout.Layout.Checks");
@@ -158,7 +160,7 @@ internal static class Program
     static void CheckOpticalAndTypographyGuards(string root,XNamespace w,XNamespace x)
     {
         // L-01: Zero legacy Segoe MDL2 Assets references in MainWindow.xaml or PreferencesWindow.cs.
-        foreach(var file in new[]{"MainWindow.xaml","PreferencesWindow.cs"})
+        foreach(var file in new[]{"Ventana/MainWindow.xaml","Ajustes/PreferencesWindow.cs"})
         {
             var text=File.ReadAllText(Path.Combine(root,file));
             if(text.Contains("Segoe MDL2 Assets",StringComparison.OrdinalIgnoreCase))
@@ -166,7 +168,7 @@ internal static class Program
         }
 
         // L-04: Zero expensive WPF effects inside the virtualized Results ListBox templates.
-        var window=XDocument.Load(Path.Combine(root,"MainWindow.xaml"));
+        var window=XDocument.Load(Path.Combine(root,"Ventana","MainWindow.xaml"));
         var results=window.Descendants(w+"ListBox").Single(e=>(string?)e.Attribute(x+"Name")=="Results");
         var forbiddenEffects=new HashSet<string>(StringComparer.Ordinal){"BlurEffect","DropShadowEffect","ShaderEffect"};
         var badEffect=results.Descendants().FirstOrDefault(e=>forbiddenEffects.Contains(e.Name.LocalName));
@@ -181,7 +183,7 @@ internal static class Program
                 throw new Exception($"Element '{name}' has non-uniform CornerRadius '{raw}'.");
             return radius;
         }
-        var actionPanelXml=XDocument.Load(Path.Combine(root,"ActionPanel.xaml"));
+        var actionPanelXml=XDocument.Load(Path.Combine(root,"Piezas","ActionPanel.xaml"));
         var actionOuter=ParseRadius(actionPanelXml.Descendants(w+"Border").Single(e=>(string?)e.Attribute(x+"Name")=="PanelSurface"),"PanelSurface");
         foreach(var innerName in new[]{"SearchFrame","ItemChrome"})
         {

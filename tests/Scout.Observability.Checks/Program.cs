@@ -59,6 +59,13 @@ try
     if (merged.Ui?.DispatcherLoop is not { TotalSamples: 4, Lag50MsCount: 3, Lag250MsCount: 2, Stall1500MsCount: 1 } || merged.Ui.ShowToPaint is not { TotalSamples: 1 })
         throw new Exception("Cross-restart UI latency merge failed");
 
+    // What earlier runs saved must not look like this run.
+    var today = restarted.ThisRun!.Snapshot();
+    if (today.Stages.Single() is not { Stage: SearchStage.Lexical, Samples: 1, P50Milliseconds: 50 } || today.History is not { Length: 1 } || today.Ui is not null)
+        throw new Exception("Saved history leaked into this run's measurements");
+    if (SearchTelemetry.LoadOrCreate(path, windowSize: 3).ThisRun!.Snapshot().Stages.Length != 0)
+        throw new Exception("A run without searches must not report any");
+
     // Corrupt file must fail safe without throwing.
     File.WriteAllText(path, "{broken json");
     if (new SearchTelemetry(3).LoadSnapshot(path))
