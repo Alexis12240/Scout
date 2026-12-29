@@ -58,8 +58,15 @@ internal static unsafe class GraphicsLedger
 
     static void Note(IntPtr thing,string kind,uint width,uint height,uint usage,long bytes)
     {
+        IntPtr real=thing;
         var table=*(IntPtr**)thing;
-        lock(sizes)
+        // Its last hold may be let go of through a part of it, so what is counted is a mark that goes with it. A window is not marked.
+        if(kind!="window")
+        {
+            var mark=(IntPtr*)NativeMemory.Alloc((nuint)(sizeof(IntPtr)*2));mark[0]=(IntPtr)marks;mark[1]=1;
+            thing=(IntPtr)mark;
+        }
+        else lock(sizes)
             if(!givesBack.ContainsKey((IntPtr)table))
             {
                 givesBack[(IntPtr)table]=table[2];
@@ -69,6 +76,33 @@ internal static unsafe class GraphicsLedger
         alive[thing]=new(kind,width,height,usage,bytes);
         long now=Interlocked.Add(ref total,bytes);if(now>Interlocked.Read(ref peak))Interlocked.Exchange(ref peak,now);
         Interlocked.Increment(ref made);Interlocked.Add(ref madeBytes,bytes);sizes.AddOrUpdate((kind,width,height),1,(_,n)=>n+1);
+        if(real==thing)return;
+        var name=mine;
+        ((delegate* unmanaged[Stdcall]<IntPtr,Guid*,IntPtr,uint,uint,int>)(*(IntPtr**)real)[4])(real,&name,thing,(uint)sizeof(IntPtr),1);
+        // From here on only the texture holds it.
+        ((delegate* unmanaged[Stdcall]<IntPtr,uint>)marks[2])(thing);
+    }
+
+    static readonly IntPtr* marks=Marks();
+    static readonly Guid mine=new("5b0e6a0f-6f0d-4d5e-9d0a-3a1b7c2f8e11");
+    static IntPtr* Marks()
+    {
+        var table=(IntPtr*)NativeMemory.Alloc((nuint)(sizeof(IntPtr)*3));
+        table[0]=(IntPtr)(delegate* unmanaged[Stdcall]<IntPtr,Guid*,IntPtr*,int>)&MarkAsked;
+        table[1]=(IntPtr)(delegate* unmanaged[Stdcall]<IntPtr,uint>)&MarkHeld;
+        table[2]=(IntPtr)(delegate* unmanaged[Stdcall]<IntPtr,uint>)&MarkLeft;
+        return table;
+    }
+    [UnmanagedCallersOnly(CallConvs=[typeof(CallConvStdcall)])]
+    static int MarkAsked(IntPtr self,Guid* what,IntPtr* answer){*answer=IntPtr.Zero;return unchecked((int)0x80004002);}
+    [UnmanagedCallersOnly(CallConvs=[typeof(CallConvStdcall)])]
+    static uint MarkHeld(IntPtr self)=>(uint)Interlocked.Increment(ref ((long*)self)[1]);
+    [UnmanagedCallersOnly(CallConvs=[typeof(CallConvStdcall)])]
+    static uint MarkLeft(IntPtr self)
+    {
+        long left=Interlocked.Decrement(ref ((long*)self)[1]);
+        if(left==0){if(alive.TryRemove(self,out var gone))Interlocked.Add(ref total,-gone.Bytes);NativeMemory.Free((void*)self);}
+        return (uint)left;
     }
 
     [UnmanagedCallersOnly(CallConvs=[typeof(CallConvStdcall)])]
