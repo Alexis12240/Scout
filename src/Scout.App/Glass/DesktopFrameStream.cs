@@ -20,6 +20,19 @@ public sealed unsafe class DesktopFrameStream : IDisposable
     const int IdleWaitMs = 33;
     const int HotWaitMs = 3;
     const int RetryMs = 500;
+    const int InsideMs = 100;
+
+    /// <summary>With the desktop still for this long, what keeps waking this thread is Scout drawing itself.</summary>
+    const int SettledMs = 120;
+
+    /// <summary>The same while something moves behind, such as a film: its next frame is at least this far.</summary>
+    const int BetweenMs = 8;
+
+    /// <summary>Time between two looks at a still desktop while Scout draws.</summary>
+    const int EchoMs = 33;
+
+    /// <summary>How far under a page the glass around it still reaches, in DIPs: what the lens bends plus its blur.</summary>
+    const double PageShore = 60.0;
 
     static readonly Guid IidFactory1 = new("770aae78-f26f-4dba-a829-253c83d1b387");
     static readonly Guid IidOutput1 = new("00cddea8-939b-4b83-a340-a685226666cc");
@@ -79,11 +92,17 @@ public sealed unsafe class DesktopFrameStream : IDisposable
     static extern int D3D11CreateDevice(IntPtr adapter, int driverType, IntPtr software, uint flags, IntPtr levels,
         uint levelCount, uint sdkVersion, out IntPtr device, out int level, out IntPtr context);
 
+    /// <summary>One run of the capture thread. A stopped one never comes back to life; the next has its own.</summary>
+    sealed class Turn { public volatile bool Running = true; }
+
+    // The last thread told to stop, of any stream: Windows lets a process duplicate a screen once at a time.
+    static Thread? leaving;
+
     readonly object gate = new();
     readonly AutoResetEvent wake = new(false);
     readonly Action frameReady;
     Thread? worker;
-    volatile bool running;
+    Turn? turn;
     volatile bool hot;
     double blur = BackdropCopy.Blur;
     volatile bool disposed;
@@ -95,12 +114,17 @@ public sealed unsafe class DesktopFrameStream : IDisposable
     Drawing.Rectangle softArea;
     long frontSequence;
 
+    IntPtr[] pages = [];
+
     // Worker-thread state.
+    Turn? serving;
     IntPtr device, context, duplication, desktopTexture, stagingTexture;
     Drawing.Rectangle outputBounds;
     int stagingWidth, stagingHeight;
     bool desktopValid;
     long retryAt;
+    long insideAt;
+    bool insideOwed;
     byte[] metadata = [];
     LiquidBackdropCapture.NativeDibBuffer? gdi;
 
@@ -126,22 +150,35 @@ public sealed unsafe class DesktopFrameStream : IDisposable
             return;
         lock (gate)
             requested = region;
-        if (running)
+        if (turn is { Running: true })
         {
             wake.Set();
             return;
         }
-        // A worker that is still winding down must finish before a new one owns the GPU objects.
-        worker?.Join();
-        running = true;
-        worker = new Thread(Run) { IsBackground = true, Name = "scout-glass", Priority = ThreadPriority.AboveNormal };
+        // A worker that is still winding down must finish before a new one owns the GPU objects. The new worker waits
+        // for it, never the caller: that is the window's thread, and a busy graphics driver would freeze it.
+        Thread? before = worker, other = Volatile.Read(ref leaving);
+        var mine = turn = new Turn();
+        worker = new Thread(() =>
+        {
+            before?.Join();
+            other?.Join();
+            Run(mine);
+        }) { IsBackground = true, Name = "scout-glass", Priority = ThreadPriority.AboveNormal };
         worker.Start();
     }
+
+    /// <summary>Windows of Scout that hold a web page. They are opaque and out of the picture, but Windows reports their area
+    /// as changed with every frame of the page.</summary>
+    internal IntPtr[] Pages { get => Volatile.Read(ref pages); set => Volatile.Write(ref pages, value); }
 
     /// <summary>Stops delivering and releases the GPU duplication.</summary>
     public void Stop()
     {
-        running = false;
+        if (turn is not { } current)
+            return;
+        current.Running = false;
+        Volatile.Write(ref leaving, worker);
         wake.Set();
     }
 
@@ -149,7 +186,8 @@ public sealed unsafe class DesktopFrameStream : IDisposable
     public double Blur { get => Volatile.Read(ref blur); set => Volatile.Write(ref blur, value); }
 
     /// <summary>One frame: the desktop as it is and its blurred copy, each with the part of the screen it covers.</summary>
-    internal delegate void FrameReader(int[] pixels, Drawing.Rectangle region, BackdropCopy soft, Drawing.Rectangle softArea);
+    /// <returns>False when it could not be taken yet; the frame stays unread.</returns>
+    internal delegate bool FrameReader(int[] pixels, Drawing.Rectangle region, BackdropCopy soft, Drawing.Rectangle softArea);
 
     /// <summary>Hands the newest frame to <paramref name="consume"/> if it is newer than <paramref name="seen"/>.</summary>
     internal bool TryRead(ref long seen, FrameReader consume)
@@ -158,27 +196,61 @@ public sealed unsafe class DesktopFrameStream : IDisposable
         {
             if (frontSequence == seen || frontRegion.IsEmpty)
                 return false;
+            if (!consume(front, frontRegion, frontSoft, softArea))
+                return false;
             seen = frontSequence;
-            consume(front, frontRegion, frontSoft, softArea);
             return true;
         }
     }
+
+    /// <summary>When Windows put the newest frame on the screen, as a <see cref="Stopwatch"/> timestamp. Zero when it is not known.</summary>
+    internal long PresentedAt
+    {
+        get
+        {
+            lock (gate)
+                return frontPresentedAt;
+        }
+    }
+
+    long presentedAt, frontPresentedAt;
+
+    /// <summary>How light the newest frame is behind a rectangle of the screen. Null without a frame there.</summary>
+    internal BackdropSample? Sample(Drawing.Rectangle screen)
+    {
+        lock (gate)
+        {
+            if (frontRegion.IsEmpty)
+                return null;
+            fixed (int* pixels = front)
+                return BackdropSample.Read((IntPtr)pixels, frontRegion.Width * 4, frontRegion.Width, frontRegion.Height,
+                    screen.Left - frontRegion.X, screen.Top - frontRegion.Y, screen.Right - frontRegion.X, screen.Bottom - frontRegion.Y);
+        }
+    }
+
+    /// <summary>How long to leave the desktop alone after a look that found nothing new. Every frame that Scout draws counts as
+    /// a change for Windows, which then composes the screen once more without Scout and copies it: at 144 Hz that takes from the
+    /// graphics card the time that the frames of Scout need. A look that does find something new is
+    /// followed by the next one at once.</summary>
+    internal static int EchoWait(TimeSpan sinceChange, bool hot) => hot ? 0 : sinceChange.TotalMilliseconds < SettledMs ? BetweenMs : EchoMs;
 
     public void Dispose()
     {
         if (disposed)
             return;
         disposed = true;
+        // The worker releases what it owns when it ends.
         Stop();
-        worker?.Join(1000);
     }
 
-    void Run()
+    void Run(Turn mine)
     {
+        serving = mine;
         Drawing.Rectangle delivered = Drawing.Rectangle.Empty;
+        long newAt = Stopwatch.GetTimestamp();
         try
         {
-            while (running)
+            while (mine.Running)
             {
                 Drawing.Rectangle region;
                 lock (gate)
@@ -204,24 +276,30 @@ public sealed unsafe class DesktopFrameStream : IDisposable
                     continue;
                 }
 
-                bool changed = region != delivered;
+                bool changed = region != delivered || insideOwed && Stopwatch.GetTimestamp() >= insideAt;
                 int wait = changed && desktopValid ? 0 : hot ? HotWaitMs : IdleWaitMs;
                 if (!Acquire(wait, region, ref changed))
                 {
                     ReleaseDuplication();
                     continue;
                 }
-                if (changed && desktopValid && ReadDuplicated(region, region != delivered))
+                if (!changed || !desktopValid)
+                    continue;
+                if (ReadDuplicated(region, region != delivered))
                 {
                     delivered = region;
+                    newAt = Stopwatch.GetTimestamp();
                     frameReady();
                 }
+                // A new region wakes it at once.
+                else if (EchoWait(Stopwatch.GetElapsedTime(newAt), hot) is > 0 and var pause)
+                    wake.WaitOne(pause);
             }
         }
         catch (Exception ex)
         {
             FailureLog.RecordTolerated(ex, "glass-stream");
-            running = false;
+            mine.Running = false;
             Failed = true;
             frameReady();
         }
@@ -353,6 +431,8 @@ public sealed unsafe class DesktopFrameStream : IDisposable
                 return false;
             ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, void>)Slot(context, 47))(context, desktopTexture, texture);
             Marshal.Release(texture);
+            if (info.LastPresentTime != 0)
+                presentedAt = info.LastPresentTime;
             changed |= !desktopValid || Touches(info, region);
             desktopValid = true;
             return true;
@@ -391,6 +471,58 @@ public sealed unsafe class DesktopFrameStream : IDisposable
         return false;
     }
 
+    /// <summary>The part of a page so far from its edge that no glass shows what is behind it.</summary>
+    internal static Drawing.Rectangle Inside(Drawing.Rectangle page, double scale)
+    {
+        int shore = (int)Math.Ceiling(PageShore * scale);
+        return page.Width <= 2 * shore || page.Height <= 2 * shore ? Drawing.Rectangle.Empty : Drawing.Rectangle.Inflate(page, -shore, -shore);
+    }
+
+    Drawing.Rectangle Hidden(Drawing.Rectangle visible)
+    {
+        var largest = Drawing.Rectangle.Empty;
+        foreach (IntPtr page in Pages)
+        {
+            if (!IsWindowVisible(page) || !GetWindowRect(page, out var rect))
+                continue;
+            var inside = Drawing.Rectangle.Intersect(visible,
+                Inside(Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom), GetDpiForWindow(page) / 96.0));
+            if ((long)inside.Width * inside.Height > (long)largest.Width * largest.Height)
+                largest = inside;
+        }
+        return largest;
+    }
+
+    /// <summary>Whether two pictures of the same size match, without looking inside <paramref name="skip"/>.</summary>
+    internal static bool Same(ReadOnlySpan<int> one, int oneStride, ReadOnlySpan<int> other, int otherStride, int width, int height, Drawing.Rectangle skip)
+    {
+        for (int row = 0; row < height; row++)
+        {
+            var a = one.Slice(row * oneStride, width);
+            var b = other.Slice(row * otherStride, width);
+            bool same = row >= skip.Top && row < skip.Bottom
+                ? a[..skip.Left].SequenceEqual(b[..skip.Left]) && a[skip.Right..].SequenceEqual(b[skip.Right..])
+                : a.SequenceEqual(b);
+            if (!same)
+                return false;
+        }
+        return true;
+    }
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool IsWindowVisible(IntPtr window);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool GetWindowRect(IntPtr window, out NativeRect rect);
+
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("user32.dll")]
+    static extern uint GetDpiForWindow(IntPtr window);
+
     int[] BackBuffer(Drawing.Rectangle region)
     {
         int length = region.Width * region.Height;
@@ -406,10 +538,14 @@ public sealed unsafe class DesktopFrameStream : IDisposable
         backSoft.Update(back, region.Width, visible.X - region.X, visible.Y - region.Y, visible.Width, visible.Height, Blur);
         lock (gate)
         {
+            // Stopped while reading: this frame is of another moment.
+            if (serving is { Running: false })
+                return;
             (front, back) = (back, front);
             (frontSoft, backSoft) = (backSoft, frontSoft);
             softArea = visible;
             frontRegion = region;
+            frontPresentedAt = IsDuplicating ? presentedAt : 0;
             frontSequence++;
         }
     }
@@ -441,17 +577,35 @@ public sealed unsafe class DesktopFrameStream : IDisposable
         Mapped mapped;
         if (((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, int, uint, Mapped*, int>)Slot(context, 14))(context, stagingTexture, 0, 1, 0, &mapped) < 0)
             return false;
+        int x = visible.X - region.X, y = visible.Y - region.Y;
+        long now = Stopwatch.GetTimestamp();
+        // Windows reports the area of an excluded window as changed whenever that window redraws. Without this check
+        // every frame Scout draws would bring another identical one and it would never come to rest. It is compared where
+        // it is, before copying anything: a page with a video asks for it on every one of its frames.
+        if (!moved && front.Length == region.Width * region.Height)
+        {
+            var skip = now < insideAt ? Hidden(visible) : Drawing.Rectangle.Empty;
+            if (!skip.IsEmpty)
+                skip.Offset(-visible.X, -visible.Y);
+            int pitch = (int)(mapped.RowPitch / sizeof(int));
+            if (Same(new ReadOnlySpan<int>((void*)mapped.Data, pitch * (visible.Height - 1) + visible.Width), pitch,
+                front.AsSpan(y * region.Width + x), region.Width, visible.Width, visible.Height, skip))
+            {
+                ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, void>)Slot(context, 15))(context, stagingTexture, 0);
+                insideOwed = !skip.IsEmpty;
+                if (skip.IsEmpty)
+                    insideAt = now + Stopwatch.Frequency * InsideMs / 1000;
+                return false;
+            }
+        }
+        insideOwed = false;
+        insideAt = now + Stopwatch.Frequency * InsideMs / 1000;
         int[] target = BackBuffer(region);
         if (visible != region)
             Array.Clear(target);
-        int x = visible.X - region.X, y = visible.Y - region.Y;
         for (int row = 0; row < visible.Height; row++)
             new ReadOnlySpan<int>((byte*)mapped.Data + row * mapped.RowPitch, visible.Width).CopyTo(target.AsSpan((y + row) * region.Width + x));
         ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, void>)Slot(context, 15))(context, stagingTexture, 0);
-        // Windows reports the area of an excluded window as changed whenever that window redraws. Without this check
-        // every frame Scout draws would bring another identical one and it would never come to rest.
-        if (!moved && target.AsSpan().SequenceEqual(front))
-            return false;
         Publish(region);
         return true;
     }
