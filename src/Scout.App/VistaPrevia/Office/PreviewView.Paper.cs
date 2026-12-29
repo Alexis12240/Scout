@@ -49,7 +49,12 @@ public partial class PreviewView
         }
         scroller.Content = column;
         // Another width leaves the matches at another height.
-        scroller.ScrollChanged += (_, e) => { if (e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0) DrawPaperTicks(); };
+        scroller.ScrollChanged += (_, e) =>
+        {
+            if (e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0) DrawPaperTicks();
+            // Only going to a match moves the pages without another size and without somebody moving them.
+            else if (e.VerticalChange != 0 && !goingToPaper && keep is not null) leftAt ??= e.VerticalOffset - e.VerticalChange;
+        };
         PaperHost.Children.Clear();
         PaperHost.Children.Add(scroller);
         PaperHost.Children.Add(paperTicks);
@@ -91,7 +96,7 @@ public partial class PreviewView
         {
             if (token.IsCancellationRequested || cancellation.IsCancellationRequested) return;
             if (currentPaperMatch >= 0) JumpToPaperMatch(currentPaperMatch);
-            else if (found is not null) board.Bring(found.Piece, found.Start);
+            else if (found is not null) BringPaper(found.Piece, found.Start);
             PaintPaperPlace();
             DrawPaperTicks();
         }, DispatcherPriority.Loaded);
@@ -111,10 +116,21 @@ public partial class PreviewView
         if (wordBoard is not { } board || index < 0 || index >= paperMatches.Count) return;
         currentPaperMatch = index;
         board.Choose(index);
-        board.Bring(paperMatches[index].Piece, paperMatches[index].Start);
+        BringPaper(paperMatches[index].Piece, paperMatches[index].Start);
         ShowCount();
         DrawPaperTicks();
         PaintPaperPlace();
+    }
+
+    bool goingToPaper;
+
+    void BringPaper(int piece, int start)
+    {
+        if (wordBoard is not { } board) return;
+        goingToPaper = true;
+        board.Bring(piece, start);
+        goingToPaper = false;
+        Keep(() => BringPaper(piece, start));
     }
 
     string PaperPlace() => wordBoard is not { Pages: > 0 } board ? "" : UiText.Get(UiStrings.PreviewPageStarts, board.Page + 1) + " " + UiText.Get(UiStrings.PageCountOf, board.Pages);

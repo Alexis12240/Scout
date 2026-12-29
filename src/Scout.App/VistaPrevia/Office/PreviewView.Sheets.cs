@@ -57,7 +57,7 @@ public partial class PreviewView
             int index = s;
             var tab = new Button();
             tab.SetResourceReference(StyleProperty, "LabelButton");
-            tab.Click += (_, _) => SelectExcelSheet(index);
+            tab.Click += (_, _) => { keep = null; SelectExcelSheet(index); };
             sheetTabButtons.Add(tab);
             SheetTabsPanel.Children.Add(tab);
         }
@@ -101,6 +101,7 @@ public partial class PreviewView
             ShowCount();
             var board = sheetBoard;
             board?.Show(cell.Row, cell.Column);
+            Keep(() => { if (ReferenceEquals(board, sheetBoard)) board?.Show(cell.Row, cell.Column); });
             _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => { if (currentExcelMatchIndex < 0 && ReferenceEquals(board, sheetBoard)) board?.Show(cell.Row, cell.Column); });
             return;
         }
@@ -130,6 +131,7 @@ public partial class PreviewView
         DrawSheetTicks();
         var board = sheetBoard;
         board?.Show(row, column);
+        Keep(() => { if (index == currentExcelMatchIndex) ShowCellMatch(index); });
         // A sheet that has just been put there has no size until it is laid out.
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => { if (index == currentExcelMatchIndex && ReferenceEquals(board, sheetBoard)) board?.Show(row, column); });
     }
