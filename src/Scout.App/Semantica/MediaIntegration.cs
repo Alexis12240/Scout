@@ -19,11 +19,7 @@ public partial class MainWindow
     StatusText lexicalMediaDiagnostic="";
     IReadOnlyList<SpeechVulkanDevice>? lexicalVulkanDevices;
     bool lexicalVulkanProbeScheduled;
-    static string[] ReadOcrLanguages()
-    {
-        try{return MediaContentReader.InstalledOcrLanguages;}
-        catch{return Array.Empty<string>();}
-    }
+    static string[] ReadOcrLanguages()=>WindowsFacts.Last.OcrLanguages;
     // CUDA packages belong to the native semantic backend. OCR and the
     // Vulkan speech probe must not install them on their own.
     bool WantsNativeCuda=>settings.SemanticEnabled&&settings.AutoProvisionCuda
@@ -144,9 +140,7 @@ public partial class MainWindow
     string MediaCapabilitiesReport()
     {
         var options = settings.Media;
-        string languages;
-        try{languages=string.Join(", ", MediaContentReader.InstalledOcrLanguages);}
-        catch{languages=UiText.Get(UiStrings.MediaReportOcrLanguagesUnavailable);}
+        string languages=ReadOcrLanguages() is {Length:>0} installed?string.Join(", ",installed):UiText.Get(UiStrings.MediaReportOcrLanguagesUnavailable);
         string mediaDiagnostic = lexicalMediaDiagnostic.Show();
         return UiText.Get(UiStrings.MediaReportChannels,UiText.Get(options.OcrEnabled?UiStrings.MediaReportEnabled:UiStrings.MediaReportDisabled),UiText.Get(options.AsrEnabled?UiStrings.MediaReportAsrEnabled:UiStrings.MediaReportDisabled))+
             "\n"+(mediaDiagnostic.Length>0?mediaDiagnostic:options.AsrEnabled?UiText.Get(UiStrings.MediaReportTranscription,UiText.Get(mediaContentReader?.SpeechConfigured==true?UiStrings.MediaReportTranscriptionReady:UiStrings.MediaReportTranscriptionMissing)):UiText.Get(UiStrings.MediaReportTranscriptionOff))+

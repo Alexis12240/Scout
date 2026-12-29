@@ -19,6 +19,14 @@ static class ForegroundUseChecks
         ForegroundUse.Visible = false;
         check(!ForegroundUse.Active, "hiding the window ends the use at once");
 
+        ForegroundUse.Visible = true;
+        ForegroundUse.NoteMovement();
+        var ready = ForegroundUse.RestAsync(default);
+        await Task.Delay(300);
+        check(!ready.IsCompleted, "what is only got ready in case waits for the window to be at rest");
+        ForegroundUse.Visible = false;
+        check(!await ready.WaitAsync(TimeSpan.FromSeconds(5)), "and with the window hidden meanwhile it is not got ready");
+
         bool active = true;
         var waiting = ForegroundUse.WaitAsync(() => Volatile.Read(ref active), TimeSpan.FromSeconds(30), default);
         await Task.Delay(300);

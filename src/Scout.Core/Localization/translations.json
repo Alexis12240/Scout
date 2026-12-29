@@ -13456,8 +13456,8 @@
       "key": "Legal.PrivacyVoiceText",
       "field": "LegalPrivacyVoiceText",
       "scope": "Scout.App",
-      "es-MX": "El dictado y «Hey Scout» funcionan en tu PC, sin enviar audio a internet. Las grabaciones no se conservan. Si entrenas «Hey Scout», tu perfil de voz se guarda en la carpeta de Scout.",
-      "en-US": "Dictation and “Hey Scout” run on your PC and send no audio to the internet. Recordings are not kept. If you train “Hey Scout”, your voice profile is kept in the Scout folder."
+      "es-MX": "El dictado y «Hey Scout» funcionan en tu PC, sin enviar audio a internet. Las grabaciones no se conservan. Si entrenas «Hey Scout», tu perfil de voz se guarda cifrado en la carpeta de Scout.",
+      "en-US": "Dictation and “Hey Scout” run on your PC and send no audio to the internet. Recordings are not kept. If you train “Hey Scout”, your voice profile is kept encrypted in the Scout folder."
     },
     {
       "key": "Legal.PrivacyScreen",

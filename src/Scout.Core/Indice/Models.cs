@@ -73,6 +73,8 @@ public sealed class ScoutSettings
     public int GlassRelief { get; set; } = 72;
     public int LiquidGlassIntensity { get; set; } = 90;
     public bool WakeWordEnabled { get; set; } = false;
+    /// <summary>Encrypted in the file; see <see cref="VoiceProfileSeal"/>.</summary>
+    [System.Text.Json.Serialization.JsonConverter(typeof(VoiceProfileSeal))]
     public string WakeWordProfileJson { get; set; } = "";
     public string SpeechLanguage { get; set; } = "auto";
     /// <summary>The last day something was dictated, in UTC. Never what was said.</summary>
@@ -171,6 +173,7 @@ public sealed class ScoutSettings
         value.TimerHeight=double.IsFinite(value.TimerHeight)?Math.Clamp(value.TimerHeight,0,1):0.75;
         if(value.TimerAcross is {} across)value.TimerAcross=double.IsFinite(across)?Math.Clamp(across,0,1):null;
         value.LastSeenVersion??="";
+        VoiceProfileSeal.SealFiles(directory);
         return value;
     }
     public void Save(string? directory=null)

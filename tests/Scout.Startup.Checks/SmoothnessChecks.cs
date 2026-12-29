@@ -133,6 +133,7 @@ internal static partial class Program
             Check(counted.Worst(1)[0] is {Missed:6,Late:0,MostMs:12},"smooth: the report tells the frames that missed their turn at 144 Hz, and 95 in 100 of the times instead of an average");
             var after=new Scout.FrameLog.Spread();for(int i=0;i<100;i++)after.Add(i<96?4.2:900);
             Check(after.Most==4.5&&after.Count==100,"smooth: one long wait does not hide how soon the background usually arrives");
+            await RunSmoothPageChecks(window,Part,Until);
             await Part("close",async()=>{window.Hide();await Task.Delay(300);});
             Check(!ForegroundUse.Active,"smooth: hidden, background work goes on");
             Check(Scout.Glass.DesktopFrameStream.EchoWait(TimeSpan.Zero,true)==0&&Scout.Glass.DesktopFrameStream.EchoWait(TimeSpan.Zero,false)<12&&Scout.Glass.DesktopFrameStream.EchoWait(TimeSpan.FromSeconds(1),false) is > 12 and < 50,"smooth: a still desktop is looked at less often, and one that moves at once");

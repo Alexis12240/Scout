@@ -173,6 +173,10 @@ public sealed class WakeWordListenerService : IDisposable
         return pending ?? Task.CompletedTask;
     }
 
+    /// <summary>What the verifier is told to expect. Whisper writes what it is given for anything that sounds a little like it:
+    /// with the call alone, «oye, cuéntame» came out as «Oye Scout». With phrases that are not the call beside it, it chooses.</summary>
+    internal const string VerifierPrompt = "Oye, escucha. Oye Scout. Oye, Óscar. ¿Qué onda? Hey Scout. Cuéntame.";
+
     /// <summary>Fuzzy wake-phrase transcript matcher for Stage-2 Whisper/ASR confirmation.
     /// Recognizes "hey scout", "oye scout", "ey scout", "ei scout", "hi scout", and "scout"
     /// with punctuation/diacritic normalization and controlled edit-distance tolerance.</summary>

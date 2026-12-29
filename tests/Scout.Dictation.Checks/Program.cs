@@ -587,6 +587,16 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
         Check(DictationText.FixAppNames(said, known) == said, $"names_not_named ({said} -> {DictationText.FixAppNames(said, known)})");
     Check(Fix("Quiero que abra santigravity") == "Quiero que abra Antigravity" && Fix("Quiero que abra santi gravite") == "Quiero que abra Antigravity" && Fix("Quiero que abra Spotify") == "Quiero que abra Spotify", "names_joined_to_the_verb");
     Check(Fix("Abre la gravedad") == "Abre la gravedad" && Fix("Abre palabra") == "Abre palabra", "names_far_away_left_alone");
+    foreach (var (said, meant) in new[]
+    {
+        ("Recuerdan en media hora sacar la ropa", "Recuérdame en media hora sacar la ropa"), ("y acuérdame en un minuto poner pausa", "Recuérdame en un minuto poner pausa"),
+        ("Recuerda mí poner pausa dentro de un minuto", "Recuérdame poner pausa dentro de un minuto"), ("Recuérdame media hora sacar la ropa", "Recuérdame en media hora sacar la ropa"),
+        ("Recuerdamente en un minuto poner pausa", "Recuérdame en un minuto poner pausa"), ("Con un recordatorio en veinte minutos para salir", "Pon un recordatorio en veinte minutos para salir"),
+        ("Recuérdame dentro de un minuto poner pausa", "Recuérdame dentro de un minuto poner pausa")
+    })
+        Check(DictationText.FixOrders(said, apps) == meant, $"reminder_misheard ({said} -> {DictationText.FixOrders(said, apps)})");
+    foreach (string said in new[] { "Recuerdan a mi abuela", "Con un recordatorio basta", "Recuerda de quién es", "Busca acuerdo en un minuto", "Recuerda no poner pausa en un minuto" })
+        Check(DictationText.FixOrders(said, apps) == said, $"reminder_not_asked ({said} -> {DictationText.FixOrders(said, apps)})");
     Check(Fix("Abre") == "Abre" && Fix("") == "" && DictationText.FixAppNames("Abre Spotific", []) == "Abre Spotific", "names_nothing_to_fix");
 
     var random = new Random(3);

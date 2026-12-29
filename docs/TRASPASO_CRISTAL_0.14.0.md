@@ -217,7 +217,7 @@ Alexis lo probó y no escribía nada. Quiere que el texto salga en la barra mien
 - **Termina solo** tras 1.8 s de pausa, o a los 6 s si no oyó ninguna voz. Los umbrales están sin calibrar con una voz real.
 - **Mientras escucha**, la barra vacía dice «Te escucho…», sin avisos aparte.
 - **Escrito o dicho, lo mismo:** al pulsar Entrar, una orden de dos palabras o más pasa antes por las reglas de las órdenes de voz (`TryWrittenOrder`), si no se eligió otra fila. Abrir aplicaciones sigue como estaba.
-- El registro guarda cuánto tardan el motor (`engine-ready`) y las primeras palabras (`first-words`).
+- El registro guarda cuánto tardan el motor (`engine-ready`) y las primeras palabras (`first-words`), con el momento en que se oyó la voz por primera vez. Cuando la frase no se repasa con el modelo grande, `not-heard-again` dice por qué: sin descargar, cargando, tarde, lento o con fallo.
 - **Pruebas:** `dictation.yml` usa whisper.cpp b5454 y el modelo base de verdad, con una grabación pública. Primero directa y después por un micrófono de Windows, con un cable de sonido virtual. Otra prueba compara el sonido que llega con la grabación y falla si algo lo deforma.
 - **Sin probar:** la gráfica, el modelo grande y un micrófono y una voz reales.
 
@@ -354,7 +354,7 @@ Alexis eligió una sola pieza de cristal, o asomarse por la orilla de abajo, y q
 
 - **Sin la barra a la vista** sale `TalkCapsule`: la mascota, lo que va oyendo a su derecha y después lo que hizo, con su botón si se puede deshacer. No toma el teclado. Una búsqueda se vuelve la barra con sus palabras; lo delicado saca a Scout y pregunta como siempre. Todo eso está en `MainWindow.Talk.cs`.
 - **Con la barra a la vista** no hay cápsula: escucha la mascota que ya está ahí y el micrófono se pone del color de acento, sin cuadro de detener ni anillos.
-- **Las teclas** (`ShortcutMap.Talk`): un toque escucha hasta que se calla; mantenidas, hasta que se sueltan. Esc cancela mientras escucha. **«Hey Scout»** saca la mascota dormida al sospechar que la llamaron, abre los ojos al confirmarlo y se va si no era.
+- **Las teclas** (`ShortcutMap.Talk`): un toque escucha hasta que se calla; mantenidas, hasta que se sueltan. Esc cancela mientras escucha. **«Hey Scout»** no enseña nada mientras solo lo sospecha: la mascota sale cuando la segunda comprobación lo confirma. Esa comprobación recibe también frases parecidas que no son la llamada (`VerifierPrompt`); con la llamada sola la escribía donde no estaba. Con voces artificiales, de 288 frases parecidas aceptaba 42 y ahora 5; de 60 llamadas reconocía 28 y ahora 18, porque esas voces dicen mal «Scout». Falta medirlo con voces de verdad. El perfil de voz se guarda cifrado con la cuenta de Windows (`VoiceProfileSeal`); el que ya estaba, y sus copias, se cifra al abrir Scout, sin volver a grabarlo.
 - **El movimiento** es `MascotListening`, sin WPF. Es el único gesto en el que el cuerpo cambia de forma; los de `MascotReaction` siguen rígidos. Usa el volumen antes de la ganancia automática (`Decibels`), porque después susurrar y gritar suenan igual, y aprende cuánto es lo normal en cada micrófono. No guarda sonido.
 - **Esc y la tecla Windows** son teclas de la misma ventana y cada una necesita su número en `HotkeyRegistrations`: con el mismo, soltar Esc al terminar de escuchar dejaba la tecla Windows sin respuesta hasta abrir Scout otra vez. Lo prueba `Scout.Startup.Checks -- --shortcuts`.
 - **En Ajustes, Voz:** «Dónde te escucha» (`TalkPlace`). Por la orilla de abajo el cristal sale recto, sin ensancharse en la base.
@@ -408,6 +408,16 @@ Alexis pidió buscar más cuellos de botella, aligerar, quitar lo que ya no se u
 - `WriterGate` da la escritura en orden de llegada. Sin él, un repaso sin descansos dejaba esperando a los cambios hasta el final.
 - `SearchNames` ordena posiciones y no fichas enteras. Una palabra que está en todos los nombres, de unos 70 ms a 40, con los mismos resultados.
 - La base del trabajo pendiente ya no escribe en reposo: 30 turnos seguidos, ninguna sincronización.
+
+### Pausas al abrir Ajustes y al dictar (29 de diciembre): en `feature/cristal-sin-pausas`, sin unir y sin verse en la laptop
+
+Alexis probó la 75c2706 y a ratos se quedaba detenida. Su informe, con batería: en páginas la peor pausa fue de 580 ms y en widgets de 135; con la barra sola, 72. El hilo de la ventana estaba al 13 %.
+
+- **Ajustes** preguntaba a Windows, en el hilo de la ventana y cada vez que se abría, por los micrófonos, los idiomas para leer imágenes y el servicio de búsqueda. Ahora `WindowsFacts` lo pregunta aparte, un momento después de que sale Scout; la página se dibuja con la última respuesta y agrega lo que haya cambiado. Lo mismo vale para el informe de Estado.
+- **Micrófono:** cancelar un dictado, o empezar otro, lo cerraba en el hilo de la ventana, y si Windows todavía lo estaba abriendo, la ventana lo esperaba. Todo lo que se le pide va en orden y aparte (`DictationController.OnMicrophone`). «Hey Scout» también (`OnWakeMicrophone`).
+- **Modelo de voz grande** (2.3 GB en la tarjeta gráfica): se cargaba 1.2 s después de abrir la barra. Ahora espera a que nadie toque nada (`ForegroundUse.RestAsync`) y no se carga si Scout se esconde antes; al empezar a dictar se carga como siempre. Él y el que confirma «Hey Scout» ceden el paso a las ventanas (`WorkerPriority.Yield`). En la sesión del informe no aparece usado, así que esa pausa no venía de ahí.
+- **Queda:** con una página abierta la mitad de los cuadros pierde su turno a 144 Hz. El hilo de la ventana está libre, así que apunta al dibujo del cristal grande con batería; sin medir con tarjeta real.
+- Pruebas: `Scout.Startup.Checks -- --window-freeze` (Windows y micrófono lentos a propósito) y `--smoothness`, que ahora abre también Ajustes, Estado, los widgets y el menú.
 
 ### Mapa de carpetas
 
