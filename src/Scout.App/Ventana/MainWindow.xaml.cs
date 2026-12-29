@@ -468,6 +468,7 @@ public partial class MainWindow : Window
         dialog.ApplyWindowsSearchPlan=ApplyWindowsSearchPlanAsync;
         ConnectAgenda(dialog);
         dialog.IsKeyBridgeInstalled=IsKeyBridgeInstalledForCurrentApp;
+        dialog.IsKeyBridgeOld=()=>KeyBridgeIsOld&&CanPrepareKeyBridgeFromCurrentApp();
         dialog.IsKeyBridgeElsewhere=IsKeyBridgeInstalledForAnotherCopy;
         dialog.CanPrepareKeyBridge=CanPrepareKeyBridgeFromCurrentApp;
         dialog.ToggleKeyBridge=ToggleKeyBridgeOptInAsync;
