@@ -42,12 +42,12 @@ for e in main["events"]:
 print(f"turns {len(turns)}, busy {sum(t['took'] for t in turns):.0f} ms")
 long_ones = [t for t in turns if t["took"] > 25]
 print(f"longer than 25 ms: {len(long_ones)}, {sum(t['took'] for t in long_ones):.0f} ms\n")
-for t in long_ones[-110:]:
-    scout = [(f, v) for f, v in t["own"].most_common() if "Scout" in frames[f] and "RunSmoothness" not in frames[f]][:9]
+for t in long_ones[-260:]:
+    scout = [(f, v) for f, v in t["own"].most_common() if "Scout" in frames[f] and "RunTransition" not in frames[f]][:7]
     print(f"--- at {t['at']:.0f}, {t['took']:.0f} ms")
     for f, v in scout:
         print(f"      {v:6.0f}  {short(frames[f])}")
-    others = [(f, v) for f, v in t["own"].most_common(400) if "Scout" not in frames[f] and re.search(r"Measure|Arrange|Render|Layout|Text|Generate|Style|Template|Load|Glyph|Font|Effect|Bitmap|Commit|Channel|GC|JIT|Resolve", frames[f])][:22]
+    others = [(f, v) for f, v in t["own"].most_common(400) if "Scout" not in frames[f] and re.search(r"Measure|Arrange|Render|Layout|Text|Generate|Style|Template|Load|Glyph|Font|Effect|Bitmap|Commit|Channel|GC|JIT|Resolve", frames[f])][:12]
     for f, v in others:
         print(f"           . {v:6.0f}  {short(frames[f])}")
 print("\nwhole run, own code")

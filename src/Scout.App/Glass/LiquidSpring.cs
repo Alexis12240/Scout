@@ -18,8 +18,10 @@ internal struct IslandFrameClock
         if(previous==stamp)return 0;
         double elapsed=previous is {} last&&stamp>last?(stamp-last).TotalSeconds:
             System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalSeconds;
+        // What was laid out before the first frame has not been seen moving: it starts from where it is, and not further on.
+        double longest=previous is null?1/60d:0.045;
         previous=stamp;
-        return Math.Clamp(elapsed,0.001,0.045);
+        return Math.Clamp(elapsed,0.001,longest);
     }
 }
 
