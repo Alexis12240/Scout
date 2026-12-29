@@ -217,7 +217,7 @@ Alexis lo probó y no escribía nada. Quiere que el texto salga en la barra mien
 - **Termina solo** tras 1.8 s de pausa, o a los 6 s si no oyó ninguna voz. Los umbrales están sin calibrar con una voz real.
 - **Mientras escucha**, la barra vacía dice «Te escucho…», sin avisos aparte.
 - **Escrito o dicho, lo mismo:** al pulsar Entrar, una orden de dos palabras o más pasa antes por las reglas de las órdenes de voz (`TryWrittenOrder`), si no se eligió otra fila. Abrir aplicaciones sigue como estaba.
-- El registro guarda cuánto tardan el motor (`engine-ready`) y las primeras palabras (`first-words`).
+- El registro guarda cuánto tardan el motor (`engine-ready`) y las primeras palabras (`first-words`), con el momento en que se oyó la voz por primera vez. Cuando la frase no se repasa con el modelo grande, `not-heard-again` dice por qué: sin descargar, cargando, tarde, lento o con fallo.
 - **Pruebas:** `dictation.yml` usa whisper.cpp b5454 y el modelo base de verdad, con una grabación pública. Primero directa y después por un micrófono de Windows, con un cable de sonido virtual. Otra prueba compara el sonido que llega con la grabación y falla si algo lo deforma.
 - **Sin probar:** la gráfica, el modelo grande y un micrófono y una voz reales.
 
@@ -354,7 +354,7 @@ Alexis eligió una sola pieza de cristal, o asomarse por la orilla de abajo, y q
 
 - **Sin la barra a la vista** sale `TalkCapsule`: la mascota, lo que va oyendo a su derecha y después lo que hizo, con su botón si se puede deshacer. No toma el teclado. Una búsqueda se vuelve la barra con sus palabras; lo delicado saca a Scout y pregunta como siempre. Todo eso está en `MainWindow.Talk.cs`.
 - **Con la barra a la vista** no hay cápsula: escucha la mascota que ya está ahí y el micrófono se pone del color de acento, sin cuadro de detener ni anillos.
-- **Las teclas** (`ShortcutMap.Talk`): un toque escucha hasta que se calla; mantenidas, hasta que se sueltan. Esc cancela mientras escucha. **«Hey Scout»** saca la mascota dormida al sospechar que la llamaron, abre los ojos al confirmarlo y se va si no era.
+- **Las teclas** (`ShortcutMap.Talk`): un toque escucha hasta que se calla; mantenidas, hasta que se sueltan. Esc cancela mientras escucha. **«Hey Scout»** no enseña nada mientras solo lo sospecha: la mascota sale cuando la segunda comprobación lo confirma. Esa comprobación recibe también frases parecidas que no son la llamada (`VerifierPrompt`); con la llamada sola la escribía donde no estaba. Con voces artificiales, de 288 frases parecidas aceptaba 42 y ahora 5; de 60 llamadas reconocía 28 y ahora 18, porque esas voces dicen mal «Scout». Falta medirlo con voces de verdad.
 - **El movimiento** es `MascotListening`, sin WPF. Es el único gesto en el que el cuerpo cambia de forma; los de `MascotReaction` siguen rígidos. Usa el volumen antes de la ganancia automática (`Decibels`), porque después susurrar y gritar suenan igual, y aprende cuánto es lo normal en cada micrófono. No guarda sonido.
 - **En Ajustes, Voz:** «Dónde te escucha» (`TalkPlace`). Por la orilla de abajo el cristal sale recto, sin ensancharse en la base.
 
