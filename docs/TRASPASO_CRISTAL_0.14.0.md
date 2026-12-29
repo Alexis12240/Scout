@@ -494,6 +494,13 @@ El informe de Alexis con la f20a3e5 da 438 MB de memoria propia a la ventana con
 - El informe de Estado dice ahora de qué se compone, en ese momento y la última vez con Scout oculto (`WindowMemory`). Con el siguiente informe de la laptop se sabe qué parte hay que bajar.
 - Prueba: `--quiet-engine`.
 
+### Borrar o mover un archivo que Scout está leyendo (29 de diciembre): en `feature/cristal-lectura-sin-bloqueo`, sin unir y sin verse en la laptop
+
+- Al leer el texto de un archivo o calcular su huella, Scout lo abría sin permitir borrarlo, moverlo ni guardar otro encima. En un audio duraba toda la transcripción. Ahora lo permite (`FileShare.Delete`). Escribir dentro sigue esperando, para no leer media versión.
+- Si el archivo se va o lo reemplazan a media lectura, cuenta como un cambio (`ExtractionSourceLeft`), no como un fallo, y no se publica nada de lo leído. Un fallo de disco con el archivo en su sitio se sigue contando.
+- **Regla:** todo archivo del usuario se abre con `SharedFile.Open` o con `FileShare.Delete`.
+- Pruebas: `Scout.Extraction.Checks` (`LeftWhileReadChecks`) y `Scout.Hash.Checks`; el bloqueo solo existe en Windows.
+
 ### Mapa de carpetas
 
 Hecho en `feature/cristal-carpetas`: solo se mueven archivos y se corrigen rutas. `App.xaml` se queda en la raíz, porque WPF lo busca ahí. Un archivo nuevo va en la carpeta de su parte, y una ruta a `Assets` desde un XAML empieza por `/`.

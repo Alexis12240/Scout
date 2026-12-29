@@ -17,9 +17,9 @@ internal sealed class WindowsHashSource:IDisposable
         if(!OperatingSystem.IsWindows())return null;
         const uint forbidden=(uint)(FileAttributes.Offline|FileAttributes.ReparsePoint)|0x400000|0x40000;
         if(((uint)File.GetAttributes(path)&forbidden)!=0)return null;
-        // Open the object itself, suppress remote-storage recall, and deny writes
-        // and deletes. Check the opened handle too, closing the path/attribute race.
-        var handle=CreateFileW(path,0x80000000,1,IntPtr.Zero,3,0x00200000|0x00100000|0x08000000,IntPtr.Zero);
+        // Open the object itself, suppress remote-storage recall, and deny writes, never
+        // deletes or moves: they change the revision, which is read again at the end. Check the opened handle too, closing the path/attribute race.
+        var handle=CreateFileW(path,0x80000000,5,IntPtr.Zero,3,0x00200000|0x00100000|0x08000000,IntPtr.Zero);
         if(handle.IsInvalid){int error=Marshal.GetLastWin32Error();handle.Dispose();throw new IOException("No se pudo abrir la revisión para hashing.",new Win32Exception(error));}
         try
         {

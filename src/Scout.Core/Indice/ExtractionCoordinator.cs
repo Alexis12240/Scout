@@ -258,6 +258,12 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                                     content = new("", "unreadable-source-v1", request.Revision.RequestedVersion,
                                         ExtractionCoverage.Skipped, "source_malformed", []);
                                 }
+                                catch (Exception error) when (error is IOException or UnauthorizedAccessException
+                                    && !workToken.IsCancellationRequested && store.ExtractionSourceLeft(request.Revision, source))
+                                {
+                                    content = new("", "source-left", request.Revision.RequestedVersion, ExtractionCoverage.Skipped, "source_left", []);
+                                    result = new(ExtractionCommitState.RevisionChanged);
+                                }
                                 workToken.ThrowIfCancellationRequested();
                                 // Strong hashing remains explicit and bounded. When single-pass Loop Fusion
                                 // hashed the full open stream during extraction, fuse its catalog_content

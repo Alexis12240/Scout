@@ -306,7 +306,7 @@ public static partial class StorageDuplicateAnalyzer
     {
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, PartialSampleBytes);
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, PartialSampleBytes);
             // Sample head + middle + tail into a single contiguous buffer and pre-filter with
             // SIMD XXH3-128 (46 GB/s native / identical managed fallback). Stage 3 still verifies
             // full-file SHA-256 before reporting or hard-link unifying.
@@ -350,7 +350,7 @@ public static partial class StorageDuplicateAnalyzer
     {
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536);
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 65536);
             using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             byte[] buf = new byte[65536];
             int read;
