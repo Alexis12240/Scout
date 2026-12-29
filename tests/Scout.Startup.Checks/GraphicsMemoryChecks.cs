@@ -55,7 +55,13 @@ internal static partial class Program
             Console.WriteLine($"INFO graphics {name}: private {self.PrivateMemorySize64/1048576.0:F0} MB, managed {GC.GetTotalMemory(false)/1048576.0:F0} MB, card {committed("Total Committed"):F0} MB; tints {tints.Count}, alive {tints.Count(one=>one.IsAlive)}; {frames} frames; collections {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}");
             Console.WriteLine($"INFO graphics {name}: textures alive {GraphicsLedger.AliveMb:F1} MB, most {GraphicsLedger.PeakMb:F1}; asked for {GraphicsLedger.Made} ({GraphicsLedger.MadeMb:F0} MB) of {GraphicsLedger.Sizes} sizes, {GraphicsLedger.Devices} devices; {GraphicsLedger.Largest(9)}");
         }
-        async Task Part(string name,Func<Task> act){frames=0;GraphicsLedger.Restart();await act();Tell(name);}
+        async Task Part(string name,Func<Task> act,int most)
+        {
+            frames=0;double before=GraphicsLedger.AliveMb;GraphicsLedger.Restart();await act();Tell(name);
+            // What is given back stays with the driver to be used again, and only serves for something of the same size.
+            Check(GraphicsLedger.Sizes<=most,$"graphics {name}: surfaces of a few sizes, {GraphicsLedger.Sizes} of {most}");
+            Check(GraphicsLedger.AliveMb<before+32,$"graphics {name}: what it asks for is given back, from {before:F0} to {GraphicsLedger.AliveMb:F0} MB");
+        }
         try
         {
             film.Start();
@@ -65,8 +71,8 @@ internal static partial class Program
             var glass=(Scout.Glass.LiquidBackdropCapture)Get(window,"liquidBackdrop")!;
             Console.WriteLine($"INFO graphics glass: enabled {glass.IsEnabled}, streaming {glass.IsStreaming}, {glass.ActiveBackend}, waits for {glass.SuspendReason}");
             Tell("start");
-            await Part("bar 20 s over a film",()=>Task.Delay(20000));
-            await Part("bar shown 10 times",async()=>{for(int i=0;i<10;i++){Call(window,"LeaveScout");await Until(()=>!window.IsVisible,"gone");Call(window,"ShowScout");await Task.Delay(500);}});
+            await Part("bar over a film",()=>Task.Delay(6000),12);
+            await Part("bar shown 10 times",async()=>{for(int i=0;i<10;i++){Call(window,"LeaveScout");await Until(()=>!window.IsVisible,"gone");Call(window,"ShowScout");await Task.Delay(500);}},16);
 
             small=(Scout.WebWidgetWindow)Call(window,"WebWindowFor",page)!;
             Call(small,"Prepare");
@@ -77,19 +83,31 @@ internal static partial class Program
             await Until(()=>inside.State==Scout.WebPageState.Ready,"the page is ready");
             var plate=Get(small,"glass")!;lenses.Add((FrameworkElement)Get(plate,"lens")!);
             async Task Open(){await (Task)Call(window,"OpenWebWindow",page,page.Url)!;await Until(()=>(bool)Get(small,"AtRest")!,"the page is still");}
+            string? shots=Environment.GetEnvironmentVariable("SCOUT_GLASS_SHOTS");
+            void Shoot(string name)
+            {
+                if(shots is null)return;
+                Directory.CreateDirectory(shots);
+                SetWindowDisplayAffinity(small!.Handle,0);SetWindowDisplayAffinity(inside.Handle,0);Thread.Sleep(50);
+                var area=System.Windows.Forms.SystemInformation.VirtualScreen;
+                using var picture=new System.Drawing.Bitmap(area.Width,area.Height);
+                using(var to=System.Drawing.Graphics.FromImage(picture))to.CopyFromScreen(area.Location,System.Drawing.Point.Empty,area.Size);
+                picture.Save(Path.Combine(shots,name+".png"));
+                glass.Follow(small.Handle);glass.Follow(inside.Handle);
+            }
             async Task Close(){small.Leave();await Until(()=>!small.IsVisible,"the page is gone");}
-            await Open();await Close();Tell("page once");Console.WriteLine($"INFO graphics page glass: {((FrameworkElement)Get(plate,"lens")!).Effect}, screen {SystemParameters.PrimaryScreenWidth}x{SystemParameters.PrimaryScreenHeight}, duplicating {((Scout.Glass.DesktopFrameStream)Get(glass,"stream")!).IsDuplicating}");
-            await Part("page 15 times",async()=>{for(int i=0;i<15;i++){await Open();await Task.Delay(100);await Close();}});
+            await Open();await Task.Delay(300);Shoot("still");var way=Task.Run(async()=>{foreach(int at in new[]{60,120,180,240}){await Task.Delay(60);await window.Dispatcher.InvokeAsync(()=>Shoot("large "+at));}});Call(small,"ToggleLarge");await way;await Until(()=>(bool)Get(small,"AtRest")!,"the page is still");await Task.Delay(400);Shoot("large");Call(small,"ToggleLarge");await Until(()=>(bool)Get(small,"AtRest")!,"the page is still");await Close();Tell("page once");Console.WriteLine($"INFO graphics page glass: {((FrameworkElement)Get(plate,"lens")!).Effect}, screen {SystemParameters.PrimaryScreenWidth}x{SystemParameters.PrimaryScreenHeight}, duplicating {((Scout.Glass.DesktopFrameStream)Get(glass,"stream")!).IsDuplicating}");
+            await Part("page 15 times",async()=>{for(int i=0;i<15;i++){await Open();await Task.Delay(100);await Close();}},36);
             await Open();
-            await Part("page 20 s over a film",()=>Task.Delay(20000));
-            await Part("page large and back 10 times",async()=>{for(int i=0;i<20;i++){Call(small,"ToggleLarge");await Until(()=>(bool)Get(small,"AtRest")!,"the page is still");await Task.Delay(250);}});
+            await Part("page over a film",()=>Task.Delay(6000),12);
+            await Part("page large and back 10 times",async()=>{for(int i=0;i<20;i++){Call(small,"ToggleLarge");await Until(()=>(bool)Get(small,"AtRest")!,"the page is still");await Task.Delay(250);}},56);
             typeof(Scout.WebWidgetWindow).GetProperty("Pinned",Fields)!.SetValue(small,true);
             Call(window,"LeaveScout");await Until(()=>!window.IsVisible,"Scout gone");
-            await Part("page alone 20 s over a film",()=>Task.Delay(20000));
+            await Part("page alone over a film",()=>Task.Delay(6000),12);
             small.Leave(atOnce:true);await Task.Delay(500);
             Tell("all hidden");
             for(int i=0;i<3;i++){GC.Collect();GC.WaitForPendingFinalizers();await Task.Delay(300);}
-            Tell("all hidden and collected");
+            Tell("all hidden and collected");Check(tints.Count(one=>one.IsAlive)<=600,"graphics: the pictures of the tint do not pile up");
             Call(window,"ShowScout");await Task.Delay(1500);Tell("and shown again");
         }
         finally

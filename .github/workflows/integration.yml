@@ -43,4 +43,9 @@ jobs:
         run: |
           $exe = Get-ChildItem tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
           echo "MEASURE Now --graphics-memory"
+          $env:SCOUT_GLASS_SHOTS="$PWD/shots"
           & $exe.FullName --graphics-memory
+      - uses: actions/upload-artifact@v4
+        with:
+          name: page-turn
+          path: shots
