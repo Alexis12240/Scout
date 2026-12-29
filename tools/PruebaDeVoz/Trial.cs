@@ -14,7 +14,7 @@ namespace Scout.VoiceTrial;
 /// <summary>Gives the same recordings to every engine and writes what each one got.</summary>
 internal static class Trial
 {
-    const string Today = "Kroko + Cohere", Other = "TinyASR + Cohere", Led = "Cohere con silencio delante";
+    const string Today = "Kroko + Cohere", Other = "TinyASR + Cohere", Led = "Cohere con silencio delante", Before = "Kroko sin el arreglo";
 
     /// <param name="Cut">What Scout would have kept if it had stopped listening at a pause, or null when it waits.</param>
     sealed record Result(Phrase Phrase, Dictionary<string, string> Heard, Dictionary<string, double> Seconds, double Length, string? Cut);
@@ -44,6 +44,13 @@ internal static class Trial
                     var clock = Stopwatch.StartNew();
                     results[i].Heard[engine.Name] = (await engine.HearAsync(samples, token)).ReplaceLineEndings(" ").Trim();
                     results[i].Seconds[engine.Name] = clock.Elapsed.TotalSeconds;
+                    if (ReferenceEquals(engine, kroko))
+                    {
+                        VoiceLeveler.RemembersBlows = true;
+                        try { results[i].Heard[Before] = (await engine.HearAsync(samples, token)).Trim(); }
+                        finally { VoiceLeveler.RemembersBlows = false; }
+                    }
+
                     // Whether the first word is missed because the voice begins at once.
                     if (engine is Cohere) results[i].Heard[Led] = (await engine.HearAsync([.. new float[Recordings.Rate / 2], .. samples], token)).ReplaceLineEndings(" ").Trim();
                     // With music there is no silence to measure.
@@ -59,7 +66,7 @@ internal static class Trial
             catch (Exception error) when (error is not OperationCanceledException)
             {
                 failed.Add($"{engine.Name}: {error.Message}");
-                foreach (var one in results) { one.Heard.Remove(engine.Name); if (engine is Cohere) one.Heard.Remove(Led); }
+                foreach (var one in results) { one.Heard.Remove(engine.Name); if (engine is Cohere) one.Heard.Remove(Led); if (engine is Kroko) one.Heard.Remove(Before); }
             }
         }
 
@@ -107,9 +114,9 @@ internal static class Trial
 
     static string Report(Result[] results, Dictionary<string, string> places, List<string> failed)
     {
-        string[] names = [.. new[] { "Kroko", "Cohere", Led, "TinyASR", Today, Other }.Where(name => results.All(one => one.Heard.ContainsKey(name)))];
+        string[] names = [.. new[] { Before, "Kroko", "Cohere", Led, "TinyASR", Today, Other }.Where(name => results.All(one => one.Heard.ContainsKey(name)))];
         var text = new StringBuilder();
-        text.AppendLine(CultureInfo.InvariantCulture, $"PRUEBA DE VOZ DE SCOUT · {results.Length} de {Phrases.All.Length} frases");
+        text.AppendLine(CultureInfo.InvariantCulture, $"PRUEBA DE VOZ DE SCOUT · {results.Length} frases");
         foreach (var one in places) text.AppendLine($"{one.Key}: {one.Value}");
         foreach (string one in failed) text.AppendLine("NO SE PUDO PROBAR " + one);
         // Whatever Scout does not carry out with the exact words is not the fault of who hears.

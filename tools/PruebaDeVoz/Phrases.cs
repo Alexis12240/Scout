@@ -1,3 +1,5 @@
+using System.Linq;
+
 namespace Scout.VoiceTrial;
 
 /// <param name="Say">What the person reads aloud. «…» is a pause of about two seconds.</param>
@@ -81,4 +83,7 @@ internal static class Phrases
         new("h5", Music, "Siguiente canción", "siguiente canción", ["siguiente", "cancion"]),
         new("h6", Music, "Pausa la música", "pausa la música", ["pausa", "musica"]),
     ];
+
+    /// <summary>The ones the window asks for: how the first word is heard, with «pon» in half of them. Together they take three minutes.</summary>
+    internal static readonly Phrase[] Asked = [.. All.Where(one => one.Id is "a1" or "a2" or "a4" or "a5" or "a7" or "b1" or "b5" or "b6" or "b7" or "c1" or "c2" or "c5" or "d3" or "e1" or "e7" or "f3")];
 }

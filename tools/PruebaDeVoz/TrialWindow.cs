@@ -114,19 +114,19 @@ internal sealed class TrialWindow : Window
 
     void Welcome()
     {
-        int done = recordings.Done.Count();
+        int done = Phrases.Asked.Count(one => recordings.Has(one.Id));
         Clear();
-        Head(done == 0 ? "Vas a leer unas frases en voz alta" : $"Llevas {done} de {Phrases.All.Length} frases");
-        Text($"Son {Phrases.All.Length} frases cortas, unos diez minutos. Las grabas una sola vez y los tres modelos oyen la misma grabación. Usa el micrófono con el que le hablas siempre a Scout.\n\nTu voz se queda en la carpeta de este programa. Nada se manda a internet.");
-        var buttons = new List<Button> { Button(done == 0 ? "Empezar" : done < Phrases.All.Length ? "Seguir" : "Ver el resultado", done < Phrases.All.Length ? Next : Finish, main: true) };
-        if (done is > 0 && done < Phrases.All.Length) buttons.Add(Button("Ver el resultado con las que llevo", Finish));
+        Head(done == 0 ? "Vas a leer unas frases en voz alta" : $"Llevas {done} de {Phrases.Asked.Length} frases");
+        Text($"Son {Phrases.Asked.Length} frases cortas, unos tres minutos. Las grabas una sola vez y los tres modelos oyen la misma grabación. Usa el micrófono con el que le hablas siempre a Scout, y empieza a hablar como lo haces con él, sin esperar.\n\nTu voz se queda en la carpeta de este programa. Nada se manda a internet.");
+        var buttons = new List<Button> { Button(done == 0 ? "Empezar" : done < Phrases.Asked.Length ? "Seguir" : "Ver el resultado", done < Phrases.Asked.Length ? Next : Finish, main: true) };
+        if (done is > 0 && done < Phrases.Asked.Length) buttons.Add(Button("Ver el resultado con las que llevo", Finish));
         if (done > 0) buttons.Add(Button("Borrar mis grabaciones", Forget));
         Buttons([.. buttons]);
     }
 
     void Forget()
     {
-        if (MessageBox.Show(this, "Se borran todas tus grabaciones de esta prueba. No se pueden recuperar.", Title, MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
+        if (MessageBox.Show(this, "Todavía sirven para comprobar los arreglos sin que repitas nada. Si las borras, no se pueden recuperar.", Title, MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
         recordings.Clear();
         told = null;
         Welcome();
@@ -135,17 +135,18 @@ internal sealed class TrialWindow : Window
     /// <summary>The first one that is missing.</summary>
     void Next()
     {
-        at = Array.FindIndex(Phrases.All, one => !recordings.Has(one.Id));
+        at = Array.FindIndex(Phrases.Asked, one => !recordings.Has(one.Id));
         if (at < 0) { Finish(); return; }
-        if (Phrases.All[at].Group is var group && group != told) { told = group; Part(group); }
+        if (Phrases.Asked[at].Group is var group && group != told) { told = group; Part(group); }
         else Ask();
     }
 
     void Part(string group)
     {
         int index = Array.FindIndex(Phrases.Groups, one => one.Group == group);
+        string[] parts = [.. Phrases.Asked.Select(one => one.Group).Distinct()];
         Clear();
-        Small($"Parte {index + 1} de {Phrases.Groups.Length}");
+        Small($"Parte {Array.IndexOf(parts, group) + 1} de {parts.Length}");
         Head(group);
         Text(Phrases.Groups[index].Tell);
         Buttons(Button("Entendido  (espacio)", () => Ask(), main: true));
@@ -153,14 +154,14 @@ internal sealed class TrialWindow : Window
 
     void Ask(string? trouble = null)
     {
-        var phrase = Phrases.All[at];
+        var phrase = Phrases.Asked[at];
         Clear();
-        Small($"{at + 1} de {Phrases.All.Length} · {phrase.Group}");
+        Small($"{at + 1} de {Phrases.Asked.Length} · {phrase.Group}");
         Say(phrase);
         if (trouble is not null) Text(trouble);
         var buttons = new List<Button> { Button("Grabar  (espacio)", Record, main: true) };
         int last = at - 1;
-        if (last >= 0 && recordings.Has(Phrases.All[last].Id)) buttons.Add(Button("Repetir la anterior", () => { at = last; Ask(); }));
+        if (last >= 0 && recordings.Has(Phrases.Asked[last].Id)) buttons.Add(Button("Repetir la anterior", () => { at = last; Ask(); }));
         buttons.Add(Button("Descansar", Welcome));
         Buttons([.. buttons]);
     }
@@ -168,7 +169,7 @@ internal sealed class TrialWindow : Window
     void Record()
     {
         if (recording) return;
-        var phrase = Phrases.All[at];
+        var phrase = Phrases.Asked[at];
         lock (levels) levels.Clear();
         try { microphone.Start(null, 40); }
         catch (Exception error) { Ask("No pude abrir el micrófono (" + error.Message + "). Revisa que esté conectado y que Windows lo permita."); return; }
@@ -198,7 +199,7 @@ internal sealed class TrialWindow : Window
         (int At, float Level)[] measured;
         lock (levels) measured = [.. levels];
         if (samples.Length < Recordings.Rate / 2 || samples.Max(Math.Abs) < LowestLevel) { Ask("Casi no se oyó nada. Dila otra vez, un poco más cerca."); return; }
-        recordings.Save(Phrases.All[at].Id, samples, measured);
+        recordings.Save(Phrases.Asked[at].Id, samples, measured);
         Next();
     }
 
@@ -232,10 +233,10 @@ internal sealed class TrialWindow : Window
     {
         Clear();
         Head("Resultado");
-        Text("Copia el resultado y pégalo en el chat. Lleva solo texto, tu voz no.");
+        Text("Copia el resultado y pégalo en el chat. Lleva solo texto, tu voz no.\n\nNo borres esta carpeta ni las grabaciones: con ellas se pueden comprobar los arreglos sin que repitas nada.");
         Button copy = null!;
         copy = Button("Copiar el resultado", () => { Clipboard.SetText(report); copy.Content = "Copiado"; }, main: true);
-        Buttons(copy, Button("Borrar mis grabaciones", Forget), Button("Volver", Welcome));
+        Buttons(copy, Button("Volver", Welcome));
         body.Children.Add(new TextBox { Text = report, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Height = 300, Width = 780, Margin = new(0, 24, 0, 0), Padding = new(14), FontSize = 13, Background = Plain, Foreground = Ink, BorderThickness = new(0), VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
     }
 

@@ -281,6 +281,9 @@ public sealed class VoiceLeveler
     public const int BlockSamples = 1600;
     const float Target = .5f, Quietest = .015f, MostGain = 20f, Release = .995f;
 
+    /// <summary>As it was before, only to compare both with the same voice.</summary>
+    public static bool RemembersBlows { get; set; }
+
     readonly float[] pending = new float[BlockSamples];
     int waiting;
     float peak = .02f, gain, before, earlier;
@@ -323,7 +326,7 @@ public sealed class VoiceLeveler
         }
 
         // Only what has lasted three blocks is remembered as the voice.
-        peak = Math.Max(Math.Max(Math.Min(loudest, Math.Min(before, earlier)), peak * Release), Quietest);
+        peak = Math.Max(Math.Max(RemembersBlows ? loudest : Math.Min(loudest, Math.Min(before, earlier)), peak * Release), Quietest);
         (earlier, before) = (before, loudest);
         float next = Math.Min(MostGain, Target / Math.Max(peak, loudest));
         // Going down is immediate, or a sudden loud word would be cut off; going up is gradual.

@@ -29,7 +29,7 @@ function Shot([string]$name) {
 Find 'Bajarlos' 40 | Out-Null; Shot '1-modelos'; Press 'Bajarlos'
 Find 'Empezar' 600 | Out-Null; Shot '2-inicio'; Press 'Empezar'
 Find 'Entendido' 10 | Out-Null; Shot '3-parte'; Press 'Entendido'
-foreach ($id in 'a1', 'a2', 'a3', 'a4') {
+foreach ($id in 'a1', 'a2', 'a4', 'a5') {
   Press 'Grabar'; Find 'Ya la dije' 15 | Out-Null
   $player = New-Object System.Media.SoundPlayer (Join-Path $Voices "$id.wav")
   if ($id -eq 'a2') { $player.Play(); Start-Sleep -Milliseconds 900; Shot '4-grabando'; Start-Sleep 3 } else { $player.PlaySync() }
@@ -39,7 +39,7 @@ Find 'Grabar' 15 | Out-Null; Shot '5-frase'; Press 'Descansar'
 Press 'Ver el resultado con'; Find 'Copiar el resultado' 400 | Out-Null; Shot '6-resultado'
 $report = Get-Content (Join-Path (Split-Path $App) 'datos/grabaciones/resultado.txt') -Raw -Encoding utf8
 $report
-if ($report -notmatch '4 de 48 frases' -or $report -match 'NO SE PUDO PROBAR') { throw 'El resultado no está completo.' }
+if ($report -notmatch 'SCOUT · 4 frases' -or $report -match 'NO SE PUDO PROBAR') { throw 'El resultado no está completo.' }
 (Window).GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
 if (-not $process.WaitForExit(20000)) { throw 'No se cerró.' }
 if (Test-Path "$env:LOCALAPPDATA/Scout") { throw 'Escribió en la carpeta de Scout.' }
