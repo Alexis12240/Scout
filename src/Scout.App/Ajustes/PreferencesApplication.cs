@@ -141,7 +141,7 @@ public partial class MainWindow
         var prompt=kind==WindowsSearchPlanKind.Disable
             ?new Question(UiText.Get(UiStrings.AskWindowsSearchOff),UiText.Get(UiStrings.AskWindowsSearchOffAfter),UiText.Get(UiStrings.AskWindowsSearchOffAction),Commands:commandList)
             :new Question(UiText.Get(UiStrings.AskWindowsSearchOn),UiText.Get(UiStrings.AskWindowsSearchOnAfter),UiText.Get(UiStrings.AskWindowsSearchOnAction),Commands:commandList);
-        if(!ConfirmDialog.Ask(this,prompt))return false;
+        if(!ConfirmDialog.Ask(DialogOwner,prompt))return false;
         string joined=string.Join(" & ",plan.Commands.Select(c=>c.CommandLine));
         // This runs as administrator: Windows' own tools, by their full path, and never one of the
         // same name in the folder Scout was opened from.
