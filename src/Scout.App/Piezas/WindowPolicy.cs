@@ -39,7 +39,7 @@ public partial class MainWindow
         try
         {
             StopKeyBridge();StopLocalWindowsKey();
-            if(settings.UseWindowsKey&&!hotkeyCapture&&!exiting){var relay=new ScoutRegisteredShortcut(source!.Handle,HotkeyRegistrations.WindowsKeyId,tick=>{localShortcutDispatchMilliseconds=((Environment.TickCount&0xFFFFFF)-tick)&0xFFFFFF;ToggleFromWindowsKey();});localRegisteredShortcut=relay;windowsKey=new WindowsKey(relay.Dispatch);
+            if(settings.UseWindowsKey&&!hotkeyCapture&&!exiting){var relay=new ScoutRegisteredShortcut(source!.Handle,HotkeyRegistrations.WindowsKeyId,tick=>{localShortcutDispatchMilliseconds=((Environment.TickCount&0xFFFFFF)-tick)&0xFFFFFF;ToggleFromWindowsKey();});localRegisteredShortcut=relay;windowsKey=new WindowsKey(relay.Dispatch,hold:HoldTalks?WindowsKeyHeld:null);
                 if(Application.Current is App app&&app.StartupReceipt is {} receipt)_=receipt.RecordAsync("keyboard-local-ready");
                 PrepareKeyBridge();}
         }

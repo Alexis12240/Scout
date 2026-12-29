@@ -49,6 +49,8 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
     }
     Action? refreshWindowsSearchUi;
     internal Func<bool>? IsKeyBridgeInstalled { get; set; }
+    /// <summary>It works, but it is from before the key could be held.</summary>
+    internal Func<bool>? IsKeyBridgeOld { get; set; }
     /// <summary>The helper is set up, but for another copy of Scout.</summary>
     internal Func<bool>? IsKeyBridgeElsewhere { get; set; }
     internal Func<(bool Connected,string Text)>? CalendarStatus { get; set; }
@@ -70,7 +72,7 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
     bool engineBusy;
     ComboBox? referenceDeviceChoice;
     bool restoringEngine;
-    internal bool Smooth,Semantic,Backdrop,LiquidRefraction,WakeWordEnabled,SpeechEnhancerEnabled,LowerMusic,UseWindowsKey,Startup,Compact,AutoFavorites,LastOpened,Animations,QueryLearning;
+    internal bool Smooth,Semantic,Backdrop,LiquidRefraction,WakeWordEnabled,SpeechEnhancerEnabled,LowerMusic,UseWindowsKey,HoldWindowsToTalk,Startup,Compact,AutoFavorites,LastOpened,Animations,QueryLearning;
     internal string Entrance=EntranceModes.Capsule,WidgetBounce=WidgetBounces.Soft;
     internal string SpeechLanguage,MicrophoneId,TalkPlace;
     internal List<string> EnabledWebWidgets,EnabledOwnWidgets,QuietWidgets,QuotingWidgets;
@@ -158,7 +160,7 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
         EnabledWebWidgets=[..settings.EnabledWebWidgets];EnabledOwnWidgets=[..settings.EnabledOwnWidgets];QuietWidgets=[..settings.QuietWidgets];QuotingWidgets=[..settings.QuotingWidgets];
         WidgetBounce=WidgetBounces.Normalize(settings.WidgetBounce);TimerTone=TimerTones.Normalize(settings.TimerTone);TimerToneFile=settings.TimerToneFile??"";TimerOnScreen=settings.TimerOnScreen;
         hasVoiceProfile=!string.IsNullOrWhiteSpace(settings.WakeWordProfileJson);
-        UseWindowsKey=settings.UseWindowsKey;
+        UseWindowsKey=settings.UseWindowsKey;HoldWindowsToTalk=settings.HoldWindowsToTalk;
         Startup=settings.StartWithWindows;Compact=settings.CompactLauncher;AutoFavorites=settings.AutomaticFavorites;LastOpened=settings.ShowLastOpened;QueryLearning=settings.QueryLearningEnabled;Animations=settings.UseAnimations;Entrance=EntranceModes.Normalize(settings.Entrance);Tint=settings.BackdropTint;
         section=initialSection;
         Style=(Style)Application.Current.FindResource("ScoutWindow");Title="Scout · "+UiText.Get(PreferenceSections.Label(section));Width=760;Height=620;MinWidth=600;MinHeight=420;WindowStartupLocation=WindowStartupLocation.CenterOwner;
@@ -250,6 +252,7 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
         Choice(PreferenceSection.General,UiStrings.SettingsMonitor,UiStrings.SettingsMonitorHint,"\uE7F4",new[]{MonitorModes.Cursor,MonitorModes.Primary,MonitorModes.Previous},MonitorMode,value=>MonitorMode=value,MonitorModes.Label);
         AddOpeningRow();
         Toggle(PreferenceSection.Shortcuts,UiStrings.SettingsWindowsKey,UiStrings.SettingsWindowsKeyHint,"\uE782",UseWindowsKey,value=>UseWindowsKey=value);
+        Toggle(PreferenceSection.Shortcuts,UiStrings.SettingsHoldWindows,UiStrings.SettingsHoldWindowsHint,"material:mic",HoldWindowsToTalk,value=>HoldWindowsToTalk=value);
         var keyBridgeButton=new Button{MinWidth=130};
         var keyBridgeElsewhere=new TextBlock{FontSize=12.5,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,0)};
         UiText.Bind(keyBridgeElsewhere,TextBlock.TextProperty,UiStrings.SettingsKeyBridgeElsewhere);
@@ -258,9 +261,11 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
             bool installed=IsKeyBridgeInstalled?.Invoke()==true;
             bool available=installed||CanPrepareKeyBridge?.Invoke()==true;
             keyBridgeButton.IsEnabled=available&&ToggleKeyBridge is not null;
+            bool old=installed&&HoldWindowsToTalk&&IsKeyBridgeOld?.Invoke()==true;
             bool elsewhere=!installed&&IsKeyBridgeElsewhere?.Invoke()==true;
-            keyBridgeElsewhere.Visibility=elsewhere?Visibility.Visible:Visibility.Collapsed;
-            keyBridgeButton.Content=UiText.Get(installed?UiStrings.SettingsKeyBridgeRemove:!available?UiStrings.SettingsKeyBridgeUnavailable:elsewhere?UiStrings.SettingsKeyBridgeMove:UiStrings.SettingsKeyBridgePrepare);
+            UiText.Bind(keyBridgeElsewhere,TextBlock.TextProperty,old?UiStrings.SettingsKeyBridgeOld:UiStrings.SettingsKeyBridgeElsewhere);
+            keyBridgeElsewhere.Visibility=elsewhere||old?Visibility.Visible:Visibility.Collapsed;
+            keyBridgeButton.Content=UiText.Get(old?UiStrings.SettingsKeyBridgeUpdate:installed?UiStrings.SettingsKeyBridgeRemove:!available?UiStrings.SettingsKeyBridgeUnavailable:elsewhere?UiStrings.SettingsKeyBridgeMove:UiStrings.SettingsKeyBridgePrepare);
         }
         RefreshKeyBridgeButton();
         keyBridgeButton.Click+=async(_, _)=>
@@ -692,7 +697,7 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
         (UiStrings.GroupFiles,[UiStrings.SettingsNtfs,UiStrings.SettingsWindowsSearch]),
         (UiStrings.GroupAnalysis,[UiStrings.SettingsMeaning,UiStrings.SettingsScope,UiStrings.SettingsOcr,UiStrings.SettingsPdfOcr,UiStrings.SettingsImageLanguage,UiStrings.SettingsMedia,UiStrings.SettingsAudio]),
         (UiStrings.GroupEngine,[UiStrings.SettingsModels,UiStrings.SettingsEngine,UiStrings.SettingsNativeDevice,UiStrings.SettingsFP32,UiStrings.SettingsProcessing]),
-        (UiStrings.GroupOpening,[UiStrings.SettingsShortcut,UiStrings.ShortcutTalk,UiStrings.SettingsWindowsKey,UiStrings.SettingsKeyBridge]),
+        (UiStrings.GroupOpening,[UiStrings.SettingsShortcut,UiStrings.ShortcutTalk,UiStrings.SettingsWindowsKey,UiStrings.SettingsHoldWindows,UiStrings.SettingsKeyBridge]),
         (UiStrings.GroupInScout,[UiStrings.MenuWidgets,UiStrings.NowPlayingTitle,UiStrings.KindSettings,UiStrings.ShortcutActions]),
         (UiStrings.GroupMyCommands,[UiStrings.ShortcutMine]),
         (UiStrings.GroupOnResult,[UiStrings.ShortcutPreviewName,UiStrings.ShortcutRevealName,UiStrings.ShortcutCopyName,UiStrings.ShortcutInformationName,UiStrings.ShortcutElevateName]),
@@ -1017,7 +1022,7 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
     {
         settings.HotkeyModifiers=Modifiers;settings.HotkeyKey=VirtualKey;settings.Shortcuts=Shortcuts.Changed(shortcutsBefore,settings.Shortcuts);settings.Modes=KeptModes();
         settings.Typeface=Typeface;settings.SmoothScrolling=Smooth;settings.UseAnimations=Animations;settings.Entrance=Entrance;settings.ThemeMode=SelectedTheme;settings.UILanguage=UILanguage;settings.UpdateCheckMode=UpdateMode;settings.UpdateChannel=UpdateChannels.Normalize(UpdateChannel);
-        settings.UseWindowsKey=UseWindowsKey;settings.StartWithWindows=Startup;
+        settings.UseWindowsKey=UseWindowsKey;settings.HoldWindowsToTalk=HoldWindowsToTalk;settings.StartWithWindows=Startup;
         settings.SemanticMode=SemanticMode;settings.MonitorMode=MonitorMode;
         settings.SemanticScope=Scope;settings.SemanticDevice=Device;
         settings.SemanticBackend=Backend;settings.SemanticNativeDevice=NativeDevice;
