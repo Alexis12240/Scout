@@ -3,6 +3,7 @@
   <ItemGroup>
     <Compile Include="../../src/Shared/ScoutStartupRegistration.cs" Link="ScoutStartupRegistration.cs" />
     <Compile Include="../../src/Shared/ScoutStartupTask.cs" Link="ScoutStartupTask.cs" />
+    <Compile Include="../../src/Shared/ScoutReminderTask.cs" Link="ScoutReminderTask.cs" />
     <Compile Include="../../src/Shared/ScoutWindowsStartup.cs" Link="ScoutWindowsStartup.cs" />
     <Compile Include="../../src/Scout.Setup/SetupIntegrationOperations.cs" Link="SetupIntegrationOperations.cs" />
     <Compile Include="../../src/Scout.Core/Textos/UiString.cs" Link="Localization/UiString.cs" />

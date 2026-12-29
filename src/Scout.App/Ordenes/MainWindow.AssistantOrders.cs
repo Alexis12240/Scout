@@ -170,6 +170,27 @@ public partial class MainWindow
     {
         PreferencesWindow.CanOpen=name=>VoiceOrders.Application(name,apps) is not null;
         assistant.Changed+=AssistantChanged;
+        assistant.Changed+=KeepAwake;countdown.Changed+=KeepAwake;
+        Closed+=(_,_)=>remindersWake?.Finish(TimeSpan.FromSeconds(3));
+    }
+
+    // --- With Scout closed, Windows opens it at that hour
+
+    /// <summary>Null when this is not Scout itself: a check of the interface has nothing for Windows to open.</summary>
+    ReminderWake? remindersWake;
+    void KeepAwake()
+    {
+        if(remindersWake is null)
+        {
+            if(!string.Equals(Path.GetFileName(Environment.ProcessPath),"Scout.exe",StringComparison.OrdinalIgnoreCase))return;
+            string scout=Environment.ProcessPath!;string? profile=ScoutSettings.UsesCustomDataDirectory?ScoutSettings.DataDirectory:null;
+            remindersWake=new((next,alarm)=>Scout.Shell.ScoutReminderTask.Apply(next,alarm,scout,profile),error=>
+            {
+                FailureLog.RecordTolerated(error,"reminder-task");
+                Dispatcher.BeginInvoke(()=>NotifyFailure(EnglishLevels?"Windows did not let Scout keep the hour: reminders only sound while Scout is open":"Windows no dejó apartar la hora: los recordatorios solo suenan con Scout abierto"));
+            });
+        }
+        remindersWake.Update(assistant.Reminders,Tells("timer")&&countdown.Keep() is {Held:null} timer?timer.Ends:null,DateTime.UtcNow);
     }
     void AssistantChanged()
     {
@@ -184,7 +205,7 @@ public partial class MainWindow
     {
         Reminder? due;
         // Read again in a moment.
-        try{due=assistant.Due(DateTime.UtcNow);}
+        try{due=assistant.Due(DateTime.UtcNow);KeepAwake();}
         catch(Exception error) when(error is IOException or UnauthorizedAccessException){return;}
         if(due is null)return;
         bool english=EnglishLevels,late=DateTime.UtcNow-due.At>ReminderLate;

@@ -64,7 +64,7 @@ public partial class MainWindow
         if(asked.Order==WidgetOrder.Plan)
         {
             if(OrderPlan.Read(asked.Value) is not {} plan)return null;
-            return (Sentence(plan.Steps),plan.At is {} at?ReminderWords.When(at,DateTime.Now,Words)+(english?" · Scout does it if it is open":" · Lo hace Scout, si está abierto"):english?"One after another":"Una cosa detrás de otra",plan.At is null?"ListMaterialIcon":"TimerMaterialIcon",true);
+            return (Sentence(plan.Steps),plan.At is {} at?ReminderWords.When(at,DateTime.Now,Words)+(english?" · Also with Scout closed":" · También con Scout cerrado"):english?"One after another":"Una cosa detrás de otra",plan.At is null?"ListMaterialIcon":"TimerMaterialIcon",true);
         }
         if(asked.Order==WidgetOrder.Mode)
         {

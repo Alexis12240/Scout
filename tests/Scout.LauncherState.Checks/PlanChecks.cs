@@ -59,5 +59,31 @@ internal static class PlanChecks
         check(OrderFollow.To("mejor a las 9",eight,Now)==new DateTime(2026,12,29,21,0,0),"follow: moved to another hour");
         check(OrderFollow.To("mejor mañana",eight,Now)==eight.AddDays(1),"follow: moved to another day, at the same hour ("+OrderFollow.To("mejor mañana",eight,Now)+")");
         check(OrderFollow.To("mejor en 10 minutos",eight,Now)==Now.AddMinutes(10),"follow: moved from now");
+        Wake(check);
+    }
+
+    /// <summary>What Windows is told, so it opens Scout when it is closed.</summary>
+    static void Wake(Action<bool,string> check)
+    {
+        Reminder one=new(Now.AddHours(2),"Doctor",false),alarm=new(Now.AddHours(5),"",true),rang=new(Now.AddMinutes(-1),"Gas",false);
+        check(ReminderWake.Hours([],null,Now)==(null,null),"closed: nothing to wait for");
+        check(ReminderWake.Hours([alarm,rang,one],null,Now)==(one.At,alarm.At),"closed: the next one, and the next alarm apart; what already rang does not count");
+        check(ReminderWake.Hours([one,alarm],Now.AddHours(1),Now)==(Now.AddHours(1),Now.AddHours(1)),"closed: the timer rings like an alarm");
+        check(ReminderWake.Hours([one],Now.AddMinutes(-1),Now)==(one.At,null),"closed: a timer that ended is over");
+        List<(DateTime?,DateTime?)> told=[];int failures=0;bool fails=false;
+        var wake=new ReminderWake((next,other)=>{Thread.Sleep(30);lock(told)told.Add((next,other));if(fails)throw new InvalidOperationException();},_=>failures++);
+        void Done()=>wake.Finish(TimeSpan.FromSeconds(10));
+        wake.Update([one],null,Now);Done();wake.Update([one],null,Now);Done();
+        check(told.Count==1&&told[0]==(one.At,null),"closed: Windows is told once");
+        for(int i=0;i<20;i++)wake.Update([one with{At=Now.AddHours(3+i)}],null,Now);
+        Done();
+        check(told.Count<=4&&told[^1]==(Now.AddHours(22),null),"closed: of many changes in a row the last one stays ("+told.Count+")");
+        wake.Update([],null,Now);Done();
+        check(told[^1]==(null,null),"closed: and it is taken back when nothing is left");
+        fails=true;int before=told.Count;
+        wake.Update([one],null,Now);Done();wake.Update([one],null,Now);Done();wake.Update([alarm],null,Now);Done();
+        check(told.Count==before+2&&failures==1,"closed: when Windows refuses it is said once, and only tried again with another hour");
+        fails=false;wake.Update([one],null,Now);Done();
+        check(told[^1]==(one.At,null),"closed: and it recovers");
     }
 }
