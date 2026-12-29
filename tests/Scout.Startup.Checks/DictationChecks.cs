@@ -88,7 +88,8 @@ internal static partial class Program
         using(var client=new System.Net.Http.HttpClient())await store.DownloadAsync(ModelCatalog.SpanishDictation,client,null,default);
         Check(store.Installed(ModelCatalog.SpanishDictation),"live dictation: its model is downloaded and verified");
         DictationWorkerInit? Assets(DictationOptions options)=>DictationController.ResolveSpeechAssets(options,appBase:home,localAppData:Path.Combine(home,"none"),modelsDirectory:models);
-        Check(Assets(new(LiveLanguage:"es"))?.Live is not null&&Assets(new(LiveLanguage:"en"))?.Live is null&&Assets(new("en",LiveLanguage:"es"))?.Live is null,"live dictation: only for Spanish");
+        Check(TinyRecognizer.Built,"live dictation: Scout is built with its engine");
+        Check(Assets(new(LiveLanguage:"es"))?.Tiny is not null&&Assets(new(LiveLanguage:"en"))?.Tiny is null&&Assets(new("en",LiveLanguage:"es"))?.Tiny is null,"live dictation: only for Spanish");
         float[] voice=ReadWave(spanish),other=ReadWave(english),recording=voice;
         using var enhancer=new FastDpdfNetEnhancer(new SpeechEnhancerOptions(Enabled:true));
         // Each engine is started only once the one before has ended: two at once need twice the memory.
@@ -148,7 +149,7 @@ internal static partial class Program
                 await both.WarmUpAsync(new(LiveLanguage:"es"));
                 await both.StartListeningAsync(new(LiveLanguage:"es"));await Task.Delay(3300);
                 clock.Restart();var final=await both.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
-                Console.WriteLine($"careful hearing: final text {clock.Elapsed.TotalSeconds:0.00}s after stopping «{final?.Text}»");
+                double whole=clock.Elapsed.TotalSeconds;Console.WriteLine($"careful hearing: final text {whole:0.00}s after stopping «{final?.Text}»");
                 Check(events>0&&final?.Text.Contains("qué puede hacer tu país por ti",StringComparison.OrdinalIgnoreCase)==true,"careful hearing: the words appear live and the phrase ends right");
                 // With the silence that ends an order, it has already begun when Scout stops listening.
                 float[] paused=[..voice[..48000],..new float[32000]];
@@ -158,8 +159,10 @@ internal static partial class Program
                     await pausing.StartListeningAsync(new(LiveLanguage:"es"));await Task.Delay(4900);
                     bool began=typeof(DictationController).GetField("ahead",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(pausing) is not null;
                     clock.Restart();final=await pausing.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
-                    Console.WriteLine($"careful hearing: after a pause, final text {clock.Elapsed.TotalSeconds:0.00}s after stopping «{final?.Text}» (began before {began})");
+                    double waited=clock.Elapsed.TotalSeconds;Console.WriteLine($"careful hearing: after a pause, final text {waited:0.00}s after stopping «{final?.Text}» (began before {began})");
                     Check(began&&final?.Text.Contains("qué puede hacer tu país por ti",StringComparison.OrdinalIgnoreCase)==true,"careful hearing: it begins in the silence, before Scout stops listening");
+                    // Two seconds of silence: if the last words of the live engine made it begin again, nothing would be gained.
+                    Check(waited<whole,$"careful hearing: and that is time gained ({waited:0.00}s, {whole:0.00}s without the pause)");
                 }
                 await careful.RemoveProgramsAsync();
             }
@@ -168,8 +171,18 @@ internal static partial class Program
         store.Remove(ModelCatalog.CarefulHearing);
         Check(Right(await Say(voice,new(LiveLanguage:"es"))),"careful hearing: without it, dictation goes on as before");
         dictation.Dispose(); // It holds the files while it is loaded.
+        // Who had the engine before keeps dictating with it, and changes on downloading the new one.
+        using(var client=new System.Net.Http.HttpClient())await store.DownloadAsync(ModelCatalog.EarlierDictation,client,null,default);
+        Check(Assets(new(LiveLanguage:"es")) is {Tiny:not null,Live:null},"live dictation: with both, the new one writes");
         store.Remove(ModelCatalog.SpanishDictation.Parts[0]);
-        Check(Assets(new(LiveLanguage:"es")) is {Live:null},"live dictation: without its model, Whisper writes as before");
+        Check(Assets(new(LiveLanguage:"es")) is {Tiny:null,Live:not null},"live dictation: without the new one, the one before is used");
+        using(var before=new DictationController(tap=>new RecordedMicrophone(tap,()=>voice),Assets,scout,null,enhancer))
+        {
+            await before.StartListeningAsync(new(LiveLanguage:"es"));await Task.Delay(TimeSpan.FromSeconds(voice.Length/16000d+.3));
+            Check(Right(await before.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60))),"live dictation: the one before still writes");
+        }
+        store.Remove(ModelCatalog.EarlierDictation);
+        Check(Assets(new(LiveLanguage:"es")) is {Tiny:null,Live:null},"live dictation: without its model, Whisper writes as before");
     }
 
     /// <summary>The whole way with a microphone of Windows: --microphone Scout.exe folder recording.wav

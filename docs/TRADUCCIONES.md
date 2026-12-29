@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2341 (`es-MX` / `en-US`)  
-- `Scout.App`: 1922 claves
+**Total de claves sincronizadas:** 2342 (`es-MX` / `en-US`)  
+- `Scout.App`: 1923 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1412,7 +1412,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Models.Speech` | `Scout.App` | `ModelsSpeech` | Transcripción de audio y vídeo | Audio and video transcription |
 | `Models.Dictation` | `Scout.App` | `ModelsDictation` | Dictado | Dictation |
 | `Models.DictationSpanish` | `Scout.App` | `ModelsDictationSpanish` | Escribe en español mientras hablas y sin tarjeta gráfica. Con otro idioma, Scout dicta con el modelo de transcripción. | Writes Spanish as you speak, without a graphics card. In any other language, Scout dictates with the transcription model. |
-| `Models.DictationCareful` | `Scout.App` | `ModelsDictationCareful` | Repasa la frase completa cuando terminas de hablar y corrige nombres y órdenes. Funciona junto con Kroko, sin internet, y usa la tarjeta gráfica si hay una. | Hears the whole phrase again when you finish speaking and corrects names and commands. Works together with Kroko, offline, and uses the graphics card if there is one. |
+| `Models.DictationEarlier` | `Scout.App` | `ModelsDictationEarlier` | El que escribía en español antes de TinyASR. Se usa solo mientras no descargues TinyASR; después puedes quitarlo. | The one that wrote Spanish before TinyASR. It is used only until you download TinyASR; after that you can remove it. |
+| `Models.DictationCareful` | `Scout.App` | `ModelsDictationCareful` | Repasa la frase completa cuando terminas de hablar y corrige nombres y órdenes. Funciona junto con TinyASR, sin internet, y usa la tarjeta gráfica si hay una. | Hears the whole phrase again when you finish speaking and corrects names and commands. Works together with TinyASR, offline, and uses the graphics card if there is one. |
 | `Models.InUse` | `Scout.App` | `ModelsInUse` | En uso: {0} | In use: {0} |
 | `Models.Automatic` | `Scout.App` | `ModelsAutomatic` | Automático | Automatic |
 | `Models.AutomaticHint` | `Scout.App` | `ModelsAutomaticHint` | Elige el mejor modelo instalado para tu equipo. | Picks the best installed model for your computer. |
@@ -1996,7 +1997,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Legal.LicensesScout` | `Scout.App` | `LegalLicensesScout` | El programa | The program |
 | `Legal.LicensesScoutText` | `Scout.App` | `LegalLicensesScoutText` | Scout, licencia Apache 2.0. © 2026 Alexis Pérez. | Scout, Apache License 2.0. © 2026 Alexis Pérez. |
 | `Legal.LicensesParts` | `Scout.App` | `LegalLicensesParts` | Piezas | Parts |
-| `Legal.LicensesPartsText` | `Scout.App` | `LegalLicensesPartsText` | .NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD y DigUp (MIT). SQLitePCLRaw, PdfPig y sherpa-onnx (Apache 2.0). PDFium (BSD y Apache 2.0). SQLite (dominio público). WebView2 (Microsoft). | .NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD and DigUp (MIT). SQLitePCLRaw, PdfPig and sherpa-onnx (Apache 2.0). PDFium (BSD and Apache 2.0). SQLite (public domain). WebView2 (Microsoft). |
+| `Legal.LicensesPartsText` | `Scout.App` | `LegalLicensesPartsText` | .NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD y DigUp (MIT). SQLitePCLRaw, PdfPig, sherpa-onnx y TinyASR (Apache 2.0). PDFium (BSD y Apache 2.0). SQLite (dominio público). WebView2 (Microsoft). | .NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD and DigUp (MIT). SQLitePCLRaw, PdfPig, sherpa-onnx and TinyASR (Apache 2.0). PDFium (BSD and Apache 2.0). SQLite (public domain). WebView2 (Microsoft). |
 | `Legal.LicensesTools` | `Scout.App` | `LegalLicensesTools` | Programas aparte | Separate programs |
 | `Legal.LicensesToolsText` | `Scout.App` | `LegalLicensesToolsText` | FFmpeg (GPL 3.0), para leer audio y video, y Poppler (GPL 2.0 o posterior), para leer PDF. Su código está en ffmpeg.org y poppler.freedesktop.org. | FFmpeg (GPL 3.0), to read audio and video, and Poppler (GPL 2.0 or later), to read PDFs. Their source code is at ffmpeg.org and poppler.freedesktop.org. |
 | `Legal.LicensesLook` | `Scout.App` | `LegalLicensesLook` | Letra e iconos | Typefaces and icons |
