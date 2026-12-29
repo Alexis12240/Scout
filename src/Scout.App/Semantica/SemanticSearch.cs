@@ -189,10 +189,13 @@ public partial class MainWindow
     {await semanticRelease.WaitAsync(token);token.ThrowIfCancellationRequested();if(exiting)throw new OperationCanceledException("Scout está cerrándose.");return await ModelSessions.GetAsync(CurrentEngineOptions,token);}
     bool clearingIdleSearchCaches;
     DateTime idleCachesClearedFor=DateTime.MinValue;
+    /// <summary>Last reading with Scout hidden: with Estado open, it no longer is.</summary>
+    WindowMemory? hiddenMemory;
     async void ReleaseIdleModel()
     {
         try
         {
+            if(!IsVisible)hiddenMemory=WindowMemory.Read();
             var idle=DateTime.UtcNow-semanticLastUse;
         // Called every 2 s by the running-apps timer. Once the model is unloaded and
         // the caches were cleared for this period of disuse, there is nothing to do
@@ -922,6 +925,11 @@ public partial class MainWindow
         }
     }
     string SemanticSummary()=>queryBusy?UiText.Get(UiStrings.SemanticSummarySearching):semanticBusy?(semanticPaused?UiText.Get(UiStrings.SemanticSummaryPaused):semanticTotal==0?semanticStatus:UiText.Get(UiStrings.SemanticSummaryBatch,Percentage(semanticDone,semanticTotal))):semanticStatus;
+    string WindowMemoryReport()
+    {
+        static string Line(UiString text,WindowMemory memory)=>UiText.Get(text,memory.Private/1048576.0,memory.Data/1048576.0,memory.Reserved/1048576.0,memory.Rest/1048576.0,memory.At.ToString("T"));
+        return Line(UiStrings.WindowMemoryNow,WindowMemory.Read())+(hiddenMemory is {} hidden?"\n"+Line(UiStrings.WindowMemoryHidden,hidden):"");
+    }
     string SemanticDetails(string treeMemory)=>resourceProtectionReport+"\n"+semanticRelocationReport+"\n"+SemanticDetailsCore(treeMemory);
     string SemanticDetailsCore(string treeMemory)
     {
@@ -935,6 +943,6 @@ public partial class MainWindow
             UiText.Get(UiStrings.SemanticDetailsTiming,semanticLastMicrobatch,Personalization.Duration(semanticElapsed.Elapsed.TotalSeconds,UiText.Language),eta,(secondsPerFragment>0?(1/secondsPerFragment).ToString("F2"):"—"),semanticErrors)+"\n"+
             UiText.Get(UiStrings.SemanticDetailsConfig,lastSemanticActivity.ToLocalTime().ToString("T"),UiText.Display(settings.SemanticMode,SemanticModes.Label),UiText.Display(settings.SemanticScope,SemanticScopes.Label))+"\n\n"+
             UiText.Get(UiStrings.SemanticDetailsWorker,semanticWorker?.DeviceDescription??notStarted,semanticWorker?.PowerDescription??pendingText,semanticWorker?.Telemetry??UiText.Get(UiStrings.SemanticDetailWorkerUnloaded),lastWorkerReport,semanticWorker?.BackendDescription??settings.SemanticBackend,semanticWorker?.ActiveProfile??pendingText,(CurrentEngineOptions.Native?"EmbeddingGemma GGUF Q8 experimental":SemanticModelContract.Model),semanticStorePath??pendingText)+"\n"+
-            UiText.Get(UiStrings.SemanticDetailsProcess,semanticWorker?.ProcessId?.ToString()??UiText.Get(UiStrings.SemanticDetailNotStartedPid),treeMemory,(semanticWorker?.MemoryBytes??0)/1048576.0,semanticWorker?.PythonPath??UiText.Get(UiStrings.SemanticDetailNotStartedPid),semanticError,semanticWorker?.LastDiagnostic??"—",Environment.WorkingSet/1048576.0);
+            UiText.Get(UiStrings.SemanticDetailsProcess,semanticWorker?.ProcessId?.ToString()??UiText.Get(UiStrings.SemanticDetailNotStartedPid),treeMemory,(semanticWorker?.MemoryBytes??0)/1048576.0,semanticWorker?.PythonPath??UiText.Get(UiStrings.SemanticDetailNotStartedPid),semanticError,semanticWorker?.LastDiagnostic??"—",Environment.WorkingSet/1048576.0)+"\n"+WindowMemoryReport();
     }
 }

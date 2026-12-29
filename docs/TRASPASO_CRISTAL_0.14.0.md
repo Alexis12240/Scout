@@ -484,6 +484,16 @@ Sale del informe de Estado de Alexis con la 15553e1: una pausa de 2,5 s al abrir
 - El equipo de Windows de las pruebas sí dibuja el cristal en vivo, por procesador: sirve para comprobarlo y fotografiarlo (`SCOUT_GLASS_SHOTS`), no para medir su velocidad.
 - Prueba: `--graphics-memory`.
 
+### Memoria de la ventana oculta (29 de diciembre): en `feature/cristal-memoria-ventana`, sin unir y sin verse en la laptop
+
+El informe de Alexis con la f20a3e5 da 438 MB de memoria propia a la ventana con Scout oculto.
+
+- En Windows de pruebas, sin tarjeta gráfica y con 30 000 archivos inventados: de 130 a 200 MB. Lo que guarda el código son unos 40 MB; .NET reserva unos 90 en total. Lo demás hasta los 438 no aparece ahí: puede ser el controlador de la gráfica, las páginas o el catálogo real.
+- Probado sin mejora clara, descartado: `GCConserveMemory`, `GCgen0size`, `TieredPGO=0` y `gcConcurrent=0`. Dos medidas iguales ya se separan 37 MB.
+- Oculto y sin nada pendiente, gasta 0,2 s de procesador por minuto.
+- El informe de Estado dice ahora de qué se compone, en ese momento y la última vez con Scout oculto (`WindowMemory`). Con el siguiente informe de la laptop se sabe qué parte hay que bajar.
+- Prueba: `--quiet-engine`.
+
 ### Mapa de carpetas
 
 Hecho en `feature/cristal-carpetas`: solo se mueven archivos y se corrigen rutas. `App.xaml` se queda en la raíz, porque WPF lo busca ahí. Un archivo nuevo va en la carpeta de su parte, y una ruta a `Assets` desde un XAML empieza por `/`.

@@ -10380,6 +10380,20 @@
       "en-US": "Meaning engine PID: {0} (a separate process; not the window)\nMeaning engine RAM: {1}\nIts main process RAM: {2:F0} MB\nScout window RAM: {6:F0} MB\nPython: {3}\nLast error: {4}\nProcess diagnostics: {5}"
     },
     {
+      "key": "Window.Memory.Now",
+      "field": "WindowMemoryNow",
+      "scope": "Scout.App",
+      "es-MX": "Memoria propia de la ventana, ahora ({4}): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}",
+      "en-US": "Window's own memory, now ({4}): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}"
+    },
+    {
+      "key": "Window.Memory.Hidden",
+      "field": "WindowMemoryHidden",
+      "scope": "Scout.App",
+      "es-MX": "La última vez con Scout oculto ({4}): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}",
+      "en-US": "Last time with Scout hidden ({4}): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}"
+    },
+    {
       "key": "Backdrop.NotRequested",
       "field": "BackdropNotRequested",
       "scope": "Scout.App",
