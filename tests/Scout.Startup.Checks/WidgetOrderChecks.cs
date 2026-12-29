@@ -133,6 +133,15 @@ internal static partial class Program
             Check(await type("maximiza notepad") is {IsBest:true,Title:"Abrir Notepad"} closed&&closed.Subtitle=="Todavía no está abierta. Se abre maximizada","arrange: what is not open is offered to open ("+seen()+")");
             await enter();
             Check(await until(()=>Opened() is [{} one,..]&&Native.AppWindows().Any(pad=>pad.ProcessId==one.Id&&PadZoomed(pad.Handle))),"arrange: and it opens maximized");
+            foreach(var one in Opened()){one.Kill();one.WaitForExit(5000);one.Dispose();}
+            Check(await until(()=>!Native.AppWindows().Any(pad=>pad.Title.Contains("Notepad",StringComparison.OrdinalIgnoreCase))),"place: it is closed again");
+            // «Abre Chrome a la derecha», in one breath, from closed and with it already open.
+            bool Side(bool left)=>Opened() is [{} one,..]&&Native.AppWindows().FirstOrDefault(pad=>pad.ProcessId==one.Id) is {} pad&&pad.Handle!=IntPtr.Zero&&GetWindowRect(pad.Handle,out ScreenArea at)&&System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea is var screen&&(left?at.Left<=screen.Left+20&&at.Right<=screen.Left+screen.Width/2+40:at.Right>=screen.Right-20&&at.Left>=screen.Left+screen.Width/2-40);
+            if(!window.IsVisible)Call(window,"ShowScout");
+            var beside=await type("Abre notepad a la derecha");
+            Check(beside is {IsBest:true,Title:"Abrir Notepad",Subtitle:"Todavía no está abierta. Se abre a la derecha"},"place: opening it on one side is offered, and not a search ("+seen()+")");
+            await enter();Check(await until(()=>Side(left:false)),"place: from closed, it opens on the right");
+            Check(window.TryWidgetOrder("Abre notepad a la izquierda.")&&await until(()=>Side(left:true))&&Opened().Length==1,"place: already open, the same window goes to the left");
         }
         finally{Set(window,"apps",installed);foreach(var one in Opened()){one.Kill();one.WaitForExit(5000);one.Dispose();}}
         using var notepad=System.Diagnostics.Process.Start("notepad.exe")!;

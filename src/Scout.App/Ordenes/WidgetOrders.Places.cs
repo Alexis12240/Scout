@@ -12,7 +12,7 @@ internal static partial class WidgetOrders
         Before=@"^(?:(?:me|te|se) )?l[oa]s? (?:(?:puedes|podrias|quiero|vas a) )?(?<verb>"+Moving+")(?= )",
         Moving=@"(?:pon(?:er|gas?|es)?|mand(?:a|ar|as|es?)|muev(?:e|es|as?)|mover|pas(?:a|ar|as|es?)|llev(?:a|ar|as|es?)|acomod(?:a|ar|as|es?)|coloc(?:a|ar|as)|coloques?|dej(?:a|ar|as|es?)|peg(?:a|ar|as)|pegues?|acopl(?:a|ar|as|es?)|ajust(?:a|ar|as|es?)|arrastr(?:a|ar|as|es?)|recorr(?:e|er|es|as?)|put|move|snap|send)",
         // These say it only with «lo» or with a name behind.
-        Also=@"(?:abr(?:e|ir|es|as?)|haz|hacer|hagas|cambi(?:a|ar|as|es?)|open)",
+        Also=@"(?:abr(?:e|ir|es|as?)|inici(?:a|ar|as|es?)|ejecut(?:a|ar|as|es?)|lanz(?:a|ar|as)|lances?|tra(?:e|er|es|igas?)|muestra|mostrar|muestres?|ensen(?:a|ar|es?)|launch|start|run|show|bring|haz|hacer|hagas|cambi(?:a|ar|as|es?)|open)",
         Way=@"(?:a|al|en|hacia|para|to|on)(?: (?:el|la|mi|the))?",Part=@"(?:mitad|lado|parte|costado|orilla|mano|half|side)(?: (?:de|a|hacia|of))?(?: (?:la|el|the))?",
         Left=@"(?:(?:[ie][zsc]|y|is) ?quierd(?:[ao]s?|ita)|left)",Right=@"(?:derr?ech(?:[aoe]s?|ita)|right)",
         // As the dictation writes them; only after «a la», because «de hecho» is another thing.
@@ -22,7 +22,7 @@ internal static partial class WidgetOrders
         OnLeft=Here+"(?:"+Way+" (?:"+Part+" )?|del? (?:la )?"+Part+" )"+Left+Rest,OnRight=Here+"(?:"+Way+" (?:"+Part+" )?|del? (?:la )?"+Part+" )"+RightHeard+Rest,
         // «Pon Chrome derecha»: the dictation leaves out the short words.
         BareLeft="(?:"+OnLeft+"|(?:(?:la|el) )?(?:"+Part+" )?"+Left+Rest+")",BareRight="(?:"+OnRight+"|(?:(?:la|el) )?(?:"+Part+" )?"+Right+Rest+")",
-        It=@"(?:(?:"+Moving+"|"+Also+@")(?:me)?(?: ?l[oae]s?| (?:it|this|that|esto|eso|este|esta))|(?:"+Moving+@"(?:me)? )?(?:(?:la|esta|mi|the|this) (?:ventana|window|pantalla|aplicacion|app)|este programa)(?: (?:activa|actual|de atras|anterior|de enfrente|que (?:tengo|esta) (?:abierta|enfrente|activa)))?)",
+        It=@"(?:"+Moving+"(?:me)? l[oae]s?|(?:"+Moving+"|"+Also+@")(?:me)?(?:l[oae]s?| (?:it|this|that|esto|eso|este|esta))|(?:"+Moving+@"(?:me)? )?(?:(?:la|esta|mi|the|this) (?:ventana|window|pantalla|aplicacion|app)|este programa)(?: (?:activa|actual|de atras|anterior|de enfrente|que (?:tengo|esta) (?:abierta|enfrente|activa)))?)",
         Whole=@"(?:(?:en |a |in )?(?:(?:la )?pantalla completa|full ?screen)|(?:en |mas )?grande|maximizad[oa]|bigger)",
         Thing=@"(?:(?:la ventana|la pantalla|la pestana|la aplicacion|la app|el programa|the window|the app) (?:(?:de|of) )?)?(?:(?:a|al|el|la|mi|the) )?(?<app>.+?)";
 
@@ -40,9 +40,9 @@ internal static partial class WidgetOrders
     static readonly (string How,Regex Says)[] Places=
     [
         ("left",new($"^(?:{Moving}|{Also})(?:me)? {Thing} {BareLeft}$",Plain)),("right",new($"^(?:{Moving}|{Also})(?:me)? {Thing} {BareRight}$",Plain)),
-        ("left",new($"^{Moving}(?:me)? {OnLeft} (?:a )?{Thing}$",Plain)),("right",new($"^{Moving}(?:me)? {OnRight} (?:a )?{Thing}$",Plain)),
-        ("maximize",new($"^(?:{Moving}|{Also})(?:me)? {Thing} {Whole}$",Plain)),("maximize",new($"^(?:{Moving}|haz|hacer)(?:me)? {Whole} (?:a )?{Thing}$",Plain)),("other",new($"^{Moving}(?:me)? {Thing} {ToOther}$",Plain)),
-        ("left",new($"^{Thing} {OnLeft}$",Plain)),("right",new($"^{Thing} {OnRight}$",Plain))
+        ("left",new($"^(?:{Moving}|{Also})(?:me)? {OnLeft} (?:a )?{Thing}$",Plain)),("right",new($"^(?:{Moving}|{Also})(?:me)? {OnRight} (?:a )?{Thing}$",Plain)),
+        ("maximize",new($"^(?:{Moving}|{Also})(?:me)? {Thing} {Whole}$",Plain)),("maximize",new($"^(?:{Moving}|haz|hacer)(?:me)? {Whole} (?:a )?{Thing}$",Plain)),("other",new($"^(?:{Moving}|{Also})(?:me)? {Thing} {ToOther}$",Plain)),("other",new($"^(?:{Moving}|{Also})(?:me)? {ToOther} (?:a )?{Thing}$",Plain)),("minimize",new($"^{Moving}(?:me)? {Thing} minimizad[oa]$",Plain)),
+        ("left",new($"^{Thing} {OnLeft}$",Plain)),("right",new($"^{Thing} {OnRight}$",Plain)),("other",new($"^{Thing} {ToOther}$",Plain))
     ];
 
     /// <summary>How the dictation hears the first word. It only counts with a side at the end.</summary>
@@ -52,6 +52,7 @@ internal static partial class WidgetOrders
         (new($"^(?:(?:nueve|muebe|muevo|mueva|mueven) ?l[oa]|mueble|muevelos) (?={OnLeft}$|{OnRight}$)",Plain),"muevelo "),
         (new($"^(?:mandad[oa]|mandato|andal[oa]|mandol[oa]|mandarl[oa]) (?={OnLeft}$|{OnRight}$)",Plain),"mandalo "),
         (new($"^(?:con|bon|pom|por|pun|puna|pona|pone|ponen|pongo|una?) (?=.+ (?:{OnLeft}|{OnRight})$)",Plain),"pon "),
+        (new($"^(?:abren|abe|abri|abry|hable|habre|habra|aura|aure|pobre|cabe) (?=.+ (?:{OnLeft}|{OnRight}|{ToOther})$)",Plain),"abre "),
         (new($"^(?:nueve|muebe|muevo|mueven|mueble) (?=.+ (?:{OnLeft}|{OnRight})$)",Plain),"mueve ")
     ];
 

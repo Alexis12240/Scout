@@ -105,7 +105,7 @@ internal sealed partial class OrderPlan(Func<string,bool> installed,Func<string,
                 // A name alone may be anything: «Shakira y Spotify».
                 WidgetOrder.Page=>Opens().IsMatch(text),
                 WidgetOrder.Switch or WidgetOrder.Close=>WidgetOrders.NamesApplication(text) is not null,
-                WidgetOrder.Arrange=>WidgetOrders.NamesApplication(text) is not null||WidgetOrders.Arranged(one) is var (how,named)&&how is not ("maximize" or "minimize")&&(how is not ("left" or "right")||installed(named)),
+                WidgetOrder.Arrange=>WidgetOrders.NamesApplication(text) is not null||WidgetOrders.Arranged(one) is var (how,named)&&how is not ("maximize" or "minimize")&&(how is not ("left" or "right" or "other")||installed(named)),
                 WidgetOrder.Web=>GeneralQuestion.Of(text) is null,
                 WidgetOrder.Answer or WidgetOrder.RemindWhen=>false,
                 _=>true
