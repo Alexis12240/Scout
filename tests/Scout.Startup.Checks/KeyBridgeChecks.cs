@@ -13,8 +13,13 @@ internal static partial class Program
     {
         var settings=(ScoutSettings)Get(window,"settings")!;bool enabled=settings.UseWindowsKey;
         object verifier=Get(window,"keyBridgeMatchesPeer")!;
+        // Coming, going and listening take their time; what is checked is where they end.
+        async System.Threading.Tasks.Task<bool> When(Func<bool> ready){for(var limit=Stopwatch.StartNew();limit.Elapsed<TimeSpan.FromSeconds(5);await System.Threading.Tasks.Task.Delay(20))if(ready())return true;return ready();}
         try
         {
+            // The helper is offered the window of Scout, which exists once it has been on screen.
+            Call(window,"ShowScout");Check(await When(()=>window.IsVisible&&Get(window,"source") is not null),"Scout has its window before the helper connects");
+            Call(window,"LeaveScout");Check(await When(()=>!window.IsVisible),"and it leaves");
             settings.UseWindowsKey=true;
             Call(window,"PrepareKeyBridge");
             Check(Get(window,"keyBridgeTarget") is null,"isolated profile cannot start or connect to installed privileged helper");
@@ -55,8 +60,8 @@ internal static partial class Program
             await System.Threading.Tasks.Task.Delay(180);
             Check(window.IsVisible&&(int?)Get(window,"keyBridgeActivationResult")==7,"explicit show remains visible after helper activation already made Scout foreground");
             PostMessage(target.Handle,message,new IntPtr(10|((Environment.TickCount&0xFFFFFF)<<8)),fake.Handle);
-            await System.Threading.Tasks.Task.Delay(180);
-            Check(!window.IsVisible,"explicit helper hide is not reinterpreted after foreground changes");
+            bool left=await When(()=>!window.IsVisible);await System.Threading.Tasks.Task.Delay(180);
+            Check(left&&!window.IsVisible,"explicit helper hide is not reinterpreted after foreground changes");
             PostMessage(target.Handle,message,new IntPtr(1|(4<<8)),fake.Handle);
             await System.Threading.Tasks.Task.Delay(80);
             PostMessage(target.Handle,message,new IntPtr(12|(3<<8)),fake.Handle);
@@ -71,10 +76,10 @@ internal static partial class Program
             Check(!(bool)Get(window,"KeyBridgeIsOld")!&&asked==1,"protocol 5 is asked to tell when the key is held");
             bool visible=window.IsVisible;
             PostMessage(target.Handle,message,new IntPtr(13),fake.Handle);
-            await System.Threading.Tasks.Task.Delay(120);
+            await When(()=>(bool)Get(window,"heldToTalk")!);
             Check((bool)Get(window,"heldToTalk")!&&(bool)Get(window,"talkHeld")!&&window.IsVisible==visible,"the held key of the helper listens without opening the bar");
             PostMessage(target.Handle,message,new IntPtr(15),fake.Handle);
-            await System.Threading.Tasks.Task.Delay(300);
+            await When(()=>!(bool)Get(window,"heldToTalk")!&&!(bool)Get(window,"IsDictationActive")!);
             Check(!(bool)Get(window,"heldToTalk")!&&!(bool)Get(window,"talkHeld")!&&!(bool)Get(window,"IsDictationActive")!,"another key with it stops the listening");
             PostMessage(target.Handle,message,new IntPtr(14),fake.Handle);
             await System.Threading.Tasks.Task.Delay(80);
