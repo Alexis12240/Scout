@@ -39,7 +39,7 @@ Find 'Grabar' 15 | Out-Null; Shot '5-frase'; Press 'Descansar'
 Press 'Ver el resultado con'; Find 'Copiar el resultado' 400 | Out-Null; Shot '6-resultado'
 $report = Get-Content (Join-Path (Split-Path $App) 'datos/grabaciones/resultado.txt') -Raw -Encoding utf8
 $report
-if ($report -notmatch '4 de 47 frases' -or $report -match 'NO SE PUDO PROBAR') { throw 'El resultado no está completo.' }
+if ($report -notmatch '4 de 48 frases' -or $report -match 'NO SE PUDO PROBAR') { throw 'El resultado no está completo.' }
 (Window).GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
 if (-not $process.WaitForExit(20000)) { throw 'No se cerró.' }
 if (Test-Path "$env:LOCALAPPDATA/Scout") { throw 'Escribió en la carpeta de Scout.' }
