@@ -209,6 +209,10 @@ namespace Scout
     // The editor is hosted as content in production. This test shell deliberately
     // excludes MainWindow, native hooks, settings writes and semantic processes.
     internal static class SemanticEngineSession { internal static bool ReferenceAvailable=>false; }
+    // No microphones and no reading of pictures here: Settings is drawn with what Windows answers through these.
+    public sealed record CaptureDeviceInfo(string Id,string FriendlyName,bool IsDefault);
+    internal static class AudioCaptureService { internal static IReadOnlyList<CaptureDeviceInfo> EnumerateMicrophones()=>[]; }
+    internal static class MediaContentReader { internal static string[] InstalledOcrLanguages=>[]; }
     internal class InternalPageWindow:Window
     {
         internal Action<bool>? Completed;
