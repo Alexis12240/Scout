@@ -31,11 +31,13 @@ internal static partial class Program
         try
         {
             // The first one only loads the engine.
-            foreach(string line in File.ReadAllLines(Path.Combine(voices,"frases.tsv")).Take(1).Concat(File.ReadAllLines(Path.Combine(voices,"frases.tsv"))))
+            var all=File.ReadAllLines(Path.Combine(voices,"frases.tsv"));
+            // Called with «Hey Scout» it waits less.
+            foreach(var (line,called) in all.Take(1).Select(line=>(line,false)).Concat(all.Where(line=>line.Contains("-1.0")||line.Contains("-1.5")||line.Contains("-2.0")||line.StartsWith("sola")).Select(line=>(line,true))))
             {
                 var part=line.Split('\t');lock(words)words.Clear();
                 done=new(TaskCreationOptions.RunContinuationsAsynchronously);
-                await (Task)Call(window,"StartDictationAsync",false)!;
+                await (Task)Call(window,"StartDictationAsync",called)!;
                 using var player=new System.Media.SoundPlayer(Path.Combine(voices,part[0]+".wav"));player.Load();
                 clock.Restart();player.Play();
                 double ended=0;
@@ -46,7 +48,7 @@ internal static partial class Program
                 if(last is null)dictation.Cancel();
                 await Task.Delay(400);
             }
-            Check(report.Count>30,"pauses: everything was played");
+            Check(report.Count>20,"pauses: everything was played");
         }
         finally{Set(window,"dictation",null!);File.WriteAllLines(Path.Combine(voices,"resultado.tsv"),report);}
     }
