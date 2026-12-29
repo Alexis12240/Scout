@@ -58,7 +58,11 @@ internal static partial class Program
                 await Fine(root);
                 await Tools(root);
                 await Places(root);
-                await Beside(root);
+                // Both open documents from the results: one that fails does not hide the other.
+                Exception? beside = null;
+                try { await Beside(root); } catch (Exception error) { beside = error; Console.WriteLine(error.Message); }
+                await Passages(root);
+                if (beside is not null) throw beside;
                 await Page(root);
                 await Offline(root);
                 await Player(root);

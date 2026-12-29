@@ -14,7 +14,9 @@ namespace Scout.Shell;
 // There are no paths, commands, key sequences or general privileged operations.
 internal static class ScoutKeyBridgeProtocol
 {
-    internal const int Ping=1,Ack=2,Tap=3,Stop=4,Heartbeat=5,Delivered=6,Pending=7,ForegroundGrant=8,TapShow=9,TapHide=10,ActivationResult=11,ChannelFailures=12;
+    internal const int Ping=1,Ack=2,Tap=3,Stop=4,Heartbeat=5,Delivered=6,Pending=7,ForegroundGrant=8,TapShow=9,TapHide=10,ActivationResult=11,ChannelFailures=12,HoldStarted=13,HoldReleased=14,HoldBroken=15;
+    /// <summary>The first version whose helper tells when the key is held. The value of its Ack says whether Scout wants to know.</summary>
+    internal const int HoldProtocol=5;
     const uint SmtoAbortIfHung=0x0002;
     const uint ProcessQueryLimitedInformation=0x1000;
     const uint Synchronize=0x00100000;

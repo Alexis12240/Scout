@@ -19,7 +19,7 @@ using ShapePath=System.Windows.Shapes.Path;
 
 namespace Scout.Setup;
 internal enum ViewState { Welcome, Config, Progress, Permission, Finish, Canceled }
-internal sealed class InstallerController:IDisposable
+internal sealed partial class InstallerController:IDisposable
 {
     readonly Window window;
     readonly SetupArguments options;
@@ -212,7 +212,7 @@ internal sealed class InstallerController:IDisposable
         Click("FinishRestart",LaunchScout);Click("FinishClose",()=>window.Close());
         Click("PermissionQuit",()=>window.Close());Click("PermissionStandard",()=>Show(ViewState.Finish,true));
         Click("PermissionRetry",()=>operation=RetryNtfsAsync());
-        Click("DetailsDone",HideDetails);
+        Click("DetailsDone",HideDetails);WireLegal();
         Click("LanguageButton",()=>
         {
             var flyout=Get<Border>("LanguageFlyout");bool open=flyout.Visibility!=Visibility.Visible;
@@ -300,7 +300,7 @@ internal sealed class InstallerController:IDisposable
         Text("FinishTitle",UiStrings.SetupFinishTitle);Text("FinishDescription",UiStrings.SetupFinishPreservedLead);
         Content("FinishRestart",UiStrings.SetupOpenScout);Content("FinishClose",UiStrings.SetupClose);
         Content("CanceledRestart",UiStrings.SetupTryAgain);Content("CanceledClose",UiStrings.SetupClose);
-        Text("DetailsTitle",UiStrings.SetupMissingTitle);Content("DetailsDone",UiStrings.AboutDone);
+        WriteLegal();Text("DetailsTitle",UiStrings.SetupMissingTitle);Content("DetailsDone",UiStrings.AboutDone);
         Get<TextBlock>("LanguageText").Text=ScoutLocalization.DisplayName(LanguageCode);
         Get<ShapePath>("LanguageMarkEs").Visibility=english?Visibility.Hidden:Visibility.Visible;Get<ShapePath>("LanguageMarkEn").Visibility=english?Visibility.Visible:Visibility.Hidden;
         ShowNotices();
