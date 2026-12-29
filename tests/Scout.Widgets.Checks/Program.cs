@@ -987,6 +987,14 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(Root(50) == 50 && Root(70) == 70 && Root(12345) == 12345 && Root(60) is 60 or 61, "microphone: one opened from another is not the other, and nothing goes round for ever");
     Check(ProgramFamily.AlwaysListens("nvidia broadcast.exe") && !ProgramFamily.AlwaysListens("chrome.exe") && !ProgramFamily.AlwaysListens(null), "microphone: what keeps it all day does not count");
 
+    Check(ProgramFamily.IsMediaOf("Chrome", "chrome.exe") && ProgramFamily.IsMediaOf("MSEdge", "msedge.exe") && ProgramFamily.IsMediaOf("308046B0AF4A39CB", "firefox.exe"), "microphone: what a browser plays is known to be of that browser");
+    Check(!ProgramFamily.IsMediaOf("msedgewebview2.exe", "msedge.exe") && !ProgramFamily.IsMediaOf("Chrome", "msedge.exe") && !ProgramFamily.IsMediaOf("Spotify.exe", "chrome.exe"), "microphone: and what another plays is not");
+    var turns = new MicrophoneTurns(); IReadOnlyList<int> Talks(double second, params int[] who) => turns.Look(who, TimeSpan.FromSeconds(second), id => id >= 20);
+    Check(Talks(0, 1).Count == 0 && Talks(500, 1).Count == 0, "microphone: a program that had it before Scout came does not count");
+    Check(Talks(501, 1, 20).SequenceEqual([20]) && Talks(9000, 1, 20).SequenceEqual([20]), "microphone: a browser that takes it later does, for as long as the call lasts");
+    Check(Talks(9001, 1).Count == 0 && Talks(9002).Count == 0 && Talks(9003, 1).SequenceEqual([1]), "microphone: and one that left it and takes it again counts too");
+    Check(Talks(9060, 1).Count == 1 && Talks(9064, 1).Count == 0 && Talks(9999, 1).Count == 0, "microphone: without a window, only for a minute");
+
     // Somebody has the note open for a moment, as an antivirus does.
     web.Volume = .6f; var busy = New(); busy.Begin(); Soon(() => Near(back.Volume, .15f) && Near(web.Volume, .09f));
     var held = new FileStream(note, FileMode.Open, FileAccess.Read, FileShare.None); busy.End();
