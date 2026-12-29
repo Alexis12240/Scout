@@ -66,7 +66,7 @@ internal sealed partial class WebWidgetWindow
     /// <summary>It takes its final size before it is seen, so it arranges itself only once.</summary>
     void PlacePage()
     {
-        if(gone||page is null||welcoming||!IsVisible||WindowState==WindowState.Minimized)return;
+        if(gone||page is null||welcoming||covered||!IsVisible||WindowState==WindowState.Minimized)return;
         var at=PageIn(OnScreen(GlassAtRest));
         page.Place((int)Math.Round(at.X),(int)Math.Round(at.Y),(int)Math.Round(at.Width),(int)Math.Round(at.Height));
     }
@@ -75,7 +75,7 @@ internal sealed partial class WebWidgetWindow
 
     void PosePage()
     {
-        if(!PageBelongs||fading)return;
+        if(!PageBelongs||fading||covered)return;
         if(AtRest){PlacePage();page!.Show(Seen);return;}
         if(double.IsNaN(glass.Width)||turning&&turned<PageArrives)return;
         var now=PageIn(OnScreen(GlassNow));var whole=page!.Arranged;
@@ -257,7 +257,7 @@ internal sealed partial class WebWidgetWindow
             UpdateLayout();
         }
         finally{settling=false;}
-        FitPage();
+        FitPage();TakeBack();
         glass.Moved();
     }
 

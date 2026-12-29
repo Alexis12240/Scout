@@ -45,7 +45,7 @@ internal sealed partial class WebWidgetWindow
         if(welcoming){Enter(null);return;}
         if(!ScoutMotion.Enabled)
         {
-            EndTurn();growth=1;speed=0;
+            DropPicture();EndTurn();growth=1;speed=0;
             FitPageSize();
             if(kept is {} back){kept=null;MoveTo(new(back.X-Room*Scale,back.Y-Room*Scale));Pose(1);KeepOnScreen();}
             else Settle();
@@ -57,8 +57,7 @@ internal sealed partial class WebWidgetWindow
         if(PageBelongs)turned=Math.Max(turned,PageArrives);
         TurnTo(PageSize,cross:false);
         pageBefore=seen;
-        // Growing, it arranges itself once for its new size and is uncovered by the glass; shrinking, it does so at the end.
-        if(grows&&PageBelongs){var whole=PageIn(OnScreen(GlassAtRest));page.Arrange((int)Math.Round(whole.Width),(int)Math.Round(whole.Height));}
+        if(PageBelongs)CarryPage().Observe("web-widget-carry");
     }
 
     void KeepSmall()
