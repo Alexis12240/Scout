@@ -45,6 +45,14 @@ static class SessionOwnerChecks
             &&WorkerIdlePolicy.ComputeTimeout(recentInteractiveQuery:true,onBattery:true,highMemoryPressure:false)==WorkerIdlePolicy.BackgroundOrConstrainedGrace
             &&WorkerIdlePolicy.ComputeTimeout(recentInteractiveQuery:true,onBattery:false,highMemoryPressure:true)==WorkerIdlePolicy.CriticalOrPausedGrace,
             "smart worker idle policy keeps warm interactive grace on AC/healthy RAM, tightens grace for background/battery, and retires immediately on critical memory pressure");
+        check(HiddenEngineRest.Rests(false,false,true,TimeSpan.FromMinutes(14))&&!HiddenEngineRest.Rests(false,false,true,TimeSpan.FromMinutes(15))
+            &&!HiddenEngineRest.Rests(false,false,false,TimeSpan.FromMinutes(5))&&!HiddenEngineRest.Rests(true,false,true,TimeSpan.Zero)&&!HiddenEngineRest.Rests(false,true,true,TimeSpan.Zero),
+            "hidden, an unloaded model gathers new files for five minutes, fifteen on battery; opening Scout or a loaded model never waits");
+        // An hour on battery with one new file every two minutes: how often is the model loaded?
+        int loadsInAnHour=0;var lastPass=TimeSpan.FromHours(-1);
+        for(var at=TimeSpan.Zero;at<TimeSpan.FromHours(1);at+=TimeSpan.FromMinutes(2))
+            if(!HiddenEngineRest.Rests(false,false,true,at-lastPass)){loadsInAnHour++;lastPass=at;}
+        check(loadsInAnHour==4,$"thirty new files in an hour load the model four times, not thirty ({loadsInAnHour})");
         var adaptiveClock=new Clock();var adaptiveSession=new Session("adaptive");adaptiveSession.Finish.TrySetResult();
         await using(var adaptiveOwner=new InferenceSessionOwner<string,Session>(_=>adaptiveSession,key=>key,clock:adaptiveClock))
         {
