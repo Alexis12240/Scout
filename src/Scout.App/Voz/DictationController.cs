@@ -48,6 +48,8 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     Process? workerProcess;
     ProcessResourceJob? workerJob;
     Task? stderrDrain;
+    /// <summary>The engine that was told to end, until Windows has taken its memory back.</summary>
+    Task leaving = Task.CompletedTask;
     Timer? idleTimer;
     DictationOptions activeOptions = new();
     CancellationTokenSource? sessionCts;
@@ -1008,6 +1010,8 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         }
 
         StopWorkerLocked();
+        // Two at once would need twice the memory, also that of the graphics card.
+        await leaving.WaitAsync(token).ConfigureAwait(false);
 
         DictationWorkerInit init = assetResolver(options)
             ?? throw new InvalidOperationException("speech_runtime_unavailable");
@@ -1176,20 +1180,29 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             {
             }
 
-            try
-            {
-                workerProcess.Dispose();
-            }
-            catch
-            {
-            }
-
+            leaving = GoneAsync(workerProcess);
             workerProcess = null;
         }
 
         workerJob?.Dispose();
         workerJob = null;
         stderrDrain = null;
+    }
+
+    static async Task GoneAsync(Process ended)
+    {
+        using (ended)
+        {
+            try
+            {
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await ended.WaitForExitAsync(limit.Token).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is OperationCanceledException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                // It is not waited for any longer: the next one starts anyway.
+            }
+        }
     }
 
     DictationEvent? PublishError(long sessionId, string errorCode)
