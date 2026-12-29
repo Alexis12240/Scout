@@ -77,7 +77,9 @@ jobs:
       - name: Hear them
         shell: pwsh
         run: |
-          $p = Start-Process app/PruebaDeVoz.exe '--probar', 'voces', 'resultado.txt' -Wait -PassThru
+          $p = Start-Process app/PruebaDeVoz.exe '--probar', 'voces', 'resultado.txt' -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(480000)) { "Se quedó en: $(Get-Content resultado.txt.paso -Raw)"; if (Test-Path resultado.txt) { Get-Content resultado.txt -Encoding utf8 }; $p.Kill(); exit 1 }
           Get-Content resultado.txt -Encoding utf8
           exit $p.ExitCode
 

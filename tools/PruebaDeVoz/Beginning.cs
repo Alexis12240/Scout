@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Scout.Core;
 
 namespace Scout.VoiceTrial;
@@ -39,6 +40,13 @@ internal static class Beginning
             text.AppendLine("   " + string.Join(" | ", row.Select(one => FormattableString.Invariant($"{one.Id} {one.Start.Voice} ms {one.Start.Level:0.000} x{one.Start.Blow:0.0}"))));
         text.AppendLine(CultureInfo.InvariantCulture, $"Con un golpe más fuerte que la voz: {starts.Count(one => one.Start.Blow > 1.5f)} de {starts.Length}. Con la voz en los primeros 60 ms: {starts.Count(one => one.Start.Voice is >= 0 and < 60)}.");
         return text.ToString();
+    }
+
+    /// <summary>The result does not wait for a microphone that does not answer.</summary>
+    internal static async Task<string> MicrophoneAsync()
+    {
+        var measuring = Task.Run(Microphone);
+        return await Task.WhenAny(measuring, Task.Delay(TimeSpan.FromSeconds(30))) == measuring ? await measuring : "MICRÓFONO: no contestó en 30 s" + Environment.NewLine;
     }
 
     /// <summary>Opens it five times and closes it at once. Nothing of what it hears is kept.</summary>

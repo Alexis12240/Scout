@@ -34,7 +34,7 @@ internal static class Program
                 using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
                 foreach (var model in new[] { ModelCatalog.SpanishDictation, ModelCatalog.CarefulHearing })
                     if (!store.Installed(model)) store.DownloadAsync(model, client, null, default).GetAwaiter().GetResult();
-                string report = Trial.RunAsync(new Recordings(Path.GetFullPath(folder)), store, static (_, _) => { }, default).GetAwaiter().GetResult();
+                string report = Trial.RunAsync(new Recordings(Path.GetFullPath(folder)), store, (text, _) => { try { File.WriteAllText(result + ".paso", text); } catch (IOException) { } }, default).GetAwaiter().GetResult();
                 File.WriteAllText(result, report);
                 return report.Contains("NO SE PUDO PROBAR", StringComparison.Ordinal) ? 1 : 0;
             }

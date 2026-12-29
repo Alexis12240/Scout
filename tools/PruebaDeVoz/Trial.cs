@@ -82,7 +82,7 @@ internal static class Trial
         }
 
         tell("Listo", 1);
-        return Report(results, places, failed) + Beginning.Report([.. phrases.Select(one => (one.Id, recordings.Load(one.Id)))]) + await Task.Run(Beginning.Microphone, token);
+        return Report(results, places, failed) + Beginning.Report([.. phrases.Select(one => (one.Id, recordings.Load(one.Id)))]) + await Beginning.MicrophoneAsync();
     }
 
     /// <summary>The rule with which Scout stops listening by itself, over the volume it measured. Null when it reaches the end.</summary>
