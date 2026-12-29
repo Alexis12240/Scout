@@ -258,7 +258,8 @@ internal static class LiquidPress
         /// would stay smaller than the button; it is drawn with it instead.</summary>
         public override GeneralTransform GetDesiredTransform(GeneralTransform transform)
         {
-            if (swell is null || VisualTreeHelper.GetParent(layer) is not Visual root || VisualTreeHelper.GetParent(AdornedElement) is not Visual parent)
+            // Its button may already be out of the window, taken away by what it did.
+            if (swell is null || VisualTreeHelper.GetParent(layer) is not Visual root || VisualTreeHelper.GetParent(AdornedElement) is not Visual parent || !root.IsAncestorOf(parent))
                 return transform;
             var offset = VisualTreeHelper.GetOffset(AdornedElement);
             var place = new GeneralTransformGroup();

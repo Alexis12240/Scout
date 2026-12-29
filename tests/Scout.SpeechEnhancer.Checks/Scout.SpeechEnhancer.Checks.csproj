@@ -11,6 +11,7 @@
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <Compile Include="../../src/Scout.App/Voz/FastDpdfNetEnhancer.cs" Link="FastDpdfNetEnhancer.cs" />
     <Compile Include="../../src/Scout.App/Voz/WakeWordListenerService.cs" Link="WakeWordListenerService.cs" />
+    <Compile Include="../../src/Scout.App/Voz/PlaybackTap.cs" Link="PlaybackTap.cs" />
     <Compile Include="../../src/Scout.App/Arranque/FailureLog.cs" Link="FailureLog.cs" />
   </ItemGroup>
 </Project>

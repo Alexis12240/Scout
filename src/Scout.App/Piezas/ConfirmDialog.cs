@@ -44,7 +44,7 @@ internal static class ConfirmDialog
     /// <param name="field">Where the user writes the answer, under the question.</param>
     internal static MaterialWindow Create(Window owner,Question question,FrameworkElement? field=null)
     {
-        var dialog=new MaterialWindow{Owner=owner,Title=question.Title,Width=420,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,Style=(Style)Application.Current.FindResource("ScoutWindow")};
+        var dialog=new MaterialWindow{OverGlass=true,Owner=owner,Title=question.Title,Width=420,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,Style=(Style)Application.Current.FindResource("ScoutWindow")};
         Glass.TextScale.Fit(dialog,dialog.Surface);dialog.Width+=2*MaterialWindow.Halo;
         dialog.UseTheme(Control.ForegroundProperty,"Ink");
         dialog.Surface.SetResourceReference(TextElement.ForegroundProperty,"Ink");

@@ -542,6 +542,11 @@ foreach (string ignored in new[]
     })
         Check(VoiceOrders.Pause(Hear(heard), similar) == pause, $"after '{heard}' the silence that ends it is {pause} ms (was {VoiceOrders.Pause(Hear(heard), similar)})");
 
+    foreach (string heard in new[] { "Abre", "Abre.", "Busca.", "Oye, busca", "Hey Scout, abre", "Pon", "¿Puedes abrir", "Anota que", "Anota que..", "Apunta", "Recuérdame", "Recuérdame que", "Sube el volumen al", "Abre la carpeta de", "Pon música de", "Pon pausa y", "Muéstrame las" })
+        Check(OrderText.Halfway(heard), $"'{heard}' was left halfway");
+    foreach (string heard in new[] { "", "Scout", "Pausa", "Pon pausa", "Silencia", "Sigue", "Para", "Baja el volumen", "Baja el volumen al veinte", "Pon música de Caifanes", "Abre Word", "Siguiente canción", "Anota comprar pan", "Mejor a las 9", "Más", "No", "Sí", "Por qué", "Presupuesto para", "Contrato de la casa", "Apaga la computadora", "Cierra", "Maximiza" })
+        Check(!OrderText.Halfway(heard), $"'{heard}' is not left halfway");
+
     // Low confidence or unknown action from LLM must require confirmation or be rejected
     Check(VoiceIntentGrammar.TryParseLlmJson("""{"action":"OpenApp","target":"Spotify","value":null,"confidence":0.52}""", out var lowConf)
         && lowConf.RequiresConfirmation && !lowConf.CanExecuteDirectly,

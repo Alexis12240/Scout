@@ -618,6 +618,14 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     var loud = new VoiceLeveler();
     loud.Append(quiet.AsSpan(0, 16000));
     Check(loud.Append(Enumerable.Range(0, 1600).Select(i => MathF.Sin(i * .05f) * .9f).ToArray()).Max(Math.Abs) <= .6f, "leveler_sudden_loud_word_not_cut");
+    // The key that opened the microphone, across two blocks: neither cut nor remembered.
+    foreach (int at in new[] { 400, 1500, 4000 })
+    {
+        var struck = (float[])quiet.Clone();
+        for (int i = 0; i < 320; i++) struck[at + i] = MathF.Sin(i * .9f) * .9f;
+        float[] after = new VoiceLeveler().Append(struck);
+        Check(after.Max(Math.Abs) <= .6f && after.AsSpan(16000).ToArray().Max(Math.Abs) > .4f, $"leveler_forgets_a_blow (at={at} after={after.AsSpan(16000).ToArray().Max(Math.Abs):0.00})");
+    }
     Check(new VoiceLeveler().Append(new float[1600]).All(sample => sample == 0f), "leveler_silence_stays_silence");
 }
 
@@ -650,6 +658,82 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     var model = ModelCatalog.CarefulHearing;
     var files = new[] { model }.Concat(model.Parts).ToArray();
     Check(files.All(file => file.Sha256.Length == 64 && file.Url!.StartsWith("https://", StringComparison.Ordinal) && !file.Url.Contains("/main/", StringComparison.Ordinal)) && files.Select(file => file.File).Distinct().Count() == 3 && files.All(file => file.Bytes <= model.Bytes), "again_model_files_pinned_and_the_largest_shows_progress");
+}
+
+// ============================================================================
+// 12. «Hey Scout» over a song: what the computer plays is taken away from the microphone
+// ============================================================================
+{
+    const int rate = 16000, seconds = 14;
+    var chance = new Random(7);
+    float Noise() => (float)(chance.NextDouble() + chance.NextDouble() - 1);
+    float[] song = new float[rate * seconds], room = new float[1600];
+    float low = 0;
+    for (int i = 0; i < song.Length; i++) song[i] = (low = (.9f * low) + (.1f * Noise())) * (.6f + (.4f * MathF.Sin(i * .0008f)));
+    room[500] = .8f;
+    for (int i = 501; i < room.Length; i++) room[i] = Noise() * .15f * MathF.Exp(-(i - 500) / 250f);
+    // It stops for two seconds, when Windows gives nothing, and begins again.
+    Array.Clear(song, rate * 6, rate * 2);
+    float[] voice = new float[song.Length], heard = new float[song.Length], jumped = new float[song.Length];
+    for (int at = rate * 11, i = 0; i < rate; i++) voice[at + i] = MathF.Sin(i * .09f) * .05f * MathF.Sin(i * MathF.PI / rate);
+    for (int i = 0; i < heard.Length; i++)
+    {
+        float Echo(int later)
+        {
+            float echo = 0;
+            for (int d = 500; d < room.Length && d + later <= i; d++) echo += song[i - d - later] * room[d];
+            return echo;
+        }
+
+        // After the pause the same sound comes nine samples later, as Windows does.
+        float noise = Noise() * .0005f;
+        heard[i] = Echo(i >= rate * 7 ? 9 : 0) + voice[i] + noise;
+        // A computer that chokes: ten milliseconds are lost in the middle of the song, and later they come back.
+        jumped[i] = i < rate * 4 ? heard[i] : Echo(i < rate * 9 ? -160 : 27) + voice[i] + noise;
+    }
+
+    float[] Run(bool told, bool busy = false, float[]? microphone = null)
+    {
+        var canceller = new PlaybackCanceller();
+        var late = new Random(3);
+        List<float> clean = [];
+        int givenMicrophone = 0, givenSong = 0;
+        for (int i = 0; i < song.Length; i += 160)
+        {
+            // With the computer busy, twice every second what plays arrives up to 150 ms late, all at once.
+            for (; told && givenSong <= i && !(busy && i % (rate / 2) < 2400); givenSong += 160)
+            {
+                bool quiet = givenSong >= rate * 6 && givenSong < rate * 8;
+                if (!quiet) canceller.Play(song.AsSpan(givenSong, 160), 100 + ((givenSong + (late.NextDouble() * 12)) / rate));
+            }
+
+            // The microphone arrives in pieces of 50 ms, up to 15 ms late.
+            if (i + 160 - givenMicrophone < 800) continue;
+            clean.AddRange(canceller.Hear((microphone ?? heard).AsSpan(givenMicrophone, 800), 100 + ((i + 160) / (double)rate) + (late.NextDouble() * .015)));
+            givenMicrophone += 800;
+        }
+
+        return [.. clean];
+    }
+
+    double Left(float[] clean, double from, double to)
+    {
+        double left = 0, was = 0;
+        for (int i = (int)(from * rate); i < (int)(to * rate); i++) { left += clean[i] * clean[i]; was += heard[i] * heard[i]; }
+        return 10 * Math.Log10(left / was);
+    }
+
+    float[] without = Run(told: true), untouched = Run(told: false);
+    Check(Left(without, 4, 5.8) < -12, $"song_is_taken_away ({Left(without, 4, 5.8):0.0} dB)");
+    Check(Left(without, 10, 11) < -12, $"song_is_taken_away_after_a_pause ({Left(without, 10, 11):0.0} dB)");
+    float[] busy = Run(told: true, busy: true);
+    Check(Left(busy, 4, 5.8) < -12 && Left(busy, 10, 11) < -12, $"song_is_taken_away_with_the_computer_busy ({Left(busy, 4, 5.8):0.0} dB, {Left(busy, 10, 11):0.0} dB)");
+    float[] moved = Run(told: true, microphone: jumped);
+    Check(Left(moved, 4.4, 5.8) < -12 && Left(moved, 9.4, 11) < -12, $"song_that_jumps_is_followed_at_once ({Left(moved, 4.4, 5.8):0.0} dB, {Left(moved, 9.4, 11):0.0} dB)");
+    double same = 0, own = 0, given = 0;
+    for (int i = rate * 11; i < rate * 12; i++) { same += without[i] * voice[i]; own += voice[i] * voice[i]; given += without[i] * without[i]; }
+    Check(same / Math.Sqrt(own * given) > .9 && same / own is > .8 and < 1.2, $"voice_over_the_song_stays ({same / Math.Sqrt(own * given):0.00}, {same / own:0.00})");
+    Check(untouched.AsSpan().SequenceEqual(heard.AsSpan(0, untouched.Length)) && untouched.Length > heard.Length - 1100, "with_nothing_playing_the_microphone_is_not_touched");
 }
 
 Console.WriteLine($"Scout.Dictation.Checks: {passed}/{passed} passed.");

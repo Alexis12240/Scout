@@ -52,12 +52,13 @@ public readonly record struct GlassFrame(IslandGlass Bar, IslandGlass Player, Is
     internal const int Units = 0, BarBox = 1, PlayerBox = 2, PanelBox = 3, Radii = 4, Shape = 5, NeckA = 6, NeckB = 7, Tips = 8, Lens = 9, Rims = 10, Ends = 11, Touch = 12, Touched = 13, Drop = 14, Registers = 15;
 
     /// <summary>Constants for one still island that fills its own surface.</summary>
-    internal static Point4D[] Still(in IslandGlass island, GlassOptics optics, double pixelsPerDip)
+    /// <param name="host">The surface when it is larger than the island, which starts at its corner and then paints its own outline.</param>
+    internal static Point4D[] Still(in IslandGlass island, GlassOptics optics, double pixelsPerDip, Size? host = null)
     {
         double width = Math.Max(1.0, island.Pose.Box.Width), height = Math.Max(1.0, island.Pose.Box.Height);
         var material = island.Material;
         var c = new Point4D[Registers];
-        c[Units] = new(width, height, pixelsPerDip, 0.0);
+        c[Units] = host is { } room ? new(Math.Max(width, room.Width), Math.Max(height, room.Height), pixelsPerDip, 1.0) : new(width, height, pixelsPerDip, 0.0);
         c[BarBox] = new(width * 0.5, height * 0.5, width * 0.5, height * 0.5);
         c[Radii] = new(Math.Clamp(island.Pose.Radius, 0.0, Math.Min(width, height) * 0.5), 0.0, 0.0, material.Edge);
         c[Shape] = new(0.0, 0.0, optics.Lens * material.Presence.Lens, Math.Clamp(optics.Dispersion, 0.0, 1.0));

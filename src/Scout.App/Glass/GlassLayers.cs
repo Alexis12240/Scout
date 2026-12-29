@@ -33,6 +33,21 @@ public sealed class GlassLayers
 
     public Border Lens { get; }
 
+    /// <summary>The island when its lens is larger, see <see cref="LensRoom"/>. It starts at the corner of the lens.</summary>
+    internal Size? Piece { get; private set; }
+
+    /// <summary>The glass has another size: its outline goes with it in this same frame, whatever the size of the lens.</summary>
+    internal void Fit(Size piece)
+    {
+        if (Piece == piece)
+            return;
+        Piece = piece;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Told whether the shader paints it, outline included when the lens is larger.</summary>
+    internal event Action<bool>? Shaded;
+
     /// <summary>Raised when the glass must be drawn again even if nothing moves behind it.</summary>
     internal event Action? Changed;
 
@@ -91,6 +106,7 @@ public sealed class GlassLayers
     /// <summary>The tint and the edge are painted once: by the shader, or by their own layers when it has no picture to bend.</summary>
     internal void LetShaderPaint(bool shaded)
     {
+        Shaded?.Invoke(shaded);
         var own = shaded ? Visibility.Hidden : Visibility.Visible;
         if (tint is not null && tint.Visibility != own)
             tint.Visibility = own;

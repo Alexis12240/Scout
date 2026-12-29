@@ -39,7 +39,7 @@ public static class OrderText
 
     /// <summary>How many words come before the verb of an order, or -1 when there is no order after them.</summary>
     /// <param name="called">Whether Scout may have been called by its name first.</param>
-    internal static int VerbAt(string[] words, bool called = false)
+    public static int VerbAt(string[] words, bool called = false)
     {
         for (int i = 0; i < words.Length; i++)
         {
@@ -51,6 +51,27 @@ public static class OrderText
             if (word == "por" && (i + 1 >= words.Length || Word(words[i + 1]) != "favor") || word == "que" && (i == 0 || words[i].Contains('é'))) return -1;
         }
         return -1;
+    }
+
+    // Alone they do nothing, unlike «pausa» or «silencia»; and what is written down is not an order of the ones above.
+    static readonly HashSet<string> Asking = new(StringComparer.Ordinal) { "abre", "busca", "encuentra", "muestra", "pon", "open", "find", "search" };
+    static readonly HashSet<string> Writing = new(StringComparer.Ordinal) { "anota", "anotame", "apunta", "apuntame", "recuerdame", "avisame" };
+    static readonly HashSet<string> Hanging = new(StringComparer.Ordinal) { "de", "del", "el", "la", "los", "las", "un", "una", "al", "a", "en", "con", "que", "y", "por", "para", "mi", "mis", "the", "to", "in", "of", "and", "my" };
+
+    /// <summary>An order that was left halfway beyond doubt: «Abre», «Anota que», «Sube el volumen al».</summary>
+    public static bool Halfway(string text)
+    {
+        string[] words = [.. text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(word => Word(word).Length > 0)];
+        int verb = VerbAt(words, called: true);
+        bool writes = false;
+        if (verb < 0)
+        {
+            verb = Array.FindIndex(words, word => !(Word(word) is "scout" or "por" or "favor" || Leads.Contains(Word(word)) && Word(word) != "que"));
+            writes = verb >= 0 && Writing.Contains(Word(words[verb]));
+            if (!writes) return false;
+        }
+
+        return verb == words.Length - 1 ? writes || Asking.Contains(Verbs[Word(words[verb])]) : Hanging.Contains(Word(words[^1]));
     }
 
     /// <summary>Where the order ends, without the «por favor» or the «gracias» that follow it.</summary>

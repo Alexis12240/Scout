@@ -126,12 +126,21 @@ public partial class MainWindow
             }
             // A periodic catalogue pass can wait until input and the island transition settle.
             if (IslandsInMotion || searchTimer.IsEnabled || queryBusy || actionPanelOpen || internalPageOpen) return;
-            if (!refreshingApps && ((appsDirty && DateTime.UtcNow - appChanged > TimeSpan.FromSeconds(2)) || (IsVisible && DateTime.UtcNow - lastAppScan > TimeSpan.FromMinutes(1))))
+            if (!refreshingApps && ((appsDirty && DateTime.UtcNow - appChanged > TimeSpan.FromSeconds(2)) || (appsToReview && !ForegroundUse.Active && DateTime.UtcNow - lastAppScan > TimeSpan.FromMinutes(1))))
             {
                 await RefreshApps();
             }
         };
         appTimer.Start();
+    }
+
+    bool appsToReview = true;
+    /// <summary>Opening Scout asks for the applications to be looked at again, once nobody is typing and nothing moves:
+    /// reading hundreds of shortcuts while the bar comes out takes frames from it. A new one in the Start menu does not wait.</summary>
+    void ReviewAppsLater()
+    {
+        appsToReview = true;
+        if (apps.Count == 0) RefreshApps().Observe("apps-open");
     }
 
     async Task RefreshApps(bool force = false)
@@ -149,7 +158,7 @@ public partial class MainWindow
             return;
         }
         refreshingApps = true;
-        appsDirty = false;
+        appsDirty = appsToReview = false;
         try
         {
             var dirtyApps = changedApps.ToHashSet(StringComparer.OrdinalIgnoreCase);
