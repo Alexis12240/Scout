@@ -233,16 +233,10 @@ public partial class MainWindow
                     {
                         // Up to 64 MB of the last PDFs looked at, kept to turn their pages quickly.
                         PdfiumNative.ClearDocumentCache();
-                        // Compact LOH and trim OS working set only while Scout is hidden so
-                        // visible animations or WebView2 playback never hitch.
-                        System.Runtime.GCSettings.LargeObjectHeapCompactionMode=System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
-                        GC.Collect(GC.MaxGeneration,GCCollectionMode.Forced,blocking:true,compacting:true);
-                        TrimProcessWorkingSet();
                     }
-                    else
-                    {
-                        GC.Collect(GC.MaxGeneration,GCCollectionMode.Optimized,blocking:false);
-                    }
+                    // Never compacting nor giving every page back to Windows: the key can be pressed at any moment, and the
+                    // window would stop for half a second, and then again to bring back all it draws with.
+                    GC.Collect(GC.MaxGeneration,GCCollectionMode.Forced,blocking:false);
                 }));
                 idleCachesClearedFor=clearedFor;
             }
@@ -251,16 +245,6 @@ public partial class MainWindow
         }
         }
         catch(Exception error){FailureLog.RecordTolerated(error,"release-idle-model");}
-    }
-    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
-    static extern IntPtr GetCurrentProcess();
-    [System.Runtime.InteropServices.DllImport("kernel32.dll",SetLastError=true)]
-    [return:System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
-    static extern bool SetProcessWorkingSetSize(IntPtr hProcess,nint dwMinimumWorkingSetSize,nint dwMaximumWorkingSetSize);
-    static void TrimProcessWorkingSet()
-    {
-        try{SetProcessWorkingSetSize(GetCurrentProcess(),-1,-1);}
-        catch{}
     }
     SemanticEngineOptions CurrentEngineOptions=>engineContext.Resolve(ConfiguredEngineOptions);
     SemanticEngineOptions ConfiguredEngineOptions=>new(settings.SemanticBackend,settings.SemanticDevice,settings.SemanticNativeDevice,settings.SemanticNativeRuntimePath,settings.SemanticNativeModelPath,settings.SemanticMode);

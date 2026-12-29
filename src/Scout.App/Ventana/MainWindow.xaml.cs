@@ -266,7 +266,7 @@ public partial class MainWindow : Window
         {
             liquidBackdrop.RequestImmediateCapture();
         }
-        RetryScoutActivation(activation);BrandMascot.Greet();_ = RefreshApps();
+        RetryScoutActivation(activation);BrandMascot.Greet();ReviewAppsLater();
         HandleFirstInteractiveOpen();
         if(statusDirtyWhileHidden)UpdateStatusNow();
         if(resultRefresh.ConsumeIneligibleRefresh()&&!internalPageOpen&&!webVisible)_ = RefreshIndexedResults();

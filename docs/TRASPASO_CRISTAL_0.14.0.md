@@ -462,6 +462,27 @@ Pedido de Alexis: «de vez en cuando hay algún que otro detallito en cuanto a r
 - Medido en Windows sin tarjeta gráfica, mismo equipo, dos veces antes y dos después: la peor pausa mientras los resultados se cierran baja de 125-147 ms a 69-86 ms. Al salir por primera vez, de 179-264 ms a 131 ms; las siguientes quedan igual. Abrir el menú y Ajustes queda igual.
 - `--transitions` comprueba todo lo anterior, y `WindowPace` dice aparte lo que se retrasa mientras algo se mueve.
 
+### Volver a abrir Scout después de un rato (29 de diciembre): en `feature/cristal-abrir-sin-esperar`, sin unir y sin verse en la laptop
+
+Sale del informe de Estado de Alexis con la 15553e1: una pausa de 2,5 s al abrir (`stall-hidden-motion-gc526`) y dos errores `dispatcher` seguidos en `TrySimpleTransformToAncestor`.
+
+- Al minuto de ocultarse, `ReleaseIdleModel` compactaba la memoria con todo detenido y le devolvía a Windows cada página en uso. La siguiente apertura tenía que traerlas de vuelta. Ya se había quitado una vez (`docs/ACTIVACION_Y_BUSQUEDA.md`) y volvió con la unión del back-end. Ahora solo se sueltan los datos de búsqueda, sin detener nada. **Regla:** no llamar a `SetProcessWorkingSetSize` ni a una recolección que compacte.
+- A cambio, oculto conserva su memoria a la vista: unos 340 MB en la prueba, donde antes bajaba a unos 20. Windows puede tomarla cuando otro programa la necesite. En la laptop el vaciado no la bajaba: con él quedaba en 438 a 459 MB privados.
+- La causa de los 2,5 s encaja con el informe, pero no se repite en el equipo de pruebas, que tiene memoria de sobra. Lo confirma el siguiente informe de la laptop.
+- El error de las dos veces: la luz de un botón pulsado cuya fila desaparece con su propio clic (`PressGlow.GetDesiredTransform`). Repetido en una prueba, con el mismo error. No es el de abrir una página desde los widgets.
+- Las aplicaciones se revisan cuando la barra ya salió y nadie escribe (`ReviewAppsLater`). Lo nuevo del menú Inicio no espera.
+- Prueba: `--reopen`.
+
+### Memoria de la tarjeta gráfica (29 de diciembre): en `feature/cristal-abrir-sin-esperar`, sin unir y sin verse en la laptop
+
+- En la laptop, «Dedicated Usage» del proceso llegó a 8 464 MB abriendo y cerrando WhatsApp, con 25,86 MB comprometidos y 330,93 MB en el adaptador entero. No es una fuga: ese contador suma lo que se pide y no resta lo que se devuelve. **Regla:** mirar «Total Committed» o «Local Usage».
+- Contado superficie por superficie (`GraphicsLedger.cs`, en las pruebas): WPF pide de una a dos por cuadro y las devuelve todas; en uso hay de 7 a 40 MB.
+- Lo que sí sobraba: la lente de una ventanita que crece pedía cada vez un tamaño nuevo, que no sirve para el cuadro siguiente. `LensRoom` le da un poco más de sitio, en escalones de 64 y 128. En quince aperturas, de 135 tamaños a 18, y un 17 % menos de memoria pedida. Falta ver en la laptop si se nota.
+- Con más sitio que cristal, el programa `rest` pinta el contorno (`units.w`) y no hace falta recortar, que era otra superficie por cuadro. El aspecto es el mismo.
+- `DesktopFrameStream.Duplicate` suelta lo que tomó si falla a medias; antes quedaba una lectura sin dónde copiar que se daba por buena.
+- El equipo de Windows de las pruebas sí dibuja el cristal en vivo, por procesador: sirve para comprobarlo y fotografiarlo (`SCOUT_GLASS_SHOTS`), no para medir su velocidad.
+- Prueba: `--graphics-memory`.
+
 ### Mapa de carpetas
 
 Hecho en `feature/cristal-carpetas`: solo se mueven archivos y se corrigen rutas. `App.xaml` se queda en la raíz, porque WPF lo busca ahí. Un archivo nuevo va en la carpeta de su parte, y una ruta a `Assets` desde un XAML empieza por `/`.

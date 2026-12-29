@@ -23,7 +23,7 @@ internal sealed class GlassShader
 // WPF ps_3_0. Output is premultiplied. Works in DIPs; units.z is device pixels per DIP.
 sampler2D scene : register(s0);     // the desktop already blurred (BackdropCopy)
 sampler2D ramp : register(s1);      // premultiplied tint, one column per island, top to bottom
-float4 units : register(c0);        // host width, host height, device px per DIP, results present
+float4 units : register(c0);        // host width, host height, device px per DIP, results present; at rest, whether nothing else clips the island
 float4 bar : register(c1);          // centre x, centre y, half width, half height. At rest, the only island
 float4 player : register(c2);
 float4 panel : register(c3);
@@ -91,17 +91,18 @@ float4 glass(float2 uv, float d, float2 n, float tall, float blur, float4 tint, 
 
 // One still island: the same rounded rectangle that clips it gives the distance and the normal.
 float4 rest(float2 uv : TEXCOORD0) : COLOR0 {
-    float2 p = (uv - 0.5) * units.xy;
+    float2 p = uv * units.xy - bar.xy;
+    float down = saturate(0.5 * p.y / bar.w + 0.5);
     float2 q = abs(p) - bar.zw + radii.x;
     float2 o = max(q, 0.0);
     float away = length(o);
     float d = away + min(max(q.x, q.y), 0.0) - radii.x;
     float2 flat_ = q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0);
     float2 n = (min(q.x, q.y) > 0.0 ? o / max(away, 0.001) : flat_) * (p < 0.0 ? -1.0 : 1.0);
-    float4 tint = tex2D(ramp, float2(0.5, uv.y)) * kept(bar.z - abs(p.x), uv.y, sides.x).x;
+    float4 tint = tex2D(ramp, float2(0.5, down)) * kept(bar.z - abs(p.x), down, sides.x).x;
     float3 c = glass(uv, d, n, min(2.0 * bar.w, optics.w), optics.x, tint, rims.x, rims.z, touched.x).rgb;
     // The clip of the island already smooths the outline; smoothing it twice would thin the edge.
-    float coverage = saturate(1.5 - d * units.z);
+    float coverage = saturate(1.5 - units.w - d * units.z);
     return float4(c * coverage, coverage);
 }
 
