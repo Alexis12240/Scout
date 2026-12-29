@@ -515,7 +515,17 @@ public sealed class ModelStore(string directory)
     public void Remove(CatalogModel model)
     {
         foreach (var path in new[] { PathOf(model), Partial(model), Receipt(model) })
-            if (File.Exists(path)) File.Delete(path);
+            Delete(path);
         foreach (var part in model.Parts) Remove(part);
+    }
+
+    /// <summary>Windows lets go of the files of a program a moment after it has ended. One that is really in use still fails.</summary>
+    static void Delete(string path)
+    {
+        for (int attempt = 0; File.Exists(path); attempt++)
+        {
+            try { File.Delete(path); return; }
+            catch (Exception error) when (attempt < 8 && (error is IOException or UnauthorizedAccessException)) { Thread.Sleep(200); }
+        }
     }
 }
