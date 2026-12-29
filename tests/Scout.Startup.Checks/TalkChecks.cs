@@ -98,7 +98,7 @@ internal static partial class Program
             await Until(()=>Talk() is null,"cancelled, it leaves");Check(!window.IsVisible&&box.Text.Length==0,"talk: cancelled, nothing is left behind");
 
             // Left halfway, it is waited for; whole, it is as quick as before.
-            foreach(var (heard,pause) in new[]{("abre",VoiceOrders.UnfinishedPause),("anota que",VoiceOrders.UnfinishedPause),("busca",VoiceOrders.UnfinishedPause),("pon pausa",VoiceOrders.WholePause),("baja el volumen al veinte",VoiceOrders.WholePause)})
+            foreach(var (heard,pause) in new[]{("abre",VoiceOrders.UnfinishedPause),("anota que",VoiceOrders.UnfinishedPause),("busca",VoiceOrders.UnfinishedPause),("pon pausa",VoiceOrders.OpenEndedPause),("siguiente canción",VoiceOrders.WholePause),("baja el volumen al veinte",VoiceOrders.WholePause)})
             {
                 capsule=await Open();await Hear(DictationState.Listening,heard);int waits=(int)Get(window,"dictationPause")!;
                 Check(waits==pause,$"talk: after «{heard}» it waits {pause} ms ({waits})");
