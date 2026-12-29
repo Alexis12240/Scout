@@ -38,6 +38,9 @@ public partial class MainWindow
     {
         if(KindAsked(utterance) is null)return false;
         TalkToBar();
+        // Whoever heard it may not have written it.
+        string said=utterance.Trim();
+        if(QueryBox.Text.Trim()!=said){QueryBox.Text=said;QueryBox.CaretIndex=said.Length;}
         return true;
     }
     void NameFilters(){filters.Name();NamePhotoShelf();}
