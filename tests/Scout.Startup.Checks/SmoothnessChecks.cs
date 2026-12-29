@@ -19,31 +19,14 @@ internal static partial class Program
         object? motion=Application.Current.Resources["UseAnimations"];Application.Current.Resources["UseAnimations"]=true;
         var settings=(ScoutSettings)Get(window,"settings")!;bool semantic=settings.SemanticEnabled;settings.SemanticEnabled=false;
         Check(Scout.ScoutMotion.Enabled,"smooth: Windows lets things move in this session");
-        var hooks=window.Dispatcher.Hooks;var begun=new Dictionary<DispatcherOperation,long>();double busy=0,longest=0;string longestAt="";
-        void Started(object? s,DispatcherHookEventArgs e)=>begun[e.Operation]=Stopwatch.GetTimestamp();
-        void Ended(object? s,DispatcherHookEventArgs e)
-        {
-            if(!begun.Remove(e.Operation,out long at))return;
-            double took=Stopwatch.GetElapsedTime(at).TotalMilliseconds;busy+=took;
-            if(took>longest){longest=took;longestAt=e.Operation.Priority.ToString();}
-        }
-        async Task Part(string name,Func<Task> act)
-        {
-            var counts=new Scout.FrameLog.Tally();long last=0;busy=0;longest=0;longestAt="";
-            void OnFrame(object? s,EventArgs e){long now=Stopwatch.GetTimestamp();if(last!=0)counts.Add(name,Scout.FrameLoad.None,Stopwatch.GetElapsedTime(last,now).TotalMilliseconds);last=now;}
-            CompositionTarget.Rendering+=OnFrame;
-            var watch=Stopwatch.StartNew();
-            try{await act();}finally{CompositionTarget.Rendering-=OnFrame;}
-            var line=counts.Worst(1).FirstOrDefault();
-            Console.WriteLine($"INFO smooth {name}: {watch.ElapsedMilliseconds} ms, {line.Frames} frames, {line.Late} late, worst {line.WorstMs:F0} ms; window thread {100*busy/watch.Elapsed.TotalMilliseconds:F0} %, longest {longest:F0} ms ({longestAt})");
-        }
+        using var pace=new WindowPace(window.Dispatcher);
+        Task Part(string name,Func<Task> act)=>pace.Part(name,act);
         double place=0;var run=new Scout.Glass.SpringRun(now=>place=now,near:.3);
         run.To(100,Scout.Glass.Spring.Shape,0);for(int i=0;i<8;i++)run.Step(1/144d);
         double half=place;run.To(0,Scout.Glass.Spring.Shape,half);run.Step(1/144d);
         Check(half is > 5 and < 95&&place>half,$"smooth: what turns round half way keeps its speed ({half:F0}, then {place:F0})");
         for(int i=0;i<200&&run.Running;i++)run.Step(1/144d);
         Check(!run.Running&&place==0,"smooth: and it ends exactly where it was told");
-        hooks.OperationStarted+=Started;hooks.OperationCompleted+=Ended;
         try
         {
             for(int i=0;i<40;i++)File.WriteAllText(Path.Combine(library,$"smoothprobe{i:D2}.txt"),string.Join("\n",Enumerable.Range(0,200).Select(n=>$"smoothprobe line {n} of {i}")));
@@ -140,7 +123,6 @@ internal static partial class Program
         }
         finally
         {
-            hooks.OperationStarted-=Started;hooks.OperationCompleted-=Ended;
             settings.SemanticEnabled=semantic;Application.Current.Resources["UseAnimations"]=motion;window.Hide();
         }
         Program.Check(faults.Count==0,"smooth: "+(faults.Count==0?"nothing jumps in daily use":faults.Count+" faults: "+string.Join("; ",faults)));
