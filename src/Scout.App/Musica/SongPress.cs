@@ -80,7 +80,7 @@ internal static class SongPress
         string lists=page switch
         {
             Apple=>"[...document.querySelectorAll('a[href*=\"/library/playlist/\"]')].map(a=>[a.getAttribute('aria-label')||a.textContent,a.href])",
-            YouTube=>"[...document.querySelectorAll('ytmusic-two-row-item-renderer a[href*=\"playlist?list=\"],ytmusic-guide-entry-renderer a[href*=\"playlist?list=\"]')].map(a=>[a.textContent||a.title,a.href])",
+            YouTube=>"[...document.querySelectorAll('ytmusic-two-row-item-renderer a[href*=\"playlist?list=\"],ytmusic-guide-entry-renderer a[href*=\"playlist?list=\"]')].map(a=>[a.textContent||a.title,new URL(a.getAttribute('href'),location.origin+'/').href])",
             _=>"[...document.querySelectorAll('[id^=\"listrow-title-spotify:playlist:\"]')].map(one=>[one.textContent,'https://open.spotify.com/playlist/'+one.id.split(':').pop()])"
         };
         // The page names the favorites in the language of the account.

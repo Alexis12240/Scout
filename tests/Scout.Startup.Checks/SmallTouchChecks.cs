@@ -130,7 +130,7 @@ internal static partial class Program
             await Search("busca cocodrilo zz en mis fotos");filters.Selected=SearchModes.Documents;await Search("busca cocodrilo zz en mis fotos ");
             Check(filters.Selected==SearchModes.Documents&&Files().SequenceEqual([text]),"request: what is chosen by hand stays ("+Seen()+")");
             await Search("");filters.Selected=SearchModes.All;
-            Check((bool)Call(window,"TryWidgetOrder","Busca cocodrilo zz en mis fotos.")!&&filters.Selected==SearchModes.Photos,"request: said, it does the same ("+query.Text+", "+filters.Selected+")");
+            Check(window.TryWidgetOrder("Busca cocodrilo zz en mis fotos.")&&filters.Selected==SearchModes.Photos,"request: said, it does the same ("+query.Text+", "+filters.Selected+")");
             filters.Selected=SearchModes.All;await Search("");
             await Search("qué significa machine learning");
             Check(Rows() is [{IsBest:true} first,..]&&first.Hit.Title.Contains("Google",StringComparison.Ordinal)&&filters.Selected==SearchModes.All,"request: a question of general knowledge, the internet first ("+Seen()+")");
