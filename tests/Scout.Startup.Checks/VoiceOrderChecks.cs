@@ -26,7 +26,7 @@ internal static partial class Program
             await window.RunVoiceOrder(await engine.ResolveAsync(phrase)).WaitAsync(TimeSpan.FromSeconds(20));
         }
         // When it stops listening, with the real method and the clock moved back.
-        Call(window,"EnsureDictationController");
+        bool unused=Get(window,"dictation") is null;Call(window,"EnsureDictationController");
         bool Ends(bool called,int pause,int silence,int since,int words)
         {
             long now=Environment.TickCount64;
@@ -40,6 +40,8 @@ internal static partial class Program
         Check(Ends(true,VoiceOrders.SearchPause,1500,6000,1500)&&!Ends(false,VoiceOrders.SearchPause,1500,6000,1500)&&Ends(false,VoiceOrders.SearchPause,1900,6000,1900),"voice: a search ends after its silence, a little sooner with «Hey Scout»");
         Check(!Ends(true,3000,2600,6000,2600)&&Ends(true,3000,3100,6000,3100)&&!Ends(false,3000,2600,6000,2600),"voice: a phrase left halfway is waited for, also with «Hey Scout»");
         Check(!Ends(true,VoiceOrders.SearchPause,300,16000,300)&&Ends(true,VoiceOrders.SearchPause,300,16000,9000)&&Ends(true,VoiceOrders.SearchPause,300,31000,300),"voice: with «Hey Scout», whoever is still talking is not cut at 15 s, and the noise of the room is");
+        // As it was found: the bar says something else while an engine is not loaded yet.
+        if(unused){((IDisposable)Get(window,"dictation")!).Dispose();Set(window,"dictation",null!);}
         bool Said(string text)=>host.Visibility==Visibility.Visible&&notice.Text==text;
         async Task Undo(Func<bool> back)
         {
