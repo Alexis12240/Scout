@@ -109,7 +109,7 @@ public partial class MainWindow
     internal bool TryWidgetOrder(string utterance)
     {
         saidAloud=true;
-        try{return TryRest(utterance)||TrySaidOrder(utterance);}
+        try{return TryGuessAnswer(utterance)||TryRest(utterance)||TrySaidOrder(utterance);}
         finally{saidAloud=false;}
     }
     bool TrySaidOrder(string utterance)
