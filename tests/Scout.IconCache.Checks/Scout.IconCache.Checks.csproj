@@ -9,7 +9,7 @@
     <ProjectReference Include="../../src/Scout.Core/Scout.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../../src/Scout.App/AsyncIconCache.cs" Link="AsyncIconCache.cs" />
-    <Compile Include="../../src/Scout.App/ShortcutMetadata.cs" Link="ShortcutMetadata.cs" />
+    <Compile Include="../../src/Scout.App/Piezas/AsyncIconCache.cs" Link="AsyncIconCache.cs" />
+    <Compile Include="../../src/Scout.App/Atajos/ShortcutMetadata.cs" Link="ShortcutMetadata.cs" />
   </ItemGroup>
 </Project>
