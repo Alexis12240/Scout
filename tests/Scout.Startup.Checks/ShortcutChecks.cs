@@ -14,9 +14,39 @@ internal static partial class Program
     [DllImport("user32.dll")]static extern bool GetKeyboardState(byte[] keys);
     [DllImport("user32.dll")]static extern bool SetKeyboardState(byte[] keys);
 
+    /// <summary>The Windows key brings Scout through a key that Windows delivers. Listening holds Esc for a while, and letting
+    /// go of it left the Windows key without an answer until Scout was opened again.</summary>
+    static async Task RunWindowsKeyChecks(Scout.MainWindow window)
+    {
+        var settings=(ScoutSettings)Get(window,"settings")!;
+        bool kept=settings.UseWindowsKey;
+        var hotkeys=Get(window,"hotkeys")!;
+        async Task<bool> Tap()
+        {
+            window.Hide();
+            ((Scout.WindowsKey)Get(window,"windowsKey")!).HandleTap();
+            for(var end=DateTime.UtcNow.AddSeconds(3);DateTime.UtcNow<end&&!window.IsVisible;)await Task.Delay(20);
+            return window.IsVisible;
+        }
+        try
+        {
+            settings.UseWindowsKey=true;Call(window,"ApplyWindowsKey");
+            Check(await Tap(),"the Windows key brings Scout");
+            for(int turn=1;turn<=2;turn++)
+            {
+                Call(hotkeys,"HoldEscape",true);
+                Check(await Tap(),$"the Windows key brings Scout while it listens ({turn})");
+                Call(hotkeys,"HoldEscape",false);
+                Check(await Tap(),$"the Windows key brings Scout after it has listened ({turn})");
+            }
+        }
+        finally{settings.UseWindowsKey=kept;Call(window,"ApplyWindowsKey");window.Hide();}
+    }
+
     /// <summary>Every shortcut that Scout writes somewhere, pressed with the keyboard in each place where the user can have it.</summary>
     static async Task RunShortcutChecks(Scout.MainWindow window)
     {
+        await RunWindowsKeyChecks(window);
         var folder=Directory.CreateTempSubdirectory("scout-keys-");
         string file=Path.Combine(folder.FullName,"nota.txt");
         File.WriteAllText(file,"una nota");
