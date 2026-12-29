@@ -49,6 +49,17 @@ internal static partial class Program
             async Task Type(string text){query.Text=text;query.CaretIndex=text.Length;await Until(()=>Hits(window).Any(hit=>hit.Path.Contains(text,StringComparison.OrdinalIgnoreCase)),"results of "+text);await Task.Delay(900);}
             async Task Clear(){query.Clear();await Task.Delay(900);}
             await Twice("results",()=>Type("transitionprobe"),Clear);
+            await Type("transitionprobe");
+            var made=Rows(list).Where(row=>row.IsVisible).ToArray();
+            Check(made.Length>=6&&made.All(row=>row.Child is not null&&row.ActualHeight>=43)&&Scout.Glass.RowInTurn.Waiting==0,$"every row in sight is made, {made.Length} of them, and none is left waiting");
+            static IEnumerable<Scout.Glass.RowInTurn> Rows(DependencyObject inside)
+            {
+                for(int i=0;i<VisualTreeHelper.GetChildrenCount(inside);i++)
+                {
+                    var child=VisualTreeHelper.GetChild(inside,i);
+                    if(child is Scout.Glass.RowInTurn row)yield return row;else foreach(var deeper in Rows(child))yield return deeper;
+                }
+            }
             await Type("transitionphoto");
             list.SelectedItem=list.Items.OfType<Scout.ResultItem>().First(item=>item.Hit.Path==photo);await Task.Delay(900);
             await Twice("photo",async()=>{Call(window,"ShowPreview");await Until(()=>(bool)Get(window,"previewOpen")!,"the photo made big");await Task.Delay(700);},
