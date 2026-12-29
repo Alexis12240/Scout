@@ -13,6 +13,7 @@ void Check(bool pass,string message)
 
 HotkeyChecks.Run(Check);
 ShortcutMapChecks.Run(Check);
+HoldKeyChecks.Run(Check);
 ResultPublisherChecks.Run(Check);
 BestMatchRowChecks.Run(Check);
 WidgetOrderChecks.Run(Check);
@@ -20,6 +21,7 @@ AssistantChecks.Run(Check);
 RequestChecks.Run(Check);
 PlanChecks.Run(Check);
 ReminderChecks.Run(Check);
+GuessChecks.Run(Check);
 ResultRefreshChecks.Run(Check);
 LauncherSurfaceChecks.Run(Check);
 SearchTimingChecks.Run(Check);

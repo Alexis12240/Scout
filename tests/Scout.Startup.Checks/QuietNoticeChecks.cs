@@ -138,6 +138,21 @@ internal static partial class Program
                 Check(((DispatcherTimer)Get(thrown,"leaving")!).IsEnabled,$"capsules: thrown ({way}), it still leaves by itself after a while");
                 thrown.Leave();await Gone();
             }
+            // Touched outside its button: the same as the button when that is harmless, and otherwise it only goes.
+            void Press(NoticeWindow one)=>Call(one,"Press",one,new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0,System.Windows.Input.MouseButton.Left){RoutedEvent=UIElement.MouseLeftButtonDownEvent});
+            foreach(bool whole in new[]{true,false})
+            {
+                int acts=0,closes=0;
+                Call(window,"Say",new Notice("ChatGlyph","WhatsApp","2 mensajes","Abrir",Stays:true,Whole:whole),(Action)(()=>acts++),false);await Settle(900);
+                var said=Capsule()!;said.Said.Dismissed+=()=>closes++;
+                // Caught on its way to a side, that touch only stops it.
+                said.LetGo(Drawn(said).TopLeft,new(-3000*dpi,0));await Task.Delay(40);Press(said);Call(said,"Release",true);await Settle(200);
+                Check(ReferenceEquals(Capsule(),said)&&acts==0&&closes==0,$"capsules: caught on its way, it only stops (whole {whole})");
+                Press(said);Call(said,"Release",false);await Settle(200);
+                Check(ReferenceEquals(Capsule(),said)&&acts==0&&closes==0,$"capsules: a touch that something else took does nothing (whole {whole})");
+                Press(said);Call(said,"Release",true);await Gone();
+                Check(Capsule() is null&&acts==(whole?1:0)&&closes==(whole?0:1),$"capsules: touched outside its button, it {(whole?"opens the same as the button":"goes without doing what the button does")} · {acts}, {closes}");
+            }
             // Let go slowly, it stays under the hand.
             Tell();await Settle(900);var slow=Drawn(Capsule()!);Capsule()!.LetGo(slow.TopLeft,new(200*dpi,0));await Settle(400);
             Check(Drawn(Capsule()!)==slow,"capsules: let go slowly, it stays where it was left");

@@ -57,6 +57,7 @@ internal static partial class Program
         Check(legacyRejected&&!Directory.Exists(Path.Combine(root,"legacy")),"production rejects a legacy backend explicitly without creating or migrating its index");
         rejected=false;try{ScoutSettings.ConfigureDataDirectory(root);}catch(InvalidOperationException){rejected=true;}
         Check(rejected,"profile cannot be switched after opening");
+        AppDomain.CurrentDomain.FirstChanceException+=(_,e)=>{if(e.Exception is InvalidOperationException&&Environment.StackTrace is var where&&where.Contains("TransformToAncestor"))Console.WriteLine("INFO ancestor "+where.Replace("\r","").Replace("\n"," | "));};
         Scout.App.SuppressAutomaticStartup=true;
         var app=new Scout.App();app.InitializeComponent();
         Dispatcher.CurrentDispatcher.BeginInvoke(new Action(async()=>
@@ -128,6 +129,7 @@ internal static partial class Program
                 if(command.Contains("--shortcuts"))await RunShortcutChecks(window);
                 if(command.Contains("--page-turn"))await RunPageTurnChecks(window);
                 if(command.Contains("--smoothness"))await RunSmoothnessChecks(window,store,library);
+                if(command.Contains("--reopen"))await RunReopenChecks(window);
                 if(command.Contains("--transitions"))await RunTransitionChecks(window,store,library);
                 if(command.Contains("--small-touches"))await RunSmallTouchChecks(window,store,library);
                 if(command.Contains("--timer"))await RunTimerScreenChecks(window);

@@ -91,7 +91,7 @@ public partial class MainWindow
     }
 
     Notice NewsNotice(WebWidgetWindow window)=>new(window.Page.IconKey=="calendar"?"CalendarGlyph":"ChatGlyph",window.Page.Title,
-        window.Quote??WebNap.Words(window.Page,window.News.Unread,EnglishLevels),EnglishLevels?"Open":"Abrir",Own:pageIcons.Find(window.Page));
+        window.Quote??WebNap.Words(window.Page,window.News.Unread,EnglishLevels),EnglishLevels?"Open":"Abrir",Own:pageIcons.Find(window.Page),Whole:true);
 
     /// <summary>The fifth icon of the bar, and the news inside the widgets when they are open.</summary>
     void RefreshNews()

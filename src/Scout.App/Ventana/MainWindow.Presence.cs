@@ -60,7 +60,7 @@ public partial class MainWindow
 
     void OnBarLit(double lit){barLit=lit;ShowPresence();}
     void OnFocusBack(object? sender,EventArgs e){AimFocus(1.0);UpdatePlayingBars();}
-    void OnFocusGone(object? sender,EventArgs e)=>AimFocus(0.0);
+    void OnFocusGone(object? sender,EventArgs e){AimFocus(0.0);PutWidgetsAway();}
     void AimFocus(double target)
     {
         if(exiting||focusTarget==target)return;

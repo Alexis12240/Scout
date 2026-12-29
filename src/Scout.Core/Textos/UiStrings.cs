@@ -276,6 +276,10 @@ public static partial class UiStrings
     public static readonly UiString SettingsMonitorHint=S("Settings.MonitorHint","Dónde aparece Scout al abrirlo.","Where Scout appears when opened.");
     public static readonly UiString SettingsWindowsKey=S("Settings.WindowsKey","Tecla Windows","Windows key");
     public static readonly UiString SettingsWindowsKeyHint=S("Settings.WindowsKeyHint","Usar Windows sola para mostrar Scout.","Press the Windows key alone to show Scout.");
+    public static readonly UiString SettingsHoldWindows=S("Settings.HoldWindows","Mantener Windows para hablar","Hold Windows to talk");
+    public static readonly UiString SettingsHoldWindowsHint=S("Settings.HoldWindowsHint","Con la tecla Windows encendida: un toque abre Scout, sostenerla lo pone a escuchar.","With the Windows key on: a tap opens Scout, holding it makes it listen.");
+    public static readonly UiString SettingsKeyBridgeUpdate=S("Settings.KeyBridgeUpdate","Actualizar","Update");
+    public static readonly UiString SettingsKeyBridgeOld=S("Settings.KeyBridgeOld","Actualízalo para hablarle a Scout con la tecla Windows.","Update it to talk to Scout with the Windows key.");
     public static readonly UiString SettingsKeyBridge=S("Settings.KeyBridge","Auxiliar de tecla Windows (UAC)","Windows key helper (UAC)");
     public static readonly UiString SettingsKeyBridgeHint=S("Settings.KeyBridgeHint","Opcional: captura la tecla Windows sola incluso sobre ventanas elevadas.","Optional: captures the standalone Windows key even over elevated windows.");
     public static readonly UiString SettingsKeyBridgePrepare=S("Settings.KeyBridgePrepare","Preparar","Set up");

@@ -30,7 +30,7 @@ internal sealed partial class WebWidgetWindow : Window
     readonly FocusFade focus=new();
     readonly WebWidgetState sizes;
     readonly PageIcons icons;
-    readonly Func<Size,double,(Point Corner,bool FromRight)> place;
+    readonly Func<Size,double,Rect?,(Point Corner,bool FromRight,Size Size)> place;
     WebWidgetPage? page;
     IslandFrameClock frames;
     double growth,speed,closing=-1,closingFrom;
@@ -42,6 +42,8 @@ internal sealed partial class WebWidgetWindow : Window
 
     internal WebWidgetDescriptor Page{get;}
     internal bool Pinned{get;private set;}
+    /// <summary>The glass it was opened from, on the screen and in pixels; null when it was called some other way.</summary>
+    internal Rect? Born{get;set;}
     /// <summary>How it comes when nothing turns into it.</summary>
     internal Spring Opening{get;set;}=Spring.Opening;
     internal WebNews News=>page?.News??nothing;
@@ -63,6 +65,8 @@ internal sealed partial class WebWidgetWindow : Window
     /// <summary>Gone for good.</summary>
     internal event Action? Finished;
     internal event Action? Sounding;
+    /// <summary>Esc in a pinned page.</summary>
+    internal event Action? ScoutDismissed;
     /// <summary>The window of its page has just come on screen.</summary>
     internal event Action? PageShown;
     internal event Action<bool>? AccountSeen;
@@ -72,8 +76,8 @@ internal sealed partial class WebWidgetWindow : Window
     /// <summary>It was opened to sign in, and has not been able to yet.</summary>
     internal bool SigningIn{get=>signingIn;set{signingIn=value;if(value)Enter(null);ShowState();}}
 
-    /// <param name="place">Corner on the screen, in pixels, for a size in pixels and a scale.</param>
-    internal WebWidgetWindow(WebWidgetDescriptor page,string profile,PageIcons icons,WebWidgetState sizes,Func<Size,double,(Point,bool)> place)
+    /// <param name="place">Corner on the screen, in pixels, and the size that fits there, for a size in pixels, a scale and the glass it was opened from.</param>
+    internal WebWidgetWindow(WebWidgetDescriptor page,string profile,PageIcons icons,WebWidgetState sizes,Func<Size,double,Rect?,(Point,bool,Size)> place)
     {
         Page=page;this.icons=icons;this.sizes=sizes;this.place=place;
         Title="Scout · "+page.Title;
@@ -114,7 +118,7 @@ internal sealed partial class WebWidgetWindow : Window
         // Windows can minimize it with the rest of the desktop; its browser goes with it and comes back to the same place.
         StateChanged+=(_,_)=>Dispatcher.BeginInvoke(ShowState);
         DpiChanged+=(_,_)=>Dispatcher.BeginInvoke(FitPage);
-        PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){e.Handled=true;Leave();}};
+        PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){e.Handled=true;Escape();}};
         SourceInitialized+=(_,_)=>{if(HwndSource.FromHwnd(Handle) is {} source){PerPixelAlpha.Attach(this,source);PerPixelAlpha.Still(source);}};
         SourceInitialized+=(_,_)=>SetWindowLongPtr(Handle,ExtendedStyle,GetWindowLongPtr(Handle,ExtendedStyle)|ToolWindow);
 
@@ -127,7 +131,7 @@ internal sealed partial class WebWidgetWindow : Window
             made.StateChanged+=state=>{if(state==WebPageState.Refused)Refused?.Invoke(true);ShowState();if(state==WebPageState.Ready&&!wasReady&&IsActive&&!welcoming)made.Focus();wasReady=state==WebPageState.Ready;};
             made.AccountSeen+=session=>{if(session&&signingIn)SigningIn=false;AccountSeen?.Invoke(session);};
             made.IconChanged+=()=>frame.ShowPage(page,icons.Find(page));
-            made.EscapePressed+=()=>Leave();
+            made.EscapePressed+=Escape;
             made.HistoryChanged+=frame.ShowHistory;
             made.Unloaded+=Finish;
             made.Sounding+=()=>Sounding?.Invoke();
@@ -259,6 +263,9 @@ internal sealed partial class WebWidgetWindow : Window
         StartTicking();
     }
 
+    /// <summary>A pinned page only closes with its cross: there Esc is for Scout, which may still be open beside it.</summary>
+    void Escape(){if(Pinned)ScoutDismissed?.Invoke();else Leave();}
+
     void Away()
     {
         StopTicking();DropPicture();EndTurn();
@@ -370,9 +377,10 @@ internal sealed partial class WebWidgetWindow : Window
     void Follow()
     {
         double scale=VisualTreeHelper.GetDpi(this).DpiScaleX;
-        var (corner,right)=PlaceFor(new Size((Width-Room*2)*scale,(Height-Room*2)*scale),scale);
+        var (corner,right,room)=PlaceFor(new Size((Width-Room*2)*scale,(Height-Room*2)*scale),scale);
         // The place is always on the screen of the bar; the size may be too much for it.
-        if(FitScreen(ScreenAt(new Rect(corner,new Size(2,2))),scale))(corner,right)=PlaceFor(new Size((Width-Room*2)*scale,(Height-Room*2)*scale),scale);
+        if(FitScreen(ScreenAt(new Rect(corner,new Size(2,2))),scale))(corner,right,room)=PlaceFor(new Size((Width-Room*2)*scale,(Height-Room*2)*scale),scale);
+        if(room.Height<(Height-Room*2)*scale-0.5)Height=Math.Floor(room.Height/scale)+Room*2;
         fromRight=right;
         SetWindowPos(Handle,IntPtr.Zero,(int)Math.Round(corner.X-Room*scale),(int)Math.Round(corner.Y-Room*scale),0,0,NoSize|NoZOrder|NoActivate);
         Pose(growth);

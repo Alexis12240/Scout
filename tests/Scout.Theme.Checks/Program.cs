@@ -304,6 +304,28 @@ internal static class Program
     var bar=new Rect(413,40,710,74);Rect right=new(1135,40,400,520),left=new(1,40,400,520);
     if(Scout.BesideBar.Side(bar,page,laptop,gap,[])!=right.TopLeft||Scout.BesideBar.Side(bar,page,laptop,gap,[right])!=left.TopLeft||Scout.BesideBar.Side(bar,page,laptop,gap,[right,left]) is not null||Scout.BesideBar.Side(narrow,page,small,gap,[]) is not null)throw new Exception("La ventanita anclada no se hace a un lado como debe.");
    }
+   {
+    // From the widgets a wide page stays over the place they had, on either side, without covering the bar or leaving the screen.
+    var chat=new Size(780,620);
+    foreach(var area in new[]{wide,laptop,small})foreach(double top in new[]{40.0,Math.Round(area.Height*0.16),area.Bottom-110})
+    {
+     var bar=new Rect((area.Width-710)/2,top,710,74);
+     var start=Scout.BesideBar.Place(bar,new(400,560),area,gap,[]);var widgets=new Rect(start.Corner,new Size(400,560));
+     var born=Scout.BesideBar.InPlace(widgets,bar,chat,area,gap,[]);var at=new Rect(born.Corner,born.Size);
+     double left=Math.Max(area.Bottom-bar.Bottom,bar.Top-area.Top)-gap;
+     if(left>=chat.Height*0.75&&at.Height!=Math.Min(chat.Height,left)||at.Width!=chat.Width)throw new Exception($"La página no toma el alto que cabe en {area.Width}, barra en {top}: {at}.");
+     if(!area.Contains(at)||left>=chat.Height*0.75&&Scout.BesideBar.Covers(at,bar)||at.Left>widgets.Left||at.Right<widgets.Right-1)throw new Exception($"La página no se queda donde estaban los widgets en {area.Width}, barra en {top}: {at}, widgets {widgets}.");
+     var narrower=new Rect(Scout.BesideBar.InPlace(widgets,bar,page,area,gap,[]).Corner,page);
+     if(start.Corner.Y==bar.Y&&narrower.TopLeft!=widgets.TopLeft)throw new Exception($"Una página que cabe junto a la barra cambia de esquina: {narrower}.");
+    }
+    var middle=new Rect(605,60,710,74);var beside=new Rect(1327,60,400,790);
+    var grown=Scout.BesideBar.InPlace(beside,middle,chat,wide,gap,[]);
+    if(grown.Corner!=new Point(1128,146)||grown.FromRight)throw new Exception($"WhatsApp no crece donde estaban los widgets: {grown}.");
+    var mirrored=Scout.BesideBar.InPlace(new Rect(193,60,400,790),middle,chat,wide,gap,[]);
+    if(mirrored.Corner!=new Point(12,146)||!mirrored.FromRight)throw new Exception($"A la izquierda no hace lo mismo: {mirrored}.");
+    var pinned=new Rect(1500,200,400,520);
+    if(Scout.BesideBar.Covers(new(Scout.BesideBar.InPlace(beside,middle,chat,wide,gap,[pinned]).Corner,chat),pinned))throw new Exception("La página que crece tapa una anclada.");
+   }
    Console.WriteLine("PASS Junto a la barra: lo que se abre no tapa una ventanita anclada mientras haya otro lugar.");
   }
   // The fifth icon with one page and with two, what the capsule says, and the news inside the widgets.

@@ -105,15 +105,16 @@ internal sealed partial class WebWidgetWindow
         else if(start is null&&traveller is not null)travelFrom=OnScreen(new(Room+traveller.Margin.Left,Room+traveller.Margin.Top,traveller.Width,traveller.Height));
         var whole=new Size(size.Width*scale,size.Height*scale);
         // Another size needs another place, unless the user chose it.
-        var (corner,right)=kept is {} back?(back,fromRight):moved?(OnScreen(GlassAtRest).TopLeft,fromRight):PlaceFor(whole,scale);
+        var (corner,right,room)=kept is {} back?(back,fromRight,whole):moved?(OnScreen(GlassAtRest).TopLeft,fromRight,whole):PlaceFor(whole,scale);
         // Never larger than its screen, and all of it in sight.
         var area=ScreenAt(new Rect(corner,new Size(2,2)));
         var fits=new Size(Math.Min(size.Width,Math.Floor(area.Width/scale)),Math.Min(size.Height,Math.Floor(area.Height/scale)));
         if(fits!=size)
         {
             size=fits;whole=new(size.Width*scale,size.Height*scale);
-            if(!moved&&kept is null)(corner,right)=PlaceFor(whole,scale);
+            if(!moved&&kept is null)(corner,right,room)=PlaceFor(whole,scale);
         }
+        if(room.Height<whole.Height-0.5){size=new(size.Width,Math.Floor(room.Height/scale));whole=new(whole.Width,size.Height*scale);}
         if(moved||kept is not null)corner=BesideBar.Inside(corner,whole,area);
         kept=null;
         // It goes on with the speed it had, which can take it a little past where it was.

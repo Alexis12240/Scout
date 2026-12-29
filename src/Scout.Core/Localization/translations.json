@@ -1896,6 +1896,34 @@
       "en-US": "Press the Windows key alone to show Scout."
     },
     {
+      "key": "Settings.HoldWindows",
+      "field": "SettingsHoldWindows",
+      "scope": "Scout.App",
+      "es-MX": "Mantener Windows para hablar",
+      "en-US": "Hold Windows to talk"
+    },
+    {
+      "key": "Settings.HoldWindowsHint",
+      "field": "SettingsHoldWindowsHint",
+      "scope": "Scout.App",
+      "es-MX": "Con la tecla Windows encendida: un toque abre Scout, sostenerla lo pone a escuchar.",
+      "en-US": "With the Windows key on: a tap opens Scout, holding it makes it listen."
+    },
+    {
+      "key": "Settings.KeyBridgeUpdate",
+      "field": "SettingsKeyBridgeUpdate",
+      "scope": "Scout.App",
+      "es-MX": "Actualizar",
+      "en-US": "Update"
+    },
+    {
+      "key": "Settings.KeyBridgeOld",
+      "field": "SettingsKeyBridgeOld",
+      "scope": "Scout.App",
+      "es-MX": "Actualízalo para hablarle a Scout con la tecla Windows.",
+      "en-US": "Update it to talk to Scout with the Windows key."
+    },
+    {
       "key": "Settings.KeyBridge",
       "field": "SettingsKeyBridge",
       "scope": "Scout.App",

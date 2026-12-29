@@ -94,7 +94,7 @@ public partial class MainWindow
 
     async Task<bool> ToggleKeyBridgeOptInAsync()
     {
-        bool remove=IsKeyBridgeInstalledForCurrentApp();
+        bool remove=IsKeyBridgeInstalledForCurrentApp()&&!KeyBridgeIsOld;
         string executable=remove
             ?Scout.Shell.ScoutKeyBridgeProtocol.Executable
             :Path.Combine(AppContext.BaseDirectory,"keyboard","Scout.KeyBridge.exe");
@@ -412,7 +412,7 @@ public partial class MainWindow
             // Persist now; later work captures the new options at its boundary.
             bool busy=indexingBusy||applyingFileChanges||semanticBusy||queryBusy||checkingSemanticProfile;
             bool keyChanged=dialog.Modifiers!=settings.HotkeyModifiers||dialog.VirtualKey!=settings.HotkeyKey;
-            bool windowsKeyChanged=settings.UseWindowsKey!=dialog.UseWindowsKey;
+            bool windowsKeyChanged=settings.UseWindowsKey!=dialog.UseWindowsKey||settings.HoldWindowsToTalk!=dialog.HoldWindowsToTalk;
             bool startupChanged=settings.StartWithWindows!=dialog.Startup;
             bool engineChanged=SemanticModes.Normalize(settings.SemanticMode)!=SemanticModes.Normalize(dialog.SemanticMode)||settings.SemanticDevice!=dialog.Device||nativeChanged;
             bool appearanceChanged=settings.BrandColor!=dialog.BrandColor||settings.IconPack!=dialog.IconPack;
