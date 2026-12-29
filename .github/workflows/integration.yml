@@ -27,11 +27,17 @@ jobs:
         run: |
           dotnet build tests/Scout.Startup.Checks -c Release -v q
           dotnet tool install --global dotnet-trace
+      - name: Clean
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $exe = Get-ChildItem tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
+          & $exe.FullName --transitions
       - name: Trace
         shell: pwsh
         run: |
           $exe = Get-ChildItem tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
-          dotnet-trace collect --providers Microsoft-DotNETCore-SampleProfiler,Microsoft-Windows-DotNETRuntime:0x4c14fccbd:4 --buffersize 1024 --format Speedscope -o "$env:RUNNER_TEMP/smooth.nettrace" --show-child-io -- $exe.FullName --smoothness
+          dotnet-trace collect --providers Microsoft-DotNETCore-SampleProfiler,Microsoft-Windows-DotNETRuntime:0x4c14fccbd:4 --buffersize 1024 --format Speedscope -o "$env:RUNNER_TEMP/smooth.nettrace" --show-child-io -- $exe.FullName --transitions
           Get-ChildItem $env:RUNNER_TEMP
       - name: Where the time goes
         if: always()
