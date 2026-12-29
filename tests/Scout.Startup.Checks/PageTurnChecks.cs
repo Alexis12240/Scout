@@ -21,7 +21,7 @@ internal static partial class Program
         async Task Until(Func<bool> ready,string what){for(var end=DateTime.UtcNow+limit;!ready();await Task.Delay(30))if(DateTime.UtcNow>end)throw new TimeoutException(what);}
         const string host="scout-turn.invalid";
         var folder=Directory.CreateTempSubdirectory("scout-turn-");
-        File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<title>Prueba</title><body style='background:#123'><input><button>Uno</button><button>Dos</button>");
+        File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<title>Prueba</title><body style='background:#123'><input><button>Uno</button><button>Dos</button><script>/* As slow to arrange itself as a page of messages. */addEventListener('resize',()=>{for(const t=performance.now();performance.now()-t<120;);})</script>");
         var page=new WebWidgetDescriptor("spotify-web","Prueba",$"https://{host}/index.html","music",WebWidgetCatalog.DefaultUnloadAfterIdleSeconds,true);
         Call(window,"ShowScout");
         await Until(()=>window.IsVisible,"Scout on screen");
@@ -40,7 +40,11 @@ internal static partial class Program
 
             bool framed=true;
             Rect Glass()=>(Rect)Call(small,"OnScreen",Get(small,"GlassNow")!)!;
-            Rect Browser(){if(!IsWindowVisible(inside.Handle))return Rect.Empty;GetWindowRect(inside.Handle,out var at);return new(at.Left,at.Top,at.Right-at.Left,at.Bottom-at.Top);}
+            Rect Browser(){if(!IsWindowVisible(inside.Handle))return Rect.Empty;GetWindowRect(inside.Handle,out var at);return at.Left<-30000?Rect.Empty:new(at.Left,at.Top,at.Right-at.Left,at.Bottom-at.Top);}
+            // While the browser is aside its picture is the page.
+            var picture=(FrameworkElement)Get(small,"picture")!;
+            bool Covered()=>(bool)Get(small,"covered")!;
+            Rect Shown()=>Covered()?new(picture.PointToScreen(new Point()),picture.PointToScreen(new Point(picture.ActualWidth,picture.ActualHeight))):Browser();
             async Task<List<(Rect Glass,Rect Page,double Content)>> Film(string name,Action act,Func<bool> done)
             {
                 var seen=new List<(Rect,Rect,double)>();var pictures=new List<BitmapSource>();
@@ -48,7 +52,7 @@ internal static partial class Program
                 {
                     if(!small.IsVisible)return;
                     double Of(FrameworkElement one)=>one.IsVisible?one.Opacity:0;
-                    var browser=Browser();
+                    var browser=Shown();
                     var edge=(FrameworkElement)Get(small,"glass")!;
                     if(pane.Opacity>0&&pane.IsArrangeValid&&edge.IsArrangeValid)framed&=Math.Abs(pane.ActualWidth-edge.ActualWidth)<=1&&Math.Abs(pane.TranslatePoint(new Point(),edge).X)<=1;
                     seen.Add((Glass(),browser,pane.Opacity*Math.Max(Of(welcome),Of(back))));
@@ -94,7 +98,26 @@ internal static partial class Program
             foreach(string way in new[]{"grow","shrink"})
             {
                 var from=Glass();
-                var film=await Film(way,Resize,Still);
+                // The pointer gets to the button before it is pressed.
+                ((UIElement)frame.FindName("Expand")).RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice,Environment.TickCount){RoutedEvent=UIElement.MouseEnterEvent});
+                var asked=System.Diagnostics.Stopwatch.StartNew();
+                await Until(()=>Get(small,"ahead") is not null,"the picture of the page");
+                double photo=asked.Elapsed.TotalMilliseconds;
+                bool inSight=false;var arranged=inside.Arranged;bool wasSeen=!Browser().IsEmpty;double covered=0,back2=0;asked.Restart();
+                void Size(object? sender,EventArgs e)
+                {
+                    bool now=!Browser().IsEmpty;
+                    if(inside.Arranged!=arranged){arranged=inside.Arranged;inSight|=wasSeen&&now;}
+                    wasSeen=now;
+                    if(covered==0&&Covered())covered=asked.Elapsed.TotalMilliseconds;
+                    if(covered>0&&back2==0&&!Covered())back2=asked.Elapsed.TotalMilliseconds;
+                }
+                CompositionTarget.Rendering+=Size;
+                List<(Rect Glass,Rect Page,double Content)> film;
+                try{film=await Film(way,Resize,Still);await Until(()=>!Covered(),"the browser back in its place");await Task.Delay(120);}finally{CompositionTarget.Rendering-=Size;}
+                Console.WriteLine($"INFO turn {way}: picture in {photo:F0} ms, browser aside from {covered:F0} to {back2:F0} ms, {film.Count} frames");
+                Check(covered>0&&!inSight,$"turn: {way}, the browser takes its new size out of sight");
+                Check(!Browser().IsEmpty&&(bool)Get(picture,"Clean")!,$"turn: {way}, the browser is back and nothing of the picture is left");
                 var to=Glass();
                 Check(way=="grow"?to.Width>from.Width+50:to==page1&&Browser()==whole,$"turn: {way}, it ends with its size ({from} to {to})");
                 Check(film.Any(one=>one.Glass.Width>Math.Min(from.Width,to.Width)+4&&one.Glass.Width<Math.Max(from.Width,to.Width)-4),$"turn: {way}, it passes through the sizes in between");

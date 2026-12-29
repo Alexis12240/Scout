@@ -100,11 +100,44 @@ internal static partial class Program
             await When(()=>gray.Offered=="",5);
             Check(Tab()&&filters.Selected!=SearchModes.All&&query.Text==whole,$"tab: with nothing in gray it goes to the next kind ({filters.Selected})");
 
+            await Requests();
             await Photo();
             await Question();
         }
         finally{Application.Current.Resources["UseAnimations"]=motion;}
         if(faults.Count>0)throw new Exception(string.Join(Environment.NewLine,faults));
+
+        // «Busca cocodrilo en mis fotos»: the words say where to look, and the selector shows it.
+        async Task Requests()
+        {
+            string picture=Path.Combine(library,"cocodrilo zz.png"),other=Path.Combine(library,"iguana zz.png"),text=Path.Combine(library,"cocodrilo zz.txt");
+            foreach(string file in new[]{picture,other})
+            {
+                var drawn=new PngBitmapEncoder();drawn.Frames.Add(BitmapFrame.Create(new WriteableBitmap(8,8,96,96,PixelFormats.Pbgra32,null)));
+                using var stream=File.Create(file);drawn.Save(stream);
+            }
+            File.WriteAllText(text,"cocodrilo");File.SetLastWriteTimeUtc(picture,DateTime.UtcNow.AddDays(-3));
+            await store.IndexMetadataAsync([library],null,default);
+            filters.Selected=SearchModes.All;await Search("");
+            string[] Files()=>[..Rows().Select(row=>row.Hit.Path).Where(File.Exists)];
+            string Seen()=>filters.Selected+": "+string.Join(", ",Rows().Select(row=>row.Group+"/"+row.Hit.Title));
+            await Search("busca cocodrilo zz en mis fotos");
+            Check(filters.Selected==SearchModes.Photos&&Files().SequenceEqual([picture]),"request: only that, and only among the photos ("+Seen()+")");
+            await Search("puedes abrir mis fotos");
+            Check(filters.Selected==SearchModes.Photos&&Files() is var all&&Array.IndexOf(all,other)>=0&&Array.IndexOf(all,other)<Array.IndexOf(all,picture),"request: their photos, the last ones first ("+Seen()+")");
+            await Search("cocodrilo zz");
+            Check(filters.Selected==SearchModes.All&&Files().Contains(text)&&Files().Contains(picture),"request: without saying where, everything again ("+Seen()+")");
+            await Search("busca cocodrilo zz en mis fotos");filters.Selected=SearchModes.Documents;await Search("busca cocodrilo zz en mis fotos ");
+            Check(filters.Selected==SearchModes.Documents&&Files().SequenceEqual([text]),"request: what is chosen by hand stays ("+Seen()+")");
+            await Search("");filters.Selected=SearchModes.All;
+            Check(window.TryWidgetOrder("Busca cocodrilo zz en mis fotos.")&&filters.Selected==SearchModes.Photos,"request: said, it does the same ("+query.Text+", "+filters.Selected+")");
+            filters.Selected=SearchModes.All;await Search("");
+            await Search("qué significa machine learning");
+            Check(Rows() is [{IsBest:true} first,..]&&first.Hit.Title.Contains("Google",StringComparison.Ordinal)&&filters.Selected==SearchModes.All,"request: a question of general knowledge, the internet first ("+Seen()+")");
+            await Search("");
+            foreach(string file in new[]{picture,other,text})File.Delete(file);
+            await store.IndexMetadataAsync([library],null,default);
+        }
 
         async Task Photo()
         {

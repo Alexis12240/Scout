@@ -249,6 +249,31 @@ internal static class Program
         Tree(content).OfType<Button>().Single(b => b.IsVisible && Equals(b.Content, UiText.Get(UiStrings.ShortcutRestoreAction))).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(80);
         Check(page.Shortcuts[ShortcutMap.Widgets].Key == 'G' && page.Shortcuts.Commands.Count() == 1, "shortcuts: starting over leaves the factory keys and the commands of the user");
         window.Height = height;
+        Modes(page, content, window);
+    }
+
+    /// <summary>The modes of the user: what is written and, under it, what was understood.</summary>
+    static void Modes(PreferencesWindow page, FrameworkElement content, Window window)
+    {
+        double height = window.Height; window.Height = 900;
+        Tree(content).OfType<Button>().Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == UiText.Get(PreferenceSections.Label(PreferenceSection.Voice)) && b.Content is StackPanel).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(300);
+        var add = Tree(content).OfType<Button>().Single(b => b.Name == "ModeAdd");
+        void Press(Button button) { button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Pump(120); }
+        TextBox[] Fields(UiString name) => Tree(content).OfType<TextBox>().Where(box => System.Windows.Automation.AutomationProperties.GetName(box) == UiText.Get(name)).ToArray();
+        bool Reads(string words) => Tree(content).OfType<TextBlock>().Any(t => t.IsVisible && t.Text.StartsWith(words, StringComparison.Ordinal));
+        Press(add);
+        Check(page.Modes is [{ Name.Length: > 0 }] && Reads(UiText.Get(UiStrings.ModeUnderstood, "")), "modes: the first one comes written, and says what it will do");
+        Press(add); Press(add);
+        Fields(UiStrings.ModeName)[2].Text = "Trabajo"; Fields(UiStrings.ModeDoes)[2].Text = "pon pausa y ordena mi vida"; Pump(120);
+        Check(Reads(UiText.Get(UiStrings.ModeNotUnderstood, "ordena mi vida")), "modes: what is not an order is named under it");
+        Check(Fields(UiStrings.ModeName).All(box => box.ActualHeight >= 36) && Fields(UiStrings.ModeDoes).All(box => box.ActualHeight >= 36), "modes: the fields are 36 high");
+        add.BringIntoView(); Pump(200);
+        Draw(window, "settings-7-modes");
+        var saved = new ScoutSettings(); page.SaveTo(saved);
+        Check(saved.Modes.Select(mode => mode.Name).SequenceEqual(new[] { UiText.Get(UiStrings.ModeStudy), UiText.Get(UiStrings.ModeSleep), "Trabajo" }), "modes: they are kept");
+        Press(Tree(content).OfType<Button>().Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == UiText.Get(UiStrings.ShortcutRemove, "Trabajo")));
+        Check(page.Modes.Count == 2, "modes: the X removes one");
+        window.Height = height;
     }
 
     static void Dialogs()

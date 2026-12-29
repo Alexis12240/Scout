@@ -1723,7 +1723,6 @@ public partial class MainWindow : Window
     internal event Action<VoiceIntentResult>? VoiceIntentResolved;
 
     VoiceIntentEngine? voiceIntentEngine;
-    string? wakeCandidateShownToken;
 
     VoiceIntentEngine EnsureVoiceIntentEngine() =>
         voiceIntentEngine ??= new VoiceIntentEngine(embedText: EmbedVoiceIntentTextAsync);
@@ -1904,7 +1903,7 @@ public partial class MainWindow : Window
         DictationWorkerInit? init=DictationController.ResolveSpeechAssets(effectiveOptions,speechModelChoice:"whisper-base",dataDirectory:ScoutSettings.DataDirectory);
         if(init is null)return null;
         // Loaded on demand on the discrete GPU (or CPU fallback on battery/no-RTX) and unloaded automatically after idle.
-        init=init with { IdleTimeoutSeconds=(int)gpuPolicy.IdleTimeout.TotalSeconds,InitialPrompt="Oye Scout. Hey Scout." };
+        init=init with { IdleTimeoutSeconds=(int)gpuPolicy.IdleTimeout.TotalSeconds,InitialPrompt=WakeWordListenerService.VerifierPrompt };
         using var startup=new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var ct=startup.Token;
         string workerExe=Environment.ProcessPath??Path.Combine(AppContext.BaseDirectory,"Scout.exe");
@@ -1983,13 +1982,8 @@ public partial class MainWindow : Window
         if(exiting||Dispatcher.HasShutdownStarted)return;
         Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(()=>
         {
-            if(exiting)return;
-            VoiceSessionDetected?.Invoke(candidate);
-            if(!IsVisible&&!IsDictationActive)
-            {
-                wakeCandidateShownToken=candidate.SessionToken;
-                if(!Talking){OpenTalk().Doze();talkAnswered=false;}
-            }
+            // Only a suspicion: many end in nothing, and Scout would peek out without having been called.
+            if(!exiting)VoiceSessionDetected?.Invoke(candidate);
         }));
     }
     void OnWakeWordConfirmed(WakeWordConfirmationEvent confirmation)
@@ -1997,11 +1991,7 @@ public partial class MainWindow : Window
         if(exiting||Dispatcher.HasShutdownStarted)return;
         Dispatcher.BeginInvoke(new Action(()=>
         {
-            if(exiting)return;
-            if(string.Equals(wakeCandidateShownToken,confirmation.SessionToken,StringComparison.Ordinal))
-                wakeCandidateShownToken=null;
-            VoiceSessionConfirmed?.Invoke(confirmation);
-            if(Talking&&talkOrder is null)talk!.Mascot.Listen();
+            if(!exiting)VoiceSessionConfirmed?.Invoke(confirmation);
         }));
     }
     void OnWakeWordCancelled(WakeWordConfirmationEvent cancellation)
@@ -2009,13 +1999,7 @@ public partial class MainWindow : Window
         if(exiting||Dispatcher.HasShutdownStarted)return;
         Dispatcher.BeginInvoke(new Action(()=>
         {
-            if(exiting)return;
-            VoiceSessionCancelled?.Invoke(cancellation);
-            if(string.Equals(wakeCandidateShownToken,cancellation.SessionToken,StringComparison.Ordinal))
-            {
-                wakeCandidateShownToken=null;
-                if(!IsDictationActive&&talkOrder is null)talk?.Leave();
-            }
+            if(!exiting)VoiceSessionCancelled?.Invoke(cancellation);
         }));
     }
     void OnWakeWordTriggered(WakeWordTriggerEvent trigger)
@@ -2024,7 +2008,6 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(new Action(()=>
         {
             if(exiting||IsDictationActive)return;
-            wakeCandidateShownToken=null;
             if(!IsVisible){StartTalk(fromWakeWord:true);return;}
             ShowScout();
             StartDictationAsync(fromWakeWord:true).Observe("wakeword-dictation");

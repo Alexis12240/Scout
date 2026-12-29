@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 using Scout.Core;
 namespace Scout;
 
-internal enum WidgetOrder{Widgets,Pause,Play,Next,Previous,Page,TimerPause,TimerResume,TimerRestart,TimerRemove,Copied,Reading,Agenda,Machine,Tasks,Command,Folder,Shortcuts,Seek,Song,Close,Switch,OtherScreen,MicOff,MicOn,TurnOffLater,TurnOffCancel,Memory,Latest,Captures,NewFolder,Remind,RemindWhen,Reminders,RemindCancel,Web,Answer,Note,Notes,NotesClear}
+internal enum WidgetOrder{Widgets,Pause,Play,Next,Previous,Page,TimerPause,TimerResume,TimerRestart,TimerRemove,Copied,Reading,Agenda,Machine,Tasks,Command,Folder,Shortcuts,Seek,Song,Close,Switch,OtherScreen,MicOff,MicOn,TurnOffLater,TurnOffCancel,Memory,Latest,Captures,NewFolder,Remind,RemindWhen,Reminders,RemindCancel,Web,Answer,Note,Notes,NotesClear,Plan,Follow,Mode}
 
 /// <summary>Understands what the widgets and the music already do, asked for in the bar or said: «pausa», «siguiente canción»,
 /// «abre WhatsApp», «mis widgets», «cancela el temporizador». Only when the whole text says it: with another word it is a search.
@@ -72,12 +72,13 @@ internal static partial class WidgetOrders
     {
         if(string.IsNullOrWhiteSpace(text))return null;
         if(ParseAssistant(text,now??DateTime.Now) is {} assistant)return assistant;
-        if(text.Length>80)return null;
+        if(text.Length>80)return Question();
         string said=Spoken(text);
         if(said.Length==0)return null;
         foreach(var (order,says) in Phrases)if(says.IsMatch(said))return new(order);
         if(ParseCommand(Misheard(said)) is {} usual)return usual;
         if(ParseFiles(said,text) is {} files)return files;
+        if(Question() is {} question)return question;
         if(said.Length>=Beginning&&Begun.FirstOrDefault(one=>one.Word.StartsWith(said,StringComparison.Ordinal)) is {Word:not null} half)return new(half.Order,Whole:false);
         if(ParseApplication(Misheard(said)) is {} application)return application;
         string name=Named.Match(said).Groups["name"].Value;
@@ -86,6 +87,8 @@ internal static partial class WidgetOrders
         // Half written, only a name of one word says which one it is: «goog» may be anything.
         return name.Length<Beginning?null
             :WebWidgetCatalog.Presets.FirstOrDefault(page=>Names(page.Id)[0] is var first&&!first.Contains(' ')&&first.StartsWith(name,StringComparison.Ordinal)) is {} begun?new(WidgetOrder.Page,begun,Whole:false):null;
+
+        Asked? Question()=>GeneralQuestion.Of(text) is {} question?new(WidgetOrder.Web,Value:"google|"+question):null;
     }
 
     internal static bool IsMusic(WidgetOrder order)=>order is WidgetOrder.Pause or WidgetOrder.Play or WidgetOrder.Next or WidgetOrder.Previous;

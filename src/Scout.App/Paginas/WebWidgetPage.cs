@@ -330,8 +330,49 @@ internal sealed partial class WebWidgetPage : IDisposable
         Tolerate(()=>controller?.NotifyParentWindowPositionChanged());
     }
 
-    /// <summary>The size it is going to have, before the glass around it gets there.</summary>
-    internal void Arrange(int width,int height){if(!disposed)Fit(new Rectangle(0,0,Math.Max(1,width),Math.Max(1,height)));}
+    static readonly TimeSpan PhotoPatience=TimeSpan.FromMilliseconds(700),ArrangePatience=TimeSpan.FromMilliseconds(600);
+
+    /// <summary>What is seen of it now; null when the browser cannot say soon.</summary>
+    internal async Task<PagePhoto?> Photograph()
+    {
+        if(disposed||controller?.CoreWebView2 is not {} core)return null;
+        try
+        {
+            var file=new MemoryStream();
+            await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg,file).WaitAsync(PhotoPatience);
+            var bytes=file.ToArray();
+            return bytes.Length==0?null:await Task.Run(()=>PagePhoto.Read(bytes));
+        }
+        catch(Exception error) when(error is COMException or InvalidOperationException or TimeoutException or NotSupportedException or IOException or FileFormatException){return null;}
+    }
+
+    /// <summary>Takes another size where nobody sees it, and tells when it has arranged itself. It goes on being drawn, so its window
+    /// is not hidden: hidden, it would stop.</summary>
+    internal async Task ArrangeAside(int width,int height)
+    {
+        const string size="innerWidth+'x'+innerHeight";
+        if(disposed)return;
+        SetWindowPos(host.Handle,IntPtr.Zero,-32000,-32000,Math.Max(1,width),Math.Max(1,height),NoZOrder|NoActivate);
+        if(controller?.CoreWebView2 is not {} core)return;
+        try
+        {
+            string before=await core.ExecuteScriptAsync(size).WaitAsync(ArrangePatience);
+            if(disposed)return;
+            Fit(new Rectangle(0,0,Math.Max(1,width),Math.Max(1,height)));
+            // It answers once it has nothing else to do, so a page that works a lot is waited for.
+            var until=DateTime.UtcNow+ArrangePatience;
+            while(DateTime.UtcNow<until)
+            {
+                string now=await core.ExecuteScriptAsync(size).WaitAsync(ArrangePatience);
+                if(now!=before)break;
+                await Task.Delay(8);
+            }
+            // The lists of a page fill the room they have been given one frame after it.
+            await Task.Delay(40);
+            await core.ExecuteScriptAsync(size).WaitAsync(ArrangePatience);
+        }
+        catch(Exception error) when(error is COMException or InvalidOperationException or TimeoutException){}
+    }
 
     /// <summary>The size the page has, of which only a part may be seen.</summary>
     internal System.Drawing.Size Arranged{get;private set;}

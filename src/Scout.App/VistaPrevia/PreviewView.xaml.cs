@@ -191,6 +191,7 @@ public partial class PreviewView : UserControl, IDisposable
         InitializeFind();
         InitializeSlides();
         InitializePdfInput();
+        InitializeKeep();
         ShowMaximize(false);
         Loaded += TrackWindowState;
         Unloaded += UntrackWindowState;

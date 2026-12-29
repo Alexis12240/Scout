@@ -21,7 +21,9 @@ public partial class MainWindow
         var found=LastOpenedOf(settings.UsageHistory,settings.Favorites.Select(favorite=>favorite.Target));
         if(found.Count==0)return [];
         var gone=Task.Run(()=>found.Where(usage=>usage.Kind==HitKinds.Folder?!Directory.Exists(usage.Target):!File.Exists(usage.Target)).Select(usage=>usage.Target).ToHashSet(StringComparer.OrdinalIgnoreCase));
-        var missing=await Task.WhenAny(gone,Task.Delay(OpenedCheck))==gone?await gone:[];
+        await Task.WhenAny(gone,Task.Delay(OpenedCheck));
+        // The answer may have arrived while the window was busy, after the wait was over.
+        var missing=gone.IsCompleted?await gone:[];
         var now=DateTime.UtcNow;
         return [..found.Where(usage=>!missing.Contains(usage.Target)).Take(OpenedShown).Select(usage=>
         {

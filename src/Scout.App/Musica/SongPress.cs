@@ -7,11 +7,18 @@ namespace Scout;
 internal static class SongPress
 {
     /// <summary>With a slow connection. Later than this, the page stays as it is and the user chooses.</summary>
-    internal static readonly TimeSpan Longest=TimeSpan.FromSeconds(20),Look=TimeSpan.FromMilliseconds(250),Again=TimeSpan.FromSeconds(2.5);
+    internal static readonly TimeSpan Longest=TimeSpan.FromSeconds(30),Look=TimeSpan.FromMilliseconds(250),Again=TimeSpan.FromSeconds(2.5);
     const string Apple="apple-music-web",Spotify="spotify-web",YouTube="youtube-music";
 
-    /// <summary>Apple Music arrives already drawn, and it may not hear the first press yet; the others draw themselves once they hear.</summary>
-    internal static int Presses(string page)=>page==Apple?3:1;
+    /// <summary>Apple Music arrives already drawn, and it may not hear the first press yet; the player of Spotify may still be getting ready.</summary>
+    internal static int Presses(string page)=>page is Apple or Spotify?4:1;
+
+    /// <summary>To sign in, with the order still waiting.</summary>
+    internal static readonly TimeSpan SignIn=TimeSpan.FromMinutes(5);
+
+    /// <summary>"out" when the page plays nothing without an account and there is none. While it is being written, the page is another one.</summary>
+    internal static string? Account(string page)=>page==Spotify
+        ?Guarded("return location.hostname!=='open.spotify.com'||document.querySelector('[data-testid=\"login-button\"]')?'out':'in';"):null;
 
     /// <summary>The address of the first result, or "" while there is none. The search has to be the one that was asked for: for a moment the
     /// page may still be the one before. Null when there is no need to go anywhere.</summary>
@@ -46,6 +53,54 @@ internal static class SongPress
             "if(/^paus/i.test(button.getAttribute('aria-label')??''))return 'going';button.click();return 'pressed';"),
         _=>Guarded("return 'going';")
     };
+
+    // --- Their own music
+
+    /// <summary>Where the page keeps what they like and their lists; null for a page that is not of music.</summary>
+    internal static string? Home(string page,OwnMusic own)=>page switch
+    {
+        Spotify=>"https://open.spotify.com/collection/tracks",
+        Apple=>"https://music.apple.com/library/all-playlists",
+        YouTube=>own.Playlist is null?"https://music.youtube.com/playlist?list=LM":"https://music.youtube.com/library/playlists",
+        _=>null
+    };
+
+    /// <summary>"out" when there is no account, and then there is nothing of theirs.</summary>
+    internal static string Signed(string page)=>page switch
+    {
+        Apple=>Guarded("return location.hostname!=='music.apple.com'||document.querySelector('[data-testid=\"sign-in-button\"]')?'out':'in';"),
+        YouTube=>Guarded("return location.hostname!=='music.youtube.com'||document.querySelector('ytmusic-nav-bar a[href*=\"ServiceLogin\"],a.sign-in-link')?'out':'in';"),
+        _=>Account(page)!
+    };
+
+    /// <summary>The address of their list; "" while it is not in sight, and "many" when more than one could be. Null when the page is already there.</summary>
+    internal static string? Find(string page,OwnMusic own)
+    {
+        if(own.Playlist is null&&page!=Apple)return null;
+        string lists=page switch
+        {
+            Apple=>"[...document.querySelectorAll('a[href*=\"/library/playlist/\"]')].map(a=>[a.getAttribute('aria-label')||a.textContent,a.href])",
+            YouTube=>"[...document.querySelectorAll('ytmusic-two-row-item-renderer a[href*=\"playlist?list=\"],ytmusic-guide-entry-renderer a[href*=\"playlist?list=\"]')].map(a=>[a.textContent||a.title,new URL(a.getAttribute('href'),location.origin+'/').href])",
+            _=>"[...document.querySelectorAll('[id^=\"listrow-title-spotify:playlist:\"]')].map(one=>[one.textContent,'https://open.spotify.com/playlist/'+one.id.split(':').pop()])"
+        };
+        // The page names the favorites in the language of the account.
+        string wanted=JsonSerializer.Serialize(own.Playlist is {} name?name.StartsWith("para ",StringComparison.OrdinalIgnoreCase)?new[]{name,name[5..]}:[name]:["Canciones favoritas","Favorite Songs","Favourite Songs"]);
+        return Guarded("const plain=t=>(t??'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu,' ').trim();"+
+            "const all=new Map("+lists+".map(([name,link])=>[link,plain(name)]).filter(one=>one[1]));"+
+            "for(const wanted of "+wanted+".map(plain)){for(const fits of [n=>n===wanted,n=>(' '+n+' ').includes(' '+wanted+' '),n=>wanted.split(' ').every(w=>(' '+n+' ').includes(' '+w+' '))]){"+
+            "const found=[...all].filter(one=>fits(one[1]));if(found.length===1)return found[0][0];if(found.length>1)return 'many'}}return '';");
+    }
+
+    /// <summary>In YouTube Music, its first song, which goes on with the rest. Null where the list has its own button.</summary>
+    internal static string? Lead(string page)=>page==YouTube
+        ?Guarded("return [...document.querySelectorAll('ytmusic-responsive-list-item-renderer a[href*=\"watch?\"]')].map(a=>a.href).find(link=>new URL(link).searchParams.has('list'))??'';"):null;
+
+    /// <summary>Like <see cref="Press"/>, on the page of a list.</summary>
+    internal static string PressList(string page,string to)=>page==Spotify
+        ?Guarded("if(location.pathname.split('/').pop()!==new URL("+Text(to)+").pathname.split('/').pop())return '';"+
+            "const button=document.querySelector('[data-testid=\"action-bar-row\"] [data-testid=\"play-button\"]');if(!button||button.disabled)return '';"+
+            "if(/^paus/i.test(button.getAttribute('aria-label')??''))return 'going';button.click();return 'pressed';")
+        :Press(page,to);
 
     /// <summary>Only within the page itself.</summary>
     internal static bool Leads(string page,string address)=>MusicOrder.Address(page,"") is {} site&&PageStep.SameSite(site,address);

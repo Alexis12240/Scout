@@ -492,21 +492,25 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     {
         var sizes = new WebWidgetState(file);
         Check(sizes.SizeOf("apple-music-web") == new WebWidgetState.Size(400, 520), "A page opens at 400 by 520 the first time");
-        Check(sizes.SizeOf("spotify-web") == new WebWidgetState.Size(640, 620) && sizes.SizeOf("whatsapp-web") == new WebWidgetState.Size(640, 620), "The pages made for a wide window open wider");
+        Check(sizes.SizeOf("spotify-web") == new WebWidgetState.Size(640, 620) && sizes.SizeOf("whatsapp-web") == new WebWidgetState.Size(780, 620), "The pages made for a wide window open wider");
         Directory.CreateDirectory(folder); File.WriteAllText(file, "{\"spotify-web\":{\"Width\":400,\"Height\":520}}");
         Check(new WebWidgetState(file) is var old && old.Opened("spotify-web") && old.SizeOf("spotify-web").Width == 640, "The old first size, that nobody chose, does not stay");
         sizes.Keep("spotify-web", 512.4, 700); sizes.Keep("whatsapp-web", 10, double.NaN);
         var again = new WebWidgetState(file);
         Check(again.SizeOf("SPOTIFY-WEB") == new WebWidgetState.Size(512, 700), "Each page remembers its size");
-        Check(again.SizeOf("whatsapp-web") == new WebWidgetState.Size(378, 620), "A size that makes no sense is corrected");
-        Check(WebWidgetState.LeastWidthOf("spotify-web") == 510 && WebWidgetState.LeastWidthOf("whatsapp-web") == 378 && WebWidgetState.LeastWidthOf("youtube-music") == 320, "No window gets so narrow that its page is cut");
+        Check(again.SizeOf("whatsapp-web") == new WebWidgetState.Size(558, 620), "A size that makes no sense is corrected");
+        Check(WebWidgetState.LeastWidthOf("spotify-web") == 510 && WebWidgetState.LeastWidthOf("whatsapp-web") == 558 && WebWidgetState.LeastWidthOf("youtube-music") == 320, "No window gets so narrow that its page is cut");
         Check(again.SizeOf("google-calendar") == new WebWidgetState.Size(400, 520), "The size of one page does not reach the others");
         Check(!sizes.Opened("google-calendar") && sizes.Opened("spotify-web"), "It knows which pages have been opened");
         sizes.MarkOpened("google-calendar"); sizes.MarkOpened("spotify-web");
         Check(sizes.Opened("google-calendar") && sizes.SizeOf("spotify-web").Width == 512, "Opening a page again does not lose its size");
         File.WriteAllText(file, "{ broken");
         File.WriteAllText(file, "{\"whatsapp-web\":{\"Width\":520,\"Height\":560},\"spotify-web\":{\"Width\":700,\"Height\":600}}");
-        Check(new WebWidgetState(file) is var older && older.SizeOf("whatsapp-web") == new WebWidgetState.Size(640, 620) && older.SizeOf("spotify-web") == new WebWidgetState.Size(700, 600), "The first size of before grows, and one chosen by hand stays");
+        Check(new WebWidgetState(file) is var older && older.SizeOf("whatsapp-web") == new WebWidgetState.Size(780, 620) && older.SizeOf("spotify-web") == new WebWidgetState.Size(700, 600), "The first size of before grows, and one chosen by hand stays");
+        File.WriteAllText(file, "{\"whatsapp-web\":{\"Width\":640,\"Height\":620}}");
+        Check(new WebWidgetState(file).SizeOf("whatsapp-web").Width == 780, "The one that left the chats of WhatsApp cut grows too");
+        File.WriteAllText(file, "{\"whatsapp-web\":{\"Width\":660,\"Height\":700}}");
+        Check(new WebWidgetState(file).SizeOf("whatsapp-web") == new WebWidgetState.Size(660, 700), "Unless the user had chosen another");
         File.WriteAllText(file, "{");
         Check(new WebWidgetState(file).SizeOf("spotify-web") == new WebWidgetState.Size(640, 620), "A damaged file goes back to the first size");
     }
@@ -536,6 +540,10 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     fit.Choose(fit.Zoom(600) * 1.2, 600);
     Check(Math.Abs(fit.Zoom(600) - 0.9) < 1e-9 && Math.Abs(fit.Zoom(400) - 0.72) < 1e-9, "What the user enlarged stays larger at another size");
     fit.Restore(); Check(fit.Zoom(600) == 0.75, "And goes back when asked");
+    fit.Visit("https://web.whatsapp.com/");
+    // In its first window: the rail and the list take 53 % of the page, and a photo in a chat needs some 400.
+    double chat = (780 - WebWidgetState.Sides) / fit.Zoom(780 - WebWidgetState.Sides) * 0.47;
+    Check(chat >= 400 && fit.Zoom(780 - WebWidgetState.Sides) > 0.8, $"A chat of WhatsApp has room for its photos and can still be read ({chat:0})");
     fit.Visit("https://accounts.spotify.com/login"); Check(fit.Zoom(370) == 1, "The sign-in of a wide page is not shrunk");
     fit.Visit("https://calendar.google.com/"); Check(fit.Zoom(370) == 1, "Unknown, a page is left as it is");
     Check(!fit.Learn(null) && !fit.Learn("null") && !fit.Learn("{}") && !fit.Learn("[370,370]") && !fit.Learn("[90000,370]"), "An answer that makes no sense changes nothing");
@@ -978,6 +986,14 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(Root(42) == 40 && Root(41) == 40 && Root(32) == 30, "microphone: the web pages of a program are that program");
     Check(Root(50) == 50 && Root(70) == 70 && Root(12345) == 12345 && Root(60) is 60 or 61, "microphone: one opened from another is not the other, and nothing goes round for ever");
     Check(ProgramFamily.AlwaysListens("nvidia broadcast.exe") && !ProgramFamily.AlwaysListens("chrome.exe") && !ProgramFamily.AlwaysListens(null), "microphone: what keeps it all day does not count");
+
+    Check(ProgramFamily.IsMediaOf("Chrome", "chrome.exe") && ProgramFamily.IsMediaOf("MSEdge", "msedge.exe") && ProgramFamily.IsMediaOf("308046B0AF4A39CB", "firefox.exe"), "microphone: what a browser plays is known to be of that browser");
+    Check(!ProgramFamily.IsMediaOf("msedgewebview2.exe", "msedge.exe") && !ProgramFamily.IsMediaOf("Chrome", "msedge.exe") && !ProgramFamily.IsMediaOf("Spotify.exe", "chrome.exe"), "microphone: and what another plays is not");
+    var turns = new MicrophoneTurns(); IReadOnlyList<int> Talks(double second, params int[] who) => turns.Look(who, TimeSpan.FromSeconds(second), id => id >= 20);
+    Check(Talks(0, 1).Count == 0 && Talks(500, 1).Count == 0, "microphone: a program that had it before Scout came does not count");
+    Check(Talks(501, 1, 20).SequenceEqual([20]) && Talks(9000, 1, 20).SequenceEqual([20]), "microphone: a browser that takes it later does, for as long as the call lasts");
+    Check(Talks(9001, 1).Count == 0 && Talks(9002).Count == 0 && Talks(9003, 1).SequenceEqual([1]), "microphone: and one that left it and takes it again counts too");
+    Check(Talks(9060, 1).Count == 1 && Talks(9064, 1).Count == 0 && Talks(9999, 1).Count == 0, "microphone: without a window, only for a minute");
 
     // Somebody has the note open for a moment, as an antivirus does.
     web.Volume = .6f; var busy = New(); busy.Begin(); Soon(() => Near(back.Volume, .15f) && Near(web.Volume, .09f));

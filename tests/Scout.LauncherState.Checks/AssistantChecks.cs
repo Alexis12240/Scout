@@ -31,6 +31,19 @@ static class AssistantChecks
             var asked=ReminderText.Parse(text,Now);
             check(asked is not null&&asked.At==(at is null?null:DateTime.ParseExact(at,"yyyy-MM-dd HH:mm",CultureInfo.InvariantCulture))&&asked.What==what&&asked.Alarm==alarm,$"reminder: «{text}» ({asked})");
         }
+        // Said at 8:22 in the evening for one minute later, and it had stayed for the next morning.
+        DateTime evening=new(2026,12,28,20,22,10);
+        foreach(var (text,at,what) in new (string,string,string)[]
+        {
+            ("Recuérdame a las ocho veintitrés de poner pausa","2026-12-28 20:23:00","Poner pausa"),("recuérdame a las 8 23 poner pausa","2026-12-28 20:23:00","Poner pausa"),("recuérdame a las 8:23 poner pausa","2026-12-28 20:23:00","Poner pausa"),
+            ("recuérdame a las ocho y veintitrés poner pausa","2026-12-28 20:23:00","Poner pausa"),("recuérdame poner pausa a las ocho veintitrés","2026-12-28 20:23:00","Poner pausa"),("recuérdame a las ocho cuarenta y siete de la noche llamar","2026-12-28 20:47:00","Llamar"),
+            ("recuérdame a las nueve cero cinco ir por Ana","2026-12-28 21:05:00","Ir por Ana"),("recuérdame mañana a las ocho veintitrés de la mañana salir","2026-12-29 08:23:00","Salir"),
+            ("recuérdame en un minuto poner pausa","2026-12-28 20:23:10","Poner pausa"),("recuérdame dentro de un minuto de poner pausa","2026-12-28 20:23:10","Poner pausa"),("recuérdame poner pausa en un minuto","2026-12-28 20:23:10","Poner pausa"),
+            // It finishes being said within that very minute.
+            ("recuérdame a las ocho veintidós poner pausa","2026-12-28 20:22:11","Poner pausa"),
+            ("recuérdame a las 9 20 correos","2026-12-28 21:00:00","20 correos"),("recuérdame a las 9 tomar 2 pastillas","2026-12-28 21:00:00","Tomar 2 pastillas")
+        })
+            check(ReminderText.Parse(text,evening) is {At:{} on} said&&on==DateTime.ParseExact(at,"yyyy-MM-dd HH:mm:ss",CultureInfo.InvariantCulture)&&said.What==what,$"reminder in the evening: «{text}» ({ReminderText.Parse(text,evening)})");
         foreach(string text in new[]{"recuérdame","alarma","recordatorio","alarma sorda","recordatorios de pago.pdf","avísame en 20 minutos","avísame cuando llegue Ana","despiértame","temporizador 20 min","reminder letter","la alarma del coche"})
             check(ReminderText.Parse(text,Now) is null,$"reminder: «{text}» is another thing ({ReminderText.Parse(text,Now)})");
 

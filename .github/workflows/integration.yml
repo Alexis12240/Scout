@@ -33,13 +33,16 @@ jobs:
         run: |
           $exe = Get-ChildItem tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
           & $exe.FullName --transitions
-      - name: Trace
+      - name: Page turn
+        if: always()
         shell: pwsh
         run: |
           $exe = Get-ChildItem tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
-          dotnet-trace collect --providers Microsoft-DotNETCore-SampleProfiler,Microsoft-Windows-DotNETRuntime:0x4c14fccbd:4 --buffersize 1024 --format Speedscope -o "$env:RUNNER_TEMP/smooth.nettrace" --show-child-io -- $exe.FullName --transitions
-          Get-ChildItem $env:RUNNER_TEMP
-      - name: Where the time goes
+          & $exe.FullName --page-turn
+      - uses: actions/upload-artifact@v4
         if: always()
-        shell: pwsh
-        run: python tools/where_time_goes.py (Get-ChildItem $env:RUNNER_TEMP -Filter *.speedscope.json | Select-Object -First 1).FullName
+        with:
+          name: page-turn
+          path: tests/Scout.Startup.Checks/bin/Release/**/turn-*.png
+          if-no-files-found: ignore
+          retention-days: 3

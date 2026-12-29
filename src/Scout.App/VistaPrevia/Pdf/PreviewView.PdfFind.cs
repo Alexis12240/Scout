@@ -178,6 +178,7 @@ public partial class PreviewView
         double half = (pdfViewer?.ViewportHeight ?? 0) / 2;
         JumpPdf(match.Page - 1, (middle.Y * page.ShownHeight - half) / Math.Max(1, page.ShownHeight + PdfNavigation.Gap));
         if (pdfViewer is { ScrollableWidth: > 0 } view) view.ScrollToHorizontalOffset(middle.X * page.ShownWidth - view.ViewportWidth / 2);
+        Keep(() => JumpToPdfMatch(CurrentPdfMatchIndex));
     }
 
     /// <summary>Where a match is in its page as it is seen, turned or not, in fractions.</summary>

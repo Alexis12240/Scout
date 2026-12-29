@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Scout.Core;
 
@@ -82,10 +83,28 @@ public sealed record DictationOptions(
     }
 }
 
-public static class DictationText
+public static partial class DictationText
 {
     /// <summary>What was dictated, as it is written in the bar: a search has no full stop at the end.</summary>
     public static string ForSearch(string? text) => (text ?? "").Trim().TrimEnd('.', '…', ',', ' ');
+
+    /// <summary>What was heard, with the beginning of a reminder and the names of the applications as they were said.</summary>
+    public static string FixOrders(string text, IReadOnlyCollection<string> titles) => FixAppNames(FixReminder(text), titles);
+
+    const RegexOptions Loose = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+    [GeneratedRegex(@"\b(?:en|dentro de|a las?|ma[ñn]ana|minutos?|media hora|horas?)\b", Loose)]
+    private static partial Regex SaysWhen();
+    [GeneratedRegex(@"^(?:y |e )?(?:(?:es|pro|a|re|rea)cu[eé]rdame(?:n|nte)?|recu[eé]rdan(?:me)?|recu[eé]rda (?:(?:a )?m[ií]|a?me|de)) (?=\S)", Loose)]
+    private static partial Regex Reminded();
+    [GeneratedRegex(@"^(?:con|pone) un (?=recordatorio\b)", Loose)]
+    private static partial Regex Placed();
+    [GeneratedRegex(@"^(Recuérdame) (?:el |y )?(?=(?:un minuto|una hora|media hora)\b)", Loose)]
+    private static partial Regex Bare();
+
+    /// <summary>The first word of an order is the one heard worst: «recuerdan en media hora», «acuérdame», «con un recordatorio».
+    /// Only when it also says when is it a reminder.</summary>
+    static string FixReminder(string text) =>
+        SaysWhen().IsMatch(text) ? Bare().Replace(Placed().Replace(Reminded().Replace(text, "Recuérdame "), "Pon un "), "$1 en ") : text;
 
     static readonly HashSet<string> OpenVerbs = new(StringComparer.Ordinal)
     {

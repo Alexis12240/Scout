@@ -93,7 +93,7 @@ internal sealed partial class WebWidgetWindow : Window
         glass.Unsettled+=StartTicking;
         focus.Unsettled+=StartTicking;focus.Jumped+=ShowFocus;
         frame.CloseRequested+=()=>Leave();
-        frame.ExpandRequested+=ToggleLarge;
+        frame.ExpandRequested+=ToggleLarge;PreparePicture();
         frame.RetryRequested+=()=>{if(this.page?.State==WebPageState.Refused)Refused?.Invoke(false);this.page?.Retry();};
         // With nothing before it, back is the welcome.
         frame.BackRequested+=()=>{if(this.page?.Back()!=true)ShowWelcome();};
@@ -223,7 +223,7 @@ internal sealed partial class WebWidgetWindow : Window
         if(page is not null)reading.Follow(page.Handle);
     }
 
-    void Landed(){ShowState();page?.Focus();}
+    void Landed(){ShowState();TakeBack();page?.Focus();}
 
     void ShowState()
     {
@@ -261,7 +261,7 @@ internal sealed partial class WebWidgetWindow : Window
 
     void Away()
     {
-        StopTicking();EndTurn();
+        StopTicking();DropPicture();EndTurn();
         page?.Hide(sleep:true);
         closing=-1;growth=0;fading=false;turn++;
         body.BeginAnimation(OpacityProperty,null);

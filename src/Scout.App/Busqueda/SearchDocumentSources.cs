@@ -87,7 +87,9 @@ public partial class MainWindow
         int selectedRoot=RootFilter.SelectedIndex;
         bool Matches()=>session.IsCurrent&&QueryBox.Text.Trim()==input&&mode==selectedMode&&RootFilter.SelectedIndex==selectedRoot;
         var saved=semanticViewRefresh;
-        var adapter=new RetainedSearchSources(source,async token=>
+        // The coordinator asks for this after its own reads, off the window's thread, and both the check of the saved
+        // query and its counters belong to the window: entering it here is what lets an open list with meaning refresh.
+        async Task<IReadOnlyList<SemanticHit>> Meanings(CancellationToken token)
         {
             if(!settings.SemanticEnabled||ConfiguredEngineOptions.Key!=engine)return [];
             if(saved is not null&&SemanticRefreshMatches(saved))return await ReadSavedSemanticHits(saved,token);
@@ -104,7 +106,9 @@ public partial class MainWindow
                 }
                 return accessible;
             },token);
-        });
+        }
+        var adapter=new RetainedSearchSources(source,token=>Dispatcher.CheckAccess()?Meanings(token)
+            :Dispatcher.InvokeAsync(()=>Meanings(token),System.Windows.Threading.DispatcherPriority.Normal,token).Task.Unwrap());
         refreshCurrentDocuments=async()=>
         {
             if(!Matches())return false;

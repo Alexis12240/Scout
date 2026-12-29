@@ -40,6 +40,9 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
     /// <summary>What it runs on: "none" is the processor.</summary>
     internal string? Device { get; private set; }
     internal bool Ready => ready && server is { HasExited: false };
+    /// <summary>For the report: why a phrase was not heard again. When it is ready, it was late or the phrase too long.</summary>
+    internal string State => Ready ? "late" : state;
+    volatile string state = "not-loaded";
     internal int? ProcessId => server?.Id;
 
     /// <summary>Loads it while the person speaks. It takes seconds, so it is not waited for.</summary>
@@ -89,10 +92,12 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
             var store = models();
             if (!store.Installed(ModelCatalog.CarefulHearing))
             {
+                state = "not-downloaded";
                 return false;
             }
 
             await StopAsync().ConfigureAwait(false);
+            state = "loading";
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token);
             limit.CancelAfter(StartLimit);
             await StartAsync(store, limit.Token).ConfigureAwait(false);
@@ -102,6 +107,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
         catch (Exception error)
         {
             await StopAsync().ConfigureAwait(false);
+            state = error.Message == TooSlow ? "too-slow" : "failed";
             if (!lifetime.IsCancellationRequested)
             {
                 restUntil = Environment.TickCount64 + (long)(error.Message == TooSlow ? RestWhenSlow : RestAfterFailure).TotalMilliseconds;
@@ -374,6 +380,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
     async Task StopAsync()
     {
         ready = false;
+        state = "not-loaded";
         Interlocked.Exchange(ref idle, null)?.Dispose();
         if (Interlocked.Exchange(ref server, null) is { } running)
         {

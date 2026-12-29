@@ -182,6 +182,7 @@ public partial class PreviewView
     async void SearchDocument(string typed)
     {
         if (searchAgain is not { } again) return;
+        keep = null;
         searching?.Cancel();
         var run = searching = CancellationTokenSource.CreateLinkedTokenSource(cancellation.Token);
         // Two searches must never write the same document at once: this one waits for the other to notice it was cancelled.
@@ -262,6 +263,7 @@ public partial class PreviewView
         ShowCount();
         DrawTextTicks();
         PlaceMatchBorder();
+        Keep(() => JumpToTextMatch(currentMatchIndex));
     }
 
     /// <summary>A Word document that is read as text and of which only a part is drawn yet.</summary>

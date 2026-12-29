@@ -146,14 +146,14 @@ internal static class Program
   void RenderResults()
   {
    var list=XDocument.Load(Path.Combine(root,"Ventana","MainWindow.xaml")).Descendants(w+"ListBox").Single(e=>(string?)e.Attribute(x+"Name")=="Results");
-   var source=new XElement(w+"ListBox",new XAttribute(XNamespace.Xmlns+"x",x.NamespaceName),list.Element(w+"ListBox.Resources"),list.Element(w+"ListBox.ItemTemplate"));
+   var source=new XElement(w+"ListBox",new XAttribute(XNamespace.Xmlns+"x",x.NamespaceName),new XAttribute(XNamespace.Xmlns+"glass","clr-namespace:Scout.Glass"),list.Element(w+"ListBox.Resources"),list.Element(w+"ListBox.ItemTemplate"));
    source.Descendants().Attributes("Click").Remove();
    source.Descendants(w+"Setter").Where(e=>((string?)e.Attribute("Property"))?.StartsWith("glass:")==true).Remove();
    var sheet=new StackPanel();sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
    var lists=new List<ListBox>();
    foreach(int selected in new[]{0,1})
    {
-    var rows=(ListBox)XamlReader.Parse(source.ToString());rows.Background=Brushes.Transparent;rows.BorderThickness=new Thickness(0);
+    var rows=(ListBox)XamlReader.Parse(source.ToString().Replace("\"clr-namespace:Scout.Glass\"","\"clr-namespace:Scout.Glass;assembly="+typeof(Scout.Glass.RowInTurn).Assembly.GetName().Name+"\""));rows.Background=Brushes.Transparent;rows.BorderThickness=new Thickness(0);
     rows.ItemsSource=new[]{new TestRow("Presupuesto 2026.xlsx","Documentos","Archivo",true),new TestRow("Presupuesto viejo.xlsx","Documentos","Archivo",false),new TestRow("Presupuestos","Documentos","Carpeta",false)};
     rows.SelectedIndex=selected;lists.Add(rows);
     sheet.Children.Add(new Border{Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Padding=new Thickness(0,12,0,12),Child=rows});

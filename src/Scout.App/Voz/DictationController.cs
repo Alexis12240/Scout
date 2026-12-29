@@ -58,6 +58,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     string? workerModel; // guarded by workerGate
     volatile IReadOnlyCollection<string> appTitles = [];
     float loudest;
+    long firstVoiceAt = -1;
     float quietest = .008f;
     volatile string liveText = string.Empty;
     bool gpuFailed; // guarded by workerGate
@@ -369,11 +370,15 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                 transcript = liveText;
             }
 
-            transcript = DictationText.FixAppNames(transcript, appTitles);
+            transcript = DictationText.FixOrders(transcript, appTitles);
             if (await careful.ConfigureAwait(false) is { } heardAgain)
             {
-                transcript = SecondHearing.Choose(transcript, DictationText.FixAppNames(heardAgain, appTitles), Understood);
+                transcript = SecondHearing.Choose(transcript, DictationText.FixOrders(heardAgain, appTitles), Understood);
                 RecordTiming("heard-again", finalClock.ElapsedMilliseconds, Careful.Device);
+            }
+            else if (capture.Untreated)
+            {
+                RecordTiming("not-heard-again", finalClock.ElapsedMilliseconds, Careful.State);
             }
 
             if (linkedCts.IsCancellationRequested)
@@ -460,6 +465,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         CloseMicrophone();
         PrependSeed([], consume: true);
         loudest = 0f;
+        firstVoiceAt = -1;
         liveText = string.Empty;
 
         DictationEvent? cancelled = gate.Cancel();
@@ -612,7 +618,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                     break;
                 }
 
-                string cleaned = DictationText.FixAppNames((rawTranscript ?? string.Empty).Trim(), appTitles);
+                string cleaned = DictationText.FixOrders((rawTranscript ?? string.Empty).Trim(), appTitles);
                 if (string.IsNullOrEmpty(cleaned)
                     || string.Equals(cleaned, lastEmittedText, StringComparison.Ordinal))
                 {
@@ -638,7 +644,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
 
                     if (lastEmittedText.Length == 0)
                     {
-                        RecordTiming("first-words");
+                        RecordTiming("first-words", detail: FormattableString.Invariant($"{engineName}-voice-at-{firstVoiceAt}ms"));
                     }
 
                     lastEmittedText = liveText = stepText;
@@ -1135,6 +1141,11 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         if (gate.CurrentState == DictationState.Listening)
         {
             loudest = Math.Max(loudest, rms);
+            if (firstVoiceAt < 0 && rms >= quietest)
+            {
+                firstVoiceAt = sessionClock.ElapsedMilliseconds;
+            }
+
             AudioLevelChanged?.Invoke(rms);
         }
     }

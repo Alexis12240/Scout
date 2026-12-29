@@ -198,6 +198,7 @@ internal static partial class Program
         finally{File.Delete(arrived);if(Directory.Exists(Path.Combine(parent,made)))Directory.Delete(Path.Combine(parent,made));}
         Check((await type("mueve la ventana a la otra pantalla")).Title=="Pasar a la otra pantalla","machine: the other screen ("+seen()+")");
         await RunAssistantOrderChecks(window,type,enter,until,said,seen);
+        await RunPlanChecks(window,type,enter,until,said,seen);
     }
 
     static async Task RunAssistantOrderChecks(MainWindow window,Func<string,Task<ResultItem>> type,Func<Task> enter,Func<Func<bool>,Task<bool>> until,Func<string,bool> said,Func<string> seen)
@@ -299,7 +300,7 @@ internal static partial class Program
             Check(window.TryWidgetOrder("Pausa.")&&await Paused(true),"orders: said, it does the same");
 
             await core.ExecuteScriptAsync("song.loop=true;song.currentTime=2;navigator.mediaSession.setActionHandler('seekto',at=>{song.currentTime=at.seekTime;tell()});function tell(){navigator.mediaSession.setPositionState({duration:song.duration,position:song.currentTime,playbackRate:1})}tell()");
-            Check(await until(()=>media.CurrentSnapshot is {CanSeek:true}&&media.CurrentSnapshot.Position<TimeSpan.FromSeconds(5)),$"commands: the song can be moved ({media.CurrentSnapshot.CanSeek}, {media.CurrentSnapshot.Position})");
+            Check(await until(()=>media.CurrentSnapshot is {CanSeek:true}&&media.CurrentSnapshot.Position is {TotalSeconds:>=2 and <5}),$"commands: the song can be moved ({media.CurrentSnapshot.CanSeek}, {media.CurrentSnapshot.Position})");
             Check(await type("adelanta 10 segundos") is {IsBest:true} ahead&&ahead.Subtitle.Contains("Noche de verano",StringComparison.Ordinal),"commands: the row says what it moves ("+seen()+")");
             await enter();
             double at=0;

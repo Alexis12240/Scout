@@ -11,6 +11,14 @@ public record Hit(string Title, string Path, string Project, string Preview, str
     public long StampUtcTicks { get; init; }
 }
 public record IndexProgress(int Scanned, int Updated, int Errors, string Current, int Completed=0, int Total=0, bool Estimated=false);
+/// <summary>A word of the user that does several things.</summary>
+public sealed class OrderMode
+{
+    public string Name { get; set; } = "";
+    /// <summary>The orders, as they would be asked for.</summary>
+    public string Does { get; set; } = "";
+}
+
 public sealed class ScoutSettings
 {
     public MediaOptions Media { get; set; } = new();
@@ -50,6 +58,7 @@ public sealed class ScoutSettings
     public uint HotkeyKey { get; set; } = 32;
     /// <summary>Only the shortcuts that the user changed or added; <see cref="ShortcutMap"/> has the rest.</summary>
     public List<ShortcutBinding> Shortcuts { get; set; } = [];
+    public List<OrderMode> Modes { get; set; } = [];
     public string Typeface { get; set; } = "Google Sans";
     public string IconPack { get; set; } = "Material Symbols";
     public string BrandShape { get; set; } = "Scout";
@@ -73,6 +82,8 @@ public sealed class ScoutSettings
     public int GlassRelief { get; set; } = 72;
     public int LiquidGlassIntensity { get; set; } = 90;
     public bool WakeWordEnabled { get; set; } = false;
+    /// <summary>Encrypted in the file; see <see cref="VoiceProfileSeal"/>.</summary>
+    [System.Text.Json.Serialization.JsonConverter(typeof(VoiceProfileSeal))]
     public string WakeWordProfileJson { get; set; } = "";
     public string SpeechLanguage { get; set; } = "auto";
     /// <summary>The last day something was dictated, in UTC. Never what was said.</summary>
@@ -167,10 +178,12 @@ public sealed class ScoutSettings
         value.Media??=new();value.SpeechModel??=ModelCatalog.Automatic;
         value.WakeWordProfileJson??="";value.SpeechLanguage??="auto";value.MicrophoneId??="";
         value.EnabledWebWidgets??=[];value.EnabledOwnWidgets??=[];value.QuietWidgets??=[];value.QuotingWidgets??=[];value.WidgetOrder??=[];
+        value.Modes??=[];value.Modes.RemoveAll(mode=>mode is null);foreach(var mode in value.Modes){mode.Name??="";mode.Does??="";}
         value.TimerTone=TimerTones.Normalize(value.TimerTone);value.TimerToneFile??="";
         value.TimerHeight=double.IsFinite(value.TimerHeight)?Math.Clamp(value.TimerHeight,0,1):0.75;
         if(value.TimerAcross is {} across)value.TimerAcross=double.IsFinite(across)?Math.Clamp(across,0,1):null;
         value.LastSeenVersion??="";
+        VoiceProfileSeal.SealFiles(directory);
         return value;
     }
     public void Save(string? directory=null)

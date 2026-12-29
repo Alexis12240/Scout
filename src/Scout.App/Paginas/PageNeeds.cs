@@ -17,8 +17,9 @@ internal sealed class PageNeeds(string? file=null,Func<DateTime>? clock=null)
 
     internal static PageNeeds Shared{get;set;}=new();
 
-    /// <summary>Measured with nobody signed in; whatever else they ask for is learned from them.</summary>
-    static readonly Dictionary<string,double> Known=new(StringComparer.OrdinalIgnoreCase){["web.whatsapp.com"]=580,["open.spotify.com"]=800};
+    /// <summary>What they ask for before anybody says otherwise; whatever else is learned from them. WhatsApp never says it: it is
+    /// whole from 580, but its list of chats takes almost half and a photo in a chat is cut. From 880 the photo fits beside it.</summary>
+    static readonly Dictionary<string,double> Known=new(StringComparer.OrdinalIgnoreCase){["web.whatsapp.com"]=880,["open.spotify.com"]=800};
 
     readonly Func<DateTime> now=clock??(()=>DateTime.UtcNow);
     Dictionary<string,Need>? learned;

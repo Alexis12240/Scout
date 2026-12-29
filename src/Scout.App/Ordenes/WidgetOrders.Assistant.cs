@@ -16,12 +16,13 @@ internal static partial class WidgetOrders
 
     static readonly Regex TheirReminders=new(@"^(?:(?:abre|abrir|ver|muestra(?:me)?|mostrar|ensena(?:me)?|cuales son|open|show(?: me)?) )?(?:(?:mis|my) (?:recordatorios|alarmas|reminders|alarms)|(?:que|cuales) (?:recordatorios|alarmas) (?:tengo|hay)(?: puestas| pendientes| puestos)?|(?:los|las) (?:recordatorios|alarmas))$",Plain),
         LessReminders=new($@"^(?:{Cancels}) (?:(?:el|la|los|las|mi|mis|todos los|todas las|todos mis|todas mis|the|my|all my) )?(?:(?:proxim[oa]|next) )?(?<what>recordatorio|recordatorios|alarma|alarmas|reminder|reminders|alarm|alarms)$",Plain),
+        LessPlans=new($@"^(?:{Cancels}) (?:(?:todo )?lo (?:programado|pendiente|que (?:programe|deje programado|te pedi para (?:luego|despues|mas tarde)))|(?:la orden|las ordenes|mis ordenes) programadas?|(?:the )?scheduled orders?|what i scheduled)$",Plain),
         TheirNotes=new(@"^(?:(?:abre|abrir|ver|muestra(?:me)?|mostrar|ensena(?:me)?|lee(?:me)?|open|show(?: me)?|read) )?(?:mis|my) (?:notas|notes|apuntes)$|^que (?:tengo apuntado|tengo anotado|apunte|anote)$",Plain),
         LessNotes=new(@"^(?:borra(?:r)?|elimina(?:r)?|quita(?:r)?|vacia(?:r)?|delete|clear|remove) (?:todas )?(?:mis|las|my|all my) (?:notas|notes|apuntes)$",Plain);
 
     [GeneratedRegex(Politely+@"(?:(?:ap[uú]nta(?:me|lo|r)?|a punta|an[oó]ta(?:me|lo|r)?|toma(?:r)? nota|(?:escribe|escribir|crea|crear|haz|hacer|agrega|a[ñn]ade|guarda|pon) una nota|take a note|make a note|write down|jot down)(?:\s*:\s*|\s+(?:a\s+(?=\p{L}+[aeiéí]r(?:l[aeo]s?)?\b)|de\s+que\s+|de\s+|que\s+(?:diga\s+)?|of\s+|that\s+)?)|(?:nota|note)\s*:\s*)(?<note>\S.*?)"+Thanks,Written)]
     private static partial Regex Noting();
-    [GeneratedRegex(Politely+@"(?:(?:b[uú]sca(?:me|r)?|encuentra(?:me)?|search(?: for)?|look for|look up|find)\s+(?:(?:en|on)\s+(?<where>you ?tube|google|internet|la web|the web)\s+(?:for\s+)?(?<what>\S.*?)|(?<what>\S.*?)\s+(?:en|on)\s+(?:the\s+|la\s+)?(?<where>you ?tube|google|internet|web))|googlea(?:me|r)?\s+(?<what>\S.*?)|(?:pon(?:me|er)?|ver|quiero ver|ens[eé][ñn]ame|mu[eé]strame|play|watch|reproduce)\s+(?<what>\S.*?)\s+(?:en|on)\s+(?<where>you ?tube))"+Thanks,Written)]
+    [GeneratedRegex(Politely+@"(?:(?:b[uú]sca(?:me|r)?|encuentra(?:me)?|search(?: for)?|look for|look up|find)\s+(?:(?:en|on)\s+(?<where>you ?tube|google|internet|la web|the web)[\s,:]+(?:for\s+)?(?<what>\S.*?)|(?<what>\S.*?)\s+(?:en|on)\s+(?:the\s+|la\s+)?(?<where>you ?tube|google|internet|web))|googlea(?:me|r)?\s+(?<what>\S.*?)|(?:pon(?:me|er)?|ver|quiero ver|ens[eé][ñn]ame|mu[eé]strame|play|watch|reproduce)\s+(?<what>\S.*?)\s+(?:en|on)\s+(?<where>you ?tube))"+Thanks,Written)]
     private static partial Regex Online();
     [GeneratedRegex(@"[\s,]+a(?: las?)?[\s.?]*$",Written)]
     private static partial Regex Unfinished();
@@ -46,6 +47,7 @@ internal static partial class WidgetOrders
         if(TheirReminders.IsMatch(said))return new(WidgetOrder.Reminders);
         if(LessReminders.Match(said) is {Success:true} less)
             return new(WidgetOrder.RemindCancel,Value:(less.Groups["what"].Value.StartsWith("alarm",StringComparison.Ordinal)?"alarm":"reminder")+(less.Groups["what"].Value.EndsWith('s')?"s":""));
+        if(LessPlans.IsMatch(said))return new(WidgetOrder.RemindCancel,Value:AssistantList.Plans);
         if(TheirNotes.IsMatch(said))return new(WidgetOrder.Notes);
         if(LessNotes.IsMatch(said))return new(WidgetOrder.NotesClear);
         if(ReminderText.Parse(text,now) is {} remind)

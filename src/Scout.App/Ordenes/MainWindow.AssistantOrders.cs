@@ -37,6 +37,7 @@ public partial class MainWindow
 
     (string Title,string Detail,string Icon,bool Sure)? DescribeAssistant(WidgetOrders.Asked asked)
     {
+        if(asked.Order>=WidgetOrder.Plan)return DescribePlan(asked);
         bool english=EnglishLevels;
         const string bell="BellMaterialIcon",note="DescriptionMaterialIcon";
         string inWidgets=english?"In the widgets":"En los widgets";
@@ -52,6 +53,7 @@ public partial class MainWindow
                 var gone=assistant.Of(asked.Value!);
                 if(gone.Count==0)return null;
                 bool alarm=gone[0].Alarm;
+                if(gone[0].Does is not null)return (english?"Cancel what was left for later":"Cancelar lo que estaba programado",string.Join(" · ",gone.Take(3).Select(r=>r.What+", "+At(r).ToLower(Words))),"CloseMaterialIcon",true);
                 return gone.Count>1?(english?$"Remove {gone.Count} {(alarm?"alarms":"reminders")}":$"Quitar {gone.Count} {(alarm?"alarmas":"recordatorios")}",string.Join(" · ",gone.Take(3).Select(r=>ReminderWords.Name(r,english))),"CloseMaterialIcon",true)
                     :(alarm?english?"Remove the alarm":"Quitar la alarma":english?"Remove the reminder":"Quitar el recordatorio",(gone[0].What.Length>0?gone[0].What+" · ":"")+At(gone[0]),"CloseMaterialIcon",true);
             case WidgetOrder.Web:
@@ -73,11 +75,13 @@ public partial class MainWindow
 
     async Task RunAssistantOrder(WidgetOrders.Asked asked)
     {
+        if(asked.Order>=WidgetOrder.Plan){await RunPlanOrder(asked);return;}
         bool english=EnglishLevels;
         switch(asked.Order)
         {
             case WidgetOrder.Remind when WidgetOrders.Reminds(asked) is {} one:
                 if(!assistant.Add(one)){NotifyFailure(english?"There are too many reminders. Remove some in the widgets.":"Ya hay demasiados recordatorios. Quita alguno en los widgets.");return;}
+                lastReminder=(DateTime.UtcNow,one);
                 QueryBox.Clear();
                 string when=At(one);
                 NotifyDone((one.Alarm?english?"Alarm set: ":"Alarma puesta: ":english?"I will remind you: ":"Te lo recuerdo: ")+char.ToLower(when[0],Words)+when[1..]+(one.What.Length>0?" · "+one.What:""),()=>{assistant.Remove([one]);Correct(one.Alarm?null:(english?"remind me to ":"recuérdame ")+one.What);});
@@ -92,7 +96,7 @@ public partial class MainWindow
                 if(gone.Count==0)return;
                 assistant.Remove(gone);
                 QueryBox.Clear();
-                NotifyDone(gone.Count>1?english?$"{gone.Count} removed":$"{gone.Count} quitados":gone[0].Alarm?english?"Alarm removed":"Alarma quitada":english?"Reminder removed":"Recordatorio quitado",()=>{foreach(var one in gone)assistant.Add(one);});
+                NotifyDone(gone[0].Does is not null?english?"Canceled: it will not be done":"Cancelado: ya no se hará":gone.Count>1?english?$"{gone.Count} removed":$"{gone.Count} quitados":gone[0].Alarm?english?"Alarm removed":"Alarma quitada":english?"Reminder removed":"Recordatorio quitado",()=>{foreach(var one in gone)assistant.Add(one);});
                 return;
             case WidgetOrder.Web:
                 if(!IsVisible)ShowScout();
@@ -162,24 +166,51 @@ public partial class MainWindow
 
     // --- When their time comes
 
-    void WatchAssistant()=>assistant.Changed+=()=>
+    void WatchAssistant()
+    {
+        PreferencesWindow.CanOpen=name=>VoiceOrders.Application(name,apps) is not null;
+        assistant.Changed+=AssistantChanged;
+        assistant.Changed+=KeepAwake;countdown.Changed+=KeepAwake;
+        Closed+=(_,_)=>remindersWake?.Finish(TimeSpan.FromSeconds(3));
+    }
+
+    // --- With Scout closed, Windows opens it at that hour
+
+    /// <summary>Null when this is not Scout itself: a check of the interface has nothing for Windows to open.</summary>
+    ReminderWake? remindersWake;
+    void KeepAwake()
+    {
+        if(remindersWake is null)
+        {
+            if(!string.Equals(Path.GetFileName(Environment.ProcessPath),"Scout.exe",StringComparison.OrdinalIgnoreCase))return;
+            string scout=Environment.ProcessPath!;string? profile=ScoutSettings.UsesCustomDataDirectory?ScoutSettings.DataDirectory:null;
+            remindersWake=new((next,alarm)=>Scout.Shell.ScoutReminderTask.Apply(next,alarm,scout,profile),error=>
+            {
+                FailureLog.RecordTolerated(error,"reminder-task");
+                Dispatcher.BeginInvoke(()=>NotifyFailure(EnglishLevels?"Windows did not let Scout keep the hour: reminders only sound while Scout is open":"Windows no dejó apartar la hora: los recordatorios solo suenan con Scout abierto"));
+            });
+        }
+        remindersWake.Update(assistant.Reminders,Tells("timer")&&countdown.Keep() is {Held:null} timer?timer.Ends:null,DateTime.UtcNow);
+    }
+    void AssistantChanged()
     {
         // Removed while it was ringing: it was answered there.
         ownNotices.RemoveAll(one=>one.For is {} gone&&!assistant.Reminders.Contains(gone));
         if(reminderSaid is {} said&&!assistant.Reminders.Contains(said)){reminderSaid=null;ownNotice?.Leave();bell.Stop();}
         if(widgetsPanel is {} panel)ShowAssistant(panel.Widgets);
-    };
+    }
 
     /// <summary>Also with a film or a game in front: it was asked for that moment.</summary>
     void CheckReminders()
     {
         Reminder? due;
         // Read again in a moment.
-        try{due=assistant.Due(DateTime.UtcNow);}
+        try{due=assistant.Due(DateTime.UtcNow);KeepAwake();}
         catch(Exception error) when(error is IOException or UnauthorizedAccessException){return;}
         if(due is null)return;
         bool english=EnglishLevels,late=DateTime.UtcNow-due.At>ReminderLate;
         string detail=late?(english?"It was for: ":"Era para: ")+At(due):due.What.Length==0?due.At.ToLocalTime().ToString("t",Words):(due.Alarm?english?"Alarm":"Alarma":english?"Reminder":"Recordatorio")+" · "+due.At.ToLocalTime().ToString("t",Words);
+        if(due.Does is not null){DoKept(due,late);return;}
         // What was on screen can be said again another time.
         if(reminderSaid is null)ownNotice?.Leave();
         ownNotices.Add(new(new("BellGlyph",ReminderWords.Name(due,english),detail,english?"5 more":"5 más",Stays:true),()=>Change(()=>assistant.Answer(due,DateTime.UtcNow+ReminderMore)),DateTime.UtcNow,Waits:false,For:due));

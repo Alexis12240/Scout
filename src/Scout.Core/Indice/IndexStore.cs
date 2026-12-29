@@ -809,7 +809,7 @@ public sealed partial class IndexStore
             if(filter is not null&&!filter.Matches(entry.Path,entry.Stamp,entry.Bytes))continue;
             matches.Add((i,exact));
         }
-        bool sortNewestFirst=extLower.Length==0&&filter is not null&&(filter.HasDateFilters||filter.RecentOnly);
+        bool sortNewestFirst=extLower.Length==0&&filter is not null&&(filter.HasDateFilters||filter.RecentOnly||filter.NewestFirst);
         matches.Sort((a,b)=>
         {
             int cmp=b.Exact.CompareTo(a.Exact);
