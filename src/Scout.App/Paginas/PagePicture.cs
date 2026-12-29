@@ -11,7 +11,7 @@ namespace Scout;
 sealed record PagePhoto(BitmapSource Page, BitmapSource Haze)
 {
     /// <summary>Large enough to tell where each thing is, too small to read it.</summary>
-    const int HazeWidth = 40;
+    const int HazeWidth = 64;
 
     internal static PagePhoto Read(byte[] file)
     {
@@ -31,13 +31,11 @@ sealed record PagePhoto(BitmapSource Page, BitmapSource Haze)
     }
 }
 
-/// <summary>Takes the place of the page while its glass changes size. Nothing in it is stretched: the page keeps the size it had,
-/// what the glass uncovers is a haze of its colours, and the page as it is in its new size comes in over both.</summary>
+/// <summary>Takes the place of the page while its glass changes size. No letter is stretched: the page as it was dissolves into a haze
+/// of its colours, which goes with the glass, and the page as it is in its new size comes in sharp over it.</summary>
 sealed class PagePicture : FrameworkElement
 {
-    const double HazeSeconds = 0.08, ComesSeconds = 0.12, LeavesSeconds = 0.2;
-    /// <summary>A page that takes longer than the movement stops being seen in its old size.</summary>
-    const double OldLasts = 0.35;
+    const double HazeSeconds = 0.05, LeavesSeconds = 0.14, ComesSeconds = 0.14;
     /// <summary>The one Windows gives to the window of the page.</summary>
     const double Corner = 8;
 
@@ -118,7 +116,7 @@ sealed class PagePicture : FrameworkElement
         if (before is null || width < 1 || height < 1) return;
         var whole = new Rect(0, 0, width, height);
         to.PushClip(new RectangleGeometry(whole, Corner, Corner));
-        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX, old = Math.Clamp(1 - (since - OldLasts) / LeavesSeconds, 0, 1);
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX, old = Math.Clamp(1 - since / LeavesSeconds, 0, 1);
         Draw(before.Haze, whole, haze);
         if (comes < 1) Draw(before.Page, Own(before.Page), old);
         if (after is not null)
