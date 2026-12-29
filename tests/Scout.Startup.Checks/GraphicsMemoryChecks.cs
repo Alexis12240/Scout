@@ -23,7 +23,7 @@ internal static partial class Program
         var settings=(ScoutSettings)Get(window,"settings")!;var enabled=settings.EnabledWebWidgets;settings.EnabledWebWidgets=["spotify-web"];
         settings.UseBackdrop=true;settings.BackdropTint=30;Call(window,"ApplyWindowMaterials");
         ((TextBox)Get(window,"QueryBox")!).Clear();
-        var film=new Film();
+        var film=new MovingDesktop();
         const string host="scout-memory.invalid";
         var folder=Directory.CreateTempSubdirectory("scout-memory-");
         File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<meta charset=utf-8><title>Prueba</title><body style='background:#0b141a;color:#e9edef'>"+string.Concat(Enumerable.Range(1,60).Select(i=>$"<p>Mensaje {i} de prueba</p>")));
@@ -101,7 +101,7 @@ internal static partial class Program
     }
 
     /// <summary>Something that moves behind everything, painted by Windows so that it takes nothing from the graphics card in the name of Scout.</summary>
-    sealed class Film
+    sealed class MovingDesktop
     {
         System.Windows.Forms.Form? form;
         internal void Start()
