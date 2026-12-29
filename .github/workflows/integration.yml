@@ -184,6 +184,10 @@ jobs:
         if: always()
         timeout-minutes: 6
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --reopen
+      - name: What is asked of the graphics card is given back
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --graphics-memory
       - name: Every movement is drawn
         if: always()
         timeout-minutes: 6
