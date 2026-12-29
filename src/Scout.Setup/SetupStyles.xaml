@@ -9,6 +9,11 @@
       <setup:Capsule Margin="-4" BorderBrush="{DynamicResource FocusLine}" BorderThickness="2" />
     </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <Style x:Key="FocusInCard">
+    <Setter Property="Control.Template"><Setter.Value><ControlTemplate>
+      <Rectangle Margin="-4" RadiusX="13" RadiusY="13" Stroke="{DynamicResource FocusLine}" StrokeThickness="2" />
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
   <Style x:Key="FocusCard">
     <Setter Property="Control.Template"><Setter.Value><ControlTemplate>
       <Rectangle Margin="-3" RadiusX="19" RadiusY="19" Stroke="{DynamicResource FocusLine}" StrokeThickness="2" />
@@ -75,7 +80,7 @@
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
-  <!-- El paso que borra de verdad: el rojo va en el relleno, nunca en la letra. -->
+  <!-- El paso que borra de verdad: letra de un rojo claro sobre un velo rojo. -->
   <Style x:Key="Danger" TargetType="Button" BasedOn="{StaticResource Primary}">
     <Setter Property="Background" Value="{DynamicResource DangerFill}" />
     <Setter Property="Foreground" Value="{DynamicResource DangerText}" />
@@ -112,9 +117,11 @@
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
-  <!-- Dentro de una tarjeta. -->
+  <!-- Mediano, dentro de una tarjeta: rectángulo con esquina de 9 en 32. -->
   <Style x:Key="CardButton" TargetType="Button" BasedOn="{StaticResource Secondary}">
     <Setter Property="Height" Value="34" />
+    <Setter Property="setup:Capsule.Share" Value="0.28125" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource FocusInCard}" />
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="Padding" Value="15,0" />
     <Setter Property="FontSize" Value="13" />
@@ -131,6 +138,20 @@
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource QuietHover}" /></Trigger>
         <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource QuietPressed}" /></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+
+  <!-- Una de varias páginas del mismo panel. -->
+  <Style x:Key="Tab" TargetType="RadioButton">
+    <Setter Property="Cursor" Value="Hand" /><Setter Property="FontSize" Value="14" /><Setter Property="MinHeight" Value="34" />
+    <Setter Property="Foreground" Value="{DynamicResource DetailBrush}" /><Setter Property="Margin" Value="0,0,4,0" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource FocusInCard}" />
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+      <setup:Capsule x:Name="Surface" Background="Transparent"><ContentPresenter Margin="14,6" HorizontalAlignment="Center" VerticalAlignment="Center" /></setup:Capsule>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource QuietHover}" /></Trigger>
+        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource NeutralFill}" /><Setter Property="Foreground" Value="{DynamicResource TitleBrush}" /></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>

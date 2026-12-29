@@ -62,6 +62,15 @@ internal static partial class Program
    await Expect<InvalidDataException>(()=>LlamaRuntimeContracts.VerifyArtifact(options.Server with{Sha256=new string('0',64)},CancellationToken.None),"Rechaza SHA del ejecutable incorrecto");
    await Expect<InvalidDataException>(()=>LlamaRuntimeContracts.VerifyArtifact(options.RuntimeDependencies[0] with{Sha256=new string('0',64)},CancellationToken.None),"Rechaza SHA de dependencia nativa incorrecto");
 
+   var once=Artifact("once.fixture","contenido original");var seen=(await LlamaRuntimeContracts.VerifyArtifacts([once],CancellationToken.None)).Single();
+   var seenDate=File.GetLastWriteTimeUtc(once.Path);
+   using(new FileStream(once.Path,FileMode.Open,FileAccess.Read,FileShare.None))
+    Check((await LlamaRuntimeContracts.VerifyArtifacts([once],CancellationToken.None)).Single()==seen,"Un archivo ya comprobado y sin cambios no se vuelve a leer");
+   File.WriteAllText(once.Path,"contenido alterado");File.SetLastWriteTimeUtc(once.Path,seenDate.AddSeconds(1));
+   await Expect<InvalidDataException>(()=>LlamaRuntimeContracts.VerifyArtifacts([once],CancellationToken.None),"Un archivo del mismo tamaño que cambió después de comprobarse se vuelve a leer y se rechaza");
+   await Expect<InvalidDataException>(()=>LlamaRuntimeContracts.VerifyArtifacts([once],CancellationToken.None,[seen]),"El proceso del motor no acepta la comprobación de Scout si el archivo ya es otro");
+   await Expect<InvalidDataException>(()=>LlamaRuntimeContracts.VerifyArtifacts([options.Model with{Sha256=new string('0',64)}],CancellationToken.None),"Una comprobación anterior no vale para otra huella");
+
    var projectorOptions=options with{Projector=Artifact("projector.fixture","pinned projector bytes")};
    await using(var media=new NativeWorkerBackend(projectorOptions))
    await using(var textOnly=new NativeWorkerBackend(options))
