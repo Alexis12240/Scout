@@ -88,6 +88,7 @@ public partial class MainWindow
         // Without a result to follow, it is played where the search is.
         string? to=SongPress.First(page.Id,song) is null?song:null;
         int presses=0;
+        bool signIn=false;
         DateTime end=DateTime.UtcNow+SongPress.Longest,pressed=default;
         while(DateTime.UtcNow<end)
         {
@@ -112,15 +113,28 @@ public partial class MainWindow
                 }
                 if(DateTime.UtcNow-pressed<SongPress.Again)continue;
                 if(presses>0&&core.IsDocumentPlayingAudio)return;
+                if(presses==SongPress.Presses(page.Id))continue;
+                bool outside=SongPress.Account(page.Id) is {} account&&await Answer(core,account)!="in";
+                if(signIn&&outside)continue;
                 string answer=await Answer(core,SongPress.Press(page.Id,to));
-                if(answer=="going")return;
+                // It says that it plays before it sounds.
+                if(answer=="going"&&(core.IsDocumentPlayingAudio||SongPress.Account(page.Id) is null))return;
                 if(answer!="pressed")continue;
                 pressed=DateTime.UtcNow;
-                if(++presses==SongPress.Presses(page.Id))return;
+                if(outside)
+                {
+                    // Without an account the press opens its invitation to sign in; afterwards it comes back to the same search.
+                    signIn=true;end=pressed+SongPress.SignIn;
+                    Notify(EnglishLevels?$"Sign in to {page.Title} and it will play":$"Inicia sesión en {page.Title} y empieza a sonar");
+                    continue;
+                }
+                // Its page starts it when it gets there, or there is nothing else to try.
+                if(++presses==SongPress.Presses(page.Id)&&presses==1)return;
             }
             // In the middle of going from one page to the next there is nobody to answer.
             catch(Exception error) when(Gone(error)||error is TimeoutException or JsonException){}
         }
+        if(presses>0)Notify(EnglishLevels?$"{page.Title} did not start. Press play in its window":$"{page.Title} no empezó a sonar. Toca reproducir en su ventanita");
 
         static async Task<string> Answer(CoreWebView2 core,string script)
             =>JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync(script).WaitAsync(PageAnswer))??"";

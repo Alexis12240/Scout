@@ -7,11 +7,18 @@ namespace Scout;
 internal static class SongPress
 {
     /// <summary>With a slow connection. Later than this, the page stays as it is and the user chooses.</summary>
-    internal static readonly TimeSpan Longest=TimeSpan.FromSeconds(20),Look=TimeSpan.FromMilliseconds(250),Again=TimeSpan.FromSeconds(2.5);
+    internal static readonly TimeSpan Longest=TimeSpan.FromSeconds(30),Look=TimeSpan.FromMilliseconds(250),Again=TimeSpan.FromSeconds(2.5);
     const string Apple="apple-music-web",Spotify="spotify-web",YouTube="youtube-music";
 
-    /// <summary>Apple Music arrives already drawn, and it may not hear the first press yet; the others draw themselves once they hear.</summary>
-    internal static int Presses(string page)=>page==Apple?3:1;
+    /// <summary>Apple Music arrives already drawn, and it may not hear the first press yet; the player of Spotify may still be getting ready.</summary>
+    internal static int Presses(string page)=>page is Apple or Spotify?4:1;
+
+    /// <summary>To sign in, with the order still waiting.</summary>
+    internal static readonly TimeSpan SignIn=TimeSpan.FromMinutes(5);
+
+    /// <summary>"out" when the page plays nothing without an account and there is none. While it is being written, the page is another one.</summary>
+    internal static string? Account(string page)=>page==Spotify
+        ?Guarded("return location.hostname!=='open.spotify.com'||document.querySelector('[data-testid=\"login-button\"]')?'out':'in';"):null;
 
     /// <summary>The address of the first result, or "" while there is none. The search has to be the one that was asked for: for a moment the
     /// page may still be the one before. Null when there is no need to go anywhere.</summary>
