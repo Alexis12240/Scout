@@ -18,7 +18,7 @@ public partial class MainWindow
 
     static CultureInfo Words=>CultureInfo.GetCultureInfo(UiText.Language);
     string Quoted(string text)=>EnglishLevels?$"“{text}”":$"«{text}»";
-    static string At(Reminder one)=>ReminderWords.When(one.At.ToLocalTime(),DateTime.Now,Words);
+    static string At(Reminder one)=>ReminderWords.When(one,DateTime.Now,Words);
 
     /// <summary>With nothing to cancel or to clear, those words are a search.</summary>
     WidgetOrders.Asked? AskedAssistant(WidgetOrders.Asked asked)
@@ -44,7 +44,7 @@ public partial class MainWindow
         switch(asked.Order)
         {
             case WidgetOrder.Remind:
-                return WidgetOrders.Reminds(asked) is {} one?(Offer(one.What,one.Alarm),At(one),bell,true):null;
+                return WidgetOrders.Reminds(asked) is {} one?((editedReminder is null||saidAloud?"":english?"Change · ":"Cambiar · ")+Offer(one.What,one.Alarm),At(one),bell,true):null;
             case WidgetOrder.RemindWhen:
                 return ReminderText.Parse(asked.Value!,DateTime.Now) is {} open?(Offer(open.What,open.Alarm),english?"At what time? For example, “at 5”":"¿A qué hora? Por ejemplo, «a las 5»",bell,true):null;
             case WidgetOrder.Reminders:
@@ -73,23 +73,37 @@ public partial class MainWindow
         string Offer(string what,bool alarm)=>alarm?(english?"Set an alarm":"Poner una alarma")+(what.Length>0?" · "+what:""):what.Length>0?english?"Remind me: "+what:"Recordarme: "+what:english?"Set a reminder":"Poner un recordatorio";
     }
 
+    /// <summary>What could not be written on the disk is said: nobody has to find out at the hour.</summary>
     async Task RunAssistantOrder(WidgetOrders.Asked asked)
+    {
+        try{await DoAssistantOrder(asked);}
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        {
+            FailureLog.RecordTolerated(error,"reminder-write");
+            NotifyFailure((EnglishLevels?"It was not saved. ":"No se guardó. ")+PlainError.Text(error,UiText.Language),()=>RunAssistantOrder(asked).Observe("reminder-again"));
+        }
+    }
+
+    async Task DoAssistantOrder(WidgetOrders.Asked asked)
     {
         if(asked.Order>=WidgetOrder.Plan){await RunPlanOrder(asked);return;}
         bool english=EnglishLevels;
         switch(asked.Order)
         {
             case WidgetOrder.Remind when WidgetOrders.Reminds(asked) is {} one:
+                if(!saidAloud&&editedReminder is {} old&&Kept(old)){editedReminder=null;Exchange(old,one with{Does=old.Does});return;}
                 if(!assistant.Add(one)){NotifyFailure(english?"There are too many reminders. Remove some in the widgets.":"Ya hay demasiados recordatorios. Quita alguno en los widgets.");return;}
                 lastReminder=(DateTime.UtcNow,one);
                 QueryBox.Clear();
                 string when=At(one);
-                NotifyDone((one.Alarm?english?"Alarm set: ":"Alarma puesta: ":english?"I will remind you: ":"Te lo recuerdo: ")+char.ToLower(when[0],Words)+when[1..]+(one.What.Length>0?" · "+one.What:""),()=>{assistant.Remove([one]);Correct(one.Alarm?null:(english?"remind me to ":"recuérdame ")+one.What);});
+                NotifyDone((one.Alarm?english?"Alarm set: ":"Alarma puesta: ":english?"I will remind you: ":"Te lo recuerdo: ")+char.ToLower(when[0],Words)+when[1..]+(one.What.Length>0?" · "+one.What:""),()=>Change(()=>{assistant.Remove([one]);Correct(ReminderWords.Phrase(one,DateTime.Now,Words));}));
+                if(saidAloud&&!one.Alarm&&one.What.Length==0)AskRest(null,one,char.ToUpper(when[0],Words)+when[1..]+(english?". What should I remind you of?":". ¿Qué te recuerdo?"));
                 return;
             case WidgetOrder.RemindWhen:
-                if(!IsVisible)ShowScout();
-                QueryBox.Text=asked.Value+(english?" at ":" a las ");QueryBox.CaretIndex=QueryBox.Text.Length;QueryBox.Focus();
-                Notify(english?"At what time?":"¿A qué hora?");
+                string ask=english?"At what time?":"¿A qué hora?";
+                if(!saidAloud||!Talking||!CanHearMore)LeaveForHour(asked.Value!);
+                Notify(ask);
+                if(saidAloud)AskRest(asked.Value!,null,ask);
                 return;
             case WidgetOrder.RemindCancel:
                 var gone=assistant.Of(asked.Value!);
@@ -114,7 +128,7 @@ public partial class MainWindow
                 if(!IsVisible)ShowScout(); // The question needs a window behind it.
                 int count=assistant.Notes.Count;
                 if(count==0||!ConfirmDialog.Ask(this,new Question(english?"Delete all your notes?":"¿Borrar todas tus notas?",english?$"There are {count:N0}. They cannot be brought back.":$"Son {count:N0}. No se pueden recuperar.",english?"Delete":"Borrar",Destroys:true)))return;
-                assistant.ClearNotes();
+                assistant.ClearNotes();AssistantFile.Forget(AssistantMark);
                 QueryBox.Clear();
                 NotifyDone(english?"Notes deleted":"Notas borradas");
                 return;
@@ -130,6 +144,13 @@ public partial class MainWindow
                 if(widgetsPanel is null)await ToggleWidgets();
                 return;
         }
+    }
+
+    /// <summary>In the bar, with only the hour left to write.</summary>
+    void LeaveForHour(string text)
+    {
+        if(!IsVisible)ShowScout();
+        QueryBox.Text=text+(EnglishLevels?" at ":" a las ");QueryBox.CaretIndex=QueryBox.Text.Length;QueryBox.Focus();
     }
 
     /// <summary>What was heard may have a wrong word: undone, it goes back to the bar to be corrected.</summary>
@@ -151,6 +172,11 @@ public partial class MainWindow
     {
         ShowAssistant(widgets);
         widgets.ReminderRemoved+=one=>Change(()=>{assistant.Remove([one]);NotifyDone(one.Alarm?EnglishLevels?"Alarm removed":"Alarma quitada":EnglishLevels?"Reminder removed":"Recordatorio quitado",()=>Change(()=>assistant.Add(one)));});
+        widgets.ReminderChosen+=one=>
+        {
+            QueryBox.Text=ReminderWords.Phrase(one,DateTime.Now,Words);QueryBox.CaretIndex=QueryBox.Text.Length;QueryBox.Focus();
+            editedReminder=one;
+        };
         widgets.NoteRemoved+=note=>Change(()=>
         {
             int at=assistant.Remove(note);
@@ -168,6 +194,8 @@ public partial class MainWindow
 
     void WatchAssistant()
     {
+        // Emptied, it was not to be changed after all.
+        QueryBox.TextChanged+=(_,_)=>{if(QueryBox.Text.Length==0)editedReminder=null;};
         PreferencesWindow.CanOpen=name=>VoiceOrders.Application(name,apps) is not null;
         assistant.Changed+=AssistantChanged;
         assistant.Changed+=KeepAwake;countdown.Changed+=KeepAwake;
@@ -207,7 +235,7 @@ public partial class MainWindow
         // Read again in a moment.
         try{due=assistant.Due(DateTime.UtcNow);KeepAwake();}
         catch(Exception error) when(error is IOException or UnauthorizedAccessException){return;}
-        if(due is null)return;
+        if(due is null){RingAgain();return;}
         bool english=EnglishLevels,late=DateTime.UtcNow-due.At>ReminderLate;
         string detail=late?(english?"It was for: ":"Era para: ")+At(due):due.What.Length==0?due.At.ToLocalTime().ToString("t",Words):(due.Alarm?english?"Alarm":"Alarma":english?"Reminder":"Recordatorio")+" · "+due.At.ToLocalTime().ToString("t",Words);
         if(due.Does is not null){DoKept(due,late);return;}
@@ -215,6 +243,98 @@ public partial class MainWindow
         if(reminderSaid is null)ownNotice?.Leave();
         ownNotices.Add(new(new("BellGlyph",ReminderWords.Name(due,english),detail,english?"5 more":"5 más",Stays:true),()=>Change(()=>assistant.Answer(due,DateTime.UtcNow+ReminderMore)),DateTime.UtcNow,Waits:false,For:due));
         // One from long ago does not call for a minute.
-        (late?bell.Try(settings.TimerTone,settings.TimerToneFile):bell.Ring(settings.TimerTone,settings.TimerToneFile)).Observe("reminder-bell");
+        rang=due.Alarm&&!late?(due,DateTime.UtcNow,1):null;
+        Ring(due,once:late);
+    }
+
+    /// <summary>The alarm that is ringing, when it last did and how many times.</summary>
+    (Reminder One,DateTime At,int Times)? rang;
+    static readonly TimeSpan RingsAgain=TimeSpan.FromMinutes(5);
+    const int MostRings=4;
+    /// <summary>An alarm that nobody answers calls again every five minutes, for a quarter of an hour.</summary>
+    void RingAgain()
+    {
+        if(rang is not {} last)return;
+        if(reminderSaid!=last.One&&!ownNotices.Exists(one=>one.For==last.One)||last.Times>=MostRings){rang=null;return;}
+        if(DateTime.UtcNow-last.At<RingsAgain)return;
+        rang=(last.One,DateTime.UtcNow,last.Times+1);
+        Ring(last.One,once:false);
+    }
+    void Ring(Reminder one,bool once)
+    {
+        // Silence was chosen for the timer. An alarm that makes no sound is none.
+        string tone=one.Alarm&&settings.TimerTone==TimerTones.Silence?TimerTones.Wood:settings.TimerTone;
+        (once?bell.Try(tone,settings.TimerToneFile):bell.Ring(tone,settings.TimerToneFile)).Observe("reminder-bell");
+    }
+
+    // --- What was left to say
+
+    /// <summary>Chosen in the widgets: what is written in the bar takes its place.</summary>
+    Reminder? editedReminder;
+    /// <summary>The order that runs was said, and not written.</summary>
+    bool saidAloud;
+    static readonly TimeSpan AnswersWithin=TimeSpan.FromSeconds(45);
+    /// <summary>What the next words complete: a reminder without its text, or a text without its hour.</summary>
+    (DateTime At,string? Text,Reminder? One)? restAsked;
+    /// <summary>In the capsule, instead of «Te escucho».</summary>
+    string? talkQuestion;
+
+    /// <summary>The phrase was cut: Scout asks for the rest and listens again, so nobody has to say it all once more.</summary>
+    void AskRest(string? text,Reminder? one,string question)
+    {
+        restAsked=(DateTime.UtcNow,text,one);
+        ListenForRest(question).Observe("reminder-rest");
+    }
+    async Task ListenForRest(string question)
+    {
+        // Only when there was a voice just now.
+        if(!CanHearMore)return;
+        bool capsule=Talking;int turn=talkTurn;
+        // The order that asked has to end first: ending, it would close the capsule.
+        await Task.Delay(50);
+        for(int wait=0;(IsDictationActive||answeringTalk)&&wait<40;wait++)await Task.Delay(50);
+        if(exiting||IsDictationActive||restAsked is null)return;
+        if(capsule){if(Talking&&turn==talkTurn){talkQuestion=question;StartTalk();}}
+        else if(IsVisible)await StartDictationAsync();
+    }
+    bool CanHearMore=>dictation is not null&&Environment.TickCount64-wakeLastVoiceTick<=15000;
+    /// <summary>Nothing more was said. What was already understood stays: the reminder, or its words in the bar. False when nothing had been asked.</summary>
+    bool NoRest(bool leave=false)
+    {
+        if(talkQuestion is null)return false;
+        string? text=restAsked?.Text;
+        restAsked=null;talkQuestion=null;
+        if(text is not null&&!leave)LeaveForHour(text);
+        return true;
+    }
+
+    /// <summary>The answer to «¿Qué te recuerdo?» or «¿A qué hora?». Only the very next words.</summary>
+    bool TryRest(string utterance)
+    {
+        if(restAsked is not {} rest)return false;
+        bool answering=talkQuestion is not null;
+        restAsked=null;talkQuestion=null;
+        if(DateTime.UtcNow-rest.At>AnswersWithin)return false;
+        // Another order is not the answer; right after the question, only one about that same reminder.
+        if(rest.One is not null&&AskedWidget(utterance) is {} other&&(!answering||other.Order is WidgetOrder.RemindCancel or WidgetOrder.Follow))return false;
+        if(rest.One is {} one)
+        {
+            if(!Kept(one)||ReminderText.Rest(utterance) is not {} what)return false;
+            // Another whole reminder is another one.
+            if(ReminderText.Parse(utterance,DateTime.Now) is not null)return false;
+            Change(()=>Exchange(one,one with{What=what}));
+            return true;
+        }
+        foreach(string whole in new[]{rest.Text+" "+utterance,rest.Text+" a las "+utterance})
+            if(WidgetOrders.Parse(whole) is {Order:WidgetOrder.Remind} order){RunWidgetOrder(order).Observe("reminder-whole");return true;}
+        return false;
+    }
+
+    void Exchange(Reminder old,Reminder fresh)
+    {
+        assistant.Swap(old,fresh);
+        lastReminder=(DateTime.UtcNow,fresh);
+        QueryBox.Clear();
+        NotifyDone((EnglishLevels?"Changed: ":"Cambiado: ")+At(fresh)+" · "+ReminderWords.Name(fresh,EnglishLevels),()=>Change(()=>assistant.Swap(fresh,old)));
     }
 }

@@ -12,6 +12,8 @@ namespace Scout;
 public partial class WidgetsContent
 {
     internal event Action<Reminder>? ReminderRemoved;
+    /// <summary>To change it.</summary>
+    internal event Action<Reminder>? ReminderChosen;
     internal event Action<string>? NoteRemoved;
 
     internal void ShowNotes(IReadOnlyList<Reminder> reminders,IReadOnlyList<string> notes,DateTime now)
@@ -21,13 +23,13 @@ public partial class WidgetsContent
         var culture=CultureInfo.GetCultureInfo(UiText.Language);
         foreach(var one in reminders)
         {
-            string name=ReminderWords.Name(one,English),when=ReminderWords.When(one.At.ToLocalTime(),now,culture);
-            Add(name,when,"BellGlyph",null,(English?"Remove the reminder: ":"Quitar el recordatorio: ")+name,()=>ReminderRemoved?.Invoke(one));
+            string name=ReminderWords.Name(one,English),when=ReminderWords.When(one,now,culture);
+            Add(name,when,"BellGlyph",null,(English?"Remove the reminder: ":"Quitar el recordatorio: ")+name,()=>ReminderRemoved?.Invoke(one),one.Does is null?()=>ReminderChosen?.Invoke(one):null);
         }
         foreach(string note in notes)
             Add(note,null,"CopyGlyph",()=>CopyAgain?.Invoke(note),(English?"Remove the note: ":"Quitar la nota: ")+note,()=>NoteRemoved?.Invoke(note));
 
-        void Add(string text,string? detail,string picture,Func<Task<bool>?>? copy,string removes,Action gone)
+        void Add(string text,string? detail,string picture,Func<Task<bool>?>? copy,string removes,Action gone,Action? change=null)
         {
             var glyph=new System.Windows.Shapes.Path{Data=(Geometry)Resources[picture],Width=16,Height=16,Stretch=Stretch.Uniform,Margin=new Thickness(12,0,0,0)};
             glyph.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,"Muted");
@@ -35,7 +37,8 @@ public partial class WidgetsContent
             var words=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Children={new TextBlock{Text=text,FontSize=14.5,TextWrapping=TextWrapping.Wrap,TextTrimming=TextTrimming.CharacterEllipsis,MaxHeight=60}}};
             if(detail is not null)words.Children.Add(new TextBlock{Text=detail,Style=(Style)Resources["CardText"],FontSize=12,Margin=new Thickness(0)});
             var button=new Button{Style=(Style)Resources["CopiedButton"],MinHeight=44,Content=new DockPanel{Children={glyph,words}},Margin=new Thickness(0)};
-            if(copy is null){AutomationProperties.SetName(button,text+". "+detail);button.Cursor=System.Windows.Input.Cursors.Arrow;}
+            if(change is not null){AutomationProperties.SetName(button,(English?"Change: ":"Cambiar: ")+text+". "+detail);button.Click+=(_,_)=>change();}
+            else if(copy is null){AutomationProperties.SetName(button,text+". "+detail);button.Cursor=System.Windows.Input.Cursors.Arrow;}
             else
             {
                 AutomationProperties.SetName(button,(English?"Copy the note: ":"Copiar la nota: ")+text);

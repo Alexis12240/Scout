@@ -38,17 +38,22 @@ public partial class MainWindow
             Following.More or Following.Less=>lastLevel is {} level&&Recent(level.At),
             Following.Again=>lastOrder is {} order&&Recent(order.At)||lastLevel is {} again&&Recent(again.At),
             Following.Undo=>lastUndo is {} undo&&Recent(undo.At),
+            Following.Say or Following.Add=>lastReminder is {} one&&Recent(one.At)&&one.One.Does is null&&Kept(one.One),
             _=>MovedTo(text) is not null
         };
         return possible?new(WidgetOrder.Follow,Value:way+"|"+text):null;
     }
 
+    bool Kept(Reminder one)
+    {
+        try{return assistant.Reminders.Contains(one);}
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException){return false;}
+    }
+
     /// <summary>The reminder that was just set, at the new time; null when there is none or it has already passed.</summary>
     Reminder? MovedTo(string text)
     {
-        if(lastReminder is not {} last||!Recent(last.At))return null;
-        try{if(!assistant.Reminders.Contains(last.One))return null;}
-        catch(Exception error) when(error is IOException or UnauthorizedAccessException){return null;}
+        if(lastReminder is not {} last||!Recent(last.At)||!Kept(last.One))return null;
         return OrderFollow.To(text,last.One.At.ToLocalTime(),DateTime.Now) is {} at&&at>DateTime.Now?last.One with{At=at.ToUniversalTime()}:null;
     }
 
@@ -81,6 +86,7 @@ public partial class MainWindow
             Following.Less=>((english?"A little less ":"Bajar un poco el ")+level,english?"After the last change":"Después del último cambio","SlidersMaterialIcon",true),
             Following.Again=>(english?"Do it again":"Hacerlo otra vez",english?"The last order":"Lo último que pediste","RefreshMaterialIcon",true),
             Following.Undo=>(english?"Undo the last thing":"Deshacer lo último",english?"What Scout just did":"Lo que Scout acaba de hacer","RefreshMaterialIcon",true),
+            Following.Say or Following.Add=>lastReminder is {} said?((english?"Remind me: ":"Recordarme: ")+OrderFollow.What(follow.Text,said.One.What),At(said.One),"BellMaterialIcon",true):null,
             _=>MovedTo(follow.Text) is {} moved?((english?"Change it to: ":"Cambiarlo a: ")+At(moved),ReminderWords.Name(moved,english),"BellMaterialIcon",true):null
         };
     }
@@ -108,10 +114,10 @@ public partial class MainWindow
                 undo.Run();
                 return;
             case Following.Move when lastReminder is {} last&&MovedTo(follow.Text) is {} moved:
-                assistant.Remove([last.One]);assistant.Add(moved);
-                lastReminder=(DateTime.UtcNow,moved);
-                QueryBox.Clear();
-                NotifyDone((EnglishLevels?"Changed: ":"Cambiado: ")+At(moved)+" · "+ReminderWords.Name(moved,EnglishLevels),()=>Change(()=>{assistant.Remove([moved]);assistant.Add(last.One);}));
+                Exchange(last.One,moved);
+                return;
+            case Following.Say or Following.Add when lastReminder is {} named:
+                Exchange(named.One,named.One with{What=OrderFollow.What(follow.Text,named.One.What)});
                 return;
         }
     }
