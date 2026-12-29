@@ -44,11 +44,13 @@ public partial class MainWindow
             // «Recuérdame en cinco minutos…»: what is still to come is the most important.
             if(usual.Order is WidgetOrder.Remind or WidgetOrder.RemindWhen&&ReminderText.Unfinished(DictationText.ForSearch(heard),DateTime.Now)){dictationPause=VoiceOrders.UnfinishedPause;return;}
             if(usual.Order is WidgetOrder.Note or WidgetOrder.Remind or WidgetOrder.RemindWhen){dictationPause=VoiceOrders.ReminderPause;return;}
-            dictationPause=WidgetOrders.Delicate(usual)||usual.Order is WidgetOrder.Folder or WidgetOrder.Switch or WidgetOrder.Arrange or WidgetOrder.TurnOffLater or WidgetOrder.Answer?VoiceOrders.OpenEndedPause:VoiceOrders.WholePause;
+            dictationPause=WidgetOrders.Delicate(usual)||usual.Value is "window-snap-left" or "window-snap-right"||usual.Order is WidgetOrder.Folder or WidgetOrder.Switch or WidgetOrder.Arrange or WidgetOrder.TurnOffLater or WidgetOrder.Answer?VoiceOrders.OpenEndedPause:VoiceOrders.WholePause;
             return;
         }
         var understood=writtenOrders.ResolveAsync(DictationText.ForSearch(heard)); // Only rules: it is already done.
         dictationPause=understood.IsCompletedSuccessfully?VoiceOrders.Pause(understood.Result,apps):VoiceOrders.SearchPause;
+        // «Pon Chrome… a la derecha»: where is still to come.
+        if(dictationPause<VoiceOrders.OpenEndedPause&&WidgetOrders.MayGoOn(heard))dictationPause=VoiceOrders.OpenEndedPause;
     }
 
     DictationOptions DictationChoices()=>new(

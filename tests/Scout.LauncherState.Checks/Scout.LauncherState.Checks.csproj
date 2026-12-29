@@ -22,6 +22,7 @@
     <Compile Include="../../src/Scout.App/Ordenes/Reminders.cs" Link="Reminders.cs" />
     <Compile Include="../../src/Scout.App/Ordenes/ReminderWake.cs" Link="ReminderWake.cs" />
     <Compile Include="../../src/Scout.App/Ordenes/DateAnswers.cs" Link="DateAnswers.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/WidgetOrders.Places.cs" Link="WidgetOrders.Places.cs" />
     <Compile Include="../../src/Scout.App/Ordenes/WidgetOrders.Files.cs" Link="WidgetOrders.Files.cs" />
     <Compile Include="../../src/Scout.App/Ordenes/WidgetOrders.cs" Link="WidgetOrders.cs" />
     <Compile Include="../../src/Scout.App/Ordenes/WidgetOrders.Commands.cs" Link="WidgetOrders.Commands.cs" />
