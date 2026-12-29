@@ -1981,6 +1981,7 @@ public partial class MainWindow : Window
     void OnWakeWordDetected(WakeWordCandidateEvent candidate)
     {
         if(exiting||Dispatcher.HasShutdownStarted)return;
+        WakeHush.Suspected();
         Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(()=>
         {
             // Only a suspicion: many end in nothing, and Scout would peek out without having been called.
@@ -1990,6 +1991,7 @@ public partial class MainWindow : Window
     void OnWakeWordConfirmed(WakeWordConfirmationEvent confirmation)
     {
         if(exiting||Dispatcher.HasShutdownStarted)return;
+        WakeHush.Confirmed();
         Dispatcher.BeginInvoke(new Action(()=>
         {
             if(!exiting)VoiceSessionConfirmed?.Invoke(confirmation);
@@ -1998,6 +2000,7 @@ public partial class MainWindow : Window
     void OnWakeWordCancelled(WakeWordConfirmationEvent cancellation)
     {
         if(exiting||Dispatcher.HasShutdownStarted)return;
+        WakeHush.Dismissed(cancellation.CancelReason);
         Dispatcher.BeginInvoke(new Action(()=>
         {
             if(!exiting)VoiceSessionCancelled?.Invoke(cancellation);

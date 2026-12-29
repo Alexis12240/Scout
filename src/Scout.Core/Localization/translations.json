@@ -7520,8 +7520,15 @@
       "key": "Telemetry.Header",
       "field": "TelemetryHeader",
       "scope": "Scout.App",
-      "es-MX": "Medición de esta sesión (ventana máxima 128 por vía; no certifica objetivos):\n",
-      "en-US": "This session's measurements (at most 128 per path; does not certify targets):\n"
+      "es-MX": "Medición de esta sesión (ventana máxima 512 por vía; no certifica objetivos):\n",
+      "en-US": "This session's measurements (at most 512 per path; does not certify targets):\n"
+    },
+    {
+      "key": "Telemetry.SavedHeader",
+      "field": "TelemetrySavedHeader",
+      "scope": "Scout.App",
+      "es-MX": "Historial guardado (suma sesiones y versiones anteriores de Scout; no dice cómo va hoy):\n",
+      "en-US": "Saved history (adds up earlier sessions and versions of Scout; it does not say how today is going):\n"
     },
     {
       "key": "Telemetry.Repairs",
@@ -10369,8 +10376,8 @@
       "key": "Semantic.Details.Process",
       "field": "SemanticDetailsProcess",
       "scope": "Scout.App",
-      "es-MX": "PID propio: {0}\nRAM del árbol del motor: {1}\nRAM del lanzador: {2:F0} MB (puede existir un intérprete hijo)\nPython: {3}\nÚltimo error: {4}\nDiagnóstico del proceso: {5}",
-      "en-US": "Own PID: {0}\nEngine process tree RAM: {1}\nLauncher RAM: {2:F0} MB (a child interpreter may exist)\nPython: {3}\nLast error: {4}\nProcess diagnostics: {5}"
+      "es-MX": "PID del motor de significado: {0} (es un proceso aparte; no es la ventana)\nRAM del motor de significado: {1}\nRAM de su proceso principal: {2:F0} MB\nRAM de la ventana de Scout: {6:F0} MB\nPython: {3}\nÚltimo error: {4}\nDiagnóstico del proceso: {5}",
+      "en-US": "Meaning engine PID: {0} (a separate process; not the window)\nMeaning engine RAM: {1}\nIts main process RAM: {2:F0} MB\nScout window RAM: {6:F0} MB\nPython: {3}\nLast error: {4}\nProcess diagnostics: {5}"
     },
     {
       "key": "Backdrop.NotRequested",
@@ -10565,8 +10572,8 @@
       "key": "Telemetry.TimingHeader",
       "field": "TelemetryTimingHeader",
       "scope": "Scout.App",
-      "es-MX": "\nDesglose persistido por etapa (ventana 128; tiempos reales sin debounce salvo Debounce):\n",
-      "en-US": "\nPersisted stage breakdown (window 128; execution times excluding debounce except Debounce):\n"
+      "es-MX": "\nDesglose de esta sesión por etapa (ventana 512; tiempos reales sin debounce salvo Debounce):\n",
+      "en-US": "\nThis session's stage breakdown (window 512; execution times excluding debounce except Debounce):\n"
     },
     {
       "key": "Telemetry.TimingRow",
