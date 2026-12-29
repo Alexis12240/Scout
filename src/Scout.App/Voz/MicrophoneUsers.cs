@@ -140,7 +140,8 @@ internal static class MicrophoneUsers
                 {
                     var recording=Now();
                     var programs=recording.Count>0?new RunningPrograms():null;
-                    var talked=turns.Look(recording,TimeSpan.FromMilliseconds(Environment.TickCount64),id=>programs!.HasWindow(id));
+                    if(OtherSounds.Music.TakeRaised())turns.Settle();
+                    var talked=turns.Look(recording,TimeSpan.FromMilliseconds(Environment.TickCount64),id=>programs!.HasWindow(id),_=>OtherSounds.Now().Any(sound=>sound.Speaking&&sound.Playing));
                     used=talked.Count>0;
                     talking=[..talked.Select(id=>programs!.Name(programs.Root(id))??programs.Name(id)).OfType<string>().Distinct()];
                 }

@@ -116,6 +116,30 @@ internal static partial class Program
                 SoundSession? PageSound()=>OtherSounds.Now().FirstOrDefault(sound=>sound.Playing&&sound.Program.Contains("msedgewebview2",StringComparison.OrdinalIgnoreCase));
                 bool Is(float volume)=>PageSound() is {} page&&Math.Abs(page.Volume-volume)<.02f;
                 Check(await Reaches(()=>PageSound() is not null),"page: the song plays");PageSound()!.Volume=1;
+                // Already playing for a while, with the page on screen and with it hidden.
+                foreach(bool shown in new[]{true,false})
+                {
+                    if(!shown)window.Hide();
+                    await Task.Delay(4000);microphone.Start(null,60);
+                    Check(await Reaches(()=>Is(MusicDucking.Left),5),$"page: a song that was already playing goes down (on screen: {shown})");
+                    microphone.StopAndDrain();Check(await Reaches(()=>Is(1),5),"page: and comes back");
+                }
+                window.Show();
+                WakeHush.Suspected();Check(await Reaches(()=>Is(MusicDucking.Left),3),"page: it goes down as soon as «Hey Scout» is suspected");
+                WakeHush.Dismissed();Check(await Reaches(()=>Is(1),3),"page: if it was not, it comes back");
+                WakeHush.Suspected();await Task.Delay(1000);Check(Is(1),"page: and a song that sounds like it does not go up and down");
+                WakeHush.Confirmed();
+                // Another program has the microphone for long and the user has turned the song up meanwhile.
+                using(var holder=Process.Start(new ProcessStartInfo(Environment.ProcessPath!,["--hold-microphone",wave]){UseShellExecute=false})!)
+                    try
+                    {
+                        Check(await Reaches(()=>Is(MusicDucking.Left),10),"page: it goes down for another program");
+                        PageSound()!.Volume=.6f;await Task.Delay(2500);Check(Is(.6f),"page: turned up by hand, it stays");
+                        microphone.Start(null,60);Check(await Reaches(()=>Is(.6f*MusicDucking.Left),5),"page: and to talk to Scout it goes down again");
+                        microphone.StopAndDrain();Check(await Reaches(()=>Is(.6f),5),"page: then it goes back to where it was turned up to");
+                    }
+                    finally{holder.Kill(true);}
+                await Task.Delay(3000);PageSound()!.Volume=1;
                 await view.CoreWebView2.ExecuteScriptAsync("song.pause()");Check(await Reaches(()=>PageSound() is null),"page: and stops");
                 microphone.Start(null,60);await Task.Delay(1000);
                 await view.CoreWebView2.ExecuteScriptAsync("song.play()");

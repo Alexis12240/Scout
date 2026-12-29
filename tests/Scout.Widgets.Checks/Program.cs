@@ -986,6 +986,9 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     long1.Begin(); Check(Soon(() => Near(call.Volume, .135f)), "music: while Scout listens, also the program that is at the microphone goes down");
     long1.End(); Check(Soon(() => call.Volume == .9f), "music: and its voice comes back when Scout ends, with the call still going");
     Check(Near(back.Volume, .15f) && web.Volume == .3f, "music: Scout listening during the call does not bring it back up, nor touches what was moved");
+    Check(long1.TakeRaised() && !long1.TakeRaised(), "music: it is known that somebody turned it up");
+    long1.Begin(); Check(Soon(() => Near(web.Volume, .045f)), "music: turned up during a call and all, to talk to Scout it goes down");
+    long1.End(); Check(Soon(() => web.Volume == .3f) && Near(back.Volume, .15f), "music: and then goes back to where it was turned up to");
     back.Talks = true; Long(true); Check(Soon(() => back.Volume == 1f), "music: a program that joins the call gets its volume back");
     Long(false); Check(Soon(() => !File.Exists(note)) && following.Volume == .5f && back.Volume == 1f && web.Volume == .3f && call.Volume == .9f, "music: when they hang up it all comes back");
     Long(true); Soon(() => Near(following.Volume, .075f)); long1.Finish(TimeSpan.FromSeconds(2)); Check(following.Volume == .5f && !File.Exists(note), "music: leaving Scout during a call gives it back too");
@@ -1003,11 +1006,13 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(ProgramFamily.IsMediaOf("Chrome", "chrome.exe") && ProgramFamily.IsMediaOf("MSEdge", "msedge.exe") && ProgramFamily.IsMediaOf("308046B0AF4A39CB", "firefox.exe"), "microphone: what a browser plays is known to be of that browser");
     Check(!ProgramFamily.IsMediaOf("msedgewebview2.exe", "msedge.exe") && !ProgramFamily.IsMediaOf("Chrome", "msedge.exe") && !ProgramFamily.IsMediaOf("Spotify.exe", "chrome.exe"), "microphone: and what another plays is not");
     Check(ProgramFamily.IsMediaOf("msedgewebview2.exe", "Scout.exe") && !ProgramFamily.IsMediaOf("msedgewebview2.exe", "ms-teams.exe"), "microphone: the pages inside Scout are of Scout");
-    var turns = new MicrophoneTurns(); IReadOnlyList<int> Talks(double second, params int[] who) => turns.Look(who, TimeSpan.FromSeconds(second), id => id >= 20);
+    var turns = new MicrophoneTurns(); IReadOnlyList<int> Talks(double second, params int[] who) => turns.Look(who, TimeSpan.FromSeconds(second), id => id >= 20, id => id < 30);
     Check(Talks(0, 1).Count == 0 && Talks(500, 1).Count == 0, "microphone: a program that had it before Scout came does not count");
     Check(Talks(501, 1, 20).SequenceEqual([20]) && Talks(9000, 1, 20).SequenceEqual([20]), "microphone: a browser that takes it later does, for as long as the call lasts");
     Check(Talks(9001, 1).Count == 0 && Talks(9002).Count == 0 && Talks(9003, 1).SequenceEqual([1]), "microphone: and one that left it and takes it again counts too");
     Check(Talks(9060, 1).Count == 1 && Talks(9064, 1).Count == 0 && Talks(9999, 1).Count == 0, "microphone: without a window, only for a minute");
+    Check(Talks(10000, 30).Count == 1 && Talks(10290, 30).Count == 1 && Talks(10301, 30).Count == 0, "microphone: a page that keeps it without a voice, five minutes");
+    Check(Talks(10302, 21).Count == 1, "microphone: a call again"); turns.Settle(); Check(Talks(10303, 21).Count == 0 && Talks(10304, 21, 22).SequenceEqual([22]), "microphone: with the music turned up it no longer counts, and a new one does");
 
     // Somebody has the note open for a moment, as an antivirus does.
     web.Volume = .6f; var busy = New(); busy.Begin(); Soon(() => Near(back.Volume, .15f) && Near(web.Volume, .09f));

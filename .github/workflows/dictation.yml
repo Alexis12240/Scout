@@ -115,7 +115,7 @@ jobs:
       - name: Lower the music while Chrome listens
         if: always()
         shell: pwsh
-        timeout-minutes: 10
+        timeout-minutes: 12
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --browser-microphone "$env:RUNNER_TEMP/voz" "$env:RUNNER_TEMP/voz/voz.wav"
       - uses: actions/upload-artifact@v4
         if: always()
