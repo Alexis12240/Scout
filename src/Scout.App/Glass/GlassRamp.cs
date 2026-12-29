@@ -46,7 +46,7 @@ internal static class GlassRamp
         return brush;
     }
 
-    static Color Sample(Brush? brush, double v)
+    internal static Color Sample(Brush? brush, double v)
     {
         if (brush is SolidColorBrush solid)
             return solid.Color;
