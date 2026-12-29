@@ -77,20 +77,38 @@ public sealed class ContactShadow : FrameworkElement
         var piece=area.IsEmpty?new Rect(RenderSize):area;
         if(LiquidBrushes.IsHighContrast||piece.Width<20||piece.Height<16)return;
         double radius=Math.Min(Radius,Math.Min(piece.Width,piece.Height)/2);
-        var mask=new GeometryGroup{FillRule=FillRule.EvenOdd};
-        mask.Children.Add(new RectangleGeometry(new Rect(piece.X-8,piece.Y-Over,piece.Width+16,piece.Height+Over+Under)));
-        mask.Children.Add(new RectangleGeometry(piece,radius,radius));
-        // Even and odd: what is counted twice is left out.
         double under=Math.Min(below,piece.Width),over=Math.Min(above,piece.Width),middle=piece.X+piece.Width/2;
-        if(under>0)mask.Children.Add(new RectangleGeometry(new Rect(middle-under/2,piece.Bottom+Upper,under,Under-Upper)));
-        if(over>0)mask.Children.Add(new RectangleGeometry(new Rect(middle-over/2,piece.Y-Over,over,Over-Lower)));
-        mask.Freeze();
-        dc.PushClip(mask);
         var brushes=ShadowBrushes[Level]??=CreateShadowBrushes(Level/16.0);
         for(int i=7;i>=0;i--)
         {
-            dc.DrawRoundedRectangle(brushes[i],null,new Rect(piece.X-i,piece.Y+Drop-i,piece.Width+i*2,piece.Height+i*2),radius+i,radius+i);
+            var layer=new Rect(piece.X-i,piece.Y+Drop-i,piece.Width+i*2,piece.Height+i*2);
+            double top=piece.Y-Lower,bottom=piece.Bottom+Upper;
+            // Only the ring is painted. A clip over the whole piece would make Windows draw all of its surface, several times over,
+            // in each frame, to leave it out afterwards.
+            Geometry around=new RectangleGeometry(layer,radius+i,radius+i),ring;
+            var hole=new RectangleGeometry(piece,radius,radius);
+            bool cutUnder=under>0&&layer.Bottom>bottom,cutOver=over>0&&layer.Y<top;
+            if(i>=Drop&&!cutUnder&&!cutOver)
+            {
+                var both=new GeometryGroup{FillRule=FillRule.EvenOdd};
+                both.Children.Add(around);both.Children.Add(hole);
+                ring=both;
+            }
+            else
+            {
+                Geometry holed=hole;
+                if(cutUnder||cutOver)
+                {
+                    var holes=new GeometryGroup{FillRule=FillRule.Nonzero};
+                    holes.Children.Add(hole);
+                    if(cutUnder)holes.Children.Add(new RectangleGeometry(new Rect(middle-under/2,bottom,under,Under-Upper)));
+                    if(cutOver)holes.Children.Add(new RectangleGeometry(new Rect(middle-over/2,piece.Y-Over,over,Over-Lower)));
+                    holed=holes;
+                }
+                ring=Geometry.Combine(around,holed,GeometryCombineMode.Exclude,null,0.05,ToleranceType.Absolute);
+            }
+            ring.Freeze();
+            dc.DrawGeometry(brushes[i],null,ring);
         }
-        dc.Pop();
     }
 }
