@@ -118,6 +118,15 @@ internal static partial class Program
         // One of these machines took 1.3 s and another more than 2.5: a computer that slow does without it.
         await using(var hurried=new CarefulHearing(()=>store){Patience=TimeSpan.FromMilliseconds(20)})
             Check(!await hurried.PrepareAsync(default)&&!hurried.Ready&&hurried.ProcessId is null&&await hurried.HearAsync(voice[..48000],default) is null,"careful hearing: where it cannot answer in time, it is unloaded and nobody waits for it");
+        // Loaded in case somebody speaks, and nobody does: its memory comes back soon, also if Scout comes out again meanwhile.
+        await using(var ahead=new CarefulHearing(()=>store){Patience=TimeSpan.FromSeconds(20),UnusedAhead=TimeSpan.FromSeconds(4)})
+        {
+            async Task<bool> Gone(int seconds){for(var end=DateTime.UtcNow.AddSeconds(seconds);ahead.ProcessId is not null;await Task.Delay(100))if(DateTime.UtcNow>end)return false;return true;}
+            Check(await ahead.PrepareAsync(default,ahead:true)&&ahead.Ready,"careful hearing: it loads ahead");
+            await Task.Delay(2500);await ahead.PrepareAsync(default,ahead:true);
+            Check(await Gone(4),"careful hearing: nobody spoke, and it gives its memory back");
+            Check(await ahead.PrepareAsync(default,ahead:true)&&await ahead.PrepareAsync(default)&&!await Gone(8),"careful hearing: with a dictation it waits for the next one");
+        }
         await using(var careful=new CarefulHearing(()=>store){Patience=TimeSpan.FromSeconds(20)})
         {
             Check(await careful.HearAsync(voice,default) is null,"careful hearing: until it is loaded, nobody waits for it");

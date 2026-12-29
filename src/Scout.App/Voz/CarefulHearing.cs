@@ -40,6 +40,8 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
     Timer? idle;
     string address = "", key = "";
     volatile bool ready;
+    /// <summary>Loaded only because Scout came out, and nobody spoke: it is almost 3 GB, for a dictation that did not come.</summary>
+    internal TimeSpan UnusedAhead { get; init; } = TimeSpan.FromMinutes(1);
     long restUntil;
     int late;
     Hearing? current;
@@ -64,7 +66,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
         {
             if (Ready || await ForegroundUse.RestAsync(lifetime.Token).ConfigureAwait(false))
             {
-                await PrepareAsync(lifetime.Token).ConfigureAwait(false);
+                await PrepareAsync(lifetime.Token, ahead: true).ConfigureAwait(false);
             }
         }
         catch (Exception error) when (error is OperationCanceledException or ObjectDisposedException)
@@ -73,7 +75,8 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
         }
     });
 
-    internal async Task<bool> PrepareAsync(CancellationToken token)
+    /// <param name="ahead">In case somebody speaks: it neither stays as long nor lengthens what was left.</param>
+    internal async Task<bool> PrepareAsync(CancellationToken token, bool ahead = false)
     {
         try
         {
@@ -88,7 +91,11 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
         {
             if (Ready)
             {
-                KeepLoaded();
+                if (!ahead)
+                {
+                    KeepLoaded(Unused);
+                }
+
                 return true;
             }
 
@@ -109,7 +116,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token);
             limit.CancelAfter(StartLimit);
             await StartAsync(store, limit.Token).ConfigureAwait(false);
-            KeepLoaded();
+            KeepLoaded(ahead ? UnusedAhead : Unused);
             return true;
         }
         catch (Exception error)
@@ -236,7 +243,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
             response.EnsureSuccessStatusCode();
             await using var body = await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false);
             using var answer = await JsonDocument.ParseAsync(body, default, limit.Token).ConfigureAwait(false);
-            KeepLoaded();
+            KeepLoaded(Unused);
             return answer.RootElement.GetProperty("text").GetString()?.ReplaceLineEndings(" ").Trim();
         }
         catch (Exception error) when (error is OperationCanceledException or ObjectDisposedException)
@@ -429,9 +436,9 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
     }
 
     /// <summary>It takes memory of the graphics card: after a while without orders it is given back.</summary>
-    void KeepLoaded()
+    void KeepLoaded(TimeSpan unused)
     {
-        var next = new Timer(_ => _ = ReleaseAsync(), null, Unused, Timeout.InfiniteTimeSpan);
+        var next = new Timer(_ => _ = ReleaseAsync(), null, unused, Timeout.InfiniteTimeSpan);
         Interlocked.Exchange(ref idle, next)?.Dispose();
     }
 
