@@ -34,6 +34,8 @@ public partial class MainWindow
     /// <summary>With each new word: a whole order ends the dictation sooner than something that is being looked for.</summary>
     void WaitFor(string heard)
     {
+        // «Abre…», «anota que…»: nothing can be done with it yet, so waiting makes no order slower.
+        if(OrderText.Halfway(heard)){dictationPause=VoiceOrders.UnfinishedPause;return;}
         if(AskedPlan(DictationText.ForSearch(heard)) is {} plan){dictationPause=plan.Order==WidgetOrder.Follow?VoiceOrders.WholePause:VoiceOrders.OpenEndedPause;return;}
         // With the page at the end, a song is already whole.
         if(MusicOrder.Parse(DictationText.ForSearch(heard)) is {Page:not null}){dictationPause=VoiceOrders.WholePause;return;}
