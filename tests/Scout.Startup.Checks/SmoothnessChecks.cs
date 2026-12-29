@@ -121,6 +121,7 @@ internal static partial class Program
             Call(window,"BackFromPreview");await Until(()=>!(bool)Get(window,"previewOpen")!,"back from the long file");
 
             await RunSmoothSideChecks(window,Check,Part,Until);
+            await RunSmoothPageChecks(window,Part,Until);
 
             var frames=(Scout.FrameLog)Get(window,"Frames")!;
             // Nobody touches the keyboard here, so Scout itself stops looking.
