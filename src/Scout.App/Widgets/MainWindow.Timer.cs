@@ -154,6 +154,7 @@ public partial class MainWindow
         var window=new NoticeWindow(said,place,fromLeft);
         countdownNotice=window;
         window.Dropped+=AskTimerRoom;
+        window.Landing=(dropped,thrown)=>LandNotice(window,dropped,thrown);
         window.Finished+=()=>
         {
             if(ReferenceEquals(countdownNotice,window))countdownNotice=null;

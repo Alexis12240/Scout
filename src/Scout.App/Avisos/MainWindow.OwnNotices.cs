@@ -75,6 +75,7 @@ public partial class MainWindow
         var window=new NoticeWindow(next.Said,scale=>NoticePlace(scale,CountdownRows+(newsNotice is null?0:1)));
         ownNotice=window;
         window.Dropped+=AskTimerRoom;
+        window.Landing=(dropped,thrown)=>LandNotice(window,dropped,thrown);
         window.Finished+=()=>{if(ReferenceEquals(ownNotice,window))ownNotice=null;RefreshSmallGlass();};
         window.Said.Dismissed+=()=>{window.Leave();if(next.For is {} answered){reminderSaid=null;bell.Stop();Change(()=>assistant.Answer(answered));}};
         window.Said.Acted+=()=>{window.Leave();next.Act();};

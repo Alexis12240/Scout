@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation.Peers;
@@ -33,6 +34,8 @@ public partial class NoticeWindow : Window
     internal event Action? Finished;
     /// <summary>The user put it somewhere else, where it stays until it leaves.</summary>
     internal event Action? Dropped;
+    /// <summary>Where it rests when it is thrown, in pixels, from where the hand let it go and how much further it was sent.</summary>
+    internal Func<Rect,Vector,Point>? Landing;
 
     /// <param name="place">Corner of the capsule on the screen, in pixels, for a given scale.</param>
     /// <param name="fromLeft">It grows from its left end instead, against that side of the screen.</param>
@@ -213,7 +216,8 @@ public partial class NoticeWindow : Window
 
     void Travel(double dt)
     {
-        drift.Step(dt,Spring.Floating);
+        drift.Step(dt,back);
+        if(!drift.Moving)back=Spring.Floating;
         Move();
     }
 
@@ -223,6 +227,8 @@ public partial class NoticeWindow : Window
     NativePoint pressed;
     Vector grip;
     bool down,moved;
+    readonly List<(TimeSpan When,Point At)> path=[];
+    Spring back=Spring.Floating;
 
     void Press(object sender,MouseButtonEventArgs e)
     {
@@ -232,7 +238,7 @@ public partial class NoticeWindow : Window
         // Taken while it travels, it stops in the hand.
         corner+=drift.Behind;drift.Stop();Move();
         grip=new(pressed.X-corner.X,pressed.Y-corner.Y);
-        down=true;dragging=false;
+        down=true;dragging=false;path.Clear();
     }
 
     bool dragging;
@@ -242,8 +248,11 @@ public partial class NoticeWindow : Window
         if(!dragging&&Math.Max(Math.Abs(now.X-pressed.X),Math.Abs(now.Y-pressed.Y))<TravelFrom*Scale)return;
         dragging=true;
         corner=new(now.X-grip.X,now.Y-grip.Y);
+        path.Add((Now,corner));
         Move();
     }
+
+    static TimeSpan Now=>System.Diagnostics.Stopwatch.GetElapsedTime(0);
 
     /// <param name="meant">The button was let go, and not something else that took the pointer.</param>
     void Release(bool meant)
@@ -251,9 +260,26 @@ public partial class NoticeWindow : Window
         if(!down)return;
         down=false;
         ReleaseMouseCapture();
-        if(dragging)DropAt(corner);
+        if(dragging)LetGo(corner,TimerPlace.Speed(path,Now));
         else if(meant)Contents.Close();
         else Follow();
+    }
+
+    /// <summary>Put down, it stays there. Thrown, it goes to the side it was sent to, as the timer does.</summary>
+    /// <param name="speed">Of the hand, in pixels a second.</param>
+    internal void LetGo(Point at,Vector speed)
+    {
+        if(speed.Length>TimerPlace.Fastest*Scale)speed*=TimerPlace.Fastest*Scale/speed.Length;
+        // Without animations nothing is on its way, so nothing is thrown either.
+        if(Landing is null||!ScoutMotion.Enabled||speed.Length<=TimerPlace.Throw*Scale){DropAt(at);return;}
+        dragging=false;moved=true;
+        corner=Landing(new(at,new Size(CapsuleWidth*Scale,CapsuleHeight*Scale)),speed*TimerPlace.Reach);
+        drift.Stop();drift.Leave(corner-at);drift.Push(speed);
+        back=Spring.Liquid with{Duration=0.35};
+        Move();StartTicking();
+        // It went away from under the pointer, and there it can be read before it leaves.
+        if(!notice.Stays){leaving.Stop();leaving.Start();}
+        Dropped?.Invoke();
     }
 
     /// <summary>It stays where the user leaves it, whole on that screen.</summary>
