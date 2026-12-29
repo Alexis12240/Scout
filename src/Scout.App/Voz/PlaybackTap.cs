@@ -20,11 +20,12 @@ sealed class PlaybackTap : IDisposable
     readonly Action<float[], double> played;
     readonly ManualResetEventSlim leaving = new();
     readonly Thread thread;
+    internal static bool High;
 
     internal PlaybackTap(Action<float[], double> played)
     {
         this.played = played;
-        thread = new Thread(Listen) { IsBackground = true, Name = "Scout playback" };
+        thread = new Thread(Listen) { IsBackground = true, Name = "Scout playback", Priority = High ? ThreadPriority.Highest : ThreadPriority.Normal };
         thread.Start();
     }
 
