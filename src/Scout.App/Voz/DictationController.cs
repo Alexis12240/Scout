@@ -384,7 +384,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                 transcript = liveText;
             }
 
-            transcript = DictationText.FixOrders(transcript, appTitles);
+            transcript = Meant(transcript);
             // Said so low that only the live engine noticed: what was begun lacks it.
             if (early && DictationText.Letters(transcript).Length > DictationText.Letters(begun!.Value.Words).Length + 2)
             {
@@ -394,7 +394,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
 
             if (await Careful.AnswerAsync(hearing, linkedCts.Token).ConfigureAwait(false) is { } heardAgain)
             {
-                transcript = SecondHearing.Choose(transcript, DictationText.FixOrders(heardAgain, appTitles), Understood);
+                transcript = SecondHearing.Choose(transcript, Meant(heardAgain), Understood);
                 RecordTiming("heard-again", finalClock.ElapsedMilliseconds, Careful.Device + (early ? "-ahead" : ""));
             }
             else if (capture.Untreated)
@@ -484,6 +484,9 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             }
         }
     }
+
+    /// <summary>What was heard, with the names as they are and without what was corrected or repeated while speaking.</summary>
+    string Meant(string heard) => SpokenRepair.Clean(DictationText.FixOrders(heard, appTitles), appTitles);
 
     bool Understood(string text)
     {
@@ -688,7 +691,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                     break;
                 }
 
-                string cleaned = DictationText.FixOrders((rawTranscript ?? string.Empty).Trim(), appTitles);
+                string cleaned = Meant((rawTranscript ?? string.Empty).Trim());
                 if (string.IsNullOrEmpty(cleaned)
                     || string.Equals(cleaned, lastEmittedText, StringComparison.Ordinal))
                 {
