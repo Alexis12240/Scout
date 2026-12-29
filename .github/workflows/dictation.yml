@@ -5,13 +5,19 @@ on:
     branches: [ 'feature/**' ]
     paths:
       - .github/workflows/dictation.yml
-      - src/Scout.App/Audio*.cs
-      - src/Scout.App/Dictation*.cs
-      - src/Scout.App/NativeWhisperApi.cs
-      - src/Scout.App/WakeWordListenerService.cs
-      - src/Scout.Core/DictationContracts.cs
-      - src/Scout.Core/SpeechEnhancerContracts.cs
+      - src/Scout.App/Voz/**
+      - src/Scout.Core/Voz/SecondHearing.cs
+      - src/Scout.App/Musica/OtherSounds.cs
+      - src/Scout.Core/Busqueda/ProgramFamily.cs
+      - src/Scout.Core/Voz/MusicDucking.cs
+      - src/Scout.Core/Voz/MicrophoneTurns.cs
+      - src/Scout.App/Musica/SongsOfCallers.cs
+      - src/Scout.App/Scout.App.csproj
+      - src/Scout.Core/Descargas/ModelCatalog.cs
+      - src/Scout.Core/Voz/DictationContracts.cs
+      - src/Scout.Core/Voz/SpeechEnhancerContracts.cs
       - tests/Scout.Startup.Checks/DictationChecks.cs
+      - tests/Scout.Startup.Checks/BrowserMicrophoneChecks.cs
   workflow_dispatch:
 
 permissions:
@@ -27,7 +33,7 @@ jobs:
   # de sonido virtual, porque la máquina no tiene ninguno.
   dictation:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -63,6 +69,17 @@ jobs:
         shell: pwsh
         timeout-minutes: 6
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --dictation (Resolve-Path out/voz/Scout.exe) "$env:RUNNER_TEMP/voz" "$env:RUNNER_TEMP/voz/voz.wav"
+      # En español, con el motor que escribe mientras se habla. Su modelo se descarga como lo hace Ajustes.
+      - name: Dictate live in Spanish
+        if: always()
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 5 https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06/resolve/20cf7a4921613397841d31168796cade5b866585/test_wavs/0.wav -OutFile "$env:RUNNER_TEMP/22.wav"
+          python -m pip install -q numpy soundfile soxr
+          python -c "import sys, soundfile, soxr; x, rate = soundfile.read(sys.argv[1], dtype='float32'); soundfile.write(sys.argv[2], soxr.resample(x, rate, 16000), 16000, subtype='PCM_16')" "$env:RUNNER_TEMP/22.wav" "$env:RUNNER_TEMP/voz/espanol.wav"
+          dotnet run --project tests/Scout.Startup.Checks -c Release -- --dictation-live (Resolve-Path out/voz/Scout.exe) "$env:RUNNER_TEMP/voz" "$env:RUNNER_TEMP/voz/espanol.wav" "$env:RUNNER_TEMP/voz/voz.wav"
       - name: Install a virtual sound cable
         if: always()
         uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
@@ -75,7 +92,7 @@ jobs:
   # Lo que da Windows y lo que deja Scout tienen que sonar como la grabación: si algo deforma la voz, falla aquí.
   microphone-sound:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -94,6 +111,12 @@ jobs:
           Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 5 https://raw.githubusercontent.com/ggml-org/whisper.cpp/d1be6fde11ac6e0407606b4e42fe72d34add8037/samples/jfk.wav -OutFile "$folder/voz.wav"
           dotnet run --project tests/Scout.Startup.Checks -c Release -- --microphone-sound $folder "$folder/voz.wav"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # Con Chrome de verdad: abre el micrófono mientras la música suena en Scout, en otro programa y en el mismo Chrome.
+      - name: Lower the music while Chrome listens
+        if: always()
+        shell: pwsh
+        timeout-minutes: 10
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --browser-microphone "$env:RUNNER_TEMP/voz" "$env:RUNNER_TEMP/voz/voz.wav"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
