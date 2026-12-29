@@ -51,13 +51,15 @@ internal static class MetadataChangeLog
     }
     internal static (string Identity,long Revision) Generation(SqliteConnection db,string table)
     {using var c=db.CreateCommand();c.CommandText=$"SELECT identity,revision FROM {table} WHERE singleton=1";using var r=c.ExecuteReader();r.Read();return(r.GetString(0),r.GetInt64(1));}
-    internal static IReadOnlyList<string>? Paths(SqliteConnection db,string generation,string changes,string identity,long from,long to,int limit=512)
+    internal static IReadOnlyList<string>? Paths(SqliteConnection db,string generation,string changes,string identity,long from,long to,int limit=512,bool replacedInPlace=false)
     {
         if(to<from||to-from>Capacity)return null;
         using var tx=db.BeginTransaction(deferred:true);using var c=db.CreateCommand();c.Transaction=tx;
         c.CommandText=$"SELECT identity,revision FROM {generation} WHERE singleton=1";using(var row=c.ExecuteReader())if(!row.Read()||row.GetString(0)!=identity||row.GetInt64(1)<to)return null;
         c.CommandText=$"SELECT count(*) FROM {changes} WHERE revision>$from AND revision<=$to";c.Parameters.AddWithValue("$from",from);c.Parameters.AddWithValue("$to",to);if(Convert.ToInt64(c.ExecuteScalar())!=to-from)return null;
-        c.CommandText=$"SELECT path FROM {changes} WHERE revision>$from AND revision<=$to UNION SELECT old_path FROM {changes} WHERE revision>$from AND revision<=$to AND old_path IS NOT NULL LIMIT $limit";c.Parameters.AddWithValue("$limit",limit+1);
+        // A file replaced by another in the same path has no path of its own in the log, only the one of its place.
+        string path=replacedInPlace?"CASE WHEN path='' THEN coalesce(old_path,'') ELSE path END":"path";
+        c.CommandText=$"SELECT {path} FROM {changes} WHERE revision>$from AND revision<=$to UNION SELECT old_path FROM {changes} WHERE revision>$from AND revision<=$to AND old_path IS NOT NULL LIMIT $limit";c.Parameters.AddWithValue("$limit",limit+1);
         var result=new HashSet<string>(StringComparer.OrdinalIgnoreCase);int read=0;using(var rows=c.ExecuteReader())while(rows.Read()){if(++read>limit)return null;if(rows.GetString(0).Length==0)return null;result.Add(rows.GetString(0));}return result.ToArray();
     }
 
