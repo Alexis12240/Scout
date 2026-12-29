@@ -95,6 +95,7 @@ public partial class MainWindow
         webWidgets[page.Id]=window;
         window.NewsChanged+=announce=>OnWebNews(window,announce);
         WatchAccount(window);
+        window.ScoutDismissed+=()=>{if(IsVisible&&!exiting)LeaveScout();};
         window.Sounding+=()=>OnPageHeard(page.Id,window.Core);
         window.UseWelcome(()=>(mediaWidgetService,TogglePlayback));
         WelcomeCalendar(window);

@@ -63,6 +63,8 @@ internal sealed partial class WebWidgetWindow : Window
     /// <summary>Gone for good.</summary>
     internal event Action? Finished;
     internal event Action? Sounding;
+    /// <summary>Esc in a pinned page.</summary>
+    internal event Action? ScoutDismissed;
     /// <summary>The window of its page has just come on screen.</summary>
     internal event Action? PageShown;
     internal event Action<bool>? AccountSeen;
@@ -114,7 +116,7 @@ internal sealed partial class WebWidgetWindow : Window
         // Windows can minimize it with the rest of the desktop; its browser goes with it and comes back to the same place.
         StateChanged+=(_,_)=>Dispatcher.BeginInvoke(ShowState);
         DpiChanged+=(_,_)=>Dispatcher.BeginInvoke(FitPage);
-        PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){e.Handled=true;Leave();}};
+        PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){e.Handled=true;Escape();}};
         SourceInitialized+=(_,_)=>{if(HwndSource.FromHwnd(Handle) is {} source){PerPixelAlpha.Attach(this,source);PerPixelAlpha.Still(source);}};
         SourceInitialized+=(_,_)=>SetWindowLongPtr(Handle,ExtendedStyle,GetWindowLongPtr(Handle,ExtendedStyle)|ToolWindow);
 
@@ -127,7 +129,7 @@ internal sealed partial class WebWidgetWindow : Window
             made.StateChanged+=state=>{if(state==WebPageState.Refused)Refused?.Invoke(true);ShowState();if(state==WebPageState.Ready&&!wasReady&&IsActive&&!welcoming)made.Focus();wasReady=state==WebPageState.Ready;};
             made.AccountSeen+=session=>{if(session&&signingIn)SigningIn=false;AccountSeen?.Invoke(session);};
             made.IconChanged+=()=>frame.ShowPage(page,icons.Find(page));
-            made.EscapePressed+=()=>Leave();
+            made.EscapePressed+=Escape;
             made.HistoryChanged+=frame.ShowHistory;
             made.Unloaded+=Finish;
             made.Sounding+=()=>Sounding?.Invoke();
@@ -258,6 +260,9 @@ internal sealed partial class WebWidgetWindow : Window
         closing=0;closingFrom=growth;
         StartTicking();
     }
+
+    /// <summary>A pinned page only closes with its cross: there Esc is for Scout, which may still be open beside it.</summary>
+    void Escape(){if(Pinned)ScoutDismissed?.Invoke();else Leave();}
 
     void Away()
     {
