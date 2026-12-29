@@ -794,7 +794,11 @@ VoiceWakeProfile enrolledProfile;
         "shout",
         "about",
         "hey there",
-        "good morning everyone"
+        "good morning everyone",
+        "Oye, escucha.",
+        "Oye, Óscar.",
+        "¿Qué onda? Cuéntame.",
+        "Oye, ¿es cable?"
     ];
     foreach (string? t in negativeTranscripts)
     {
