@@ -59,6 +59,11 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     volatile IReadOnlyCollection<string> appTitles = [];
     float loudest;
     long firstVoiceAt = -1;
+    /// <summary>The silence after which the phrase may be over: the larger engine begins with it, and is ahead when it was.</summary>
+    const int MaybeOverMs = 400;
+    float roomLevel = 1f;
+    long voiceAt = -1; // When the last voice was heard, by the clock of the session.
+    (CarefulHearing.Hearing Hearing, long VoiceAt, string Words)? ahead; // Guarded by sessionSync.
     float quietest = .008f;
     volatile string liveText = string.Empty;
     bool gpuFailed; // guarded by workerGate
@@ -189,6 +194,12 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             sessionToken = sessionCts.Token;
             partialToken = partialCts.Token;
             sessionClock.Restart();
+            // Nothing of the one before.
+            loudest = 0f;
+            firstVoiceAt = voiceAt = -1;
+            roomLevel = 1f;
+            liveText = string.Empty;
+            TakeAhead()?.Hearing.Stop();
         }
 
         // Fail fast before opening the microphone if speech assets are missing so the user
@@ -229,7 +240,6 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                 }
             }
 
-            Careful.Prepare();
         }
 
         EventRaised?.Invoke(new DictationEvent(sessionId, startRev, DictationState.Starting, string.Empty, IsFinal: false));
@@ -356,7 +366,9 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                 : CancellationTokenSource.CreateLinkedTokenSource(token);
 
             var finalClock = Stopwatch.StartNew();
-            Task<string?> careful = capture.Untreated ? Careful.HearAsync(pcm, linkedCts.Token) : Task.FromResult<string?>(null);
+            var begun = TakeAhead();
+            bool early = begun is { } first && first.VoiceAt == Volatile.Read(ref voiceAt);
+            var hearing = !capture.Untreated ? null : early ? begun!.Value.Hearing : Careful.Begin(pcm);
             string transcript = await TranscribeInWorkerAsync(options, pcm, DictationMessageKind.Transcribe, linkedCts.Token).ConfigureAwait(false);
 
             if (linkedCts.IsCancellationRequested)
@@ -371,10 +383,17 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             }
 
             transcript = DictationText.FixOrders(transcript, appTitles);
-            if (await careful.ConfigureAwait(false) is { } heardAgain)
+            // Said so low that only the live engine noticed: what was begun lacks it.
+            if (early && DictationText.Letters(transcript).Length > DictationText.Letters(begun!.Value.Words).Length + 2)
+            {
+                early = false;
+                hearing = Careful.Begin(pcm);
+            }
+
+            if (await Careful.AnswerAsync(hearing, linkedCts.Token).ConfigureAwait(false) is { } heardAgain)
             {
                 transcript = SecondHearing.Choose(transcript, DictationText.FixOrders(heardAgain, appTitles), Understood);
-                RecordTiming("heard-again", finalClock.ElapsedMilliseconds, Careful.Device);
+                RecordTiming("heard-again", finalClock.ElapsedMilliseconds, Careful.Device + (early ? "-ahead" : ""));
             }
             else if (capture.Untreated)
             {
@@ -424,6 +443,46 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         }
     }
 
+    (CarefulHearing.Hearing Hearing, long VoiceAt, string Words)? TakeAhead()
+    {
+        lock (sessionSync)
+        {
+            var taken = ahead;
+            ahead = null;
+            return taken;
+        }
+    }
+
+    /// <summary>The silence that ends a dictation is time that the larger engine can use. If the person goes on, it was for
+    /// nothing and it is left.</summary>
+    void HearAhead(long sessionId, float[] soFar)
+    {
+        long voice = Volatile.Read(ref voiceAt);
+        if (!capture.Untreated || !Careful.Ready || voice < 0)
+        {
+            return;
+        }
+
+        lock (sessionSync)
+        {
+            if (gate.CurrentSessionId != sessionId || gate.CurrentState != DictationState.Listening)
+            {
+                return;
+            }
+
+            if (ahead is { } begun && (begun.VoiceAt != voice || begun.Words != liveText))
+            {
+                begun.Hearing.Stop();
+                ahead = null;
+            }
+
+            if (ahead is null && liveText.Length > 0 && sessionClock.ElapsedMilliseconds - voice >= MaybeOverMs && Careful.Begin(soFar) is { } hearing)
+            {
+                ahead = (hearing, voice, liveText);
+            }
+        }
+    }
+
     bool Understood(string text)
     {
         string plain = DictationText.ForSearch(text);
@@ -466,6 +525,8 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         PrependSeed([], consume: true);
         loudest = 0f;
         firstVoiceAt = -1;
+        voiceAt = -1;
+        TakeAhead()?.Hearing.Stop();
         liveText = string.Empty;
 
         DictationEvent? cancelled = gate.Cancel();
@@ -564,6 +625,12 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             return;
         }
 
+        if (capture.Untreated)
+        {
+            // After the live engine and not at once: its words come first, and this one reads more than 2 GB from the disk.
+            Careful.Prepare();
+        }
+
         if (!EnableStreamingPartials)
         {
             return;
@@ -597,6 +664,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             float[] snapshot = PrependSeed(streamingTap.Snapshot(out long currentSamplePosition), consume: false);
             try
             {
+                HearAhead(sessionId, snapshot);
                 if (currentSamplePosition - lastSamplePosition < MinPartialNewSamples
                     || snapshot.Length < MinPartialTotalSamples
                     || !PcmAudioResampler.HasSpeechActivityAnywhere(snapshot, quietest))
@@ -738,8 +806,8 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             catch { return; }
             if (assets?.Live is not null && !gate.IsActive)
             {
-                Careful.PrepareAtRest();
                 await WarmWorkerAsync(options with { IdleTimeout = LiveIdleTimeout(options) }, lifetime.Token, ahead: true).ConfigureAwait(false);
+                Careful.PrepareAtRest();
             }
         }).ConfigureAwait(false);
     }
@@ -1144,6 +1212,12 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             if (firstVoiceAt < 0 && rms >= quietest)
             {
                 firstVoiceAt = sessionClock.ElapsedMilliseconds;
+            }
+
+            roomLevel = Math.Min(roomLevel * 1.002f, Math.Max(rms, .0005f));
+            if (rms > Math.Max(.006f, roomLevel * 3f))
+            {
+                Volatile.Write(ref voiceAt, sessionClock.ElapsedMilliseconds);
             }
 
             AudioLevelChanged?.Invoke(rms);

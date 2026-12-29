@@ -168,6 +168,7 @@ internal sealed class OwnedLlamaProcess : IAsyncDisposable
     internal int ExitCode => process.ExitCode;
     /// <summary>The windows of the person go first, for the processor and for the graphics card.</summary>
     internal void Yield() => WorkerPriority.Yield(process);
+    internal void Attend() => WorkerPriority.Attend(process);
 
     internal OwnedLlamaProcess(ProcessStartInfo info, Action<string>? output = null, long memoryBytes = 2L * 1024 * 1024 * 1024, int cpuPercent = 20)
     {
