@@ -49,9 +49,9 @@ public static class ModelCatalog
     static CatalogModel KrokoPart(string name, string sha256, long bytes) =>
         new("kroko-es-" + name, Dictation, "Kroko", "kroko-es-" + name, KrokoSpanish + name, sha256, bytes, ModelHardware.Any, 1, false, "CC-BY-SA");
 
-    /// <summary>Dictation in Spanish. Its author offers it for free under CC-BY-SA; Scout does not include or copy it, it
-    /// is downloaded from where it is published when the person asks.</summary>
-    public static readonly CatalogModel SpanishDictation = KrokoPart("encoder.onnx", "2d9f5ef87d1a5257f8a6687e21501c56f3aa2fcbfcfab9364dcc4ce4e06ae81b", 154878102) with
+    /// <summary>What wrote in Spanish before <see cref="SpanishDictation"/>. It is no longer offered; who has it keeps
+    /// dictating with it until the new one is downloaded, and can remove it.</summary>
+    public static readonly CatalogModel EarlierDictation = KrokoPart("encoder.onnx", "2d9f5ef87d1a5257f8a6687e21501c56f3aa2fcbfcfab9364dcc4ce4e06ae81b", 154878102) with
     {
         Id = "kroko-es",
         Parts =
@@ -59,6 +59,19 @@ public static class ModelCatalog
             KrokoPart("decoder.onnx", "d4ce176b94b25f7acc88717bc3f704fcf5d6e131aaac2e0cabab3885541181ee", 617488),
             KrokoPart("joiner.onnx", "dae35df88d676e320fcdb99217328e66dcf722bf11b0f2459e14ddb5b982ded5", 336817),
             KrokoPart("tokens.txt", "1be5e0a58e05d06d327df4c6b7b5e4f8aba01da6981eb016fcaceafc6a56680f", 6385),
+        ]
+    };
+
+    const string TinyAsr = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/";
+
+    /// <summary>Dictation in Spanish, while the person speaks. The files stay compressed, as they are published.</summary>
+    public static readonly CatalogModel SpanishDictation = new("tinyasr-en-es-it-pt", Dictation, "TinyASR", "tinyasr-en-es-it-pt.tzf.gz",
+        TinyAsr + "en-es-it-pt.tzf.gz", "7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20", 32201841, ModelHardware.Any, 2, false, "Apache-2.0")
+    {
+        Parts =
+        [
+            new("tinyasr-silero-vad", Dictation, "Silero VAD", "tinyasr-silero-vad.onnx.gz", TinyAsr + "silero_vad.onnx.gz",
+                "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13", 1936861, ModelHardware.Any, 2, false, "MIT"),
         ]
     };
 
@@ -81,6 +94,7 @@ public static class ModelCatalog
     public static readonly IReadOnlyList<CatalogModel> All =
     [
         SpanishDictation,
+        EarlierDictation,
         CarefulHearing,
         new("whisper-base", Speech, "Whisper base", RuntimeLockCatalog.SpeechModel.File, null,
             RuntimeLockCatalog.SpeechModel.Sha256, 147951465, ModelHardware.Any, 1, true, RuntimeLockCatalog.SpeechModel.License),

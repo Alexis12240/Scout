@@ -1091,6 +1091,12 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     }
 
     /// <summary>It weighs a sixth of the large Whisper, so it waits longer for the next order: loading it takes two seconds.</summary>
+    /// <summary>The model that writes Spanish while the person speaks, of the ones that are downloaded.</summary>
+    internal static CatalogModel? LiveDictation(ModelStore store) =>
+        TinyRecognizer.Built && store.Installed(ModelCatalog.SpanishDictation) ? ModelCatalog.SpanishDictation
+        : store.Installed(ModelCatalog.EarlierDictation) ? ModelCatalog.EarlierDictation
+        : null;
+
     static TimeSpan LiveIdleTimeout(DictationOptions options) =>
         options.IdleTimeout > TimeSpan.Zero ? options.IdleTimeout : TimeSpan.FromMinutes(5);
 
@@ -1320,13 +1326,15 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         var store = new ModelStore(resolvedModelsDir);
 
         // In Spanish the live engine writes sooner and gets more words right than Whisper. In any other language, Whisper.
-        if (options.NormalizedLiveLanguage() == "es" && store.Installed(ModelCatalog.SpanishDictation))
+        if (options.NormalizedLiveLanguage() == "es" && LiveDictation(store) is { } spanish)
         {
             SpeechModelFile File(CatalogModel model) => new(Path.GetFullPath(store.PathOf(model)), model.Sha256);
-            var parts = ModelCatalog.SpanishDictation.Parts;
-            return new DictationWorkerInit("", "", "", "", null, null, [], UseGpu: false, options.GpuDevice, Threads: 1,
-                IdleTimeoutSeconds: (int)Math.Clamp(LiveIdleTimeout(options).TotalSeconds, 15, 600),
-                Live: new(File(ModelCatalog.SpanishDictation), File(parts[0]), File(parts[1]), File(parts[2])));
+            var parts = spanish.Parts;
+            var init = new DictationWorkerInit("", "", "", "", null, null, [], UseGpu: false, options.GpuDevice, Threads: 1,
+                IdleTimeoutSeconds: (int)Math.Clamp(LiveIdleTimeout(options).TotalSeconds, 15, 600));
+            return spanish == ModelCatalog.SpanishDictation
+                ? init with { Tiny = new(File(spanish), File(parts[0])) }
+                : init with { Live = new(File(spanish), File(parts[0]), File(parts[1]), File(parts[2])) };
         }
 
         foreach (string manifest in manifestCandidates)

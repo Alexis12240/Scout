@@ -246,6 +246,17 @@ Alexis lo probó en la laptop, sin enchufar y con una película: tardó mucho y 
 - **Pruebas:** `dictation.yml` lo descarga y dicta en español, en voz baja, sin sonido y cambiando a inglés.
 - **Sin probar:** la voz de Alexis, su micrófono y cuánto tarda en cargar en la laptop.
 
+### TinyASR en lugar de Kroko (29 de diciembre): en `feature/cristal-tinyasr`, sin unir
+
+Alexis eligió al que mejor lo oiga. Con su voz, 48 frases y sin modelo grande, TinyASR se equivoca en 22,4 de cada 100 palabras y Kroko en 38,3; cumple 19 y 15 órdenes de 36.
+
+- **Motor** (`TinyRecognizer.cs`): el código de TinyASR, sin cambios, está en `native/tinyasr` (Apache 2.0, commit c2e03f2) y `tools/Build-Tinyasr.ps1` lo compila junto con Scout. Necesita el enlazador de Visual C++; en una computadora sin él, Scout se compila sin este motor y avisa. En GitHub, si no compila, falla.
+- **Modelo:** se descarga en Ajustes, Modelos, «Dictado» (34 MB). Kroko ya no se ofrece: quien lo tiene dicta con él hasta descargar TinyASR, y después puede quitarlo.
+- **Texto que no salta** (`SteadyWords`): el motor se corrige mientras oye. La primera palabra sale enseguida y las demás cuando dos pasadas seguidas coinciden.
+- **Medido** en Linux, 96 grabaciones, con el código de Scout. Primera palabra: 0,8 s después de empezar a hablar; Kroko, 1,2. Correcciones a la vista por frase: 0,2 y 1,5. Procesador: 0,3 s por cada segundo de voz y 0,6. Memoria: 130 y 310 MB. Texto final: 0,1 y 0,2 s.
+- **En lo que pierde:** con voces artificiales se equivoca más que Kroko (órdenes 8 y 5 %, ruido 12 y 7, película 26 y 13) y cumple 112 pedidos de música de 198, contra 121. Con el modelo grande cargado, manda lo que oye ese.
+- **Sin probar:** el micrófono y la voz de Alexis dentro de Scout.
+
 ## Avisos sin abrir el panel (27 de diciembre): en `feature/cristal-avisos-sin-panel` (PR 88), sin unir y sin verse en la laptop
 
 Alexis no quiere que el panel grande se abra solo para enseñar un mensaje corto. Eligió la cápsula bajo la barra.
@@ -389,7 +400,7 @@ Alexis dictó «Sube el brillo al cien por ciento»: se escribió bien y se busc
 - `WarmUpAsync` carga el motor en vivo un momento después de abrir la barra si se dictó en los últimos siete días; se suelta a los cinco minutos sin usarse.
 - El dictado termina a los 0,7 s de silencio si lo dicho ya es una orden completa, a los 1,2 s si puede seguir («abre Word» con WordPad instalado, «sube el brillo») y a los 1,8 s en lo demás (`VoiceOrders.Pause`). Lo que quedó claramente a medias, «abre…», «busca…», «anota que…», espera 3,5 s (`OrderText.Halfway`, `feature/cristal-frases-a-medias`). Con «Hey Scout», a los 1,4 s como mucho, salvo que la frase haya quedado a medias y pida una espera mayor; y a los 15 s en total, o 30 s si siguen saliendo palabras (`Silence`, `Longest`).
 - Medido con `LiveRecognizer` y tres voces sintéticas en español que dicen 32 frases: de 90 órdenes se cumplían 38 y ahora 71; ninguna hizo otra cosa. Falta la voz de Alexis.
-- TinyASR (Telegram) medido con las mismas grabaciones: palabras mal en órdenes 9 %, con ruido 14 %, con película 22 %; Kroko 3, 4 y 11 %. Usa unos 110 MB frente a 280 y su licencia es GPL 3. No se cambia.
+- TinyASR (Telegram) medido con las mismas grabaciones: palabras mal en órdenes 9 %, con ruido 14 %, con película 22 %; Kroko 3, 4 y 11 %. Usa unos 110 MB frente a 280 y su licencia era GPL 3. Desde el 29 de diciembre es Apache 2.0 y se cambió por la voz de Alexis: ver «TinyASR en lugar de Kroko».
 
 ## Pedir música y niveles con una palabra mal oída (28 de diciembre): en `feature/cristal-pedir-cancion`, sin unir y sin verse en la laptop
 

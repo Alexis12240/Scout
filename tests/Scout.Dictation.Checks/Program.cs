@@ -625,13 +625,32 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
 // 10. Live dictation: when it is used
 // ============================================================================
 {
-    var model = ModelCatalog.SpanishDictation;
-    Check(model.TotalBytes == model.Bytes + model.Parts.Sum(part => part.Bytes) && model.Parts.Count == 3, "live_model_counts_all_its_files");
-    Check(new[] { model }.Concat(model.Parts).All(file => file.Sha256.Length == 64 && file.Url!.Contains("/resolve/20cf7a4921613397841d31168796cade5b866585/", StringComparison.Ordinal))
-        && new[] { model }.Concat(model.Parts).Select(file => file.File).Distinct().Count() == 4, "live_model_files_pinned_and_distinct");
+    foreach (var (model, files, revision) in new[] { (ModelCatalog.SpanishDictation, 2, "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"), (ModelCatalog.EarlierDictation, 4, "20cf7a4921613397841d31168796cade5b866585") })
+    {
+        CatalogModel[] all = [model, .. model.Parts];
+        Check(model.TotalBytes == all.Sum(file => file.Bytes) && all.Length == files, $"live_model_counts_all_its_files ({model.Name})");
+        Check(all.All(file => file.Sha256.Length == 64 && file.Url!.Contains($"/resolve/{revision}/", StringComparison.Ordinal))
+            && all.Select(file => file.File).Distinct().Count() == files, $"live_model_files_pinned_and_distinct ({model.Name})");
+    }
+
     var live = new LiveSpeechModel(new("a", "1"), new("b", "2"), new("c", "3"), new("d", "4"));
     var init = new DictationWorkerInit("", "", "", "", null, null, [], false, -1, 1, 300, Live: live);
     Check(DictationFraming.DecodeInit(DictationFraming.EncodeInit(init)).Live == live, "live_model_travels_to_the_voice_process");
+    var tiny = new TinySpeechModel(new("a", "1"), new("b", "2"));
+    Check(DictationFraming.DecodeInit(DictationFraming.EncodeInit(init with { Live = null, Tiny = tiny })) is { Live: null } arrived && arrived.Tiny == tiny, "tiny_model_travels_to_the_voice_process");
+
+    var steady = new SteadyWords();
+    long at = 0;
+    string Shown(string heard, int more = SteadyWords.Between) => string.Join(' ', steady.Show(heard.Split(' ', StringSplitOptions.RemoveEmptyEntries), at += more));
+    Check(Shown("abre pos") == "abre", "steady_the_first_word_shows_at_once");
+    Check(Shown("Abre Spotify") == "Abre", "steady_a_word_waits_until_it_is_heard_twice");
+    Check(Shown("Abre Spotify", 1600) == "Abre", "steady_the_same_answer_again_is_not_another_hearing");
+    Check(Shown("Abre Spotify", 3520) == "Abre Spotify", "steady_heard_twice_it_shows");
+    Check(Shown("Sobre Spotify y") == "Abre Spotify", "steady_what_shows_does_not_change_for_one_hearing");
+    Check(Shown("Abre Spotify y pon") == "Abre Spotify", "steady_and_it_goes_on_from_there");
+    Check(Shown("Abre Spotify y pon música") == "Abre Spotify y pon", "steady_several_words_at_once");
+    Check(Shown("Abre YouTube y pon música") == "Abre Spotify y pon" && Shown("Abre YouTube y ponme música") == "Abre YouTube y ponme", "steady_a_correction_shows_when_heard_twice_and_takes_no_words_away");
+    Check(Shown("") == "Abre YouTube y ponme", "steady_nothing_heard_takes_nothing_away");
 }
 
 // ============================================================================

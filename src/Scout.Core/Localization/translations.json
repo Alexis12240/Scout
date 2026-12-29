@@ -9505,11 +9505,18 @@
       "en-US": "Writes Spanish as you speak, without a graphics card. In any other language, Scout dictates with the transcription model."
     },
     {
+      "key": "Models.DictationEarlier",
+      "field": "ModelsDictationEarlier",
+      "scope": "Scout.App",
+      "es-MX": "El que escribía en español antes de TinyASR. Se usa solo mientras no descargues TinyASR; después puedes quitarlo.",
+      "en-US": "The one that wrote Spanish before TinyASR. It is used only until you download TinyASR; after that you can remove it."
+    },
+    {
       "key": "Models.DictationCareful",
       "field": "ModelsDictationCareful",
       "scope": "Scout.App",
-      "es-MX": "Repasa la frase completa cuando terminas de hablar y corrige nombres y órdenes. Funciona junto con Kroko, sin internet, y usa la tarjeta gráfica si hay una.",
-      "en-US": "Hears the whole phrase again when you finish speaking and corrects names and commands. Works together with Kroko, offline, and uses the graphics card if there is one."
+      "es-MX": "Repasa la frase completa cuando terminas de hablar y corrige nombres y órdenes. Funciona junto con TinyASR, sin internet, y usa la tarjeta gráfica si hay una.",
+      "en-US": "Hears the whole phrase again when you finish speaking and corrects names and commands. Works together with TinyASR, offline, and uses the graphics card if there is one."
     },
     {
       "key": "Models.InUse",
@@ -13596,8 +13603,8 @@
       "key": "Legal.LicensesPartsText",
       "field": "LegalLicensesPartsText",
       "scope": "Scout.App",
-      "es-MX": ".NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD y DigUp (MIT). SQLitePCLRaw, PdfPig y sherpa-onnx (Apache 2.0). PDFium (BSD y Apache 2.0). SQLite (dominio público). WebView2 (Microsoft).",
-      "en-US": ".NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD and DigUp (MIT). SQLitePCLRaw, PdfPig and sherpa-onnx (Apache 2.0). PDFium (BSD and Apache 2.0). SQLite (public domain). WebView2 (Microsoft)."
+      "es-MX": ".NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD y DigUp (MIT). SQLitePCLRaw, PdfPig, sherpa-onnx y TinyASR (Apache 2.0). PDFium (BSD y Apache 2.0). SQLite (dominio público). WebView2 (Microsoft).",
+      "en-US": ".NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD and DigUp (MIT). SQLitePCLRaw, PdfPig, sherpa-onnx and TinyASR (Apache 2.0). PDFium (BSD and Apache 2.0). SQLite (public domain). WebView2 (Microsoft)."
     },
     {
       "key": "Legal.LicensesTools",

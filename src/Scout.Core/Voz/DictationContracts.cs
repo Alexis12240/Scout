@@ -929,12 +929,22 @@ public sealed record DictationWorkerInit(
     int IdleTimeoutSeconds,
     string? InitialPrompt = null,
     bool RequireGpu = false,
-    LiveSpeechModel? Live = null);
+    LiveSpeechModel? Live = null,
+    TinySpeechModel? Tiny = null);
 
 public sealed record SpeechModelFile(string Path, string Sha256);
 
 /// <summary>An engine that writes as it hears, on the processor. When it is there, Whisper is not loaded.</summary>
-public sealed record LiveSpeechModel(SpeechModelFile Encoder, SpeechModelFile Decoder, SpeechModelFile Joiner, SpeechModelFile Tokens);
+public sealed record LiveSpeechModel(SpeechModelFile Encoder, SpeechModelFile Decoder, SpeechModelFile Joiner, SpeechModelFile Tokens)
+{
+    public IReadOnlyList<SpeechModelFile> Files => [Encoder, Decoder, Joiner, Tokens];
+}
+
+/// <summary>TinyASR: the model that writes and the one that tells a voice from the rest.</summary>
+public sealed record TinySpeechModel(SpeechModelFile Words, SpeechModelFile Voice)
+{
+    public IReadOnlyList<SpeechModelFile> Files => [Words, Voice];
+}
 
 /// <summary>Bounded length-prefixed binary framing for dictation worker IPC.</summary>
 public static class DictationFraming
