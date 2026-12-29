@@ -273,7 +273,8 @@ public static partial class DictationText
 }
 
 /// <summary>Raises a quiet voice while it is being spoken, using only what has been heard so far. The live engine loses
-/// whole words of a low recording: with the same noise, 35 of every 100 words wrong became 6.</summary>
+/// whole words of a low recording: with the same noise, 35 of every 100 words wrong became 6. A blow, such as the key that
+/// opened the microphone, lasts less than a syllable: it is lowered where it sounds, and the voice after it is raised the same.</summary>
 public sealed class VoiceLeveler
 {
     /// <summary>100 ms at 16 kHz.</summary>
@@ -282,7 +283,7 @@ public sealed class VoiceLeveler
 
     readonly float[] pending = new float[BlockSamples];
     int waiting;
-    float peak = .02f, gain;
+    float peak = .02f, gain, before, earlier;
 
     /// <summary>The leveled sound of every whole block; what is left over waits for the next call.</summary>
     public float[] Append(ReadOnlySpan<float> samples)
@@ -321,8 +322,10 @@ public sealed class VoiceLeveler
             loudest = Math.Max(loudest, Math.Abs(sample));
         }
 
-        peak = Math.Max(Math.Max(loudest, peak * Release), Quietest);
-        float next = Math.Min(MostGain, Target / peak);
+        // Only what has lasted three blocks is remembered as the voice.
+        peak = Math.Max(Math.Max(Math.Min(loudest, Math.Min(before, earlier)), peak * Release), Quietest);
+        (earlier, before) = (before, loudest);
+        float next = Math.Min(MostGain, Target / Math.Max(peak, loudest));
         // Going down is immediate, or a sudden loud word would be cut off; going up is gradual.
         float from = gain == 0 ? next : Math.Min(gain, next);
         for (int i = 0; i < output.Length; i++)

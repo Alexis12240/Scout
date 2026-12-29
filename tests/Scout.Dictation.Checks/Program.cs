@@ -618,6 +618,14 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     var loud = new VoiceLeveler();
     loud.Append(quiet.AsSpan(0, 16000));
     Check(loud.Append(Enumerable.Range(0, 1600).Select(i => MathF.Sin(i * .05f) * .9f).ToArray()).Max(Math.Abs) <= .6f, "leveler_sudden_loud_word_not_cut");
+    // The key that opened the microphone, across two blocks: neither cut nor remembered.
+    foreach (int at in new[] { 400, 1500, 4000 })
+    {
+        var struck = (float[])quiet.Clone();
+        for (int i = 0; i < 320; i++) struck[at + i] = MathF.Sin(i * .9f) * .9f;
+        float[] after = new VoiceLeveler().Append(struck);
+        Check(after.Max(Math.Abs) <= .6f && after.AsSpan(16000).ToArray().Max(Math.Abs) > .4f, $"leveler_forgets_a_blow (at={at} after={after.AsSpan(16000).ToArray().Max(Math.Abs):0.00})");
+    }
     Check(new VoiceLeveler().Append(new float[1600]).All(sample => sample == 0f), "leveler_silence_stays_silence");
 }
 
