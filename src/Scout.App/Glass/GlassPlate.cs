@@ -9,13 +9,15 @@ namespace Scout;
 internal sealed class GlassPlate : Grid
 {
     readonly ContactShadow shadow=new();
-    readonly Grid mask=new();
+    readonly LensRoom mask=new();
     readonly Border lens=new(){Visibility=Visibility.Collapsed},tint=new();
     readonly GlassRim rim=new();
     readonly LiquidLegibility legibility;
     readonly GlassLayers layers;
     LiquidBackdropCapture? backdrop;
     double radius;
+    /// <summary>The shader paints the outline, and nothing has to cut it.</summary>
+    bool ownOutline;
 
     /// <summary>The tint has to change; <see cref="Advance"/> takes it there.</summary>
     internal event Action? Unsettled;
@@ -32,6 +34,8 @@ internal sealed class GlassPlate : Grid
     {
         IsHitTestVisible=false;
         layers=new(lens);
+        mask.Fitted+=layers.Fit;
+        layers.Shaded+=shaded=>{if(ownOutline==shaded)return;ownOutline=shaded;ClipLens();};
         mask.Children.Add(lens);
         Children.Add(shadow);Children.Add(mask);Children.Add(tint);Children.Add(rim);
         legibility=new(tint,shadow,slim:slim,rim:rim);
@@ -95,6 +99,7 @@ internal sealed class GlassPlate : Grid
 
     void ClipLens()
     {
+        if(ownOutline){mask.Clip=null;return;}
         var clip=new RectangleGeometry(new Rect(mask.RenderSize),radius,radius);
         clip.Freeze();
         mask.Clip=clip;
