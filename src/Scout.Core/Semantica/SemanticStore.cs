@@ -946,21 +946,21 @@ public sealed partial class SemanticStore : IDisposable
         // Release our previous ownership before allocating a replacement. No two
         // searches/builds on this store run concurrently or retain old snapshots.
         searchSnapshot=null;
-        command.CommandText="SELECT count(*),coalesce(sum(512+4*(length(path)+length(root))),0) FROM semantic_documents WHERE profile=$profile";
+        command.CommandText="SELECT count(*),coalesce(sum(512+4*(length(path)+length(root))),0),coalesce(min(rowid),0),coalesce(max(rowid),0) FROM semantic_documents WHERE profile=$profile";
         command.Parameters.AddWithValue("$profile",profile);
-        long documents,metadata;
-        using(var row=command.ExecuteReader()){row.Read();documents=row.GetInt64(0);metadata=row.GetInt64(1);}
+        long documents,metadata;SnapshotSource source;
+        using(var row=command.ExecuteReader())
+        {row.Read();documents=row.GetInt64(0);metadata=row.GetInt64(1);source=new(db,transaction,identity,revision,isPreRevision,profile,dimension,documents,row.GetInt64(2),row.GetInt64(3));}
         double documentCountMs=timing.Elapsed.TotalMilliseconds;timing.Restart();
         // Every chunk of the profile, counted in the indexes alone: checking each vector's length here read the
         // whole table once just to reserve memory, and the read below checks it anyway. Only a budget
         // excess or a vector of another dimension needs the exact number.
-        command.CommandText="SELECT count(*) FROM semantic_documents d JOIN semantic_chunks c ON c.path COLLATE NOCASE=d.path WHERE d.profile=$profile";
-        command.Parameters.AddWithValue("$bytes",checked(dimension*4));
-        long count=Convert.ToInt64(command.ExecuteScalar());
+        long count=CountSnapshotChunks(source,token);
         long SnapshotBytes()=>checked(count*(dimension*4L+8)+metadata+((count+BlockRows-1)/BlockRows)*256+dimension*4L+4096);
         if(SnapshotBytes()>searchCacheBudget)
         {
-            command.CommandText+=" AND length(c.vector)=$bytes";
+            command.CommandText="SELECT count(*) FROM semantic_documents d JOIN semantic_chunks c ON c.path COLLATE NOCASE=d.path WHERE d.profile=$profile AND length(c.vector)=$bytes";
+            command.Parameters.AddWithValue("$bytes",checked(dimension*4));
             count=Convert.ToInt64(command.ExecuteScalar());
         }
         double vectorCountMs=timing.Elapsed.TotalMilliseconds;timing.Restart();
@@ -972,39 +972,17 @@ public sealed partial class SemanticStore : IDisposable
             probe=new(identity,revision,isPreRevision,documents,count);
             return null;
         }
-        var docs=new SnapshotDocument[(int)documents];var index=new Dictionary<string,int>(StringComparer.Ordinal);
-        Dictionary<string,int>? aliases=null;
+        var docs=new SnapshotDocument[(int)documents];var rowids=new long[(int)documents];
         command.CommandText="SELECT rowid,path,root FROM semantic_documents WHERE profile=$profile";
         int documentIndex=0;
         using(var rows=command.ExecuteReader())while(rows.Read())
-        {token.ThrowIfCancellationRequested();var path=rows.GetString(1);docs[documentIndex]=new(path,rows.GetString(2));index.Add(path,documentIndex++);}
+        {token.ThrowIfCancellationRequested();rowids[documentIndex]=rows.GetInt64(0);docs[documentIndex++]=new(rows.GetString(1),rows.GetString(2));}
+        Array.Sort(rowids,docs);
         var blocks=new VectorBlock[(int)((count+BlockRows-1)/BlockRows)];
         for(int b=0;b<blocks.Length;b++)
         {token.ThrowIfCancellationRequested();int length=(int)Math.Min(BlockRows,count-(long)b*BlockRows);blocks[b]=new(new float[checked(length*dimension)],new int[length],new int[length],0);}
         double metadataMs=timing.Elapsed.TotalMilliseconds;timing.Restart();
-        // Filter by profile and vector byte length directly in SQL using semantic_documents_profile
-        // and semantic_chunks_path_nocase_ordinal so unrelated profiles never load into RAM.
-        command.CommandText="SELECT c.path,c.ordinal,c.vector FROM semantic_documents d JOIN semantic_chunks c ON c.path COLLATE NOCASE=d.path WHERE d.profile=$profile AND length(c.vector)=$bytes";
-        int rowIndex=0;
-        using(var rows=command.ExecuteReader())while(rows.Read())
-        {
-            token.ThrowIfCancellationRequested();var path=rows.GetString(0);
-            if(!index.TryGetValue(path,out int document))
-            {
-                // Normally both tables retain the same spelling. Build the
-                // SQLite-compatible alias map only for an actual lookup miss.
-                aliases??=new Dictionary<string,int>(index,SnapshotPathComparer.Instance);
-                if(!aliases.TryGetValue(path,out document))continue;
-            }
-            if(rowIndex>=count)throw new InvalidOperationException("El snapshot semántico excede su reserva.");
-            var block=blocks[rowIndex/BlockRows];int slot=rowIndex%BlockRows;
-            // GetBytes delegates to GetStream on this provider. Our projection
-            // contains a composite-key ordinal but no chunk rowid, which can
-            // trigger schema/PK discovery for every row. Read the current BLOB
-            // directly once; retain only its copy in the bounded dense block.
-            var bytesValue=(byte[])rows.GetValue(2);Buffer.BlockCopy(bytesValue,0,block.Vectors,checked(slot*bytesValue.Length),bytesValue.Length);
-            block.Documents[slot]=document;block.Ordinals[slot]=rows.GetInt32(1);rowIndex++;
-        }
+        int rowIndex=ReadSnapshotVectors(source,rowids,blocks,count,token);
         for(int b=0;b<blocks.Length;b++)blocks[b]=blocks[b] with{Count=(int)Math.Clamp(rowIndex-(long)b*BlockRows,0,blocks[b].Documents.Length)};
         LastSnapshotTiming=new(revisionMs,documentCountMs,vectorCountMs,metadataMs,timing.Elapsed.TotalMilliseconds);
         token.ThrowIfCancellationRequested();

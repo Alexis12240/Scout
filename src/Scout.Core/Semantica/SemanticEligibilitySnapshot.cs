@@ -66,6 +66,42 @@ public sealed partial class IndexStore
 
     readonly object semanticEligibilityGate = new();
     CachedSemanticEligibilityCatalog? cachedSemanticEligibility;
+    const int MaxEligibilityPatchPaths = 512;
+    long semanticEligibilityReads;
+    /// <summary>How many times the whole catalog was read for this, not counting the ones that only reread what changed.</summary>
+    internal long SemanticEligibilityReads => Interlocked.Read(ref semanticEligibilityReads);
+    const string EligibilityColumns = """
+        SELECT f.path,f.name,f.root,f.stamp,f.bytes,f.body_chars,f.body_version,f.content_epoch,
+               i.native_id,i.created,v.native_serial
+        FROM files f
+        LEFT JOIN catalog_location l ON l.path=f.path
+        LEFT JOIN catalog_instance i ON i.id=l.file_id
+        LEFT JOIN catalog_volume v ON v.id=i.volume_id
+        WHERE f.body_has_text=1 AND f.body_stamp=f.stamp
+        """;
+    // Every batch of file changes publishes the same roots again as another array.
+    static bool SameRoots(string[]? a,string[]? b)=>ReferenceEquals(a,b)||a is not null&&b is not null&&a.AsSpan().SequenceEqual(b);
+    static SemanticEligibilitySnapshot.Entry ReadEligible(Microsoft.Data.Sqlite.SqliteDataReader r)
+        =>new(new IndexedDocument(r.GetString(0),r.GetString(1),r.GetString(2),r.GetInt64(3),r.GetInt64(4),r.GetInt32(5),r.GetInt32(6),r.GetInt32(7)),
+            r.IsDBNull(8)?null:r.GetString(8),r.IsDBNull(9)?0:r.GetInt64(9),r.IsDBNull(10)?null:r.GetString(10));
+
+    /// <summary>While Scout reads files the catalog changes every few seconds, and each search read all of it again.
+    /// Its change log says which paths moved: only those are read. Null when the log cannot account for every change.</summary>
+    CachedSemanticEligibilityCatalog? PatchSemanticEligibility(Microsoft.Data.Sqlite.SqliteConnection db,CachedSemanticEligibilityCatalog cached,long revision,long localMutation,CancellationToken token)
+    {
+        if(cached.AccessRootsRef is null||revision<=cached.Revision)return null;
+        var changed=MetadataChangeLog.Paths(db,"catalog_metadata_generation","catalog_metadata_changes",cached.Identity,cached.Revision,revision,MaxEligibilityPatchPaths,replacedInPlace:true);
+        if(changed is null)return null;
+        using var c=db.CreateCommand();using var cancel=token.Register(c.Cancel);
+        c.CommandText=EligibilityColumns+" AND f.path IN (SELECT value FROM json_each($paths))";
+        c.Parameters.AddWithValue("$paths",System.Text.Json.JsonSerializer.Serialize(changed));
+        // A search in progress still holds the previous catalog: it is copied, never edited.
+        var entries=new Dictionary<string,SemanticEligibilitySnapshot.Entry>(cached.Entries,cached.Entries.Comparer);
+        foreach(string path in changed)entries.Remove(path);
+        using(var r=c.ExecuteReader())while(r.Read())
+        {token.ThrowIfCancellationRequested();var entry=ReadEligible(r);entries[entry.Document.Path]=entry;}
+        return cached with{Revision=revision,LocalMutation=localMutation,Entries=entries,Documents=entries.Values.Select(e=>e.Document).ToArray()};
+    }
 
     public SemanticEligibilitySnapshot CreateSemanticEligibility(CancellationToken token=default)
     {
@@ -81,7 +117,7 @@ public sealed partial class IndexStore
             if(cached is not null
                 && cached.Revision==revision
                 && cached.LocalMutation==localMutation
-                && ReferenceEquals(cached.AccessRootsRef,currentAccess.Roots)
+                && SameRoots(cached.AccessRootsRef,currentAccess.Roots)
                 && string.Equals(cached.Identity,identity,StringComparison.Ordinal))
             {
                 return new SemanticEligibilitySnapshot(
@@ -106,7 +142,7 @@ public sealed partial class IndexStore
                 if(cached is not null
                     && cached.Revision==revision
                     && cached.LocalMutation==localMutation
-                    && ReferenceEquals(cached.AccessRootsRef,currentAccess.Roots)
+                    && SameRoots(cached.AccessRootsRef,currentAccess.Roots)
                     && string.Equals(cached.Identity,identity,StringComparison.Ordinal))
                 {
                     return new SemanticEligibilitySnapshot(
@@ -115,18 +151,18 @@ public sealed partial class IndexStore
                         new ContentAccessPolicy(cached.Roots,currentAccess.Exclusions),
                         Excluded);
                 }
+                if(cached is not null&&SameRoots(cached.AccessRootsRef,currentAccess.Roots)
+                    &&string.Equals(cached.Identity,identity,StringComparison.Ordinal)
+                    &&PatchSemanticEligibility(db,cached,revision,localMutation,token) is {} patched)
+                {
+                    Volatile.Write(ref cachedSemanticEligibility,patched);
+                    return new SemanticEligibilitySnapshot(patched.Entries,patched.Documents,new ContentAccessPolicy(patched.Roots,currentAccess.Exclusions),Excluded);
+                }
             }
 
+            Interlocked.Increment(ref semanticEligibilityReads);
             using var c=db.CreateCommand();
-            c.CommandText="""
-                SELECT f.path,f.name,f.root,f.stamp,f.bytes,f.body_chars,f.body_version,f.content_epoch,
-                       i.native_id,i.created,v.native_serial
-                FROM files f
-                LEFT JOIN catalog_location l ON l.path=f.path
-                LEFT JOIN catalog_instance i ON i.id=l.file_id
-                LEFT JOIN catalog_volume v ON v.id=i.volume_id
-                WHERE f.body_has_text=1 AND f.body_stamp=f.stamp
-                """;
+            c.CommandText=EligibilityColumns;
             using var cancel=token.Register(c.Cancel);
             var entriesDict=new Dictionary<string,SemanticEligibilitySnapshot.Entry>(StringComparer.OrdinalIgnoreCase);
             var docsList=new List<IndexedDocument>();
@@ -135,8 +171,7 @@ public sealed partial class IndexStore
             while(r.Read())
             {
                 token.ThrowIfCancellationRequested();
-                var document=new IndexedDocument(r.GetString(0),r.GetString(1),r.GetString(2),r.GetInt64(3),r.GetInt64(4),r.GetInt32(5),r.GetInt32(6),r.GetInt32(7));
-                var entry=new SemanticEligibilitySnapshot.Entry(document,r.IsDBNull(8)?null:r.GetString(8),r.IsDBNull(9)?0:r.GetInt64(9),r.IsDBNull(10)?null:r.GetString(10));
+                var entry=ReadEligible(r);var document=entry.Document;
                 if(entriesDict.TryAdd(document.Path,entry))
                 {
                     docsList.Add(document);
