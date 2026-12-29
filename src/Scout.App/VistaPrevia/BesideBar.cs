@@ -8,6 +8,9 @@ namespace Scout;
 /// user pinned keeps its place, so whatever opens later looks for the next free one.</summary>
 internal static class BesideBar
 {
+    /// <summary>Of its height, what a page needs to be of use.</summary>
+    const double LeastShare=0.75;
+
     /// <summary>Only at the sides of the bar, where nothing else is; null without room.</summary>
     internal static Point? Side(Rect bar,Size size,Rect area,double gap,IReadOnlyCollection<Rect> taken)
     {
@@ -37,25 +40,31 @@ internal static class BesideBar
     }
 
     /// <summary>What opens from another glass stays where that one was: it widens to both sides, and goes down only what it needs to
-    /// leave the bar in sight.</summary>
+    /// leave the bar in sight. With a little less room than it asks for, it is shorter instead of covering the bar.</summary>
     /// <param name="from">The glass it comes from.</param>
-    internal static (Point Corner,bool FromRight) InPlace(Rect from,Rect bar,Size size,Rect area,double gap,IReadOnlyCollection<Rect> taken)
+    internal static (Point Corner,bool FromRight,Size Size) InPlace(Rect from,Rect bar,Size size,Rect area,double gap,IReadOnlyCollection<Rect> taken)
     {
         var usual=Place(bar,size,area,gap,taken);
         var there=new Rect(usual.Corner,size);
         // It fits beside the bar, with the same corner as the other.
-        if(Covers(there,from)&&(there.Left>=bar.Right||there.Right<=bar.Left))return usual;
+        if(Covers(there,from)&&(there.Left>=bar.Right||there.Right<=bar.Left))return (usual.Corner,usual.FromRight,size);
         double middle=from.X+from.Width/2;
         // As far from the edge of the screen as from the bar, unless the other glass was already closer.
         double first=Math.Min(area.Left+gap,Math.Max(area.Left,from.Left)),last=Math.Max(area.Right-gap,Math.Min(area.Right,from.Right))-size.Width;
         double left=last<first?middle-size.Width/2:Math.Clamp(middle-size.Width/2,first,last),top=from.Y;
         if(left<bar.Right&&left+size.Width>bar.Left&&top<bar.Bottom+gap&&top+size.Height>bar.Top-gap)
-            top=bar.Bottom+gap+size.Height<=area.Bottom||bar.Top-gap-size.Height<area.Top?bar.Bottom+gap:bar.Top-gap-size.Height;
+        {
+            double below=area.Bottom-bar.Bottom-gap,above=bar.Top-gap-area.Top;
+            bool goesUp=below<size.Height&&above>below;
+            double room=goesUp?above:below;
+            if(room>=size.Height*LeastShare)size=new(size.Width,Math.Min(size.Height,room));
+            top=goesUp?bar.Top-gap-size.Height:bar.Bottom+gap;
+        }
         var at=new Rect(Inside(new(left,top),size,area),size);
         bool free=!taken.Any(other=>Covers(at,other)),clear=!Covers(at,bar);
         // Without room for it there, the usual place only if that one is better.
-        if(!free||!clear&&!Covers(there,bar))return usual;
-        return (at.TopLeft,middle<bar.X+bar.Width/2);
+        if(!free||!clear&&!Covers(there,bar))return (usual.Corner,usual.FromRight,there.Size);
+        return (at.TopLeft,middle<bar.X+bar.Width/2,size);
     }
 
     /// <summary>The nearest place where all of it is in sight.</summary>

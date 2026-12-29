@@ -30,7 +30,7 @@ internal sealed partial class WebWidgetWindow : Window
     readonly FocusFade focus=new();
     readonly WebWidgetState sizes;
     readonly PageIcons icons;
-    readonly Func<Size,double,Rect?,(Point Corner,bool FromRight)> place;
+    readonly Func<Size,double,Rect?,(Point Corner,bool FromRight,Size Size)> place;
     WebWidgetPage? page;
     IslandFrameClock frames;
     double growth,speed,closing=-1,closingFrom;
@@ -76,8 +76,8 @@ internal sealed partial class WebWidgetWindow : Window
     /// <summary>It was opened to sign in, and has not been able to yet.</summary>
     internal bool SigningIn{get=>signingIn;set{signingIn=value;if(value)Enter(null);ShowState();}}
 
-    /// <param name="place">Corner on the screen, in pixels, for a size in pixels, a scale and the glass it was opened from.</param>
-    internal WebWidgetWindow(WebWidgetDescriptor page,string profile,PageIcons icons,WebWidgetState sizes,Func<Size,double,Rect?,(Point,bool)> place)
+    /// <param name="place">Corner on the screen, in pixels, and the size that fits there, for a size in pixels, a scale and the glass it was opened from.</param>
+    internal WebWidgetWindow(WebWidgetDescriptor page,string profile,PageIcons icons,WebWidgetState sizes,Func<Size,double,Rect?,(Point,bool,Size)> place)
     {
         Page=page;this.icons=icons;this.sizes=sizes;this.place=place;
         Title="Scout · "+page.Title;
@@ -377,9 +377,10 @@ internal sealed partial class WebWidgetWindow : Window
     void Follow()
     {
         double scale=VisualTreeHelper.GetDpi(this).DpiScaleX;
-        var (corner,right)=PlaceFor(new Size((Width-Room*2)*scale,(Height-Room*2)*scale),scale);
+        var (corner,right,room)=PlaceFor(new Size((Width-Room*2)*scale,(Height-Room*2)*scale),scale);
         // The place is always on the screen of the bar; the size may be too much for it.
-        if(FitScreen(ScreenAt(new Rect(corner,new Size(2,2))),scale))(corner,right)=PlaceFor(new Size((Width-Room*2)*scale,(Height-Room*2)*scale),scale);
+        if(FitScreen(ScreenAt(new Rect(corner,new Size(2,2))),scale))(corner,right,room)=PlaceFor(new Size((Width-Room*2)*scale,(Height-Room*2)*scale),scale);
+        if(room.Height<(Height-Room*2)*scale-0.5)Height=Math.Floor(room.Height/scale)+Room*2;
         fromRight=right;
         SetWindowPos(Handle,IntPtr.Zero,(int)Math.Round(corner.X-Room*scale),(int)Math.Round(corner.Y-Room*scale),0,0,NoSize|NoZOrder|NoActivate);
         Pose(growth);

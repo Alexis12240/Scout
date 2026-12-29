@@ -307,13 +307,14 @@ internal static class Program
    {
     // From the widgets a wide page stays over the place they had, on either side, without covering the bar or leaving the screen.
     var chat=new Size(780,620);
-    foreach(var area in new[]{wide,laptop,small})foreach(double top in new[]{40.0,area.Bottom-110})
+    foreach(var area in new[]{wide,laptop,small})foreach(double top in new[]{40.0,Math.Round(area.Height*0.16),area.Bottom-110})
     {
      var bar=new Rect((area.Width-710)/2,top,710,74);
      var start=Scout.BesideBar.Place(bar,new(400,560),area,gap,[]);var widgets=new Rect(start.Corner,new Size(400,560));
-     var at=new Rect(Scout.BesideBar.InPlace(widgets,bar,chat,area,gap,[]).Corner,chat);
-     bool room=chat.Height+gap<=Math.Max(area.Bottom-bar.Bottom,bar.Top-area.Top);
-     if(!area.Contains(at)||room&&Scout.BesideBar.Covers(at,bar)||at.Left>widgets.Left||at.Right<widgets.Right-1)throw new Exception($"La página no se queda donde estaban los widgets en {area.Width}, barra en {top}: {at}, widgets {widgets}.");
+     var born=Scout.BesideBar.InPlace(widgets,bar,chat,area,gap,[]);var at=new Rect(born.Corner,born.Size);
+     double left=Math.Max(area.Bottom-bar.Bottom,bar.Top-area.Top)-gap;
+     if(left>=chat.Height*0.75&&at.Height!=Math.Min(chat.Height,left)||at.Width!=chat.Width)throw new Exception($"La página no toma el alto que cabe en {area.Width}, barra en {top}: {at}.");
+     if(!area.Contains(at)||left>=chat.Height*0.75&&Scout.BesideBar.Covers(at,bar)||at.Left>widgets.Left||at.Right<widgets.Right-1)throw new Exception($"La página no se queda donde estaban los widgets en {area.Width}, barra en {top}: {at}, widgets {widgets}.");
      var narrower=new Rect(Scout.BesideBar.InPlace(widgets,bar,page,area,gap,[]).Corner,page);
      if(start.Corner.Y==bar.Y&&narrower.TopLeft!=widgets.TopLeft)throw new Exception($"Una página que cabe junto a la barra cambia de esquina: {narrower}.");
     }

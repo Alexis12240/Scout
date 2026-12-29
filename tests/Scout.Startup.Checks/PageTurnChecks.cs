@@ -167,7 +167,7 @@ internal static partial class Program
                 int Alpha(double x){var one=new byte[4];icon!.CopyPixels(new Int32Rect((int)(icon.PixelWidth*x),icon.PixelHeight/2,1,1),one,4,0);return one[3];}
                 Check(icon is not null&&Alpha(0.08)>0&&Alpha(0.08)==Alpha(0.92),"turn: the icon that was pressed travels whole");
                 Check(both&&!gap,"turn: one is on screen before the other goes");
-                Check(!panel.IsOpen&&Get(window,"widgetsPanel") is null&&Get(small,"guest") is null&&frame.Badge.Opacity==1&&Browser().Size==whole.Size,"turn: the widgets are gone and the page is whole");
+                Check(!panel.IsOpen&&Get(window,"widgetsPanel") is null&&Get(small,"guest") is null&&frame.Badge.Opacity==1&&Browser().Width==whole.Width&&Within(Browser(),Glass()),"turn: the widgets are gone and the page is whole, inside its glass");
                 var bar=window.BarBounds;var bounds=new Rect(window.PointToScreen(bar.TopLeft),window.PointToScreen(bar.BottomRight));var ends=Glass();
                 Check(Scout.BesideBar.Covers(ends,widgets)&&ends.Left<=Math.Max(widgets.Left,0)+1&&!Scout.BesideBar.Covers(ends,bounds),$"turn: the page stays where the widgets were ({ends} from {widgets}, bar {bounds})");
 
