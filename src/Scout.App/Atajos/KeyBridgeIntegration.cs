@@ -92,7 +92,7 @@ public partial class MainWindow
             // helper cannot prove it, so the local capture stops right away.
             keyBridgePeer=lParam;keyBridgeActive=true;keyBridgeProtocol=Math.Max(1,value);keyBridgeSupportsHealth=value>=2;keyBridgeDirectActivation=value>=3;keyBridgeForegroundGrant=null;keyBridgeActivationResult=null;keyBridgeHeartbeat=DateTime.UtcNow;
             keyBridgeHandoffPending=keyBridgeSupportsHealth&&windowsKey is not null;if(!keyBridgeHandoffPending&&windowsKey is not null)StopLocalWindowsKey();
-            ScoutKeyBridgeProtocol.PostMessage(keyBridgePeer,ScoutKeyBridgeProtocol.Message,ScoutKeyBridgeProtocol.Packet(ScoutKeyBridgeProtocol.Ack,HoldTalks?1:0),hwnd);
+            ScoutKeyBridgeProtocol.PostMessage(keyBridgePeer,ScoutKeyBridgeProtocol.Message,ScoutKeyBridgeProtocol.Packet(ScoutKeyBridgeProtocol.Ack,keyBridgeProtocol>=ScoutKeyBridgeProtocol.HoldProtocol&&HoldTalks?1:0),hwnd);
             if(keyBridgeDirectActivation&&source is not null)ScoutKeyBridgeProtocol.PostMessage(keyBridgePeer,ScoutKeyBridgeProtocol.ActivationTargetMessage,source.Handle,hwnd);
             if(!keyBridgeReceiptRecorded&&System.Windows.Application.Current is App app&&app.StartupReceipt is {} receipt){keyBridgeReceiptRecorded=true;_=receipt.RecordAsync("keyboard-protected-ready");}
             if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;
