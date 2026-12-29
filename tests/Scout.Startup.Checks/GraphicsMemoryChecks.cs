@@ -53,8 +53,9 @@ internal static partial class Program
         {
             self.Refresh();
             Console.WriteLine($"INFO graphics {name}: private {self.PrivateMemorySize64/1048576.0:F0} MB, managed {GC.GetTotalMemory(false)/1048576.0:F0} MB, card {committed("Total Committed"):F0} MB; tints {tints.Count}, alive {tints.Count(one=>one.IsAlive)}; {frames} frames; collections {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}");
+            Console.WriteLine($"INFO graphics {name}: textures alive {GraphicsLedger.AliveMb:F1} MB, most {GraphicsLedger.PeakMb:F1}; asked for {GraphicsLedger.Made} ({GraphicsLedger.MadeMb:F0} MB) of {GraphicsLedger.Sizes} sizes, {GraphicsLedger.Devices} devices; {GraphicsLedger.Largest(9)}");
         }
-        async Task Part(string name,Func<Task> act){frames=0;await act();Tell(name);}
+        async Task Part(string name,Func<Task> act){frames=0;GraphicsLedger.Restart();await act();Tell(name);}
         try
         {
             film.Start();
@@ -77,7 +78,7 @@ internal static partial class Program
             var plate=Get(small,"glass")!;lenses.Add((FrameworkElement)Get(plate,"lens")!);
             async Task Open(){await (Task)Call(window,"OpenWebWindow",page,page.Url)!;await Until(()=>(bool)Get(small,"AtRest")!,"the page is still");}
             async Task Close(){small.Leave();await Until(()=>!small.IsVisible,"the page is gone");}
-            await Open();await Close();Tell("page once");
+            await Open();await Close();Tell("page once");Console.WriteLine($"INFO graphics page glass: {((FrameworkElement)Get(plate,"lens")!).Effect}, screen {SystemParameters.PrimaryScreenWidth}x{SystemParameters.PrimaryScreenHeight}, duplicating {((Scout.Glass.DesktopFrameStream)Get(glass,"stream")!).IsDuplicating}");
             await Part("page 15 times",async()=>{for(int i=0;i<15;i++){await Open();await Task.Delay(100);await Close();}});
             await Open();
             await Part("page 20 s over a film",()=>Task.Delay(20000));
