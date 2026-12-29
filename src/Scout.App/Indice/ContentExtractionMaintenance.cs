@@ -23,6 +23,8 @@ public partial class MainWindow
         {
             return;
         }
+        // Transcribing keeps the graphics card or half the processor busy: not from the battery.
+        store.TranscriptionWaits ??= () => settings.Media.AsrEnabled && ResourceGovernor.Unplugged;
         try
         {
             var result = await backgroundMaintenance.RunAsync(

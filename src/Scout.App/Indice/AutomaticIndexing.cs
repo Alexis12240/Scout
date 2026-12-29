@@ -43,7 +43,7 @@ public partial class MainWindow
     async Task RunAutomaticSemanticsCore()
     {
         if(exiting||catalogConfigurationChanging||ManualInitialization||!indexReady||!settings.SemanticEnabled||paused||settings.SemanticAutomaticPaused||
-            automaticSemanticFailed||automaticSemanticRunning||!automaticSemanticRequested||semanticBusy||queryBusy||ForegroundRecentlyActive||systemResume.ShouldDeferBackgroundWork||checkingSemanticProfile||automaticWork.State==AutomaticWorkState.WaitingRetry)return;
+            automaticSemanticFailed||automaticSemanticRunning||!automaticSemanticRequested||semanticBusy||queryBusy||ForegroundRecentlyActive||systemResume.ShouldDeferBackgroundWork||checkingSemanticProfile||automaticWork.State==AutomaticWorkState.WaitingRetry||EngineRests())return;
         ResourceGovernor.Process.SetPerformanceMode(settings.SemanticMode);
         try
         {
