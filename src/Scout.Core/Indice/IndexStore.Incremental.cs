@@ -307,9 +307,17 @@ public sealed partial class IndexStore
             active = skip;
             return true;
         }
+        if (Changing.ShouldWait(path, stamp))
+        {
+            active = new BlockedExtractionSkip(stamp, bytes, epoch, expectedVersion, "still_changing", nowMs + 60_000);
+            return true;
+        }
         active = null;
         return false;
     }
+
+    /// <summary>Files that another program keeps rewriting wait their turn instead of being read over and over.</summary>
+    public ChangingFiles Changing { get; init; } = new();
 
     void RecordTerminalSkip(string path, string transition, string reason, long stamp, long bytes, int epoch, int expectedVersion, bool writeScanIssue, long retryUntilMs = 0)
     {
@@ -520,6 +528,7 @@ public sealed partial class IndexStore
                         finished.Add(candidate.Path);
                         continue;
                     }
+                    Changing.ReadStarted(candidate.Path, revision.Document.Stamp);
                     wave.Add((candidate.Path, priority, revision));
                 }
                 if (wave.Count == 0) break;

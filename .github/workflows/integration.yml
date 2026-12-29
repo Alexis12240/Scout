@@ -127,6 +127,11 @@ jobs:
         if: always()
         timeout-minutes: 8
         run: dotnet run --project tests/Scout.Startup.Checks -c Release
+      # El modelo ocupa cientos de megas: una pasada que no encuentra nada que leer no lo carga.
+      - name: Model stays unloaded with nothing to read
+        if: always()
+        timeout-minutes: 4
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --quiet-engine
       # La lista abierta se actualiza sola cuando un archivo cambia, también con resultados por significado.
       - name: Open list follows the files
         if: always()

@@ -96,6 +96,10 @@ public sealed class SearchTelemetry
     readonly UiBucket showToPaint = new();
     readonly int capacity;
 
+    /// <summary>Only what was measured since this run began. The outer telemetry also carries what earlier
+    /// runs saved, from other versions too, so a slow week long gone would still look like today.</summary>
+    public SearchTelemetry? ThisRun { get; }
+
     sealed class Bucket
     {
         public long Samples, Completed, Cancelled, Failed;
@@ -109,16 +113,20 @@ public sealed class SearchTelemetry
         public readonly Queue<double> Recent = new();
     }
 
-    public SearchTelemetry(int windowSize = 512)
+    public SearchTelemetry(int windowSize = 512) : this(windowSize, separateRun: true) { }
+
+    SearchTelemetry(int windowSize, bool separateRun)
     {
         if (windowSize is < 1 or > 4096) throw new ArgumentOutOfRangeException(nameof(windowSize));
         capacity = windowSize;
+        if (separateRun) ThisRun = new(windowSize, separateRun: false);
     }
 
     public void Record(SearchStage stage, double milliseconds, int? candidates = null, SearchOutcome outcome = SearchOutcome.Completed)
     {
         if (!Enum.IsDefined(stage) || !Enum.IsDefined(outcome)) throw new ArgumentOutOfRangeException(nameof(stage));
         if (!double.IsFinite(milliseconds) || milliseconds < 0 || candidates < 0) throw new ArgumentOutOfRangeException(nameof(milliseconds));
+        ThisRun?.Record(stage, milliseconds, candidates, outcome);
         lock (sync)
         {
             if (!stages.TryGetValue(stage, out var bucket)) stages.Add(stage, bucket = new());
@@ -168,6 +176,7 @@ public sealed class SearchTelemetry
             completeMs,
             candidates);
 
+        ThisRun?.RecordTiming(scope, outcome, debounceMs, launcherMs, firstMs, localFirstMs, completeMs, candidates, sample.TimestampUtc);
         lock (sync)
         {
             history.Enqueue(sample);
@@ -176,11 +185,16 @@ public sealed class SearchTelemetry
     }
 
     /// <summary>Records a UI dispatcher responsiveness probe latency and updates micro-lag/stall counters.</summary>
-    public void RecordUiBeat(double milliseconds) => RecordUiSample(dispatcherLoop, milliseconds, countHistogram: true);
+    public void RecordUiBeat(double milliseconds)
+    {
+        ThisRun?.RecordUiBeat(milliseconds);
+        RecordUiSample(dispatcherLoop, milliseconds, countHistogram: true);
+    }
 
     /// <summary>Records synchronous <c>ShowScout</c> latency and optional time until first painted frame.</summary>
     public void RecordShowWindow(double showMs, double? paintMs = null)
     {
+        ThisRun?.RecordShowWindow(showMs, paintMs);
         RecordUiSample(showWindow, showMs, countHistogram: true);
         if (paintMs is double p) RecordUiSample(showToPaint, p, countHistogram: true);
     }

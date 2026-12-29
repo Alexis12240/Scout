@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2338 (`es-MX` / `en-US`)  
-- `Scout.App`: 1919 claves
+**Total de claves sincronizadas:** 2339 (`es-MX` / `en-US`)  
+- `Scout.App`: 1920 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1128,7 +1128,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Telemetry.Interactive` | `Scout.App` | `TelemetryInteractive` | Interactiva completa (incluye debounce y espera híbrida) | Full interactive (includes debounce and hybrid wait) |
 | `Telemetry.Background` | `Scout.App` | `TelemetryBackground` | Actualización en segundo plano | Background refresh |
 | `Telemetry.Stage` | `Scout.App` | `TelemetryStage` | {0}: p50 {1} · p95 {2} · ventana {3} completadas · canceladas {4} · fallidas {5} · candidatos última {6} | {0}: p50 {1} · p95 {2} · window {3} completed · cancelled {4} · failed {5} · last candidates {6} |
-| `Telemetry.Header` | `Scout.App` | `TelemetryHeader` | Medición de esta sesión (ventana máxima 128 por vía; no certifica objetivos):<br> | This session's measurements (at most 128 per path; does not certify targets):<br> |
+| `Telemetry.Header` | `Scout.App` | `TelemetryHeader` | Medición de esta sesión (ventana máxima 512 por vía; no certifica objetivos):<br> | This session's measurements (at most 512 per path; does not certify targets):<br> |
+| `Telemetry.SavedHeader` | `Scout.App` | `TelemetrySavedHeader` | Historial guardado (suma sesiones y versiones anteriores de Scout; no dice cómo va hoy):<br> | Saved history (adds up earlier sessions and versions of Scout; it does not say how today is going):<br> |
 | `Telemetry.Repairs` | `Scout.App` | `TelemetryRepairs` | <br>Reparaciones sin texto nuevo: {0} · texto anterior conservado; se reintenta al cambiar archivo o extractor. | <br>Repairs without new text: {0} · previous text kept; retried when the file or extractor changes. |
 | `Command.VolumeAt` | `Scout.Core` | `CommandVolumeAt` | Volumen al {0}% | Volume at {0}% |
 | `Command.VolumeDetail` | `Scout.Core` | `CommandVolumeDetail` | Ajusta el volumen del dispositivo predeterminado. | Adjust the default device's volume. |
@@ -1535,7 +1536,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Semantic.Details.Timing` | `Scout.App` | `SemanticDetailsTiming` | Último microlote del motor: {0}<br>Tiempo transcurrido: {1}<br>Restante estimado: {2}<br>Velocidad estimada: {3} fragmentos/s<br>Con error en este lote: {4} | Last engine micro-batch: {0}<br>Elapsed time: {1}<br>Estimated remaining: {2}<br>Estimated speed: {3} fragments/s<br>Errors in this batch: {4} |
 | `Semantic.Details.Config` | `Scout.App` | `SemanticDetailsConfig` | Última actividad: {0}<br>Modo: {1}<br>Alcance elegido: {2} (se aplica al plan nuevo) | Last activity: {0}<br>Mode: {1}<br>Selected scope: {2} (applies to new plan) |
 | `Semantic.Details.Worker` | `Scout.App` | `SemanticDetailsWorker` | Dispositivo: {0}<br>Política de alimentación: {1}<br>Memoria del motor: {2}<br>Última sesión: {3}<br>Motor: {4}<br>Perfil: {5}<br>Modelo: {6}<br>Índice: {7} | Device: {0}<br>Power policy: {1}<br>Engine memory: {2}<br>Last session: {3}<br>Engine: {4}<br>Profile: {5}<br>Model: {6}<br>Index: {7} |
-| `Semantic.Details.Process` | `Scout.App` | `SemanticDetailsProcess` | PID propio: {0}<br>RAM del árbol del motor: {1}<br>RAM del lanzador: {2:F0} MB (puede existir un intérprete hijo)<br>Python: {3}<br>Último error: {4}<br>Diagnóstico del proceso: {5} | Own PID: {0}<br>Engine process tree RAM: {1}<br>Launcher RAM: {2:F0} MB (a child interpreter may exist)<br>Python: {3}<br>Last error: {4}<br>Process diagnostics: {5} |
+| `Semantic.Details.Process` | `Scout.App` | `SemanticDetailsProcess` | PID del motor de significado: {0} (es un proceso aparte; no es la ventana)<br>RAM del motor de significado: {1}<br>RAM de su proceso principal: {2:F0} MB<br>RAM de la ventana de Scout: {6:F0} MB<br>Python: {3}<br>Último error: {4}<br>Diagnóstico del proceso: {5} | Meaning engine PID: {0} (a separate process; not the window)<br>Meaning engine RAM: {1}<br>Its main process RAM: {2:F0} MB<br>Scout window RAM: {6:F0} MB<br>Python: {3}<br>Last error: {4}<br>Process diagnostics: {5} |
 | `Backdrop.NotRequested` | `Scout.App` | `BackdropNotRequested` | No solicitado | Not requested |
 | `Backdrop.AcrylicAccepted` | `Scout.App` | `BackdropAcrylicAccepted` | Acrylic activo · DWM tipo {0} · composición NC {1} · tinte {2}% | Acrylic active · DWM type {0} · NC composition {1} · tint {2}% |
 | `Backdrop.SolidSelected` | `Scout.App` | `BackdropSolidSelected` | Fondo sólido seleccionado | Solid background selected |
@@ -1563,7 +1564,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Telemetry.NoSampleSaved` | `Scout.App` | `TelemetryNoSampleSaved` | Aún sin guardar muestra | No sample saved yet |
 | `Telemetry.LocalSaved` | `Scout.App` | `TelemetryLocalSaved` | Agregados locales guardados · sin consultas, rutas ni extractos | Local aggregates saved · no queries, paths or excerpts |
 | `Telemetry.LocalSaveFailed` | `Scout.App` | `TelemetryLocalSaveFailed` | No se pudieron guardar los agregados; muestra en memoria disponible | Could not save aggregates; in-memory sample remains available |
-| `Telemetry.TimingHeader` | `Scout.App` | `TelemetryTimingHeader` | <br>Desglose persistido por etapa (ventana 128; tiempos reales sin debounce salvo Debounce):<br> | <br>Persisted stage breakdown (window 128; execution times excluding debounce except Debounce):<br> |
+| `Telemetry.TimingHeader` | `Scout.App` | `TelemetryTimingHeader` | <br>Desglose de esta sesión por etapa (ventana 512; tiempos reales sin debounce salvo Debounce):<br> | <br>This session's stage breakdown (window 512; execution times excluding debounce except Debounce):<br> |
 | `Telemetry.TimingRow` | `Scout.App` | `TelemetryTimingRow` | {0} ({1} muestras · {2} completadas · {3} canceladas): Debounce {4} · Launcher {5} · First {6} · LocalFirst {7} · Complete {8} | {0} ({1} samples · {2} completed · {3} cancelled): Debounce {4} · Launcher {5} · First {6} · LocalFirst {7} · Complete {8} |
 | `Telemetry.ScopeAll` | `Scout.App` | `TelemetryScopeAll` | Todas | All |
 | `Telemetry.ScopeTyped` | `Scout.App` | `TelemetryScopeTyped` | Escritura rápida | Typed |
