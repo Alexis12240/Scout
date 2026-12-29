@@ -149,7 +149,7 @@ internal static partial class Program
                 await both.WarmUpAsync(new(LiveLanguage:"es"));
                 await both.StartListeningAsync(new(LiveLanguage:"es"));await Task.Delay(3300);
                 clock.Restart();var final=await both.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
-                Console.WriteLine($"careful hearing: final text {clock.Elapsed.TotalSeconds:0.00}s after stopping «{final?.Text}»");
+                double whole=clock.Elapsed.TotalSeconds;Console.WriteLine($"careful hearing: final text {whole:0.00}s after stopping «{final?.Text}»");
                 Check(events>0&&final?.Text.Contains("qué puede hacer tu país por ti",StringComparison.OrdinalIgnoreCase)==true,"careful hearing: the words appear live and the phrase ends right");
                 // With the silence that ends an order, it has already begun when Scout stops listening.
                 float[] paused=[..voice[..48000],..new float[32000]];
@@ -159,8 +159,10 @@ internal static partial class Program
                     await pausing.StartListeningAsync(new(LiveLanguage:"es"));await Task.Delay(4900);
                     bool began=typeof(DictationController).GetField("ahead",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(pausing) is not null;
                     clock.Restart();final=await pausing.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
-                    Console.WriteLine($"careful hearing: after a pause, final text {clock.Elapsed.TotalSeconds:0.00}s after stopping «{final?.Text}» (began before {began})");
+                    double waited=clock.Elapsed.TotalSeconds;Console.WriteLine($"careful hearing: after a pause, final text {waited:0.00}s after stopping «{final?.Text}» (began before {began})");
                     Check(began&&final?.Text.Contains("qué puede hacer tu país por ti",StringComparison.OrdinalIgnoreCase)==true,"careful hearing: it begins in the silence, before Scout stops listening");
+                    // Two seconds of silence: if the last words of the live engine made it begin again, nothing would be gained.
+                    Check(waited<whole,$"careful hearing: and that is time gained ({waited:0.00}s, {whole:0.00}s without the pause)");
                 }
                 await careful.RemoveProgramsAsync();
             }
