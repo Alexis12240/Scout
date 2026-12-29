@@ -92,7 +92,7 @@ public partial class MainWindow
             // helper cannot prove it, so the local capture stops right away.
             keyBridgePeer=lParam;keyBridgeActive=true;keyBridgeProtocol=Math.Max(1,value);keyBridgeSupportsHealth=value>=2;keyBridgeDirectActivation=value>=3;keyBridgeForegroundGrant=null;keyBridgeActivationResult=null;keyBridgeHeartbeat=DateTime.UtcNow;
             keyBridgeHandoffPending=keyBridgeSupportsHealth&&windowsKey is not null;if(!keyBridgeHandoffPending&&windowsKey is not null)StopLocalWindowsKey();
-            ScoutKeyBridgeProtocol.PostMessage(keyBridgePeer,ScoutKeyBridgeProtocol.Message,new IntPtr(ScoutKeyBridgeProtocol.Ack),hwnd);
+            ScoutKeyBridgeProtocol.PostMessage(keyBridgePeer,ScoutKeyBridgeProtocol.Message,ScoutKeyBridgeProtocol.Packet(ScoutKeyBridgeProtocol.Ack,HoldTalks?1:0),hwnd);
             if(keyBridgeDirectActivation&&source is not null)ScoutKeyBridgeProtocol.PostMessage(keyBridgePeer,ScoutKeyBridgeProtocol.ActivationTargetMessage,source.Handle,hwnd);
             if(!keyBridgeReceiptRecorded&&System.Windows.Application.Current is App app&&app.StartupReceipt is {} receipt){keyBridgeReceiptRecorded=true;_=receipt.RecordAsync("keyboard-protected-ready");}
             if(tray is not null)tray.Text="Scout · "+PrimaryShortcut;
@@ -103,6 +103,9 @@ public partial class MainWindow
             else if(operation==ScoutKeyBridgeProtocol.Heartbeat){keyBridgeHeartbeat=DateTime.UtcNow;keyBridgeRenewals=value;CompleteKeyBridgeHandoff();SaveKeyBridgeHealth();}
             else if(operation==ScoutKeyBridgeProtocol.Pending)keyBridgePending=value;
             else if(operation==ScoutKeyBridgeProtocol.ForegroundGrant)keyBridgeForegroundGrant=value!=0;
+            else if(operation==ScoutKeyBridgeProtocol.HoldStarted)HearHeldKey(WindowsHold.Started);
+            else if(operation==ScoutKeyBridgeProtocol.HoldReleased)HearHeldKey(WindowsHold.Released);
+            else if(operation==ScoutKeyBridgeProtocol.HoldBroken)HearHeldKey(WindowsHold.Broken);
             else if(operation==ScoutKeyBridgeProtocol.ActivationResult)keyBridgeActivationResult=value;
             else if(operation==ScoutKeyBridgeProtocol.Tap||keyBridgeDirectActivation&&operation is ScoutKeyBridgeProtocol.TapShow or ScoutKeyBridgeProtocol.TapHide)
             {

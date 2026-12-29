@@ -62,6 +62,23 @@ internal static partial class Program
             PostMessage(target.Handle,message,new IntPtr(12|(3<<8)),fake.Handle);
             await System.Threading.Tasks.Task.Delay(80);
             Check((int)Get(window,"keyBridgeProtocol")! ==4&&(int)Get(window,"keyBridgeChannelFailures")! ==3,"protocol 4 identifies registered-hotkey activation and reports native delivery failures separately");
+            // The helper of before cannot tell how long the key lasts; the new one does, if Scout asks for it.
+            Check((bool)Get(window,"KeyBridgeIsOld")!,"a helper that cannot tell when the key is held is known as old");
+            int asked=-1;
+            fake.AddHook((IntPtr hwnd,int msg,IntPtr wp,IntPtr lp,ref bool handled)=>{if((uint)msg==message&&lp==target.Handle&&(wp.ToInt32()&255)==2)asked=wp.ToInt32()>>8;return IntPtr.Zero;});
+            PostMessage(target.Handle,message,new IntPtr(1|(5<<8)),fake.Handle);
+            await System.Threading.Tasks.Task.Delay(80);
+            Check(!(bool)Get(window,"KeyBridgeIsOld")!&&asked==1,"protocol 5 is asked to tell when the key is held");
+            bool visible=window.IsVisible;
+            PostMessage(target.Handle,message,new IntPtr(13),fake.Handle);
+            await System.Threading.Tasks.Task.Delay(120);
+            Check((bool)Get(window,"heldToTalk")!&&(bool)Get(window,"talkHeld")!&&window.IsVisible==visible,"the held key of the helper listens without opening the bar");
+            PostMessage(target.Handle,message,new IntPtr(15),fake.Handle);
+            await System.Threading.Tasks.Task.Delay(300);
+            Check(!(bool)Get(window,"heldToTalk")!&&!(bool)Get(window,"talkHeld")!&&!(bool)Get(window,"IsDictationActive")!,"another key with it stops the listening");
+            PostMessage(target.Handle,message,new IntPtr(14),fake.Handle);
+            await System.Threading.Tasks.Task.Delay(80);
+            Check(!(bool)Get(window,"heldToTalk")!,"a release that began nothing does nothing");
             Call(window,"StopKeyBridge");
             Check(stopped&&Get(window,"keyBridgeTarget") is null&&!(bool)Get(window,"keyBridgeActive")!,"shutdown sends bounded stop before destroying the receiver and clears bridge ownership");
         }

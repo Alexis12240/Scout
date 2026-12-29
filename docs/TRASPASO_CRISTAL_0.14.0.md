@@ -520,6 +520,7 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 - Se cambian en Ajustes, Atajos. Dos acciones no comparten teclas: Ajustes dice de quién son y ofrece intercambiarlas.
 - «En todo Windows» pide las teclas a Windows (`HotkeyRegistrations`, números desde 1000). Lo que actúa sobre un resultado solo sirve dentro de Scout.
 - Hablarle a Scout es la acción `ShortcutMap.Talk`, `Ctrl+Mayús+Espacio` en todo Windows. Un toque hace lo mismo que el micrófono de la barra.
+- **Mantener la tecla Windows** 0.4 s también le habla (lo eligió Alexis el 29 de diciembre; `Ctrl+Mayús+Espacio` se queda como alternativa). Solo con «Tecla Windows» encendida, y se apaga en Ajustes, Atajos. Soltarla después de hablar termina; soltarla antes deja que escuche hasta que se calla. Con otra tecla vuelve a ser de Windows y deja de escuchar. La tecla está retenida, así que nadie puede mirar si sigue abajo: lo dice `WindowsKey`, desde Scout o desde el auxiliar (avisos 13 a 15, protocolo 5). Un auxiliar anterior solo conoce el toque: Ajustes ofrece «Actualizar», que pide permiso de administrador.
 - Con `Ctrl` sostenido medio segundo, cada icono de la barra enseña su tecla. Falta verlo sobre cristal real.
 - Se rechazan las letras solas, `Ctrl+Alt` con una letra (es AltGr) y copiar, pegar y parecidas.
 
