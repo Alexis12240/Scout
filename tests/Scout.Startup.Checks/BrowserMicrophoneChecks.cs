@@ -1,0 +1,92 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+using Scout;
+using Scout.Core;
+using Windows.Media.Control;
+
+internal static partial class Program
+{
+    /// <summary>Chrome opens the microphone while music plays in a page of Scout, in another program and in Chrome itself:
+    /// --browser-microphone folder recording.wav</summary>
+    static int RunBrowserMicrophone(string[] command)
+    {
+        int result=1;
+        var dispatcher=Dispatcher.CurrentDispatcher;
+        dispatcher.BeginInvoke(async()=>
+        {
+            try{await BrowserMicrophone(command[1],command[2]);Console.WriteLine($"PASS browser microphone {checks}");result=0;}
+            catch(Exception error){Console.Error.WriteLine(error);}
+            dispatcher.InvokeShutdown();
+        });
+        Dispatcher.Run();
+        return result;
+    }
+
+    static async Task BrowserMicrophone(string home,string wave)
+    {
+        string chrome=new[]{Environment.SpecialFolder.ProgramFiles,Environment.SpecialFolder.ProgramFilesX86,Environment.SpecialFolder.LocalApplicationData}
+            .Select(folder=>Path.Combine(Environment.GetFolderPath(folder),"Google","Chrome","Application","chrome.exe")).First(File.Exists);
+        string root=Path.Combine(home,"navegador");Directory.CreateDirectory(root);File.Copy(wave,Path.Combine(root,"song.wav"),true);
+        ScoutSettings.ConfigureDataDirectory(Path.Combine(root,"datos"));
+        // A page that plays a song and says so to Windows, as the music services do.
+        File.WriteAllText(Path.Combine(root,"song.html"),"""
+            <!doctype html><title>Song</title><audio id=song src=song.wav loop autoplay></audio>
+            <script>navigator.mediaSession.metadata=new MediaMetadata({title:"Song",artist:"Somebody"});for(const what of["play","pause"])navigator.mediaSession.setActionHandler(what,()=>song[what]())</script>
+            """);
+        // A page that takes the microphone after a while, for a while.
+        File.WriteAllText(Path.Combine(root,"talk.html"),"""
+            <!doctype html><title>Talk</title>
+            <script>setTimeout(async()=>{const taken=await navigator.mediaDevices.getUserMedia({audio:true});setTimeout(()=>taken.getTracks().forEach(track=>track.stop()),8000)},9000)</script>
+            """);
+        string Page(string name)=>new Uri(Path.Combine(root,name)).AbsoluteUri;
+        Process Chrome(string profile,params string[] pages)=>Process.Start(new ProcessStartInfo(chrome,["--user-data-dir="+Path.Combine(root,profile),"--no-first-run","--no-default-browser-check","--autoplay-policy=no-user-gesture-required","--use-fake-ui-for-media-stream","--new-window",..pages.Select(Page)]){UseShellExecute=false})!;
+        async Task<bool> Reaches(Func<bool> ready,double seconds=25){for(var end=DateTime.UtcNow.AddSeconds(seconds);!await Task.Run(ready);await Task.Delay(100))if(DateTime.UtcNow>end)return false;return true;}
+        var media=await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+        void Tell(string when)
+        {
+            var programs=new RunningPrograms();
+            Console.WriteLine($"-- {when}: microphone [{string.Join(", ",MicrophoneUsers.Now().Select(id=>$"{programs.Name(id)} {id} of {programs.Root(id)}"))}]");
+            foreach(var sound in OtherSounds.Now())Console.WriteLine($"   {sound.Volume:0.000} playing={sound.Playing} speaking={sound.Speaking} {sound.Program}");
+            foreach(var session in media.GetSessions())Console.WriteLine($"   media {session.SourceAppUserModelId} {session.GetPlaybackInfo().PlaybackStatus}");
+        }
+        async Task Case(string name,string program,Func<Process> open)
+        {
+            float Volume()=>OtherSounds.Now().FirstOrDefault(sound=>sound.Playing&&sound.Program.Contains(program,StringComparison.OrdinalIgnoreCase))?.Volume??-1;
+            var talking=open();
+            try
+            {
+                Check(await Reaches(()=>Math.Abs(Volume()-1)<.02f),$"browser, {name}: the music plays");Tell("before");
+                Check(await Reaches(()=>MicrophoneUsers.Now().Count>0),$"browser, {name}: Chrome takes the microphone");
+                var clock=Stopwatch.StartNew();
+                bool low=await Reaches(()=>Math.Abs(Volume()-MusicDucking.Left)<.02f,5);Tell("during");
+                Check(low,$"browser, {name}: the music goes down ({clock.ElapsedMilliseconds} ms)");
+                Check(await Reaches(()=>MicrophoneUsers.Now().Count==0),$"browser, {name}: Chrome leaves the microphone");clock.Restart();
+                bool back=await Reaches(()=>Math.Abs(Volume()-1)<.02f,5);Tell("after");
+                Check(back,$"browser, {name}: and it comes back ({clock.ElapsedMilliseconds} ms)");
+            }
+            finally{talking.Kill(true);await Task.Delay(1500);}
+        }
+        MicrophoneUsers.Watch(true);
+        try
+        {
+            using(var player=Process.Start(new ProcessStartInfo("powershell",["-NoProfile","-Command",$"$p=New-Object System.Media.SoundPlayer '{wave}';$p.PlayLooping();Start-Sleep 120"]){UseShellExecute=false})!)
+                try{await Case("music in another program","powershell",()=>Chrome("one","talk.html"));}finally{player.Kill(true);}
+
+            var view=new WebView2();
+            var window=new Window{Content=view,Width=300,Height=200,ShowInTaskbar=false,ShowActivated=false};window.Show();
+            await view.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null,Path.Combine(root,"paginas"),new("--autoplay-policy=no-user-gesture-required")));
+            view.CoreWebView2.Navigate(Page("song.html"));
+            try{await Case("music in a page of Scout","msedgewebview2",()=>Chrome("two","talk.html"));}finally{view.Dispose();window.Close();await Task.Delay(1500);}
+
+            await Case("music in Chrome too","chrome",()=>Chrome("three","song.html","talk.html"));
+        }
+        finally{MicrophoneUsers.Watch(false);OtherSounds.Music.Finish(TimeSpan.FromSeconds(2));}
+    }
+}

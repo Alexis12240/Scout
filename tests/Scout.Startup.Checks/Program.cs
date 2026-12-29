@@ -33,6 +33,7 @@ internal static partial class Program
         if(command.FirstOrDefault()=="--multimodal")return RunMultimodal(command);
         if(command.FirstOrDefault()=="--dictation")return RunDictationChecks(command);
         if(command.FirstOrDefault()=="--microphone-sound")return RunMicrophoneSound(command);
+        if(command.FirstOrDefault()=="--browser-microphone")return RunBrowserMicrophone(command);
         if(command.FirstOrDefault()=="--hold-microphone")return HoldMicrophone(command[1]);
         if(command.FirstOrDefault()=="--dictation-live")return RunLiveDictationChecks(command);
         if(command.FirstOrDefault()=="--microphone")return RunMicrophoneChecks(command);
