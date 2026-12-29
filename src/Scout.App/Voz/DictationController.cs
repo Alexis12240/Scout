@@ -43,6 +43,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     readonly IMicrophoneCapture capture;
     readonly SemaphoreSlim workerGate = new(1, 1);
     readonly object sessionSync = new();
+    Task microphone = Task.CompletedTask; // Guarded by sessionSync.
 
     Process? workerProcess;
     ProcessResourceJob? workerJob;
@@ -173,32 +174,8 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             return;
         }
 
-        // Fail fast before opening the microphone if speech assets are missing so the user
-        // receives immediate feedback instead of speaking and failing only after Stop.
-        DictationWorkerInit? resolvedAssets;
-        try
-        {
-            resolvedAssets = assetResolver(options);
-        }
-        catch
-        {
-            resolvedAssets = null;
-        }
-
-        if (workerProcess is not { HasExited: false })
-        {
-            if (resolvedAssets is null)
-            {
-                var (errSession, errRev) = gate.BeginSession();
-                var errEvt = new DictationEvent(errSession, errRev, DictationState.Error, string.Empty, IsFinal: true, ErrorCode: "speech_runtime_unavailable");
-                gate.TryAccept(errEvt);
-                EventRaised?.Invoke(errEvt);
-                return;
-            }
-        }
-
         CancellationTokenSource localCts;
-        CancellationTokenSource localPartialCts;
+        CancellationToken sessionToken, partialToken;
         long sessionId;
         long startRev;
         lock (sessionSync)
@@ -206,11 +183,36 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             ObjectDisposedException.ThrowIf(disposed, this);
             activeOptions = options;
             (sessionId, startRev) = gate.BeginSession();
-            sessionCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            sessionCts = localCts = CancellationTokenSource.CreateLinkedTokenSource(token);
             partialCts = CancellationTokenSource.CreateLinkedTokenSource(sessionCts.Token);
-            localCts = sessionCts;
-            localPartialCts = partialCts;
+            sessionToken = sessionCts.Token;
+            partialToken = partialCts.Token;
             sessionClock.Restart();
+        }
+
+        // Fail fast before opening the microphone if speech assets are missing so the user
+        // receives immediate feedback instead of speaking and failing only after Stop.
+        // Looking for them reads files, so the window does not wait for it.
+        DictationWorkerInit? resolvedAssets;
+        try
+        {
+            resolvedAssets = await Task.Run(() => assetResolver(options)).ConfigureAwait(false);
+        }
+        catch
+        {
+            resolvedAssets = null;
+        }
+
+        if (sessionToken.IsCancellationRequested || gate.CurrentSessionId != sessionId || !gate.IsActive)
+        {
+            GiveUp(localCts);
+            return;
+        }
+
+        if (resolvedAssets is null && workerProcess is not { HasExited: false })
+        {
+            PublishError(sessionId, "speech_runtime_unavailable");
+            return;
         }
 
         // The live engine was trained with noise: with the sound cleaned it gets twice as many words wrong.
@@ -220,28 +222,32 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             options = options with { IdleTimeout = LiveIdleTimeout(options) };
             lock (sessionSync)
             {
-                activeOptions = options;
+                if (ReferenceEquals(sessionCts, localCts))
+                {
+                    activeOptions = options;
+                }
             }
-        }
 
-        if (live)
-        {
             Careful.Prepare();
         }
 
-        capture.Untreated = streamingTap.Untreated = live;
-        quietest = live ? .001f : .008f;
-        streamingTap.Configure(options.EffectiveMaxUtteranceSeconds * PcmAudioResampler.TargetSampleRate);
         EventRaised?.Invoke(new DictationEvent(sessionId, startRev, DictationState.Starting, string.Empty, IsFinal: false));
 
         try
         {
-            // Start microphone capture off the calling/UI thread.
-            await Task.Run(() => capture.Start(options.DeviceId, options.EffectiveMaxUtteranceSeconds), localCts.Token).ConfigureAwait(false);
-
-            if (localCts.IsCancellationRequested || !gate.TryAdvance(sessionId, DictationState.Listening, out long listenRev))
+            await OnMicrophone(() =>
             {
-                capture.Cancel();
+                sessionToken.ThrowIfCancellationRequested();
+                capture.Untreated = streamingTap.Untreated = live;
+                quietest = live ? .001f : .008f;
+                streamingTap.Configure(options.EffectiveMaxUtteranceSeconds * PcmAudioResampler.TargetSampleRate);
+                capture.Start(options.DeviceId, options.EffectiveMaxUtteranceSeconds);
+                return true;
+            }).ConfigureAwait(false);
+
+            if (sessionToken.IsCancellationRequested || !gate.TryAdvance(sessionId, DictationState.Listening, out long listenRev))
+            {
+                GiveUp(localCts);
                 return;
             }
 
@@ -262,17 +268,16 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             // Pre-warm the isolated Whisper worker and run non-blocking word-by-word partial
             // transcription while the user speaks without blocking mic capture.
             _ = Task.Run(
-                () => RunStreamingPartialLoopAsync(sessionId, options, localPartialCts.Token, localCts.Token),
+                () => RunStreamingPartialLoopAsync(sessionId, options, partialToken, sessionToken),
                 CancellationToken.None);
         }
         catch (OperationCanceledException)
         {
-            capture.Cancel();
-            Cancel();
+            GiveUp(localCts);
         }
         catch (Exception ex)
         {
-            capture.Cancel();
+            CloseMicrophone(sessionId);
             string errorCode = ex is InvalidOperationException ioe && ioe.Message.StartsWith("mic_", StringComparison.Ordinal)
                 ? ioe.Message
                 : "mic_start_failed";
@@ -315,7 +320,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             return null;
         }
 
-        float[] pcm = PrependSeed(await Task.Run(() => capture.StopAndDrain(), CancellationToken.None).ConfigureAwait(false), consume: true);
+        float[] pcm = PrependSeed(await OnMicrophone(capture.StopAndDrain).ConfigureAwait(false), consume: true);
         streamingTap.Reset();
         try
         {
@@ -452,8 +457,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         {
         }
 
-        capture.Cancel();
-        streamingTap.Reset();
+        CloseMicrophone();
         PrependSeed([], consume: true);
         loudest = 0f;
         liveText = string.Empty;
@@ -463,6 +467,51 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         {
             EventRaised?.Invoke(cancelled);
         }
+    }
+
+    /// <summary>Everything the microphone is asked for, one thing after another and never on the caller's thread: opening or
+    /// closing it can take Windows half a second, and a window that waited for it would freeze.</summary>
+    Task<T> OnMicrophone<T>(Func<T> act)
+    {
+        lock (sessionSync)
+        {
+            var turn = microphone.ContinueWith(_ => act(), CancellationToken.None, TaskContinuationOptions.DenyChildAttach, TaskScheduler.Default);
+            microphone = turn;
+            return turn;
+        }
+    }
+
+    void CloseMicrophone() => OnMicrophone(() =>
+    {
+        capture.Cancel();
+        streamingTap.Reset();
+        return true;
+    }).Observe("dictation-microphone");
+
+    /// <summary>Closes it for this session only: when another one has begun, the microphone is already of that one.</summary>
+    void CloseMicrophone(long sessionId)
+    {
+        lock (sessionSync)
+        {
+            if (gate.CurrentSessionId == sessionId)
+            {
+                CloseMicrophone();
+            }
+        }
+    }
+
+    /// <summary>A start that is no longer wanted. If <see cref="Cancel"/> ended it, everything is already closed.</summary>
+    void GiveUp(CancellationTokenSource session)
+    {
+        lock (sessionSync)
+        {
+            if (!ReferenceEquals(sessionCts, session))
+            {
+                return;
+            }
+        }
+
+        Cancel();
     }
 
     /// <summary>Returns seed + <paramref name="pcm"/>, zeroing the buffers it replaces.</summary>
@@ -503,8 +552,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             if (!partialToken.IsCancellationRequested && gate.CurrentState == DictationState.Listening
                 && PublishError(sessionId, startError) is not null)
             {
-                capture.Cancel();
-                streamingTap.Reset();
+                CloseMicrophone(sessionId);
             }
 
             return;
@@ -612,8 +660,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                 if (++failuresInARow >= 2 && !partialToken.IsCancellationRequested
                     && PublishError(sessionId, ErrorCodeOf(ex, "transcription_failed")) is not null)
                 {
-                    capture.Cancel();
-                    streamingTap.Reset();
+                    CloseMicrophone(sessionId);
                     return;
                 }
             }

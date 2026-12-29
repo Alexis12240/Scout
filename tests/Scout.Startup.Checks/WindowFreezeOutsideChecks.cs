@@ -19,6 +19,7 @@ internal static partial class Program
         await CheckLostNetworkFolder(store);
         await CheckVolumeCallback();
         await CheckMicrophoneThreads();
+        await CheckSlowMicrophone();
         await CheckOtherThreadsKeepScoutOpen();
     }
 
@@ -158,6 +159,76 @@ internal static partial class Program
         listener.Enable(new WakeWordOptions(Enabled: true, PauseOnBatterySaver: false));
         listener.ProcessPcm16kFrame(new float[320]);
         Check(listener.PreRollBufferedSamples == 320, "and it still listens afterwards");
+    }
+
+    /// <summary>A microphone that Windows takes its time to open and to close, as a wireless one does.</summary>
+    static async Task CheckSlowMicrophone()
+    {
+        var microphone = new SlowMicrophone();
+        using var never = new ManualResetEventSlim();
+        var errors = new List<string?>();
+        var assets = new DictationWorkerInit("", "", "", "", null, null, [], false, 0, 1, 60);
+        using var dictation = new Scout.DictationController(_ => microphone, _ => { Thread.Sleep(LateMs / 2); return assets; }, "x", _ => { never.Wait(TimeSpan.FromSeconds(60)); return null; });
+        dictation.EventRaised += e => { if (e.ErrorCode is not null) lock (errors) errors.Add(e.ErrorCode); };
+        async Task Until(Func<bool> ready, string what) { for (var end = DateTime.UtcNow.AddSeconds(20); !ready(); await Task.Delay(20)) if (DateTime.UtcNow > end) throw new TimeoutException(what); }
+        try
+        {
+            double silence = await LongestSilence(async () =>
+            {
+                var start = dictation.StartListeningAsync(new DictationOptions());
+                Check(dictation.State == DictationState.Starting, "it is known at once that the dictation has begun");
+                await start;
+            });
+            Check(dictation.State == DictationState.Listening && microphone.Open && silence < AnswersMs, $"the window answers while the microphone opens ({silence:F0} ms)");
+            silence = await LongestSilence(async () => { dictation.Cancel(); Check(dictation.State == DictationState.Cancelled, "a dictation is cancelled at once"); await Until(() => !microphone.Open, "the microphone closed"); });
+            Check(silence < AnswersMs, $"and while it closes ({silence:F0} ms)");
+            silence = await LongestSilence(async () =>
+            {
+                var left = dictation.StartListeningAsync(new DictationOptions());
+                await Until(() => microphone.Opening, "the microphone opening");
+                dictation.Cancel();
+                await left;
+                await Until(() => !microphone.Busy, "the microphone at rest");
+            });
+            Check(!microphone.Open && dictation.State == DictationState.Cancelled && silence < AnswersMs, $"cancelled while it opens, the window answers and the microphone ends closed ({silence:F0} ms)");
+            var first = dictation.StartListeningAsync(new DictationOptions());
+            await Until(() => microphone.Opening, "the microphone opening again");
+            var second = dictation.StartListeningAsync(new DictationOptions());
+            await Task.WhenAll(first, second);
+            await Until(() => !microphone.Busy, "the microphone at rest again");
+            Check(microphone.Open && dictation.State == DictationState.Listening, "beginning again before it had opened leaves it listening");
+            Check(await dictation.StopAndFinalizeAsync() is not null && !microphone.Open, "and stopping closes it");
+            var stopped = dictation.StartListeningAsync(new DictationOptions());
+            await dictation.StopAndFinalizeAsync();
+            await stopped;
+            await Until(() => !microphone.Busy, "the microphone at rest at the end");
+            Check(!microphone.Open && !errors.Contains("mic_start_failed"), "stopping before it opens leaves it closed");
+        }
+        finally { never.Set(); }
+    }
+
+    sealed class SlowMicrophone : Scout.IMicrophoneCapture
+    {
+        readonly object sync = new();
+        int asked;
+        public bool Open { get; private set; }
+        public volatile bool Opening;
+        public bool Busy => Volatile.Read(ref asked) != 0;
+        public event Action<string>? DeviceInterrupted { add { } remove { } }
+        public event Action<float>? AudioLevelChanged { add { } remove { } }
+        public string? DeviceName => null;
+        public bool Untreated { get; set; }
+        void Take(bool open)
+        {
+            Interlocked.Increment(ref asked);
+            // The real one also holds a lock while Windows opens it.
+            lock (sync) { if (open) Opening = true; if (open || Open) Thread.Sleep(LateMs / 2); Open = open; Opening = false; }
+            Interlocked.Decrement(ref asked);
+        }
+        public void Start(string? deviceId, int maxUtteranceSeconds) => Take(true);
+        public float[] StopAndDrain() { Take(false); return []; }
+        public void Cancel() => Take(false);
+        public void Dispose() => Take(false);
     }
 
     sealed class SilentEngine : IWakeWordEngine
