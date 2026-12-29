@@ -19,8 +19,8 @@ namespace Scout;
 internal sealed class TalkCapsule : Window
 {
     internal const double GlassHeight=64,Longest=560,EdgeRise=66,PeekRise=36;
-    const double Room=12,MascotSize=40,WordsFrom=38,WordsEnd=28,WordsHeight=56,WordsSize=17,SmallSize=14,EdgeCorner=30,Hidden=34,Smallest=0.82;
-    static readonly TimeSpan Reading=TimeSpan.FromSeconds(1.8),ReadingFailure=TimeSpan.FromSeconds(4),ReadingWithButton=TimeSpan.FromSeconds(6);
+    const double Room=12,MascotSize=40,WordsFrom=38,WordsEnd=28,WordsHeight=56,WordsSize=17,SmallSize=14,EdgeCorner=30,Hidden=34,Smallest=0.82,ButtonGap=8;
+    static readonly TimeSpan Reading=TimeSpan.FromSeconds(1.8),ReadingFailure=TimeSpan.FromSeconds(4),ReadingWithButton=TimeSpan.FromSeconds(6),ReadingQuestion=TimeSpan.FromSeconds(12);
 
     readonly bool edge;
     readonly Func<double,Point> place;
@@ -32,6 +32,7 @@ internal sealed class TalkCapsule : Window
     readonly Path check=new(){Width=24,Height=24};
     readonly Viewbox checkBox;
     readonly Button button=new(){MinHeight=30,Padding=new Thickness(12,3,12,3),Visibility=Visibility.Collapsed};
+    readonly Button other=new(){MinHeight=30,Padding=new Thickness(12,3,12,3),Visibility=Visibility.Collapsed};
     readonly Canvas body=new(){Width=Longest+2*Room};
     readonly ScaleTransform size=new();
     readonly DispatcherTimer reading=new();
@@ -39,7 +40,8 @@ internal sealed class TalkCapsule : Window
     double width=GlassHeight,wide=GlassHeight,widthSpeed,rise,high,riseSpeed,middle=GlassHeight/2,centre=GlassHeight/2,middleSpeed,born,bornSpeed,shown,shownSpeed;
     double natural;
     bool ticking,gone,leaving,settled;
-    Action? act;
+    Action? act,otherAct;
+    bool asking;
 
     /// <summary>The words it heard, as they are on the glass.</summary>
     internal string Heard{get;private set;}="";
@@ -48,6 +50,8 @@ internal sealed class TalkCapsule : Window
     internal MascotView Mascot=>mascot;
     internal bool Leaving=>leaving||gone;
     internal Button Offer=>button;
+    /// <summary>The second answer to a question.</summary>
+    internal Button Other=>other;
     /// <summary>How wide its glass is going to be.</summary>
     internal double GlassWidth=>wide;
     /// <summary>What is left of the glass once its words and what goes after them are in. Below 0, something is cut.</summary>
@@ -80,14 +84,17 @@ internal sealed class TalkCapsule : Window
         checkBox=new(){Width=20,Height=20,Child=new Canvas{Width=24,Height=24,Children={check}},Visibility=Visibility.Collapsed,IsHitTestVisible=false};
         line.Children.Add(kept);line.Children.Add(fresh);
         view.Children.Add(line);view.IsHitTestVisible=false;
-        foreach(var piece in new UIElement[]{glass,mascot,view,checkBox,button})body.Children.Add(piece);
+        foreach(var piece in new UIElement[]{glass,mascot,view,checkBox,other,button})body.Children.Add(piece);
         AutomationProperties.SetLiveSetting(fresh,AutomationLiveSetting.Polite);
         Content=body;
         glass.Unsettled+=StartTicking;
         reading.Tick+=(_,_)=>Leave();
         MouseEnter+=(_,_)=>reading.Stop();
         MouseLeave+=(_,_)=>{if(settled&&!Leaving)reading.Start();};
-        button.Click+=(_,_)=>{var run=act;Leave();run?.Invoke();};
+        // What was answered is done in the same capsule, which goes on to say it.
+        button.Click+=(_,_)=>{var run=act;if(!asking)Leave();run?.Invoke();};
+        other.Click+=(_,_)=>otherAct?.Invoke();
+        other.SetResourceReference(StyleProperty,"SecondaryButton");
         MouseLeftButtonUp+=(_,e)=>{e.Handled=true;if(settled)Leave();else Pressed?.Invoke();};
         DpiChanged+=(_,_)=>Follow();
     }
@@ -125,8 +132,8 @@ internal sealed class TalkCapsule : Window
     internal void Listen(string hint)
     {
         if(Leaving)return;
-        settled=false;act=null;reading.Stop();
-        button.Visibility=checkBox.Visibility=Visibility.Collapsed;
+        settled=asking=false;act=null;reading.Stop();
+        other.Visibility=button.Visibility=checkBox.Visibility=Visibility.Collapsed;
         mascot.Listen();
         high=edge?EdgeRise:GlassHeight;
         if(Heard.Length==0)Write(hint,dim:true);
@@ -151,6 +158,7 @@ internal sealed class TalkCapsule : Window
     {
         if(Leaving)return;
         bool first=!settled;
+        asking=false;other.Visibility=Visibility.Collapsed;
         settled=true;act=action;high=edge?EdgeRise:GlassHeight;
         if(kind==MainWindow.NoticeKind.Done){if(first)mascot.Understand(MascotPhase.Selected);}else mascot.StopListening();
         checkBox.Visibility=kind==MainWindow.NoticeKind.Done&&action is null?Visibility.Visible:Visibility.Collapsed;
@@ -164,6 +172,18 @@ internal sealed class TalkCapsule : Window
         if(!IsMouseOver)reading.Start();
         if(AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
             UIElementAutomationPeer.CreatePeerForElement(fresh)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
+
+    /// <summary>A question with two answers. Without any, it leaves by itself.</summary>
+    internal void Ask(string question,string yes,Action accept,string no,Action refuse)
+    {
+        if(Leaving)return;
+        Heard="";
+        Answer(question,MainWindow.NoticeKind.Plain,accept,yes);
+        button.SetResourceReference(StyleProperty,"PrimaryButton");
+        asking=true;otherAct=refuse;other.Content=no;other.Visibility=Visibility.Visible;
+        Measure();StartTicking();
+        reading.Interval=ReadingQuestion;
     }
 
     /// <summary>It is opening something: the mascot makes way, as in the bar.</summary>
@@ -184,7 +204,7 @@ internal sealed class TalkCapsule : Window
         leaving=true;
         IsHitTestVisible=false;
         mascot.StopListening();
-        button.Visibility=checkBox.Visibility=Visibility.Collapsed;
+        other.Visibility=button.Visibility=checkBox.Visibility=Visibility.Collapsed;
         bool folds=Motion.Enabled&&!toBar;
         if(folds){wide=edge?84:GlassHeight;centre=wide/2;high=edge?-4:GlassHeight;StartTicking();}
         var fade=Motion.FadeFloating(0);
@@ -239,7 +259,7 @@ internal sealed class TalkCapsule : Window
     {
         get
         {
-            if(button.Visibility==Visibility.Visible)return button.DesiredSize.Width+4;
+            if(button.Visibility==Visibility.Visible)return button.DesiredSize.Width+4+(other.Visibility==Visibility.Visible?other.DesiredSize.Width+ButtonGap:0);
             return checkBox.Visibility==Visibility.Visible?28:0;
         }
     }
@@ -263,7 +283,8 @@ internal sealed class TalkCapsule : Window
         view.OpacityMask=past>0?longFade:null;
         Canvas.SetLeft(checkBox,left+w-WordsEnd-20);Canvas.SetTop(checkBox,row-10);
         Canvas.SetLeft(button,left+w-WordsEnd-button.DesiredSize.Width+14);Canvas.SetTop(button,row-button.DesiredSize.Height/2);
-        checkBox.Opacity=button.Opacity=shown;
+        Canvas.SetLeft(other,Canvas.GetLeft(button)-ButtonGap-other.DesiredSize.Width);Canvas.SetTop(other,row-other.DesiredSize.Height/2);
+        checkBox.Opacity=button.Opacity=other.Opacity=shown;
         size.ScaleX=size.ScaleY=edge?1:Smallest+(1-Smallest)*born;
         glass.Opacity=Math.Clamp(born*1.4,0,1);mascot.Opacity=glass.Opacity;
     }

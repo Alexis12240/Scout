@@ -11,6 +11,22 @@ internal static partial class WidgetOrders
 {
     const string One=@"(?:(?:el|la|los|las|un|una|mi|mis|este|esta|the|a|this|my) )?",See=@"(?:(?:abre(?:me)?|abrir|ver|ve a|ir a|muestra(?:me)?|mostrar|ensena(?:me)?|cuales son|quiero ver|open|show(?: me)?|go to) )?";
 
+    // «Maximisa» and «masimiza» are how they are written in a hurry.
+    const string Maximize=@"(?:ma(?:x|ks?|c?s)imi[zscx](?:a|ar|ame|as|e|es)|maximi[zs]e|agranda(?:r|me)?)",Minimize=@"(?:minimi[zscx](?:a|ar|ame|as|e|es)|minimi[zs]e|esconde(?:r|me)?|oculta(?:r|me)?|hide)",Restore=@"(?:restaura(?:r|me)?|restore|desminimiza(?:r)?|desmaximiza(?:r)?)",
+        Put=@"(?:pon(?:er|me)?|manda(?:r|me)?|mueve(?:me)?|mover|pasa(?:r|me)?|lleva(?:r|me)?|acomoda(?:r|me)?|coloca(?:r|me)?|deja(?:r|me)?|put|move|snap)",
+        ThisWindow=@"(?:la|esta|the|this) (?:ventana|window)(?: (?:activa|actual|de atras|anterior))?",
+        ToLeft=@"(?:a|al|en|hacia|to|on) (?:(?:la|el|the) )?(?:(?:mitad|lado|half|side) (?:de la )?)?(?:izquierd[ao]|left)(?: (?:half|side|de la pantalla))?",ToRight=@"(?:a|al|en|hacia|to|on) (?:(?:la|el|the) )?(?:(?:mitad|lado|half|side) (?:de la )?)?(?:derech[ao]|right)(?: (?:half|side|de la pantalla))?",
+        ToOther=@"(?:a|al|en|hacia|to|on) (?:(?:la|el|the) )?(?:(?:otra|segunda|other|second) (?:pantalla|screen)|(?:otro|segundo|other|second) monitor)",
+        Whose=@"(?:(?:la ventana|las ventanas|la aplicacion|la app|el programa|the window|the app) (?:(?:de|of) )?)?(?:(?:a|al|el|la|the) )?(?<app>.+?)";
+    static readonly (string How,Regex Says)[] Arrangements=
+    [
+        ("maximize",new($"^{Maximize} {Whose}$",Plain)),("maximize",new($"^(?:{Put}|haz|hacer|make) {Whose} (?:en |a |in )?(?:(?:la )?pantalla completa|(?:mas )?grande|full ?screen|bigger)$",Plain)),
+        ("minimize",new($"^{Minimize} {Whose}$",Plain)),("restore",new($"^{Restore} {Whose}$",Plain)),("restore",new($"^(?:quita(?:r|le)?|saca(?:r)?) (?:de )?(?:la )?pantalla completa (?:a|al|de|del) {Whose}$",Plain)),
+        ("left",new($"^{Put} {Whose} {ToLeft}$",Plain)),("right",new($"^{Put} {Whose} {ToRight}$",Plain)),("other",new($"^{Put} {Whose} {ToOther}$",Plain))
+    ];
+    /// <summary>What is done with the window, and the application as it was named.</summary>
+    internal static (string How,string Named) Arranged(Asked asked)=>asked.Value!.Split('|',2) is [var how,var named]?(how,named):("","");
+
     /// <summary>How the dictation hears some of these. Each one counts only because the rest of the sentence is whole.</summary>
     static readonly (Regex Heard,string Meant)[] Slips=
     [
@@ -33,6 +49,8 @@ internal static partial class WidgetOrders
     [
         ("screenshot",new($@"^(?!captura$)(?:(?:(?:me )?(?:toma|tomar|tomas|tome|tomes|tomame|haz|hacer|haces|hazme|saca|sacar|sacas|sacame|captura|capturar|take|grab) {One})?(?:captura(?: (?:de|a) (?:la |mi )?pantalla)?|pantallazo|foto (?:de|a) (?:la |mi )?pantalla|recorte de (?:la )?pantalla|screenshot|screen shot)|captura(?:r|me)? {One}pantalla)$",Plain)),
         ("desktop",new(@"^(?:minimiza(?:r|me)? (?:todo(?: lo demas)?|todas(?: (?:las|mis) ventanas)?)|(?:muestra(?:me)?|mostrar|ver|ve al|ir al|show)(?: (?:el|mi|the))? (?:escritorio|desktop)|minimize (?:all|everything)(?: windows)?)$",Plain)),
+        ("window-maximize",new($@"^(?:{Maximize} {ThisWindow}|pon(?:er|me)? {ThisWindow} en pantalla completa)$",Plain)),("window-minimize",new($"^{Minimize} {ThisWindow}$",Plain)),("window-restore",new($"^{Restore} {ThisWindow}$",Plain)),
+        ("window-snap-left",new($"^{Put} {ThisWindow} {ToLeft}$",Plain)),("window-snap-right",new($"^{Put} {ThisWindow} {ToRight}$",Plain)),
         ("recycle-empty",new(@"^(?:(?:vacia(?:r|me)?|limpia(?:r)?) (?:(?:la|mi) )?papelera(?: de reciclaje)?|empty (?:the )?(?:recycle bin|trash|bin))$",Plain)),
         ("close-active",new(@"^(?:cierra(?:me)?|cerrar|close) (?:la|esta|the|this) (?:ventana|window)(?: (?:activa|actual|de atras))?$",Plain)),
         ("scout-index",new(@"^(?:(?:actualiza(?:r)?|refresca(?:r)?|revisa(?:r)?) (?:el |mi )?indice(?: de scout)?|vuelve a (?:indexar|revisar mis archivos)|(?:update|refresh) (?:the )?index)$",Plain)),
@@ -77,15 +95,17 @@ internal static partial class WidgetOrders
     /// <summary>These are closed in their own way: the session of Windows, Scout itself, the windows all together.</summary>
     static readonly string[] NotAnApplication=["sesion","scout","ventana","ventanas","todo","todas","todas las ventanas","las ventanas","session","window","windows","everything"];
 
-    [GeneratedRegex(@"^(?:cierra|cambia(?:r|me)? a|vuelve a|regresa a|close|switch to) (?:(?:la aplicacion|la app|el programa) (?:de )?)?(?:el |la |the )?(?<app>.+)$",Plain)]
+    [GeneratedRegex(@"^(?:cierra|cambia(?:r|me)? a|vuelve a|regresa a|maximiza(?:r|me)?|minimiza(?:r|me)?|maximi[zs]e|minimi[zs]e|close|switch to) (?:(?:la aplicacion|la app|el programa) (?:de )?)?(?:el |la |the )?(?<app>.+)$",Plain)]
     private static partial Regex Surely();
     /// <summary>What was named, when the words can only be about an application that is open.</summary>
     internal static string? NamesApplication(string text)
-        =>Parse(text) is {Order:WidgetOrder.Close or WidgetOrder.Switch,Value:{} named}&&Surely().IsMatch(Spoken(text))?named:null;
+        =>Parse(text) is {Order:WidgetOrder.Close or WidgetOrder.Switch or WidgetOrder.Arrange,Value:{} named} asked&&Surely().IsMatch(Spoken(text))?asked.Order==WidgetOrder.Arrange?Arranged(asked).Named:named:null;
 
     /// <summary>The name as it was said. Whether something is open with it is looked at afterwards; if not, it is a search.</summary>
     static Asked? ParseApplication(string said)
     {
+        foreach(var (how,says) in Arrangements)
+            if(says.Match(said) is {Success:true} arranged&&arranged.Groups["app"].Value is var named&&!NotAnApplication.Contains(named))return new(WidgetOrder.Arrange,Value:how+"|"+named);
         if(Closing.Match(said) is {Success:true} closing&&closing.Groups["app"].Value is var gone&&!NotAnApplication.Contains(gone))return new(WidgetOrder.Close,Value:gone);
         return Changing.Match(said) is {Success:true} changing&&changing.Groups["app"].Value is var next&&!NotAnApplication.Contains(next)&&!WebWidgetCatalog.Presets.Any(page=>Names(page.Id).Contains(next))?new(WidgetOrder.Switch,Value:next):null;
     }
