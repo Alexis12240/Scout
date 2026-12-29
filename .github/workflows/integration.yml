@@ -127,6 +127,10 @@ jobs:
         if: always()
         timeout-minutes: 8
         run: dotnet run --project tests/Scout.Startup.Checks -c Release
+      # La huella de un archivo con NTFS de verdad, y que su dueño pueda moverlo o borrarlo mientras tanto.
+      - name: Digest of a file on a real disk
+        shell: pwsh
+        run: dotnet run --project tests/Scout.Hash.Checks -c Release -- --native-windows
       # El modelo ocupa cientos de megas: una pasada que no encuentra nada que leer no lo carga.
       - name: Model stays unloaded with nothing to read
         if: always()
