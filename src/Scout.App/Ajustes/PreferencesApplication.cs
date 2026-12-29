@@ -15,6 +15,14 @@ public partial class MainWindow
     WeakReference<PreferencesWindow>? activePreferencesDialog;
     int enginePathResolveGeneration;
 
+    const int FactsAfterMs=1500;
+    /// <summary>A moment after Scout appears, once the bar has finished moving, what Settings needs from Windows is ready.</summary>
+    void WatchFacts()=>IsVisibleChanged+=async(_,_)=>
+    {
+        if(!IsVisible)return;
+        await Task.Delay(FactsAfterMs);
+        if(!exiting&&IsVisible)WindowsFacts.Prepare();
+    };
     void UpdatePreferencesEnginePaths(PreferencesWindow dialog)
     {
         activePreferencesDialog=new WeakReference<PreferencesWindow>(dialog);

@@ -19,8 +19,6 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
     static readonly MethodInfo? SetLiquidThumbEnabledMethod=LiquidThumbType?.GetMethod("SetIsEnabled",BindingFlags.Public|BindingFlags.Static,null,new[]{typeof(DependencyObject),typeof(bool)},null);
     static readonly Type? LiquidBrushesType=typeof(PreferencesWindow).Assembly.GetType("Scout.Glass.LiquidBrushes");
     static readonly MethodInfo? CreatePanelTintMethod=LiquidBrushesType?.GetMethod("CreatePanelTint",BindingFlags.Public|BindingFlags.Static,null,new[]{typeof(bool?)},null);
-    static readonly Type? AudioCaptureServiceType=typeof(PreferencesWindow).Assembly.GetType("Scout.AudioCaptureService");
-    static readonly MethodInfo? EnumerateMicrophonesMethod=AudioCaptureServiceType?.GetMethod("EnumerateMicrophones",BindingFlags.NonPublic|BindingFlags.Public|BindingFlags.Static,null,Type.EmptyTypes,null);
     static readonly SolidColorBrush DarkGlassDivider=CreateFrozenBrush(Color.FromArgb(0x22,0xFF,0xFF,0xFF));
     static readonly SolidColorBrush LightGlassDivider=CreateFrozenBrush(Color.FromArgb(0x1E,0x0F,0x17,0x2A));
     // White over the glass, by percentage. Nothing here is darker than what it lies on.
@@ -33,22 +31,6 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
         SetLiquidThumbEnabledMethod.Invoke(null,new object[]{control,true});
     }
     static Brush? TryCreatePanelTint()=>CreatePanelTintMethod?.Invoke(null,new object?[]{null}) as Brush;
-    static IReadOnlyList<(string Id,string FriendlyName)> TryEnumerateMicrophones()
-    {
-        if(EnumerateMicrophonesMethod?.Invoke(null,null) is not System.Collections.IEnumerable devices)return Array.Empty<(string,string)>();
-        var list=new List<(string,string)>();
-        foreach(var device in devices)
-        {
-            if(device is null)continue;
-            var type=device.GetType();
-            if(type.GetProperty("Id")?.GetValue(device) is string id&&!string.IsNullOrWhiteSpace(id))
-            {
-                string friendly=type.GetProperty("FriendlyName")?.GetValue(device) as string??id;
-                list.Add((id,friendly));
-            }
-        }
-        return list;
-    }
     internal Action? CaptureStarted { get; set; }
     internal Action? CaptureEnded { get; set; }
     internal Action? Changed { get; set; }
@@ -314,13 +296,19 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
         Choice(PreferenceSection.Voice,UiStrings.SettingsSpeechLanguage,UiStrings.SettingsSpeechLanguageHint,"material:globe",new[]{"auto","es","en"},SpeechLanguage,value=>SpeechLanguage=value,value=>value switch{"auto"=>UiStrings.SettingsAuto,"es"=>UiStrings.SpeechSpanish,"en"=>UiStrings.SpeechEnglish,_=>null},"voz dictado idioma voice dictation language");
         var microphoneNames=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         var microphoneOptions=new List<string>{""};
-        foreach(var (micId,micName) in TryEnumerateMicrophones())
+        // Drawn with what Windows answered last; what has changed since then is added when it answers again.
+        var facts=WindowsFacts.Last;
+        void Microphones(IEnumerable<CaptureDeviceInfo> found,Action<string> add)
         {
-            if(string.IsNullOrWhiteSpace(micId))continue;
-            microphoneNames[micId]=string.IsNullOrWhiteSpace(micName)?micId:micName;
-            if(!microphoneOptions.Contains(micId))microphoneOptions.Add(micId);
+            foreach(var microphone in found)
+            {
+                if(string.IsNullOrWhiteSpace(microphone.Id)||microphoneNames.ContainsKey(microphone.Id))continue;
+                microphoneNames[microphone.Id]=string.IsNullOrWhiteSpace(microphone.FriendlyName)?microphone.Id:microphone.FriendlyName;
+                add(microphone.Id);
+            }
         }
-        Choice(
+        Microphones(facts.Microphones,microphoneOptions.Add);
+        var microphoneChoice=Choice(
             PreferenceSection.Voice,
             UiStrings.SettingsMicrophone,
             UiStrings.SettingsMicrophoneHint,
@@ -334,10 +322,15 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
 
         var wsearchNote=new TextBlock{TextWrapping=TextWrapping.Wrap,FontSize=12,Margin=new Thickness(0,4,0,0)};
         var wsearchButton=new Button{MinWidth=150};
-        WindowsSearchStatus wsearchStatus=new WindowsSearchAdvisor().Inspect();
+        var wsearchStatus=facts.Search;
+        async Task AskWindowsAgain()
+        {
+            var now=await WindowsFacts.Read();
+            wsearchStatus=now.Search;RefreshWindowsSearchUi();
+            Microphones(now.Microphones,id=>{if(!microphoneChoice.Items.Contains(id))microphoneChoice.Items.Add(id);else microphoneChoice.Items.Refresh();});
+        }
         void RefreshWindowsSearchUi()
         {
-            wsearchStatus=new WindowsSearchAdvisor().Inspect();
             // The advisor explains itself in English; these are the sentences the wizard uses for the same states.
             wsearchNote.Text=UiText.Get(!wsearchStatus.ServiceInstalled?UiStrings.WizardSearchAbsent
                 :wsearchStatus.CanOfferOptInDisable?UiStrings.WizardSearchActive
@@ -369,8 +362,9 @@ internal sealed partial class PreferencesWindow : InternalPageWindow
                 var kind=wsearchStatus.CanOfferOptInDisable?WindowsSearchPlanKind.Disable:WindowsSearchPlanKind.Restore;
                 await ApplyWindowsSearchPlan(kind);
             }
-            finally{RefreshWindowsSearchUi();}
+            finally{await AskWindowsAgain();}
         };
+        AskWindowsAgain().Observe("settings-windows");
         Row(PreferenceSection.Search,UiStrings.SettingsWindowsSearch,UiStrings.SettingsWindowsSearchHint,"material:search",wsearchButton,"windows search wsearch indexador",wsearchNote);
         AddWidgetRows();
         Toggle(PreferenceSection.Semantic,UiStrings.SettingsMeaning,UiStrings.SettingsMeaningHint,"material:sparkles",Semantic,value=>Semantic=value);
