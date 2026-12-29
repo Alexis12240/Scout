@@ -216,17 +216,22 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
 /// share when nobody else wants it; with a frame waiting to be drawn, the frame goes first.</summary>
 internal static class WorkerPriority
 {
-    const int BelowNormal = 1; // D3DKMT_SCHEDULINGPRIORITYCLASS_BELOW_NORMAL
+    const int BelowNormal = 1, Normal = 2; // D3DKMT_SCHEDULINGPRIORITYCLASS
 
     [DllImport("gdi32.dll", ExactSpelling = true)] static extern int D3DKMTSetProcessSchedulingPriorityClass(IntPtr process, int priority);
 
     /// <summary>Best effort: without it the worker answers just the same.</summary>
-    internal static void Yield(Process process)
+    internal static void Yield(Process process) => Set(process, ProcessPriorityClass.BelowNormal, BelowNormal);
+
+    /// <summary>While somebody waits for its answer, like any other program.</summary>
+    internal static void Attend(Process process) => Set(process, ProcessPriorityClass.Normal, Normal);
+
+    static void Set(Process process, ProcessPriorityClass processor, int graphics)
     {
         try
         {
-            process.PriorityClass = ProcessPriorityClass.BelowNormal;
-            _ = D3DKMTSetProcessSchedulingPriorityClass(process.Handle, BelowNormal);
+            process.PriorityClass = processor;
+            _ = D3DKMTSetProcessSchedulingPriorityClass(process.Handle, graphics);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException or EntryPointNotFoundException) { }
     }

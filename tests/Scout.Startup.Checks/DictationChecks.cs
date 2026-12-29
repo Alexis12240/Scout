@@ -137,6 +137,17 @@ internal static partial class Program
                 clock.Restart();var final=await both.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
                 Console.WriteLine($"careful hearing: final text {clock.Elapsed.TotalSeconds:0.00}s after stopping «{final?.Text}»");
                 Check(events>0&&final?.Text.Contains("qué puede hacer tu país por ti",StringComparison.OrdinalIgnoreCase)==true,"careful hearing: the words appear live and the phrase ends right");
+                // With the silence that ends an order, it has already begun when Scout stops listening.
+                float[] paused=[..voice[..48000],..new float[32000]];
+                using(var pausing=new DictationController(tap=>new RecordedMicrophone(tap,()=>paused),Assets,scout){Careful=careful})
+                {
+                    await pausing.WarmUpAsync(new(LiveLanguage:"es"));
+                    await pausing.StartListeningAsync(new(LiveLanguage:"es"));await Task.Delay(4900);
+                    bool began=typeof(DictationController).GetField("ahead",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(pausing) is not null;
+                    clock.Restart();final=await pausing.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
+                    Console.WriteLine($"careful hearing: after a pause, final text {clock.Elapsed.TotalSeconds:0.00}s after stopping «{final?.Text}» (began before {began})");
+                    Check(began&&final?.Text.Contains("qué puede hacer tu país por ti",StringComparison.OrdinalIgnoreCase)==true,"careful hearing: it begins in the silence, before Scout stops listening");
+                }
                 await careful.RemoveProgramsAsync();
             }
             Check(!careful.Ready&&!Directory.Exists(Path.Combine(models,ModelCatalog.CarefulHearing.Parts[1].Id)),"careful hearing: it can be removed");
