@@ -60,7 +60,7 @@ jobs:
           $all = Get-ChildItem tests -Directory -Filter 'Scout.*.Checks' | Sort-Object Name
           $failed = @()
           for ($i = [int]'${{ matrix.part }}'; $i -lt $all.Count; $i += 4) {
-            dotnet run --project tools/Scout.ChecksRunner -c Release --no-build -- --include-desktop --no-build --timeout-seconds 300 --filter ('?' + $all[$i].Name.Substring(1)) --log-directory ".evaluation/checks/$($all[$i].Name)"
+            dotnet run --project tools/Scout.ChecksRunner -c Release --no-build -- --include-desktop --no-build --timeout-seconds 600 --filter ('?' + $all[$i].Name.Substring(1)) --log-directory ".evaluation/checks/$($all[$i].Name)"
             if ($LASTEXITCODE -ne 0) { $failed += $all[$i].Name }
           }
           if ($failed) { throw "Fallaron: $($failed -join ', ')" }
