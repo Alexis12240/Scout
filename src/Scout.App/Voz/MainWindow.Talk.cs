@@ -94,7 +94,7 @@ public partial class MainWindow
         switch(evt.State)
         {
             case DictationState.Listening:
-                capsule.Listen(UiText.Get(dictation?.IsEngineReady==false?UiStrings.VoicePreparing:UiStrings.VoiceListening));
+                capsule.Listen(talkQuestion??UiText.Get(dictation?.IsEngineReady==false?UiStrings.VoicePreparing:UiStrings.VoiceListening));
                 if(evt.Text.Length==0){dictationHeard=false;break;}
                 WaitFor(evt.Text);dictationHeard=true;voiceSeen=true;wakeLastVoiceTick=lastWordsTick=Environment.TickCount64;
                 capsule.Say(wakeDictation?WakeWordListenerService.StripWakePhrase(evt.Text):DictationText.ForSearch(evt.Text));
@@ -102,6 +102,7 @@ public partial class MainWindow
             case DictationState.Finalized:
                 hotkeys.HoldEscape(false);
                 bool silent=string.IsNullOrWhiteSpace(evt.Text);
+                if(silent&&NoRest()){capsule.Leave();break;}
                 if(silent&&!wakeDictation&&!dictationHeard){SayNothingHeard(evt.ErrorCode);break;}
                 if(!silent)RememberDictated();
                 string order=silent||wakeDictation&&VoiceIntentPolicy.IsBareWakePhrase(evt.Text)?""
@@ -111,13 +112,13 @@ public partial class MainWindow
                 AnswerTalk(order).Observe("talk-order");
                 break;
             case DictationState.Cancelled:
-                hotkeys.HoldEscape(false);capsule.Leave();
+                NoRest(leave:true);hotkeys.HoldEscape(false);capsule.Leave();
                 break;
             case DictationState.Idle:
                 hotkeys.HoldEscape(false);if(talkOrder is null&&!talkAnswered)capsule.Leave();
                 break;
             case DictationState.Error:
-                hotkeys.HoldEscape(false);
+                NoRest(leave:true);hotkeys.HoldEscape(false);
                 FailureLog.Record(new InvalidOperationException("dictation"),"dictation",component:"dictation",stateTransition:evt.ErrorCode??"error");
                 NotifyFailure(MapDictationError(evt.ErrorCode),RetryDictation);
                 break;
@@ -176,7 +177,7 @@ public partial class MainWindow
         IsVisibleChanged+=(_,_)=>
         {
             if(!IsVisible||talk is not {Leaving:false} capsule)return;
-            hotkeys.HoldEscape(false);
+            hotkeys.HoldEscape(false);talkQuestion=null;
             if(IsDictationActive)
             {
                 BrandMascot.Listen();
