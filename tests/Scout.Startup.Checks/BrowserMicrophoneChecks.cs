@@ -45,6 +45,7 @@ internal static partial class Program
             <!doctype html><title>Talk</title>
             <script>setTimeout(async()=>{const taken=await navigator.mediaDevices.getUserMedia({audio:true});setTimeout(()=>taken.getTracks().forEach(track=>track.stop()),8000)},9000)</script>
             """);
+        File.WriteAllText(Path.Combine(root,"hold.html"),"""<!doctype html><title>Hold</title><script>navigator.mediaDevices.getUserMedia({audio:true}).then(taken=>window.taken=taken)</script>""");
         string Page(string name)=>new Uri(Path.Combine(root,name)).AbsoluteUri;
         Process Chrome(string profile,params string[] pages)=>Process.Start(new ProcessStartInfo(chrome,["--user-data-dir="+Path.Combine(root,profile),"--no-first-run","--no-default-browser-check","--autoplay-policy=no-user-gesture-required","--use-fake-ui-for-media-stream","--new-window",..pages.Select(Page)]){UseShellExecute=false})!;
         async Task<bool> Reaches(Func<bool> ready,double seconds=25){for(var end=DateTime.UtcNow.AddSeconds(seconds);!await Task.Run(ready);await Task.Delay(100))if(DateTime.UtcNow>end)return false;return true;}
@@ -130,10 +131,10 @@ internal static partial class Program
                 WakeHush.Suspected();await Task.Delay(1000);Check(Is(1),"page: and a song that sounds like it does not go up and down");
                 WakeHush.Confirmed();
                 // Another program has the microphone for long and the user has turned the song up meanwhile.
-                using(var holder=Process.Start(new ProcessStartInfo(Environment.ProcessPath!,["--hold-microphone",wave]){UseShellExecute=false})!)
+                using(var holder=Chrome("hold","hold.html"))
                     try
                     {
-                        Check(await Reaches(()=>Is(MusicDucking.Left),10),"page: it goes down for another program");
+                        Check(await Reaches(()=>Is(MusicDucking.Left),20),"page: it goes down for another program");
                         PageSound()!.Volume=.6f;await Task.Delay(2500);Check(Is(.6f),"page: turned up by hand, it stays");
                         microphone.Start(null,60);Check(await Reaches(()=>Is(.6f*MusicDucking.Left),5),"page: and to talk to Scout it goes down again");
                         microphone.StopAndDrain();Check(await Reaches(()=>Is(.6f),5),"page: then it goes back to where it was turned up to");
