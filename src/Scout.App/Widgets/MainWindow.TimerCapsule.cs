@@ -62,6 +62,16 @@ public partial class MainWindow
         catch(Exception error) when(error is IOException or UnauthorizedAccessException){FailureLog.RecordTolerated(error,"timer-place");}
     }
 
+    /// <summary>A notice that is thrown goes to the same corners and sides as the timer, which makes room for it, and never onto something else of Scout.</summary>
+    Point LandNotice(NoticeWindow notice,Rect dropped,Vector thrown)
+    {
+        var screen=System.Windows.Forms.Screen.FromPoint(new((int)(dropped.X+dropped.Width/2),(int)(dropped.Y+dropped.Height/2))).WorkingArea;
+        Rect area=new(screen.Left,screen.Top,screen.Width,screen.Height);
+        double scale=dropped.Height/NoticeWindow.CapsuleHeight,margin=TimerMargin*scale,gap=Glass.LiquidIslandMotion.Gap*scale;
+        var (across,height)=TimerPlace.Keep(dropped,thrown,area,margin,gap);
+        return TimerPlace.Find(dropped.Size,area,across,height,margin,gap,[..AroundTimer(notice)]).Corner;
+    }
+
     DispatcherTimer? timerRoom;
 
     /// <summary>Whatever of Scout moves may land on it. It answers once, a little after the pinned pages.</summary>
@@ -81,14 +91,15 @@ public partial class MainWindow
     }
 
     /// <summary>Everything of Scout that is on screen, in pixels.</summary>
-    IEnumerable<Rect> AroundTimer()
+    /// <param name="self">The notice that asks, instead of the timer.</param>
+    IEnumerable<Rect> AroundTimer(NoticeWindow? self=null)
     {
         if(IsVisible&&PresentationSource.FromVisual(this) is not null)
             foreach(var island in new FrameworkElement[]{BarIsland,NowPlayingStrip,ResultsIsland,ToastHost})
                 if(island.IsVisible&&island.ActualHeight>1)yield return OnScreen(island);
         if(widgetsPanel?.GlassBounds is {IsEmpty:false} panel)yield return panel;
         foreach(var page in webWidgets.Values)if(page is {IsVisible:true,Leaving:false}&&page.GlassBounds is {IsEmpty:false} shown)yield return shown;
-        foreach(var notice in new[]{newsNotice,ownNotice})if(notice?.GlassBounds is {IsEmpty:false} said)yield return said;
+        foreach(var notice in new[]{newsNotice,ownNotice,self is null?null:countdownNotice})if(notice!=self&&notice?.GlassBounds is {IsEmpty:false} said)yield return said;
 
         static Rect OnScreen(FrameworkElement island)=>new(island.PointToScreen(new Point()),island.PointToScreen(new Point(island.ActualWidth,island.ActualHeight)));
     }

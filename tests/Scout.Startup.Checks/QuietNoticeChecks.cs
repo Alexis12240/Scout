@@ -120,6 +120,28 @@ internal static partial class Program
             await Search("scoutprobe");await Settle(300);
             Check(Capsule() is {} kept&&Drawn(kept)==left&&Math.Abs(left.Left-20-area.Left)<=1,$"capsules: moved by the user, it stays there · {Seen()}");
             window.Hide();await Gone();Check(Capsule() is null,"capsules: when the bar leaves, it leaves too");
+            Call(window,"ShowScout");box.Clear();Application.Current.Resources["UseAnimations"]=true;await Settle(600);
+
+            // Thrown with the hand: to the side it was sent to, where it stays, and never onto something of Scout.
+            double dpi=VisualTreeHelper.GetDpi(window).DpiScaleX;
+            foreach(var way in new Vector[]{new(3000,0),new(-3000,0),new(0,-3000),new(0,3000),new(-3000,-2500),new(3000,2500)})
+            {
+                Tell();await Settle(900);
+                var thrown=Capsule()!;var hand=Drawn(thrown);
+                thrown.LetGo(hand.TopLeft,way*dpi);await Task.Delay(60);var going=Drawn(thrown);await Settle(900);
+                Check(ReferenceEquals(Capsule(),thrown),$"capsules: thrown ({way}), it is still there");
+                var rests=Drawn(thrown);double far=(way.X!=0?24:0)+2;
+                Check((going.TopLeft-hand.TopLeft)*way>0,$"capsules: thrown ({way}), it goes on from the hand · {hand} to {going}");
+                Check((way.X<=0||area.Right*dpi-rests.Right<=far*dpi)&&(way.X>=0||rests.Left-area.Left*dpi<=far*dpi),$"capsules: thrown ({way}), it rests at that side · {rests} in {area}");
+                Check((way.Y<=0||rests.Top>hand.Top)&&(way.Y>=0||rests.Top<hand.Top)&&rests.Top>=area.Top*dpi&&rests.Bottom<=area.Bottom*dpi+1,$"capsules: thrown ({way}), up or down as it was sent · {hand} to {rests}");
+                Check(!BesideBar.Covers(rests,Screen(bar)),$"capsules: thrown ({way}), it does not cover the bar · {Seen()}");
+                Check(((DispatcherTimer)Get(thrown,"leaving")!).IsEnabled,$"capsules: thrown ({way}), it still leaves by itself after a while");
+                thrown.Leave();await Gone();
+            }
+            // Let go slowly, it stays under the hand.
+            Tell();await Settle(900);var slow=Drawn(Capsule()!);Capsule()!.LetGo(slow.TopLeft,new(200*dpi,0));await Settle(400);
+            Check(Drawn(Capsule()!)==slow,"capsules: let go slowly, it stays where it was left");
+            Application.Current.Resources["UseAnimations"]=before;window.Hide();await Gone();
 
             Tell();await Settle(400);Check(Capsule() is null,"capsules: with Scout hidden, what is not urgent waits");
             Call(window,"ShowScout");Call(window,"SayNext");await Settle(400);Check(Capsule() is not null,"capsules: and it is said when Scout is back");
