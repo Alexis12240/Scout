@@ -25,7 +25,7 @@ internal static partial class Program
             Check(window.TryWidgetOrder("Reanuda el índice.")&&await until(()=>!Paused()),"plan: and goes on");
 
             // For later.
-            Check(await type("pausa el índice en 10 minutos") is {IsBest:true,Title:"Pausa el índice"} later&&later.Subtitle.EndsWith("También con Scout cerrado",StringComparison.Ordinal),"later: the row says when ("+seen()+", "+later.Subtitle+")");
+            Check(await type("pausa el índice en 10 minutos") is {IsBest:true,Title:"Pausa el índice"} later&&later.Subtitle.EndsWith("También con Scout cerrado",StringComparison.Ordinal),"later: the row says when ("+seen()+")");
             await Task.Delay(300);DrawRow(list,"order-later.png");
             await enter();
             Check(assistant.Reminders is [{Does:"pausa el índice"} kept]&&Math.Abs((kept.At-DateTime.UtcNow).TotalMinutes-10)<.5&&!Paused(),"later: Enter keeps it and does nothing yet ("+notice.Text+")");
