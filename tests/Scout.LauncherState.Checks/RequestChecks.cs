@@ -63,6 +63,18 @@ static class RequestChecks
     ];
     static readonly string[] NotOwn=["mis favoritos","abre mis favoritos","pon mi lista de compras","mi playlist","favoritos","reproduce Me gustas tú en Spotify","reproduce Noche de verano","pon música de Shakira","busca mis favoritos","lo que me gusta de ti","lista de reproducción.txt"];
 
+    /// <summary>Of general knowledge, and what is of the user or of this computer.</summary>
+    static readonly string[] General=
+    [
+        "¿Qué significa Machine learning?","qué es la fotosíntesis","¿Quién inventó el teléfono?","quién es el presidente de Francia","cuál es la capital de Australia","¿Por qué el cielo es azul?","cómo se dice perro en alemán","cómo funciona un motor de combustión","cuándo fue la Revolución Mexicana",
+        "¿Cuánto mide la torre Eiffel?","dónde queda Mérida","oye Scout, qué quiere decir procrastinar","definición de entropía","explícame qué es un agujero negro","cómo hacer arroz","cuántos planetas hay","what is machine learning","who invented the telephone","how does a car engine work","why is the sky blue"
+    ];
+    static readonly string[] Particular=
+    [
+        "¿Qué dice mi contrato de renta?","qué es lo que tengo que entregar","dónde está mi pasaporte","cuál es mi contraseña","qué es este archivo","qué canción es esta","cuánto es 240 por 12","qué día es hoy","qué hora es en Tokio","cuántos días faltan para el 15 de enero","qué hay en la carpeta Escuela",
+        "cuánta batería tengo","qué está usando la memoria","por qué no abre Word","cómo funciona Scout","qué es contrato.pdf","definición","qué es","dónde están las fotos de la graduación","cuándo es mi cita"
+    ];
+
     static string Kinds(SearchQuery query)=>string.Join(' ',query.Filters.Where(one=>one.Kind!="newest").Select(one=>one.Kind.StartsWith("modified-",StringComparison.Ordinal)?"date":one.Kind+":"+one.Value).Distinct());
 
     internal static void Run(Action<bool,string> check)
@@ -84,6 +96,8 @@ static class RequestChecks
             check(asked is {Plays:true,Own:{} own}&&(own.Playlist??"")==list&&asked.Page?.Id==page&&WidgetOrders.Parse(text) is null,$"own music: «{text}» ({asked}, {WidgetOrders.Parse(text)})");
         }
         foreach(string text in NotOwn)check(MusicOrder.Parse(text) is not {Own:not null},$"own music: «{text}» is another thing ({MusicOrder.Parse(text)})");
+        foreach(string text in General)check(WidgetOrders.Parse(text) is {Order:WidgetOrder.Web,Value:{} value}&&value.StartsWith("google|",StringComparison.Ordinal),$"question: «{text}» ({WidgetOrders.Parse(text)})");
+        foreach(string text in Particular)check(WidgetOrders.Parse(text) is not {Order:WidgetOrder.Web},$"question: «{text}» is not for the internet ({WidgetOrders.Parse(text)})");
         // It already worked in the laptop.
         foreach(string text in new[]{"busca en internet Instagram","busca Instagram en internet","Busca en internet, Instagram.","puedes buscar Instagram en internet"})
             check(WidgetOrders.Parse(text) is {Order:WidgetOrder.Web,Value:"google|Instagram"}&&SearchQuery.Parse(text).AskedMode is null,$"internet: «{text}» ({WidgetOrders.Parse(text)})");

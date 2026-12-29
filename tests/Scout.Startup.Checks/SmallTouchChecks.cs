@@ -132,6 +132,8 @@ internal static partial class Program
             await Search("");filters.Selected=SearchModes.All;
             Check((bool)Call(window,"TryWidgetOrder","Busca cocodrilo zz en mis fotos.")!&&filters.Selected==SearchModes.Photos,"request: said, it does the same ("+query.Text+", "+filters.Selected+")");
             filters.Selected=SearchModes.All;await Search("");
+            await Search("qué significa machine learning");
+            Check(Rows() is [{IsBest:true} first,..]&&first.Hit.Title.Contains("Google",StringComparison.Ordinal)&&filters.Selected==SearchModes.All,"request: a question of general knowledge, the internet first ("+Seen()+")");
             await Search("");
             foreach(string file in new[]{picture,other,text})File.Delete(file);
             await store.IndexMetadataAsync([library],null,default);
