@@ -19,6 +19,7 @@ BestMatchRowChecks.Run(Check);
 WidgetOrderChecks.Run(Check);
 AssistantChecks.Run(Check);
 RequestChecks.Run(Check);
+RepairChecks.Run(Check);
 PlanChecks.Run(Check);
 ReminderChecks.Run(Check);
 GuessChecks.Run(Check);

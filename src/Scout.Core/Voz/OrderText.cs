@@ -39,7 +39,7 @@ public static class OrderText
 
     /// <summary>How many words come before the verb of an order, or -1 when there is no order after them.</summary>
     /// <param name="called">Whether Scout may have been called by its name first.</param>
-    internal static int VerbAt(string[] words, bool called = false)
+    public static int VerbAt(string[] words, bool called = false)
     {
         for (int i = 0; i < words.Length; i++)
         {
