@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Herramienta aparte, no forma parte de Scout: graba unas frases una vez y las da a oír a varios motores en la misma computadora. -->
+  <PropertyGroup><OutputType>WinExe</OutputType><AssemblyName>PruebaDeVoz</AssemblyName><RootNamespace>Scout.VoiceTrial</RootNamespace><TargetFramework>net10.0-windows10.0.19041.0</TargetFramework><UseWPF>true</UseWPF><EnableWindowsTargeting>true</EnableWindowsTargeting><Nullable>enable</Nullable><AllowUnsafeBlocks>true</AllowUnsafeBlocks><ImplicitUsings>disable</ImplicitUsings><ApplicationIcon>../../src/Scout.App/Assets/scout.ico</ApplicationIcon></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../src/Scout.App/Scout.App.csproj"/></ItemGroup>
+  <ItemGroup><Content Include="oido/**" CopyToOutputDirectory="PreserveNewest" LinkBase="oido"/></ItemGroup>
+</Project>

@@ -1,0 +1,114 @@
+name: Prueba de voz
+
+on:
+  push:
+    branches: [ 'feature/cristal-prueba-de-voz' ]
+    paths: [ '.github/workflows/voice-trial.yml', 'tools/PruebaDeVoz/**' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voice-trial-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VOICE: https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_MX/claude/high/es_MX-claude-high.onnx
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      # TinyASR (Apache 2.0) no está en Scout: se compila aquí desde un commit fijo.
+      - name: Build TinyASR
+        shell: pwsh
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git init -q "$env:RUNNER_TEMP/tiny"; Set-Location "$env:RUNNER_TEMP/tiny"
+          git fetch -q --depth 1 https://github.com/dkaraush/tinyasr c2e03f26442ab2e4b9e14c3919a85eede2f86d84; git checkout -q FETCH_HEAD
+          cargo rustc --release --features c-api --crate-type cdylib
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $to = "$env:GITHUB_WORKSPACE/tools/PruebaDeVoz/oido"
+          Copy-Item target/release/tinyasr.dll $to; Copy-Item LICENSE "$to/TinyASR-LICENSE.txt"
+          foreach ($file in 'en-es-it-pt.tzf', 'silero_vad.onnx') {
+            $in = [IO.File]::OpenRead("$PWD/models/$file.gz"); $out = [IO.File]::Create("$to/$file")
+            $zip = [IO.Compression.GZipStream]::new($in, [IO.Compression.CompressionMode]::Decompress); $zip.CopyTo($out); $zip.Dispose(); $out.Dispose()
+          }
+      - name: Publish
+        run: dotnet publish tools/PruebaDeVoz/PruebaDeVoz.csproj -c Release -r win-x64 --self-contained true -o out/PruebaDeVoz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PruebaDeVoz
+          path: out/PruebaDeVoz
+          retention-days: 14
+
+  # Las 47 frases con una voz artificial, sin ventana.
+  hear:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: PruebaDeVoz
+          path: app
+      - name: Make the voices
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Start-Process app/PruebaDeVoz.exe '--frases', 'frases.tsv' -Wait
+          python -m pip install -q piper-tts soxr numpy
+          Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 5 $env:VOICE -OutFile voz.onnx
+          Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 5 "$env:VOICE.json" -OutFile voz.onnx.json
+          python tools/PruebaDeVoz/voces.py frases.tsv voces voz.onnx
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Hear them
+        shell: pwsh
+        run: |
+          $p = Start-Process app/PruebaDeVoz.exe '--probar', 'voces', 'resultado.txt' -Wait -PassThru
+          Get-Content resultado.txt -Encoding utf8
+          exit $p.ExitCode
+
+  # La ventana de verdad, con un micrófono virtual.
+  window:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: PruebaDeVoz
+          path: app
+      - name: Make the voices
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Start-Process app/PruebaDeVoz.exe '--frases', 'frases.tsv' -Wait
+          python -m pip install -q piper-tts soxr numpy
+          Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 5 $env:VOICE -OutFile voz.onnx
+          Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 5 "$env:VOICE.json" -OutFile voz.onnx.json
+          python tools/PruebaDeVoz/voces.py frases.tsv voces voz.onnx
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+      - name: Rehearse
+        shell: pwsh
+        run: ./tools/PruebaDeVoz/ensayo.ps1 -App (Resolve-Path app/PruebaDeVoz.exe) -Voices (Resolve-Path voces) -Shots shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ventana
+          path: shots
+          retention-days: 7
