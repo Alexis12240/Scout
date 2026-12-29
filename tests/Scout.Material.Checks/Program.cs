@@ -53,6 +53,7 @@ internal static class Program
   CheckGlassFrame();
   CheckOneDrop();
   CheckOneShadow();
+  CheckShadowRing();
   CheckEffectsRun();
   app.Shutdown();
  }
@@ -113,6 +114,37 @@ internal static class Program
   var three=Scout.Glass.GlassFrame.Drops(bar,Scout.Glass.LiquidIslandMotion.Player(0.4,strip),none);
   if(three.Bar.Share is <0.4 or >0.6||three.Player!=(1.0,0.0))throw new Exception("La música que sale de la barra forma con ella una sola gota.");
   Console.WriteLine("PASS: el tinte se mide sobre la gota completa mientras las islas están unidas");
+ }
+ // The shadow only paints its ring. It has to be the same picture as painting all of it and leaving out what the glass covers.
+ static void CheckShadowRing()
+ {
+  const int width=360,height=240;
+  byte[] Pixels(Visual visual){var picture=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);picture.Render(visual);var pixels=new byte[width*height*4];picture.CopyPixels(pixels,width*4,0);return pixels;}
+  foreach(var (size,radius,below,above) in new[]{(new Size(300,180),23.0,0.0,0.0),(new Size(300,180),23.0,300.0,0.0),(new Size(301.5,74),37.0,300.0,180.0),(new Size(120,64),32.0,0.0,120.0),(new Size(210.4,90.7),12.0,90.0,0.0)})
+  {
+   var stage=new Canvas{Width=width,Height=height,Background=Brushes.White};
+   var shadow=new Scout.Glass.ContactShadow{Width=size.Width,Height=size.Height,Radius=radius,Strength=1,Below=below,Above=above};
+   Canvas.SetLeft(shadow,24);Canvas.SetTop(shadow,24);stage.Children.Add(shadow);
+   stage.Measure(new Size(width,height));stage.Arrange(new Rect(0,0,width,height));stage.UpdateLayout();
+   var whole=new DrawingVisual();
+   using(var dc=whole.RenderOpen())
+   {
+    dc.DrawRectangle(Brushes.White,null,new Rect(0,0,width,height));
+    var piece=new Rect(new Point(24,24),size);double middle=piece.X+piece.Width/2,under=Math.Min(below,piece.Width),over=Math.Min(above,piece.Width);
+    var mask=new GeometryGroup{FillRule=FillRule.EvenOdd};
+    mask.Children.Add(new RectangleGeometry(new Rect(piece.X-8,piece.Y-6,piece.Width+16,piece.Height+16)));mask.Children.Add(new RectangleGeometry(piece,radius,radius));
+    if(under>0)mask.Children.Add(new RectangleGeometry(new Rect(middle-under/2,piece.Bottom+8,under,2)));
+    if(over>0)mask.Children.Add(new RectangleGeometry(new Rect(middle-over/2,piece.Y-6,over,2)));
+    dc.PushClip(mask);
+    for(int i=7;i>=0;i--)dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb((byte)Math.Round(2+(7-i)*.85),0,0,0)),null,new Rect(piece.X-i,piece.Y+2-i,piece.Width+i*2,piece.Height+i*2),radius+i,radius+i);
+    dc.Pop();
+   }
+   byte[] ring=Pixels(stage),all=Pixels(whole);int worst=0,at=0;
+   for(int i=0;i<ring.Length;i++)if(Math.Abs(ring[i]-all[i])>worst){worst=Math.Abs(ring[i]-all[i]);at=i/4;}
+   if(worst>3)throw new Exception($"La sombra de {size} cambió: {worst} niveles en {at%width},{at/width}.");
+   if(ring.Min()>240)throw new Exception("La sombra no se dibujó.");
+  }
+  Console.WriteLine("PASS: la sombra pinta solo su orilla y se ve igual");
  }
  // Two still islands, 12 apart: the shadow between them is that of one drop, never the sum of both.
  static void CheckOneShadow()
