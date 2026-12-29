@@ -36,7 +36,7 @@ public static class SpokenSum
 
     static string[] Split(string text) => [.. text.Replace("%", " % ").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(OrderText.Word).Where(word => word.Length > 0)];
 
-    static bool Digits(string word) => char.IsAsciiDigit(word[0]);
+    static bool Digits(string word) => word.Length > 0 && char.IsAsciiDigit(word[0]);
 
     /// <summary>A number in digits or in Spanish words, below a million, and how many words it takes. 0 words when there is none.</summary>
     public static (decimal Value, int Words) Number(ReadOnlySpan<string> words)

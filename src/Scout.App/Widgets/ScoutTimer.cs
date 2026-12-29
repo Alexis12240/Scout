@@ -12,7 +12,7 @@ internal static partial class TimerText
     /// <summary>Command of the row that offers to start one.</summary>
     internal const string Command="scout.timer";
 
-    [GeneratedRegex(@"^\s*(?:(?<h>\d{1,2})\s*(?<u>h(?:oras?|ours?|rs?)?)(?!\p{L})\s*(?:(?:y|and)\s+(?=\d|media\b))?(?:(?<half>media)\b)?\s*)?(?:(?<m>\d{1,3})\s*(?:(?<u>m(?:in(?:ut(?:o|e)?s?)?)?)(?!\p{L})|(?(h)(?=\s*$|\s+(?!seg|sec)\p{L}{3})|(?!))))?\s*(?:(?<s>\d{1,3})\s*(?<u>s(?:eg(?:undos?)?|ec(?:onds?)?)?)\b)?\s*(?:(?:de|para|for)\s+)?(?<n>\p{L}.*)?$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\s*(?:(?<h>\d{1,2})\s*(?<u>h(?:oras?|ours?|rs?)?)(?!\p{L})\s*(?:(?:y|and)\s+(?=\d|media\b))?(?:(?<half>media)\b)?\s*)?(?:(?<m>\d{1,3})\s*(?:(?<u>m(?:in(?:ut(?:o|e)?s?)?)?)(?!\p{L})|(?(h)(?=\s*$|\s+(?!seg|sec)\p{L}{3})|(?!))))?\s*(?:(?<s>\d{1,3})\s*(?<u>s(?:eg(?:undos?)?|ec(?:onds?)?)?)\b)?\s*(?:(?:de|para|for|que)\s+)?(?<n>\p{L}.*)?$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)]
     private static partial Regex Shape();
 
     [GeneratedRegex(@"^[\s¿¡]*(?:(?:(?:pon(?:me|er)?|inici(?:a|ar)|empi?ez(?:a|ar)|set|start)\s+)?(?:(?:un|el|a|the)\s+)?(?:temporizador|timer)|(?<tell>av[ií]same|remind\s+me))\b\s*:?\s*(?:(?:de|a|en|dentro\s+de|of|for|in)(?:\s+|$))?(?<rest>.*)$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)]

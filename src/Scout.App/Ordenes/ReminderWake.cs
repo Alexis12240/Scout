@@ -18,7 +18,7 @@ internal sealed class ReminderWake(Action<DateTime?,DateTime?> write,Action<Exce
     /// <param name="timer">When the countdown ends: it rings like an alarm.</param>
     internal static (DateTime? Next,DateTime? Alarm) Hours(IEnumerable<Reminder> kept,DateTime? timer,DateTime now)
     {
-        var coming=kept.Select(one=>(one.At,one.Alarm)).Concat(timer is {} ends?[(ends,true)]:[]).Where(one=>one.Item1>now).OrderBy(one=>one.Item1).ToArray();
+        var coming=kept.Select(one=>(one.Again is {} again&&one.At<=now?again.Next(one.At,now):one.At,one.Alarm)).Concat(timer is {} ends?[(ends,true)]:[]).Where(one=>one.Item1>now).OrderBy(one=>one.Item1).ToArray();
         return (coming.Length==0?null:coming[0].Item1,coming.Where(one=>one.Item2).Select(one=>(DateTime?)one.Item1).FirstOrDefault());
     }
 
