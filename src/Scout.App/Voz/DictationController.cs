@@ -685,7 +685,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             catch { return; }
             if (assets?.Live is not null && !gate.IsActive)
             {
-                Careful.Prepare();
+                Careful.PrepareAtRest();
                 await WarmWorkerAsync(options with { IdleTimeout = LiveIdleTimeout(options) }, lifetime.Token, ahead: true).ConfigureAwait(false);
             }
         }).ConfigureAwait(false);

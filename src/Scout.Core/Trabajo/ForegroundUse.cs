@@ -61,6 +61,15 @@ public static class ForegroundUse
         token.ThrowIfCancellationRequested();
     }
 
+    /// <summary>For what is only got ready in case it is needed: waits until the window is at rest, however long that takes.
+    /// False when it was hidden first, and then there is nothing to get ready for.</summary>
+    public static async Task<bool> RestAsync(CancellationToken token)
+    {
+        while (Active)
+            await Task.Delay(Look, token).ConfigureAwait(false);
+        return visible;
+    }
+
     [StructLayout(LayoutKind.Sequential)] struct LastInput { public uint Size, Tick; }
     [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput info);
 }

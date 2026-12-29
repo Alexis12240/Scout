@@ -45,6 +45,23 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
     /// <summary>Loads it while the person speaks. It takes seconds, so it is not waited for.</summary>
     internal void Prepare() => _ = Task.Run(() => PrepareAsync(lifetime.Token));
 
+    /// <summary>In case the person is going to speak. It moves more than 2 GB to the graphics card, which stops the glass of the
+    /// bar that has just come out: it waits until nobody touches anything, and if Scout leaves before, it is not loaded.</summary>
+    internal void PrepareAtRest() => _ = Task.Run(async () =>
+    {
+        try
+        {
+            if (Ready || await ForegroundUse.RestAsync(lifetime.Token).ConfigureAwait(false))
+            {
+                await PrepareAsync(lifetime.Token).ConfigureAwait(false);
+            }
+        }
+        catch (Exception error) when (error is OperationCanceledException or ObjectDisposedException)
+        {
+            // Scout is closing.
+        }
+    });
+
     internal async Task<bool> PrepareAsync(CancellationToken token)
     {
         try
@@ -173,6 +190,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
         }
 
         server = new OwnedLlamaProcess(start, null, MemoryLimitBytes, CpuPercent);
+        server.Yield();
         while (true)
         {
             if (server.HasExited)
