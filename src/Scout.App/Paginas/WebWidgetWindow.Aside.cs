@@ -74,14 +74,10 @@ internal sealed partial class WebWidgetWindow
     /// <summary>Touched while it was behind; it goes back there when Scout is touched.</summary>
     void Touched()=>ToFront();
 
-    void WatchTouch(IntPtr browser)
+    void WatchTouch(WebWidgetPage browser)
     {
         Activated+=(_,_)=>Touched();
-        HwndSource.FromHwnd(browser)?.AddHook((IntPtr _,int message,IntPtr how,IntPtr _,ref bool _)=>
-        {
-            if(message==ActivateMessage&&(how.ToInt64()&0xFFFF)!=0)Dispatcher.BeginInvoke(Touched);
-            return IntPtr.Zero;
-        });
+        browser.Touched+=()=>Dispatcher.BeginInvoke(Touched);
     }
 
     /// <summary>Closed while it was aside, it opens again where the user had it.</summary>
@@ -134,5 +130,4 @@ internal sealed partial class WebWidgetWindow
 
     void MoveTo(Point corner)=>SetWindowPos(Handle,IntPtr.Zero,(int)Math.Round(corner.X),(int)Math.Round(corner.Y),0,0,NoSize|NoZOrder|NoActivate);
 
-    const int ActivateMessage=0x0006;
 }
