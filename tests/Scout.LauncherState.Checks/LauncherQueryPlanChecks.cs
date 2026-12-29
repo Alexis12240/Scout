@@ -59,6 +59,18 @@ static class LauncherQueryPlanChecks
         check(typed.Filter.HasFilters && typed.Mode == SearchModes.Files && typed.Query.Length == 0 && typed.Documents && !typed.Observed,
             "filter-only query switches to Files and searches by filter without text telemetry");
 
+        var photos = LauncherQueryPlan.Resolve("viaje a la playa", SearchModes.Photos);
+        check(photos is { Mode: SearchModes.Files, Query: "viaje a la playa", Documents: true, Applications: false, TrailingWeb: false, ShouldUseSemantic: true }
+            && photos.Filter.Matches("C:/a/playa.jpg") && !photos.Filter.Matches("C:/a/playa.docx"),
+            "plan: choosing Photos keeps the words and their meaning, and only photos pass");
+        check(LauncherQueryPlan.Resolve("viaje", SearchModes.Documents).Filter.Matches("C:/a/viaje.xlsx")
+            && !LauncherQueryPlan.Resolve("viaje", SearchModes.Documents).Filter.Matches("C:/a/viaje.mp4")
+            && LauncherQueryPlan.Resolve("viaje", SearchModes.Videos).Filter.Matches("C:/a/viaje.mp4")
+            && LauncherQueryPlan.Resolve("viaje", SearchModes.Audio).Filter.Matches("C:/a/viaje.mp3"),
+            "plan: each kind of file lets its own through");
+        check(LauncherQueryPlan.Resolve("tipo:pdf viaje", SearchModes.Photos).Filter.Matches("C:/a/viaje.pdf")
+            && LauncherQueryPlan.Resolve("web: gatos", SearchModes.Photos).Mode == SearchModes.Web,
+            "plan: what is typed wins over the chosen kind");
         var empty = LauncherQueryPlan.Resolve("", SearchModes.All);
         check(empty.Favorites && !empty.Documents && !empty.TrailingWeb && !empty.Observed,
             "empty All query shows home rows without file search or web row");

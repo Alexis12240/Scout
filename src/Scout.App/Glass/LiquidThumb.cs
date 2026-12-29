@@ -389,6 +389,8 @@ public sealed class LiquidThumb : IDisposable
 
     double ThumbWidth => image.Width > 1.0 ? image.Width : (slider is null ? 26.0 : 28.0);
     double ThumbHeight => image.Height > 1.0 ? image.Height : 18.0;
+    /// <summary>The rail seen through the glass is as thick as the one outside.</summary>
+    double RailHeight => slider?.Template?.FindName("Rail", slider) is FrameworkElement { Height: > 0.0 } rail ? rail.Height : 6.0;
 
     double Range()
     {
@@ -608,6 +610,7 @@ public sealed class LiquidThumb : IDisposable
         double ry = (ThumbHeight * 0.5) * sy;
         double end = ReadNormalizedTarget() * length - cx;
         double power = LiquidBrushes.IsHighContrast ? 0.0 : RefractionPower;
+        double halfRail = RailHeight * 0.5;
 
         Color accent = LiquidBrushes.GetAccentColor();
         double accR = accent.R / 255.0;
@@ -651,7 +654,7 @@ public sealed class LiquidThumb : IDisposable
                 double band;
                 if (!isSwitch)
                 {
-                    double halfTrack = 3.0 + depth * (0.15 + 2.1 * edgePower);
+                    double halfTrack = halfRail + depth * (0.15 + 2.1 * edgePower);
                     band = LiquidSpring.Sat(halfTrack + 0.5 - Math.Abs(py))
                         * LiquidSpring.Sat(px + cx + ThumbWidth * 0.5)
                         * LiquidSpring.Sat(length + ThumbWidth * 0.5 - px - cx);
