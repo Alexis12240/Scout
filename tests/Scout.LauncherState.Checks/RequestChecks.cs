@@ -1,0 +1,78 @@
+using Scout;
+using Scout.Core;
+
+/// <summary>What is looked for and among what, asked for as a sentence.</summary>
+static class RequestChecks
+{
+    static readonly DateOnly Today=new(2026,12,28);
+    const string Photos=SearchModes.Photos,Docs=SearchModes.Documents,Videos=SearchModes.Videos,Audio=SearchModes.Audio,Apps=SearchModes.Apps,Files=SearchModes.Files;
+
+    /// <summary>What was said, the kind, the words that stay and the filters besides the kind, with the dates as «date».</summary>
+    static readonly (string Text,string? Mode,string Words,string Filters)[] Said=
+    [
+        // As they were asked for in the laptop.
+        ("Busca cocodrilo en mis fotos",Photos,"cocodrilo",""),("Puedes abrir mis fotos",Photos,"",""),
+        // Photos
+        ("búscame cocodrilos en mis fotos",Photos,"cocodrilos",""),("buscar playa en las fotos",Photos,"playa",""),("busca fotos de cocodrilos",Photos,"cocodrilos",""),("busca una foto de un cocodrilo",Photos,"cocodrilo",""),
+        ("búscame la foto del perro",Photos,"perro",""),("muéstrame las fotos de la playa",Photos,"playa",""),("enséñame fotos de mi perro",Photos,"perro",""),("quiero ver las fotos de la boda",Photos,"boda",""),
+        ("encuentra la imagen del diagrama",Photos,"diagrama",""),("busca en mis fotos un cocodrilo",Photos,"cocodrilo",""),("busca en mis fotos cocodrilos",Photos,"cocodrilos",""),("¿Dónde están las fotos de la graduación?",Photos,"graduación",""),
+        ("oye Scout, busca cocodrilo en mis fotos por favor",Photos,"cocodrilo",""),("me puedes buscar fotos de cocodrilos",Photos,"cocodrilos",""),("quiero que busques cocodrilo entre mis fotos",Photos,"cocodrilo",""),
+        ("busca fotos donde salga un cocodrilo",Photos,"cocodrilo",""),("busca fotos donde aparezca Ana",Photos,"Ana",""),("busca las fotos en las que sale Ana",Photos,"Ana",""),("tengo alguna foto de un cocodrilo",Photos,"cocodrilo",""),("hay fotos de cocodrilos",Photos,"cocodrilos",""),
+        ("busca cocodrilo pero en fotos",Photos,"cocodrilo",""),("busca cocodrilo solo en fotos",Photos,"cocodrilo",""),("busca capturas de pantalla de WhatsApp",Photos,"WhatsApp",""),("busca WhatsApp en mis capturas",Photos,"WhatsApp",""),("busca cocodrilo en mi galería",Photos,"cocodrilo",""),
+        ("abre mis fotos",Photos,"",""),("muéstrame mis fotos",Photos,"",""),("quiero ver mis fotos",Photos,"",""),("enséñame las fotos",Photos,"",""),("mis fotos de la playa",Photos,"playa",""),("ver fotos",Photos,"",""),
+        ("abre la foto del recibo",Photos,"recibo",""),("saca las fotos de Navidad",Photos,"Navidad",""),("dame las fotos del cumpleaños",Photos,"cumpleaños",""),("ayúdame a encontrar una foto de mi gato",Photos,"gato",""),
+        // Documents and their kinds
+        ("busca contrato en mis documentos",Docs,"contrato",""),("busca documentos sobre energía solar",Docs,"energía solar",""),("busca los documentos que hablen de la beca",Docs,"beca",""),("encuentra el documento de la renta",Docs,"renta",""),
+        ("busca la factura en PDF",Docs,"factura","type:pdf"),("busca el PDF de la factura",Docs,"factura","type:pdf"),("busca un PDF que hable de motores",Docs,"motores","type:pdf"),("busca motores en mis PDF",Docs,"motores","type:pdf"),("búscame los archivos de Excel de gastos",Docs,"gastos","type:excel"),
+        ("busca gastos en Excel",Docs,"gastos","type:excel"),("busca la hoja de cálculo de gastos",Docs,"gastos","type:excel"),("busca el documento de Word de la tesis",Docs,"tesis","type:word"),("busca la presentación de historia",Docs,"historia",""),("busca contrato en formato PDF",Docs,"contrato","type:pdf"),
+        ("quiero ver mis documentos de la escuela",Docs,"escuela",""),("muéstrame los PDF de la escuela",Docs,"escuela","type:pdf"),
+        // Videos, sound, applications and files
+        ("busca videos de gatos",Videos,"gatos",""),("busca la fiesta en mis videos",Videos,"fiesta",""),("muéstrame los videos del viaje",Videos,"viaje",""),("abre mis videos",Videos,"",""),("busca el audio de la clase",Audio,"clase",""),("busca clase en mis audios",Audio,"clase",""),
+        ("busca la aplicación calculadora",Apps,"calculadora",""),("busca calculadora en mis aplicaciones",Apps,"calculadora",""),("busca el archivo contrato",Files,"contrato",""),("busca el archivo que se llama presupuesto",Files,"presupuesto",""),("busca archivos de química",Files,"química",""),
+        // Folders
+        ("busca la carpeta de la escuela",Files,"escuela","folders:only"),("busca la carpeta Escuela",Files,"Escuela","folders:only"),("dónde está la carpeta de proyectos",Files,"proyectos","folders:only"),("encuentra la carpeta que se llama viajes",Files,"viajes","folders:only"),
+        ("busca tarea en la carpeta Escuela",null,"tarea","within:escuela"),("busca tarea en la carpeta de la escuela",null,"tarea","within:escuela"),("busca fotos de Ana en la carpeta Viajes",Photos,"Ana","within:viajes"),("busca la factura en la carpeta de descargas",null,"factura","within:downloads|descargas"),("busca tarea dentro de mi carpeta de universidad",null,"tarea","within:universidad"),
+        // With their date
+        ("busca fotos de cocodrilos de ayer",Photos,"cocodrilos","date"),("busca fotos de la playa del año pasado",Photos,"playa","date"),("muéstrame las fotos que tomé ayer",Photos,"","date"),("busca los documentos de la beca de la semana pasada",Docs,"beca","date"),("fotos de ayer",Photos,"","type:image date"),("busca cocodrilo en mis fotos de este mes",Photos,"cocodrilo","date"),
+        ("busca fotos de Navidad de 2024",Photos,"Navidad","date"),("busca los PDF que descargué ayer",Docs,"","type:pdf date"),
+        // Only what is looked for
+        ("busca el contrato por favor",null,"contrato",""),("me puedes buscar el contrato",null,"contrato",""),("estoy buscando el contrato de renta",null,"contrato de renta",""),("ayúdame a buscar la receta",null,"receta",""),("localiza el contrato",null,"contrato",""),
+        // English
+        ("find crocodile in my photos",Photos,"crocodile",""),("show me photos of the beach",Photos,"beach",""),("find crocodile photos",Photos,"crocodile",""),("search for invoices in my documents",Docs,"invoices",""),("find videos of cats",Videos,"cats",""),("open my photos",Photos,"",""),("can you find the budget in PDF",Docs,"budget","type:pdf"),
+        ("find homework in the school folder",null,"homework","within:school"),("where are my beach photos",Photos,"beach","")
+    ];
+
+    /// <summary>What does not ask for it stays as it was written.</summary>
+    static readonly (string Text,string Words)[] Others=
+    [
+        ("fotos de la boda","fotos de la boda"),("foto cocodrilo","foto cocodrilo"),("documentos de la escuela","documentos de la escuela"),("informe en word","informe en word"),("cómo tomar buenas fotos","cómo tomar buenas fotos"),("receta con fotos","receta con fotos"),
+        ("busca el código de barras","código de barras"),("busca el texto de la canción","texto de la canción"),("busca el programa de estudios","programa de estudios"),("la persona en la foto","la persona en la foto"),("video musical","video musical"),("carpeta escuela","carpeta escuela"),("tengo tarea","tengo tarea"),("quiero dormir","quiero dormir"),("abre fotos","abre fotos"),
+        ("ver para creer","ver para creer"),("hay que estudiar","hay que estudiar"),("\"busca cocodrilo en mis fotos\"","\"busca cocodrilo en mis fotos\""),("a ver","a ver"),("dame","dame")
+    ];
+
+    static string Kinds(SearchQuery query)=>string.Join(' ',query.Filters.Where(one=>one.Kind!="newest").Select(one=>one.Kind.StartsWith("modified-",StringComparison.Ordinal)?"date":one.Kind+":"+one.Value).Distinct());
+
+    internal static void Run(Action<bool,string> check)
+    {
+        int met=0;
+        foreach(var (text,mode,words,filters) in Said)
+        {
+            var query=SearchQuery.Parse(text,Today);
+            bool right=query.AskedMode==mode&&query.Text.TrimEnd('?')==words&&Kinds(query)==filters;
+            if(right)met++;
+            check(right,$"request: «{text}» → {query.AskedMode??"-"} «{query.Text}» [{Kinds(query)}]");
+        }
+        // The selector only moves when no order takes the words first; a folder of Windows does.
+        foreach(var (text,mode,_,_) in Said)if(mode is not null)
+            check(WidgetOrders.Parse(text,DateTime.Today) is null&&MusicOrder.Parse(text) is null,$"request: «{text}» is no other order ({WidgetOrders.Parse(text)}, {MusicOrder.Parse(text)})");
+        // It already worked in the laptop.
+        foreach(string text in new[]{"busca en internet Instagram","busca Instagram en internet","Busca en internet, Instagram.","puedes buscar Instagram en internet"})
+            check(WidgetOrders.Parse(text) is {Order:WidgetOrder.Web,Value:"google|Instagram"}&&SearchQuery.Parse(text).AskedMode is null,$"internet: «{text}» ({WidgetOrders.Parse(text)})");
+        Console.WriteLine($"requests met: {met} of {Said.Length}");
+        foreach(var (text,words) in Others)
+        {
+            var query=SearchQuery.Parse(text,Today);
+            check(query.AskedMode is null&&query.Text==words,$"request: «{text}» says no place → {query.AskedMode??"-"} «{query.Text}» [{Kinds(query)}]");
+        }
+    }
+}

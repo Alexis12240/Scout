@@ -14,9 +14,31 @@ public partial class MainWindow
     void PrepareFilters()
     {
         FilterHost.Child=filters.Row;PreparePhotos();
-        filters.Chosen+=wanted=>{if(wanted!=mode)ChangeMode(wanted);};
+        filters.Chosen+=wanted=>{if(!following)chosenByHand=askedKind is not null;if(wanted!=mode)ChangeMode(wanted);};
         filters.Closed+=()=>{if(IsVisible&&FilterHost.Visibility==Visibility.Visible)QueryBox.Focus();};
-        QueryBox.TextChanged+=(_,_)=>{if(QueryBox.Text.Trim().Length==0)LeaveFilters();ShowFilters();};
+        QueryBox.TextChanged+=(_,_)=>{if(QueryBox.Text.Trim().Length==0)LeaveFilters();FollowRequest();ShowFilters();};
+    }
+    string? askedKind;
+    bool following,chosenByHand;
+    /// <summary>«Busca cocodrilo en mis fotos»: the kind to look among, when it is a search and not an order or a song.</summary>
+    static string? KindAsked(string text)
+        =>SearchQuery.Parse(text).AskedMode is {} kind&&WidgetOrders.Parse(text) is null&&MusicOrder.Parse(text) is null?kind:null;
+    /// <summary>The selector goes to the kind that the words ask for, and back when they no longer do. Whatever is chosen by hand stays.</summary>
+    void FollowRequest()
+    {
+        string text=QueryBox.Text.Trim();
+        if(text.Length==0){askedKind=null;chosenByHand=false;return;}
+        if(chosenByHand||filters.Selected!=(askedKind??SearchModes.All)||KindAsked(text) is var wanted&&wanted==askedKind)return;
+        askedKind=wanted;following=true;
+        try{filters.Selected=wanted??SearchModes.All;}
+        finally{following=false;}
+    }
+    /// <summary>The same, said: it is a search and never the name of an application. False when it is not one.</summary>
+    bool TrySaidSearch(string utterance)
+    {
+        if(KindAsked(utterance) is null)return false;
+        TalkToBar();
+        return true;
     }
     void NameFilters(){filters.Name();NamePhotoShelf();}
     void EnsureMode(){if(modeReady)return;modeReady=true;ChangeMode(SearchModes.All);}

@@ -21,7 +21,7 @@ internal static partial class WidgetOrders
 
     [GeneratedRegex(Politely+@"(?:(?:ap[uú]nta(?:me|lo|r)?|a punta|an[oó]ta(?:me|lo|r)?|toma(?:r)? nota|(?:escribe|escribir|crea|crear|haz|hacer|agrega|a[ñn]ade|guarda|pon) una nota|take a note|make a note|write down|jot down)(?:\s*:\s*|\s+(?:a\s+(?=\p{L}+[aeiéí]r(?:l[aeo]s?)?\b)|de\s+que\s+|de\s+|que\s+(?:diga\s+)?|of\s+|that\s+)?)|(?:nota|note)\s*:\s*)(?<note>\S.*?)"+Thanks,Written)]
     private static partial Regex Noting();
-    [GeneratedRegex(Politely+@"(?:(?:b[uú]sca(?:me|r)?|encuentra(?:me)?|search(?: for)?|look for|look up|find)\s+(?:(?:en|on)\s+(?<where>you ?tube|google|internet|la web|the web)\s+(?:for\s+)?(?<what>\S.*?)|(?<what>\S.*?)\s+(?:en|on)\s+(?:the\s+|la\s+)?(?<where>you ?tube|google|internet|web))|googlea(?:me|r)?\s+(?<what>\S.*?)|(?:pon(?:me|er)?|ver|quiero ver|ens[eé][ñn]ame|mu[eé]strame|play|watch|reproduce)\s+(?<what>\S.*?)\s+(?:en|on)\s+(?<where>you ?tube))"+Thanks,Written)]
+    [GeneratedRegex(Politely+@"(?:(?:b[uú]sca(?:me|r)?|encuentra(?:me)?|search(?: for)?|look for|look up|find)\s+(?:(?:en|on)\s+(?<where>you ?tube|google|internet|la web|the web)[\s,:]+(?:for\s+)?(?<what>\S.*?)|(?<what>\S.*?)\s+(?:en|on)\s+(?:the\s+|la\s+)?(?<where>you ?tube|google|internet|web))|googlea(?:me|r)?\s+(?<what>\S.*?)|(?:pon(?:me|er)?|ver|quiero ver|ens[eé][ñn]ame|mu[eé]strame|play|watch|reproduce)\s+(?<what>\S.*?)\s+(?:en|on)\s+(?<where>you ?tube))"+Thanks,Written)]
     private static partial Regex Online();
     [GeneratedRegex(@"[\s,]+a(?: las?)?[\s.?]*$",Written)]
     private static partial Regex Unfinished();

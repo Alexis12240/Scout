@@ -337,10 +337,12 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
         }
 
         var preferredTypes = new List<string>();
+        var asked = MediaQueryIntent.None;
+        remaining = TakeRequest(remaining, todayUtc, filters, preferredTypes, ref asked, out string? askedMode);
         List<string>? preferredFolders = null;
         List<string>? excludedTerms = null;
         SoftDateHint? approximateDate = null;
-        var mediaIntent = MediaQueryIntent.None;
+        var mediaIntent = asked;
 
         var text = new StringBuilder();
         int index = 0;
@@ -465,7 +467,7 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
                 preferredFolders?.AsReadOnly(),
                 excludedTerms?.AsReadOnly());
 
-        return new(cleanedText, filters.AsReadOnly()) { SoftHints = softHints };
+        return new(cleanedText, filters.AsReadOnly()) { SoftHints = softHints, AskedMode = askedMode };
     }
 
     // Calendar dates describe UTC days, independent of machine locale/time zone.
@@ -1379,6 +1381,19 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
             {
                 continue;
             }
+            // Whether it is a folder is known by whoever looks for them.
+            if (filter.Kind is FoldersOnly or Newest)
+            {
+                continue;
+            }
+            if (filter.Kind == Within)
+            {
+                if (!IsWithin(path, filter.Value))
+                {
+                    return false;
+                }
+                continue;
+            }
             if (filter.Kind == "exclude-type")
             {
                 if (MatchesCanonicalType(path, filter.Value))
@@ -1482,8 +1497,9 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
         return true;
     }
 
+    /// <param name="bytes">Below zero for a folder, which has no size.</param>
     public bool Matches(string path, long stampUtcTicks, long bytes) =>
-        Matches(path) && MatchesMetadata(stampUtcTicks, bytes);
+        (bytes < 0 || !OnlyFolders) && Matches(path) && MatchesMetadata(stampUtcTicks, bytes);
 
     public bool Matches(IndexedDocument document) =>
         Matches(document.Path, document.Stamp, document.Bytes);
