@@ -222,6 +222,7 @@ public partial class MainWindow
         besideLeaves = !open;
         if (!turns)
         {
+            sideReturns?.Stop();
             if (open)
             {
                 PreviewHost.ClearValue(WidthProperty);
@@ -249,11 +250,20 @@ public partial class MainWindow
     void SettleBeside()
     {
         besideRun?.Stop();
+        sideReturns?.Stop();
         besideLeaves = false;
         PreviewHost.ClearValue(WidthProperty);
         PreviewHost.ClearValue(HorizontalAlignmentProperty);
         PreviewHost.ClearValue(OpacityProperty);
+        StopGrowing();
         if (ReferenceEquals(PreviewHost.RenderTransform, besideShift)) PreviewHost.ClearValue(RenderTransformProperty);
+    }
+
+    SpringRun? sideReturns;
+    void PoseReturning(double part)
+    {
+        besideShift.X = (part - 1) * BesideSlide * 2;
+        PreviewHost.Opacity = Math.Clamp(0.3 + part / 0.5, 0, 1);
     }
 
     /// <summary>It has gone: the document is let go of, and the list takes its room.</summary>
@@ -288,9 +298,47 @@ public partial class MainWindow
         return true;
     }
 
+    SpringRun? sideGrows;
+    Rect sideFrom;
+    readonly TranslateTransform sideShift = new();
+    readonly RectangleGeometry sideClip = new();
+
+    /// <summary>The document of the side takes the whole panel from the place it had. It is laid out once, with its final size:
+    /// what moves is how much of it is seen, always with its middle in the middle.</summary>
+    /// <param name="from">Where it was; empty, it was not at the side.</param>
+    void GrowFromSide(Rect from)
+    {
+        if (from.IsEmpty || !Motion.Enabled || !IsVisible || preview is { IsWindow: true }) { RevealLaidOut(PreviewHost); return; }
+        ((FrameworkElement)PreviewHost.Parent).UpdateLayout();
+        sideFrom = from;
+        PreviewHost.RenderTransform = sideShift;
+        PreviewHost.Clip = sideClip;
+        sideGrows ??= new(PoseGrowing, near: 0.002, arrived: StopGrowing);
+        sideGrows.To(1, Spring.Page, 0);
+    }
+
+    void PoseGrowing(double part)
+    {
+        double whole = PreviewHost.ActualWidth, width = sideFrom.Width + (whole - sideFrom.Width) * part;
+        double middle = (sideFrom.X + sideFrom.Width / 2) * (1 - part) + whole / 2 * part;
+        sideShift.X = middle - whole / 2;
+        sideClip.Rect = new Rect((whole - width) / 2, 0, Math.Max(0, width), PreviewHost.ActualHeight);
+        PreviewHost.Opacity = Math.Clamp(0.3 + part / 0.5, 0, 1);
+    }
+
+    void StopGrowing()
+    {
+        sideGrows?.Stop();
+        if (!ReferenceEquals(PreviewHost.Clip, sideClip)) return;
+        PreviewHost.Clip = null;
+        PreviewHost.ClearValue(OpacityProperty);
+        if (ReferenceEquals(PreviewHost.RenderTransform, sideShift)) PreviewHost.ClearValue(RenderTransformProperty);
+    }
+
     /// <summary>What changes size is laid out before its movement begins, not in its first frame.</summary>
     void RevealLaidOut(FrameworkElement element)
     {
+        StopGrowing();
         ((FrameworkElement)PreviewHost.Parent).UpdateLayout();
         ScoutMotion.Reveal(element);
     }
@@ -304,9 +352,16 @@ public partial class MainWindow
         if (!IsVisible || webVisible || internalPageOpen || preview is not { } view || !FitsBeside(ResultsIsland.ActualWidth) || Results.SelectedItem is not ResultItem item || !CanShowBeside(item) || !string.Equals(item.Hit.Path, previewPath, StringComparison.OrdinalIgnoreCase)) return false;
         previewSignature = BesideSignature(item);
         PlaceBeside(view);
+        bool comes = Motion.Enabled && !view.IsWindow;
         LauncherPanel.Visibility = Visibility.Visible;
         UpdateLauncherLayout();
         RevealLaidOut(LauncherPanel);
+        // It settles in its place from the middle, where it was.
+        if (comes)
+        {
+            PreviewHost.RenderTransform = besideShift;
+            (sideReturns ??= new(PoseReturning, near: 0.002, arrived: SettleBeside)).To(1, Spring.Shape with { Bounce = 0 }, 0);
+        }
         QueryBox.Focus();
         return true;
     }
