@@ -52,6 +52,9 @@ static class CatalogLockChecks
         using var probe = new SqliteConnection("Data Source=" + fixture.Database + ";Default Timeout=60;Pooling=False");
         probe.Open();
         using var begin = probe.CreateCommand();
+        // The library retries a busy database every 150 ms, so two short holds in a row read as 300.
+        // SQLite's own wait asks again within a few milliseconds and shows how long the writer was really held.
+        begin.CommandText = "PRAGMA busy_timeout=60000"; begin.ExecuteNonQuery();
         long longest = 0;
         var watch = System.Diagnostics.Stopwatch.StartNew();
         // CompactCatalogAsync runs synchronously until its first real wait; start it on the pool.
