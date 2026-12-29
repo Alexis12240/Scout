@@ -408,6 +408,16 @@ Alexis pidió buscar más cuellos de botella, aligerar, quitar lo que ya no se u
 - `SearchNames` ordena posiciones y no fichas enteras. Una palabra que está en todos los nombres, de unos 70 ms a 40, con los mismos resultados.
 - La base del trabajo pendiente ya no escribe en reposo: 30 turnos seguidos, ninguna sincronización.
 
+### Pausas al abrir Ajustes y al dictar (29 de diciembre): en `feature/cristal-sin-pausas`, sin unir y sin verse en la laptop
+
+Alexis probó la 75c2706 y a ratos se quedaba detenida. Su informe, con batería: en páginas la peor pausa fue de 580 ms y en widgets de 135; con la barra sola, 72. El hilo de la ventana estaba al 13 %.
+
+- **Ajustes** preguntaba a Windows, en el hilo de la ventana y cada vez que se abría, por los micrófonos, los idiomas para leer imágenes y el servicio de búsqueda. Ahora `WindowsFacts` lo pregunta aparte, un momento después de que sale Scout; la página se dibuja con la última respuesta y agrega lo que haya cambiado. Lo mismo vale para el informe de Estado.
+- **Micrófono:** cancelar un dictado, o empezar otro, lo cerraba en el hilo de la ventana, y si Windows todavía lo estaba abriendo, la ventana lo esperaba. Todo lo que se le pide va en orden y aparte (`DictationController.OnMicrophone`). «Hey Scout» también (`OnWakeMicrophone`).
+- **Modelo de voz grande** (2.3 GB en la tarjeta gráfica): se cargaba 1.2 s después de abrir la barra. Ahora espera a que nadie toque nada (`ForegroundUse.RestAsync`) y no se carga si Scout se esconde antes; al empezar a dictar se carga como siempre. Él y el que confirma «Hey Scout» ceden el paso a las ventanas (`WorkerPriority.Yield`). En la sesión del informe no aparece usado, así que esa pausa no venía de ahí.
+- **Queda:** con una página abierta la mitad de los cuadros pierde su turno a 144 Hz. El hilo de la ventana está libre, así que apunta al dibujo del cristal grande con batería; sin medir con tarjeta real.
+- Pruebas: `Scout.Startup.Checks -- --window-freeze` (Windows y micrófono lentos a propósito) y `--smoothness`, que ahora abre también Ajustes, Estado, los widgets y el menú.
+
 ### Mapa de carpetas
 
 Hecho en `feature/cristal-carpetas`: solo se mueven archivos y se corrigen rutas. `App.xaml` se queda en la raíz, porque WPF lo busca ahí. Un archivo nuevo va en la carpeta de su parte, y una ruta a `Assets` desde un XAML empieza por `/`.
