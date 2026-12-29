@@ -1564,7 +1564,7 @@ public partial class MainWindow : Window
         var options=DictationChoices();
         wakeDictation=fromWakeWord;
         wakeEndRequested=0;wakeNoiseFloor=1f;voiceSeen=false;dictationPause=VoiceOrders.SearchPause;
-        wakeStartTick=wakeLastVoiceTick=Environment.TickCount64;
+        lastWordsTick=0;wakeStartTick=wakeLastVoiceTick=Environment.TickCount64;
         return dictation.StartListeningAsync(options,precedingAudio:fromWakeWord&&wakeWordService is { } listener?listener.SnapshotRecentAudio:null);
     }
     void OnDictationEvent(DictationEvent evt)
@@ -1585,7 +1585,7 @@ public partial class MainWindow : Window
                     }
                     else
                     {
-                        WaitFor(evt.Text);dictationHeard=true;voiceSeen=true;wakeLastVoiceTick=Environment.TickCount64; // New words: still talking.
+                        WaitFor(evt.Text);dictationHeard=true;voiceSeen=true;wakeLastVoiceTick=lastWordsTick=Environment.TickCount64; // New words: still talking.
                     }
                     if(!string.IsNullOrWhiteSpace(evt.Text))
                     {
@@ -1651,11 +1651,11 @@ public partial class MainWindow : Window
     }
     bool wakeDictation;
     int wakeEndRequested;
-    long wakeStartTick,wakeLastVoiceTick;
+    long wakeStartTick,wakeLastVoiceTick,lastWordsTick;
     float wakeNoiseFloor;
     bool voiceSeen;
     /// <summary>Nobody has to press Stop: it finishes after a pause, and then the order is understood. Hands-free, after
-    /// 15 s at most. With the button, 60 s, and 6 s without a voice end it with the reason.</summary>
+    /// 15 s at most, or 30 s while there are new words. With the button, 60 s, and 6 s without a voice end it with the reason.</summary>
     void EndDictationOnSilence(float level)
     {
         if(dictation is null)return;
@@ -1664,9 +1664,9 @@ public partial class MainWindow : Window
         if(level>Math.Max(0.006f,wakeNoiseFloor*3f)){wakeLastVoiceTick=now;voiceSeen=true;}
         if(talkHeld)wakeLastVoiceTick=now; // The keys say when it ends.
         int pause=dictationPause,least=pause==VoiceOrders.SearchPause?2500:1200;
-        bool paused=wakeDictation?now-wakeStartTick>least&&now-wakeLastVoiceTick>Math.Min(pause,1400)
+        bool paused=wakeDictation?now-wakeStartTick>least&&now-wakeLastVoiceTick>VoiceOrders.Silence(pause,called:true)
             :voiceSeen?now-wakeStartTick>least&&now-wakeLastVoiceTick>pause:now-wakeStartTick>6000;
-        if((!paused||talkHeld)&&now-wakeStartTick<(wakeDictation?15000:58000))return;
+        if((!paused||talkHeld)&&now-wakeStartTick<VoiceOrders.Longest(wakeDictation,now-lastWordsTick))return;
         if(Interlocked.Exchange(ref wakeEndRequested,1)!=0)return;
         dictation.StopAndFinalizeAsync().Observe("dictation-end");
     }
