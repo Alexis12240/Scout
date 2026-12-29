@@ -49,7 +49,7 @@ internal static partial class Program
             async Task Type(string text){query.Text=text;query.CaretIndex=text.Length;await Until(()=>Hits(window).Any(hit=>hit.Path.Contains(text,StringComparison.OrdinalIgnoreCase)),"results of "+text);await Task.Delay(900);}
             async Task Clear(){query.Clear();await Task.Delay(900);}
             int crowded=0,resized=0,seen=0;var side=(Panel)Get(window,"PreviewHost")!;
-            void OnMove(object? s,EventArgs e){if(!(bool)Get(window,"panelMoving")!||!(bool)Get(window,"panelOpening")!)return;seen++;if(side.Children.Count>0)crowded++;}
+            void OnMove(object? s,EventArgs e){if(!window.IslandsInMotion||(bool)Get(window,"compact")!)return;seen++;if(side.Children.Count>0)crowded++;}
             void OnSize(object s,SizeChangedEventArgs e){if(e.HeightChanged&&e.NewSize.Height<e.PreviousSize.Height&&window.IslandsInMotion)resized++;}
             System.Windows.Media.CompositionTarget.Rendering+=OnMove;window.SizeChanged+=OnSize;
             try{await Twice("results",()=>Type("transitionprobe"),Clear);}

@@ -167,7 +167,7 @@ public partial class MainWindow
                 // Defer the document only while typing or waiting on the initial lexical batch,
                 // never while semantic search ("Consultando por significado...") is still refining results.
                 // The results come out first, on their own: building the document at the same time is what made them stumble.
-                if (searchTimer.IsEnabled || resultRefresh.AwaitingInitialDocuments || panelMoving || Glass.RowInTurn.Waiting > 0)
+                if (searchTimer.IsEnabled || resultRefresh.AwaitingInitialDocuments || IslandsInMotion || Glass.RowInTurn.Waiting > 0)
                 {
                     previewSelectionTimer.Interval = ResultsPause;
                     previewSelectionTimer.Start();
