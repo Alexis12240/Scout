@@ -638,6 +638,7 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     Check(DictationFraming.DecodeInit(DictationFraming.EncodeInit(init)).Live == live, "live_model_travels_to_the_voice_process");
     var tiny = new TinySpeechModel(new("a", "1"), new("b", "2"));
     Check(DictationFraming.DecodeInit(DictationFraming.EncodeInit(init with { Live = null, Tiny = tiny })) is { Live: null } arrived && arrived.Tiny == tiny, "tiny_model_travels_to_the_voice_process");
+    Check(init.WritesLive && (init with { Live = null, Tiny = tiny }).WritesLive && !(init with { Live = null }).WritesLive, "both_engines_write_live_and_whisper_does_not");
 
     var steady = new SteadyWords();
     long at = 0;

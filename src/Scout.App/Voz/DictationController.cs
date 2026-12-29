@@ -230,7 +230,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         }
 
         // The live engine was trained with noise: with the sound cleaned it gets twice as many words wrong.
-        bool live = resolvedAssets?.Live is not null;
+        bool live = resolvedAssets?.WritesLive == true;
         if (live)
         {
             options = options with { IdleTimeout = LiveIdleTimeout(options) };
@@ -811,7 +811,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             DictationWorkerInit? assets;
             try { assets = assetResolver(options); }
             catch { return; }
-            if (assets?.Live is not null && !gate.IsActive)
+            if (assets?.WritesLive == true && !gate.IsActive)
             {
                 await WarmWorkerAsync(options with { IdleTimeout = LiveIdleTimeout(options) }, lifetime.Token, ahead: true).ConfigureAwait(false);
                 Careful.PrepareAtRest();
@@ -1100,7 +1100,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     static TimeSpan LiveIdleTimeout(DictationOptions options) =>
         options.IdleTimeout > TimeSpan.Zero ? options.IdleTimeout : TimeSpan.FromMinutes(5);
 
-    static string ModelOf(DictationWorkerInit init) => init.Live?.Encoder.Path ?? init.ModelPath;
+    static string ModelOf(DictationWorkerInit init) => init.Tiny?.Words.Path ?? init.Live?.Encoder.Path ?? init.ModelPath;
 
     void RecordWorkerCrash()
     {

@@ -930,7 +930,12 @@ public sealed record DictationWorkerInit(
     string? InitialPrompt = null,
     bool RequireGpu = false,
     LiveSpeechModel? Live = null,
-    TinySpeechModel? Tiny = null);
+    TinySpeechModel? Tiny = null)
+{
+    /// <summary>Whether it writes while it hears. These engines want the sound as it comes, and only what they write is heard again.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool WritesLive => Live is not null || Tiny is not null;
+}
 
 public sealed record SpeechModelFile(string Path, string Sha256);
 
