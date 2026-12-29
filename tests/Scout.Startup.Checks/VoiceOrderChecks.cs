@@ -33,7 +33,7 @@ internal static partial class Program
             Set(window,"wakeDictation",called);Set(window,"dictationPause",pause);Set(window,"voiceSeen",true);Set(window,"wakeNoiseFloor",.001f);Set(window,"wakeEndRequested",0);
             Set(window,"wakeStartTick",now-since);Set(window,"wakeLastVoiceTick",now-silence);Set(window,"lastWordsTick",now-words);
             Call(window,"EndDictationOnSilence",0f);
-            bool ended=(int)Get(window,"wakeEndRequested")!==1;
+            bool ended=(int)Get(window,"wakeEndRequested")! is 1;
             Set(window,"wakeEndRequested",0);Set(window,"wakeDictation",false);Set(window,"dictationPause",VoiceOrders.SearchPause);
             return ended;
         }
