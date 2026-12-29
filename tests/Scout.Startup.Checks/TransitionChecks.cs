@@ -47,9 +47,10 @@ internal static partial class Program
             await Twice("bar",Show,Leave);
             await Show();
             async Task Type(string text){query.Text=text;query.CaretIndex=text.Length;await Until(()=>Hits(window).Any(hit=>hit.Path.Contains(text,StringComparison.OrdinalIgnoreCase)),"results of "+text);await Task.Delay(900);}
-            async Task Clear(){query.Clear();await Task.Delay(900);}
+            async Task Clear(){query.Clear();await Task.Delay(900);Console.WriteLine($"INFO who cleared {Environment.TickCount64%100000} preview {Get(window,"preview") is not null} side {((Panel)Get(window,"PreviewHost")!).Children.Count}");}
             int crowded=0,resized=0,seen=0;var side=(Panel)Get(window,"PreviewHost")!;
-            void OnMove(object? s,EventArgs e){if(!(bool)Get(window,"panelMoving")!||!(bool)Get(window,"panelOpening")!)return;seen++;if(side.Children.Count>0)crowded++;}
+            void OnMove(object? s,EventArgs e){if(!(bool)Get(window,"panelMoving")!||!(bool)Get(window,"panelOpening")!)return;seen++;if(side.Children.Count>0)crowded++;
+                Console.WriteLine($"INFO who {Environment.TickCount64%100000} children {side.Children.Count} progress {Get(window,"panelProgress"):F2} compact {Get(window,"compact")} leaves {Get(window,"besideLeaves")} text {query.Text.Length} selected {(list.SelectedItem as Scout.ResultItem)?.Hit.Kind} preview {Get(window,"preview") is not null} side {side.Visibility} timer {((System.Windows.Threading.DispatcherTimer)Get(window,"previewSelectionTimer")!).IsEnabled}");}
             void OnSize(object s,SizeChangedEventArgs e){if(e.HeightChanged&&e.NewSize.Height<e.PreviousSize.Height&&window.IslandsInMotion)resized++;}
             System.Windows.Media.CompositionTarget.Rendering+=OnMove;window.SizeChanged+=OnSize;
             try{await Twice("results",()=>Type("transitionprobe"),Clear);}
