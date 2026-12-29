@@ -124,9 +124,11 @@ public partial class MainWindow
     double playerClosing,panelClosing; // 0: shape of an island leaving. 1: shape of one returning. In between after a change of mind.
     double ownGlass=1.0; // 1: each island draws its own glass. 0: the fusion draws all of them.
     Action? resultsCollapseCompleted;
+    /// <summary>What closing leaves for when nothing moves: making the window smaller waits for everything drawn, and that was the last frame seen.</summary>
+    Action? whenStill;
     readonly RectangleGeometry resultsRevealClip=new();
     StillFade resultsFade=>field??=new(ResultsIsland,ResultsShadow);
-    bool resultsRevealFolding=>panelMoving&&!panelOpening||resultsFade.Leaving;
+    bool resultsRevealFolding=>panelMoving&&!panelOpening||resultsFade.Leaving||whenStill is not null;
     internal bool IslandsInMotion=>islandsTicking;
 
     void OnPlayerMotionRequested()
@@ -163,8 +165,8 @@ public partial class MainWindow
     void BeginResultsIslandReveal()
     {
         if(ResultsIsland is null||exiting)return;
-        resultsCollapseCompleted=null;
-        if(!LiquidSpring.MotionEnabled){StopResultsIslandMotion();resultsFade.Come();return;}
+        resultsCollapseCompleted=whenStill=null;
+        if(!LiquidSpring.MotionEnabled){StopResultsIslandMotion();resultsFade.Come();RefreshSelectionPreview();return;}
         if(!panelMoving)panelProgress=panelClosing=0.0;
         panelMoving=panelOpening=true;
         StartIslandMotion();
@@ -199,7 +201,7 @@ public partial class MainWindow
     {
         panelMoving=false;
         panelProgress=1.0;
-        resultsCollapseCompleted=null;
+        resultsCollapseCompleted=whenStill=null;
         if(ResultsIsland is null)return;
         ResultsIsland.Clip=null;
         ResultsIsland.ClipToBounds=true;
@@ -250,6 +252,17 @@ public partial class MainWindow
         BarGlass.Opacity=ResultsGlass.Opacity=ResultsShadow.Opacity=1.0;
         NowPlayingStrip?.SetGlassOpacity(1.0);
         liquidBackdrop?.UpdateCrops();
+        SettleClosing();
+        // The results are out: now the document of the one selected can come.
+        if(!exiting&&!compact&&IsVisible&&!previewSelectionTimer.IsEnabled)RefreshSelectionPreview();
+    }
+
+    /// <summary>Ends at once what closing left for later.</summary>
+    void SettleClosing()
+    {
+        var done=whenStill;
+        whenStill=null;
+        done?.Invoke();
     }
 
     // The first frame of a panel is measured after it was asked to move; draw it where it really is.
@@ -290,7 +303,12 @@ public partial class MainWindow
             {
                 var done=resultsCollapseCompleted;
                 StopResultsIslandReveal();
-                done?.Invoke();
+                if(done is not null)
+                {
+                    // Out of sight without a new layout; the rest is done at the end, when nobody is looking at a movement.
+                    ResultsIsland.Visibility=Visibility.Hidden;
+                    whenStill=done;
+                }
             }
         }
         ownGlass=LiquidSpring.Sat(ownGlass+(playerMoving||panelMoving||barMoving||screenMoving?-dt/0.05:dt/0.12));

@@ -21,7 +21,7 @@ public partial class MainWindow
     Rect actionPanelBounds;
     internal void AttachActionPanel(ActionPanel panel,bool top)
     {
-        FinishCompactMenu();
+        SettleClosing();FinishCompactMenu();
         actionPanelBounds=new Rect(Left,Top,Width,Height);
         actionPanelWasCompact=compact;actionPanelOpen=true;UpdateLauncherLayout();
         panel.UseOverlaySurface(!actionPanelWasCompact);

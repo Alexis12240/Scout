@@ -121,9 +121,11 @@ public partial class WidgetsPanel : Popup
     internal GlassHandOver? HandOver(string page)
     {
         if(!IsOpen||closing>=0||growth<ContentFrom||!Motion.Enabled||PresentationSource.FromVisual(Body) is null)return null;
+        // On a slow start it has grown by the clock and has not been laid out yet.
+        if(Scroller.ActualWidth<=0||Scroller.ActualHeight<=0||Glass.ActualWidth<=0||Glass.ActualHeight<=0)return null;
         double scale=VisualTreeHelper.GetDpi(Body).DpiScaleX;
         Rect icon=Rect.Empty;ImageSource? picture=null;
-        if(Contents.ShortcutOf(page) is {IsVisible:true} button)
+        if(Contents.ShortcutOf(page) is {IsVisible:true,ActualWidth:>0,ActualHeight:>0} button)
         {
             var at=new Rect(button.TranslatePoint(new Point(),Scroller),button.RenderSize);
             if(new Rect(Scroller.RenderSize).Contains(at))
