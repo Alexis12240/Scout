@@ -44,7 +44,7 @@ public static class VoiceOrders
         };
     }
 
-    /// <summary>A reminder that still has no text or no hour is given time to be thought; one that has both may still go on, «…y apagar la luz».</summary>
+    /// <summary>An order left halfway, «abre…», or a reminder that still has no text or no hour, is given time to be thought; one that has both may still go on, «…y apagar la luz».</summary>
     public const int UnfinishedPause = 3500, ReminderPause = 2200;
 
     /// <summary>Silence that ends the dictation, in milliseconds. A search may go on after a pause to think; an order that is
