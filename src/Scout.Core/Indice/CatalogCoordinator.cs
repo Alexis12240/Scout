@@ -301,19 +301,31 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                     case Operation.ApplyChanges:
                         await nativeChanges.PollAsync(request.Scope.Roots, request.Journal!, token, backend.DispatchGraph, backend.CatalogEntriesUnder, backend.IsExcludedPath, backend.CatalogNames).ConfigureAwait(false);
                         var before = await request.Journal!.IncrementalSnapshotAsync(512, request.Scope.Roots, token).ConfigureAwait(false);
-                        var paths = before.Events.Select(e => NormalizePath(e.Path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-                        var contentPaths = before.Events.Where(e => e.ContentChanged).Select(e => NormalizePath(e.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                        var unverified = request.Scope.Unverified;
+                        var due = before.Events.Where(e => unverified.Due(NormalizePath(e.Path))).ToArray();
+                        var paths = due.Select(e => NormalizePath(e.Path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                        var contentPaths = due.Where(e => e.ContentChanged).Select(e => NormalizePath(e.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
                         var receipts = paths.Length == 0
                             ? Array.Empty<CatalogPathReceipt>()
                             : await backend.UpdateVerifiedPathsAsync(paths, request.Scope.Roots, token, contentPaths).ConfigureAwait(false);
                         var verified = receipts.Where(r => r.Confirmed).Select(r => NormalizePath(r.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
                         var changed = receipts.Where(r => r.Changed).Select(r => NormalizePath(r.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                        var confirmed = before.Events.Where(e => verified.Contains(NormalizePath(e.Path))).ToArray();
+                        var confirmed = due.Where(e => verified.Contains(NormalizePath(e.Path))).ToArray();
                         await request.Journal.ConfirmEventsAsync(confirmed, token).ConfigureAwait(false);
-                        foreach (var root in before.Events.Where(e => !verified.Contains(NormalizePath(e.Path))).Select(e => e.Root).Distinct(StringComparer.OrdinalIgnoreCase))
+                        foreach (string path in verified) unverified.Confirmed(path);
+                        var unlisted = receipts.Where(r => r.Unlisted).Select(r => NormalizePath(r.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                        var health = nativeChanges.Health;
+                        var observedAt = clock.GetUtcNow();
+                        var sweep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var change in due)
                         {
-                            request.Journal.TryGap(root, "incremental-update-unverified");
+                            string path = NormalizePath(change.Path);
+                            if (verified.Contains(path)) continue;
+                            // Without the NTFS journal nothing else tells what a renamed folder held.
+                            bool atOnce = unlisted.Contains(path) || !CatalogRefreshPolicy.Continuous(change.Root, health, observedAt);
+                            if (unverified.Failed(path, atOnce)) sweep.Add(change.Root);
                         }
+                        foreach (var root in sweep) request.Journal.TryGap(root, "incremental-update-unverified");
                         bool resumable = request.Journal.HasNtfsCursor();
                         foreach (var root in request.Scope.Refresh.PendingStartupRecovery(request.Scope.Roots, nativeChanges.Health, resumable))
                             request.Journal.TryGap(root, "startup-recovery");
@@ -327,7 +339,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                             request.Scope.Evidence.Keep(after, evidence, scans);
                         }
                         var refresh = request.Scope.Refresh.Decide(request.Scope.Roots, nativeChanges.Health, after, evidence, request.Force, resumable);
-                        int applied = before.Events.Count(e => changed.Contains(NormalizePath(e.Path)));
+                        int applied = due.Count(e => changed.Contains(NormalizePath(e.Path)));
                         request.ChangeResult?.Invoke(new(applied, after, refresh));
                         break;
                     case Operation.ContinueExtraction:
@@ -378,6 +390,7 @@ public sealed class CatalogCoordinator : IAsyncDisposable
                         && e.FoldersReady
                         && !string.IsNullOrEmpty(e.RunId)));
                     request.Scope.Refresh.Finished(complete);
+                    if (complete) request.Scope.Unverified.Swept();
                 }
                 lock (gate) completed++;
                 request.Completion.TrySetResult(result);
@@ -522,6 +535,8 @@ public sealed class CatalogCoordinator : IAsyncDisposable
         public CancellationTokenSource Stop { get; } = new();
         public CatalogRefreshPolicy Refresh {get;}=new(clock);
         public QuietEvidence Evidence { get; } = new(clock);
+        /// <summary>Used only by the metadata lane and by a finished scan.</summary>
+        public UnverifiedChanges Unverified { get; } = new(clock);
         public int Pending;
         public DateTimeOffset NextMft;
         public int MftTurn;

@@ -18,6 +18,7 @@ public static class MediaLocalAsr
         var source = new FileInfo(path);
         if (!source.Exists || source.Length > ContentReader.MaxFileBytes) return Empty("file_limit");
         long expectedSize = source.Length; var expectedStamp = source.LastWriteTimeUtc;
+        using var turn = await WhisperWindowSession.EnterTurnAsync(token).ConfigureAwait(false);
         string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Scout-media-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -37,7 +38,7 @@ public static class MediaLocalAsr
                 ["-nostdin", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file", "-format_whitelist", "wav,mp3,mov,matroska,webm,flac,ogg,aac,asf", "-threads", "2", "-i", System.IO.Path.GetFullPath(path),
                  "-map", "0:a:0", "-vn", "-t", options.MaxSeconds.ToString(CultureInfo.InvariantCulture), "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-fs", "20000000", "-y", wave], directory, deadline.Token);
             if (!File.Exists(wave) || new FileInfo(wave).Length > 20_000_000) return Empty("audio_output_limit");
-            var text=await speech.TranscribeAsync(await File.ReadAllBytesAsync(wave,deadline.Token),0,options.MaxSeconds,deadline.Token);
+            var text=await speech.TranscribeInTurnAsync(await File.ReadAllBytesAsync(wave,deadline.Token),0,options.MaxSeconds,deadline.Token);
             source.Refresh();
             if (!source.Exists || source.Length != expectedSize || source.LastWriteTimeUtc != expectedStamp) return Empty("source_changed");
             return new(text.Text, profile, options.Version(path), string.IsNullOrWhiteSpace(text.Text) ? ExtractionCoverage.Empty : ExtractionCoverage.Partial,

@@ -170,10 +170,20 @@ public partial class MainWindow
         // The bounded retrieval snapshot is independent of the model process.
         // Its own identity/revision/profile checks still govern reuse.
     }
-    async Task FinishSemanticPassModel()
+    /// <summary>When the last automatic pass that used the model ended with nothing left to read.</summary>
+    DateTime enginePassEnded=DateTime.MinValue;
+    bool EngineRests()=>HiddenEngineRest.Rests(windowVisible,semanticWorker is not null,ResourceGovernor.Unplugged,DateTime.UtcNow-enginePassEnded);
+    async Task FinishSemanticPassModel(bool finished)
     {
+        if(passUsedEngine)enginePassEnded=finished?DateTime.UtcNow:DateTime.MinValue;
         if(!queryBusy&&(exiting||semanticPassFailed||settings.SemanticAutomaticPaused||cudaPendingWorkerSwap))
         {cudaPendingWorkerSwap=false;textPlanLiveCache.Invalidate();ReleaseWorker();await semanticRelease;}
+        else if(finished&&!queryBusy&&HiddenEngineRest.LeavesAfterPass(windowVisible,DateTime.UtcNow-lastInteractiveSemanticUse))
+        {
+            // What the model said about itself is kept: the next pass plans with it and loads nothing in vain.
+            if(semanticWorker is {} current)lastWorkerReport=current.DeviceDescription+"\n"+current.Telemetry;
+            semanticRelease=ModelSessions.RetireAsync();await semanticRelease;
+        }
     }
     async Task<SemanticEngineSession> ReadyWorker(CancellationToken token)
     {await semanticRelease.WaitAsync(token);token.ThrowIfCancellationRequested();if(exiting)throw new OperationCanceledException("Scout está cerrándose.");return await ModelSessions.GetAsync(CurrentEngineOptions,token);}
@@ -419,7 +429,7 @@ public partial class MainWindow
             semanticSuspended=suspended;
             try{UpdateSemanticResourceMode();}catch(Exception ex){RecordSemanticProgress(()=>semanticResourceReport="No se pudo persistir transición de energía: "+ex.Message);}
         }
-        SuspendResumeNotification? power=null;
+        SuspendResumeNotification? power=null;bool namesLeft=true;
         try
         {
             int pauseRevision=semanticPauseRevision;
@@ -618,6 +628,7 @@ public partial class MainWindow
             // Names go last, once the text is in: a small vector per file, also for an index made before they existed.
             if(engine.Options.Native)
             {
+                namesLeft=false;
                 var names=await SemanticNamePass.RunAsync(vectorStore,profile,SemanticModelContract.Dimension,async(texts,ct)=>
                 {
                     var session=await IndexWorker(ct).ConfigureAwait(false);
@@ -627,7 +638,7 @@ public partial class MainWindow
                 },async ct=>{await WaitForIndexTurn(ct,inference:true).ConfigureAwait(false);await CheckResourceBudget(ct).ConfigureAwait(false);},
                 (done,all)=>RecordSemanticProgressAndStatus(()=>{semanticStatus=UiText.Get(UiStrings.ReadingFileNames,done,all);lastSemanticActivity=semanticLastUse=DateTime.UtcNow;}),
                 passAutomatic?AutomaticNameBudget:null,token);
-                if(names.Remaining>0)RecordSemanticProgress(RequestAutomaticSemantics);
+                if(names.Remaining>0){namesLeft=true;RecordSemanticProgress(RequestAutomaticSemantics);}
             }
             semanticStatus=mediaPreparationPending?UiText.Get(UiStrings.PassCompletedFilesSaved,semanticDone-semanticDeferred-semanticErrors):automaticSemanticRunning&&automaticSemanticRequested?UiText.Get(UiStrings.BatchSavedFileTasks,Percentage(semanticDone,semanticTotal)):semanticDeferred>0?UiText.Get(UiStrings.PassCompletedSavedFiles,semanticDone-semanticErrors-semanticDeferred,semanticDeferred):UiText.Get(UiStrings.SemanticIndexReadyFiles,semanticDone,semanticTotal,semanticErrors);if(!automaticSemanticRunning)Notify(semanticStatus);
         }
@@ -657,7 +668,7 @@ public partial class MainWindow
             semanticCancellation.Dispose();semanticCancellation=null;
             // Index completion is not model inactivity. Keep the verified session
             // through the existing idle grace; explicit pause/error/exit can retire it.
-            await FinishSemanticPassModel();UpdateStatus();
+            await FinishSemanticPassModel(passAutomatic&&passUsedEngine&&!semanticPassFailed&&!namesLeft&&semanticDone>=semanticTotal);UpdateStatus();
         }
     }
     async Task SemanticSearch(string query)

@@ -58,6 +58,26 @@ internal static partial class Program
         Check(!Saved("tercero.txt","quiet-engine-a"),"a model that changed while it was away saves nothing under the old profile");
         await Pass();
         Check(Saved("tercero.txt","quiet-engine-b")&&!(bool)Get(window,"semanticPassFailed")!,"the next pass plans again with the new model and saves it "+Error());
+
+        // Hidden, with nobody searching, the model leaves as soon as the pass ends and new files are gathered.
+        Set(window,"windowVisible",false);Set(window,"lastInteractiveSemanticUse",DateTime.MinValue);
+        try
+        {
+            int before;
+            await Add("cuarto.txt");await Pass();
+            Check(Saved("cuarto.txt","quiet-engine-b")&&owner.Current is null,"with Scout hidden the model leaves when the pass ends "+Error());
+            Check((bool)Call(window,"EngineRests")!,"the next file waits to be read together with others");
+            Set(window,"windowVisible",true);
+            Check(!(bool)Call(window,"EngineRests")!,"opening Scout ends the wait");
+            Set(window,"windowVisible",false);Set(window,"enginePassEnded",DateTime.UtcNow-HiddenEngineRest.OnBattery);
+            Check(!(bool)Call(window,"EngineRests")!,"and so does the time agreed");
+            before=loads;await Pass();
+            Check(loads==before,"a hidden pass with nothing to read still loads nothing "+Error());
+            Set(window,"lastInteractiveSemanticUse",DateTime.UtcNow);
+            await Add("quinto.txt");await Pass();
+            Check(Saved("quinto.txt","quiet-engine-b")&&owner.Current is not null,"after a recent search the model stays for its usual time "+Error());
+        }
+        finally{Set(window,"windowVisible",window.IsVisible);}
         settings.SemanticEnabled=false;
     }
 }
