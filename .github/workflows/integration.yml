@@ -29,10 +29,36 @@ jobs:
         run: |
           dotnet build tests/Scout.Startup.Checks -c Release -v q
           dotnet tool install --global dotnet-trace
+      - name: Build what there was
+        run: |
+          git worktree add ../antes e45adb51
+          Copy-Item tests/Scout.Startup.Checks/WindowPace.cs ../antes/tests/Scout.Startup.Checks/WindowPace.cs
+          dotnet build ../antes/tests/Scout.Startup.Checks -c Release -v q
+      - name: Before 1
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $exe = Get-ChildItem ../antes/tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
+          echo "MEASURE Before 1"
+          & $exe.FullName --transitions
       - name: After 1
         shell: pwsh
         continue-on-error: true
         run: |
           $exe = Get-ChildItem tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
           echo "MEASURE After 1"
+          & $exe.FullName --transitions
+      - name: Before 2
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $exe = Get-ChildItem ../antes/tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
+          echo "MEASURE Before 2"
+          & $exe.FullName --transitions
+      - name: After 2
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $exe = Get-ChildItem tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
+          echo "MEASURE After 2"
           & $exe.FullName --transitions

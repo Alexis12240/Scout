@@ -166,7 +166,7 @@ public partial class MainWindow
     {
         if(ResultsIsland is null||exiting)return;
         resultsCollapseCompleted=whenStill=null;
-        if(!LiquidSpring.MotionEnabled){StopResultsIslandMotion();resultsFade.Come();return;}
+        if(!LiquidSpring.MotionEnabled){StopResultsIslandMotion();resultsFade.Come();RefreshSelectionPreview();return;}
         if(!panelMoving)panelProgress=panelClosing=0.0;
         panelMoving=panelOpening=true;
         StartIslandMotion();
@@ -307,6 +307,8 @@ public partial class MainWindow
                     ResultsIsland.Visibility=Visibility.Hidden;
                     whenStill=done;
                 }
+                // The results are out: now the document of the one selected can come.
+                else if(!previewSelectionTimer.IsEnabled)RefreshSelectionPreview();
             }
         }
         ownGlass=LiquidSpring.Sat(ownGlass+(playerMoving||panelMoving||barMoving||screenMoving?-dt/0.05:dt/0.12));

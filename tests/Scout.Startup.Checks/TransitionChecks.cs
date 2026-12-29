@@ -47,10 +47,9 @@ internal static partial class Program
             await Twice("bar",Show,Leave);
             await Show();
             async Task Type(string text){query.Text=text;query.CaretIndex=text.Length;await Until(()=>Hits(window).Any(hit=>hit.Path.Contains(text,StringComparison.OrdinalIgnoreCase)),"results of "+text);await Task.Delay(900);}
-            async Task Clear(){query.Clear();await Task.Delay(900);Console.WriteLine($"INFO who cleared {Environment.TickCount64%100000} preview {Get(window,"preview") is not null} side {((Panel)Get(window,"PreviewHost")!).Children.Count}");}
+            async Task Clear(){query.Clear();await Task.Delay(900);}
             int crowded=0,resized=0,seen=0;var side=(Panel)Get(window,"PreviewHost")!;
-            void OnMove(object? s,EventArgs e){if(!(bool)Get(window,"panelMoving")!||!(bool)Get(window,"panelOpening")!)return;seen++;if(side.Children.Count>0)crowded++;
-                Console.WriteLine($"INFO who {Environment.TickCount64%100000} children {side.Children.Count} progress {Get(window,"panelProgress"):F2} compact {Get(window,"compact")} leaves {Get(window,"besideLeaves")} text {query.Text.Length} selected {(list.SelectedItem as Scout.ResultItem)?.Hit.Kind} preview {Get(window,"preview") is not null} side {side.Visibility} timer {((System.Windows.Threading.DispatcherTimer)Get(window,"previewSelectionTimer")!).IsEnabled}");}
+            void OnMove(object? s,EventArgs e){if(!(bool)Get(window,"panelMoving")!||!(bool)Get(window,"panelOpening")!)return;seen++;if(side.Children.Count>0)crowded++;}
             void OnSize(object s,SizeChangedEventArgs e){if(e.HeightChanged&&e.NewSize.Height<e.PreviousSize.Height&&window.IslandsInMotion)resized++;}
             System.Windows.Media.CompositionTarget.Rendering+=OnMove;window.SizeChanged+=OnSize;
             try{await Twice("results",()=>Type("transitionprobe"),Clear);}
@@ -58,11 +57,13 @@ internal static partial class Program
             Check(seen>0&&crowded==0,$"transitions: the results come out without a document being built beside them, {crowded} of {seen} frames");
             Check(resized==0,"transitions: the window gets smaller only when nothing moves any more");
             Check((bool)Get(window,"compact")!&&window.Height<200&&((FrameworkElement)Get(window,"ResultsIsland")!).Visibility==Visibility.Collapsed,$"transitions: and it does get smaller, to {window.Height:F0}");
+            Check(Get(window,"preview") is null&&side.Children.Count==0,"transitions: and the document of that search is let go of");
             // Written again while the results are still leaving, they come back whole.
             await Type("transitionprobe");
             query.Clear();await Until(()=>Get(window,"whenStill") is not null||window.Height<200,"the results out of sight");
             await Type("transitionprobe");
             Check(((FrameworkElement)Get(window,"ResultsIsland")!).IsVisible&&window.Height>300&&Get(window,"whenStill") is null,"transitions: what is written as the results leave brings them back");
+            await Until(()=>side.IsVisible&&(double)side.Opacity>0.9&&side.Children.Count>0,"the document beside the results that came back");
             await Clear();
             Check((bool)Get(window,"compact")!&&window.Height<200,"transitions: and they leave again");
             await Type("transitionprobe");
