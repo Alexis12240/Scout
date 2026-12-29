@@ -653,8 +653,11 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     Check(Heard("abre es potifai", "Abre Spotify.") == "Abre Spotify.", "again_the_order_it_heard_wins");
     Check(Heard("abre Spotify", "Ahora es por ti.") == "abre Spotify", "again_an_order_is_not_lost_to_a_made_up_phrase");
     Check(Heard("busca a natalia la fourcade", "Busca a Natalia Lafourcade.") == "Busca a Natalia Lafourcade.", "again_names_are_corrected");
-    Check(Heard("contrato de la renta", "Gracias por ver el video.") == "contrato de la renta", "again_a_phrase_from_noise_is_not_believed");
-    Check(Heard("", "Abre Spotify.") == "" && Heard("fotos de la playa", " ") == "fotos de la playa" && Heard("fotos", null!) == "fotos", "again_without_one_of_them_the_live_one_counts");
+    // The worse the live one hears, the less both look alike.
+    Check(Heard("su volumen atento", "Sube el volumen al sesenta.") == "Sube el volumen al sesenta." && Heard("mañate a disocia la tierra", "Mañana te aviso si cierra.") == "Mañana te aviso si cierra.", "again_the_careful_one_counts_though_they_look_different");
+    Check(Heard("cuánto es doscientos cuarenta por doce", "¿Cuánto es 240 por 12?") == "¿Cuánto es 240 por 12?", "again_figures_are_not_another_phrase");
+    Check(Heard("", "Abre Spotify.") == "Abre Spotify.", "again_what_only_the_careful_one_heard_counts");
+    Check(Heard("", "...") == "" && Heard("fotos de la playa", " ") == "fotos de la playa" && Heard("fotos", null!) == "fotos", "again_without_one_of_them_the_live_one_counts");
     var model = ModelCatalog.CarefulHearing;
     var files = new[] { model }.Concat(model.Parts).ToArray();
     Check(files.All(file => file.Sha256.Length == 64 && file.Url!.StartsWith("https://", StringComparison.Ordinal) && !file.Url.Contains("/main/", StringComparison.Ordinal)) && files.Select(file => file.File).Distinct().Count() == 3 && files.All(file => file.Bytes <= model.Bytes), "again_model_files_pinned_and_the_largest_shows_progress");
