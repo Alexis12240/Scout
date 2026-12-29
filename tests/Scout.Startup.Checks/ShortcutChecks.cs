@@ -30,6 +30,7 @@ internal static partial class Program
         }
         try
         {
+            Call(window,"ShowScout"); // The keys belong to the window, which exists once it has been shown.
             settings.UseWindowsKey=true;Call(window,"ApplyWindowsKey");
             Check(await Tap(),"the Windows key brings Scout");
             for(int turn=1;turn<=2;turn++)
