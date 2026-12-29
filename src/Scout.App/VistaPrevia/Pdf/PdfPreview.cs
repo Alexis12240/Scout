@@ -67,6 +67,8 @@ public partial class PreviewView
     string pdfPath="";long pdfStamp;int pageIndex,pdfGeneration;bool sidebar,changingPdf;
     double zoom=1;double[] pageOffsets=[];
     bool pdfTimersReady;
+    /// <summary>It has just been made big or gone back to the side: its pages take the new size at once.</summary>
+    bool pdfTakesSize;
     int pdfJumpRevision;
     readonly PdfRenderQueue pdfRenderQueue=new();
     readonly HashSet<Task> pdfPhysicalRenders=new();
@@ -165,7 +167,7 @@ public partial class PreviewView
         Note.Text=UiText.Get(UiStrings.DocumentViewScrollRead);
         await RenderVisiblePdf();
         // Text matching can inspect hundreds of pages. Never block the first raster on it.
-        double initialOffset=pdfViewer?.VerticalOffset??0;
+        double initialOffset=pdfViewer?.VerticalOffset??0;int movesBefore=moves;
         bool hasContent=!string.IsNullOrWhiteSpace(hit.Preview)&&!System.Text.RegularExpressions.Regex.IsMatch(query.Trim(),@"^\.[\p{L}\p{N}]{1,12}$");
         // Multimedia coverage labels identify the result, not a source passage.
         string fragment=MediaChannels.IsPdfCoveragePreview(hit.Preview,hit.Media?.Channel)?"":hit.Preview;
@@ -182,7 +184,8 @@ public partial class PreviewView
         // that position only restored the top of the page, often far above the match.
         // A scroll the user made while the evidence was being located is kept.
         pdfGoesToWords=evidence?.Boxes.Count is null or 0&&pdfMatchedPage is null&&(hasContent||saved?.Stamp!=pdfStamp);
-        pdfKeepsPlace=Math.Abs((pdfViewer?.VerticalOffset??0)-initialOffset)>=1;
+        // What moves only because the pages are laid out, or have another size, is not a scroll of the user.
+        pdfKeepsPlace=moves!=movesBefore&&Math.Abs((pdfViewer?.VerticalOffset??0)-initialOffset)>=1;
         // Another word may have been written while the document was opening.
         SearchDocument(find.Term);
     }
@@ -230,6 +233,7 @@ public partial class PreviewView
     {
         if(pdfItems.Count==0||cancellation.IsCancellationRequested||suspended)return;
         ApplySidebar();
+        bool found=preserve&&Keeps&&CurrentPdfMatchIndex>=0;
         int anchor=pageIndex;double fraction=0;
         if(preserve)fraction=PdfFraction(anchor);
         pdfGeneration++;
@@ -241,7 +245,8 @@ public partial class PreviewView
         }
         RefreshPdfHighlights();
         pageOffsets=PdfNavigation.Offsets(pdfItems.Select(p=>p.ShownHeight));PdfZoomButton.Content=$"{zoom*100:F0}%";
-        if(preserve)JumpPdf(anchor,fraction);
+        if(found)JumpToPdfMatch(CurrentPdfMatchIndex);
+        else if(preserve)JumpPdf(anchor,fraction);
         SchedulePdfRender();
     }
     double PdfFraction(int index)
@@ -257,7 +262,7 @@ public partial class PreviewView
     void JumpPdf(int index,double fraction=0)
     {
         if(pdfItems.Count==0)return;
-        int target=Math.Clamp(index,0,pdfItems.Count-1);pdfSmooth?.Stop();
+        int target=Math.Clamp(index,0,pdfItems.Count-1);pdfSmooth?.Stop();keep=null;
         PdfPages.ScrollIntoView(pdfItems[target]);PdfPages.UpdateLayout();pdfViewer??=SmoothScroll.Find<ScrollViewer>(PdfPages);
         double offset=pageOffsets[target];
         if(pdfViewer is not null&&PdfPages.ItemContainerGenerator.ContainerFromIndex(target) is ListBoxItem container)
@@ -445,10 +450,10 @@ public partial class PreviewView
         foreach(var item in pdfItems)item.Error=null;
         Note.Text=UiText.Get(UiStrings.RetryingVisiblePages);SchedulePdfRender();
     }
-    void Pdf_SizeChanged(object sender,SizeChangedEventArgs e){if(pdfItems.Count==0||suspended||Math.Abs(e.NewSize.Width-e.PreviousSize.Width)<1)return;pdfSizeTimer.Stop();pdfSizeTimer.Start();}
+    void Pdf_SizeChanged(object sender,SizeChangedEventArgs e){if(pdfItems.Count==0||suspended||!Matters(e)||Math.Abs(e.NewSize.Width-e.PreviousSize.Width)<1&&!Keeps)return;pdfSizeTimer.Stop();if(!pdfTakesSize){pdfSizeTimer.Start();return;}pdfTakesSize=false;Dispatcher.BeginInvoke(DispatcherPriority.Loaded,()=>LayoutPdf(true));}
     void Pdf_PageKey(object sender,KeyEventArgs e)
     {
-        if(e.Key!=Key.Enter)return;e.Handled=true;
+        if(e.Key!=Key.Enter)return;e.Handled=true;moves++;
         if(int.TryParse(PdfPageInput.Text,out int number)&&number>=1&&number<=pdfItems.Count){JumpPdf(number-1);PdfPages.Focus();}
         else{Note.Text=UiText.Get(UiStrings.EnterPageBetween,pdfItems.Count);PdfPageInput.SelectAll();}
     }
