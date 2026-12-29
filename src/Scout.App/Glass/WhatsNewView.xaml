@@ -4,15 +4,15 @@
              xmlns:scout="clr-namespace:Scout"
              HorizontalAlignment="Stretch"
              VerticalAlignment="Center"
-             MaxWidth="660"
+             MaxWidth="640"
              UseLayoutRounding="True"
              SnapsToDevicePixels="True">
     <StackPanel MinWidth="420" Margin="8">
         <DockPanel Margin="8,0,8,16">
             <scout:MascotView x:Name="Mascot" DockPanel.Dock="Left" Width="48" Height="48" Margin="0,0,16,0" VerticalAlignment="Center"/>
             <StackPanel VerticalAlignment="Center">
-                <TextBlock x:Name="TitleText" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" TextWrapping="Wrap"/>
-                <TextBlock x:Name="SummaryText" FontSize="13" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                <TextBlock x:Name="TitleText" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" TextWrapping="Wrap"/>
+                <TextBlock x:Name="SummaryText" FontSize="12.5" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
             </StackPanel>
         </DockPanel>
         <StackPanel x:Name="SectionsHost"/>

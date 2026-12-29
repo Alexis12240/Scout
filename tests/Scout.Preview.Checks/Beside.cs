@@ -11,6 +11,20 @@ using Scout.Core;
 
 internal static partial class Program
 {
+    /// <summary>Nine pages, and what is looked for only in the sixth, past its middle. In letters thick enough to be told from the paper when the page is small.</summary>
+    static void WriteFar(string path)
+    {
+        var writer = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
+        var font = writer.AddStandard14Font(UglyToad.PdfPig.Fonts.Standard14Fonts.Standard14Font.HelveticaBold);
+        for (int number = 1; number <= 9; number++)
+        {
+            var page = writer.AddPage(UglyToad.PdfPig.Content.PageSize.A4);
+            for (int i = 0; i < 45; i++)
+                page.AddText(number == 6 && i == 26 ? "El topacio azul se guarda en la caja del taller." : $"Renglon {i + 1} de la hoja {number}, sin novedad en el turno.", 15, new UglyToad.PdfPig.Core.PdfPoint(60, 800 - i * 17), font);
+        }
+        File.WriteAllBytes(path, writer.Build());
+    }
+
     /// <summary>The real window: the document at the side of the list, big, and back one step each time.</summary>
     static async Task Beside(string root)
     {
@@ -95,6 +109,70 @@ internal static partial class Program
             window.Show();
             await Until(() => Shown() is not null && Reading() == text);
             Check(Shown() is { Beside: true }, "Beside: and it is there when Scout comes back");
+
+            // What Office makes is drawn as it is in the window of Scout too, at the side and big, and not only its words.
+            string[] office = [Path.Combine(library, "Informe topacio.docx"), Path.Combine(library, "Avance topacio.pptx"), Path.Combine(library, "Tablero topacio.xlsx")];
+            WriteReport(office[0]); WriteShadows(office[1]); WriteBoard(office[2]);
+            await ((IndexStore)Get("store")!).UpdatePathsAsync(office, [library]);
+            window.QueryBox.Text = "topacio";
+            ((DispatcherTimer)Get("searchTimer")!).Stop();
+            await ((Task)typeof(MainWindow).GetMethod("RefreshResults", any)!.Invoke(window, [false])!).WaitAsync(TimeSpan.FromSeconds(20));
+            await Settle();
+            foreach (string file in office)
+            {
+                string kind = Path.GetExtension(file)[1..];
+                bool Drawn(PreviewView? view) => view is not null && kind switch
+                {
+                    "docx" => Board(view) is { IsVisible: true } board && board.Drawn.Any(),
+                    "pptx" => ((ListBox)view.FindName("SlidesScroller")).IsVisible && Visuals((ListBox)view.FindName("SlidesScroller")).OfType<Canvas>().Any(c => c.IsVisible && c.Width > 600),
+                    _ => Visuals((Grid)view.FindName("SheetGridHost")).OfType<SheetBoard>().Any(b => b.IsVisible)
+                };
+                window.Results.SelectedItem = window.Results.Items.OfType<ResultItem>().Single(r => r.Hit.Path == file);
+                await Until(() => Shown() is not null && Reading() == file && Drawn(Shown()));
+                Check(Shown() is { Beside: true } && Reading() == file && Drawn(Shown()), $"Beside: a {kind} is drawn as it is, not only its words");
+                await Task.Delay(700);
+                Save(window, "AlLado-" + kind);
+                await Ask("ShowPreview");
+                Check(Shown() is { Beside: false } && Drawn(Shown()), $"Beside: and big too, {kind}");
+                await Task.Delay(400);
+                Save(window, "Grande-" + kind);
+                await Ask("BackFromPreview");
+            }
+
+            // A PDF at the side has its page small: big, the place that was found would be under what is seen.
+            string manual = Path.Combine(library, "Manual topacio.pdf");
+            WriteFar(manual);
+            await ((IndexStore)Get("store")!).UpdatePathsAsync([manual], [library]);
+            while (await ((IndexStore)Get("store")!).ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256, default) > 0) { }
+            string Where()
+            {
+                if (Shown() is not { } view) return "no document";
+                var pages = (ListBox)view.FindName("PdfPages");
+                var card = pages.Items.Count > 5 ? pages.ItemContainerGenerator.ContainerFromIndex(5) as FrameworkElement : null;
+                double top = card is { IsVisible: true } ? card.TransformToAncestor(pages).Transform(new Point()).Y : double.NaN;
+                return $"side {view.Beside}, page 6 at {top:0} and {(pages.Items.Count > 5 ? ((PdfPageItem)pages.Items[5]).Height : 0):0} high in {pages.ActualWidth:0} x {pages.ActualHeight:0}, {Name("Place")}";
+            }
+            foreach (int wait in new[] { 0, 200, 1500 })
+            {
+                window.Results.SelectedItem = null;
+                window.QueryBox.Text = wait == 200 ? "topacio taller" : "topacio";
+                ((DispatcherTimer)Get("searchTimer")!).Stop();
+                await ((Task)typeof(MainWindow).GetMethod("RefreshResults", any)!.Invoke(window, [false])!).WaitAsync(TimeSpan.FromSeconds(20));
+                window.Results.SelectedItem = window.Results.Items.OfType<ResultItem>().Single(r => r.Hit.Path == manual);
+                for (int i = 0; i < 200 && !(Shown() is not null && Reading() == manual); i++) await Task.Delay(20);
+                await Task.Delay(wait);
+                if (wait == 1500) Save(window, "AlLado-pdf");
+                await Ask("ShowPreview");
+                int seen = 0;
+                for (int i = 0; i < 80 && seen < 6; i++) { seen = Shown() is { Beside: false } big && PdfPassage(big, 6, .55, .59) ? seen + 1 : 0; await Task.Delay(100); }
+                Save(window, $"Grande-pdf-{wait}");
+                Check(seen >= 6, $"Beside: a PDF made big after {wait} ms keeps in sight what was found, {Where()}");
+                await Ask("BackFromPreview");
+                seen = 0;
+                for (int i = 0; i < 80 && seen < 6; i++) { seen = Shown() is { Beside: true } side && PdfPassage(side, 6, .55, .59) ? seen + 1 : 0; await Task.Delay(100); }
+                Save(window, $"DeVuelta-pdf-{wait}");
+                Check(seen >= 6, $"Beside: and back at the side too, {wait}, {Where()}");
+            }
 
             var film = new VideoStage();
             film.Open(new Uri(Path.Combine(library, "no.mp4")), TimeSpan.FromSeconds(2), [], play: false);

@@ -189,6 +189,28 @@ static class LifecycleChecks
                     $"a failed GPU speech decoder reads the window again on CPU and the session stays on CPU ({afterFirst}, {string.Join(' ',lines)})");
             }
         }
+        {
+            // Each whisper process loads its own copy of the model: four files at once must
+            // still start one process after another.
+            string turnDir=Path.Combine(root,"asr-turn");Directory.CreateDirectory(turnDir);
+            string fake=Path.Combine(turnDir,"whisper.cmd"),model=Path.Combine(turnDir,"model.bin"),log=Path.Combine(turnDir,"log.txt");
+            File.WriteAllText(fake,string.Join("\r\n",
+                "@echo off","set OUT=",">> \"%~dp0log.txt\" echo in",":loop","if \"%~1\"==\"\" goto done",
+                "if \"%~1\"==\"-of\" set OUT=%~2","shift","goto loop",":done","ping -n 2 127.0.0.1 >nul",
+                ">\"%OUT%.json\" echo {\"transcription\":[{\"offsets\":{\"from\":0,\"to\":1000},\"text\":\" hola\"}]}",">> \"%~dp0log.txt\" echo out","exit /b 0"));
+            File.WriteAllBytes(model,new byte[32]);
+            string Hash(string path)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+            var turnOptions=new MediaOptions{AsrEnabled=true,AllowExternalProcesses=true,
+                Whisper=new(){Path=fake,Sha256=Hash(fake),License="test",Build="test"},
+                WhisperModel=new(){Path=model,Sha256=Hash(model),License="test",Build="test"}};
+            var texts=await Task.WhenAll(Enumerable.Range(0,4).Select(async i=>
+            {
+                await using var session=(await WhisperWindowSession.CreateAsync(turnOptions,default))!;
+                return (await session.TranscribeAsync(new byte[64],0,30,default)).Text;
+            }));
+            var steps=File.ReadAllLines(log).Select(l=>l.Trim()).ToArray();
+            check(texts.All(t=>t=="hola\n")&&string.Join(' ',steps)=="in out in out in out in out",$"four recordings are transcribed one after another ({string.Join(' ',steps)})");
+        }
         await HeartbeatChecks.Run(root,check);
     }
 }

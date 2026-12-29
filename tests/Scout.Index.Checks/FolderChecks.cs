@@ -19,6 +19,10 @@ static class FolderChecks
             var hits=store.SearchNames("ZoomIt");
             Check(hits[0].Path==folder&&hits[0].Kind=="Carpeta"&&hits.Any(h=>h.Path==archive&&h.Kind=="Archivo"),"extracted folder appears before its ZIP while both remain distinct");
             Check(store.SearchNames("empty-tools").Single().Kind=="Carpeta","empty folders are indexed by the Win32 scan");
+            var onlyFolders=SearchQuery.Parse("busca la carpeta ZoomIt");
+            Check(store.SearchNames(onlyFolders.Text,filter:onlyFolders).Select(hit=>hit.Path).SequenceEqual([folder]),"a folder that is asked for leaves the file with its name out");
+            var inside=SearchQuery.Parse("busca guide en la carpeta ZoomIt");
+            Check(inside.Text=="guide"&&store.SearchNames(inside.Text,filter:inside).Select(hit=>hit.Path).SequenceEqual([Path.Combine(folder,"guide.txt")])&&store.SearchNames("empty-tools",filter:inside).Count==0,"and what is asked for inside a folder is only looked for there");
             Check(store.CatalogMetadataForPaths([archive,Path.Combine(folder,"guide.txt"),folder,empty]).Count==2&&store.State().Names==2,"folders never become documents or extraction candidates");
             Check(!new ContentAccessPolicy([root]).Check(folder).Allowed&&new ContentAccessPolicy([root]).CheckDirectory(folder).Allowed,"directory authorization does not weaken file-content authorization");
             Check(store.CanAccessDirectory(folder),"opened directory can be checked again before launch");

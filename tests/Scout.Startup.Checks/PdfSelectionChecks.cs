@@ -44,7 +44,7 @@ internal static partial class Program
                 while(hit is not null&&hit is not PdfSelectionLayer)hit=hit is Visual?VisualTreeHelper.GetParent(hit):null;
                 Check(hit is PdfSelectionLayer,"Raster image and highlights do not intercept selection hit testing");
                 Call(preview,"BeginPdfSelection",layer,PointAt(layer,0),false,false);Call(preview,"BeginPdfSelection",layer,PointAt(layer,page.Glyphs.Count-1),true,false);
-                string copied="";var ready=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);preview.PdfClipboardWrite=value=>{copied=value;ready.TrySetResult();};
+                string copied="";var ready=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);preview.PdfClipboardWrite=value=>{copied=value;ready.TrySetResult();return Task.CompletedTask;};
                 ((Button)Get(preview,"PdfCopyButton")!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await ready.Task.WaitAsync(TimeSpan.FromSeconds(5));
                 Check(copied=="Select this exact sentence.","Actual copy button sends precisely the selected page text to the clipboard writer");
                 SelectionRender(preview,root,"pdf-selected");

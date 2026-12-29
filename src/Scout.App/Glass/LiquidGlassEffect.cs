@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Media.Effects;
 
 namespace Scout.Glass;
@@ -14,10 +15,10 @@ public sealed class LiquidGlassEffect : GlassEffect
 
     public LiquidGlassEffect(PixelShader shader) : base(shader) { }
 
-    /// <summary>Draws an island that fills the surface it is on.</summary>
-    public void Show(in IslandGlass island, GlassOptics optics, double pixelsPerDip)
+    /// <summary>Draws an island that fills the surface it is on, or the first corner of a larger <paramref name="host"/>.</summary>
+    public void Show(in IslandGlass island, GlassOptics optics, double pixelsPerDip, Size? host = null)
     {
         Ramp = GlassRamp.For(island.Material.Tint);
-        Apply(GlassFrame.Still(island, optics, pixelsPerDip));
+        Apply(GlassFrame.Still(island, optics, pixelsPerDip, host));
     }
 }
