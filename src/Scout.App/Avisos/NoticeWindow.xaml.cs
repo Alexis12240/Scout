@@ -226,7 +226,7 @@ public partial class NoticeWindow : Window
     const double TravelFrom=6;
     NativePoint pressed;
     Vector grip;
-    bool down,moved;
+    bool down,moved,caught;
     readonly List<(TimeSpan When,Point At)> path=[];
     Spring back=Spring.Floating;
 
@@ -235,7 +235,8 @@ public partial class NoticeWindow : Window
         if(gone||closing>=0||!GetCursorPos(out pressed))return;
         e.Handled=true;
         CaptureMouse();
-        // Taken while it travels, it stops in the hand.
+        // Taken while it travels, it stops in the hand, and that is all that touch was for.
+        caught=drift.Moving;
         corner+=drift.Behind;drift.Stop();Move();
         grip=new(pressed.X-corner.X,pressed.Y-corner.Y);
         down=true;dragging=false;path.Clear();
@@ -261,7 +262,7 @@ public partial class NoticeWindow : Window
         down=false;
         ReleaseMouseCapture();
         if(dragging)LetGo(corner,TimerPlace.Speed(path,Now));
-        else if(meant)Contents.Close();
+        else if(meant&&!caught)Contents.Touch();
         else Follow();
     }
 

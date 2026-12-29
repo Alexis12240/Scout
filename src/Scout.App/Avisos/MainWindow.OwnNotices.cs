@@ -109,17 +109,17 @@ public partial class MainWindow
                 string meaning=english?"Semantic analysis":"Análisis semántico";
                 if(semanticPassFailed)return Failed(meaning,()=>IndexSemantic().Observe("notice-semantic"));
                 if(semanticTotal<=0||semanticDone<semanticTotal)return null;
-                return (new("CheckGlyph",english?"Semantic analysis done":"Análisis semántico listo",english?$"{semanticTotal:N0} documents":$"{semanticTotal:N0} documentos",search),SearchNow);
+                return (new("CheckGlyph",english?"Semantic analysis done":"Análisis semántico listo",english?$"{semanticTotal:N0} documents":$"{semanticTotal:N0} documentos",search,Whole:true),SearchNow);
             case TaskWatch.Files:
                 if(ReferenceEquals(indexPhase.Text,UiStrings.CouldNotCheckIndex))return Failed(english?"File index":"Índice de archivos",()=>IndexNow().Observe("notice-index"));
                 if(filesBefore!=0||indexCount<=0)return null;
-                return (new("CheckGlyph",english?"File index done":"Índice de archivos listo",english?$"{indexCount:N0} items":$"{indexCount:N0} elementos",search),SearchNow);
+                return (new("CheckGlyph",english?"File index done":"Índice de archivos listo",english?$"{indexCount:N0} items":$"{indexCount:N0} elementos",search,Whole:true),SearchNow);
             default:
                 if(ModelCatalog.Find(task) is not {} model||downloadsSeen.TryGetValue(task,out var cancel)&&cancel.IsCancellationRequested)return null;
                 if(!new ModelStore(ScoutSettings.ModelsDirectory).Installed(model))return Failed(model.Name,()=>DownloadModelAsync(model,()=>{}).Observe("notice-download"));
-                return (new("CheckGlyph",english?"Download done":"Descarga lista",model.Name,see),()=>{ShowScout();ShowModelsSettings();});
+                return (new("CheckGlyph",english?"Download done":"Descarga lista",model.Name,see,Whole:true),()=>{ShowScout();ShowModelsSettings();});
         }
-        (Notice,Action) Failed(string title,Action again)=>(new("WarningGlyph",title,english?"It did not finish":"No terminó",retry,Warns:true),again);
+        (Notice,Action) Failed(string title,Action again)=>(new("WarningGlyph",title,english?"It did not finish":"No terminó",retry,Warns:true,Whole:true),again);
     }
 
     /// <summary>Scout in front with its bar, looking again for what was written, now with what has just been read.</summary>
@@ -152,7 +152,7 @@ public partial class MainWindow
         if(!lowBattery.Update(share)||!Tells("machine"))return;
         bool english=EnglishLevels;
         string left=batteryTime.Left(DateTime.UtcNow) is {} time?OwnWidgets.About(time,english):english?"Plug it in soon":"Conéctala pronto";
-        Say(new("WarningGlyph",english?$"{share*100:0} % battery left":$"Queda {share*100:0} % de batería",left,english?"Settings":"Ajustes",Warns:true),()=>OpenWindowsSettings("ms-settings:batterysaver"));
+        Say(new("WarningGlyph",english?$"{share*100:0} % battery left":$"Queda {share*100:0} % de batería",left,english?"Settings":"Ajustes",Warns:true,Whole:true),()=>OpenWindowsSettings("ms-settings:batterysaver"));
     }
 
     async Task CheckDrive()
@@ -167,7 +167,7 @@ public partial class MainWindow
         });
         if(!tell||!Tells("machine"))return;
         bool english=EnglishLevels;
-        Say(new("WarningGlyph",english?$"Drive {state.Drive} is almost full":$"El disco {state.Drive} está casi lleno",OwnWidgets.Free(state.Free,english),english?"Settings":"Ajustes",Warns:true),()=>OpenWindowsSettings("ms-settings:storagesense"));
+        Say(new("WarningGlyph",english?$"Drive {state.Drive} is almost full":$"El disco {state.Drive} está casi lleno",OwnWidgets.Free(state.Free,english),english?"Settings":"Ajustes",Warns:true,Whole:true),()=>OpenWindowsSettings("ms-settings:storagesense"));
     }
 
     void OpenWindowsSettings(string page)
