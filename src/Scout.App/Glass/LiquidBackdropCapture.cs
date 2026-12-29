@@ -2418,7 +2418,7 @@ public sealed class LiquidBackdropCapture : IDisposable
         double lastDragH = double.NaN;
         BitmapSource? lastDragSource;
 
-        (IslandGlass Island, GlassOptics Optics, double PixelsPerDip)? shown;
+        (IslandGlass Island, GlassOptics Optics, double PixelsPerDip, Size? Host)? shown;
 
         public Surface(LiquidBackdropCapture owner, GlassLayers layers, bool isPrimary)
         {
@@ -2455,6 +2455,11 @@ public sealed class LiquidBackdropCapture : IDisposable
         {
             if (Lens.IsVisible)
             {
+                // The piece of desktop behind it is another one, and it is about to be drawn.
+                if (layers.Piece is not null && owner.streaming && owner.softScene is { } scene)
+                {
+                    ShowScene(scene, owner.ShownRegion);
+                }
                 owner.WakeCapture();
             }
         }
@@ -2502,7 +2507,7 @@ public sealed class LiquidBackdropCapture : IDisposable
             Point topLeft = Lens.PointToScreen(new Point());
             Point bottomRight = Lens.PointToScreen(new Point(Lens.ActualWidth, Lens.ActualHeight));
             CropScene(sceneBrush, soft, region, topLeft, bottomRight);
-            SampleBackdrop(topLeft, bottomRight);
+            SampleBackdrop(topLeft, layers.Piece is { } piece ? Lens.PointToScreen(new Point(piece.Width, piece.Height)) : bottomRight);
             var dpi = target.TransformToDevice;
             ConfigureShaderIfChanged(
                 (int)Math.Round(Lens.ActualWidth * dpi.M11),
@@ -2744,26 +2749,28 @@ public sealed class LiquidBackdropCapture : IDisposable
                 return;
             }
             double pixelsPerDip = VisualTreeHelper.GetDpi(Lens).DpiScaleX;
-            var box = new Rect(0.0, 0.0, w / pixelsPerDip, h / pixelsPerDip);
-            Show(new(IslandPose.Rest(box, cornerRadiusDevicePixels / pixelsPerDip), layers.Material), new(level * 0.01, activeDispersion), pixelsPerDip);
+            var whole = new Size(w / pixelsPerDip, h / pixelsPerDip);
+            Show(new(IslandPose.Rest(new Rect(layers.Piece ?? whole), cornerRadiusDevicePixels / pixelsPerDip), layers.Material), new(level * 0.01, activeDispersion), pixelsPerDip,
+                layers.Piece is null ? null : whole);
         }
 
-        void Show(IslandGlass island, GlassOptics optics, double pixelsPerDip)
+        void Show(IslandGlass island, GlassOptics optics, double pixelsPerDip, Size? host)
         {
-            if (shown == (island, optics, pixelsPerDip))
+            if (shown == (island, optics, pixelsPerDip, host))
             {
                 return;
             }
-            shown = (island, optics, pixelsPerDip);
-            glassEffect!.Show(island, optics, pixelsPerDip);
+            shown = (island, optics, pixelsPerDip, host);
+            glassEffect!.Show(island, optics, pixelsPerDip, host);
         }
 
-        // The material changed and nothing moved.
+        // The material changed, or the glass did inside its lens.
         void Redraw()
         {
             if (shown is { } last && glassEffect is not null)
             {
-                Show(last.Island with { Material = layers.Material }, last.Optics, last.PixelsPerDip);
+                var pose = layers.Piece is { } piece ? IslandPose.Rest(new Rect(piece), Lens.CornerRadius.TopLeft) : last.Island.Pose;
+                Show(new(pose, layers.Material), last.Optics, last.PixelsPerDip, last.Host);
             }
         }
 

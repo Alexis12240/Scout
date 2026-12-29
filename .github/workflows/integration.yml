@@ -29,6 +29,13 @@ jobs:
         run: |
           dotnet build tests/Scout.Startup.Checks -c Release -v q
           dotnet tool install --global dotnet-trace
+      - name: Shaders
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
+          & $exe.FullName --shaders (Resolve-Path src/Scout.App/Glass).Path
+          dotnet build tests/Scout.Startup.Checks -c Release -v q
+          dotnet run --project tests/Scout.Material.Checks -c Release
       - name: Now --graphics-memory
         shell: pwsh
         continue-on-error: true

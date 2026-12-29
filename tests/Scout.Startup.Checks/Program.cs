@@ -39,6 +39,18 @@ internal static partial class Program
         if(command.FirstOrDefault()=="--microphone")return RunMicrophoneChecks(command);
         if(command.FirstOrDefault()=="--reliability")return RunReliabilityChecks(command);
         if(command.FirstOrDefault()=="--closed-reminders")return RunClosedReminderChecks();
+        if(command.FirstOrDefault()=="--shaders")
+        {
+            var type=typeof(Scout.App).Assembly.GetType("Scout.Glass.GlassShader")!;var all=BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Instance;
+            var compiler=Delegate.CreateDelegate(type.GetNestedType("Compiler",BindingFlags.NonPublic)!,type.GetMethod("D3DCompile",all)!);
+            foreach(var (field,file) in new[]{("Rest","LiquidGlass.ps"),("Joined","LiquidFusion.ps")})
+            {
+                var bytes=(byte[])type.GetMethod("Compile",all)!.Invoke(type.GetField(field,all)!.GetValue(null),[compiler])!;
+                var to=Path.Combine(command[1],file);Console.WriteLine($"SHADER {file} {bytes.Length} was {new FileInfo(to).Length} same {File.ReadAllBytes(to).AsSpan().SequenceEqual(bytes)}");
+                File.WriteAllBytes(to,bytes);Console.WriteLine($"BYTES {file} {Convert.ToBase64String(bytes)}");
+            }
+            return 0;
+        }
         AllowAnimations(command);
         if(command.Contains("--graphics-memory"))GraphicsLedger.Open();
         // Select the isolated profile before constructing any WPF Application.
