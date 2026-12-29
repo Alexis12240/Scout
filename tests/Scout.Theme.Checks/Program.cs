@@ -146,7 +146,7 @@ internal static class Program
   void RenderResults()
   {
    var list=XDocument.Load(Path.Combine(root,"Ventana","MainWindow.xaml")).Descendants(w+"ListBox").Single(e=>(string?)e.Attribute(x+"Name")=="Results");
-   var source=new XElement(w+"ListBox",new XAttribute(XNamespace.Xmlns+"x",x.NamespaceName),list.Element(w+"ListBox.Resources"),list.Element(w+"ListBox.ItemTemplate"));
+   var source=new XElement(w+"ListBox",new XAttribute(XNamespace.Xmlns+"x",x.NamespaceName),new XAttribute(XNamespace.Xmlns+"glass","clr-namespace:Scout.Glass"),list.Element(w+"ListBox.Resources"),list.Element(w+"ListBox.ItemTemplate"));
    source.Descendants().Attributes("Click").Remove();
    source.Descendants(w+"Setter").Where(e=>((string?)e.Attribute("Property"))?.StartsWith("glass:")==true).Remove();
    var sheet=new StackPanel();sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
