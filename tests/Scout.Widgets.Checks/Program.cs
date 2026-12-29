@@ -915,7 +915,7 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     var folder = Directory.CreateTempSubdirectory("scout-music-").FullName; string note = Path.Combine(folder, "music-volume.json");
     var music = new FakeSound("music#1", "music", 1f); var web = new FakeSound("web#1", "web", .6f); var quiet = new FakeSound("quiet#1", "quiet", .8f) { On = false };
     var playing = new List<SoundSession> { music, web, quiet }; var faults = new List<Exception>();
-    MusicDucking New(int before = 0) => new(() => playing.ToArray(), () => note, faults.Add) { Down = TimeSpan.FromMilliseconds(16), Up = TimeSpan.FromMilliseconds(16), Before = TimeSpan.FromMilliseconds(before) };
+    MusicDucking New(int before = 0) => new(() => playing.ToArray(), () => note, faults.Add) { Down = TimeSpan.FromMilliseconds(16), Up = TimeSpan.FromMilliseconds(16), Before = TimeSpan.FromMilliseconds(before), Every = TimeSpan.FromMilliseconds(20) };
     static bool Near(float one, float other) => Math.Abs(one - other) < .01f;
     static bool Soon(Func<bool> ready) { for (int i = 0; i < 300 && !ready(); i++) Thread.Sleep(10); return ready(); }
     // Read while it is written: the usual way of reading would not let the note be written, and what was in it would stay.
@@ -935,7 +935,7 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(Soon(() => !File.Exists(note) && music.Volume == 1f && web.Volume == .6f), $"music: opened and closed many times, it ends where it was ({music.Volume}, {web.Volume})");
     var patient = New(before: 300); patient.Begin(); Soon(() => Near(music.Volume, .15f)); int changes = music.Changes;
     patient.End(); Thread.Sleep(40); patient.Begin(); Thread.Sleep(400);
-    Check(Near(music.Volume, .15f) && music.Changes == changes, "music: listening again right away, it does not go up and down");
+    Check(Near(music.Volume, .15f) && music.Changes == changes, $"music: listening again right away, it does not go up and down ({music.Volume}, {music.Changes} of {changes})");
     patient.End(); var clock = System.Diagnostics.Stopwatch.StartNew(); patient.Finish(TimeSpan.FromSeconds(2));
     Check(music.Volume == 1f && web.Volume == .6f && clock.ElapsedMilliseconds < 250, $"music: leaving Scout gives it back at once ({clock.ElapsedMilliseconds} ms)");
     patient.Finish(TimeSpan.FromSeconds(2));
@@ -958,9 +958,20 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(Soon(() => Near(begun.Volume, .12f)) && Near(back.Volume, .15f), "music: opened again right away, a song that has just begun goes down too");
     again.End(); Check(Soon(() => begun.Volume == .8f && back.Volume == 1f && web.Volume == .6f && !File.Exists(note)), "music: and all of it comes back"); playing.Remove(begun);
     // Scout ends badly in the middle.
-    var lost = New(); lost.Begin(); Soon(() => Near(back.Volume, .15f) && Near(web.Volume, .09f)); web.Volume = .5f;
+    bool alive = true; var lost = new MusicDucking(() => alive ? playing.ToArray() : [], () => alive ? note : note + ".lost", faults.Add) { Down = TimeSpan.FromMilliseconds(16) }; lost.Begin(); Soon(() => Near(back.Volume, .15f) && Near(web.Volume, .09f)); web.Volume = .5f; Thread.Sleep(30); alive = false;
     var after = New(); after.Recover();
     Check(back.Volume == 1f && web.Volume == .5f && !File.Exists(note), "music: the next Scout gives back what the one before could not");
+    // Nothing plays when Scout begins to listen, or it could not be asked.
+    web.Volume = .6f; var open = playing.ToArray(); playing.Clear(); var late = New(); late.Begin(); Thread.Sleep(60); playing.AddRange(open);
+    Check(Soon(() => Near(back.Volume, .15f) && Near(web.Volume, .09f)), "music: a song that begins with the microphone already open goes down, without anything telling");
+    var changed = new FakeSound("back#9", "back", .8f); playing.Add(changed); Check(Soon(() => Near(changed.Volume, .12f)), $"music: and so does another one ({changed.Volume})");
+    web.Volume = .5f; Thread.Sleep(80); Check(web.Volume == .5f, "music: turned up by hand while Scout listens, it stays");
+    object first = new(), second = new(); late.Begin(first); late.End(); late.Begin(second); late.End(first); Thread.Sleep(80);
+    Check(Near(back.Volume, .15f), "music: a microphone that closes late does not speak for the one that is open");
+    late.End(second); Check(Soon(() => back.Volume == 1f && changed.Volume == .8f && !File.Exists(note)), "music: with the last one closed, it comes back"); playing.Remove(changed);
+    web.Volume = .6f; bool deaf = true; var retry = new MusicDucking(() => deaf ? throw new IOException() : playing.ToArray(), () => note, _ => { }) { Down = TimeSpan.Zero, Up = TimeSpan.Zero, Before = TimeSpan.Zero, Every = TimeSpan.FromMilliseconds(20) };
+    retry.Begin(); Thread.Sleep(50); deaf = false; Check(Soon(() => Near(back.Volume, .15f)), "music: if Windows does not answer at first, it is asked again");
+    retry.Finish(TimeSpan.FromSeconds(2)); Check(back.Volume == 1f && web.Volume == .6f && !File.Exists(note), "music: and leaving gives it all back");
     // Another program uses the microphone, for long.
     web.Volume = .6f; var call = new FakeSound("call#1", "call", .9f) { Talks = true }; playing.Add(call); int calm = call.Changes;
     var long1 = New(); void Long(bool use) => long1.Others(use);
@@ -971,10 +982,12 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(Near(following.Volume, .075f), "music: and the next one of the same program is not lowered twice");
     web.Volume = .3f; for (int i = 0; i < 5; i++) { Long(true); Thread.Sleep(20); }
     Check(web.Volume == .3f, "music: turned up by hand during the call, it stays as it was left");
-    long1.Begin(); Thread.Sleep(40); long1.End(); Thread.Sleep(80);
+    Check(call.Changes == calm, "music: the call was never touched");
+    long1.Begin(); Check(Soon(() => Near(call.Volume, .135f)), "music: while Scout listens, also the program that is at the microphone goes down");
+    long1.End(); Check(Soon(() => call.Volume == .9f), "music: and its voice comes back when Scout ends, with the call still going");
     Check(Near(back.Volume, .15f) && web.Volume == .3f, "music: Scout listening during the call does not bring it back up, nor touches what was moved");
     back.Talks = true; Long(true); Check(Soon(() => back.Volume == 1f), "music: a program that joins the call gets its volume back");
-    Long(false); Check(Soon(() => !File.Exists(note)) && following.Volume == .5f && back.Volume == 1f && web.Volume == .3f && call.Changes == calm, "music: when they hang up it all comes back, and the call was never touched");
+    Long(false); Check(Soon(() => !File.Exists(note)) && following.Volume == .5f && back.Volume == 1f && web.Volume == .3f && call.Volume == .9f, "music: when they hang up it all comes back");
     Long(true); Soon(() => Near(following.Volume, .075f)); long1.Finish(TimeSpan.FromSeconds(2)); Check(following.Volume == .5f && !File.Exists(note), "music: leaving Scout during a call gives it back too");
     back.Talks = false; web.Volume = .6f; playing.Remove(call); playing.Remove(following);
 
@@ -989,6 +1002,7 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
 
     Check(ProgramFamily.IsMediaOf("Chrome", "chrome.exe") && ProgramFamily.IsMediaOf("MSEdge", "msedge.exe") && ProgramFamily.IsMediaOf("308046B0AF4A39CB", "firefox.exe"), "microphone: what a browser plays is known to be of that browser");
     Check(!ProgramFamily.IsMediaOf("msedgewebview2.exe", "msedge.exe") && !ProgramFamily.IsMediaOf("Chrome", "msedge.exe") && !ProgramFamily.IsMediaOf("Spotify.exe", "chrome.exe"), "microphone: and what another plays is not");
+    Check(ProgramFamily.IsMediaOf("msedgewebview2.exe", "Scout.exe") && !ProgramFamily.IsMediaOf("msedgewebview2.exe", "ms-teams.exe"), "microphone: the pages inside Scout are of Scout");
     var turns = new MicrophoneTurns(); IReadOnlyList<int> Talks(double second, params int[] who) => turns.Look(who, TimeSpan.FromSeconds(second), id => id >= 20);
     Check(Talks(0, 1).Count == 0 && Talks(500, 1).Count == 0, "microphone: a program that had it before Scout came does not count");
     Check(Talks(501, 1, 20).SequenceEqual([20]) && Talks(9000, 1, 20).SequenceEqual([20]), "microphone: a browser that takes it later does, for as long as the call lasts");
@@ -1068,5 +1082,5 @@ sealed class FakeSound(string id, string program, float volume) : SoundSession
     public override string Program => program;
     public override bool Playing => On;
     public override bool Speaking => Talks;
-    public override float Volume { get => volume; set { if (Broken) throw new InvalidOperationException("closed"); volume = value; Changes++; } }
+    public override float Volume { get => volume; set { if (Broken) throw new InvalidOperationException("closed"); Changes++; volume = value; } }
 }

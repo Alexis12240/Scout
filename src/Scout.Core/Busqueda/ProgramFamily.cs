@@ -19,11 +19,12 @@ public static class ProgramFamily
     public static bool AlwaysListens(string? name)=>name is not null&&always.Contains(name);
 
     /// <summary>Whether what Windows says is playing belongs to that program: «Chrome» to chrome.exe, «MSEdge» to msedge.exe.
-    /// The web pages inside other programs all give the same name, so they are nobody's.</summary>
+    /// The web pages inside other programs all give the same name, so they are nobody's, except for Scout: there they are most likely its own.</summary>
     public static bool IsMediaOf(string appId,string program)
     {
         string name=program.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)?program[..^4]:program;
-        if(name.Length<3||appId.Contains("webview",StringComparison.OrdinalIgnoreCase))return false;
+        if(appId.Contains("webview",StringComparison.OrdinalIgnoreCase))return Same("Scout",name);
+        if(name.Length<3)return false;
         return appId.Contains(name,StringComparison.OrdinalIgnoreCase)||Same("firefox",name)&&appId.StartsWith("308046B0AF4A39CB",StringComparison.OrdinalIgnoreCase);
         static bool Same(string one,string other)=>string.Equals(one,other,StringComparison.OrdinalIgnoreCase);
     }

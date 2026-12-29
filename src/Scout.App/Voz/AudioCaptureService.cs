@@ -138,7 +138,7 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
             ObjectDisposedException.ThrowIf(disposed, this);
             TeardownLocked(clearBuffer: true);
             // Whatever is playing goes down while the microphone is open, and comes back wherever it closes.
-            OtherSounds.Music.Begin();
+            OtherSounds.Music.Begin(this);
 
             try
             {
@@ -456,7 +456,7 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
 
     void TeardownLocked(bool clearBuffer)
     {
-        OtherSounds.Music.End();
+        OtherSounds.Music.End(this);
         if (capture is not null)
         {
             capture.DataAvailable -= OnDataAvailable;

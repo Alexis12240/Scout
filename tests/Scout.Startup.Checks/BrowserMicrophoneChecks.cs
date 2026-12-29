@@ -110,6 +110,21 @@ internal static partial class Program
             var window=new Window{Content=view,Width=300,Height=200,ShowInTaskbar=false,ShowActivated=false};window.Show();
             await view.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null,Path.Combine(root,"paginas"),new("--autoplay-policy=no-user-gesture-required")));
             view.CoreWebView2.Navigate(Page("song.html"));
+            // Scout itself listens, and the song begins, stops and changes with the microphone already open.
+            using(var microphone=new AudioCaptureService())
+            {
+                SoundSession? PageSound()=>OtherSounds.Now().FirstOrDefault(sound=>sound.Playing&&sound.Program.Contains("msedgewebview2",StringComparison.OrdinalIgnoreCase));
+                bool Is(float volume)=>PageSound() is {} page&&Math.Abs(page.Volume-volume)<.02f;
+                Check(await Reaches(()=>PageSound() is not null),"page: the song plays");PageSound()!.Volume=1;
+                await view.CoreWebView2.ExecuteScriptAsync("song.pause()");Check(await Reaches(()=>PageSound() is null),"page: and stops");
+                microphone.Start(null,60);await Task.Delay(1000);
+                await view.CoreWebView2.ExecuteScriptAsync("song.play()");
+                Check(await Reaches(()=>Is(MusicDucking.Left),8),"page: a song that begins while Scout listens goes down");Tell("began listening");
+                await view.CoreWebView2.ExecuteScriptAsync("song.remove();song.pause();song.src='';setTimeout(()=>{window.other=new Audio('song.wav');other.loop=true;other.play()},3000)");
+                await Reaches(()=>PageSound() is null,8);
+                Check(await Reaches(()=>Is(MusicDucking.Left),12),"page: and the next one too");Tell("next one");
+                microphone.StopAndDrain();Check(await Reaches(()=>Is(1),8),"page: it comes back when Scout stops listening");
+            }
             try{await Case("music in a page of Scout","msedgewebview2",()=>Chrome("two","talk.html"));}finally{view.Dispose();window.Close();await Task.Delay(1500);}
 
             await Case("music in Chrome too","chrome",()=>Chrome("three","song.html","talk.html"),pauses:true);
