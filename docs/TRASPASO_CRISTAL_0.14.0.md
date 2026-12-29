@@ -257,6 +257,7 @@ Alexis no quiere que el panel grande se abra solo para enseñar un mensaje corto
 - **Lugar** (`NoticeSlot`): bajo la barra sola; con los resultados, la música u otro aviso abiertos, arriba de la barra. Sin lugar arriba, debajo de lo abierto o a un lado. Nunca sobre la barra. Se mueven solas al abrir o cerrar (`FollowNotices`) y `GlassBounds` da siempre su destino.
 - **Se cierran** con la equis (W02 del manual) y **se arrastran**; donde se sueltan se quedan hasta irse. Miden 384 de ancho, antes 349.
 - **Lanzadas** (rama `feature/cristal-lanzar-avisos`) van al lado al que se mandan y se quedan ahí, a las mismas esquinas y orillas que el temporizador (`LandNotice`), sin caer sobre la barra. Antes se soltaban sin contar el impulso. Sin animaciones no se lanzan.
+- **Tocadas** en cualquier parte (rama `feature/cristal-tocar-avisos`) hacen lo mismo que su botón si este abre algo o reintenta (`Notice.Whole`). Si pospone, cancela, deshace o ejecuta una orden, el toque solo quita el aviso. La equis siempre cierra; atraparlas en el aire solo las detiene.
 - **Con Scout oculto** solo salen batería, disco, citas, mensajes, temporizador y trabajos que fallaron. Lo que terminó bien espera a que Scout esté a la vista, hasta 10 minutos, y se va con la barra.
 - **«Análisis semántico listo» e «Índice de archivos listo»** llevan «Buscar», que trae Scout con su barra y repite la búsqueda escrita. Antes abrían Ajustes.
 
