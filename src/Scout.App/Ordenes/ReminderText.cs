@@ -92,7 +92,8 @@ internal static partial class ReminderText
             else if(Part is "night"){if(hour==12){hour=0;late=1;}else if(hour is >=5 and <12)hour+=12;else if(hour<5)late=1;}
             else if(Part is "dawn"&&hour==12)hour=0;
             if(hour==24){hour=0;late=1;}
-            DateTime At(DateTime on,int h)=>on.Date.AddHours(h).AddMinutes(Minute);
+            // The minute that is running still counts: «a las 8:23» finishes being said at 8:23.
+            DateTime At(DateTime on,int h)=>on.Date.AddHours(h).AddMinutes(Minute) is var that&&Minute>0&&that<=now&&now-that<TimeSpan.FromMinutes(1)?now.AddSeconds(1):that;
             if(sure)
             {
                 var exact=At((day??now.Date).AddDays(late),hour);
@@ -190,7 +191,7 @@ internal static partial class ReminderText
             var (more,taken)=words[at+1] is "media"?(30m,1):words[at+1]=="cuarto"?(15m,1):SpokenSum.Number(words[(at+1)..]);
             if(taken>0&&more is >0 and <60&&more==(int)more){if(words[at]=="menos")before+=(int)more;else minute=(int)more;at+=1+taken;}
         }
-        else if(minute==0&&named&&at<words.Length&&SpokenSum.Number(words[at..]) is {Words:>0} loose&&loose.Value is >=10 and <60&&loose.Value%5==0&&at+loose.Words==words.Length){minute=(int)loose.Value;at+=loose.Words;}
+        else if(minute==0&&named&&at<words.Length&&Minutes(words[at..]) is {Words:>0} loose){minute=loose.Value;at+=loose.Words;}
         if(at<words.Length&&words[at] is "horas" or "hrs" or "hora" or "o'clock" or "oclock"){at++;}
         if(at+1<words.Length&&words[at]=="en"&&words[at+1]=="punto")at+=2;
         if(at<words.Length&&Half(words[at],when)){suffix=true;at++;}
@@ -201,6 +202,25 @@ internal static partial class ReminderText
         if(at<words.Length&&when.Part.Length==0)at+=PartOfDay(words[at..],when);
         return at;
     }
+
+    /// <summary>«Las ocho veintitrés», «las ocho cero cinco»: minutes when nothing follows, or what follows cannot be what is being counted.
+    /// «A las 8 20 correos» are twenty of them.</summary>
+    static (int Value,int Words) Minutes(ReadOnlySpan<string> words)
+    {
+        int zero=words[0] is "cero" or "oh"&&words.Length>1?1:0;
+        var (value,taken)=SpokenSum.Number(words[zero..]);
+        if(taken==0||value!=(int)value||value is <0 or >59)return default;
+        // A lone digit is not said like that: «ocho cero cinco», «8 05».
+        if(zero>0?value is 0 or >9:value<10&&words[0] is not ['0',_])return default;
+        taken+=zero;
+        if(taken<words.Length&&words[taken] is "minutos" or "minutes")taken++;
+        if(taken==words.Length)return ((int)value,taken);
+        string next=words[taken];
+        return next is "ir" or "de" or "del" or "que" or "para" or "to" or "en" or "por" or "am" or "pm" or "a.m" or "p.m" or "a" or "p" or "hoy" or "manana" or "today" or "tomorrow" or "el" or "la" or "horas" or "hrs"
+            ||Doing().IsMatch(next)?((int)value,taken):default;
+    }
+    [GeneratedRegex(@"^\p{L}+[aei]r(?:me|te|se|nos|l[aeo]s?|mel[ao]s?)?$",Loose)]
+    private static partial Regex Doing();
 
     static bool Half(string word,When when)
     {
