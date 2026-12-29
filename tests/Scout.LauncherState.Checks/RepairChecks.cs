@@ -22,7 +22,7 @@ static class RepairChecks
         ("Cierra Chrome, no, Word","Cierra Word"),("Abre la carpeta de documentos, no, de descargas","Abre la carpeta de descargas"),
         ("Pon un temporizador de diez, digo, de quince minutos","Pon un temporizador de quince minutos"),("Pon un temporizador de diez minutos, digo, quince","Pon un temporizador de quince minutos"),("Pon un temporizador de diez segundos no quince","Pon un temporizador de quince segundos"),
         ("Busca fotos de la playa, no, de la boda","Busca fotos de la boda"),("Busca fotos de la playa no de la boda","Busca fotos de la boda"),
-        ("Eh, este, abre el, abre el Excel","abre el Excel"),("Este abre el abre el Excel","abre el Excel"),("Abre abre WhatsApp","abre WhatsApp"),("Eh sube el el volumen al veinte","sube el volumen al veinte"),
+        ("Eh, este, abre el, abre el Excel","abre el Excel"),("E este abre el abre el Excel","abre el Excel"),("E este abre él abre el Excel","abre el Excel"),("Este abre el abre el Excel","abre el Excel"),("Abre abre WhatsApp","abre WhatsApp"),("Eh sube el el volumen al veinte","sube el volumen al veinte"),
         ("Oye, me puedes poner, este, música de Shakira en Spotify","Oye, me puedes poner, música de Shakira en Spotify"),("Oye me puedes poner este música de Shakira en Spotify","Oye me puedes poner música de Shakira en Spotify"),
     ];
 
@@ -33,7 +33,7 @@ static class RepairChecks
         "Pon la canción No te apartes de mí en Spotify","Pon Ya no sé qué hacer conmigo en Spotify","Reproduce Mejor que a ti me va en Spotify","Pon Eres mi bien, no me dejes en Spotify",
         "Anota que Juan no viene, mejor Pedro","Anota comprar pan, no, mejor tortillas","Recuérdame a las cinco decirle a Ana que no voy","Recuérdame a las cinco decirle a Ana que no a las seis","Recuérdame mañana pedir perdón a Luis","Recuérdame comprar leche no de la light",
         "Busca por qué no abre Excel","Reproduce El amor no el dolor en Spotify","Reproduce Ella no es tuya en Spotify","Pon Digo lo que pienso de Calle 13 en Spotify","Vacía la papelera no","Abre este archivo","Abre WhatsApp","Sube el volumen al setenta","Busca el mejor contrato","Busca el documento que no terminé","Pon pausa y baja el volumen al veinte","No abras nada","Mañana no, mejor el jueves","La canción que pusieron ayer no me gustó","Por qué no abre Word","Cierra Chrome",
-        "Mejor a las 9","No, mejor que diga pagar la luz","No, ponlo a la derecha","No","No, búscalo","Sí","Pon Perdón de Maná en Spotify",
+        "A ver WhatsApp","Mejor a las 9","No, mejor que diga pagar la luz","No, ponlo a la derecha","No","No, búscalo","Sí","Pon Perdón de Maná en Spotify",
         "Recuérdame a las siete y cuarto de la tarde tomar la pastilla","Abre","Sube el volumen al cincuenta no",""
     ];
 

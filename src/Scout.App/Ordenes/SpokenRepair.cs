@@ -20,8 +20,13 @@ internal static partial class SpokenRepair
     private static partial Regex Pauses();
     [GeneratedRegex(@"^este[\s,…]+(?=(?:abre|pon|sube|baja|busca|reproduce|cierra|activa|apaga|quita|pausa|recu[eé]rdame)\s)",Loose)]
     private static partial Regex Starts();
-    [GeneratedRegex(@"^(?:(?:pues|bueno|o sea|a ver)[\s,…]+)+(?=\p{L})",Loose)]
+    [GeneratedRegex(@"^(?:(?:pues|bueno|o sea|a ver)[\s,…]+)+(?=\p{L}+[\s,])",Loose)]
     private static partial Regex Openings();
+    // «Eh» and the «el» that was left hanging, as the dictation writes them: «E este abre él abre el Excel».
+    [GeneratedRegex(@"^e[\s,.…]+(?=este[\s,.…])",Loose)]
+    private static partial Regex Heard();
+    [GeneratedRegex(@"(?<![\p{L}\d])él(?=[\s,.…]+(?:abre|pon|sube|baja|busca|reproduce|cierra|activa|apaga|quita|recu[eé]rdame)\s)",Loose)]
+    private static partial Regex Hanging();
     /// <summary>«…no, mejor bájalo al veinte»: what it speaks of was said before.</summary>
     [GeneratedRegex(@"^(?<verb>s[uú]be|b[aá]ja|p[oó]n)l[oe]\s+(?=al?\s)",Loose)]
     private static partial Regex SameLevel();
@@ -75,7 +80,7 @@ internal static partial class SpokenRepair
 
     static string Smooth(string text)
     {
-        string kept=Starts().Replace(Openings().Replace(Pauses().Replace(Sounds().Replace(text,""),""),""),"").TrimStart(' ',',','.','…');
+        string kept=Starts().Replace(Openings().Replace(Pauses().Replace(Sounds().Replace(Hanging().Replace(Heard().Replace(text,""),"el"),""),""),""),"").TrimStart(' ',',','.','…');
         for(int i=0;i<3&&Restarts().Replace(kept,"") is var next&&next!=kept;i++)kept=next;
         kept=Twice().Replace(kept,"");
         return kept==text?text:Spaces().Replace(kept," ").Trim();
