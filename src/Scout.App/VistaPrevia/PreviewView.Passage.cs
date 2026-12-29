@@ -56,6 +56,7 @@ public partial class PreviewView
         paragraph.BringIntoView();
         Text.UpdateLayout();
         CenterText(PlaceIn(paragraph, primaryMatchOffset));
+        Keep(ShowPassage);
     }
 
     void CenterText(TextPointer at)

@@ -96,8 +96,9 @@ public partial class MainWindow
     {
         previewCardCancellation?.Cancel();
         previewOpen = true;
-        // The one beside the list grows as it is, without reading the document again.
-        bool grows = preview is { Beside: true } && string.Equals(previewPath, hit.Path, StringComparison.OrdinalIgnoreCase);
+        // The one beside the list grows as it is, without reading the document again. One that was drawn for other words does not
+        // have marked what is looked for now.
+        bool grows = preview is { Beside: true } && string.Equals(previewPath, hit.Path, StringComparison.OrdinalIgnoreCase) && previewSignature?.TrimEnd() == ("beside\n" + previewPath + "\n" + QueryBox.Text).TrimEnd();
         // Where its small photo is has to be asked before the list goes.
         var small = SmallPhotoOf(hit.Path);
         var from = small is { } photo ? On(photo.Tile.Frame, ResultsSurface.Child) : Rect.Empty;

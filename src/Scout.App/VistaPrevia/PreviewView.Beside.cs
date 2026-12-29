@@ -28,6 +28,8 @@ public partial class PreviewView
         set
         {
             if (beside == value) return;
+            // It is asked before anything has another size.
+            if (Keeps) leftAt = null;
             beside = value;
             glance = value && (glance || pdfItems.Count == 0);
             Frame.Margin = value ? new Thickness(18, 12, 8, 10) : new Thickness(14);
