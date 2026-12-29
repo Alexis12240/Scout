@@ -17,6 +17,13 @@ internal static partial class Program
         var page=new WebWidgetDescriptor("probe-pinned","Prueba","https://scout-probe.invalid/","music",WebWidgetCatalog.DefaultUnloadAfterIdleSeconds,true);
         Call(window,"ShowScout");
         await Until(()=>window.IsVisible,"Scout on screen");
+        await ((Task)Call(window,"ToggleWidgets")!).WaitAsync(limit);
+        await Until(()=>Get(window,"widgetsPanel") is Scout.WidgetsPanel {IsOpen:true},"the widgets open");
+        var panel=(Scout.WidgetsPanel)Get(window,"widgetsPanel")!;
+        Call(window,"OnFocusGone",null,EventArgs.Empty);
+        await Until(()=>!panel.IsOpen&&Get(window,"widgetsPanel") is null,"the widgets go");
+        Check(window.IsVisible,"widgets: they do not stay in front of another application, and the bar is still there");
+        Call(window,"OnFocusBack",null,EventArgs.Empty);
         var small=(Scout.WebWidgetWindow)Call(window,"WebWindowFor",page)!;
         try
         {

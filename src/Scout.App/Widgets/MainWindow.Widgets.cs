@@ -29,6 +29,7 @@ public partial class MainWindow
         if(widgetsPanel is {} open){open.Leave();return;}
         if(widgetsOpening||exiting)return;
         widgetsOpening=true;
+        bool used=focusTarget>0;
         // Both go beside the bar.
         if(webWidget is {Pinned:false} page)page.Leave(atOnce:true);
         try
@@ -59,7 +60,7 @@ public partial class MainWindow
             var reading=ShowReading(widgets);var machine=ShowMachine(widgets);var agenda=ShowSavedAgenda(widgets);
             await Task.WhenAny(Task.WhenAll(reading,machine,agenda),Task.Delay(WidgetsReadLimit));
             reading.Observe("widgets-reading");machine.Observe("widgets-machine");agenda.Observe("widgets-agenda");
-            if(exiting||!IsVisible||widgetsPanel is not null)return;
+            if(exiting||!IsVisible||widgetsPanel is not null||used&&focusTarget==0)return;
             widgetsPanel=panel;panel.Unsettled+=StartLegibility;
             var machineTimer=new DispatcherTimer(DispatcherPriority.Background){Interval=MachineReadEvery};
             machineTimer.Tick+=(_,_)=>{ShowMachine(widgets).Observe("widgets-machine");ShowAgenda(widgets);};
@@ -77,6 +78,10 @@ public partial class MainWindow
         }
         finally{widgetsOpening=false;}
     }
+
+    /// <summary>The bar stays behind the application that is used now, but the widgets are in front of everything: they do not stay
+    /// there alone. Only a picture of Scout (F8) needs them while another application has the focus.</summary>
+    void PutWidgetsAway(){if(liquidBackdrop is not {SuspendReason:"snipping"})widgetsPanel?.Leave();}
 
     void KeepWidgetOrder(IReadOnlyList<string> order)
     {
