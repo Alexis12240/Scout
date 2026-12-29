@@ -14,13 +14,34 @@ internal static partial class Program
     static async Task RunVoiceOrderChecks(MainWindow window)
     {
         if(!window.IsVisible)Call(window,"ShowScout");
+        await Started(window);
         var box=(TextBox)Get(window,"QueryBox")!;var notice=(TextBlock)Get(window,"Toast")!;var host=(FrameworkElement)Get(window,"ToastHost")!;var undo=(Button)Get(window,"ToastButton")!;
         var engine=new VoiceIntentEngine();
+        // A notice fades out: what comes next is looked at once it has left.
+        async Task Quiet(){Call(window,"HideNotice");for(int wait=0;wait<50&&host.Visibility==Visibility.Visible;wait++)await Task.Delay(20);}
         async Task Say(string phrase)
         {
-            Call(window,"HideNotice");box.Text=phrase;box.CaretIndex=phrase.Length;
+            await Quiet();
+            box.Text=phrase;box.CaretIndex=phrase.Length;
             await window.RunVoiceOrder(await engine.ResolveAsync(phrase)).WaitAsync(TimeSpan.FromSeconds(20));
         }
+        // When it stops listening, with the real method and the clock moved back.
+        bool unused=Get(window,"dictation") is null;Call(window,"EnsureDictationController");
+        bool Ends(bool called,int pause,int silence,int since,int words)
+        {
+            long now=Environment.TickCount64;
+            Set(window,"wakeDictation",called);Set(window,"dictationPause",pause);Set(window,"voiceSeen",true);Set(window,"wakeNoiseFloor",.001f);Set(window,"wakeEndRequested",0);
+            Set(window,"wakeStartTick",now-since);Set(window,"wakeLastVoiceTick",now-silence);Set(window,"lastWordsTick",now-words);
+            Call(window,"EndDictationOnSilence",0f);
+            bool ended=(int)Get(window,"wakeEndRequested")! is 1;
+            Set(window,"wakeEndRequested",0);Set(window,"wakeDictation",false);Set(window,"dictationPause",VoiceOrders.SearchPause);
+            return ended;
+        }
+        Check(Ends(true,VoiceOrders.SearchPause,1500,6000,1500)&&!Ends(false,VoiceOrders.SearchPause,1500,6000,1500)&&Ends(false,VoiceOrders.SearchPause,1900,6000,1900),"voice: a search ends after its silence, a little sooner with «Hey Scout»");
+        Check(!Ends(true,3000,2600,6000,2600)&&Ends(true,3000,3100,6000,3100)&&!Ends(false,3000,2600,6000,2600),"voice: a phrase left halfway is waited for, also with «Hey Scout»");
+        Check(!Ends(true,VoiceOrders.SearchPause,300,16000,300)&&Ends(true,VoiceOrders.SearchPause,300,16000,9000)&&Ends(true,VoiceOrders.SearchPause,300,31000,300),"voice: with «Hey Scout», whoever is still talking is not cut at 15 s, and the noise of the room is");
+        // As it was found: the bar says something else while an engine is not loaded yet.
+        if(unused){((IDisposable)Get(window,"dictation")!).Dispose();Set(window,"dictation",null!);}
         bool Said(string text)=>host.Visibility==Visibility.Visible&&notice.Text==text;
         async Task Undo(Func<bool> back)
         {
@@ -53,14 +74,33 @@ internal static partial class Program
         await Say("pausa la música");
         if(((SystemMediaWidgetService)Get(window,"mediaWidgetService")!).CurrentSnapshot?.IsPlaying!=true)Check(Said(UiText.Get(UiStrings.VoiceNothingPlaying)),"voice: pausing with nothing playing does not start it");
 
-        await Say("abre una aplicación imaginaria");Check(host.Visibility!=Visibility.Visible&&box.Text.Length>0,"voice: what is not installed stays as a search");
+        await Say("abre una aplicación imaginaria");Check(Said(UiText.Get(UiStrings.VoiceNoApplication,"una aplicación imaginaria"))&&box.Text=="abre una aplicación imaginaria","voice: what is not installed stays as a search, and it is said");
 
         await RunSongChecks(window,box,Said);
+        // The page that played is closed: Windows takes a moment to forget its song, and pausing means something else until then.
+        var player=(SystemMediaWidgetService)Get(window,"mediaWidgetService")!;
+        for(int wait=0;wait<100&&player.CurrentSnapshot?.IsPlaying==true;wait++)await Task.Delay(100);
+        Check(player.CurrentSnapshot?.IsPlaying!=true,$"song: with its page closed, nothing is left playing ({player.CurrentSnapshot?.Title}, {player.CurrentSnapshot?.SourceAppId})");
+
+        // The timer, by the same way the dictation takes when it ends.
+        var countdown=(ScoutTimer)Get(window,"countdown")!;countdown.Clear();
+        Call(window,"HideNotice");box.Text="pon un temporizador de cinco minutos";
+        await ((Task)Call(window,"ResolveVoiceIntentAsync",box.Text)!).WaitAsync(TimeSpan.FromSeconds(20));
+        Check(countdown.Active&&countdown.Total==TimeSpan.FromMinutes(5)&&Said("Temporizador de 5 minutos, en marcha")&&box.Text.Length==0,"voice: a timer that is asked for starts, and it is said");
+        countdown.Clear();
+
+        // «Al» heard as «de» does not turn the order into a search.
+        await Quiet();box.Text="Sube el volumen de setenta";
+        await ((Task)Call(window,"ResolveVoiceIntentAsync",box.Text,null)!).WaitAsync(TimeSpan.FromSeconds(20));
+        for(int wait=0;wait<200&&host.Visibility!=Visibility.Visible;wait++)await Task.Delay(50);
+        if(now.VolumeAvailable){Check((await levels.RefreshAsync(false)).VolumePercent==70&&Said(UiText.Get(UiStrings.VoiceVolume,70)),"voice: the volume is set though a short word was misheard");await Undo(()=>levels.CurrentLevels.VolumePercent==now.VolumePercent);}
+        else Check(Said(UiText.Get(UiStrings.VoiceNoVolume)),"voice: a misheard short word is still an order (this machine has no sound)");
 
         // Written or said, an order is answered the same way.
-        async Task<bool> Write(string phrase){Call(window,"HideNotice");box.Text=phrase;return await window.TryWrittenOrder().WaitAsync(TimeSpan.FromSeconds(20));}
+        async Task<bool> Write(string phrase){await Quiet();box.Text=phrase;return await window.TryWrittenOrder().WaitAsync(TimeSpan.FromSeconds(20));}
         await Say("pausa la música");string said=notice.Text;
-        Check(await Write("pausa la música")&&Said(said),"voice: written, it answers the same as said");
+        bool answered=await Write("pausa la música");
+        Check(answered&&Said(said),$"voice: written, it answers the same as said (answered {answered}, said '{said}', written '{notice.Text}' {host.Visibility}, row '{(((ListBox)Get(window,"Results")!).SelectedItem as ResultItem)?.Title}')");
         string written=Theme();
         Check(await Write(written==dark?"pon el modo claro":"pon el modo oscuro")&&Theme()!=written&&undo.IsVisible,"voice: written, the theme changes and can be undone");
         await Undo(()=>Theme()==written);
@@ -68,14 +108,14 @@ internal static partial class Program
 
         // What dictation shows in the bar: the words while speaking, and the reason when there are none.
         async Task Hear(DictationState state,string text,string? code=null){Call(window,"OnDictationEvent",new DictationEvent(1,1,state,text,state is DictationState.Finalized or DictationState.Error,code));await window.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.Background);}
-        Call(window,"HideNotice");box.Clear();
+        await Quiet();box.Clear();
         await Hear(DictationState.Listening,"");
         var hint=(TextBlock)Get(window,"Placeholder")!;
         Check(hint.Text==UiText.Get(UiStrings.VoiceListening)&&hint.IsVisible&&host.Visibility!=Visibility.Visible,"voice: the empty bar says it is listening, without a notice");
         await Hear(DictationState.Listening,"presupuesto");await Hear(DictationState.Listening,"presupuesto anual");
         await Hear(DictationState.Cancelled,"");Check(hint.Text==UiText.Get(UiStrings.SearchPlaceholder),"voice: afterwards the bar invites to search again");
         Check(box.Text=="presupuesto anual","voice: the words are written in the bar while speaking");
-        Call(window,"HideNotice");box.Clear();
+        await Quiet();box.Clear();
         await Hear(DictationState.Listening,"");await Hear(DictationState.Finalized,"",DictationController.NoAudio);
         Check(host.Visibility==Visibility.Visible&&notice.Text.Contains(UiText.Get(UiStrings.SettingsMicrophoneDefault))&&undo.IsVisible,"voice: a microphone without sound is said, with a button to try again");
         await Hear(DictationState.Listening,"");await Hear(DictationState.Finalized,"",DictationController.NoSpeech);

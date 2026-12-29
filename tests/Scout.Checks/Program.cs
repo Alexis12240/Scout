@@ -239,6 +239,8 @@ try
     Assert(System.Text.Json.JsonSerializer.Deserialize<ScoutSettings>("{}")!.UseAnimations,"Older preferences retain animation defaults");
     var staticSettings=System.Text.Json.JsonSerializer.Deserialize<ScoutSettings>(System.Text.Json.JsonSerializer.Serialize(new ScoutSettings{UseAnimations=false,BrandColor="Coral"}))!;
     Assert(!staticSettings.UseAnimations&&staticSettings.BrandColor=="Coral","Motion choice and mascot color persist independently");
+    Assert(System.Text.Json.JsonSerializer.Deserialize<ScoutSettings>("{}")!.Entrance==EntranceModes.Capsule&&EntranceModes.Normalize("?")==EntranceModes.Capsule&&EntranceModes.All.All(mode=>EntranceModes.Normalize(mode)==mode&&EntranceModes.Label(mode) is not null),"The way Scout comes and goes starts as the capsule, and every way has a name");
+    Assert(System.Text.Json.JsonSerializer.Deserialize<ScoutSettings>("{}")!.WidgetBounce==WidgetBounces.Soft&&WidgetBounces.Normalize("?")==WidgetBounces.Soft&&WidgetBounces.All.All(bounce=>WidgetBounces.Normalize(bounce)==bounce&&WidgetBounces.Label(bounce) is not null),"The widgets open softly unless the user asks for more bounce, and both ways have a name");
     var checkpointDoc=new IndexedDocument("/checkpoint","test",root,1,100);
     semantic.SavePending(checkpointDoc,"profile-a",0,new[]{new float[]{1,0},new float[]{0,1}},2);
     var reopenedSemantic=new SemanticStore(Path.Combine(temp,"semantic.sqlite"));Assert(reopenedSemantic.PendingCount([checkpointDoc],"profile-a",2)==2,"Partial embeddings survive process restart");

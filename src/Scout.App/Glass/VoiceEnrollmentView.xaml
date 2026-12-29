@@ -54,7 +54,7 @@
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock x:Name="TitleText"
                                Text="Configurar «Hey Scout»"
-                               FontSize="17"
+                               FontSize="20"
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource Ink}"/>
                     <TextBlock x:Name="SubtitleText"
@@ -69,7 +69,7 @@
             <!-- What to do now -->
             <TextBlock x:Name="StatusText"
                        Text="Paso 1/3 · Pulsa Grabar y di «Hey Scout» (Voz normal)."
-                       FontSize="17"
+                       FontSize="14.5"
                        FontWeight="SemiBold"
                        Foreground="{DynamicResource Ink}"
                        TextAlignment="Center"
@@ -181,24 +181,24 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,20">
                 <StackPanel x:Name="StepCard1" Width="170" Margin="4,0">
                     <Border x:Name="StepBadge1" Width="30" Height="30" CornerRadius="15" BorderThickness="2" HorizontalAlignment="Center">
-                        <TextBlock x:Name="StepBadge1Text" Text="1" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="StepBadge1Text" Text="1" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <TextBlock x:Name="Step1ToneText" Text="Voz normal" FontSize="13" FontWeight="Medium" Margin="0,8,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="Step1PromptText" Text="«Hey Scout»" FontSize="12.5" Margin="0,2,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="Step1ToneText" Text="Voz normal" FontSize="12.5" FontWeight="Medium" Margin="0,8,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="Step1PromptText" Text="«Hey Scout»" FontSize="12" Margin="0,2,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
                 </StackPanel>
                 <StackPanel x:Name="StepCard2" Width="170" Margin="4,0">
                     <Border x:Name="StepBadge2" Width="30" Height="30" CornerRadius="15" BorderThickness="2" HorizontalAlignment="Center">
-                        <TextBlock x:Name="StepBadge2Text" Text="2" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="StepBadge2Text" Text="2" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <TextBlock x:Name="Step2ToneText" Text="Voz suave / baja" FontSize="13" FontWeight="Medium" Margin="0,8,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="Step2PromptText" Text="«Oye Scout»" FontSize="12.5" Margin="0,2,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="Step2ToneText" Text="Voz suave / baja" FontSize="12.5" FontWeight="Medium" Margin="0,8,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="Step2PromptText" Text="«Oye Scout»" FontSize="12" Margin="0,2,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
                 </StackPanel>
                 <StackPanel x:Name="StepCard3" Width="170" Margin="4,0">
                     <Border x:Name="StepBadge3" Width="30" Height="30" CornerRadius="15" BorderThickness="2" HorizontalAlignment="Center">
-                        <TextBlock x:Name="StepBadge3Text" Text="3" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="StepBadge3Text" Text="3" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <TextBlock x:Name="Step3ToneText" Text="Tono natural" FontSize="13" FontWeight="Medium" Margin="0,8,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="Step3PromptText" Text="«Hey Scout, abre mis archivos»" FontSize="12.5" Margin="0,2,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="Step3ToneText" Text="Tono natural" FontSize="12.5" FontWeight="Medium" Margin="0,8,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="Step3PromptText" Text="«Hey Scout, abre mis archivos»" FontSize="12" Margin="0,2,0,0" TextAlignment="Center" TextWrapping="Wrap"/>
                 </StackPanel>
             </StackPanel>
 
