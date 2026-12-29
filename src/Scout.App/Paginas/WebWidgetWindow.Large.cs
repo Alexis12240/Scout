@@ -29,10 +29,10 @@ internal sealed partial class WebWidgetWindow
         }
     }
 
-    /// <summary>Beside the bar, and in the middle of its screen when it is large.</summary>
+    /// <summary>Where the widgets were or beside the bar, and in the middle of its screen when it is large.</summary>
     (Point Corner,bool FromRight) PlaceFor(Size size,double scale)
     {
-        if(!large)return place(size,scale);
+        if(!large)return place(size,scale,Born);
         var area=Area;
         return (new(area.X+Math.Max(0,(area.Width-size.Width)/2),area.Y+Math.Max(0,(area.Height-size.Height)/2)),fromRight);
     }

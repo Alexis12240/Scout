@@ -30,7 +30,7 @@ internal sealed partial class WebWidgetWindow : Window
     readonly FocusFade focus=new();
     readonly WebWidgetState sizes;
     readonly PageIcons icons;
-    readonly Func<Size,double,(Point Corner,bool FromRight)> place;
+    readonly Func<Size,double,Rect?,(Point Corner,bool FromRight)> place;
     WebWidgetPage? page;
     IslandFrameClock frames;
     double growth,speed,closing=-1,closingFrom;
@@ -42,6 +42,8 @@ internal sealed partial class WebWidgetWindow : Window
 
     internal WebWidgetDescriptor Page{get;}
     internal bool Pinned{get;private set;}
+    /// <summary>The glass it was opened from, on the screen and in pixels; null when it was called some other way.</summary>
+    internal Rect? Born{get;set;}
     /// <summary>How it comes when nothing turns into it.</summary>
     internal Spring Opening{get;set;}=Spring.Opening;
     internal WebNews News=>page?.News??nothing;
@@ -74,8 +76,8 @@ internal sealed partial class WebWidgetWindow : Window
     /// <summary>It was opened to sign in, and has not been able to yet.</summary>
     internal bool SigningIn{get=>signingIn;set{signingIn=value;if(value)Enter(null);ShowState();}}
 
-    /// <param name="place">Corner on the screen, in pixels, for a size in pixels and a scale.</param>
-    internal WebWidgetWindow(WebWidgetDescriptor page,string profile,PageIcons icons,WebWidgetState sizes,Func<Size,double,(Point,bool)> place)
+    /// <param name="place">Corner on the screen, in pixels, for a size in pixels, a scale and the glass it was opened from.</param>
+    internal WebWidgetWindow(WebWidgetDescriptor page,string profile,PageIcons icons,WebWidgetState sizes,Func<Size,double,Rect?,(Point,bool)> place)
     {
         Page=page;this.icons=icons;this.sizes=sizes;this.place=place;
         Title="Scout · "+page.Title;

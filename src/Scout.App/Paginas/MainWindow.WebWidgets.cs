@@ -46,6 +46,7 @@ public partial class MainWindow
         webWidget=window;
         // The widgets turn into the page, in the same glass: they go once it is on screen in their place.
         var widgets=widgetsPanel;
+        if(!window.IsVisible)window.Born=widgets is {GlassBounds:{IsEmpty:false} glass}?glass:null;
         var from=window.TakesOver?widgets?.HandOver(page.Id):null;
         if(from is null)widgets?.Leave(atOnce:true);
         var (live,material,edge)=SmallGlass(window);
@@ -142,7 +143,8 @@ public partial class MainWindow
     }
 
     /// <summary>Beside the bar, on the side with room; under it when there is none.</summary>
-    (Point Corner,bool FromRight) WebWidgetPlace(Size size,double scale)
+    /// <param name="born">The widgets it was opened from: it stays where they were.</param>
+    (Point Corner,bool FromRight) WebWidgetPlace(Size size,double scale,Rect? born)
     {
         double gap=LiquidIslandMotion.Gap*scale;
         if(PresentationSource.FromVisual(this) is null||BarIsland.ActualWidth<=0)
@@ -153,7 +155,8 @@ public partial class MainWindow
         var bar=BarBounds;
         var start=PointToScreen(bar.TopLeft);var end=PointToScreen(bar.BottomRight);
         var area=System.Windows.Forms.Screen.FromPoint(new((int)((start.X+end.X)/2),(int)start.Y+1)).WorkingArea;
-        return BesideBar.Place(new Rect(start,end),size,new Rect(area.Left,area.Top,area.Width,area.Height),gap,PinnedPages(except:webWidget));
+        var bounds=new Rect(start,end);var screen=new Rect(area.Left,area.Top,area.Width,area.Height);var taken=PinnedPages(except:webWidget);
+        return born is {} from&&screen.IntersectsWith(from)?BesideBar.InPlace(from,bounds,size,screen,gap,taken):BesideBar.Place(bounds,size,screen,gap,taken);
     }
 
     /// <summary>The glass of the pinned pages on screen, in pixels.</summary>
