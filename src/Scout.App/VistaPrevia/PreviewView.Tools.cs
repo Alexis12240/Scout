@@ -136,8 +136,10 @@ public partial class PreviewView
     internal bool BackOneStep()
     {
         if (Beside || stateSource is not { WindowState: WindowState.Maximized }) return false;
+        // The window goes back little by little: the video that took the whole screen has already asked for it.
+        bool asked = Video.FullScreen && maximizedForVideo;
         if (Video.FullScreen) LeaveFullScreen();
-        if (stateSource is { WindowState: WindowState.Maximized }) MaximizeRequested?.Invoke();
+        if (!asked && stateSource is { WindowState: WindowState.Maximized }) MaximizeRequested?.Invoke();
         return true;
     }
 
