@@ -64,7 +64,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     /// <summary>The silence after which the phrase may be over: the larger engine begins with it, and is ahead when it was.</summary>
     const int MaybeOverMs = 400;
     /// <summary>What the live engine writes this soon after that, it heard before: a word shows once it is heard twice
-    /// (<see cref="SteadyWords"/>). The larger engine has that sound already and does not begin again.</summary>
+    /// (<see cref="SteadyWords"/>). The larger engine has that sound already.</summary>
     const int LateWordsMs = 800;
     float roomLevel = 1f;
     long liveTextAt; // When the live words changed last, by the same clock.
@@ -391,14 +391,16 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             }
 
             transcript = Meant(transcript);
-            // Said so low that only the live engine noticed: what was begun lacks it.
-            if (early && stoppedAt - begun!.Value.Began > LateWordsMs && DictationText.Letters(transcript).Length > DictationText.Letters(begun!.Value.Words).Length + 2)
+            string? answer = await Careful.AnswerAsync(hearing, linkedCts.Token).ConfigureAwait(false);
+            // Said afterwards, so low that only the live engine noticed: what was begun lacks it.
+            if (early && answer is not null && stoppedAt - begun!.Value.Began > LateWordsMs
+                && DictationText.Letters(transcript).Length > Math.Max(DictationText.Letters(begun.Value.Words).Length, DictationText.Letters(answer).Length) + 2)
             {
                 early = false;
-                hearing = Careful.Begin(pcm);
+                answer = await Careful.AnswerAsync(Careful.Begin(pcm), linkedCts.Token).ConfigureAwait(false);
             }
 
-            if (await Careful.AnswerAsync(hearing, linkedCts.Token).ConfigureAwait(false) is { } heardAgain)
+            if (answer is { } heardAgain)
             {
                 transcript = SecondHearing.Choose(transcript, Meant(heardAgain), Understood);
                 RecordTiming("heard-again", finalClock.ElapsedMilliseconds, Careful.Device + (early ? "-ahead" : ""));
@@ -480,14 +482,16 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
 
             if (ahead is { } begun)
             {
-                if (begun.VoiceAt == voice && Volatile.Read(ref liveTextAt) - begun.Began <= LateWordsMs)
-                {
-                    ahead = begun with { Words = liveText };
-                }
-                else if (begun.VoiceAt != voice || DictationText.Letters(begun.Words) != DictationText.Letters(liveText))
+                if (begun.VoiceAt != voice)
                 {
                     begun.Hearing.Stop();
                     ahead = null;
+                }
+                else if (Volatile.Read(ref liveTextAt) - begun.Began <= LateWordsMs)
+                {
+                    // Words that change without another voice do not begin it again: the live engine goes on guessing at
+                    // the last sound during the silence. Whether something is missing is looked at when Scout stops listening.
+                    ahead = begun with { Words = liveText };
                 }
             }
 
