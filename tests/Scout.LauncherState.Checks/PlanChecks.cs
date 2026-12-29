@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Scout.Core;
 using Scout;
 
 /// <summary>Several orders in one sentence, for later, and after another one.</summary>
@@ -45,6 +46,15 @@ internal static class PlanChecks
         foreach(var (text,way) in new (string,Following?)[]{("más",Following.More),("Otro poco.",Following.Again),("un poco más",Following.More),("menos",Following.Less),("un poquito menos",Following.Less),("otra vez",Following.Again),("de nuevo",Following.Again),("repítelo",Following.Again),("deshazlo",Following.Undo),("Deshacer",Following.Undo),
             ("mejor a las 9",Following.Move),("no, mejor a las 9 y media",Following.Move),("mejor mañana",Following.Move),("mejor en 10 minutos",Following.Move),("cámbialo a las 7",Following.Move),("make it 9 pm",Following.Move),("más fotos",null),("mejor amigo",null),("otra vez Shakira",null),("menos es más",null),("mejor",null)})
             check(OrderFollow.Of(text)==way,$"follow: «{text}» ({OrderFollow.Of(text)})");
+        OrderMode[] modes=[new(){Name="Modo estudio",Does="abre Word, baja el volumen al 20 y pon un temporizador de 25 minutos"},new(){Name="Dormir",Does="pon pausa\nbaja el brillo al 20."},new(){Name="Vacío",Does=" "},new(){Name="Raro",Does="pon pausa y ordena mi vida"}];
+        foreach(var (text,name) in new (string,string?)[]{("modo estudio","Modo estudio"),("Activa el modo estudio.","Modo estudio"),("pon modo estudio por favor","Modo estudio"),("dormir","Dormir"),("modo dormir","Dormir"),("oye scout, modo dormir","Dormir"),("estudio de mercado",null),("dormir bien",null),("vacío",null),("modo avión",null)})
+            check(OrderModes.Find(text,modes)?.Name==name,$"mode: «{text}» ({OrderModes.Find(text,modes)?.Name})");
+        check(OrderModes.Steps(modes[0],Plan) is ["abre Word","baja el volumen al 20","pon un temporizador de 25 minutos"]&&OrderModes.Steps(modes[1],Plan) is ["pon pausa","baja el brillo al 20"],"mode: what it does, in commas or in lines");
+        check(OrderModes.Steps(modes[3],Plan) is null&&Plan.Unknown(OrderModes.Lines(modes[3].Does))=="ordena mi vida","mode: what is not an order is named");
+        var withModes=new OrderPlan(_=>false,text=>OrderModes.Find(text,modes) is not null);
+        check(withModes.Parse("modo dormir en 30 minutos",Now) is {Steps:["modo dormir"],At:not null}&&withModes.Parse("modo dormir y silencia el micrófono",Now) is {Steps:["modo dormir","silencia el micrófono"]},"mode: later, and with another order");
+        foreach(string language in new[]{"es-MX","en-US"})foreach(var does in new[]{UiStrings.ModeStudyDoes,UiStrings.ModeSleepDoes})
+            check(Plan.Steps(ScoutLocalization.Text(does,language)) is {Count:2},$"mode: the examples are understood ({language}, {ScoutLocalization.Text(does,language)})");
         var eight=new DateTime(2026,12,29,20,30,0);
         check(OrderFollow.To("mejor a las 9",eight,Now)==new DateTime(2026,12,29,21,0,0),"follow: moved to another hour");
         check(OrderFollow.To("mejor mañana",eight,Now)==eight.AddDays(1),"follow: moved to another day, at the same hour ("+OrderFollow.To("mejor mañana",eight,Now)+")");

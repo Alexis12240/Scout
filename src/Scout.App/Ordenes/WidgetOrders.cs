@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 using Scout.Core;
 namespace Scout;
 
-internal enum WidgetOrder{Widgets,Pause,Play,Next,Previous,Page,TimerPause,TimerResume,TimerRestart,TimerRemove,Copied,Reading,Agenda,Machine,Tasks,Command,Folder,Shortcuts,Seek,Song,Close,Switch,OtherScreen,MicOff,MicOn,TurnOffLater,TurnOffCancel,Memory,Latest,Captures,NewFolder,Remind,RemindWhen,Reminders,RemindCancel,Web,Answer,Note,Notes,NotesClear,Plan,Follow}
+internal enum WidgetOrder{Widgets,Pause,Play,Next,Previous,Page,TimerPause,TimerResume,TimerRestart,TimerRemove,Copied,Reading,Agenda,Machine,Tasks,Command,Folder,Shortcuts,Seek,Song,Close,Switch,OtherScreen,MicOff,MicOn,TurnOffLater,TurnOffCancel,Memory,Latest,Captures,NewFolder,Remind,RemindWhen,Reminders,RemindCancel,Web,Answer,Note,Notes,NotesClear,Plan,Follow,Mode}
 
 /// <summary>Understands what the widgets and the music already do, asked for in the bar or said: «pausa», «siguiente canción»,
 /// «abre WhatsApp», «mis widgets», «cancela el temporizador». Only when the whole text says it: with another word it is a search.

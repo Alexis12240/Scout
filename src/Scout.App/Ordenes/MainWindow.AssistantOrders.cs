@@ -166,13 +166,18 @@ public partial class MainWindow
 
     // --- When their time comes
 
-    void WatchAssistant()=>assistant.Changed+=()=>
+    void WatchAssistant()
+    {
+        PreferencesWindow.CanOpen=name=>VoiceOrders.Application(name,apps) is not null;
+        assistant.Changed+=AssistantChanged;
+    }
+    void AssistantChanged()
     {
         // Removed while it was ringing: it was answered there.
         ownNotices.RemoveAll(one=>one.For is {} gone&&!assistant.Reminders.Contains(gone));
         if(reminderSaid is {} said&&!assistant.Reminders.Contains(said)){reminderSaid=null;ownNotice?.Leave();bell.Stop();}
         if(widgetsPanel is {} panel)ShowAssistant(panel.Widgets);
-    };
+    }
 
     /// <summary>Also with a film or a game in front: it was asked for that moment.</summary>
     void CheckReminders()

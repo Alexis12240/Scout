@@ -8,7 +8,8 @@ namespace Scout;
 /// <summary>Several orders in one sentence, and orders for later: «pon pausa y abre Word», «baja el volumen al 20 en media hora».
 /// Only when each part is an order by itself; otherwise the sentence is what it was before. No WPF, so it can be checked anywhere.</summary>
 /// <param name="installed">Whether an application with that name can be opened.</param>
-internal sealed partial class OrderPlan(Func<string,bool> installed)
+/// <param name="mode">Whether it is one of the modes of the user; null where one cannot go inside another.</param>
+internal sealed partial class OrderPlan(Func<string,bool> installed,Func<string,bool>? mode=null)
 {
     /// <param name="Steps">One after another, as they were said.</param>
     /// <param name="At">In the time of this computer; null for now.</param>
@@ -77,10 +78,14 @@ internal sealed partial class OrderPlan(Func<string,bool> installed)
         return true;
     }
 
+    /// <summary>The first part that is not an order, to say it.</summary>
+    internal string Unknown(string said)=>Joins().Split(said).Select(part=>part.Trim()).FirstOrDefault(part=>part.Length>0&&!Known(part))??said;
+
     /// <summary>An order that Scout can carry out as it is.</summary>
     internal bool Known(string text)
     {
         if(text.Length<3)return false;
+        if(mode?.Invoke(text)==true)return true;
         if(WidgetOrders.Parse(text) is {Whole:true} one)
             return one.Order switch
             {
@@ -96,8 +101,8 @@ internal sealed partial class OrderPlan(Func<string,bool> installed)
     }
 
     /// <summary>What empties, closes or turns off is asked first, and later there may be nobody to answer.</summary>
-    static bool CanWait(string text)
-        =>WidgetOrders.Parse(text) is {} one?!WidgetOrders.Delicate(one)&&one.Order is not (WidgetOrder.Remind or WidgetOrder.RemindWhen or WidgetOrder.TurnOffLater):TimerText.Ordered(text) is not null||MusicOrder.Parse(text) is not null||Rule(text) is {} order&&VoiceOrders.Outcome(order)==VoiceOutcome.Run;
+    bool CanWait(string text)
+        =>mode?.Invoke(text)==true||(WidgetOrders.Parse(text) is {} one?!WidgetOrders.Delicate(one)&&one.Order is not (WidgetOrder.Remind or WidgetOrder.RemindWhen or WidgetOrder.TurnOffLater):TimerText.Ordered(text) is not null||MusicOrder.Parse(text) is not null||Rule(text) is {} order&&VoiceOrders.Outcome(order)==VoiceOutcome.Run);
 
     static readonly VoiceIntentEngine Rules=new();
     /// <summary>With the exact rules only, which answer at once.</summary>

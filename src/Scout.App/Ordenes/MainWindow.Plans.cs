@@ -14,8 +14,11 @@ public partial class MainWindow
     static readonly TimeSpan Follows=TimeSpan.FromMinutes(5);
     static bool Recent(DateTime at)=>DateTime.UtcNow-at<Follows;
 
-    OrderPlan? plans;
-    OrderPlan Plans=>plans??=new(name=>VoiceOrders.Application(name,apps) is not null);
+    OrderPlan? plans,modePlans;
+    bool Opens(string name)=>VoiceOrders.Application(name,apps) is not null;
+    OrderPlan Plans=>plans??=new(Opens,text=>OrderModes.Find(text,settings.Modes) is not null);
+    /// <summary>What a mode does cannot be another mode: it could be itself.</summary>
+    OrderPlan ModePlans=>modePlans??=new(Opens);
 
     (DateTime At,Func<Task> Run)? lastOrder;
     (DateTime At,Action Run)? lastUndo;
@@ -26,6 +29,8 @@ public partial class MainWindow
     /// <summary>Null for one order alone, which goes on by its own way.</summary>
     WidgetOrders.Asked? AskedPlan(string text)
     {
+        // Its name was chosen by the user: it goes before anything else.
+        if(OrderModes.Find(text,settings.Modes) is {} mode)return new(WidgetOrder.Mode,Value:mode.Name);
         if(Plans.Parse(text,DateTime.Now) is {} plan)return new(WidgetOrder.Plan,Value:OrderPlan.Write(plan));
         if(OrderFollow.Of(text) is not {} way)return null;
         bool possible=way switch
@@ -61,6 +66,12 @@ public partial class MainWindow
             if(OrderPlan.Read(asked.Value) is not {} plan)return null;
             return (Sentence(plan.Steps),plan.At is {} at?ReminderWords.When(at,DateTime.Now,Words)+(english?" · Scout does it if it is open":" · Lo hace Scout, si está abierto"):english?"One after another":"Una cosa detrás de otra",plan.At is null?"ListMaterialIcon":"TimerMaterialIcon",true);
         }
+        if(asked.Order==WidgetOrder.Mode)
+        {
+            if(OrderModes.Find(asked.Value!,settings.Modes) is not {} mode)return null;
+            return OrderModes.Steps(mode,ModePlans) is {} steps?(mode.Name,Sentence(steps),UiIcons.PreferredKey("SparklesGlassIcon"),true)
+                :(mode.Name,UiText.Get(UiStrings.ModeNotUnderstood,ModePlans.Unknown(OrderModes.Lines(mode.Does))),UiIcons.PreferredKey("SparklesGlassIcon"),true);
+        }
         if(Follow(asked) is not {} follow)return null;
         string level=lastLevel is {Light:true}?english?"brightness":"brillo":english?"volume":"volumen";
         return follow.Way switch
@@ -82,6 +93,7 @@ public partial class MainWindow
             if(plan.At is {} at)KeepForLater(plan.Steps,at);else await RunSteps(plan.Steps);
             return;
         }
+        if(asked.Order==WidgetOrder.Mode){if(OrderModes.Find(asked.Value!,settings.Modes) is {} mode)await RunMode(mode);return;}
         if(Follow(asked) is not {} follow)return;
         switch(follow.Way)
         {
@@ -102,6 +114,14 @@ public partial class MainWindow
                 NotifyDone((EnglishLevels?"Changed: ":"Cambiado: ")+At(moved)+" · "+ReminderWords.Name(moved,EnglishLevels),()=>Change(()=>{assistant.Remove([moved]);assistant.Add(last.One);}));
                 return;
         }
+    }
+
+    async Task RunMode(OrderMode mode)
+    {
+        if(OrderModes.Steps(mode,ModePlans) is {} steps){await RunSteps(steps);return;}
+        // Written before an application was removed, or half written: nothing is done by halves.
+        QueryBox.Clear();
+        NotifyFailure(mode.Name+": "+UiText.Get(UiStrings.ModeNotUnderstood,ModePlans.Unknown(OrderModes.Lines(mode.Does))));
     }
 
     async Task StepLevel(bool light,bool down,bool asked)
@@ -185,6 +205,18 @@ public partial class MainWindow
 
     /// <summary>One order alone, by the same way as when it is said. False when it cannot be done now.</summary>
     async Task<bool> DoStep(string text)
+    {
+        if(OrderModes.Find(text,settings.Modes) is {} mode)
+        {
+            if(OrderModes.Steps(mode,ModePlans) is not {} steps)return false;
+            bool all=true;
+            foreach(string step in steps)all&=await DoOne(step);
+            return all;
+        }
+        return await DoOne(text);
+    }
+
+    async Task<bool> DoOne(string text)
     {
         if(AskedOne(text) is {Whole:true} asked&&(asked.Page is not {} page||PageOn(page))){await RunWidgetOrder(asked);return true;}
         if(TryTimerOrder(text)||TrySongOrder(text))return true;

@@ -2,14 +2,15 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using Scout;
+using Scout.Core;
 internal static partial class Program
 {
     /// <summary>Several orders in one sentence, for later, and what follows from the last one.</summary>
     static async Task RunPlanChecks(MainWindow window,Func<string,Task<ResultItem>> type,Func<Task> enter,Func<Func<bool>,Task<bool>> until,Func<string,bool> said,Func<string> seen)
     {
         var assistant=(AssistantList)Get(window,"assistant")!;var countdown=(ScoutTimer)Get(window,"countdown")!;var notice=(TextBlock)Get(window,"Toast")!;var list=(ListBox)Get(window,"Results")!;
+        var settings=(ScoutSettings)Get(window,"settings")!;var before=settings.Modes;
         bool Paused()=>(bool)Get(window,"paused")!;
-        void Undo()=>((Button)Get(window,"ToastButton")!).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         NoticeWindow? Capsule()=>(NoticeWindow?)Get(window,"ownNotice");
         try
         {
@@ -42,9 +43,19 @@ internal static partial class Program
             ((Button)Capsule()!.Said.FindName("Action")!).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Check(await until(Paused),"later: and done when it is accepted");
             Check(window.TryWidgetOrder("Reanuda el índice.")&&await until(()=>!Paused()),"later: and goes on");
+            // A word of the user that does several things.
+            settings.Modes=[new(){Name="Modo prueba",Does="pausa el índice y pon un temporizador de 25 minutos"},new(){Name="Modo roto",Does="pausa el índice y ordena mi vida"}];
+            Check(await type("modo prueba") is {IsBest:true,Title:"Modo prueba"} mode&&mode.Subtitle=="Pausa el índice · Pon un temporizador de 25 minutos","modes: the row says all it does ("+seen()+")");
+            await Task.Delay(300);DrawRow(list,"order-mode.png");
+            Check(window.TryWidgetOrder("Activa el modo prueba.")&&await until(()=>Paused()&&countdown.Active),"modes: said, it does it all");
+            await until(()=>Get(window,"stepsSay") is null);
+            Check(window.TryWidgetOrder("Reanuda el índice y cancela el temporizador.")&&await until(()=>!Paused()&&!countdown.Active),"modes: and it can be taken back");
+            await until(()=>Get(window,"stepsSay") is null);
+            Check(window.TryWidgetOrder("Modo roto.")&&await until(()=>said("Modo roto: No entiendo «ordena mi vida»"))&&!Paused(),"modes: nothing is done by halves ("+notice.Text+")");
         }
         finally
         {
+            settings.Modes=before;
             assistant.Remove([..assistant.Reminders]);countdown.Clear();Capsule()?.Leave(atOnce:true);
             if(Paused())window.TryWidgetOrder("Reanuda el índice.");
             Call(window,"HideNotice");

@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2322 (`es-MX` / `en-US`)  
-- `Scout.App`: 1903 claves
+**Total de claves sincronizadas:** 2334 (`es-MX` / `en-US`)  
+- `Scout.App`: 1915 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -232,6 +232,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Group.Engine` | `Scout.App` | `GroupEngine` | Motor | Engine |
 | `Group.Opening` | `Scout.App` | `GroupOpening` | Abrir Scout | Opening Scout |
 | `Group.HeyScout` | `Scout.App` | `GroupHeyScout` | Hey Scout | Hey Scout |
+| `Group.Modes` | `Scout.App` | `GroupModes` | Modos | Modes |
 | `Group.Dictation` | `Scout.App` | `GroupDictation` | Dictado | Dictation |
 | `Group.Versions` | `Scout.App` | `GroupVersions` | Versiones | Versions |
 | `Group.GettingToKnow` | `Scout.App` | `GroupGettingToKnow` | Conocer Scout | Getting to know Scout |
@@ -2031,6 +2032,17 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.MicrophoneDefault` | `Scout.App` | `SettingsMicrophoneDefault` | Predeterminado del sistema | System default |
 | `Settings.TalkPlace` | `Scout.App` | `SettingsTalkPlace` | Dónde te escucha | Where it listens |
 | `Settings.TalkPlaceHint` | `Scout.App` | `SettingsTalkPlaceHint` | Cuando le hablas sin tener Scout abierto. | When you talk to Scout without having it open. |
+| `Settings.Modes` | `Scout.App` | `SettingsModes` | Tus modos | Your modes |
+| `Settings.ModesHint` | `Scout.App` | `SettingsModesHint` | Dices o escribes el nombre y Scout hace todo lo demás. | Say or type the name and Scout does all the rest. |
+| `Mode.Add` | `Scout.App` | `ModeAdd` | Agregar un modo | Add a mode |
+| `Mode.Name` | `Scout.App` | `ModeName` | Nombre del modo | Name of the mode |
+| `Mode.Does` | `Scout.App` | `ModeDoes` | Qué hace. Escríbelo como se lo pedirías, con comas o «y» | What it does. Write it as you would ask for it, with commas or “and” |
+| `Mode.Understood` | `Scout.App` | `ModeUnderstood` | Hará: {0} | It will do: {0} |
+| `Mode.NotUnderstood` | `Scout.App` | `ModeNotUnderstood` | No entiendo «{0}» | I don’t understand “{0}” |
+| `Mode.Study` | `Scout.App` | `ModeStudy` | Modo estudio | Study mode |
+| `Mode.StudyDoes` | `Scout.App` | `ModeStudyDoes` | baja el volumen al 20 y pon un temporizador de 25 minutos | set the volume to 20 and set a timer for 25 minutes |
+| `Mode.Sleep` | `Scout.App` | `ModeSleep` | Modo dormir | Sleep mode |
+| `Mode.SleepDoes` | `Scout.App` | `ModeSleepDoes` | pon pausa y baja el brillo al 20 | pause the music and set the brightness to 20 |
 | `Settings.LowerMusic` | `Scout.App` | `SettingsLowerMusic` | Bajar la música con otras aplicaciones | Lower the music for other apps |
 | `Settings.LowerMusicHint` | `Scout.App` | `SettingsLowerMusicHint` | Cuando usan el micrófono, como Chrome o una llamada. Si le hablas a Scout, baja siempre. | When they use the microphone, such as Chrome or a call. When you talk to Scout, it always goes down. |
 | `TalkPlace.Capsule` | `Scout.App` | `TalkPlaceCapsule` | Una pieza | One piece |
