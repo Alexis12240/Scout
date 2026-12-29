@@ -26,7 +26,7 @@ internal static partial class ReminderText
         string head=Word(bare?called.Groups["bare"].Value:called.Groups["tell"].Value);
         bool alarm=wake||called.Groups["ring"].Success||bare&&head.StartsWith("alarm",StringComparison.Ordinal);
         string[] words=called.Groups["rest"].Value.Split(' ',StringSplitOptions.RemoveEmptyEntries),plain=[..words.Select(Word)];
-        var when=new When();
+        var when=new Said();
         int from=0,to=words.Length;
         while(from<to&&Take(plain.AsSpan(from,to-from),when,start:true,alarm) is >0 and var taken)from+=taken;
         // At the end, only when it reaches the very end: «llamar a las 5 empresas» says no hour.
@@ -46,13 +46,42 @@ internal static partial class ReminderText
         return new(moment,what.Length==0?"":char.ToUpper(what[0],CultureInfo.CurrentCulture)+what[1..],alarm);
     }
 
+    /// <summary>«En un minuto», «a las 7» at one end of a sentence, and the rest of it. A day alone says no moment.</summary>
+    /// <param name="First">It was at the beginning.</param>
+    internal static (DateTime At,string Order,bool First)? Moment(string text,DateTime now)
+    {
+        string[] words=text.Split(' ',StringSplitOptions.RemoveEmptyEntries),plain=[..words.Select(Word)];
+        var when=new Said();
+        int from=0;
+        while(from<words.Length&&Take(plain.AsSpan(from),when,start:true,alarm:false) is >0 and var taken)from+=taken;
+        if(from>0)return from<words.Length&&(when.After is not null||when.Hour is not null)&&when.On(now,alarm:false,wake:false) is {} first?(first,string.Join(' ',words[from..]),true):null;
+        for(int at=1;at<words.Length;at++)
+        {
+            when=new();int next=at;
+            while(next<words.Length&&Take(plain.AsSpan(next),when,start:false,alarm:false) is >0 and var more)next+=more;
+            if(next==words.Length)return (when.After is not null||when.Hour is not null)&&when.On(now,alarm:false,wake:false) is {} last?(last,string.Join(' ',words[..at]),false):null;
+        }
+        return null;
+    }
+
+    /// <summary>A text that only says when. With only a day, at the hour of <paramref name="before"/>.</summary>
+    internal static DateTime? When(string text,DateTime before,DateTime now)
+    {
+        string[] plain=[..text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Select(Word)];
+        var when=new Said();
+        int at=0;
+        while(at<plain.Length&&Take(plain.AsSpan(at),when,start:true,alarm:false) is >0 and var taken)at+=taken;
+        if(at==0||at<plain.Length)return null;
+        return when.After is null&&when.Hour is null&&when.Part.Length==0?when.Day?.Invoke(now.Date)+before.TimeOfDay:when.On(now,alarm:false,wake:false);
+    }
+
     /// <summary>The day that a text names, whole: «15 de enero», «viernes», «mañana», «Navidad».</summary>
     /// <param name="past">The last time it came instead of the next one.</param>
     internal static DateTime? Day(string text,DateTime today,bool past=false)
     {
         string[] plain=[..text.Split(' ',StringSplitOptions.RemoveEmptyEntries).Select(Word)];
         if(Feasts.TryGetValue(string.Join(' ',plain),out var feast))return Near(feast.Month,feast.Day,null,today,past);
-        var when=new When{Past=past};
+        var when=new Said{Past=past};
         return plain.Length>0&&Dated(plain,when,today:today)==plain.Length&&when.Day is {} day?day(today):null;
     }
 
@@ -64,7 +93,7 @@ internal static partial class ReminderText
 
     // --- When
 
-    sealed class When
+    sealed class Said
     {
         internal Func<DateTime,DateTime>? Day;
         internal TimeSpan? After;
@@ -72,8 +101,8 @@ internal static partial class ReminderText
         internal int Minute;
         internal string Part="";
         internal bool Past,Written;
-        internal When Copy()=>(When)MemberwiseClone();
-        internal bool Same(When other)=>Day==other.Day&&After==other.After&&Hour==other.Hour&&Part==other.Part;
+        internal Said Copy()=>(Said)MemberwiseClone();
+        internal bool Same(Said other)=>Day==other.Day&&After==other.After&&Hour==other.Hour&&Part==other.Part;
 
         internal DateTime? On(DateTime now,bool alarm,bool wake)
         {
@@ -113,7 +142,7 @@ internal static partial class ReminderText
         MonthsEnglish=["january","february","march","april","may","june","july","august","september","october","november","december"];
 
     /// <summary>How many words say when, from the first one; 0 when they say something else.</summary>
-    static int Take(ReadOnlySpan<string> words,When when,bool start,bool alarm)
+    static int Take(ReadOnlySpan<string> words,Said when,bool start,bool alarm)
     {
         if(when.After is not null)return 0;
         int lead=words[0] is "para" or "for"&&(start||alarm)?1:0;
@@ -127,7 +156,7 @@ internal static partial class ReminderText
     }
 
     /// <summary>«En 20 minutos», «dentro de una hora y media», «en 3 días».</summary>
-    static int Span(ReadOnlySpan<string> words,When when)
+    static int Span(ReadOnlySpan<string> words,Said when)
     {
         int at=words[0] is "en" or "in"?1:words.Length>1&&words[0]=="dentro"&&words[1]=="de"?2:0;
         if(at==0||at>=words.Length||when.Hour is not null||when.Day is not null)return 0;
@@ -152,7 +181,7 @@ internal static partial class ReminderText
     }
 
     /// <summary>«A las 5 y media de la tarde», «a la una», «17:30», «7 am», «al mediodía», «a cuarto para las 8».</summary>
-    static int Clock(ReadOnlySpan<string> words,When when)
+    static int Clock(ReadOnlySpan<string> words,Said when)
     {
         int at=0;
         bool named=false,prep=words[0] is "a" or "al" or "at" or "tipo" or "como";
@@ -222,7 +251,7 @@ internal static partial class ReminderText
     [GeneratedRegex(@"^\p{L}+[aei]r(?:me|te|se|nos|l[aeo]s?|mel[ao]s?)?$",Loose)]
     private static partial Regex Doing();
 
-    static bool Half(string word,When when)
+    static bool Half(string word,Said when)
     {
         switch(word.Replace(".",""))
         {
@@ -233,7 +262,7 @@ internal static partial class ReminderText
     }
 
     /// <summary>«De la tarde», «en la noche», «esta noche», «tonight».</summary>
-    static int PartOfDay(ReadOnlySpan<string> words,When when)
+    static int PartOfDay(ReadOnlySpan<string> words,Said when)
     {
         int at=0;
         if(words[0]=="tonight"){when.Part="night";when.Day??=today=>today;return 1;}
@@ -253,7 +282,7 @@ internal static partial class ReminderText
     }
 
     /// <summary>«Mañana», «el viernes», «el 15 de enero», «January 15».</summary>
-    static int Dated(ReadOnlySpan<string> words,When when,DateTime? today=null)
+    static int Dated(ReadOnlySpan<string> words,Said when,DateTime? today=null)
     {
         bool past=when.Past;
         int at=0;
@@ -301,7 +330,7 @@ internal static partial class ReminderText
         return at;
     }
 
-    static int Set(int month,int number,int at,ReadOnlySpan<string> words,When when)
+    static int Set(int month,int number,int at,ReadOnlySpan<string> words,Said when)
     {
         if(number<1||number>DateTime.DaysInMonth(2028,month))return 0;
         int? year=null;

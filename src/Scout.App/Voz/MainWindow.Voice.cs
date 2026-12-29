@@ -34,6 +34,7 @@ public partial class MainWindow
     /// <summary>With each new word: a whole order ends the dictation sooner than something that is being looked for.</summary>
     void WaitFor(string heard)
     {
+        if(AskedPlan(DictationText.ForSearch(heard)) is {} plan){dictationPause=plan.Order==WidgetOrder.Follow?VoiceOrders.WholePause:VoiceOrders.OpenEndedPause;return;}
         // With the page at the end, a song is already whole.
         if(MusicOrder.Parse(DictationText.ForSearch(heard)) is {Page:not null}){dictationPause=VoiceOrders.WholePause;return;}
         if(WidgetOrders.Parse(DictationText.ForSearch(heard)) is {} usual&&WidgetOrders.IsCommand(usual.Order))
@@ -83,6 +84,8 @@ public partial class MainWindow
         if(exiting)return;
         try
         {
+            // Those of the volume and the brightness are followed by «más», not repeated.
+            if(VoiceOrders.Outcome(order)==VoiceOutcome.Run&&order.Action is not (VoiceActionKind.SetVolume or VoiceActionKind.SetBrightness))lastOrder=(DateTime.UtcNow,()=>RunVoiceOrder(order));
             switch(VoiceOrders.Outcome(order))
             {
                 case VoiceOutcome.Leave:TalkToBar();return;
@@ -134,6 +137,7 @@ public partial class MainWindow
         // Asking for a volume is asking to hear it, as with the slider.
         Task<bool> Write(int value,bool muted)=>light?service.TrySetBrightnessPercentAsync(value):service.TrySetVolumeAndMuteAsync(value,muted);
         if(!await Write(level,level==0&&now.IsMuted)){NotifyFailure(UiText.Get(light?UiStrings.VoiceNoBrightness:UiStrings.VoiceNoVolume),()=>VoiceLevel(order).Observe("voice-level"));return;}
+        lastLevel=(DateTime.UtcNow,light,level<before,level<before);
         VoiceDone(UiText.Get(light?UiStrings.VoiceBrightness:UiStrings.VoiceVolume,level),async()=>
         {
             if(!await Write(before,now.IsMuted))NotifyFailure(UiText.Get(UiStrings.UndoFailed));

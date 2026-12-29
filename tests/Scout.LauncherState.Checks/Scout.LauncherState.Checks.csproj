@@ -15,6 +15,8 @@
     <Compile Include="../../src/Scout.App/Ordenes/WidgetOrders.Assistant.cs" Link="WidgetOrders.Assistant.cs" />
     <Compile Include="../../src/Scout.App/Ordenes/ReminderText.cs" Link="ReminderText.cs" />
     <Compile Include="../../src/Scout.App/Ordenes/GeneralQuestion.cs" Link="GeneralQuestion.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/OrderPlan.cs" Link="OrderPlan.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/OrderFollow.cs" Link="OrderFollow.cs" />
     <Compile Include="../../src/Scout.App/Ordenes/Reminders.cs" Link="Reminders.cs" />
     <Compile Include="../../src/Scout.App/Ordenes/DateAnswers.cs" Link="DateAnswers.cs" />
     <Compile Include="../../src/Scout.App/Ordenes/WidgetOrders.Files.cs" Link="WidgetOrders.Files.cs" />

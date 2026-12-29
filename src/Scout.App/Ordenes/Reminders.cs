@@ -6,7 +6,8 @@ namespace Scout;
 
 /// <param name="At">In universal time, so a change of hour does not move it.</param>
 /// <param name="What">Empty for an alarm without a name.</param>
-internal sealed record Reminder(DateTime At,string What,bool Alarm);
+/// <param name="Does">Orders that Scout carries out then, one on each line; null when it only tells.</param>
+internal sealed record Reminder(DateTime At,string What,bool Alarm,string? Does=null);
 /// <summary>As it is written on the disk.</summary>
 internal sealed record KeptThings(Reminder[] Reminders,string[] Notes);
 
@@ -16,6 +17,7 @@ internal sealed class AssistantList(Func<KeptThings?> read,Action<KeptThings> ke
 {
     /// <summary>Enough for a person, and the card stays short.</summary>
     internal const int Most=100;
+    internal const string Plans="plans";
     KeptThings? kept;
     KeptThings Kept=>kept??=read()??new([],[]);
     /// <summary>What is ringing now, until it is answered.</summary>
@@ -43,7 +45,7 @@ internal sealed class AssistantList(Func<KeptThings?> read,Action<KeptThings> ke
     /// <summary>The next one of that kind, or all of them.</summary>
     internal IReadOnlyList<Reminder> Of(string kind)
     {
-        var those=Kept.Reminders.Where(one=>one.Alarm==kind.StartsWith("alarm",StringComparison.Ordinal));
+        var those=Kept.Reminders.Where(one=>kind==Plans?one.Does is not null:one.Does is null&&one.Alarm==kind.StartsWith("alarm",StringComparison.Ordinal));
         return [..kind.EndsWith('s')?those:those.Take(1)];
     }
 

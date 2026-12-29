@@ -18,6 +18,7 @@ BestMatchRowChecks.Run(Check);
 WidgetOrderChecks.Run(Check);
 AssistantChecks.Run(Check);
 RequestChecks.Run(Check);
+PlanChecks.Run(Check);
 ResultRefreshChecks.Run(Check);
 LauncherSurfaceChecks.Run(Check);
 SearchTimingChecks.Run(Check);

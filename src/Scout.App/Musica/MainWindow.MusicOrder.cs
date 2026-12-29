@@ -75,6 +75,7 @@ public partial class MainWindow
         string? before=AddressOf(known);
         OpenWebWindow(page,address).Observe("music-order");
         songTurn++;
+        lastOrder=(DateTime.UtcNow,()=>{LookForSong(asked);return Task.CompletedTask;});
         // Asked for again where it already was, what sounds there is what was asked for.
         if(webWidget is {} window&&window.Page.Id==page.Id)LeaveOncePlaying(window,asked.Plays&&before==address?null:before);
         if(asked.Own is not null)PlayOwn(asked,page,address,songTurn).Observe("music-own");
