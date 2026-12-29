@@ -151,6 +151,8 @@ public partial class MainWindow
         BodyRow.Height=new GridLength(0);
         if(ResultsIsland is not null)ResultsIsland.Visibility=Visibility.Collapsed;
         LauncherPanel.Visibility=Visibility.Collapsed;
+        // The document of the last search does not come out with the results of the next one.
+        if(preview is {Beside:true})EmptyBeside();
         double targetCompactHeight=ComputeCompactWindowHeight();
         MinHeight=CompactHeight;
         Height=targetCompactHeight;

@@ -57,11 +57,13 @@ internal static partial class Program
             Check(seen>0&&crowded==0,$"transitions: the results come out without a document being built beside them, {crowded} of {seen} frames");
             Check(resized==0,"transitions: the window gets smaller only when nothing moves any more");
             Check((bool)Get(window,"compact")!&&window.Height<200&&((FrameworkElement)Get(window,"ResultsIsland")!).Visibility==Visibility.Collapsed,$"transitions: and it does get smaller, to {window.Height:F0}");
+            Check(Get(window,"preview") is null&&side.Children.Count==0,"transitions: and the document of that search is let go of");
             // Written again while the results are still leaving, they come back whole.
             await Type("transitionprobe");
             query.Clear();await Until(()=>Get(window,"whenStill") is not null||window.Height<200,"the results out of sight");
             await Type("transitionprobe");
             Check(((FrameworkElement)Get(window,"ResultsIsland")!).IsVisible&&window.Height>300&&Get(window,"whenStill") is null,"transitions: what is written as the results leave brings them back");
+            await Until(()=>side.IsVisible&&(double)side.Opacity>0.9&&side.Children.Count>0,"the document beside the results that came back");
             await Clear();
             Check((bool)Get(window,"compact")!&&window.Height<200,"transitions: and they leave again");
             await Type("transitionprobe");
