@@ -14,9 +14,10 @@ internal static partial class Program
         var faults=new List<string>();
         void Check(bool right,string what){if(right)Program.Check(true,what);else{faults.Add(what);Console.WriteLine("FAIL "+what);}}
         async Task<bool> When(Func<bool> ready,int seconds=20){for(var end=DateTime.UtcNow.AddSeconds(seconds);DateTime.UtcNow<end;await Task.Delay(20))if(ready())return true;return ready();}
-        object? motion=Application.Current.Resources["UseAnimations"];Application.Current.Resources["UseAnimations"]=true;
         if(!window.IsVisible)Call(window,"ShowScout");
         await Started(window);
+        // Starting reads the settings of the test, which come without movement.
+        object? motion=Application.Current.Resources["UseAnimations"];Application.Current.Resources["UseAnimations"]=true;
         var settings=(ScoutSettings)Get(window,"settings")!;bool semantic=settings.SemanticEnabled;settings.SemanticEnabled=false;
         ((TextBox)Get(window,"QueryBox")!).Clear();
         using var pace=new WindowPace(window.Dispatcher);
