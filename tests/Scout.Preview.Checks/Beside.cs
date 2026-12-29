@@ -144,6 +144,14 @@ internal static partial class Program
             WriteFar(manual);
             await ((IndexStore)Get("store")!).UpdatePathsAsync([manual], [library]);
             while (await ((IndexStore)Get("store")!).ContinueExtractionAsync(TimeSpan.FromSeconds(30), 256, default) > 0) { }
+            string Where()
+            {
+                if (Shown() is not { } view) return "no document";
+                var pages = (ListBox)view.FindName("PdfPages");
+                var card = pages.Items.Count > 5 ? pages.ItemContainerGenerator.ContainerFromIndex(5) as FrameworkElement : null;
+                double top = card is { IsVisible: true } ? card.TransformToAncestor(pages).Transform(new Point()).Y : double.NaN;
+                return $"side {view.Beside}, page 6 at {top:0} and {(pages.Items.Count > 5 ? ((PdfPageItem)pages.Items[5]).Height : 0):0} high in {pages.ActualWidth:0} x {pages.ActualHeight:0}, {Name("Place")}";
+            }
             foreach (int wait in new[] { 0, 200, 1500 })
             {
                 window.Results.SelectedItem = null;
@@ -158,10 +166,12 @@ internal static partial class Program
                 int seen = 0;
                 for (int i = 0; i < 80 && seen < 6; i++) { seen = Shown() is { Beside: false } big && PdfPassage(big, 6, .55, .59) ? seen + 1 : 0; await Task.Delay(100); }
                 Save(window, $"Grande-pdf-{wait}");
-                Check(seen >= 6, $"Beside: a PDF made big after {wait} ms keeps in sight what was found");
+                Check(seen >= 6, $"Beside: a PDF made big after {wait} ms keeps in sight what was found, {Where()}");
                 await Ask("BackFromPreview");
-                await Task.Delay(500);
-                Check(Shown() is { Beside: true } side && PdfPassage(side, 6, .55, .59), $"Beside: and back at the side too, {wait}");
+                seen = 0;
+                for (int i = 0; i < 80 && seen < 6; i++) { seen = Shown() is { Beside: true } side && PdfPassage(side, 6, .55, .59) ? seen + 1 : 0; await Task.Delay(100); }
+                Save(window, $"DeVuelta-pdf-{wait}");
+                Check(seen >= 6, $"Beside: and back at the side too, {wait}, {Where()}");
             }
 
             var film = new VideoStage();
