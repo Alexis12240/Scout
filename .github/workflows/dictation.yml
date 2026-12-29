@@ -7,6 +7,10 @@ on:
       - .github/workflows/dictation.yml
       - src/Scout.App/Voz/**
       - src/Scout.Core/Voz/SecondHearing.cs
+      - src/Scout.Core/Voz/SteadyWords.cs
+      - src/Scout.Core/Voz/VoiceLeadIn.cs
+      - native/tinyasr/**
+      - tools/Build-Tinyasr.ps1
       - src/Scout.Core/Voz/PlaybackCanceller.cs
       - src/Scout.App/Musica/OtherSounds.cs
       - src/Scout.Core/Busqueda/ProgramFamily.cs
