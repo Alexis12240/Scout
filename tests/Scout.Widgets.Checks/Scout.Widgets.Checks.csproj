@@ -6,17 +6,28 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../src/Scout.App/Agenda.cs" Link="Agenda.cs" />
-    <Compile Include="../../src/Scout.App/AgendaReminder.cs" Link="AgendaReminder.cs" />
-    <Compile Include="../../src/Scout.App/CopiedTexts.cs" Link="CopiedTexts.cs" />
-    <Compile Include="../../src/Scout.App/OwnWidgets.cs" Link="OwnWidgets.cs" />
-    <Compile Include="../../src/Scout.App/ScoutTimer.cs" Link="ScoutTimer.cs" />
-    <Compile Include="../../src/Scout.App/MusicOrder.cs" Link="MusicOrder.cs" />
-    <Compile Include="../../src/Scout.App/WebAccounts.cs" Link="WebAccounts.cs" />
-    <Compile Include="../../src/Scout.App/PagePermissions.cs" Link="PagePermissions.cs" />
-    <Compile Include="../../src/Scout.App/WebSession.cs" Link="WebSession.cs" />
-    <Compile Include="../../src/Scout.App/WebNews.cs" Link="WebNews.cs" />
-    <Compile Include="../../src/Scout.App/WebWidgetState.cs" Link="WebWidgetState.cs" />
+    <Compile Include="../../src/Scout.App/Widgets/Agenda.cs" Link="Agenda.cs" />
+    <Compile Include="../../src/Scout.App/Widgets/AgendaReminder.cs" Link="AgendaReminder.cs" />
+    <Compile Include="../../src/Scout.App/Widgets/CopiedTexts.cs" Link="CopiedTexts.cs" />
+    <Compile Include="../../src/Scout.App/Widgets/OwnWidgets.cs" Link="OwnWidgets.cs" />
+    <Compile Include="../../src/Scout.App/Widgets/ScoutTimer.cs" Link="ScoutTimer.cs" />
+    <Compile Include="../../src/Scout.App/Musica/MusicOrder.cs" Link="MusicOrder.cs" />
+    <Compile Include="../../src/Scout.App/Musica/OwnMusic.cs" Link="OwnMusic.cs" />
+    <Compile Include="../../src/Scout.App/Musica/PlayingPages.cs" Link="PlayingPages.cs" />
+    <Compile Include="../../src/Scout.App/Musica/SongWait.cs" Link="SongWait.cs" />
+    <Compile Include="../../src/Scout.App/Paginas/WebAccounts.cs" Link="WebAccounts.cs" />
+    <Compile Include="../../src/Scout.App/Paginas/PagePermissions.cs" Link="PagePermissions.cs" />
+    <Compile Include="../../src/Scout.App/Paginas/WebSession.cs" Link="WebSession.cs" />
+    <Compile Include="../../src/Scout.App/Paginas/PageFit.cs" Link="PageFit.cs" />
+    <Compile Include="../../src/Scout.App/Paginas/PageNeeds.cs" Link="PageNeeds.cs" />
+    <Compile Include="../../src/Scout.App/Busqueda/SizeWish.cs" Link="SizeWish.cs" />
+    <Compile Include="../../src/Scout.App/Paginas/PageCalm.cs" Link="PageCalm.cs" />
+    <Compile Include="../../src/Scout.App/Paginas/PageStep.cs" Link="PageStep.cs" />
+    <Compile Include="../../src/Scout.App/Musica/MusicPlaces.cs" Link="MusicPlaces.cs" />
+    <Compile Include="../../src/Scout.App/Widgets/CalendarPlaces.cs" Link="CalendarPlaces.cs" />
+    <Compile Include="../../src/Scout.App/Paginas/PageLinks.cs" Link="PageLinks.cs" />
+    <Compile Include="../../src/Scout.App/Paginas/WebNews.cs" Link="WebNews.cs" />
+    <Compile Include="../../src/Scout.App/Paginas/WebWidgetState.cs" Link="WebWidgetState.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Scout.Core/Scout.Core.csproj" />
