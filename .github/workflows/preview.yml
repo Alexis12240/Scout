@@ -2,7 +2,7 @@ name: Vista previa
 
 on:
   push:
-    branches: [ feature/cristal-sonda-tecla ]
+    branches: [ feature/cristal-sonda-tecla-2 ]
 
 permissions:
   contents: read
