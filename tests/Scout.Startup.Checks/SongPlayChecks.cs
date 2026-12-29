@@ -38,7 +38,7 @@ internal static partial class Program
                 {
                     var asked=new Uri(e.Request.Uri);
                     bool sound=asked.AbsolutePath=="/tone.wav";
-                    e.Response=core.Environment.CreateWebResourceResponse(new MemoryStream(sound?tone:Encoding.UTF8.GetBytes(start+page(asked)+"</script>")),200,"OK","Content-Type: "+(sound?"audio/wav":"text/html; charset=utf-8"));
+                    e.Response=core.Environment.CreateWebResourceResponse(new MemoryStream(sound?tone:Encoding.UTF8.GetBytes(start+(OwnMusicPage(id,asked)??page(asked))+"</script>")),200,"OK","Content-Type: "+(sound?"audio/wav":"text/html; charset=utf-8"));
                 };
                 return core;
             }
@@ -86,6 +86,8 @@ internal static partial class Program
                 ?"setTimeout(()=>add(\"<ytmusic-card-shelf-renderer><a href='channel/7'>Artista</a><a href='watch?v=abc&list=x'>Primera</a></ytmusic-card-shelf-renderer>\"),500);"
                 :"play(new URL(location.href).searchParams.get('v'));");
             Check(window.TrySongOrder("reproduce Noche de verano en YouTube Music")&&await Until(()=>Task.FromResult(youtube.IsDocumentPlayingAudio))&&await Pressed(youtube)=="\"abc\"","song plays: in YouTube Music, the first song of the results ("+youtube.Source+")");
+
+            await RunOwnMusicChecks(window,apple,spotify,youtube,Until);
 
             // As it starts by itself, the window leaves by itself.
             island.SetValue(window,(Func<bool>)(()=>true));

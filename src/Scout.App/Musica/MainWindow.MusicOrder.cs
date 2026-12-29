@@ -34,8 +34,9 @@ public partial class MainWindow
         {
             string detail=(asked.Plays?EnglishLevels?"Play on ":"Reproducir en ":EnglishLevels?"Search in ":"Buscar en ")+where.Title;
             // One path for each page: two rows with the same one would be taken for the same result.
-            var item=new ResultItem(new(asked.Song,"cmd:"+MusicOrder.Command+":"+where.Id,CommandCategories.Utilities,detail,HitKinds.Command),group,
-                new CommandSpec(MusicOrder.Command,asked.Song,CommandCategories.Utilities,asked.Plays?MusicOrder.PlayIcon:MusicOrder.LookIcon,detail));
+            string title=asked.Own?.Name(EnglishLevels)??asked.Song;
+            var item=new ResultItem(new(title,"cmd:"+MusicOrder.Command+":"+where.Id,CommandCategories.Utilities,detail,HitKinds.Command),group,
+                new CommandSpec(MusicOrder.Command,title,CommandCategories.Utilities,asked.Plays?MusicOrder.PlayIcon:MusicOrder.LookIcon,detail));
             item.SetFeedback(detail);
             if(pageIcons.Find(where) is {} icon)item.ShowIcon(icon);
             songOffers.Add(item,asked with{Page=where});
@@ -65,7 +66,7 @@ public partial class MainWindow
 
     void LookForSong(MusicOrder.Asked asked)
     {
-        if(asked.Page is not {} page||MusicOrder.Address(page.Id,asked.Song) is not {} address)return;
+        if(asked.Page is not {} page||(asked.Own is {} own?SongPress.Home(page.Id,own):MusicOrder.Address(page.Id,asked.Song)) is not {} address)return;
         QueryBox.Clear();
         if(!IsVisible)ShowScout();
         var known=webWidgets.GetValueOrDefault(page.Id);
@@ -76,7 +77,8 @@ public partial class MainWindow
         songTurn++;
         // Asked for again where it already was, what sounds there is what was asked for.
         if(webWidget is {} window&&window.Page.Id==page.Id)LeaveOncePlaying(window,asked.Plays&&before==address?null:before);
-        if(asked.Plays)PlayFirst(page,asked.Song,songTurn).Observe("music-play");
+        if(asked.Own is not null)PlayOwn(asked,page,address,songTurn).Observe("music-own");
+        else if(asked.Plays)PlayFirst(page,asked.Song,songTurn).Observe("music-play");
     }
 
     /// <summary>One for each song asked for: the one before no longer matters.</summary>
@@ -135,9 +137,84 @@ public partial class MainWindow
             catch(Exception error) when(Gone(error)||error is TimeoutException or JsonException){}
         }
         if(presses>0)Notify(EnglishLevels?$"{page.Title} did not start. Press play in its window":$"{page.Title} no empezó a sonar. Toca reproducir en su ventanita");
+    }
 
-        static async Task<string> Answer(CoreWebView2 core,string script)
-            =>JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync(script).WaitAsync(PageAnswer))??"";
+    static async Task<string> Answer(CoreWebView2 core,string script)
+        =>JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync(script).WaitAsync(PageAnswer))??"";
+
+    /// <summary>For a list to be in sight, once the page has been drawn.</summary>
+    static readonly TimeSpan ListPatience=TimeSpan.FromSeconds(12);
+
+    /// <summary>Their own music: goes to where the page keeps it, finds the list by its name and plays it. When it is not there or more than one could
+    /// be, it says so and leaves the page in sight: another music is never put instead.</summary>
+    async Task PlayOwn(MusicOrder.Asked asked,WebWidgetDescriptor page,string home,int mine)
+    {
+        bool english=EnglishLevels,told=false,away=false;
+        string? find=SongPress.Find(page.Id,asked.Own!),lead=SongPress.Lead(page.Id),to=find is null?home:null;
+        int presses=0;
+        DateTime end=DateTime.UtcNow+SongPress.Longest+ListPatience,looking=default,pressed=default;
+        while(DateTime.UtcNow<end)
+        {
+            await Task.Delay(SongPress.Look);
+            if(exiting||mine!=songTurn)return;
+            var window=webWidgets.GetValueOrDefault(page.Id);
+            bool small=window is {IsVisible:true,Leaving:false};
+            if(!small&&!InLargePanel(page))return;
+            if((small?window!.Core:webTabs.GetValueOrDefault(page.Id)?.CoreWebView2) is not {} core||fading.Contains(core))continue;
+            void Go(string address){if(small)window!.Go(address);else core.Navigate(address);}
+            try
+            {
+                string signed=await Answer(core,SongPress.Signed(page.Id));
+                if(signed=="out")
+                {
+                    away=true;looking=default;
+                    if(told)continue;
+                    told=true;end=DateTime.UtcNow+SongPress.SignIn;
+                    Notify(english?$"Sign in to {page.Title} to hear your music":$"Inicia sesión en {page.Title} para oír tu música");
+                    continue;
+                }
+                if(signed!="in")continue;
+                // Without an account the page had gone somewhere else.
+                if(away){away=false;Go(home);continue;}
+                if(to is null)
+                {
+                    if(looking==default)looking=DateTime.UtcNow;
+                    string found=await Answer(core,find!);
+                    if(found.Length==0&&DateTime.UtcNow-looking<ListPatience)continue;
+                    if(found.Length==0&&!asked.Own!.Surely)
+                    {
+                        // «La playlist de éxitos» is not one of theirs: it is looked for like any other.
+                        LookForSong(asked with{Own=null,Song="playlist "+asked.Song,Plays=false});
+                        return;
+                    }
+                    if(found.Length==0||!SongPress.Leads(page.Id,found))
+                    {
+                        string name=asked.Own!.Playlist??(english?"Favorite Songs":"Canciones favoritas");
+                        Notify(found=="many"?english?$"Several playlists fit “{name}”. Choose one":$"Hay varias playlists con «{name}». Elige una"
+                            :english?$"I can't find “{name}” among your playlists":$"No encuentro «{name}» entre tus playlists");
+                        return;
+                    }
+                    to=found;end=DateTime.UtcNow+SongPress.Longest;
+                    Go(to);
+                    continue;
+                }
+                if(!asked.Plays)return;
+                if(lead is not null)
+                {
+                    if(await Answer(core,lead) is not {Length:>0} first)continue;
+                    if(SongPress.Leads(page.Id,first))Go(first);
+                    return;
+                }
+                if(DateTime.UtcNow-pressed<SongPress.Again)continue;
+                if(presses>0&&core.IsDocumentPlayingAudio)return;
+                if(presses==SongPress.Presses(page.Id))continue;
+                string answer=await Answer(core,SongPress.PressList(page.Id,to));
+                if(answer=="going"&&core.IsDocumentPlayingAudio)return;
+                if(answer=="pressed"){pressed=DateTime.UtcNow;presses++;}
+            }
+            catch(Exception error) when(Gone(error)||error is TimeoutException or JsonException){}
+        }
+        if(!told||presses>0)Notify(english?$"{page.Title} did not start. Press play in its window":$"{page.Title} no empezó a sonar. Toca reproducir en su ventanita");
     }
 
     // --- From the small window to the island

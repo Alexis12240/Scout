@@ -54,6 +54,54 @@ internal static class SongPress
         _=>Guarded("return 'going';")
     };
 
+    // --- Their own music
+
+    /// <summary>Where the page keeps what they like and their lists; null for a page that is not of music.</summary>
+    internal static string? Home(string page,OwnMusic own)=>page switch
+    {
+        Spotify=>"https://open.spotify.com/collection/tracks",
+        Apple=>"https://music.apple.com/library/all-playlists",
+        YouTube=>own.Playlist is null?"https://music.youtube.com/playlist?list=LM":"https://music.youtube.com/library/playlists",
+        _=>null
+    };
+
+    /// <summary>"out" when there is no account, and then there is nothing of theirs.</summary>
+    internal static string Signed(string page)=>page switch
+    {
+        Apple=>Guarded("return location.hostname!=='music.apple.com'||document.querySelector('[data-testid=\"sign-in-button\"]')?'out':'in';"),
+        YouTube=>Guarded("return location.hostname!=='music.youtube.com'||document.querySelector('ytmusic-nav-bar a[href*=\"ServiceLogin\"],a.sign-in-link')?'out':'in';"),
+        _=>Account(page)!
+    };
+
+    /// <summary>The address of their list; "" while it is not in sight, and "many" when more than one could be. Null when the page is already there.</summary>
+    internal static string? Find(string page,OwnMusic own)
+    {
+        if(own.Playlist is null&&page!=Apple)return null;
+        string lists=page switch
+        {
+            Apple=>"[...document.querySelectorAll('a[href*=\"/library/playlist/\"]')].map(a=>[a.getAttribute('aria-label')||a.textContent,a.href])",
+            YouTube=>"[...document.querySelectorAll('ytmusic-two-row-item-renderer a[href*=\"playlist?list=\"],ytmusic-guide-entry-renderer a[href*=\"playlist?list=\"]')].map(a=>[a.textContent||a.title,a.href])",
+            _=>"[...document.querySelectorAll('[id^=\"listrow-title-spotify:playlist:\"]')].map(one=>[one.textContent,'https://open.spotify.com/playlist/'+one.id.split(':').pop()])"
+        };
+        // The page names the favorites in the language of the account.
+        string wanted=JsonSerializer.Serialize(own.Playlist is {} name?name.StartsWith("para ",StringComparison.OrdinalIgnoreCase)?new[]{name,name[5..]}:[name]:["Canciones favoritas","Favorite Songs","Favourite Songs"]);
+        return Guarded("const plain=t=>(t??'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu,' ').trim();"+
+            "const all=new Map("+lists+".map(([name,link])=>[link,plain(name)]).filter(one=>one[1]));"+
+            "for(const wanted of "+wanted+".map(plain)){for(const fits of [n=>n===wanted,n=>(' '+n+' ').includes(' '+wanted+' '),n=>wanted.split(' ').every(w=>(' '+n+' ').includes(' '+w+' '))]){"+
+            "const found=[...all].filter(one=>fits(one[1]));if(found.length===1)return found[0][0];if(found.length>1)return 'many'}}return '';");
+    }
+
+    /// <summary>In YouTube Music, its first song, which goes on with the rest. Null where the list has its own button.</summary>
+    internal static string? Lead(string page)=>page==YouTube
+        ?Guarded("return [...document.querySelectorAll('ytmusic-responsive-list-item-renderer a[href*=\"watch?\"]')].map(a=>a.href).find(link=>new URL(link).searchParams.has('list'))??'';"):null;
+
+    /// <summary>Like <see cref="Press"/>, on the page of a list.</summary>
+    internal static string PressList(string page,string to)=>page==Spotify
+        ?Guarded("if(location.pathname.split('/').pop()!==new URL("+Text(to)+").pathname.split('/').pop())return '';"+
+            "const button=document.querySelector('[data-testid=\"action-bar-row\"] [data-testid=\"play-button\"]');if(!button||button.disabled)return '';"+
+            "if(/^paus/i.test(button.getAttribute('aria-label')??''))return 'going';button.click();return 'pressed';")
+        :Press(page,to);
+
     /// <summary>Only within the page itself.</summary>
     internal static bool Leads(string page,string address)=>MusicOrder.Address(page,"") is {} site&&PageStep.SameSite(site,address);
 

@@ -50,6 +50,19 @@ static class RequestChecks
         ("ver para creer","ver para creer"),("hay que estudiar","hay que estudiar"),("\"busca cocodrilo en mis fotos\"","\"busca cocodrilo en mis fotos\""),("a ver","a ver"),("dame","dame")
     ];
 
+    const string Apple="apple-music-web",Spotify="spotify-web",YouTube="youtube-music";
+    /// <summary>Their own music: the page and the name of the list, empty for what they like.</summary>
+    static readonly (string Text,string? Page,string List)[] Own=
+    [
+        ("reproduce mis favoritos de Apple Music",Apple,""),("Reproduce mis me gusta de Apple Music.",Apple,""),("reproduce mis favoritos en Apple Music",Apple,""),("pon mis me gusta en Spotify",Spotify,""),("pon lo que me gusta",null,""),("reproduce las canciones que me gustan",null,""),
+        ("pon mis canciones favoritas",null,""),("reproduce mi música favorita en YouTube Music",YouTube,""),("quiero escuchar mis favoritos",null,""),("puedes reproducir mis favoritos de Spotify",Spotify,""),("pon algo que me guste",null,""),("ponme mis favoritas",null,""),
+        ("en Spotify pon mis me gusta",Spotify,""),("abre Apple Music y reproduce mis favoritos",Apple,""),("mis me gusta de YouTube Music",YouTube,""),("abre mis favoritos de Apple Music",Apple,""),("reproduce mis likes en YouTube Music",YouTube,""),("con mis favoritos de Apple Music",Apple,""),
+        ("oye Scout, pon mi playlist de me gusta en Spotify",Spotify,""),("reproduce música que me gusta en Spotify",Spotify,""),("reproduce canciones con me gusta en Apple Music",Apple,""),
+        ("reproduce mi playlist de gym",null,"gym"),("pon mi playlist Para manejar en Spotify",Spotify,"Para manejar"),("reproduce mi lista de reproducción del gimnasio en Apple Music",Apple,"gimnasio"),("pon mi play list fiesta en YouTube Music",YouTube,"fiesta"),("reproduce la playlist de estudio",null,"estudio"),
+        ("pon mi lista Tranquilas en Spotify",Spotify,"Tranquilas"),("reproduce mi playlist que se llama viernes",null,"viernes"),("play my liked songs on Spotify",Spotify,""),("play my favorites",null,""),("play my gym playlist",null,"gym"),("play my playlist road trip on Apple Music",Apple,"road trip")
+    ];
+    static readonly string[] NotOwn=["mis favoritos","abre mis favoritos","pon mi lista de compras","mi playlist","favoritos","reproduce Me gustas tú en Spotify","reproduce Noche de verano","pon música de Shakira","busca mis favoritos","lo que me gusta de ti","lista de reproducción.txt"];
+
     static string Kinds(SearchQuery query)=>string.Join(' ',query.Filters.Where(one=>one.Kind!="newest").Select(one=>one.Kind.StartsWith("modified-",StringComparison.Ordinal)?"date":one.Kind+":"+one.Value).Distinct());
 
     internal static void Run(Action<bool,string> check)
@@ -65,6 +78,12 @@ static class RequestChecks
         // The selector only moves when no order takes the words first; a folder of Windows does.
         foreach(var (text,mode,_,_) in Said)if(mode is not null)
             check(WidgetOrders.Parse(text,DateTime.Today) is null&&MusicOrder.Parse(text) is null,$"request: «{text}» is no other order ({WidgetOrders.Parse(text)}, {MusicOrder.Parse(text)})");
+        foreach(var (text,page,list) in Own)
+        {
+            var asked=MusicOrder.Parse(text);
+            check(asked is {Plays:true,Own:{} own}&&(own.Playlist??"")==list&&asked.Page?.Id==page&&WidgetOrders.Parse(text) is null,$"own music: «{text}» ({asked}, {WidgetOrders.Parse(text)})");
+        }
+        foreach(string text in NotOwn)check(MusicOrder.Parse(text) is not {Own:not null},$"own music: «{text}» is another thing ({MusicOrder.Parse(text)})");
         // It already worked in the laptop.
         foreach(string text in new[]{"busca en internet Instagram","busca Instagram en internet","Busca en internet, Instagram.","puedes buscar Instagram en internet"})
             check(WidgetOrders.Parse(text) is {Order:WidgetOrder.Web,Value:"google|Instagram"}&&SearchQuery.Parse(text).AskedMode is null,$"internet: «{text}» ({WidgetOrders.Parse(text)})");
