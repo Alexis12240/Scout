@@ -96,7 +96,7 @@ public partial class MainWindow
             case DictationState.Listening:
                 capsule.Listen(UiText.Get(dictation?.IsEngineReady==false?UiStrings.VoicePreparing:UiStrings.VoiceListening));
                 if(evt.Text.Length==0){dictationHeard=false;break;}
-                WaitFor(evt.Text);dictationHeard=true;voiceSeen=true;wakeLastVoiceTick=Environment.TickCount64;
+                WaitFor(evt.Text);dictationHeard=true;voiceSeen=true;wakeLastVoiceTick=lastWordsTick=Environment.TickCount64;
                 capsule.Say(wakeDictation?WakeWordListenerService.StripWakePhrase(evt.Text):DictationText.ForSearch(evt.Text));
                 break;
             case DictationState.Finalized:
