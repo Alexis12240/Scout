@@ -20,6 +20,7 @@ AssistantChecks.Run(Check);
 RequestChecks.Run(Check);
 PlanChecks.Run(Check);
 ReminderChecks.Run(Check);
+GuessChecks.Run(Check);
 ResultRefreshChecks.Run(Check);
 LauncherSurfaceChecks.Run(Check);
 SearchTimingChecks.Run(Check);
