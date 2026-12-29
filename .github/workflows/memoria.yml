@@ -4,50 +4,30 @@ on:
     branches: [ 'feature/cristal-memoria-medida' ]
 permissions:
   contents: read
-concurrency:
-  group: memory-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   memory:
     runs-on: windows-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: now-1, ref: f20a3e5 }
-          - { name: now-2, ref: f20a3e5 }
-          - { name: next-1, ref: 54d7dd9 }
-          - { name: next-2, ref: 54d7dd9 }
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: The version to measure
+      - name: Save over a file being read
         shell: pwsh
         run: |
-          Copy-Item tools/evaluation/memoria/Measure-HiddenWork.ps1 $env:RUNNER_TEMP
-          git checkout ${{ matrix.ref }}
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
-      - name: Publish
-        shell: pwsh
-        run: |
-          cargo fetch --locked --manifest-path native/scout_identity/Cargo.toml
-          dotnet publish src/Scout.App/Scout.App.csproj -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o out/preview
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet tool install -g dotnet-trace
-      - name: Measure
-        shell: pwsh
-        run: '& "$env:RUNNER_TEMP/Measure-HiddenWork.ps1" -Scout out/preview/Scout.exe -Name ${{ matrix.name }} -Files 4000 -Saving -Minutes 24'
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: memory-${{ matrix.name }}
-          path: out/memory
-          retention-days: 7
+          foreach ($share in 'Read', 'Read, Delete', 'ReadWrite, Delete') {
+            foreach ($way in 'delete', 'move', 'move over', 'replace', 'replace with copy', 'delete then move') {
+              $d = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP ([guid]::NewGuid()))
+              $a = "$d\a.txt"; $b = "$d\b.txt"; [IO.File]::WriteAllText($a, 'old'); [IO.File]::WriteAllText($b, 'new')
+              $h = [IO.FileStream]::new($a, 'Open', 'Read', $share)
+              try {
+                switch ($way) {
+                  'delete' { [IO.File]::Delete($a) }
+                  'move' { [IO.File]::Move($a, "$d\c.txt") }
+                  'move over' { [IO.File]::Move($b, $a, $true) }
+                  'replace' { [IO.File]::Replace($b, $a, [NullString]::Value) }
+                  'replace with copy' { [IO.File]::Replace($b, $a, "$d\bak.txt") }
+                  'delete then move' { [IO.File]::Delete($a); [IO.File]::Move($b, $a) }
+                }
+                $r = 'ok'
+              } catch { $r = $_.Exception.InnerException.GetType().Name + ' ' + $_.Exception.InnerException.Message }
+              $h.Dispose(); Write-Host "RESULT [$share] $way -> $r"
+            }
+          }
