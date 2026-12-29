@@ -29,6 +29,10 @@ docs/licenses/ (and src/Scout.Setup/Fonts/LICENSE.txt).
      Apache License 2.0 — see docs/licenses/PdfPig-LICENSE.txt.
    - NAudio (NAudio.Core / NAudio.Wasapi)
      Copyright 2020 Mark Heath (MIT License) — see docs/licenses/NAudio-LICENSE.txt.
+   - TinyASR (live dictation), source in native/tinyasr
+     Copyright (c) the TinyASR authors, https://github.com/dkaraush/tinyasr, commit c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+     Apache License 2.0 — see docs/licenses/TinyASR-LICENSE.txt.
+     Its models were trained primarily on YODAS v3 (ESPnet, CC BY 3.0).
    - sherpa-onnx (live dictation)
      Copyright (c) 2022-2026 Xiaomi Corporation
      Apache License 2.0 — see docs/licenses/sherpa-onnx-LICENSE.txt.
