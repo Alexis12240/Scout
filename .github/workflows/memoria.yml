@@ -15,11 +15,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: hidden-only, extra: '' }
-          - { name: shown-once, extra: '-Shown' }
-          - { name: many, extra: '-Shown -Files 30000' }
+          - { name: now-1, ref: f20a3e5 }
+          - { name: now-2, ref: f20a3e5 }
+          - { name: next-1, ref: 54d7dd9 }
+          - { name: next-2, ref: 54d7dd9 }
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The version to measure
+        shell: pwsh
+        run: |
+          Copy-Item tools/evaluation/memoria/Measure-HiddenWork.ps1 $env:RUNNER_TEMP
+          git checkout ${{ matrix.ref }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -35,7 +44,7 @@ jobs:
           dotnet tool install -g dotnet-trace
       - name: Measure
         shell: pwsh
-        run: ./tools/evaluation/memoria/Measure-HiddenWork.ps1 -Scout out/preview/Scout.exe -Name '${{ matrix.name }}' ${{ matrix.extra }}
+        run: '& "$env:RUNNER_TEMP/Measure-HiddenWork.ps1" -Scout out/preview/Scout.exe -Name ${{ matrix.name }} -Files 36000 -Extension .bin -Saving'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
