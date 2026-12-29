@@ -102,6 +102,7 @@ public partial class MainWindow
         // Where its small photo is has to be asked before the list goes.
         var small = SmallPhotoOf(hit.Path);
         var from = small is { } photo ? On(photo.Tile.Frame, ResultsSurface.Child) : Rect.Empty;
+        var side = grows && BesideIsOpen ? On(PreviewHost, ResultsSurface.Child) : Rect.Empty;
         OpenPreviewPanel();
         if (preview is not null && (grows || previewSignature == signature))
         {
@@ -109,7 +110,7 @@ public partial class MainWindow
             preview.Opacity = 1;
             previewSignature = signature;
             HostPreview(preview, null);
-            RevealLaidOut(PreviewHost);
+            GrowFromSide(side);
             if (!from.IsEmpty) GrowPhoto(small!.Value, from, preview);
             preview.ResumePlayback();
             preview.Focus();
@@ -143,7 +144,7 @@ public partial class MainWindow
         view.MaximizeRequested += () =>
         {
             if (view.Beside) ShowPreview().Observe("preview-grow");
-            else WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            else ToggleWholeScreen();
         };
         return view;
     }

@@ -264,6 +264,7 @@ public partial class MainWindow
         if(exiting||!IsVisible||!LiquidSpring.MotionEnabled)dt=10.0;
         const double changeOfMind=0.12;
         if(!MoveBar(dt))return;
+        MoveWholeScreen(dt);
         bool playerOut=NowPlayingStrip?.IsExpanded==true&&!barLeaving,held=BarHoldsDrops;
         playerClosing=LiquidSpring.Sat(playerClosing+(playerOut?-dt:dt)/changeOfMind);
         panelClosing=LiquidSpring.Sat(panelClosing+(panelOpening?-dt:dt)/changeOfMind);
@@ -292,8 +293,8 @@ public partial class MainWindow
                 done?.Invoke();
             }
         }
-        ownGlass=LiquidSpring.Sat(ownGlass+(playerMoving||panelMoving||barMoving?-dt/0.05:dt/0.12));
-        if(!playerMoving&&!panelMoving&&!barMoving&&ownGlass>=1.0){DrawIslands();StopIslandMotion();return;}
+        ownGlass=LiquidSpring.Sat(ownGlass+(playerMoving||panelMoving||barMoving||screenMoving?-dt/0.05:dt/0.12));
+        if(!playerMoving&&!panelMoving&&!barMoving&&!screenMoving&&ownGlass>=1.0){DrawIslands();StopIslandMotion();return;}
         DrawIslands();
     }
 
@@ -340,6 +341,7 @@ public partial class MainWindow
                 ResultsSurface.Opacity=panel.Content;
             }
         }
+        if(screenMoving)PoseWholeScreen(ref bar,ref player,ref panel);
         double own=islandsFused?ownGlass:1.0;
         if(panelLegibility is not null)panelLegibility.Joined=panelMoving&&islandsFused;
         BarGlass.Opacity=own;

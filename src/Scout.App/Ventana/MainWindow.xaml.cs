@@ -393,6 +393,8 @@ public partial class MainWindow : Window
             }
             // Compiling the query expressions needs no interface thread.
             _ = System.Threading.Tasks.Task.Run(()=>LauncherQueryPlan.Resolve("a",SearchModes.All));
+            // The first accent loads the tables of Windows for letters, and the first word would wait for them.
+            _ = System.Threading.Tasks.Task.Run(()=>InlineCompletion.Rest("cá",[],["Cálculo"],[],[]));
             double warmPos=0.0,warmVel=0.0;
             LiquidSpring.Step(ref warmPos,ref warmVel,1.0,Spring.Shape,1.0/60.0);
         }

@@ -423,6 +423,18 @@ Alexis probó la 75c2706 y a ratos se quedaba detenida. Su informe, con batería
 - **Queda:** con una página abierta la mitad de los cuadros pierde su turno a 144 Hz. El hilo de la ventana está libre, así que apunta al dibujo del cristal grande con batería; sin medir con tarjeta real.
 - Pruebas: `Scout.Startup.Checks -- --window-freeze` (Windows y micrófono lentos a propósito) y `--smoothness`, que ahora abre también Ajustes, Estado, los widgets y el menú.
 
+### Repaso de todas las transiciones (29 de diciembre): en `feature/cristal-transiciones`, sin unir y sin verse en la laptop
+
+Sale de `feature/cristal-sin-pausas` y la lleva entera. Alexis notó cuadros perdidos al ampliar la ventanita web, un corte sin animación al ampliar la vista previa y toda la interfaz trabada cuando los resultados aparecen de golpe.
+
+- **Vista previa:** crece del lado al panel y del panel a toda la pantalla, y regresa igual (`MainWindow.WholeScreen.cs`, `GrowFromSide`). La ventana cambia de tamaño una sola vez y el documento se acomoda una sola vez; lo demás es cristal y recorte.
+- **Ventanita web:** la ventana que sostiene al navegador era de WPF, y WPF espera a que se dibuje todo lo pendiente cada vez que una de las suyas se mueve. Al crecer se mueve en cada cuadro. Ahora es una ventana simple de Windows (`PageHost`).
+- **Resultados:** las filas se construyen por turnos, de arriba a abajo, con 2.5 ms por cuadro (`RowInTurn`). Mientras llega su turno, cada una ya tiene su lugar, su altura y su selección. Con las animaciones apagadas se construyen todas a la vez.
+- **Sombra** (`ContactShadow`): pinta solo su orilla en vez de recortar la superficie entera. Material comprueba que se ve igual.
+- **Reloj de las islas:** el primer cuadro avanza como mucho 1/60 s, así que nada salta después de acomodar algo pesado.
+- **Queda:** al terminar de recogerse los resultados, y al volver de toda la pantalla, la ventana cambia de tamaño y eso ocupa un cuadro largo. Ya no hay nada en movimiento en ese momento.
+- Prueba: `Scout.Startup.Checks -- --transitions` recorre todas, ida y vuelta, y dice cuántos cuadros llegaron tarde y qué los retrasó.
+
 ### Mapa de carpetas
 
 Hecho en `feature/cristal-carpetas`: solo se mueven archivos y se corrigen rutas. `App.xaml` se queda en la raíz, porque WPF lo busca ahí. Un archivo nuevo va en la carpeta de su parte, y una ruta a `Assets` desde un XAML empieza por `/`.

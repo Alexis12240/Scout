@@ -297,8 +297,8 @@
        </ListBox.Resources>
        <ListBox.ItemTemplate>
         <DataTemplate>
-         <ContentPresenter x:Name="Row" Content="{Binding}" ContentTemplate="{StaticResource ResultRow}"/>
-         <DataTemplate.Triggers><DataTrigger Binding="{Binding IsBest}" Value="True"><Setter TargetName="Row" Property="ContentTemplate" Value="{StaticResource BestResultRow}"/></DataTrigger></DataTemplate.Triggers>
+         <glass:RowInTurn x:Name="Row" Row="{StaticResource ResultRow}" Room="43"/>
+         <DataTemplate.Triggers><DataTrigger Binding="{Binding IsBest}" Value="True"><Setter TargetName="Row" Property="Row" Value="{StaticResource BestResultRow}"/><Setter TargetName="Row" Property="Room" Value="70"/></DataTrigger></DataTemplate.Triggers>
         </DataTemplate>
        </ListBox.ItemTemplate>
       </ListBox>
