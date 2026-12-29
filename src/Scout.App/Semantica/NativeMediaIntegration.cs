@@ -162,7 +162,7 @@ public partial class MainWindow
         string speechManifestAnchor = await Task.Run(()=>LlamaPinnedRuntime.ResolveRuntimeAsset(paths.ModelPath, paths.RuntimePath, "speech-tools.json") ?? paths.ModelPath, token);
         var options = await Task.Run(()=>SpeechTools.Resolve(configured, speechManifestAnchor, tools.Ffmpeg),token);
         bool onBattery = SemanticPower.OnBattery() == true;
-        string? activeEngineDevice = semanticWorker?.ActiveDeviceId;
+        string? activeEngineDevice = semanticWorker?.ActiveDeviceId ?? verifiedEngine?.DeviceId;
         if (lexicalVulkanDevices is null
             && options.AsrEnabled
             && options.WhisperDependencies.ContainsKey("ggml-vulkan.dll")
@@ -235,7 +235,7 @@ public partial class MainWindow
             Read=Read,State=()=>new(reader.Coverage,reader.Detail),Wait=WaitForMediaTurn,CheckBudget=CheckResourceBudget,GraphCheckpoint=checkpoint,
             Encode=async(piece,ct)=>
             {
-                var session=await ReadyWorker(ct).ConfigureAwait(false);var batch=await session.EmbedMedia(piece.Bytes,NativeMediaKind.Image,ct).ConfigureAwait(false);
+                var session=await IndexWorker(ct).ConfigureAwait(false);var batch=await session.EmbedMedia(piece.Bytes,NativeMediaKind.Image,ct).ConfigureAwait(false);
                 if(batch.Vectors.Length!=1)throw new InvalidDataException("Cantidad de vectores de imagen incompatible.");
                 return new(batch.ProfileId+"|"+NativeMediaReader.Contract(options,tools.Ffmpeg,tools.Ffprobe),batch.Vectors[0],batch.Metrics.Request.TotalMilliseconds);
             },
