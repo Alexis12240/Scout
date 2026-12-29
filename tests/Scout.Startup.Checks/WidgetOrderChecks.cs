@@ -163,6 +163,7 @@ internal static partial class Program
             Check(window.TryWidgetOrder("Ponlo a la derecha.")&&await until(()=>Half(left:false)),"place: «ponlo a la derecha» is the window that was in front");
             Check(window.TryWidgetOrder("Notepad del lado izquierdo")&&await until(()=>Half(left:true)),"place: with its name and no verb");
             Check(window.TryWidgetOrder("Cambia a notepad y mándalo a la derecha.")&&await until(()=>Half(left:false)),"place: in two orders, the second is about the first");
+            Check(await until(()=>Get(window,"stepsSay") is null),"place: and both are over"); // Until then, what is said waits for the end.
             if(!window.IsVisible)Call(window,"ShowScout");
             Call(window,"HideNotice");
             Check(window.TryWidgetOrder("Pon Zanquilandia a la derecha.")&&said("No encuentro «zanquilandia» abierta"),"place: a name nobody has is said");
