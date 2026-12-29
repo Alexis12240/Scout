@@ -2000,7 +2000,7 @@ public partial class MainWindow : Window
     void OnWakeWordCancelled(WakeWordConfirmationEvent cancellation)
     {
         if(exiting||Dispatcher.HasShutdownStarted)return;
-        WakeHush.Dismissed();
+        WakeHush.Dismissed(cancellation.CancelReason);
         Dispatcher.BeginInvoke(new Action(()=>
         {
             if(!exiting)VoiceSessionCancelled?.Invoke(cancellation);
