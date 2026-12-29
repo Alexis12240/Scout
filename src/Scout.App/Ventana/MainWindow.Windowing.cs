@@ -253,6 +253,8 @@ public partial class MainWindow
         NowPlayingStrip?.SetGlassOpacity(1.0);
         liquidBackdrop?.UpdateCrops();
         SettleClosing();
+        // The results are out: now the document of the one selected can come.
+        if(!exiting&&!compact&&IsVisible&&!previewSelectionTimer.IsEnabled)RefreshSelectionPreview();
     }
 
     /// <summary>Ends at once what closing left for later.</summary>
@@ -307,8 +309,6 @@ public partial class MainWindow
                     ResultsIsland.Visibility=Visibility.Hidden;
                     whenStill=done;
                 }
-                // The results are out: now the document of the one selected can come.
-                else if(!previewSelectionTimer.IsEnabled)RefreshSelectionPreview();
             }
         }
         ownGlass=LiquidSpring.Sat(ownGlass+(playerMoving||panelMoving||barMoving||screenMoving?-dt/0.05:dt/0.12));
