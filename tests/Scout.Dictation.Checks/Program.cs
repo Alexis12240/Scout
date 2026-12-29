@@ -666,18 +666,25 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     for (int i = 501; i < room.Length; i++) room[i] = Noise() * .15f * MathF.Exp(-(i - 500) / 250f);
     // It stops for two seconds, when Windows gives nothing, and begins again.
     Array.Clear(song, rate * 6, rate * 2);
-    float[] voice = new float[song.Length], heard = new float[song.Length];
+    float[] voice = new float[song.Length], heard = new float[song.Length], jumped = new float[song.Length];
     for (int at = rate * 11, i = 0; i < rate; i++) voice[at + i] = MathF.Sin(i * .09f) * .05f * MathF.Sin(i * MathF.PI / rate);
     for (int i = 0; i < heard.Length; i++)
     {
-        float echo = 0;
+        float Echo(int later)
+        {
+            float echo = 0;
+            for (int d = 500; d < room.Length && d + later <= i; d++) echo += song[i - d - later] * room[d];
+            return echo;
+        }
+
         // After the pause the same sound comes nine samples later, as Windows does.
-        int later = i >= rate * 7 ? 9 : 0;
-        for (int d = 500; d < room.Length && d + later <= i; d++) echo += song[i - d - later] * room[d];
-        heard[i] = echo + voice[i] + (Noise() * .0005f);
+        float noise = Noise() * .0005f;
+        heard[i] = Echo(i >= rate * 7 ? 9 : 0) + voice[i] + noise;
+        // A computer that chokes: ten milliseconds are lost in the middle of the song, and later they come back.
+        jumped[i] = i < rate * 4 ? heard[i] : Echo(i < rate * 9 ? -160 : 27) + voice[i] + noise;
     }
 
-    float[] Run(bool told, bool busy = false)
+    float[] Run(bool told, bool busy = false, float[]? microphone = null)
     {
         var canceller = new PlaybackCanceller();
         var late = new Random(3);
@@ -694,7 +701,7 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
 
             // The microphone arrives in pieces of 50 ms, up to 15 ms late.
             if (i + 160 - givenMicrophone < 800) continue;
-            clean.AddRange(canceller.Hear(heard.AsSpan(givenMicrophone, 800), 100 + ((i + 160) / (double)rate) + (late.NextDouble() * .015)));
+            clean.AddRange(canceller.Hear((microphone ?? heard).AsSpan(givenMicrophone, 800), 100 + ((i + 160) / (double)rate) + (late.NextDouble() * .015)));
             givenMicrophone += 800;
         }
 
@@ -713,6 +720,8 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     Check(Left(without, 10, 11) < -12, $"song_is_taken_away_after_a_pause ({Left(without, 10, 11):0.0} dB)");
     float[] busy = Run(told: true, busy: true);
     Check(Left(busy, 4, 5.8) < -12 && Left(busy, 10, 11) < -12, $"song_is_taken_away_with_the_computer_busy ({Left(busy, 4, 5.8):0.0} dB, {Left(busy, 10, 11):0.0} dB)");
+    float[] moved = Run(told: true, microphone: jumped);
+    Check(Left(moved, 4.4, 5.8) < -12 && Left(moved, 9.4, 11) < -12, $"song_that_jumps_is_followed_at_once ({Left(moved, 4.4, 5.8):0.0} dB, {Left(moved, 9.4, 11):0.0} dB)");
     double same = 0, own = 0, given = 0;
     for (int i = rate * 11; i < rate * 12; i++) { same += without[i] * voice[i]; own += voice[i] * voice[i]; given += without[i] * without[i]; }
     Check(same / Math.Sqrt(own * given) > .9 && same / own is > .8 and < 1.2, $"voice_over_the_song_stays ({same / Math.Sqrt(own * given):0.00}, {same / own:0.00})");
