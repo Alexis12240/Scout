@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 
 namespace Scout.Glass;
@@ -21,6 +22,8 @@ internal static class MenuMaterial
         if (attached)
             return;
         attached = true;
+        DropDown.Attach();
+        Application.Current.Resources["MenuShadow"] = Shadow();
         ToolTipService.InitialShowDelayProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(HintDelay));
         EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent, new RoutedEventHandler((sender, _) =>
         {
@@ -32,6 +35,16 @@ internal static class MenuMaterial
         }));
         EventManager.RegisterClassHandler(typeof(ToolTip), ToolTip.OpenedEvent, new RoutedEventHandler((sender, _) =>
             Dress((ToolTip)sender, ((ToolTip)sender).PlacementTarget)));
+    }
+
+    /// <summary>The shadow of the glass, for the templates of the hints, the right-click menus and the drop-downs. Their corner is the tag.</summary>
+    static ControlTemplate Shadow()
+    {
+        var shadow = new FrameworkElementFactory(typeof(ContactShadow));
+        shadow.SetBinding(ContactShadow.RadiusProperty, new Binding("Tag") { RelativeSource = RelativeSource.TemplatedParent });
+        var template = new ControlTemplate(typeof(Control)) { VisualTree = shadow };
+        template.Seal();
+        return template;
     }
 
     internal static void Dress(Control popup, UIElement? target)

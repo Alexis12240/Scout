@@ -4,10 +4,10 @@
              xmlns:scout="clr-namespace:Scout"
              HorizontalAlignment="Stretch"
              VerticalAlignment="Center"
-             MaxWidth="660"
+             MaxWidth="640"
              UseLayoutRounding="True"
              SnapsToDevicePixels="True">
-    <Grid x:Name="CardRoot" MaxWidth="660" MinWidth="420">
+    <Grid x:Name="CardRoot" MaxWidth="640" MinWidth="420">
         <!-- Liquid Glass Card Chrome -->
         <Border x:Name="CardBackdrop" Visibility="Collapsed" CornerRadius="16" BorderThickness="1"/>
         <Border x:Name="CardRelief" Visibility="Collapsed" CornerRadius="16" IsHitTestVisible="False"/>
@@ -81,7 +81,7 @@
                     <StackPanel x:Name="Step1Panel" Visibility="Visible">
                         <TextBlock x:Name="ThemeLabel"
                                    Text="Tema visual"
-                                   FontSize="13"
+                                   FontSize="12.5"
                                    FontWeight="SemiBold"
                                    Foreground="{DynamicResource Ink}"
                                    Margin="0,0,0,6"/>
@@ -109,7 +109,7 @@
                     <StackPanel x:Name="Step2Panel" Visibility="Collapsed">
                         <TextBlock x:Name="HotkeyLabel"
                                    Text="Atajo global de apertura (sin tecla Windows)"
-                                   FontSize="13"
+                                   FontSize="12.5"
                                    FontWeight="SemiBold"
                                    Foreground="{DynamicResource Ink}"
                                    Margin="0,0,0,6"/>
@@ -128,7 +128,7 @@
                             <StackPanel>
                                 <TextBlock x:Name="WSearchHeaderText"
                                            Text="Coexistencia con Windows Search (WSearch)"
-                                           FontSize="13"
+                                           FontSize="12.5"
                                            FontWeight="SemiBold"
                                            Foreground="{DynamicResource Ink}"/>
                                 <TextBlock x:Name="WSearchStatusText"
@@ -150,7 +150,7 @@
                     <StackPanel x:Name="Step3Panel" Visibility="Collapsed">
                         <TextBlock x:Name="SpeechLanguageLabel"
                                    Text="Idioma de dictado y voz"
-                                   FontSize="13"
+                                   FontSize="12.5"
                                    FontWeight="SemiBold"
                                    Foreground="{DynamicResource Ink}"
                                    Margin="0,0,0,6"/>
@@ -181,7 +181,7 @@
                                 <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
                                     <TextBlock x:Name="WakeProfileTitleText"
                                                Text="Perfil de voz «Hey Scout»"
-                                               FontSize="13"
+                                               FontSize="12.5"
                                                FontWeight="SemiBold"
                                                Foreground="{DynamicResource Ink}"/>
                                     <TextBlock x:Name="WakeProfileStatusText"

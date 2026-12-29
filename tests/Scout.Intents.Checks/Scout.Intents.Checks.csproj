@@ -9,6 +9,6 @@
     <ProjectReference Include="../../src/Scout.Core/Scout.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../../src/Scout.App/LauncherQueryPlan.cs" Link="LauncherQueryPlan.cs" />
+    <Compile Include="../../src/Scout.App/Busqueda/LauncherQueryPlan.cs" Link="LauncherQueryPlan.cs" />
   </ItemGroup>
 </Project>

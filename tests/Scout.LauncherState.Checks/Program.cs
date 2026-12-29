@@ -12,13 +12,19 @@ void Check(bool pass,string message)
 }
 
 HotkeyChecks.Run(Check);
+ShortcutMapChecks.Run(Check);
 ResultPublisherChecks.Run(Check);
 BestMatchRowChecks.Run(Check);
+WidgetOrderChecks.Run(Check);
+AssistantChecks.Run(Check);
+RequestChecks.Run(Check);
+PlanChecks.Run(Check);
 ResultRefreshChecks.Run(Check);
 LauncherSurfaceChecks.Run(Check);
 SearchTimingChecks.Run(Check);
 LauncherQueryPlanChecks.Run(Check);
 TrackLineChecks.Run(Check);
+LevelQueryChecks.Run(Check);
 SpringChecks.Run(Check);
 HealthChecks.Run(Check);
 Console.WriteLine($"{checks} launcher state checks passed.");
