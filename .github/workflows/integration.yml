@@ -1,6 +1,6 @@
 name: Medir la fluidez
 
-# Solo para medir: dónde se va el tiempo del hilo de la ventana. No se une.
+# Solo para medir. No se une.
 on:
   push:
     branches: [ feature/cristal-medir-fluidez ]
@@ -11,58 +11,16 @@ permissions:
 jobs:
   startup:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
-      - name: Build
+      - name: Tarjeta
+        shell: powershell
         run: |
-          dotnet build tests/Scout.Startup.Checks -c Release -v q
-          dotnet tool install --global dotnet-trace
-      - name: Build what there was
-        run: |
-          git worktree add ../antes 09124472
-          Copy-Item tests/Scout.Startup.Checks/ReopenChecks.cs,tests/Scout.Startup.Checks/Program.cs ../antes/tests/Scout.Startup.Checks/
-          dotnet build ../antes/tests/Scout.Startup.Checks -c Release -v q
-      - name: Before --reopen
-        shell: pwsh
-        continue-on-error: true
-        timeout-minutes: 6
-        run: |
-          $exe = Get-ChildItem ../antes/tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
-          echo "MEASURE Before --reopen"
-          & $exe.FullName --reopen
-      - name: After --reopen
-        shell: pwsh
-        continue-on-error: true
-        timeout-minutes: 6
-        run: |
-          $exe = Get-ChildItem tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
-          echo "MEASURE After --reopen"
-          & $exe.FullName --reopen
-      - name: Before2 --reopen
-        shell: pwsh
-        continue-on-error: true
-        timeout-minutes: 6
-        run: |
-          $exe = Get-ChildItem ../antes/tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
-          echo "MEASURE Before2 --reopen"
-          & $exe.FullName --reopen
-      - name: After2 --reopen
-        shell: pwsh
-        continue-on-error: true
-        timeout-minutes: 6
-        run: |
-          $exe = Get-ChildItem tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
-          echo "MEASURE After2 --reopen"
-          & $exe.FullName --reopen
+          Get-CimInstance Win32_VideoController | fl Name,DriverVersion,DriverDate,AdapterRAM,VideoProcessor
+          $probe='Add-Type -A PresentationCore,PresentationFramework,WindowsBase; $m=[Windows.Media.RenderCapability]; "tier $($m::Tier) ps3 $($m::IsPixelShaderVersionSupported(3,0)) tex $($m::MaxHardwareTextureSize)"; $w=New-Object Windows.Window; $w.Width=900;$w.Height=700; $w.Background="Red"; $w.Show(); $t=New-Object Windows.Threading.DispatcherTimer; $t.Interval="0:0:3"; $t.Add_Tick({ $w.Close(); [Windows.Threading.Dispatcher]::ExitAllFrames() }); $t.Start(); [Windows.Threading.Dispatcher]::Run(); "tier $($m::Tier)"; (Get-Process -Id $PID).Modules | ? ModuleName -match "d3d|warp|dxgi|wpfgfx" | % ModuleName; (Get-Counter "\GPU Process Memory(*)\*" -ErrorAction SilentlyContinue).CounterSamples | ? { $_.InstanceName -match "pid_$($PID)_" } | % { "$($_.Path) $($_.CookedValue)" }'
+          Set-Content probe.ps1 $probe
+          echo "--- as it is"; powershell -STA -File probe.ps1
+          foreach($hive in 'HKLM:\Software\Microsoft\Avalon.Graphics','HKCU:\Software\Microsoft\Avalon.Graphics'){ New-Item $hive -Force | Out-Null; foreach($n in 'SkipDriverCheck','SkipDriverDateCheck','DisableDriverCheck'){ New-ItemProperty $hive $n -Value 1 -PropertyType DWord -Force | Out-Null }; New-ItemProperty $hive RequiredVideoDriverDate -Value '1990/01/01' -PropertyType String -Force | Out-Null }
+          echo "--- without the check"; powershell -STA -File probe.ps1
+          echo "--- counters"; (Get-Counter -ListSet 'GPU*' -ErrorAction SilentlyContinue).CounterSetName
+          (Get-Counter "\GPU Process Memory(*)\*" -ErrorAction SilentlyContinue).CounterSamples | select -First 12 | % { "$($_.Path) $($_.CookedValue)" }
