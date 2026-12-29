@@ -301,11 +301,13 @@ internal static class Program
             Check(enter.Handled == questions[i].Destroys, "dialog: Enter only fails to press what deletes something: " + questions[i].Action);
             dialog.SetMaterial(true, BlackGlass.DesignedTint); Pump(50); Draw(dialog, "dialog-" + (i + 1)); dialog.Close();
         }
-        // The same piece with Windows in light.
+        // With Windows in light it is the same: it opens over the bar, which is dark.
         try
         {
             ThemePalette.Apply(Application.Current.Resources, "Claro", "ShellViolet", new(false, false));
-            var light = ConfirmDialog.Create(owner, questions[3]); Offscreen(light); light.SetMaterial(true, BlackGlass.DesignedTint); Pump(100); Draw(light, "dialog-light"); light.Close();
+            var light = ConfirmDialog.Create(owner, questions[3]); Offscreen(light); light.SetMaterial(true, BlackGlass.DesignedTint); Pump(100); Draw(light, "dialog-light");
+            Check(light.Surface.Background is LinearGradientBrush black && black.GradientStops.All(stop => stop.Color.A == 255), "dialog: over the bar it is dark with Windows in light, and nothing shows through"); light.Close();
+            var exit = ConfirmDialog.Create(owner, new(UiText.Get(UiStrings.QuitScout), UiText.Get(UiStrings.AskQuitAfter), UiText.Get(UiStrings.AskQuit))); Offscreen(exit); exit.SetMaterial(true, BlackGlass.DesignedTint); Pump(100); Draw(exit, "dialog-exit"); exit.Close();
         }
         finally { ThemePalette.Apply(Application.Current.Resources, "Oscuro", "ShellViolet", new(false, false)); }
         var shades = ConfirmDialog.Shade.Over(owner);
