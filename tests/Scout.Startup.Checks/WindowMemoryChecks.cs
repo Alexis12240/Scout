@@ -13,10 +13,11 @@ internal static partial class Program
         double windows=self.PrivateMemorySize64/1048576.0,said=before.Private/1048576.0;
         Check(Math.Abs(windows-said)<Math.Max(30,windows*.15),$"window memory: its own memory is the one Windows counts, {said:F0} and {windows:F0} MB");
         Check(before.Data>0&&before.Reserved>=0&&before.Rest>0&&before.Data+before.Reserved+before.Rest==before.Private,"window memory: its three parts add up to the whole");
-        var held=new byte[96<<20];Array.Fill(held,(byte)1);
-        var with=Settled();double grown=(with.Data-before.Data)/1048576.0;
+        // In a method of its own: here, the array would stay referenced until the end of the test.
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static Scout.WindowMemory Holding(){var held=new byte[96<<20];Array.Fill(held,(byte)1);var read=Settled();GC.KeepAlive(held);return read;}
+        var with=Holding();double grown=(with.Data-before.Data)/1048576.0;
         Check(grown is >80 and <130,$"window memory: 96 MB held by the code show up as data, {grown:F0} MB");
-        GC.KeepAlive(held);held=null;
         var without=Settled();
         Check((with.Data-without.Data)/1048576.0>80,"window memory: and they leave when they are let go of");
 
