@@ -9,7 +9,7 @@ repositorio o canal público dedicado a instaladores, paquetes, notas y metadato
 Scout instalado no necesita acceso al código privado ni credenciales de GitHub.
 El código no incluye tokens, contraseñas ni una URL de producción ficticia.
 
-En 0.13.0+, `Scout.App/Updates.cs` conecta este contrato con Ajustes → General y
+En 0.13.0+, `Scout.App/Descargas/Updates.cs` conecta este contrato con Ajustes → General y
 Acerca de Scout. `UpdateCheckMode` conserva Avisar/Manual y `UpdateChannel`
 (`UpdateChannels.All` predeterminado o `UpdateChannels.Stable`) permite detectar
 cualquier versión firmada más reciente publicada tanto en `channels/preview.json`
