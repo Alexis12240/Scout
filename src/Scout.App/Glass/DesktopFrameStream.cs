@@ -378,7 +378,18 @@ public sealed unsafe class DesktopFrameStream : IDisposable
         finally { Marshal.Release(factory); }
     }
 
+    /// <summary>Whole or nothing: what a half-made one had would be taken for a good one, with nowhere to copy the desktop to.</summary>
     bool Duplicate(IntPtr adapter, IntPtr output, Drawing.Rectangle bounds)
+    {
+        if (TryMake(adapter, output, bounds))
+            return true;
+        ReleaseDuplication();
+        Release(ref context);
+        Release(ref device);
+        return false;
+    }
+
+    bool TryMake(IntPtr adapter, IntPtr output, Drawing.Rectangle bounds)
     {
         Release(ref context);
         Release(ref device);
