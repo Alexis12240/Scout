@@ -107,6 +107,12 @@ public partial class MainWindow
     /// <summary>The same, said. False when it is another thing, and then it may be another order.</summary>
     internal bool TryWidgetOrder(string utterance)
     {
+        saidAloud=true;
+        try{return TryRest(utterance)||TrySaidOrder(utterance);}
+        finally{saidAloud=false;}
+    }
+    bool TrySaidOrder(string utterance)
+    {
         if(TrySaidSum(utterance))return true;
         if(!exiting&&WidgetOrders.NamesApplication(utterance) is {} missing&&AskedWidget(utterance) is null)
         {

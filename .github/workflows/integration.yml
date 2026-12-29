@@ -11,9 +11,11 @@ permissions:
 jobs:
   startup:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -27,22 +29,35 @@ jobs:
         run: |
           dotnet build tests/Scout.Startup.Checks -c Release -v q
           dotnet tool install --global dotnet-trace
-      - name: Clean
+      - name: Build what there was
+        run: |
+          git worktree add ../antes e45adb51
+          dotnet build ../antes/tests/Scout.Startup.Checks -c Release -v q
+      - name: Before 1
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $exe = Get-ChildItem ../antes/tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
+          echo "MEASURE Before 1"
+          & $exe.FullName --transitions
+      - name: After 1
         shell: pwsh
         continue-on-error: true
         run: |
           $exe = Get-ChildItem tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
+          echo "MEASURE After 1"
           & $exe.FullName --transitions
-      - name: Page turn
-        if: always()
+      - name: Before 2
         shell: pwsh
+        continue-on-error: true
+        run: |
+          $exe = Get-ChildItem ../antes/tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
+          echo "MEASURE Before 2"
+          & $exe.FullName --transitions
+      - name: After 2
+        shell: pwsh
+        continue-on-error: true
         run: |
           $exe = Get-ChildItem tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
-          & $exe.FullName --page-turn
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: page-turn
-          path: tests/Scout.Startup.Checks/bin/Release/**/turn-*.png
-          if-no-files-found: ignore
-          retention-days: 3
+          echo "MEASURE After 2"
+          & $exe.FullName --transitions

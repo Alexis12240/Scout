@@ -78,6 +78,8 @@ public partial class MainWindow
     string? lastDragHintLabel;
     void ApplyLauncherLayout(bool allowMotion)
     {
+        // Something was written before the menu had left altogether: the results do not wait for it.
+        if(whenStill is not null&&leavingCompactMenu is not null&&QueryBox.Text.Length>0)SettleClosing();
         // Opening ActionPanel always expands ResultsIsland cleanly so it never clips.
         bool compactMenu=actionPanelOpen&&actionPanelWasCompact;
         bool collapse=compactMenu||!actionPanelOpen&&settings.CompactLauncher&&!showSuggestions&&string.IsNullOrWhiteSpace(QueryBox.Text)&&mode==SearchModes.All&&!webVisible&&!previewOpen&&!internalPageOpen;

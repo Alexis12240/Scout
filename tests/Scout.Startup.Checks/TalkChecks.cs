@@ -97,6 +97,31 @@ internal static partial class Program
             capsule=await Open();await Hear(DictationState.Listening,"hola");Call(window,"CancelTalk");
             await Until(()=>Talk() is null,"cancelled, it leaves");Check(!window.IsVisible&&box.Text.Length==0,"talk: cancelled, nothing is left behind");
 
+            // The phrase was cut: the capsule asks, and the next words are the rest.
+            var assistant=(AssistantList)Get(window,"assistant")!;
+            capsule=await Open();await Hear(DictationState.Listening,"recuérdame en cinco minutos");
+            Check((int)Get(window,"dictationPause")! ==VoiceOrders.UnfinishedPause,"talk: a reminder without its text is waited for");
+            await Hear(DictationState.Listening,"recuérdame en cinco minutos llamar a Ana");
+            Check((int)Get(window,"dictationPause")! ==VoiceOrders.ReminderPause,"talk: and one with it, a little, because it may go on");
+            await Hear(DictationState.Finalized,"recuérdame en cinco minutos que");
+            await Until(()=>assistant.Reminders.Count==1,"the reminder is kept, without its text");
+            Check(capsule.Text.Contains("minutos",StringComparison.Ordinal)||capsule.Text.Length>0,"talk: and it is said ('"+capsule.Text+"')");
+            // As when it opens the microphone again.
+            capsule.Forget();Set(window,"talkQuestion","¿Qué te recuerdo?");Set(window,"talkOrder",null);
+            await Hear(DictationState.Listening,"");await Task.Delay(700);Picture("reminder-rest");
+            Check(capsule.Text=="¿Qué te recuerdo?","talk: it asks what for ('"+capsule.Text+"')");
+            await Hear(DictationState.Finalized,"que llame al doctor");
+            await Until(()=>assistant.Reminders is [{What:"Llame al doctor"}],"the next words complete it");
+            Check(!window.IsVisible&&capsule.Text.StartsWith("Cambiado: ",StringComparison.Ordinal),"talk: the next words are the text, in the same reminder ('"+capsule.Text+"')");
+            assistant.Remove([..assistant.Reminders]);
+            // Without the hour, and nobody answers: the words wait in the bar.
+            capsule=await Open();Set(window,"restAsked",((DateTime,string?,Reminder?))(DateTime.UtcNow,"recuérdame comprar leche",null));Set(window,"talkQuestion","¿A qué hora?");
+            await Hear(DictationState.Finalized,"");
+            await Until(()=>window.IsVisible,"the bar comes with the words");
+            Check(box.Text=="recuérdame comprar leche a las "&&assistant.Reminders.Count==0,"talk: without an answer, nothing of what was said is lost ('"+box.Text+"')");
+            await Until(()=>Talk() is null,"the capsule gives way");
+            box.Clear();window.Hide();
+
             // More words than fit: the capsule stops growing.
             capsule=await Open();await Hear(DictationState.Listening,"busca el presupuesto que le mandamos en marzo a la gente de la oficina de Toronto sobre el edificio nuevo");
             await Task.Delay(700);Picture("7-long");

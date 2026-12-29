@@ -44,9 +44,23 @@ public static class VoiceOrders
         };
     }
 
+    /// <summary>A reminder that still has no text or no hour is given time to be thought; one that has both may still go on, «…y apagar la luz».</summary>
+    public const int UnfinishedPause = 3500, ReminderPause = 2200;
+
     /// <summary>Silence that ends the dictation, in milliseconds. A search may go on after a pause to think; an order that is
     /// already whole does not need the wait.</summary>
     public const int SearchPause = 1800, OpenEndedPause = 1200, WholePause = 700;
+
+    const int CalledPause = 1400, CalledLimit = 15000, CalledTalking = 30000, Limit = 58000, StillTalking = 2500;
+
+    /// <summary>The silence that ends it. With «Hey Scout» nobody holds anything and the room goes on, so a search waits less;
+    /// a phrase that was left halfway asks for more than a search and gets it either way.</summary>
+    public static int Silence(int pause, bool called) => called && pause <= SearchPause ? Math.Min(pause, CalledPause) : pause;
+
+    /// <summary>How long it may listen at most. With «Hey Scout» it is short because of the noise of the room, but whoever is
+    /// still saying words is not cut in the middle.</summary>
+    /// <param name="sinceWords">Milliseconds since the last new word.</param>
+    public static int Longest(bool called, long sinceWords) => !called ? Limit : sinceWords < StillTalking ? CalledTalking : CalledLimit;
 
     /// <summary>How long to wait after these words. An order that could still go on, «sube el brillo… al cien» or «abre Visual Studio… Code», waits a little more.</summary>
     public static int Pause(VoiceIntentResult order, IReadOnlyList<Hit> applications)
