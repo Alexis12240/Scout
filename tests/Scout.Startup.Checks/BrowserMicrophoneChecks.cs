@@ -125,6 +125,7 @@ internal static partial class Program
                 Check(await Reaches(()=>Is(MusicDucking.Left),12),"page: and the next one too");Tell("next one");
                 microphone.StopAndDrain();Check(await Reaches(()=>Is(1),8),"page: it comes back when Scout stops listening");
             }
+            view.CoreWebView2.Navigate(Page("song.html")); // The one above took its song away: the next check begins with the page as it was.
             try{await Case("music in a page of Scout","msedgewebview2",()=>Chrome("two","talk.html"));}finally{view.Dispose();window.Close();await Task.Delay(1500);}
 
             await Case("music in Chrome too","chrome",()=>Chrome("three","song.html","talk.html"),pauses:true);
