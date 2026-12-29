@@ -56,13 +56,18 @@ internal static partial class Program
             foreach(var sound in OtherSounds.Now())Console.WriteLine($"   {sound.Volume:0.000} playing={sound.Playing} speaking={sound.Speaking} {sound.Program}");
             foreach(var session in media.GetSessions())Console.WriteLine($"   media {session.SourceAppUserModelId} {session.GetPlaybackInfo().PlaybackStatus}");
         }
+        int failed=0;
+        void Check(bool ok,string text){if(ok)Program.Check(true,text);else{failed++;Console.WriteLine("FAIL "+text);}}
         async Task Case(string name,string program,Func<Process> open)
         {
-            float Volume()=>OtherSounds.Now().FirstOrDefault(sound=>sound.Playing&&sound.Program.Contains(program,StringComparison.OrdinalIgnoreCase))?.Volume??-1;
+            SoundSession? Song()=>OtherSounds.Now().FirstOrDefault(sound=>sound.Playing&&sound.Program.Contains(program,StringComparison.OrdinalIgnoreCase));
+            float Volume()=>Song()?.Volume??-1;
             var talking=open();
             try
             {
-                Check(await Reaches(()=>Math.Abs(Volume()-1)<.02f),$"browser, {name}: the music plays");Tell("before");
+                Check(await Reaches(()=>Song() is not null),$"browser, {name}: the music plays");
+                Song()!.Volume=1; // Windows remembers the one of another day.
+                Tell("before");
                 Check(await Reaches(()=>MicrophoneUsers.Now().Count>0),$"browser, {name}: Chrome takes the microphone");
                 var clock=Stopwatch.StartNew();
                 bool low=await Reaches(()=>Math.Abs(Volume()-MusicDucking.Left)<.02f,5);Tell("during");
@@ -88,5 +93,6 @@ internal static partial class Program
             await Case("music in Chrome too","chrome",()=>Chrome("three","song.html","talk.html"));
         }
         finally{MicrophoneUsers.Watch(false);OtherSounds.Music.Finish(TimeSpan.FromSeconds(2));}
+        Program.Check(failed==0,$"browser: {failed} failures");
     }
 }
