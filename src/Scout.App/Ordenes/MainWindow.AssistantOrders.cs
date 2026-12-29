@@ -101,9 +101,11 @@ public partial class MainWindow
                 return;
             case WidgetOrder.RemindWhen:
                 string ask=english?"At what time?":"¿A qué hora?";
-                if(!saidAloud||!Talking||!CanHearMore)LeaveForHour(asked.Value!);
+                // The dictation ends its sentences with a full stop.
+                string open=asked.Value!.TrimEnd(' ','.',',','…','?','!');
+                if(!saidAloud||!Talking||!CanHearMore)LeaveForHour(open);
                 Notify(ask);
-                if(saidAloud)AskRest(asked.Value!,null,ask);
+                if(saidAloud)AskRest(open,null,ask);
                 return;
             case WidgetOrder.RemindCancel:
                 var gone=assistant.Of(asked.Value!);

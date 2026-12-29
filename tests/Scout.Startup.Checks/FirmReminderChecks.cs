@@ -25,7 +25,7 @@ internal static partial class Program
             Check(window.TryWidgetOrder("Agrégale comprar pan.")&&await until(()=>assistant.Reminders is [{What:"Llamar a Ana y comprar pan"}]),"rest: or added to ("+notice.Text+")");
             Undo();Check(await until(()=>assistant.Reminders is [{What:"Llamar a Ana"}]),"rest: and each change undone");
             Nothing();
-            Check(window.TryWidgetOrder("Recuérdame comprar leche.")&&said("¿A qué hora?")&&assistant.Reminders.Count==0&&box.Text=="recuérdame comprar leche a las ","rest: without the hour it asks, and the words stay ("+notice.Text+", "+box.Text+")");
+            Check(window.TryWidgetOrder("Recuérdame comprar leche.")&&said("¿A qué hora?")&&assistant.Reminders.Count==0&&box.Text=="Recuérdame comprar leche a las ","rest: without the hour it asks, and the words stay ("+notice.Text+", "+box.Text+")");
             Check(window.TryWidgetOrder("A las ocho de la noche.")&&await until(()=>assistant.Reminders is [{What:"Comprar leche"} milk]&&milk.At.ToLocalTime().Hour==20),"rest: the hour alone completes it ("+notice.Text+")");
             Nothing();
             Check(window.TryWidgetOrder("Recuérdame en diez minutos.")&&window.TryWidgetOrder("Cancela el recordatorio.")&&await until(()=>assistant.Reminders.Count==0),"rest: another order is not taken for the text ("+notice.Text+")");
