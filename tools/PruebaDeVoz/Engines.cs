@@ -99,8 +99,8 @@ internal sealed unsafe class Tiny(string folder) : IEngine
         if (session == 0) throw new InvalidOperationException("TinyASR: " + Marshal.PtrToStringUTF8((nint)error));
         try
         {
-            float loudest = samples.Length == 0 ? 0 : samples.Max(Math.Abs), gain = Math.Min(20f, .5f / Math.Max(.015f, loudest));
-            float[] raised = [.. samples.Select(one => Math.Clamp(one * gain, -1f, 1f))];
+            var leveler = new VoiceLeveler();
+            float[] raised = [.. leveler.Append(samples), .. leveler.Flush()];
             var done = new System.Collections.Generic.List<string>();
             for (int at = 0; at < raised.Length; at += 1600)
             {

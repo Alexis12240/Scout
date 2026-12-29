@@ -19,9 +19,12 @@ internal static class Meaning
     static readonly OrderPlan Plans = new(name => VoiceOrders.Application(name, Installed) is not null);
     internal const string Search = "buscar";
 
+    /// <summary>As Scout leaves what it heard: the names, and what was corrected while speaking.</summary>
+    internal static string Fixed(string heard) => SpokenRepair.Clean(DictationText.FixOrders(heard, Applications), Applications);
+
     internal static string Of(string heard)
     {
-        string text = DictationText.ForSearch(DictationText.FixOrders(heard, Applications));
+        string text = DictationText.ForSearch(Fixed(heard));
         if (text.Length == 0) return "nada";
         if (Plans.Parse(text, Now) is { } plan) return "varias:" + string.Join("+", plan.Steps.Select(One)) + "@" + plan.At?.ToString("s");
         return One(text);

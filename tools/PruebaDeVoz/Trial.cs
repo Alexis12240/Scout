@@ -14,7 +14,7 @@ namespace Scout.VoiceTrial;
 /// <summary>Gives the same recordings to every engine and writes what each one got.</summary>
 internal static class Trial
 {
-    const string Today = "Kroko + Cohere", Other = "TinyASR + Cohere";
+    const string Today = "Kroko + Cohere", Other = "TinyASR + Cohere", Led = "Cohere con silencio delante";
 
     /// <param name="Cut">What Scout would have kept if it had stopped listening at a pause, or null when it waits.</param>
     sealed record Result(Phrase Phrase, Dictionary<string, string> Heard, Dictionary<string, double> Seconds, double Length, string? Cut);
@@ -44,6 +44,8 @@ internal static class Trial
                     var clock = Stopwatch.StartNew();
                     results[i].Heard[engine.Name] = (await engine.HearAsync(samples, token)).ReplaceLineEndings(" ").Trim();
                     results[i].Seconds[engine.Name] = clock.Elapsed.TotalSeconds;
+                    // Whether the first word is missed because the voice begins at once.
+                    if (engine is Cohere) results[i].Heard[Led] = (await engine.HearAsync([.. new float[Recordings.Rate / 2], .. samples], token)).ReplaceLineEndings(" ").Trim();
                     // With music there is no silence to measure.
                     if (ReferenceEquals(engine, kroko) && results[i].Phrase.Group != Phrases.Music)
                     {
@@ -57,7 +59,7 @@ internal static class Trial
             catch (Exception error) when (error is not OperationCanceledException)
             {
                 failed.Add($"{engine.Name}: {error.Message}");
-                foreach (var one in results) one.Heard.Remove(engine.Name);
+                foreach (var one in results) { one.Heard.Remove(engine.Name); if (engine is Cohere) one.Heard.Remove(Led); }
             }
         }
 
@@ -68,12 +70,12 @@ internal static class Trial
             void Join(string name, string live)
             {
                 if (one.Heard.TryGetValue(live, out string? first) && one.Heard.TryGetValue("Cohere", out string? second))
-                    one.Heard[name] = SecondHearing.Choose(DictationText.FixOrders(first, Meaning.Applications), DictationText.FixOrders(second, Meaning.Applications), Meaning.Understood);
+                    one.Heard[name] = SecondHearing.Choose(Meaning.Fixed(first), Meaning.Fixed(second), Meaning.Understood);
             }
         }
 
         tell("Listo", 1);
-        return Report(results, places, failed);
+        return Report(results, places, failed) + Beginning.Report([.. phrases.Select(one => (one.Id, recordings.Load(one.Id)))]) + await Task.Run(Beginning.Microphone, token);
     }
 
     /// <summary>The rule with which Scout stops listening by itself, over the volume it measured. Null when it reaches the end.</summary>
@@ -105,7 +107,7 @@ internal static class Trial
 
     static string Report(Result[] results, Dictionary<string, string> places, List<string> failed)
     {
-        string[] names = [.. new[] { "Kroko", "Cohere", "TinyASR", Today, Other }.Where(name => results.All(one => one.Heard.ContainsKey(name)))];
+        string[] names = [.. new[] { "Kroko", "Cohere", Led, "TinyASR", Today, Other }.Where(name => results.All(one => one.Heard.ContainsKey(name)))];
         var text = new StringBuilder();
         text.AppendLine(CultureInfo.InvariantCulture, $"PRUEBA DE VOZ DE SCOUT · {results.Length} de {Phrases.All.Length} frases");
         foreach (var one in places) text.AppendLine($"{one.Key}: {one.Value}");
