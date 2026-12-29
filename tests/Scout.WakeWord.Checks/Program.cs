@@ -30,6 +30,47 @@ void CheckThrows<TException>(Action action, string name) where TException : Exce
     throw new InvalidOperationException($"FAIL (expected {typeof(TException).Name}): {name}");
 }
 
+void CheckVoiceIsKeptEncrypted()
+{
+    string folder = Directory.CreateTempSubdirectory("scout-voice-").FullName, file = Path.Combine(folder, "settings.json");
+    const string voice = "{\"Name\":\"ñ\",\"Centroid\":[0.5,0.25]}";
+    bool Readable() => Directory.GetFiles(folder).Any(path => File.ReadAllText(path).Contains("Centroid", StringComparison.Ordinal));
+    try
+    {
+        // What earlier versions left: readable, in the settings, their backup and a damaged copy.
+        string before = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["IdentityVersion"] = 2, ["LiquidRefraction"] = true, ["WakeWordEnabled"] = true, ["WakeWordProfileJson"] = voice, ["MicrophoneId"] = "mic"
+        });
+        File.WriteAllText(file, before);
+        File.WriteAllText(file + ".bak", before);
+        File.WriteAllText(file + ".invalid-20261229000000", before[..^10]);
+        File.WriteAllText(file + ".invalid-20261229000001", before[..(before.IndexOf("Centroid", StringComparison.Ordinal) + 12)]);
+        Check(Readable(), "voice_readable_before");
+        var settings = ScoutSettings.Load(folder);
+        Check(settings.WakeWordProfileJson == voice && settings.WakeWordEnabled && settings.MicrophoneId == "mic", "voice_kept_without_training_again");
+        Check(!Readable() && Directory.GetFiles(folder).Length == 4, "voice_encrypted_in_every_copy");
+        string sealedText = File.ReadAllText(file);
+        settings = ScoutSettings.Load(folder);
+        Check(settings.WakeWordProfileJson == voice && File.ReadAllText(file) == sealedText, "voice_encrypted_only_once");
+        settings.Save(folder);
+        Check(!Readable() && ScoutSettings.Load(folder).WakeWordProfileJson == voice, "voice_encrypted_when_saved");
+        File.WriteAllText(file, "{broken");
+        Check(ScoutSettings.Load(folder).WakeWordProfileJson == voice && !Readable(), "voice_recovered_from_the_backup");
+
+        // From another account or computer it does not open: it is trained again and nothing else is lost.
+        File.WriteAllText(file, "{\"IdentityVersion\":2,\"MicrophoneId\":\"mic\",\"WakeWordProfileJson\":\"windows:AAAA\"}");
+        settings = ScoutSettings.Load(folder);
+        Check(settings.WakeWordProfileJson.Length == 0 && settings.MicrophoneId == "mic", "voice_of_another_account");
+    }
+    finally
+    {
+        Directory.Delete(folder, recursive: true);
+    }
+}
+
+CheckVoiceIsKeptEncrypted();
+
 // Synthetic 16 kHz two-syllable formant-modulated "Hey Scout" pattern:
 // Syllable 1 ("Hey"): mid-low F1 (~450 Hz) + high F2 (~2100 Hz) + breathy harmonic
 // Brief inter-syllable dip
