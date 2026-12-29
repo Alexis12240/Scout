@@ -15,6 +15,7 @@ internal static partial class Program
         void Check(bool right,string what){if(right)Program.Check(true,what);else{faults.Add(what);Console.WriteLine("FAIL "+what);}}
         async Task<bool> When(Func<bool> ready,int seconds=20){for(var end=DateTime.UtcNow.AddSeconds(seconds);DateTime.UtcNow<end;await Task.Delay(20))if(ready())return true;return ready();}
         object? motion=Application.Current.Resources["UseAnimations"];Application.Current.Resources["UseAnimations"]=true;
+        if(!window.IsVisible)Call(window,"ShowScout");
         await Started(window);
         var settings=(ScoutSettings)Get(window,"settings")!;bool semantic=settings.SemanticEnabled;settings.SemanticEnabled=false;
         ((TextBox)Get(window,"QueryBox")!).Clear();
@@ -34,6 +35,7 @@ internal static partial class Program
         async Task Leave(){Call(window,"LeaveScout");await When(()=>!window.IsVisible);await Task.Delay(300);}
         try
         {
+            await Leave();
             for(int i=0;i<3;i++){await Show("bar warm "+i);await Leave();}
             // What a search by meaning leaves in memory.
             var held=Enumerable.Range(0,24).Select(_=>{var piece=new byte[4<<20];Array.Fill(piece,(byte)1);return piece;}).ToArray();
