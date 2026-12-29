@@ -221,6 +221,9 @@ static class RangeChecks
         using (var reader = plan.ExecuteReader()) while (reader.Read()) details.Add(reader.GetString(3));
         check(details.Count > 0 && details.All(d => !d.StartsWith("SCAN", StringComparison.Ordinal)),
             "Range: the sweep's unchanged lookup seeks indexes (" + string.Join(" | ", details) + ")");
+        // A new catalogue has no statistics: seeking the root there reads every location per file.
+        check(details.Any(d => d.StartsWith("SEARCH l ", StringComparison.Ordinal) && d.Contains("(path=?)", StringComparison.Ordinal)),
+            "Range: the sweep's unchanged lookup reaches the location by its path, also without statistics");
         // Evidence for the report: the historical form without the NOCASE term.
         plan.CommandText = "EXPLAIN QUERY PLAN " + IndexStore.UnchangedMetadataSql.Replace("f.path=$p AND f.path=$p COLLATE BINARY", "f.path=$p COLLATE BINARY");
         var legacy = new List<string>();

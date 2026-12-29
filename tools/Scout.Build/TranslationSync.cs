@@ -67,7 +67,7 @@ internal static class TranslationSync
         }
 
         string jsonPath = Path.Combine(repoRoot, "src", "Scout.Core", "Localization", "translations.json");
-        string csPath = Path.Combine(repoRoot, "src", "Scout.Core", "UiStrings.cs");
+        string csPath = Path.Combine(repoRoot, "src", "Scout.Core", "Textos", "UiStrings.cs");
         string docPath = Path.Combine(repoRoot, "docs", "TRADUCCIONES.md");
 
         TranslationCatalog catalog;
@@ -95,7 +95,7 @@ internal static class TranslationSync
             string actualCs = File.Exists(csPath) ? NormalizeNewlines(File.ReadAllText(csPath, Encoding.UTF8)) : "";
             if (!string.Equals(actualCs, expectedCs, StringComparison.Ordinal))
             {
-                throw new InvalidOperationException("src/Scout.Core/UiStrings.cs no coincide con translations.json. Ejecuta: dotnet run --project tools/Scout.Build -- sync-translations");
+                throw new InvalidOperationException("src/Scout.Core/Textos/UiStrings.cs no coincide con translations.json. Ejecuta: dotnet run --project tools/Scout.Build -- sync-translations");
             }
             if (File.Exists(docPath))
             {
