@@ -11,16 +11,16 @@ using Scout.Core;
 
 internal static partial class Program
 {
-    /// <summary>Nine pages, and what is looked for only in the sixth, past its middle.</summary>
+    /// <summary>Nine pages, and what is looked for only in the sixth, past its middle. In letters thick enough to be told from the paper when the page is small.</summary>
     static void WriteFar(string path)
     {
         var writer = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
-        var font = writer.AddStandard14Font(UglyToad.PdfPig.Fonts.Standard14Fonts.Standard14Font.Helvetica);
+        var font = writer.AddStandard14Font(UglyToad.PdfPig.Fonts.Standard14Fonts.Standard14Font.HelveticaBold);
         for (int number = 1; number <= 9; number++)
         {
             var page = writer.AddPage(UglyToad.PdfPig.Content.PageSize.A4);
             for (int i = 0; i < 45; i++)
-                page.AddText(number == 6 && i == 26 ? "El topacio azul se guarda en la caja del taller." : $"Renglon {i + 1} de la hoja {number}, sin novedad en el turno.", 10, new UglyToad.PdfPig.Core.PdfPoint(60, 800 - i * 17), font);
+                page.AddText(number == 6 && i == 26 ? "El topacio azul se guarda en la caja del taller." : $"Renglon {i + 1} de la hoja {number}, sin novedad en el turno.", 15, new UglyToad.PdfPig.Core.PdfPoint(60, 800 - i * 17), font);
         }
         File.WriteAllBytes(path, writer.Build());
     }
