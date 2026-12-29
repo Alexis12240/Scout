@@ -13,11 +13,17 @@ public sealed class PlaybackCanceller
     const int Hop = 256, Size = Hop * 2, Bins = Hop + 1, Parts = 20;
     /// <summary>What is playing arrives a little after the microphone that hears it: the microphone waits this long.</summary>
     const int Wait = 768;
+    /// <summary>With the computer busy it may arrive later. The microphone waits up to this long for it: without it the song
+    /// stays, and what was learnt of the room is spoiled for a second.</summary>
+    const int Late = 4800;
     const int Kept = Rate * 2;
     /// <summary>How much of what it knows it still believes a moment later. With more, a small jump in the sound of Windows
     /// took seconds to be learnt; with less, a voice over the song spoils it.</summary>
     const float Keep = .998f;
     const float Unsure = .1f;
+    /// <summary>How much of what is left counts as somebody talking, which stops the learning. Part of it is the song itself:
+    /// counting it whole, it took three seconds to follow a song that came back a little earlier or later.</summary>
+    const float Talking = .5f;
     /// <summary>Arrivals looked at to know when a sample was heard: the earliest is the one nobody delayed.</summary>
     const int Arrivals = 24;
 
@@ -106,7 +112,7 @@ public sealed class PlaybackCanceller
         }
     }
 
-    /// <summary>What the microphone heard until now, without what was playing. It comes out about 50 ms later.</summary>
+    /// <summary>What the microphone heard until now, without what was playing. It comes out about 50 ms later, and more only while a piece of what plays is missing.</summary>
     public float[] Hear(ReadOnlySpan<float> microphone, double now)
     {
         lock (sync)
@@ -125,6 +131,16 @@ public sealed class PlaybackCanceller
             Place((long)Math.Round(now * Rate) - heardCount);
 
             int blocks = Math.Max(0, waitingCount - Wait) / Hop;
+            for (int b = 0; b < blocks; b++)
+            {
+                long ends = start!.Value + taken + ((b + 1) * Hop);
+                // Long after the last piece nothing is playing any more: there is nothing to wait for.
+                if (ends > playedUntil && ends <= playedUntil + Late && waitingCount - (b * Hop) < Late)
+                {
+                    blocks = b;
+                }
+            }
+
             var clean = new float[blocks * Hop];
             for (int b = 0; b < blocks; b++)
             {
@@ -239,7 +255,7 @@ public sealed class PlaybackCanceller
         for (int k = 0; k < Bins; k++)
         {
             voice[k] = (.8f * voice[k]) + (.2f * Power(error[k]));
-            total[k] = voice[k] + 1e-6f;
+            total[k] = (Talking * voice[k]) + 1e-6f;
         }
 
         for (int p = 0; p < Parts; p++)

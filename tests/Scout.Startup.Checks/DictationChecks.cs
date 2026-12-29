@@ -209,22 +209,29 @@ internal static partial class Program
             Compare(clean?"scout":"scout-plain",alone.StopAndDrain(),.88);
         }
         // The cable takes to the microphone what plays, so without what plays almost nothing must be left.
-        var known=new PlaybackCanceller();double before=0,left=0;
-        using(new PlaybackTap((sound,at)=>known.Play(sound,at)))
-        using(var raw=new NAudio.CoreAudioApi.WasapiCapture())
+        // Also with every processor busy, when what plays arrives late.
+        foreach(bool busy in new[]{false,true})
         {
-            int count=0;
-            raw.DataAvailable+=(_,e)=>
+            var known=new PlaybackCanceller();double before=0,left=0;
+            using var done=new CancellationTokenSource();
+            if(busy)for(int i=0;i<Environment.ProcessorCount;i++)new Thread(()=>{while(!done.IsCancellationRequested)Thread.SpinWait(1000);}){IsBackground=true}.Start();
+            using(new PlaybackTap((sound,at)=>known.Play(sound,at)))
+            using(var raw=new NAudio.CoreAudioApi.WasapiCapture())
             {
-                double now=PlaybackTap.Now;var heard=PcmAudioResampler.ResampleFloat32BytesTo16kMono(e.Buffer.AsSpan(0,e.BytesRecorded),raw.WaveFormat.SampleRate,raw.WaveFormat.Channels);
-                foreach(float sample in heard)before+=count>16000*(seconds+2)?sample*sample:0;
-                foreach(float sample in known.Hear(heard,now))left+=count>16000*(seconds+2)?sample*sample:0;
-                count+=heard.Length;
-            };
-            raw.StartRecording();await Play();await Play();raw.StopRecording();
+                int count=0;
+                raw.DataAvailable+=(_,e)=>
+                {
+                    double now=PlaybackTap.Now;var heard=PcmAudioResampler.ResampleFloat32BytesTo16kMono(e.Buffer.AsSpan(0,e.BytesRecorded),raw.WaveFormat.SampleRate,raw.WaveFormat.Channels);
+                    foreach(float sample in heard)before+=count>16000*(seconds+2)?sample*sample:0;
+                    foreach(float sample in known.Hear(heard,now))left+=count>16000*(seconds+2)?sample*sample:0;
+                    count+=heard.Length;
+                };
+                raw.StartRecording();await Play();await Play();raw.StopRecording();
+            }
+            done.Cancel();
+            double less=10*Math.Log10(left/Math.Max(before,1e-9));Console.WriteLine($"microphone without what plays: {less:0.0} dB{(busy?", with the computer busy":"")}");
+            Check(before>1&&less<-15,$"microphone sound: what Windows plays is taken away{(busy?" with the computer busy":"")} ({less:0.0} dB, {before:0.0})");
         }
-        double less=10*Math.Log10(left/Math.Max(before,1e-9));Console.WriteLine($"microphone without what plays: {less:0.0} dB");
-        Check(before>1&&less<-15,$"microphone sound: what Windows plays is taken away ({less:0.0} dB, {before:0.0})");
         await MusicGoesDown(wave);
         void Compare(string name,float[] heard,double least)
         {

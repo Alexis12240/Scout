@@ -677,16 +677,21 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
         heard[i] = echo + voice[i] + (Noise() * .0005f);
     }
 
-    float[] Run(bool told)
+    float[] Run(bool told, bool busy = false)
     {
         var canceller = new PlaybackCanceller();
         var late = new Random(3);
         List<float> clean = [];
-        int givenMicrophone = 0;
+        int givenMicrophone = 0, givenSong = 0;
         for (int i = 0; i < song.Length; i += 160)
         {
-            bool quiet = i >= rate * 6 && i < rate * 8;
-            if (told && !quiet) canceller.Play(song.AsSpan(i, 160), 100 + ((i + (late.NextDouble() * 12)) / rate));
+            // With the computer busy, twice every second what plays arrives up to 150 ms late, all at once.
+            for (; told && givenSong <= i && !(busy && i % (rate / 2) < 2400); givenSong += 160)
+            {
+                bool quiet = givenSong >= rate * 6 && givenSong < rate * 8;
+                if (!quiet) canceller.Play(song.AsSpan(givenSong, 160), 100 + ((givenSong + (late.NextDouble() * 12)) / rate));
+            }
+
             // The microphone arrives in pieces of 50 ms, up to 15 ms late.
             if (i + 160 - givenMicrophone < 800) continue;
             clean.AddRange(canceller.Hear(heard.AsSpan(givenMicrophone, 800), 100 + ((i + 160) / (double)rate) + (late.NextDouble() * .015)));
@@ -706,6 +711,8 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     float[] without = Run(told: true), untouched = Run(told: false);
     Check(Left(without, 4, 5.8) < -12, $"song_is_taken_away ({Left(without, 4, 5.8):0.0} dB)");
     Check(Left(without, 10, 11) < -12, $"song_is_taken_away_after_a_pause ({Left(without, 10, 11):0.0} dB)");
+    float[] busy = Run(told: true, busy: true);
+    Check(Left(busy, 4, 5.8) < -12 && Left(busy, 10, 11) < -12, $"song_is_taken_away_with_the_computer_busy ({Left(busy, 4, 5.8):0.0} dB, {Left(busy, 10, 11):0.0} dB)");
     double same = 0, own = 0, given = 0;
     for (int i = rate * 11; i < rate * 12; i++) { same += without[i] * voice[i]; own += voice[i] * voice[i]; given += without[i] * without[i]; }
     Check(same / Math.Sqrt(own * given) > .9 && same / own is > .8 and < 1.2, $"voice_over_the_song_stays ({same / Math.Sqrt(own * given):0.00}, {same / own:0.00})");
