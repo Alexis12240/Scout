@@ -32,6 +32,7 @@ jobs:
       - name: Build what there was
         run: |
           git worktree add ../antes e45adb51
+          Copy-Item tests/Scout.Startup.Checks/WindowPace.cs ../antes/tests/Scout.Startup.Checks/WindowPace.cs
           dotnet build ../antes/tests/Scout.Startup.Checks -c Release -v q
       - name: Before 1
         shell: pwsh
