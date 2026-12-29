@@ -4,17 +4,34 @@
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
   <ItemGroup><ProjectReference Include="../../src/Scout.Core/Scout.Core.csproj" /></ItemGroup>
   <ItemGroup>
-    <Compile Include="../../src/Scout.App/HotkeyRegistrations.cs" Link="HotkeyRegistrations.cs" />
-    <Compile Include="../../src/Scout.App/ResultPublisher.cs" Link="ResultPublisher.cs" />
-    <Compile Include="../../src/Scout.App/LauncherBestMatchRow.cs" Link="LauncherBestMatchRow.cs" />
-    <Compile Include="../../src/Scout.App/ScoutTimer.cs" Link="ScoutTimer.cs" />
-    <Compile Include="../../src/Scout.App/MusicOrder.cs" Link="MusicOrder.cs" />
-    <Compile Include="../../src/Scout.App/OwnWidgets.cs" Link="OwnWidgets.cs" />
-    <Compile Include="../../src/Scout.App/ResultRefreshScheduler.cs" Link="ResultRefreshScheduler.cs" />
-    <Compile Include="../../src/Scout.App/LauncherSurface.cs" Link="LauncherSurface.cs" />
-    <Compile Include="../../src/Scout.App/NearName.cs" Link="NearName.cs" />
-    <Compile Include="../../src/Scout.App/SearchTiming.cs" Link="SearchTiming.cs" />
-    <Compile Include="../../src/Scout.App/LauncherQueryPlan.cs" Link="LauncherQueryPlan.cs" />
+    <Compile Include="../../src/Scout.App/Atajos/HotkeyRegistrations.cs" Link="HotkeyRegistrations.cs" />
+    <Compile Include="../../src/Scout.App/Busqueda/ResultPublisher.cs" Link="ResultPublisher.cs" />
+    <Compile Include="../../src/Scout.App/Busqueda/LauncherBestMatchRow.cs" Link="LauncherBestMatchRow.cs" />
+    <Compile Include="../../src/Scout.App/Widgets/ScoutTimer.cs" Link="ScoutTimer.cs" />
+    <Compile Include="../../src/Scout.App/Musica/MusicOrder.cs" Link="MusicOrder.cs" />
+    <Compile Include="../../src/Scout.App/Musica/OwnMusic.cs" Link="OwnMusic.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/OpenApps.cs" Link="OpenApps.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/NewestFile.cs" Link="NewestFile.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/WidgetOrders.Assistant.cs" Link="WidgetOrders.Assistant.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/ReminderText.cs" Link="ReminderText.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/GeneralQuestion.cs" Link="GeneralQuestion.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/OrderPlan.cs" Link="OrderPlan.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/OrderGuess.cs" Link="OrderGuess.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/OrderFollow.cs" Link="OrderFollow.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/OrderModes.cs" Link="OrderModes.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/Reminders.cs" Link="Reminders.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/ReminderWake.cs" Link="ReminderWake.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/DateAnswers.cs" Link="DateAnswers.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/WidgetOrders.Places.cs" Link="WidgetOrders.Places.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/WidgetOrders.Files.cs" Link="WidgetOrders.Files.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/WidgetOrders.cs" Link="WidgetOrders.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/WidgetOrders.Commands.cs" Link="WidgetOrders.Commands.cs" />
+    <Compile Include="../../src/Scout.App/Widgets/OwnWidgets.cs" Link="OwnWidgets.cs" />
+    <Compile Include="../../src/Scout.App/Busqueda/ResultRefreshScheduler.cs" Link="ResultRefreshScheduler.cs" />
+    <Compile Include="../../src/Scout.App/Busqueda/LauncherSurface.cs" Link="LauncherSurface.cs" />
+    <Compile Include="../../src/Scout.App/Busqueda/NearName.cs" Link="NearName.cs" />
+    <Compile Include="../../src/Scout.App/Busqueda/SearchTiming.cs" Link="SearchTiming.cs" />
+    <Compile Include="../../src/Scout.App/Busqueda/LauncherQueryPlan.cs" Link="LauncherQueryPlan.cs" />
     <Compile Include="../../src/Scout.App/Glass/TrackLine.cs" Link="TrackLine.cs" />
     <Compile Include="../../src/Scout.App/Glass/Spring.cs" Link="Spring.cs" />
   </ItemGroup>

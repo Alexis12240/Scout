@@ -3,8 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text.Json;
-using System.Windows.Interop;
-using System.Windows.Threading;
+using Scout.KeyBridge.Loop;
 using Scout.Shell;
 namespace Scout.KeyBridge;
 
@@ -12,7 +11,7 @@ internal static class Program
 {
     internal const int UnacknowledgedTapThreshold=4;
     internal sealed record Configuration(string Sid,string Client);
-    static HwndSource? source;
+    static MessageWindow? source;
     static WindowsKey? capture;
     static Task lastCaptureTeardown=Task.CompletedTask;
     static DispatcherTimer? pollTimer;
@@ -62,8 +61,7 @@ internal static class Program
             if(config.Sid!=ScoutKeyBridgeProtocol.Sid||!Path.IsPathFullyQualified(config.Client))return 3;
             clientExecutable=config.Client;
             using var mutex=new Mutex(true,@"Local\Scout.KeyBridge."+ScoutKeyBridgeProtocol.Scope(config.Sid),out bool created);if(!created)return 0;
-            var parameters=new HwndSourceParameters("Scout.KeyBridge.v1"){ParentWindow=new IntPtr(-3),WindowStyle=0};
-            using var receiver=new HwndSource(parameters);source=receiver;receiver.AddHook(Message);
+            using var receiver=new MessageWindow("Scout.KeyBridge.v1",Message);source=receiver;
             if(!ChangeWindowMessageFilterEx(receiver.Handle,ScoutKeyBridgeProtocol.Message,1,IntPtr.Zero)||!ChangeWindowMessageFilterEx(receiver.Handle,ScoutKeyBridgeProtocol.ActivationTargetMessage,1,IntPtr.Zero))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
             var timer=pollTimer=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(250)};
             timer.Tick+=(_,_)=>Poll();timer.Start();
@@ -142,7 +140,7 @@ internal static class Program
         }
         // Never queue Ping bursts while the client UI is unresponsive or resuming from sleep; wait until it pumps again.
         if(capture is null&&DateTime.UtcNow-lastPing>TimeSpan.FromSeconds(1)&&ScoutKeyBridgeProtocol.IsResponsive(client))
-        {lastPing=DateTime.UtcNow;ScoutKeyBridgeProtocol.PostMessage(client,ScoutKeyBridgeProtocol.Message,ScoutKeyBridgeProtocol.Packet(ScoutKeyBridgeProtocol.Ping,4),source!.Handle);}
+        {lastPing=DateTime.UtcNow;ScoutKeyBridgeProtocol.PostMessage(client,ScoutKeyBridgeProtocol.Message,ScoutKeyBridgeProtocol.Packet(ScoutKeyBridgeProtocol.Ping,ScoutKeyBridgeProtocol.HoldProtocol),source!.Handle);}
         if(pollTimer is not null)
         {
             var desired=capture is not null&&Volatile.Read(ref tapsSent)<=Volatile.Read(ref tapsDelivered)?TimeSpan.FromSeconds(1):TimeSpan.FromMilliseconds(250);
@@ -171,7 +169,7 @@ internal static class Program
             try{binding=new TapBinding(client,source!.Handle,pid);binding.RetainIdentity();}
             catch(Exception error)when(error is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception){return IntPtr.Zero;}
             Volatile.Write(ref tapBinding,binding);
-            try{registeredShortcut=new ScoutRegisteredShortcut(source!.Handle,13490,DeliverTap);capture=new WindowsKey(Tapped);}
+            try{registeredShortcut=new ScoutRegisteredShortcut(source!.Handle,13490,DeliverTap);capture=new WindowsKey(Tapped,hold:ScoutKeyBridgeProtocol.Value(wParam)==1?Held:null);}
             catch(Exception error)
             {
                 Trace.TraceError("Scout key bridge capture: "+error.GetType().Name);
@@ -184,6 +182,12 @@ internal static class Program
         return new IntPtr(1);
     }
     static void Tapped()=>Volatile.Read(ref registeredShortcut)?.Dispatch();
+    static void Held(Scout.Core.WindowsHold step)
+    {
+        if(Volatile.Read(ref tapBinding) is not {} binding)return;
+        int operation=step switch{Scout.Core.WindowsHold.Started=>ScoutKeyBridgeProtocol.HoldStarted,Scout.Core.WindowsHold.Released=>ScoutKeyBridgeProtocol.HoldReleased,_=>ScoutKeyBridgeProtocol.HoldBroken};
+        ScoutKeyBridgeProtocol.PostMessage(binding.Client,ScoutKeyBridgeProtocol.Message,ScoutKeyBridgeProtocol.Packet(operation),binding.Sender);
+    }
     static void DeliverTap(int timestamp)
     {
         // This callback is entered through an OS-generated WM_HOTKEY, not the
