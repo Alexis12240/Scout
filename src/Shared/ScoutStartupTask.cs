@@ -85,7 +85,7 @@ internal static class ScoutStartupTask
         }
         catch(Exception error)when(error is XmlException or ArgumentException or InvalidOperationException or NotSupportedException){return false;}
     }
-    static bool IsCurrentUser(string? value,string userSid)
+    internal static bool IsCurrentUser(string? value,string userSid)
     {
         if(value==userSid)return true;
         if(string.IsNullOrEmpty(value)||!OperatingSystem.IsWindows())return false;

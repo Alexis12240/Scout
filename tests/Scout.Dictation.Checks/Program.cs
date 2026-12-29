@@ -57,6 +57,14 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     Check(new DictationOptions(Language: "en").NormalizedLanguage() == "en", "options_lang_en");
     Check(new DictationOptions(Language: "fr").NormalizedLanguage() == "fr", "options_lang_valid_iso");
     Check(new DictationOptions(Language: "es-MX;rm").NormalizedLanguage() == "auto", "options_lang_invalid_fallback_auto");
+    Check(new DictationOptions(LiveLanguage: "es").NormalizedLiveLanguage() == "es", "options_live_lang_assumed_when_auto");
+    Check(new DictationOptions(LiveLanguage: "es").NormalizedLanguage() == "auto", "options_final_lang_still_auto");
+    Check(new DictationOptions(Language: "en", LiveLanguage: "es").NormalizedLiveLanguage() == "en", "options_live_lang_chosen_wins");
+    Check(new DictationOptions().NormalizedLiveLanguage() == "auto", "options_live_lang_unknown_auto");
+    Check(new DictationOptions(LiveLanguage: "es").NormalizedFinalLanguage() == "auto-es", "options_final_lang_spanish_or_english");
+    Check(new DictationOptions(Language: "es", LiveLanguage: "en").NormalizedFinalLanguage() == "es", "options_final_lang_chosen_wins");
+    Check(new DictationOptions().NormalizedFinalLanguage() == "auto", "options_final_lang_unknown_auto");
+    Check(DictationText.ForSearch(" Busca Spotify. ") == "Busca Spotify" && DictationText.ForSearch("¿Qué hora es?") == "¿Qué hora es?", "search_text_without_full_stop");
     Check(new DictationOptions(MaxUtteranceSeconds: 500).EffectiveMaxUtteranceSeconds == 120, "options_max_utterance_clamped_high");
     Check(new DictationOptions(MaxUtteranceSeconds: -5).EffectiveMaxUtteranceSeconds == 60, "options_max_utterance_nonpositive_defaults");
 }
@@ -548,6 +556,100 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
 
     var opts = new DictationOptions(Language: "es", InitialPrompt: prompt);
     Check(opts.InitialPrompt == prompt, "dictation_options_carries_initial_prompt");
+}
+
+// ============================================================================
+// 9. Live dictation: names of applications and level of the voice
+// ============================================================================
+{
+    string[] apps = ["Spotify", "Bloc de notas", "Word", "WhatsApp", "Visual Studio Code", "Fotos", "Antigravity", "PowerPoint"];
+    string Fix(string text) => DictationText.FixAppNames(text, apps);
+    Check(Fix("Abre Spotific") == "Abre Spotify", "names_after_open");
+    Check(Fix("Abre el blog de notas") == "Abre el Bloc de notas", "names_with_article_and_several_words");
+    Check(Fix("Reproduce hasta la raíz en Spotific") == "Reproduce hasta la raíz en Spotify", "names_after_last_in");
+    Check(Fix("Busca fotos de cocodrilo") == "Busca fotos de cocodrilo", "names_never_change_a_search");
+    Check(Fix("Busca el blog de notas") == "Busca el blog de notas", "names_only_where_an_app_is_named");
+    Check(Fix("Abre la carpeta de descargas") == "Abre la carpeta de descargas", "names_unknown_left_alone");
+    Check(Fix("Abre spotify") == "Abre spotify", "names_already_right_left_alone");
+    foreach (string heard in new[] { "Abre anti gravity", "Abre anti-gravity", "Abre antigarity", "Abre antigraviti", "Abre antigravite", "Abre antiguavidy" })
+        Check(Fix(heard) == "Abre Antigravity", $"names_by_ear ({heard} -> {Fix(heard)})");
+    Check(Fix("Abre guasap") == "Abre WhatsApp" && Fix("Abre watsap") == "Abre WhatsApp" && Fix("Abre Espotifai") == "Abre Spotify" && Fix("Abre Power Points") == "Abre PowerPoint", "names_as_they_sound_in_spanish");
+    Check(Fix("Quiero que abras Spotific") == "Quiero que abras Spotify" && Fix("Oye Scout, abre Spotific") == "Oye Scout, abre Spotify" && Fix("¿Puedes abrir el blog de notas") == "¿Puedes abrir el Bloc de notas", "names_after_a_longer_order");
+    Check(Fix("Abre antigraviti por favor") == "Abre Antigravity por favor", "names_before_please");
+    string[] known = [.. apps, "Google Chrome", "Claude", "ChatGPT", "Microsoft Edge", "Gmail", "Notion", "Excel", "Discord", "YouTube Music", "Configuración"];
+    foreach (var (said, name) in new[]
+    {
+        ("Abre crom", "Google Chrome"), ("Abre cloud", "Claude"), ("Abre clo", "Claude"), ("Abre Chat GTT", "ChatGPT"), ("Abre chat que PT", "ChatGPT"), ("Abre Guasa", "WhatsApp"), ("Abre nauson", "Notion"), ("Abre yimeil", "Gmail"),
+        ("A ver WhatsApp", "WhatsApp"), ("Ahora Spotific", "Spotify"), ("Pobre Wor", "Word"), ("Aure antiguabity", "Antigravity"), ("Abrecrom", "Google Chrome"), ("Quiero que gabras Excel", "Excel"), ("Abe Google Com", "Google Chrome"), ("Abre yutub music", "YouTube Music")
+    })
+        Check(DictationText.FixAppNames(said, known) == "Abre " + name, $"names_said_in_english ({said} -> {DictationText.FixAppNames(said, known)})");
+    foreach (string said in new[] { "Abre Chrome", "Abre edge", "A ver si llueve", "Ahora vuelvo", "A ver", "Ahora la tarea de cálculo", "Abre el documento", "Abre notas de clase", "Busca Chrome", "Pobre gente", "Quiero que hables con Juan", "Abrebotellas", "Abreviaturas", "Abre la nube" })
+        Check(DictationText.FixAppNames(said, known) == said, $"names_not_named ({said} -> {DictationText.FixAppNames(said, known)})");
+    Check(Fix("Quiero que abra santigravity") == "Quiero que abra Antigravity" && Fix("Quiero que abra santi gravite") == "Quiero que abra Antigravity" && Fix("Quiero que abra Spotify") == "Quiero que abra Spotify", "names_joined_to_the_verb");
+    Check(Fix("Abre la gravedad") == "Abre la gravedad" && Fix("Abre palabra") == "Abre palabra", "names_far_away_left_alone");
+    foreach (var (said, meant) in new[]
+    {
+        ("Recuerdan en media hora sacar la ropa", "Recuérdame en media hora sacar la ropa"), ("y acuérdame en un minuto poner pausa", "Recuérdame en un minuto poner pausa"),
+        ("Recuerda mí poner pausa dentro de un minuto", "Recuérdame poner pausa dentro de un minuto"), ("Recuérdame media hora sacar la ropa", "Recuérdame en media hora sacar la ropa"),
+        ("Recuerdamente en un minuto poner pausa", "Recuérdame en un minuto poner pausa"), ("Con un recordatorio en veinte minutos para salir", "Pon un recordatorio en veinte minutos para salir"),
+        ("Recuérdame dentro de un minuto poner pausa", "Recuérdame dentro de un minuto poner pausa")
+    })
+        Check(DictationText.FixOrders(said, apps) == meant, $"reminder_misheard ({said} -> {DictationText.FixOrders(said, apps)})");
+    foreach (string said in new[] { "Recuerdan a mi abuela", "Con un recordatorio basta", "Recuerda de quién es", "Busca acuerdo en un minuto", "Recuerda no poner pausa en un minuto" })
+        Check(DictationText.FixOrders(said, apps) == said, $"reminder_not_asked ({said} -> {DictationText.FixOrders(said, apps)})");
+    Check(Fix("Abre") == "Abre" && Fix("") == "" && DictationText.FixAppNames("Abre Spotific", []) == "Abre Spotific", "names_nothing_to_fix");
+
+    var random = new Random(3);
+    var quiet = Enumerable.Range(0, 16000 * 2 + 700).Select(i => MathF.Sin(i * .05f) * .03f * (random.NextSingle() * .2f + .8f)).ToArray();
+    float[] Level(params int[] pieces)
+    {
+        var leveler = new VoiceLeveler();
+        var all = new List<float>();
+        int at = 0;
+        foreach (int piece in pieces) { all.AddRange(leveler.Append(quiet.AsSpan(at, piece))); at += piece; }
+        all.AddRange(leveler.Append(quiet.AsSpan(at)));
+        all.AddRange(leveler.Flush());
+        return [.. all];
+    }
+    float[] whole = Level();
+    Check(whole.Length == quiet.Length, "leveler_keeps_every_sample");
+    Check(whole.Max(Math.Abs) is > .4f and < .6f, $"leveler_raises_a_quiet_voice (peak={whole.Max(Math.Abs):0.00})");
+    Check(whole.AsSpan().SequenceEqual(Level(1, 4799, 1600, 333)), "leveler_same_result_in_any_pieces");
+    var loud = new VoiceLeveler();
+    loud.Append(quiet.AsSpan(0, 16000));
+    Check(loud.Append(Enumerable.Range(0, 1600).Select(i => MathF.Sin(i * .05f) * .9f).ToArray()).Max(Math.Abs) <= .6f, "leveler_sudden_loud_word_not_cut");
+    Check(new VoiceLeveler().Append(new float[1600]).All(sample => sample == 0f), "leveler_silence_stays_silence");
+}
+
+// ============================================================================
+// 10. Live dictation: when it is used
+// ============================================================================
+{
+    var model = ModelCatalog.SpanishDictation;
+    Check(model.TotalBytes == model.Bytes + model.Parts.Sum(part => part.Bytes) && model.Parts.Count == 3, "live_model_counts_all_its_files");
+    Check(new[] { model }.Concat(model.Parts).All(file => file.Sha256.Length == 64 && file.Url!.Contains("/resolve/20cf7a4921613397841d31168796cade5b866585/", StringComparison.Ordinal))
+        && new[] { model }.Concat(model.Parts).Select(file => file.File).Distinct().Count() == 4, "live_model_files_pinned_and_distinct");
+    var live = new LiveSpeechModel(new("a", "1"), new("b", "2"), new("c", "3"), new("d", "4"));
+    var init = new DictationWorkerInit("", "", "", "", null, null, [], false, -1, 1, 300, Live: live);
+    Check(DictationFraming.DecodeInit(DictationFraming.EncodeInit(init)).Live == live, "live_model_travels_to_the_voice_process");
+}
+
+// ============================================================================
+// 11. The phrase is heard again by a larger engine
+// ============================================================================
+{
+    string[] apps = ["Spotify", "WhatsApp"];
+    string Heard(string live, string careful) => SecondHearing.Choose(live, careful, text => VoiceOrders.Understood(text, apps));
+    Check(VoiceOrders.Understood("Abre Spotify.", apps) && VoiceOrders.Understood("sube el volumen al 70", apps), "again_orders_are_understood");
+    Check(!VoiceOrders.Understood("abre Photoshop", apps) && !VoiceOrders.Understood("contrato de la renta", apps), "again_what_is_not_there_or_not_an_order_is_not");
+    Check(Heard("abre es potifai", "Abre Spotify.") == "Abre Spotify.", "again_the_order_it_heard_wins");
+    Check(Heard("abre Spotify", "Ahora es por ti.") == "abre Spotify", "again_an_order_is_not_lost_to_a_made_up_phrase");
+    Check(Heard("busca a natalia la fourcade", "Busca a Natalia Lafourcade.") == "Busca a Natalia Lafourcade.", "again_names_are_corrected");
+    Check(Heard("contrato de la renta", "Gracias por ver el video.") == "contrato de la renta", "again_a_phrase_from_noise_is_not_believed");
+    Check(Heard("", "Abre Spotify.") == "" && Heard("fotos de la playa", " ") == "fotos de la playa" && Heard("fotos", null!) == "fotos", "again_without_one_of_them_the_live_one_counts");
+    var model = ModelCatalog.CarefulHearing;
+    var files = new[] { model }.Concat(model.Parts).ToArray();
+    Check(files.All(file => file.Sha256.Length == 64 && file.Url!.StartsWith("https://", StringComparison.Ordinal) && !file.Url.Contains("/main/", StringComparison.Ordinal)) && files.Select(file => file.File).Distinct().Count() == 3 && files.All(file => file.Bytes <= model.Bytes), "again_model_files_pinned_and_the_largest_shows_progress");
 }
 
 Console.WriteLine($"Scout.Dictation.Checks: {passed}/{passed} passed.");

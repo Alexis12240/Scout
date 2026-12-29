@@ -127,6 +127,7 @@ try
     Check(HybridSearch.Fuse("red car",phrases,[],[new(image,.7f)]).Any(h=>h.Hit.Path==image.Path),"100 phrase matches no longer erase the independent media head");
     using var cancel=new CancellationTokenSource();cancel.Cancel();bool cancelled=false;try{ResourceGovernor.Process.PaceIo(1,false,cancel.Token);}catch(OperationCanceledException){cancelled=true;}Check(cancelled,"I/O pacing respects cancellation");
     OfficeAndSyntaxChecks.Run(root,Check);
+    PassageChecks.Run(Check);
     if(args is ["--speech",var manifest,var wave])
     {
         using var json=JsonDocument.Parse(File.ReadAllText(manifest));
