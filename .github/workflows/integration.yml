@@ -6,7 +6,7 @@ name: Pruebas completas
 # ya está en el traspaso y sus arreglos están en la unión.
 on:
   push:
-    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final, feature/cristal-sin-congelarse, feature/cristal-sin-congelarse-2, feature/cristal-version-2, feature/cristal-sin-pausas, feature/cristal-capsula, feature/cristal-significado-mas, feature/cristal-un-servicio-a-la-vez, feature/cristal-fluidez, feature/cristal-flujos-y-escalas, feature/cristal-temporizador-pantalla, feature/cristal-aviso-con-resultados-2, feature/cristal-ordenes-escritas, feature/cristal-capitulos, feature/cristal-ideas-apple, feature/cristal-temporizador-abajo, feature/cristal-atajos, feature/cristal-escucha, feature/cristal-pedir-cancion, feature/cristal-oido, feature/cristal-segundo-oido, feature/cristal-ventanita-crece, feature/cristal-musica-nota, feature/cristal-musica-otros, feature/cristal-carpetas, feature/cristal-hey-scout ]
+    branches: [ feature/cristal-integracion, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final, feature/cristal-sin-congelarse, feature/cristal-sin-congelarse-2, feature/cristal-version-2, feature/cristal-sin-pausas, feature/cristal-capsula, feature/cristal-significado-mas, feature/cristal-un-servicio-a-la-vez, feature/cristal-fluidez, feature/cristal-flujos-y-escalas, feature/cristal-temporizador-pantalla, feature/cristal-aviso-con-resultados-2, feature/cristal-ordenes-escritas, feature/cristal-capitulos, feature/cristal-ideas-apple, feature/cristal-temporizador-abajo, feature/cristal-atajos, feature/cristal-escucha, feature/cristal-pedir-cancion, feature/cristal-oido, feature/cristal-segundo-oido, feature/cristal-ventanita-crece, feature/cristal-musica-nota, feature/cristal-musica-otros, feature/cristal-carpetas, feature/cristal-whatsapp-completo, feature/cristal-tecla-windows, feature/cristal-hey-scout ]
   workflow_dispatch:
 
 permissions:
@@ -104,6 +104,11 @@ jobs:
         if: always()
         timeout-minutes: 8
         run: dotnet run --project tests/Scout.Startup.Checks -c Release
+      # La lista abierta se actualiza sola cuando un archivo cambia, también con resultados por significado.
+      - name: Open list follows the files
+        if: always()
+        timeout-minutes: 4
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --catalog-live
       # Lo que se rompía en la laptop: páginas cortadas, preguntas del navegador, sitios perdidos y ventanas que no caben.
       - name: Flows that break and sizes
         if: always()
