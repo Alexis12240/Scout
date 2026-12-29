@@ -106,7 +106,7 @@ internal static class Program
   RenderWebFrames();
   GrowWelcomes();RenderMusicWelcome();RenderCalendarWelcome();
   RenderNews();
-  RenderCopied();
+  RenderCopied();RenderNotes();
   HearCopies();
   RenderAgenda();
   KeepCalendar();
@@ -145,7 +145,7 @@ internal static class Program
   // The rows as the launcher draws them: the tall one selected, and with the selection already on another row.
   void RenderResults()
   {
-   var list=XDocument.Load(Path.Combine(root,"MainWindow.xaml")).Descendants(w+"ListBox").Single(e=>(string?)e.Attribute(x+"Name")=="Results");
+   var list=XDocument.Load(Path.Combine(root,"Ventana","MainWindow.xaml")).Descendants(w+"ListBox").Single(e=>(string?)e.Attribute(x+"Name")=="Results");
    var source=new XElement(w+"ListBox",new XAttribute(XNamespace.Xmlns+"x",x.NamespaceName),list.Element(w+"ListBox.Resources"),list.Element(w+"ListBox.ItemTemplate"));
    source.Descendants().Attributes("Click").Remove();
    source.Descendants(w+"Setter").Where(e=>((string?)e.Attribute("Property"))?.StartsWith("glass:")==true).Remove();
@@ -253,7 +253,7 @@ internal static class Program
     var black=new Border{Background=new SolidColorBrush(Color.FromRgb(20,20,20)),VerticalAlignment=VerticalAlignment.Top,Child=place};black.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
     host.Content=black;Press(place.ArrangeButton);Layout(black,400,520);
     var lines=place.ArrangeRows.Children.Cast<Border>().ToArray();
-    if(!place.IsArranging||Shown(place.Cards)||lines.Length!=6||lines.Any(r=>r.ActualHeight<44))throw new Exception("Ordenar no enseña una fila por tarjeta.");
+    if(!place.IsArranging||Shown(place.Cards)||lines.Length!=7||lines.Any(r=>r.ActualHeight<44))throw new Exception("Ordenar no enseña una fila por tarjeta.");
     var machine=lines.Single(r=>(string)r.Tag=="machine");
     place.Lift(machine,10);place.DragTo(75);
     if(told is not null)throw new Exception("El orden se guarda antes de soltar.");
@@ -261,13 +261,13 @@ internal static class Program
     var moving=new RenderTargetBitmap(800,1040,192,192,PixelFormats.Pbgra32);moving.Render(black);
     var drawn=new PngBitmapEncoder();drawn.Frames.Add(BitmapFrame.Create(moving));using(var arranging=File.Create(Path.Combine(AppContext.BaseDirectory,"arranging.png")))drawn.Save(arranging);
     place.Drop();
-    if(times!=1||!told!.SequenceEqual(["agenda","tasks","machine","timer","reading","copied","open"]))throw new Exception("Al soltar quedó: "+string.Join(",",told??[]));
+    if(times!=1||!told!.SequenceEqual(["agenda","tasks","machine","timer","notes","reading","copied","open"]))throw new Exception("Al soltar quedó: "+string.Join(",",told??[]));
     place.Lift(machine,10);place.DragTo(9999);place.Drop();
     if(told[^1]!="machine")throw new Exception("Arrastrar hasta abajo no la deja al final.");
     place.Lift(machine,10);place.Drop();
     if(times!=2)throw new Exception("Soltar en el mismo lugar guarda otra vez.");
     Press(place.ArrangeDone);
-    if(place.IsArranging||!place.Movable.Children.Cast<FrameworkElement>().Select(c=>c.Name).SequenceEqual(["AgendaSection","TaskSection","TimerSection","ReadingSection","CopiedSection","OpenSection","MachineSection"]))throw new Exception("Las tarjetas no quedan en el orden elegido.");
+    if(place.IsArranging||!place.Movable.Children.Cast<FrameworkElement>().Select(c=>c.Name).SequenceEqual(["AgendaSection","TaskSection","TimerSection","NotesSection","ReadingSection","CopiedSection","OpenSection","MachineSection"]))throw new Exception("Las tarjetas no quedan en el orden elegido.");
     host.Content=sheet;Layout(sheet,1395,785);
    }
    if(Find<Slider>(full).Any())throw new Exception("Volumen y brillo ya no van en los widgets.");
@@ -370,6 +370,26 @@ internal static class Program
    Find<Button>(widgets).Single(b=>b.Content as string=="Vaciar").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
    if(texts.Items.Count>0||Find<Button>(widgets).Any(b=>System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Volver a copiar")))throw new Exception("Vaciar no borra lo copiado.");
    Console.WriteLine("PASS Copiado: cinco filas, volver a copiar y vaciar.");
+  }
+  // What is still to come and what was written down; with nothing of that there is no card.
+  void RenderNotes()
+  {
+   var widgets=new Scout.WidgetsContent{Width=400};
+   if(widgets.NotesSection.Visibility!=Visibility.Collapsed)throw new Exception("Sin recordatorios ni notas la tarjeta no debe salir.");
+   var now=new DateTime(2026,12,28,15,40,0);string Hour(int hour)=>now.Date.AddHours(hour).ToString("t",System.Globalization.CultureInfo.GetCultureInfo(Scout.UiText.Language));DateTime At(int days,int hour)=>now.Date.AddDays(days).AddHours(hour).ToUniversalTime();
+   Scout.Reminder doctor=new(At(0,17),"Llamar al doctor",false);
+   widgets.ShowNotes([doctor,new(At(1,7),"",true),new(At(18,9),"Pagar la luz y revisar que el recibo venga a nombre de la empresa",false)],["Comprar leche","El taller cierra a las seis y hay que llevar la factura, las llaves y el papel que dieron la última vez"],now);
+   var sheet=new Border{Background=new SolidColorBrush(Color.FromRgb(70,80,96)),Child=new Border{CornerRadius=new CornerRadius(30),Margin=new Thickness(12),VerticalAlignment=VerticalAlignment.Top,Background=new SolidColorBrush(Color.FromRgb(20,20,20)),Child=widgets}};sheet.Resources.MergedDictionaries.Add(Scout.ThemePalette.Glass);
+   host.Content=sheet;Layout(sheet,424,560);
+   var says=Find<TextBlock>(widgets.NotesRows).Select(t=>t.Text).ToArray();
+   if(widgets.NotesRows.Children.Count!=5||!says.Contains("Hoy, "+Hour(17))||!says.Contains("Mañana, "+Hour(7))||!says.Contains("Alarma"))throw new Exception("Los recordatorios y las notas no dicen lo suyo: "+string.Join(" | ",says));
+   var bitmap=new RenderTargetBitmap(848,1120,192,192,PixelFormats.Pbgra32);bitmap.Render(sheet);
+   var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using var stream=File.Create(Path.Combine(AppContext.BaseDirectory,"notes.png"));encoder.Save(stream);
+   string? copied=null;Scout.Reminder? gone=null;widgets.CopyAgain=text=>{copied=text;return Task.FromResult(true);};widgets.ReminderRemoved+=one=>gone=one;
+   void Press(string name)=>Find<Button>(widgets).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)==name).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+   Press("Copiar la nota: Comprar leche");Press("Quitar el recordatorio: Llamar al doctor");
+   if(copied!="Comprar leche"||gone!=doctor)throw new Exception("Tocar una nota no la copia, o la equis no quita ese recordatorio.");
+   Console.WriteLine("PASS Recordatorios y notas: cinco filas, copiar y quitar.");
   }
   // The next appointment with a place, with a call, and without a calendar.
   void RenderAgenda()

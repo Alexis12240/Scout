@@ -89,6 +89,26 @@ internal static partial class Program
             Check(await Until(()=>Get(window,"widgetsPanel") is WidgetsPanel {IsOpen:true}),"orders: what was copied opens in the widgets");await ClosePanel();
             await Type("seguir leyendo");await Enter();Check(Said("No hay ninguna lectura a medias"),"orders: with nothing half read, it is said");
 
+            // What Scout already did, asked for as it is said. The delicate ones are only looked at: here they would really be done.
+            foreach(var (text,title) in new[]{("toma una captura",UiText.Get(UiStrings.CommandScreenshotTitle)),("vacía la papelera",UiText.Get(UiStrings.CommandRecycleEmptyTitle)),("cierra la ventana",UiText.Get(UiStrings.CommandCloseActiveTitle)),("minimiza todo",UiText.Get(UiStrings.CommandDesktopTitle)),
+                ("abre la carpeta Documentos",UiText.Get(UiStrings.CommandDocumentsTitle)),("¿qué hay de nuevo?",UiText.Get(UiStrings.SettingsWhatsNew)),("adelanta 30 segundos","Adelantar 30 segundos"),("¿qué canción es esta?","Qué canción suena"),("ver atajos","Atajos de teclado")})
+            {
+                var row=await Type(text);
+                Check(row.IsBest&&row.Title==title&&Rows().Count(one=>one.Title==title)==1,$"commands: «{text}» offers it first, once ({Seen()})");
+                if(text is "toma una captura" or "vacía la papelera"){await Task.Delay(300);DrawRow(list,text=="toma una captura"?"order-screenshot.png":"order-recycle.png");}
+            }
+            var sum=await Type("¿cuánto es 240 por 12?");
+            Check(sum.Hit.Kind==HitKinds.Calculator&&sum.Title.Replace(",","")=="2880","commands: a sum that is said gives its result ("+Seen()+")");
+            await Task.Delay(300);DrawRow(list,"order-sum.png");
+            await Type("ver atajos");await Enter();
+            Check(await Until(()=>(bool)Get(window,"internalPageOpen")!)&&box.Text.Length==0,"commands: Enter opens the shortcuts");
+            Call(window,"CloseInternalPage",true);
+            Check(window.TryWidgetOrder("Pausa el índice.")&&await Until(()=>(bool)Get(window,"paused")!&&Said("Índice en pausa")),"commands: said, the index stops");
+            Check(window.TryWidgetOrder("Reanuda el índice.")&&await Until(()=>!(bool)Get(window,"paused")!),"commands: and goes on");
+            await Type("adelanta 30 segundos");await Enter();
+            Check(await Until(()=>Said(UiText.Get(UiStrings.VoiceNothingPlaying))),"commands: with nothing playing there is nothing to skip, and it is said");
+
+            await RunMachineOrderChecks(window,Type,Enter,Until,Said,Seen);
             await RunMusicOrderChecks(window,windows,Type,Enter,Until,Said,Seen,limit);
         }
         finally
@@ -98,6 +118,142 @@ internal static partial class Program
             foreach(var open in windows.Values.ToArray())open.Finish();
             Call(window,"HideNotice");box.Clear();
         }
+    }
+
+    /// <summary>An application that really opens and closes, and a turning off that only says it was asked for.</summary>
+    static async Task RunMachineOrderChecks(MainWindow window,Func<string,Task<ResultItem>> type,Func<Task> enter,Func<Func<bool>,Task<bool>> until,Func<string,bool> said,Func<string> seen)
+    {
+        Check(await type("cierra notepad") is not {Command.Id:var none}||none?.StartsWith("scout.order:",StringComparison.Ordinal)!=true,"machine: what is not open is not offered to close ("+seen()+")");
+        using var notepad=System.Diagnostics.Process.Start("notepad.exe")!;
+        try
+        {
+            Check(await until(()=>Native.AppWindows().Any(one=>one.ProcessId==notepad.Id)),"machine: notepad opens");
+            var row=await type("cierra notepad");
+            Check(row is {IsBest:true}&&row.Title.StartsWith("Cerrar ",StringComparison.Ordinal),"machine: it is offered to close ("+seen()+")");
+            await Task.Delay(300);DrawRow((ListBox)Get(window,"Results")!,"order-close.png");
+            Check((await type("cambia a notepad")).Title.StartsWith("Ir a ",StringComparison.Ordinal),"machine: and to go to it ("+seen()+")");
+            Call(window,"HideNotice");
+            Check(window.TryWidgetOrder("Cierra Zanquilandia.")&&said("No encuentro «zanquilandia» abierta")&&!notepad.HasExited,"machine: said with a name nobody has, it says so and closes nothing");
+            foreach(bool agree in new[]{false,true})
+            {
+                await type("cierra notepad");
+                bool asked=false;
+                var answer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};
+                answer.Tick+=(_,_)=>
+                {
+                    if(Application.Current.Windows.OfType<MaterialWindow>().FirstOrDefault(one=>one.Owner==window&&one.IsLoaded&&one.Title.StartsWith("¿Cerrar",StringComparison.Ordinal)) is not {} dialog)return;
+                    asked=true;answer.Stop();dialog.DialogResult=agree;
+                };
+                answer.Start();
+                try{await enter();}finally{answer.Stop();}
+                Check(asked,"machine: it asks before closing");
+                if(agree)Check(await until(()=>notepad.HasExited),"machine: with a yes, it closes");
+                else{await Task.Delay(500);Check(!notepad.HasExited,"machine: with a no, it stays");}
+            }
+        }
+        finally{if(!notepad.HasExited)notepad.Kill();}
+
+        int turnedOff=0;var before=window.TurnOffNow;window.TurnOffNow=()=>{turnedOff++;return Task.CompletedTask;};
+        var countdown=(ScoutTimer)Get(window,"countdown")!;
+        try
+        {
+            Check(await type("apaga la compu en 30 minutos") is {IsBest:true,Title:"Apagar en 30 minutos"},"machine: turning off later is offered ("+seen()+")");
+            await enter();
+            Check(countdown is {Active:true,TurnsOff:true}&&await until(()=>Get(window,"timerCapsule") is not null)&&said("La computadora se apaga en 30 minutos"),"machine: it counts where it can be seen");
+            Check(window.TryWidgetOrder("Cancela el apagado.")&&await until(()=>!countdown.Active&&said("La computadora ya no se apaga"))&&turnedOff==0,"machine: said, it is called off");
+            Check(await type("cancela el apagado") is not {Command.Id:"scout.order:TurnOffCancel"},"machine: with nothing to call off, it is a search");
+            window.StartCountdown(TimeSpan.FromSeconds(4),null,turnsOff:true);
+            Check(await until(()=>Get(window,"countdownNotice") is not null)&&turnedOff==0,"machine: a minute before, a notice offers to cancel");
+            Check(await until(()=>turnedOff>0)&&!countdown.Active,"machine: at the end it turns off");
+            await Task.Delay(1500);Check(turnedOff==1,"machine: once");
+        }
+        finally{window.TurnOffNow=before;countdown.Clear();(Get(window,"countdownNotice") as NoticeWindow)?.Leave(atOnce:true);}
+
+        var memory=await type("¿qué está usando la memoria?");
+        Check(memory.IsBest&&await until(()=>memory.Subtitle.Contains(" MB",StringComparison.Ordinal)||memory.Subtitle.Contains(" GB",StringComparison.Ordinal)),"machine: what uses the memory is said in the row ("+memory.Subtitle+")");
+        await Task.Delay(300);DrawRow((ListBox)Get(window,"Results")!,"order-memory.png");
+        string downloads=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Downloads"),arrived=Path.Combine(downloads,"scout-"+Guid.NewGuid().ToString("N")[..8]+".pdf"),made="Scout "+Guid.NewGuid().ToString("N")[..8];
+        string parent=Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        try
+        {
+            Directory.CreateDirectory(downloads);File.WriteAllText(arrived,"%PDF-1.4");
+            var latest=await type("abre lo último que descargué");
+            Check(latest is {IsBest:true,Title:"Lo último que descargaste"}&&await until(()=>latest.Subtitle.StartsWith(Path.GetFileName(arrived),StringComparison.Ordinal)),"files: the last download is named in the row ("+latest.Subtitle+")");
+            await type("mis capturas");await enter();
+            Check(await until(()=>Equals(Get(window,"mode"),SearchModes.Photos)&&((TextBox)Get(window,"QueryBox")!).Text is "captura" or "screenshot"),"files: the captures are seen among the photos");
+            Call(window,"ChooseFilter",SearchModes.All);await Task.Delay(300);
+            await type("crea una carpeta llamada "+made);
+            var answer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};string? offered=null;
+            answer.Tick+=(_,_)=>
+            {
+                if(Application.Current.Windows.OfType<MaterialWindow>().FirstOrDefault(one=>one.Owner==window&&one.IsLoaded&&one.Title=="Carpeta nueva") is not {} dialog)return;
+                answer.Stop();offered=((StackPanel)dialog.Surface.Child!).Children.OfType<TextBox>().Single().Text;dialog.DialogResult=true;
+            };
+            answer.Start();
+            try{await enter();}finally{answer.Stop();}
+            Check(offered==made&&Directory.Exists(Path.Combine(parent,made))&&await until(()=>said($"«{made}» creada en Documentos")),"files: the folder is made with the name that was asked for ("+offered+")");
+            ((Button)Get(window,"ToastButton")!).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(await until(()=>!Directory.Exists(Path.Combine(parent,made))),"files: and undoing takes it away");
+        }
+        finally{File.Delete(arrived);if(Directory.Exists(Path.Combine(parent,made)))Directory.Delete(Path.Combine(parent,made));}
+        Check((await type("mueve la ventana a la otra pantalla")).Title=="Pasar a la otra pantalla","machine: the other screen ("+seen()+")");
+        await RunAssistantOrderChecks(window,type,enter,until,said,seen);
+    }
+
+    static async Task RunAssistantOrderChecks(MainWindow window,Func<string,Task<ResultItem>> type,Func<Task> enter,Func<Func<bool>,Task<bool>> until,Func<string,bool> said,Func<string> seen)
+    {
+        var assistant=(AssistantList)Get(window,"assistant")!;var list=(ListBox)Get(window,"Results")!;var box=(TextBox)Get(window,"QueryBox")!;
+        string kept=Path.Combine(ScoutSettings.DataDirectory,"assistant.bin");
+        static string Hour(int hour)=>DateTime.Today.AddHours(hour).ToString("t",System.Globalization.CultureInfo.GetCultureInfo(UiText.Language));
+        void Undo()=>((Button)Get(window,"ToastButton")!).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        async Task ClosePanel(){(Get(window,"widgetsPanel") as WidgetsPanel)?.Leave(atOnce:true);Check(await until(()=>Get(window,"widgetsPanel") is null),"assistant: the widgets close");}
+        try
+        {
+            Check(await type("cancela la alarma") is not {Command.Id:"scout.order:RemindCancel:alarm"},"assistant: with nothing to cancel, it is a search");
+            Check(await type("recuérdame mañana a las 9 pagar la luz") is {IsBest:true,Title:"Recordarme: Pagar la luz"} remind&&remind.Subtitle=="Mañana, "+Hour(9),"assistant: the row says the day and the hour ("+seen()+")");
+            await Task.Delay(300);DrawRow(list,"order-remind.png");
+            await enter();
+            Check(assistant.Reminders is [{What:"Pagar la luz",Alarm:false} one]&&one.At.ToLocalTime()==DateTime.Today.AddDays(1).AddHours(9)&&said("Te lo recuerdo: mañana, "+Hour(9)+" · Pagar la luz"),"assistant: and Enter keeps it");
+            Check(!System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(kept)).Contains("luz",StringComparison.Ordinal)&&AssistantFile.Read(kept) is {Reminders.Length:1},"assistant: it is kept encrypted");
+            Undo();Check(await until(()=>assistant.Reminders.Count==0)&&box.Text=="recuérdame Pagar la luz","assistant: undoing takes it away, and leaves the words to correct them ("+box.Text+")");
+
+            Check(await type("recuérdame comprar leche") is {IsBest:true} open&&open.Subtitle.StartsWith("¿A qué hora?",StringComparison.Ordinal),"assistant: without an hour it asks for it ("+seen()+")");
+            await enter();
+            Check(box.Text=="recuérdame comprar leche a las "&&box.CaretIndex==box.Text.Length&&said("¿A qué hora?"),"assistant: and leaves the words ready for it");
+
+            Check(window.TryWidgetOrder("Apunta comprar leche.")&&await until(()=>said("Apuntado: «Comprar leche»"))&&assistant.Notes.SequenceEqual(["Comprar leche"]),"assistant: a note that was said");
+            Check(window.TryWidgetOrder("Pon una alarma mañana a las siete de la mañana.")&&await until(()=>assistant.Reminders is [{Alarm:true}])&&said("Alarma puesta: mañana, "+Hour(7)),"assistant: an alarm that was said");
+            await type("mis notas");await enter();
+            Check(await until(()=>Get(window,"widgetsPanel") is WidgetsPanel),"assistant: the notes open the widgets");
+            var widgets=((WidgetsPanel)Get(window,"widgetsPanel")!).Widgets;
+            Check(widgets.NotesSection.Visibility==Visibility.Visible&&widgets.NotesRows.Children.Count==2,"assistant: with the alarm and the note");
+            var remove=((Grid)widgets.NotesRows.Children[1]).Children.OfType<Button>().Last();
+            remove.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(assistant.Notes.Count==0&&widgets.NotesRows.Children.Count==1&&said("Nota quitada"),"assistant: the X removes one");
+            Undo();Check(await until(()=>assistant.Notes.Count==1&&widgets.NotesRows.Children.Count==2),"assistant: and it can come back");
+            await ClosePanel();
+            Check(window.TryWidgetOrder("Cancela la alarma.")&&await until(()=>assistant.Reminders.Count==0),"assistant: the alarm is cancelled");
+
+            Check(await type("¿cuántos días faltan para mañana?") is {IsBest:true,Title:"Falta 1 día"},"assistant: days are answered in the row ("+seen()+")");
+            Check(await type("busca tacos al pastor en youtube") is {IsBest:true,Title:"Buscar «tacos al pastor» en YouTube"},"assistant: a search in YouTube ("+seen()+")");
+            await Task.Delay(300);DrawRow(list,"order-youtube.png");
+            Check(await type("notas") is not {Command.Id:"scout.order:Notes"},"assistant: a word alone is a search");
+
+            // Its time comes.
+            Reminder due=new(DateTime.UtcNow,"Llamar al doctor",false);
+            assistant.Add(due);
+            Check(await until(()=>Get(window,"reminderSaid") is Reminder{What:"Llamar al doctor"}&&Get(window,"ownNotice") is NoticeWindow),"assistant: it is said when its time comes");
+            var notice=(NoticeWindow)Get(window,"ownNotice")!;
+            await Task.Delay(8000);Check(ReferenceEquals(Get(window,"ownNotice"),notice)&&assistant.Reminders.Contains(due),"assistant: and it stays until it is answered");
+            ((Button)notice.Said.FindName("Action")!).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(await until(()=>Get(window,"ownNotice") is null)&&assistant.Reminders is [{What:"Llamar al doctor"} again]&&again.At>DateTime.UtcNow.AddMinutes(4),"assistant: five more minutes");
+            assistant.Remove([..assistant.Reminders]);
+            assistant.Add(new Reminder(DateTime.UtcNow,"Otra",false));
+            Check(await until(()=>Get(window,"ownNotice") is NoticeWindow),"assistant: another one");
+            ((Button)((NoticeWindow)Get(window,"ownNotice")!).Said.FindName("Dismiss")!).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(await until(()=>assistant.Reminders.Count==0&&Get(window,"ownNotice") is null),"assistant: answered, it is over");
+        }
+        finally{assistant.Remove([..assistant.Reminders]);assistant.ClearNotes();}
     }
 
     /// <summary>«pausa» with nothing playing, and then with an invented page that really sounds and that Windows knows about.</summary>
@@ -141,6 +297,16 @@ internal static partial class Program
             for(var end=DateTime.UtcNow+limit;await core.ExecuteScriptAsync("skipped")=="0"&&DateTime.UtcNow<end;)await Task.Delay(50);
             Check(await core.ExecuteScriptAsync("skipped")=="1","orders: «siguiente» asks for the next song, once");
             Check(window.TryWidgetOrder("Pausa.")&&await Paused(true),"orders: said, it does the same");
+
+            await core.ExecuteScriptAsync("song.loop=true;song.currentTime=2;navigator.mediaSession.setActionHandler('seekto',at=>{song.currentTime=at.seekTime;tell()});function tell(){navigator.mediaSession.setPositionState({duration:song.duration,position:song.currentTime,playbackRate:1})}tell()");
+            Check(await until(()=>media.CurrentSnapshot is {CanSeek:true}&&media.CurrentSnapshot.Position<TimeSpan.FromSeconds(5)),$"commands: the song can be moved ({media.CurrentSnapshot.CanSeek}, {media.CurrentSnapshot.Position})");
+            Check(await type("adelanta 10 segundos") is {IsBest:true} ahead&&ahead.Subtitle.Contains("Noche de verano",StringComparison.Ordinal),"commands: the row says what it moves ("+seen()+")");
+            await enter();
+            double at=0;
+            for(var end=DateTime.UtcNow+limit;(at=double.Parse(await core.ExecuteScriptAsync("song.currentTime"),System.Globalization.CultureInfo.InvariantCulture))<10&&DateTime.UtcNow<end;)await Task.Delay(50);
+            Check(at is >=11 and <16&&await until(()=>said("10 segundos adelante")),$"commands: the song is ten seconds further ({at})");
+            Check(await type("¿qué canción es esta?") is {IsBest:true,Title:"Noche de verano",Subtitle:"Los Faroles"},"commands: the row already says which song it is ("+seen()+")");
+            Check(window.TryWidgetOrder("¿Qué canción es esta?")&&await until(()=>said("Noche de verano · Los Faroles")),"commands: said, the notice says it");
             await RunPlaybackChecks(window,windows["spotify-web"],core,media,type,enter);
 
             async Task<bool> Paused(bool wanted)
@@ -168,6 +334,8 @@ internal static partial class Program
         const string deaf="navigator.mediaSession.setActionHandler('pause',()=>{});navigator.mediaSession.setActionHandler('play',()=>{});",plain="navigator.mediaSession.setActionHandler('pause',null);navigator.mediaSession.setActionHandler('play',null);";
         async Task Try(string name,bool playing,string page,Func<Task> act)
         {
+            // The order before this one is over: what is said is not waited for, and it would answer to this song.
+            Check(await Reaches(()=>Task.FromResult(((System.Threading.SemaphoreSlim)Get(window,"playbackTurn")!).CurrentCount==1)),"playback: nothing pending before "+name);
             if(core.IsSuspended)core.Resume();
             await Script(normal);await Script(playing?"song.play()":"song.pause()");
             Check(await Reaches(()=>Task.FromResult(media.CurrentSnapshot.IsPlaying==playing)),"playback: ready for "+name);

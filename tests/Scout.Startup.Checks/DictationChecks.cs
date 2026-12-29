@@ -113,6 +113,36 @@ internal static partial class Program
         Check((await Say([..Enumerable.Range(0,32000).Select(_=>(random.NextSingle()-.5f)*.002f)],new(LiveLanguage:"es")))?.ErrorCode==DictationController.NoSpeech,"live dictation: a quiet room writes nothing");
         Check((await Say(other,new("en",LiveLanguage:"es")))?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true&&dictation.WorkerProcessId!=first,"live dictation: English is written by Whisper");
         Check(Right(await Say(voice,new(LiveLanguage:"es"))),"live dictation: and back to Spanish");
+        // The larger engine that hears the finished phrase again, on the processor: no graphics card here.
+        using(var client=new System.Net.Http.HttpClient{Timeout=Timeout.InfiniteTimeSpan})await store.DownloadAsync(ModelCatalog.CarefulHearing,client,null,default);
+        // One of these machines took 1.3 s and another more than 2.5: a computer that slow does without it.
+        await using(var hurried=new CarefulHearing(()=>store){Patience=TimeSpan.FromMilliseconds(20)})
+            Check(!await hurried.PrepareAsync(default)&&!hurried.Ready&&hurried.ProcessId is null&&await hurried.HearAsync(voice[..48000],default) is null,"careful hearing: where it cannot answer in time, it is unloaded and nobody waits for it");
+        await using(var careful=new CarefulHearing(()=>store){Patience=TimeSpan.FromSeconds(20)})
+        {
+            Check(await careful.HearAsync(voice,default) is null,"careful hearing: until it is loaded, nobody waits for it");
+            clock.Restart();Check(await careful.PrepareAsync(default)&&careful.Ready,"careful hearing: it starts");
+            Console.WriteLine($"careful hearing: loaded in {clock.Elapsed.TotalSeconds:0.0}s on {careful.Device}");
+            int? server=careful.ProcessId;string? again=null;
+            for(int i=0;i<3;i++){clock.Restart();string? heard=await careful.HearAsync(voice[..Math.Min(voice.Length,48000)],default);Console.WriteLine($"careful hearing: {clock.Elapsed.TotalSeconds:0.00}s «{heard}»");again??=heard;}
+            Check(again?.Contains("qué puede hacer tu país por ti",StringComparison.OrdinalIgnoreCase)==true,"careful hearing: it hears Spanish");
+            Check(await careful.PrepareAsync(default)&&careful.ProcessId==server,"careful hearing: it waits for the next order");
+            // The whole way: the microphone, the live words and the phrase heard again.
+            var events=0;using(var both=new DictationController(tap=>new RecordedMicrophone(tap,()=>voice[..48000]),Assets,scout){Careful=careful})
+            {
+                both.EventRaised+=e=>{if(e is {State:DictationState.Listening,Text.Length:>0})Interlocked.Increment(ref events);};
+                // As when the bar opens: the live engine is loaded first. Cold, its first words can take these same 3.3 s.
+                await both.WarmUpAsync(new(LiveLanguage:"es"));
+                await both.StartListeningAsync(new(LiveLanguage:"es"));await Task.Delay(3300);
+                clock.Restart();var final=await both.StopAndFinalizeAsync().WaitAsync(TimeSpan.FromSeconds(60));
+                Console.WriteLine($"careful hearing: final text {clock.Elapsed.TotalSeconds:0.00}s after stopping «{final?.Text}»");
+                Check(events>0&&final?.Text.Contains("qué puede hacer tu país por ti",StringComparison.OrdinalIgnoreCase)==true,"careful hearing: the words appear live and the phrase ends right");
+                await careful.RemoveProgramsAsync();
+            }
+            Check(!careful.Ready&&!Directory.Exists(Path.Combine(models,ModelCatalog.CarefulHearing.Parts[1].Id)),"careful hearing: it can be removed");
+        }
+        store.Remove(ModelCatalog.CarefulHearing);
+        Check(Right(await Say(voice,new(LiveLanguage:"es"))),"careful hearing: without it, dictation goes on as before");
         dictation.Dispose(); // It holds the files while it is loaded.
         store.Remove(ModelCatalog.SpanishDictation.Parts[0]);
         Check(Assets(new(LiveLanguage:"es")) is {Live:null},"live dictation: without its model, Whisper writes as before");
@@ -135,6 +165,7 @@ internal static partial class Program
 
     static async Task MicrophoneSound(string home,string wave)
     {
+        ScoutSettings.ConfigureDataDirectory(Path.Combine(home,"datos"));
         double seconds=ReadWave(wave).Length/16000d;
         async Task Play(){using var player=new System.Media.SoundPlayer(wave);player.Play();await Task.Delay(TimeSpan.FromSeconds(seconds+1));}
         var original=Spectrum(ReadWave(wave));
@@ -153,6 +184,7 @@ internal static partial class Program
             alone.Start(null,60);await Play();
             Compare(clean?"scout":"scout-plain",alone.StopAndDrain(),.88);
         }
+        await MusicGoesDown(wave);
         void Compare(string name,float[] heard,double least)
         {
             SaveWave(Path.Combine(home,name+".wav"),heard);
@@ -160,6 +192,69 @@ internal static partial class Program
             Console.WriteLine($"{name}: {same:0.000}");
             Check(same>=least,$"microphone sound: {name} is the voice that was spoken");
         }
+    }
+
+    /// <summary>A program that is in a call: it records and plays until it is closed.</summary>
+    static int HoldMicrophone(string wave)
+    {
+        using var microphone=new NAudio.CoreAudioApi.WasapiCapture();microphone.StartRecording();
+        using var voice=new System.Media.SoundPlayer(wave);voice.PlayLooping();
+        Thread.Sleep(TimeSpan.FromMinutes(2));return 0;
+    }
+
+    /// <summary>With another program playing, the volume that Windows has for it goes down with the microphone open and comes back.</summary>
+    static async Task MusicGoesDown(string wave)
+    {
+        using var player=Process.Start(new ProcessStartInfo("powershell",["-NoProfile","-Command",$"$p=New-Object System.Media.SoundPlayer '{wave}';$p.PlayLooping();Start-Sleep 120"]){UseShellExecute=false})!;
+        try
+        {
+            SoundSession? Its()=>OtherSounds.Now().FirstOrDefault(sound=>sound.Playing&&sound.Id.Contains("powershell",StringComparison.OrdinalIgnoreCase));
+            async Task<bool> Reaches(Func<bool> ready){for(var end=DateTime.UtcNow.AddSeconds(20);!ready();await Task.Delay(50))if(DateTime.UtcNow>end)return false;return true;}
+            Check(await Reaches(()=>Its() is not null),"music: Windows says what another program plays");
+            string note=Path.Combine(ScoutSettings.DataDirectory,"music-volume.json");
+            Its()!.Volume=.8f;
+            bool Is(float volume)=>Its() is {} its&&Math.Abs(its.Volume-volume)<.02f;
+            Check(await Reaches(()=>Is(.8f)),"music: at its own volume");
+            using(var microphone=new AudioCaptureService())
+            {
+                var clock=Stopwatch.StartNew();
+                microphone.Start(null,60);
+                Check(await Reaches(()=>Is(.8f*MusicDucking.Left)),$"music: with the microphone open it goes down ({clock.ElapsedMilliseconds} ms)");
+                Check(File.Exists(note),"music: and what it had is written down");
+                microphone.StopAndDrain();
+                Check(await Reaches(()=>Is(.8f)&&!File.Exists(note)),"music: it comes back when it closes");
+                microphone.Start(null,60);await Reaches(()=>Is(.8f*MusicDucking.Left));microphone.Cancel();
+                Check(await Reaches(()=>Is(.8f)),"music: also when it is cancelled");
+                microphone.Start(null,60);await Reaches(()=>Is(.8f*MusicDucking.Left));
+            }
+            OtherSounds.Music.Finish(TimeSpan.FromSeconds(2));
+            Check(Is(.8f)&&!File.Exists(note),"music: and before Scout leaves");
+
+            // Another program at the microphone, that also plays, as in a call.
+            float low=.8f*MusicDucking.Left;
+            MicrophoneUsers.Watch(true);
+            using(var waiting=new NAudio.CoreAudioApi.WasapiCapture())
+            {
+                waiting.StartRecording();await Task.Delay(2500);
+                Check(Is(.8f),"music: Scout waiting for «Hey Scout» does not lower it");
+                waiting.StopRecording();
+            }
+            await Task.Delay(4000); // It is asleep again by now: what wakes it is the note of Windows.
+            using var call=Process.Start(new ProcessStartInfo(Environment.ProcessPath!,["--hold-microphone",wave]){UseShellExecute=false})!;
+            try
+            {
+                Check(await Reaches(()=>MicrophoneUsers.Now().Contains(call.Id)),"music: Windows says who uses the microphone");
+                var clock=Stopwatch.StartNew();
+                Check(await Reaches(()=>Is(low)),$"music: with another program at the microphone it goes down ({clock.ElapsedMilliseconds} ms after)");
+                SoundSession? Voice()=>OtherSounds.Now().FirstOrDefault(sound=>sound.Speaking&&sound.Playing);
+                Check(await Reaches(()=>Voice() is not null)&&Math.Abs(Voice()!.Volume-1)<.02f,"music: and the voice of the call does not");
+            }
+            finally{call.Kill(true);}
+            var after=Stopwatch.StartNew();
+            Check(await Reaches(()=>Is(.8f)&&!File.Exists(note)),$"music: it comes back when it leaves the microphone ({after.ElapsedMilliseconds} ms after)");
+            MicrophoneUsers.Watch(false);
+        }
+        finally{player.Kill(true);}
     }
 
     /// <summary>Loudness of each frequency every 10 ms.</summary>

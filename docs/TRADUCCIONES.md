@@ -9,7 +9,7 @@ Este documento define la arquitectura canónica de localización de Scout para e
 1. **Base de datos única (`es-MX` / `en-US`):**  
    [`src/Scout.Core/Localization/translations.json`](../src/Scout.Core/Localization/translations.json) es la única fuente editable de textos visibles de interfaz, mensajes de error orientados al usuario, instalador/desinstalador y resúmenes locales. Cada clave declara su identificador estable (`key`), su campo tipado en C# (`field`), su ámbito (`scope`) y ambas traducciones (`es-MX` y `en-US`) lado a lado.
 2. **Contrato tipado compilado (sin búsquedas por cadena mágica):**  
-   `Scout.Build sync-translations` valida duplicados, textos vacíos y marcadores de formato (`{0}`, `{1:N0}`, …) y genera [`src/Scout.Core/UiStrings.cs`](../src/Scout.Core/UiStrings.cs) y actualiza el inventario de este documento.
+   `Scout.Build sync-translations` valida duplicados, textos vacíos y marcadores de formato (`{0}`, `{1:N0}`, …) y genera [`src/Scout.Core/Textos/UiStrings.cs`](../src/Scout.Core/Textos/UiStrings.cs) y actualiza el inventario de este documento.
    - `Scout.Core` y `Scout.App` consumen `UiStrings.<Campo>` mediante `UiText.Get(...)`, `UiText.Bind(...)` o `{DynamicResource Ui.<clave>}`.
    - `Scout.Setup` (instalador y desinstalador) y `Scout.KeyBridge` compilan directamente `UiString.cs`, `ScoutLocalization.cs` y `UiStrings.cs` (sin arrastrar SQLite ni librerías nativas) eliminando las antiguas tablas `Tr(es, en)` duplicadas.
 3. **Alias de búsqueda multilingüe (`ActionLanguages.json`):**  
@@ -19,7 +19,7 @@ Este documento define la arquitectura canónica de localización de Scout para e
 
 ## 2. Regla estricta sobre identificadores guardados vs. texto visible
 
-Los valores que se persisten en `settings.json`, favoritos (`cmd:...`), historial de uso, etiquetas de grupos internos y preferencias **nunca se traducen ni se renombran** (`src/Scout.Core/UiIdentifiers.cs`):
+Los valores que se persisten en `settings.json`, favoritos (`cmd:...`), historial de uso, etiquetas de grupos internos y preferencias **nunca se traducen ni se renombran** (`src/Scout.Core/Textos/UiIdentifiers.cs`):
 - `HitKinds` (`Archivo`, `Carpeta`, `App`, `Sistema`, `Web`, `Semántica`, `Calculadora`)
 - `SearchModes` (`Todo`, `Favoritos`, `Apps`, `Archivos`, `Sistema`, `Internet`, `Semántica`)
 - `SemanticModes` (`Economico`, `Equilibrado`, `Máximo rendimiento`) y `SemanticScopes` (`Todo`, `Documentos`)
@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2273 (`es-MX` / `en-US`)  
-- `Scout.App`: 1854 claves
+**Total de claves sincronizadas:** 2322 (`es-MX` / `en-US`)  
+- `Scout.App`: 1903 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -1068,7 +1068,6 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Group.BestMatch` | `Scout.App` | `GroupBestMatch` | Mejor coincidencia | Top hit |
 | `Group.AlsoIn` | `Scout.App` | `GroupAlsoIn` | También en | Also on |
 | `Kind.Calculator` | `Scout.Core` | `KindCalculator` | Calculadora | Calculator |
-| `Shortcut.Preview` | `Scout.App` | `ShortcutPreview` | Ctrl Espacio | Ctrl+Space |
 | `Phase.CheckingChanges` | `Scout.Core` | `PhaseCheckingChanges` | Comprobando cambios | Checking for changes |
 | `Phase.MftNamesAvailable` | `Scout.Core` | `PhaseMftNamesAvailable` | Nombres MFT disponibles | MFT names available |
 | `Phase.UpdatingContent` | `Scout.Core` | `PhaseUpdatingContent` | Actualizando contenido | Updating content |
@@ -1407,6 +1406,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Models.Speech` | `Scout.App` | `ModelsSpeech` | Transcripción de audio y vídeo | Audio and video transcription |
 | `Models.Dictation` | `Scout.App` | `ModelsDictation` | Dictado | Dictation |
 | `Models.DictationSpanish` | `Scout.App` | `ModelsDictationSpanish` | Escribe en español mientras hablas y sin tarjeta gráfica. Con otro idioma, Scout dicta con el modelo de transcripción. | Writes Spanish as you speak, without a graphics card. In any other language, Scout dictates with the transcription model. |
+| `Models.DictationCareful` | `Scout.App` | `ModelsDictationCareful` | Repasa la frase completa cuando terminas de hablar y corrige nombres y órdenes. Funciona junto con Kroko, sin internet, y usa la tarjeta gráfica si hay una. | Hears the whole phrase again when you finish speaking and corrects names and commands. Works together with Kroko, offline, and uses the graphics card if there is one. |
 | `Models.InUse` | `Scout.App` | `ModelsInUse` | En uso: {0} | In use: {0} |
 | `Models.Automatic` | `Scout.App` | `ModelsAutomatic` | Automático | Automatic |
 | `Models.AutomaticHint` | `Scout.App` | `ModelsAutomaticHint` | Elige el mejor modelo instalado para tu equipo. | Picks the best installed model for your computer. |
@@ -1904,7 +1904,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.WebWidgets` | `Scout.App` | `SettingsWebWidgets` | Accesos web | Web shortcuts |
 | `Settings.WebWidgetsHint` | `Scout.App` | `SettingsWebWidgetsHint` | Avisan dos páginas como máximo, cuando ya las abriste alguna vez. Sin «Texto», el aviso solo dice cuántos mensajes hay. | Two pages at most announce news, once you have opened them. Without “Text”, the notice only says how many messages there are. |
 | `Settings.OwnWidgets` | `Scout.App` | `SettingsOwnWidgets` | Widgets de Scout | Scout widgets |
-| `Settings.OwnWidgetsHint` | `Scout.App` | `SettingsOwnWidgetsHint` | Salen al pulsar Mayús F4 o al escribir «widgets» en la barra. | They show with Shift F4, or by typing “widgets” in the bar. |
+| `Settings.OwnWidgetsHint` | `Scout.App` | `SettingsOwnWidgetsHint` | Salen con su atajo o al escribir «widgets» en la barra. | They show with their shortcut, or by typing “widgets” in the bar. |
 | `Settings.WidgetOn` | `Scout.App` | `SettingsWidgetOn` | Encendido | On |
 | `Settings.WidgetTells` | `Scout.App` | `SettingsWidgetTells` | Avisar | Notify |
 | `Settings.WidgetQuotes` | `Scout.App` | `SettingsWidgetQuotes` | Texto | Text |
@@ -1978,7 +1978,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Legal.PrivacyVoice` | `Scout.App` | `LegalPrivacyVoice` | Tu voz | Your voice |
 | `Legal.PrivacyVoiceText` | `Scout.App` | `LegalPrivacyVoiceText` | El dictado y «Hey Scout» funcionan en tu PC, sin enviar audio a internet. Las grabaciones no se conservan. Si entrenas «Hey Scout», tu perfil de voz se guarda en la carpeta de Scout. | Dictation and “Hey Scout” run on your PC and send no audio to the internet. Recordings are not kept. If you train “Hey Scout”, your voice profile is kept in the Scout folder. |
 | `Legal.PrivacyScreen` | `Scout.App` | `LegalPrivacyScreen` | Pantalla, teclado y lo que copias | Screen, keyboard and what you copy |
-| `Legal.PrivacyScreenText` | `Scout.App` | `LegalPrivacyScreenText` | Para dibujar el cristal, Scout mira la pantalla detrás de su ventana y no la guarda. Del teclado solo busca su atajo. «Lo último que copiaste» viene apagado; si lo enciendes, se olvida al cerrar Scout. | To draw the glass, Scout looks at the screen behind its window and does not keep it. From the keyboard it only looks for its shortcut. “Last copied” starts off; if you turn it on, it is forgotten when Scout closes. |
+| `Legal.PrivacyScreenText` | `Scout.App` | `LegalPrivacyScreenText` | Para dibujar el cristal, Scout mira la pantalla detrás de su ventana y no la guarda. Del teclado solo busca tus atajos. «Lo último que copiaste» viene apagado; si lo enciendes, se olvida al cerrar Scout. | To draw the glass, Scout looks at the screen behind its window and does not keep it. From the keyboard it only looks for your shortcuts. “Last copied” starts off; if you turn it on, it is forgotten when Scout closes. |
 | `Legal.PrivacyInternet` | `Scout.App` | `LegalPrivacyInternet` | Cuándo usa internet | When it uses the internet |
 | `Legal.PrivacyInternetText` | `Scout.App` | `LegalPrivacyInternetText` | Para buscar actualizaciones, bajar modelos y piezas de GitHub y Hugging Face, leer el calendario que conectes y mostrar las páginas que enciendas. Si buscas en internet, tu búsqueda va a Google. Esos sitios ven tu dirección de internet. El aviso de actualizaciones se apaga en Ajustes. | To look for updates, download models and parts from GitHub and Hugging Face, read the calendar you connect and show the pages you turn on. If you search the web, your search goes to Google. Those sites see your internet address. Update notices can be turned off in Settings. |
 | `Legal.PrivacyWeb` | `Scout.App` | `LegalPrivacyWeb` | Páginas dentro de Scout | Pages inside Scout |
@@ -1997,14 +1997,12 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Legal.LicensesModelsText` | `Scout.App` | `LegalLicensesModelsText` | EmbeddingGemma 2 de Google (Apache 2.0) y Whisper de OpenAI (MIT). Los que descargues después conservan su propia licencia. | Google EmbeddingGemma 2 (Apache 2.0) and OpenAI Whisper (MIT). The ones you download later keep their own license. |
 | `Legal.Texts` | `Scout.App` | `LegalTexts` | Ver los textos completos | See the full texts |
 | `Legal.TextsFailed` | `Scout.App` | `LegalTextsFailed` | No se pudo abrir la carpeta de licencias | The licenses folder could not be opened |
-| `NowPlaying.Toggle` | `Scout.App` | `NowPlayingToggle` | Mostrar u ocultar Reproduciendo ahora (F4) | Show or hide Now Playing (F4) |
+| `NowPlaying.Toggle` | `Scout.App` | `NowPlayingToggle` | Mostrar u ocultar Reproduciendo ahora | Show or hide Now Playing |
 | `NowPlaying.Title` | `Scout.App` | `NowPlayingTitle` | Reproduciendo ahora | Now Playing |
 | `NowPlaying.PlayPause` | `Scout.App` | `NowPlayingPlayPause` | Reproducir o pausar | Play or pause |
 | `NowPlaying.Previous` | `Scout.App` | `NowPlayingPrevious` | Pista anterior | Previous track |
 | `NowPlaying.Next` | `Scout.App` | `NowPlayingNext` | Pista siguiente | Next track |
 | `NowPlaying.NothingPlaying` | `Scout.App` | `NowPlayingNothingPlaying` | Nada en reproducción | Nothing playing |
-| `Widgets.ShortcutHint` | `Scout.App` | `WidgetsShortcutHint` | Mayús F4 · Widgets | Shift F4 · Widgets |
-| `NowPlaying.ShortcutHint` | `Scout.App` | `NowPlayingShortcutHint` | F4 · Reproduciendo ahora | F4 · Now Playing |
 | `Settings.LiquidRefractionCaptureNote` | `Scout.App` | `SettingsLiquidRefractionCaptureNote` | F8 · Copiar una captura     Ctrl+F8 · Guardar PNG     Mayús+F8 · Pausar para Recortes (30 s) | F8 · Copy a screenshot     Ctrl+F8 · Save PNG     Shift+F8 · Pause for Snipping Tool (30 s) |
 | `Settings.LiquidGlassSection` | `Scout.App` | `SettingsLiquidGlassSection` | Cristal líquido | Liquid Glass |
 | `Settings.GlassRelief` | `Scout.App` | `GlassRelief` | Relieve del cristal | Glass relief |
@@ -2031,6 +2029,13 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.Microphone` | `Scout.App` | `SettingsMicrophone` | Micrófono | Microphone |
 | `Settings.MicrophoneHint` | `Scout.App` | `SettingsMicrophoneHint` | Dispositivo de entrada de audio para dictado y «Hey Scout». | Audio input device for dictation and "Hey Scout". |
 | `Settings.MicrophoneDefault` | `Scout.App` | `SettingsMicrophoneDefault` | Predeterminado del sistema | System default |
+| `Settings.TalkPlace` | `Scout.App` | `SettingsTalkPlace` | Dónde te escucha | Where it listens |
+| `Settings.TalkPlaceHint` | `Scout.App` | `SettingsTalkPlaceHint` | Cuando le hablas sin tener Scout abierto. | When you talk to Scout without having it open. |
+| `Settings.LowerMusic` | `Scout.App` | `SettingsLowerMusic` | Bajar la música con otras aplicaciones | Lower the music for other apps |
+| `Settings.LowerMusicHint` | `Scout.App` | `SettingsLowerMusicHint` | Cuando usan el micrófono, como Chrome o una llamada. Si le hablas a Scout, baja siempre. | When they use the microphone, such as Chrome or a call. When you talk to Scout, it always goes down. |
+| `TalkPlace.Capsule` | `Scout.App` | `TalkPlaceCapsule` | Una pieza | One piece |
+| `TalkPlace.Edge` | `Scout.App` | `TalkPlaceEdge` | Se asoma | Peeks out |
+| `Voice.Opening` | `Scout.App` | `VoiceOpening` | Abriendo {0} | Opening {0} |
 | `Voice.StudioSubtitle` | `Scout.App` | `VoiceStudioSubtitle` | Graba 3 tonos breves para que Scout reconozca tu voz. Nunca se guarda audio. | Record 3 quick tones so Scout learns your voice. Raw audio is never saved. |
 | `Voice.StudioStep1Tone` | `Scout.App` | `VoiceStudioStep1Tone` | Voz normal | Normal voice |
 | `Voice.StudioStep1Prompt` | `Scout.App` | `VoiceStudioStep1Prompt` | «Hey Scout» | "Hey Scout" |
@@ -2328,4 +2333,48 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Ask.ClearCopied.AfterOne` | `Scout.App` | `AskClearCopiedAfterOne` | Se borra de esta lista y no se puede recuperar. | It is deleted from this list and cannot be recovered. |
 | `Ask.ClearCopied.Action` | `Scout.App` | `AskClearCopiedAction` | Vaciar lo copiado | Clear what I copied |
 | `Copied.Removed` | `Scout.App` | `CopiedRemoved` | Texto quitado | Text removed |
+| `Shortcut.ShiftKey` | `Scout.App` | `ShortcutShiftKey` | Mayús | Shift |
+| `Shortcut.Actions` | `Scout.App` | `ShortcutActions` | Menú de acciones | Actions menu |
+| `Shortcut.Talk` | `Scout.App` | `ShortcutTalk` | Hablarle a Scout | Talk to Scout |
+| `Shortcut.TalkHint` | `Scout.App` | `ShortcutTalkHint` | Escucha sin que digas «Hey Scout». | It listens without you saying “Hey Scout”. |
+| `Shortcut.PreviewName` | `Scout.App` | `ShortcutPreviewName` | Vista previa | Preview |
+| `Shortcut.RevealName` | `Scout.App` | `ShortcutRevealName` | Mostrar en su carpeta | Show in its folder |
+| `Shortcut.CopyName` | `Scout.App` | `ShortcutCopyName` | Copiar la ruta | Copy the path |
+| `Shortcut.InformationName` | `Scout.App` | `ShortcutInformationName` | Información | Information |
+| `Shortcut.ElevateName` | `Scout.App` | `ShortcutElevateName` | Abrir como administrador | Open as administrator |
+| `Shortcut.ToggleHint` | `Scout.App` | `ShortcutToggleHint` | Abrir o cerrar. | Open or close. |
+| `Shortcut.SettingsHint` | `Scout.App` | `ShortcutSettingsHint` | Abrir la configuración de Scout. | Open the settings of Scout. |
+| `Shortcut.ActionsHint` | `Scout.App` | `ShortcutActionsHint` | Lo que se puede hacer con un resultado o con Scout. | What can be done with a result or with Scout. |
+| `Shortcut.PreviewHint` | `Scout.App` | `ShortcutPreviewHint` | Verlo sin abrirlo. | See it without opening it. |
+| `Shortcut.RevealHint` | `Scout.App` | `ShortcutRevealHint` | Abrir el lugar donde está guardado. | Open the place where it is kept. |
+| `Shortcut.CopyHint` | `Scout.App` | `ShortcutCopyHint` | Copiar dónde está, o su enlace. | Copy where it is, or its link. |
+| `Shortcut.InformationHint` | `Scout.App` | `ShortcutInformationHint` | Tamaño, fecha y lugar. | Size, date and place. |
+| `Shortcut.ElevateHint` | `Scout.App` | `ShortcutElevateHint` | Solo para aplicaciones. | Only for applications. |
+| `Shortcut.Mine` | `Scout.App` | `ShortcutMine` | Agregar comandos | Add commands |
+| `Shortcut.MineHint` | `Scout.App` | `ShortcutMineHint` | Agrega uno y ponle sus teclas. A una aplicación o un archivo se le ponen al anclarlo. | Add one and give it its keys. An application or a file gets them when you pin it. |
+| `Shortcut.Add` | `Scout.App` | `ShortcutAdd` | Agregar un comando | Add a command |
+| `Shortcut.Remove` | `Scout.App` | `ShortcutRemove` | Quitar {0} | Remove {0} |
+| `Shortcut.Timer` | `Scout.App` | `ShortcutTimer` | Temporizador | Timer |
+| `Shortcut.OpenPage` | `Scout.App` | `ShortcutOpenPage` | Abrir {0} | Open {0} |
+| `Shortcut.Restore` | `Scout.App` | `ShortcutRestore` | Atajos de fábrica | Original shortcuts |
+| `Shortcut.RestoreHint` | `Scout.App` | `ShortcutRestoreHint` | Devuelve los de Scout. Tus comandos se quedan. | Brings back the ones of Scout. Your commands stay. |
+| `Shortcut.RestoreAction` | `Scout.App` | `ShortcutRestoreAction` | Restaurar | Restore |
+| `Shortcut.OnlyInScout` | `Scout.App` | `ShortcutOnlyInScout` | Solo en Scout | Only in Scout |
+| `Shortcut.Everywhere` | `Scout.App` | `ShortcutEverywhere` | En todo Windows | All of Windows |
+| `Shortcut.Press` | `Scout.App` | `ShortcutPress` | Presiona las teclas | Press the keys |
+| `Shortcut.None` | `Scout.App` | `ShortcutNone` | Sin atajo | No shortcut |
+| `Shortcut.Taken` | `Scout.App` | `ShortcutTaken` | {0} ya es de «{1}». | {0} already belongs to “{1}”. |
+| `Shortcut.TakenFavorite` | `Scout.App` | `ShortcutTakenFavorite` | {0} ya es de tu favorito «{1}». | {0} already belongs to your favorite “{1}”. |
+| `Shortcut.Swap` | `Scout.App` | `ShortcutSwap` | Intercambiarlos | Swap them |
+| `Shortcut.Writes` | `Scout.App` | `ShortcutWrites` | Esa tecla sirve para escribir. Súmale Ctrl o Alt. | That key is for writing. Add Ctrl or Alt. |
+| `Shortcut.Reserved` | `Scout.App` | `ShortcutReserved` | {0} ya tiene un uso fijo. Elige otra. | {0} already has a fixed use. Choose another one. |
+| `Shortcut.WritesSymbols` | `Scout.App` | `ShortcutWritesSymbols` | Ctrl Alt con una letra escribe símbolos, como @. Elige otra. | Ctrl Alt with a letter writes symbols, such as @. Choose another one. |
+| `Shortcut.Unsupported` | `Scout.App` | `ShortcutUnsupported` | Usa una letra, un número, Espacio, Enter o F1 a F12. | Use a letter, a number, Space, Enter or F1 to F12. |
+| `Shortcut.TakesFromOthers` | `Scout.App` | `ShortcutTakesFromOthers` | {0} dejará de servir en tus otros programas. Con Mayús no se la quitas a casi ninguno. | {0} will stop working in your other programs. With Shift, almost none of them loses it. |
+| `Shortcut.NotEverywhere` | `Scout.App` | `ShortcutNotEverywhere` | Para usarlo en todo Windows, ponle Ctrl o Alt con una letra, un número, Espacio o F1 a F11. | To use it in all of Windows, give it Ctrl or Alt with a letter, a number, Space or F1 to F11. |
+| `Shortcut.Busy` | `Scout.App` | `ShortcutBusy` | Otra aplicación ya usa {0}. Con Scout abierto sí responde. | Another application already uses {0}. It still answers with Scout open. |
+| `Group.InScout` | `Scout.App` | `GroupInScout` | Con Scout abierto | With Scout open |
+| `Group.OnResult` | `Scout.App` | `GroupOnResult` | Con un resultado elegido | With a chosen result |
+| `Group.MyCommands` | `Scout.App` | `GroupMyCommands` | Tus comandos | Your commands |
+| `Group.Restore` | `Scout.App` | `GroupRestore` | Volver al inicio | Start over |
 <!-- END_TRANSLATION_INDEX -->

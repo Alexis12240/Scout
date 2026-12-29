@@ -7,7 +7,7 @@ using Scout.Core;
 using Scout.Glass;
 
 /// <summary>What answers the hand: the button that goes off, the icon that becomes another, the check that is drawn, the words that arrive one
-/// letter at a time, the rings of the voice, the photo that grows and what is thrown.</summary>
+/// letter at a time, the photo that grows and what is thrown.</summary>
 static class TouchChecks
 {
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
@@ -39,7 +39,6 @@ static class TouchChecks
         SlidingOff(check, page, pump);
         Icons(check, page, pump, draw);
         Letters(check, page, pump, draw);
-        Rings(check, page, pump, draw);
         Flight(check, page, pump);
         Places(check);
         Opened(check);
@@ -53,16 +52,20 @@ static class TouchChecks
         var window = page(button, 320, 140);
         double Size() => (button.RenderTransform as ScaleTransform)?.ScaleX ?? 1;
         int changes = 0; void Changed() => changes++; LiquidPress.SlippedChanged += Changed;
-        LiquidPress.Hold(button, new Point(20, 10)); pump(400);
-        double pressed = Size();
+        LiquidPress.Hold(button, new Point(20, 10));
+        // Until it stops growing: a slow machine is still half way after a fixed time.
+        double pressed = LiquidPress.Growth(button).Scale;
+        void Settle() { for (int wait = 0; wait < 20 && Math.Abs(Size() - pressed) >= 0.002; wait++) pump(100); }
+        Settle();
+        check(pressed > 1.01 && Math.Abs(Size() - pressed) < 0.002, $"slide: pressed, it grows all it has to ({Size():F3} of {pressed:F3})");
         LiquidPress.Slide(new Point(-LiquidPress.Around + 1, 10));
         check(!LiquidPress.Slipped && changes == 0, "slide: a little past the edge it is still pressed");
         LiquidPress.Slide(new Point(-LiquidPress.Around - 2, 10)); pump(700);
         check(LiquidPress.Slipped && changes == 1 && Math.Abs(Size() - 1) < 0.002, $"slide: out of it, it goes off before the finger is lifted ({pressed:F3}, then {Size():F3})");
         LiquidPress.Slide(new Point(-4, 10));
         check(LiquidPress.Slipped, "slide: along the edge it does not blink");
-        LiquidPress.Slide(new Point(20, 10)); pump(400);
-        check(!LiquidPress.Slipped && changes == 2 && Math.Abs(Size() - pressed) < 0.005, $"slide: back in it, it is pressed again ({Size():F3})");
+        LiquidPress.Slide(new Point(20, 10)); Settle();
+        check(!LiquidPress.Slipped && changes == 2 && Math.Abs(Size() - pressed) < 0.002, $"slide: back in it, it is pressed again ({Size():F3})");
         button.RaiseEvent(new System.Windows.Input.MouseEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.LostMouseCaptureEvent }); pump(700);
         check(!LiquidPress.Slipped && Math.Abs(Size() - 1) < 0.002, "slide: let go, it rests");
         LiquidPress.SlippedChanged -= Changed; window.Close();
@@ -108,25 +111,9 @@ static class TouchChecks
         window.Close();
     }
 
-    static void Rings(Action<bool, string> check, Func<FrameworkElement, double, double, Window> page, Action<int> pump, Action<Window, string> draw)
-    {
-        var (near, far) = MicRings.Shape(32, 1); var still = MicRings.Shape(32, 0);
-        check(near.Radius > 16 && far.Radius > near.Radius && far.Light < near.Light && still.Near.Light == 0 && still.Far.Light == 0, "rings: the far one is fainter, and in silence there is none");
-        var button = new Button { Width = 32, Height = 32, Content = "" };
-        var window = page(new Grid { Width = 80, Height = 80, Children = { button } }, 160, 160);
-        var rings = MicRings.Around(button); window.UpdateLayout();
-        check(!rings.IsHitTestVisible && ((Panel)button.Parent).Children.IndexOf(rings) < ((Panel)button.Parent).Children.IndexOf(button), "rings: they are under the button and never in the way");
-        rings.Hear(0.4); pump(500); double low = rings.Open;
-        rings.Hear(1); pump(500); double loud = rings.Open;
-        if (Motion.Enabled) { check(Math.Abs(low - 0.4) < 0.02 && Math.Abs(loud - 1) < 0.02, $"rings: they open with the level that is heard ({low:F2}, {loud:F2})"); Picture(window, "mic-rings"); }
-        else check(low == 0 && loud == 0, "rings: without motion they stay out");
-        rings.Rest(); pump(900);
-        check(rings.Open == 0, "rings: and when it stops listening they are gone");
-        window.Close();
-    }
-
     static void Flight(Action<bool, string> check, Func<FrameworkElement, double, double, Window> page, Action<int> pump)
     {
+        void Until(Func<bool> ready) { for (int wait = 0; wait < 40 && !ready(); wait++) pump(50); }
         var stage = new Grid();
         var window = page(stage, 400, 300);
         var flight = new PhotoFlight(stage); window.UpdateLayout();
@@ -134,16 +121,18 @@ static class TouchChecks
         Rect from = new(10, 10, 80, 60), to = new(60, 20, 240, 180); int landed = 0; bool read = false;
         flight.Go(picture, from, 9, Spring.Page, () => (to, 0), () => read, () => landed++);
         check(flight.Flying && flight.At == from, "photo: it leaves from its place");
-        pump(900);
+        // Looked at as soon as it arrives: after two seconds it stops waiting, and a machine that stalls gets there while a fixed time goes by.
+        bool Arrived() => Math.Abs(flight.At.Width - to.Width) < 1 && Math.Abs(flight.At.X - to.X) < 1;
+        Until(Arrived);
         check(flight.Flying && landed == 0 && Math.Abs(flight.At.Width - to.Width) < 1 && Math.Abs(flight.At.X - to.X) < 1, $"photo: it arrives and waits for the full picture ({flight.At})");
-        read = true; pump(200);
+        read = true; Until(() => !flight.Flying);
         check(!flight.Flying && landed == 1, "photo: then it gives way to it, once");
         flight.Go(picture, from, 9, Spring.Page, () => (to, 0), () => true, () => landed++); pump(100);
         var half = flight.At;
         flight.Go(picture, to, 0, Spring.Page.Exit, () => (from, 9), () => true, () => landed++);
         check(landed == 2 && flight.At == half, $"photo: sent back half way, it turns round from where it is ({half})");
-        pump(900); check(!flight.Flying && landed == 3, "photo: and gets home");
-        flight.Go(picture, from, 9, Spring.Page, () => null, () => true, () => landed++); pump(200);
+        Until(() => !flight.Flying); check(!flight.Flying && landed == 3, "photo: and gets home");
+        flight.Go(picture, from, 9, Spring.Page, () => null, () => true, () => landed++); Until(() => !flight.Flying);
         check(!flight.Flying && landed == 4, "photo: with nowhere to go it does not stay in the air");
         window.Close();
     }

@@ -147,11 +147,15 @@ Rama `feature/cristal-forma`, encima de `feature/cristal-pedir-musica`. Alexis e
   - **Carpetas de programas** (`ProgramFolderMap`, `ProgramFolders.cs`; rama `feature/cristal-significado-mas`): un `.txt`, `.html`, `.csv` o un dibujo no dice de quién es, pero lo que tiene alrededor sí. Con los nombres ya guardados, Scout reconoce las carpetas con un programa instalado (un `.exe` y tres `.dll` o más) y las que están llenas de datos (12 archivos o más, 7 de cada 10 de programa), en cualquier parte del disco. Nunca lo son la carpeta elegida, Descargas, Documentos, Escritorio y parecidas, ni las que tienen un proyecto; los PDF, los de Office y las fotos de cámara no se juzgan así. Con el mismo juego de 128 búsquedas: de 96 a 115 primeros, sin rehacer el índice. Es ruido inventado: falta verlo con los programas de la laptop. Además, una sola palabra que también abre algo de Scout («mascota», «fondo») ya busca por significado, y el código fuente ya no gana con una sola palabra. **Estado** dice cuántos nombres faltan por aprender.
   - **La coincidencia que se enseña es la que se halló** (`WordEvidence`, `HybridSearch.Fuse`, `ContentCandidateFusion`): Alexis vio en su laptop textos que llevaban a otra página y resultados que no venían al caso. El fragmento y su página o momento salen siempre del mismo hallazgo; si el texto no sabe su página, `Hit.Media` va vacío y la vista previa busca las palabras. «De» y «la» ya no eligen la página ni el momento. La palabra completa va antes que las que solo empiezan igual («mole» y «molestia») en documentos, PDF, texto reconocido y audio. Un documento sin ninguna de las palabras solo sale si está entre los 12 más cercanos por significado; antes se rellenaba hasta 100 (mediana de 100 a 23 resultados en las 128 búsquedas, con los mismos aciertos). Fotos, audio y video quedan fuera de ese límite. Pendiente: una página de PDF sin texto todavía puede ganar por su imagen.
   - **Filtros a la vista** (`SearchFilters`, `MainWindow.Filters.cs`; reemplaza «salen al pulsar Tab»): Todo, Documentos, Fotos y Más salen con cada búsqueda; Tab los recorre sin salir de la caja y Más abre la lista con aplicaciones, videos, audio, todos los archivos e Internet. Elegir un tipo es lo mismo que escribirlo (`tipo:imagen`), y lo escrito manda. **Fotos** (`PhotoTile`, `PhotoShelf`, `MainWindow.Photos.cs`): la misma lista en cuadrícula de tres, con la miniatura que guarda Windows; en Todo, tres fotos o más salen en una fila bajo los resultados y no entre los documentos.
-  - **Pedir una canción** (`MusicOrder.cs` entiende, `MainWindow.MusicOrder.cs` abre; rama `feature/cristal-pedir-musica`): «reproduce X en Spotify», Apple Music o YouTube Music. Escrito sale una fila alta con «Buscar»; dicho, se abre la ventanita con la búsqueda hecha. Alexis eligió tocar él reproducir: Scout no toca nada dentro de la página. Sin decir dónde, usa la última página de música abierta (`WebWidgetProfile/music.txt`, solo su nombre). «Pon X» sin decir dónde sigue abriendo aplicaciones. Falta probarlo con cuentas, micrófono y música reales.
+  - **Pedir una canción** (`MusicOrder.cs` entiende, `MainWindow.MusicOrder.cs` abre; rama `feature/cristal-pedir-musica`): «reproduce X en Spotify», Apple Music o YouTube Music. Escrito sale una fila alta con «Buscar»; dicho, se abre la ventanita con la búsqueda hecha.  Sin decir dónde, usa la última página de música abierta (`WebWidgetProfile/music.txt`, solo su nombre). «Pon X» sin decir dónde sigue abriendo aplicaciones. Falta probarlo con cuentas, micrófono y música reales. **Suena sola** (rama `feature/cristal-suena-sola`, 28 dic; Alexis cambió su elección anterior y la quiso en los tres servicios sabiendo que las condiciones de Spotify y YouTube hablan de medios automáticos): `SongPress.cs` toca reproducir una vez por orden. Apple Music: primer resultado y ahí su botón (en un artista, su canción más conocida). Spotify: el mejor resultado si es artista o álbum; si no, la primera canción. YouTube Music: va a la primera canción y la página la pone. Si en 20 segundos no hay qué tocar, queda la búsqueda a la vista. «Busca X en…» solo busca. Visto con las páginas reales sin cuenta: Apple Music suena (el fragmento), Spotify oye el botón y pide entrar; YouTube Music no se pudo ver. Los selectores son de las páginas: si cambian, se vuelve a la búsqueda.
   - **De la barra a la isla** (rama `feature/cristal-cancion-desde-barra`, opción A de Alexis): sin decir dónde, debajo de la fila alta salen en «También en» las otras páginas de música encendidas. La ventanita abierta por una orden, escrita o dicha, se cierra sola cuando la canción empieza y queda la isla (`LeaveOncePlaying`; `SongWait.cs` distingue la canción nueva de la anterior). Solo una vez por orden; si está anclada, si la isla no tiene qué enseñar o si pasan cinco minutos, se queda abierta. Si la página estaba en el panel grande sin verse, pasa a la ventanita.
   - **Una música a la vez** (rama `feature/cristal-un-servicio-a-la-vez`): cuando una página de música empieza a sonar (ventanita o panel grande), la que sonaba baja en 450 ms y se pausa (`MainWindow.OneMusic.cs`, `SongFade.cs`); su volumen propio vuelve a donde estaba. Se le piden al navegador todos los reproductores de la página, porque varios sitios los tienen fuera del documento. Las aplicaciones instaladas de música (Spotify, Apple Music, iTunes) solo se pausan, sin fundido; si es la aplicación la que empieza, la página sí baja. Un video en el navegador del usuario o una nota de voz no cuentan. Probado en Windows con páginas inventadas; falta con cuentas reales y con aplicaciones instaladas.
   - **Órdenes escritas de los widgets** (rama `feature/cristal-ordenes-escritas`): lo que hacen los widgets y la música se pide en la barra o de voz y sale como primera fila (`WidgetOrders.cs` entiende, `MainWindow.WidgetOrders.cs` hace). Pausa, reanudar, siguiente, anterior, widgets, WhatsApp y las demás páginas, temporizador en marcha, lo copiado, seguir leyendo, agenda, equipo y tareas. Solo cuenta si toda la frase lo dice. Lo que se llame igual queda debajo; sin música o con la página apagada, un archivo o una aplicación con ese nombre exacto va primero. Una página encendida va antes que la aplicación instalada con el mismo nombre. Antes, «pausa» llevaba a pausar el índice y las páginas no salían en el buscador.
   - **Pausa y reproducción** (rama `feature/cristal-pausa-y-play`): la fila «Reproducir / pausar» mandaba la tecla de Windows con Scout delante y se perdía siempre; la isla y las órdenes daban por hecho lo que Windows solo había pasado a la página. Ahora todo entra por `MainWindow.Playback.cs`: pide a Windows, mira en la página si de verdad paró o siguió (`PagePlayers.cs`) y, si no, se lo pide a la página. Si nada responde, se dice. «paus» ya ofrece pausar mientras suena algo.
+  - **Más formas de pedir lo que ya había** (rama `feature/cristal-mas-ordenes`): `WidgetOrders.Commands.cs` reconoce la frase entera («toma una captura», «vacía la papelera», «abre la carpeta Documentos», «pausa el índice», «ver atajos», «adelanta 30 segundos», «¿qué canción es esta?») y `MainWindow.CommandOrders.cs` lo hace, escrito o dicho. Lo que vacía o cierra sigue preguntando. Las cuentas con palabras («cuánto es 240 por 12», «el 15 por ciento de 320») las traduce `SpokenSum.cs` a signos para la calculadora; sin «cuánto es», «dos por dos» o «1920 x 1080» siguen siendo búsquedas. Probado en Linux; falta oírlo en la laptop.
+  - **Ventanas y equipo** (misma rama): `MainWindow.MachineOrders.cs` cierra una aplicación o va a ella por su nombre (`OpenApps.cs` la busca entre las ventanas abiertas; cerrar pregunta antes y nunca es a la fuerza), pasa la ventana a la otra pantalla, silencia el micrófono de Windows y dice qué usa la memoria. «Apaga la compu en 30 minutos» usa la cuenta del temporizador, avisa un minuto antes con «Cancelar» y se cancela si se cierra Scout; no se usa la espera de `shutdown.exe` porque cierra a la fuerza lo que no se guardó. Sin comprobar con dos pantallas ni con un micrófono de verdad.
+  - **Recordatorios, notas, fechas y búsquedas en internet** (misma rama): `WidgetOrders.Assistant.cs` y `ReminderText.cs` entienden «recuérdame a las 5 llamar al doctor», «pon una alarma a las 7», «apunta comprar leche» y «busca tacos en YouTube»; `DateAnswers.cs` contesta «cuántos días faltan para el 15 de enero» y «qué hora es en Tokio» sin internet. La fila enseña el día y la hora antes de aceptar; sin hora, la pregunta. `AssistantList` y `AssistantFile` guardan recordatorios y notas en `assistant.bin`, cifrado para ese usuario. Avisan solo con Scout abierto (`CheckReminders`, cada 5 s), también con una película delante, hasta que se contestan; lo que pasó con Scout cerrado se dice al abrir. Tarjeta «Recordatorios y notas» en los widgets, solo si hay algo. Falta verlo en la laptop y oírlo con un micrófono.
+  - **Archivos por cuándo llegaron** (misma rama): `MainWindow.FileOrders.cs` abre lo último que se descargó, la última captura o el último PDF, foto o documento de Word; «mis capturas» las enseña en la cuadrícula de fotos y «crea una carpeta» pregunta el nombre. Un programa descargado no se ejecuta: se enseña en su carpeta (`NewestFile.Runs`).
   - Pruebas: `Scout.Startup.Checks --voice-orders` da las órdenes en la ventana real; `Screens` dibuja la línea y el texto gris. Falta oírlo con un micrófono y una canción de verdad.
 
 Pruebas: `.github/workflows/integration.yml` corre todas las suites sobre la unión y sobre el back-end solo, para saber de dónde viene cada fallo. `Scout.Startup.Checks --web-pages` prueba sesión y música sin internet.
@@ -265,7 +269,7 @@ Decisión de Alexis: la barra sale de una cápsula y vuelve a ella, aunque el te
 
 - **Páginas web enteras:** el ancho que pide cada sitio se aprende una vez y lo comparten el panel y las ventanitas (`PageNeeds.cs`; en disco solo los sitios del catálogo). La página se enseña ya medida. Bajo 60 % no encoge más: ahí se desplaza de lado.
 - **Preguntas de las páginas:** las hace un diálogo de Scout (`PageDialogs.cs`). Las páginas de música se dejan sin preguntar. Si se elige quedarse, «Abriendo» se quita.
-- **Ampliar y volver** siguen en la misma dirección. La página se carga de nuevo, así que la canción se corta.
+- **Ampliar y volver** (rama `feature/cristal-ventanita-crece`): la misma ventanita crece y regresa a su tamaño y a su lugar, con el mismo navegador (`WebWidgetWindow.Large.cs`). La página no se carga de nuevo y la canción sigue. Ya no pasa al panel grande. Cerrada en grande, abre chica. Pruebas: `--fragile-flows` y `--page-turn`. Falta verlo en la laptop con una cuenta.
 - **Pantalla chica:** las ventanas caben siempre, y el tamaño elegido vuelve cuando hay sitio (`SizeWish.cs`).
 - **Atajos** (`MainWindow.Keys.cs`): los de un resultado responden con el teclado en cualquier parte de Scout. Sobre una página web responden los generales. Dentro de la vista previa de Office que pone otro programa solo responde Esc.
 - **Medidas comunes:** las páginas de Scout abren con 620 de alto y 640 de ancho útil. WhatsApp y Spotify abren a 640 × 620; un tamaño puesto a mano se respeta.
@@ -291,6 +295,15 @@ Decisión de Alexis: la barra sale de una cápsula y vuelve a ella, aunque el te
 - **Informe de Estado, «Fluidez»:** cuadros por segundo, cuadros tarde y el peor, según lo que había en pantalla y lo que estaba en marcha. Solo mira mientras se usa la ventana y no guarda textos ni rutas.
 - **Prueba:** `Scout.Startup.Checks -- --smoothness`. `feature/cristal-medir-fluidez` es solo para medir: no se une.
 - **Falta:** verlo en la laptop, con cristal real y a 144 Hz. De un documento de Word largo ya solo se dibujan las hojas cercanas.
+
+## La vista previa al entrar y salir (28 de diciembre): en `feature/cristal-previa-fluida`, sin verse en la laptop
+
+- **Pedido:** al pulsar Tabulador la vista del documento tardaba y perdía cuadros, y también al quitarse. Pasaba con Word, PDF y carpetas.
+- **Causa, medida en Windows (servidor sin gráfica):** la lista se acomodaba de nuevo en cada cuadro del movimiento (de 10 a 19 veces), y el documento se construía y se dibujaba a mitad de camino. Un Word leído como texto paraba la ventana hasta 454 ms al entrar y 214 ms al salir: WPF acomoda un `FlowDocument` largo unos 200 ms de una vez.
+- **Ahora:** `PlaceBeside(waits)` acomoda el documento sin que se vea, hasta 160 ms; `MoveBeside` cambia el ancho de la lista una sola vez y solo desplaza 32 y desvanece lo ya dibujado. Al salir, el documento se va entero y después la lista toma su lugar. Si se vuelve a pedir a medio camino, regresa el mismo desde donde iba.
+- **También:** `TakeView` tiene una vista ya construida para el siguiente documento; `RevealLaidOut` acomoda lo que crece antes de moverlo, al ver en grande y al volver; con el lado vacío la espera baja de 180 a 90 ms; el Word sin estilos y el de LibreOffice se dibujan primero alrededor de donde se abren (`RenderWordDocumentAsync`, con `DrawRest`).
+- **Medido después, en el mismo servidor:** la peor pausa mientras se mueve va de 16 a 54 ms y la lista se acomoda una vez. No se comprobó con cristal real ni a 144 Hz.
+- **Prueba:** `--smoothness`, en `SmoothSideChecks.cs`.
 
 ## Lo elegido del manual de Apple (28 de diciembre): en `feature/cristal-manual-apple`, sin unir y sin verse en la laptop
 
@@ -328,12 +341,27 @@ Sale de `feature/cristal-version-2`. Alexis eligió estas catorce. La portada vi
 - **Iconos y palomita:** `IconSwap` cruza un icono con el siguiente; `CheckTrace` dibuja la palomita.
 - **Botones:** si el dedo se sale 12 px se apagan, y al volver se encienden (`LiquidPress`).
 - **Temporizador:** movido despacio se queda justo donde se suelta (junto a una orilla se pega a ella). Lanzado va a una de las cuatro esquinas o al medio de una orilla: la más cercana a donde iba, con la proyección del manual (velocidad por 0.5 s). El manual lo pegaba siempre a una orilla; Alexis lo cambió el 28 de diciembre. Al lanzarlo nunca cambia de pantalla (`TimerPlace`, `TimerAcross` en los ajustes).
-- **Micrófono:** dos anillos siguen el nivel real de la voz (`Glass/MicRings.cs`).
+- **Micrófono:** los dos anillos que seguían la voz se quitaron el mismo día: ahora escucha la mascota (ver «Cómo escucha Scout»).
 - **Bienvenida:** la primera vez, el título entra letra por letra en menos de un segundo (`Glass/LetterReveal.cs`).
 - **Términos, privacidad y licencias:** los textos están en `src/Shared/LegalText.cs` y los enseñan el instalador (enlace junto a «Instalar», sin otra pantalla) y «Acerca de». Dicen lo que hace el código: si algo cambia dónde se guardan o envían datos, se cambia ahí. Las licencias completas viajan en la carpeta `licenses`.
-- **Después de actualizar:** un saludo corto (`Glass/UpdateGreeting.cs`), una vez por versión, con tres cosas que probar; no repite el asistente ni pide cuentas. Las tres de cada versión se ponen en `worthTrying`; sin ellas solo saluda. La versión ya vista es `LastSeenVersion`, así que dos compilaciones de prueba con el mismo número no saludan dos veces.
+- **Después de actualizar:** un saludo corto (`Glass/UpdateGreeting.cs`), una vez por versión, con tres cosas que probar; no repite el asistente ni pide cuentas. Las tres de cada versión se ponen en `worthTrying`; sin ellas solo saluda. La versión ya vista es `LastSeenVersion`; la compilación exacta se guarda en `greeted-build`, así que cada descarga de prueba saluda una vez aunque repita número. Sale también al abrir Scout a mano o desde el instalador, no solo con el atajo; lo comprueba `tools/Test-ScoutWelcome.ps1` con el programa real.
 
 Todo respeta «Animaciones» apagadas. Se prueba con `Scout.Screens.Checks` y `Scout.Startup.Checks -- --small-touches`.
+
+## Cómo escucha Scout (28 de diciembre): en `feature/cristal-escucha`, sin unir y sin verse en la laptop
+
+Alexis eligió una sola pieza de cristal, o asomarse por la orilla de abajo, y que sea la mascota la que se mueva con el sonido, en el nivel «Viva». Descartó las piezas sueltas, el eco alrededor de la mascota y la gota con luz.
+
+- **Sin la barra a la vista** sale `TalkCapsule`: la mascota, lo que va oyendo a su derecha y después lo que hizo, con su botón si se puede deshacer. No toma el teclado. Una búsqueda se vuelve la barra con sus palabras; lo delicado saca a Scout y pregunta como siempre. Todo eso está en `MainWindow.Talk.cs`.
+- **Con la barra a la vista** no hay cápsula: escucha la mascota que ya está ahí y el micrófono se pone del color de acento, sin cuadro de detener ni anillos.
+- **Las teclas** (`ShortcutMap.Talk`): un toque escucha hasta que se calla; mantenidas, hasta que se sueltan. Esc cancela mientras escucha. **«Hey Scout»** saca la mascota dormida al sospechar que la llamaron, abre los ojos al confirmarlo y se va si no era.
+- **El movimiento** es `MascotListening`, sin WPF. Es el único gesto en el que el cuerpo cambia de forma; los de `MascotReaction` siguen rígidos. Usa el volumen antes de la ganancia automática (`Decibels`), porque después susurrar y gritar suenan igual, y aprende cuánto es lo normal en cada micrófono. No guarda sonido.
+- **En Ajustes, Voz:** «Dónde te escucha» (`TalkPlace`). Por la orilla de abajo el cristal sale recto, sin ensancharse en la base.
+
+- **La música baja** mientras el micrófono está abierto y regresa al cerrarse (`MusicDucking`, `OtherSounds`), por cualquier forma de hablarle. Baja cada programa al 15 % de lo que tenía, no el volumen de Windows, así que no choca con «sube el volumen al setenta». Lo que se debe se escribe antes de tocar nada: si Scout se cierra mal, lo devuelve al volver a abrir. Un volumen que alguien movió mientras tanto se respeta.
+- **También con otras aplicaciones** (`MicrophoneUsers`): Scout duerme hasta que Windows apunta que un programa tomó o soltó el micrófono, y entonces pregunta a los micrófonos quién graba. El programa que lo usa no se baja, porque puede ser la voz de una llamada (`ProgramFamily` junta sus procesos). Por eso, si la música suena en una pestaña del mismo Chrome que tiene el micrófono, no baja: Windows les da un solo volumen. No cuentan los que lo tienen abierto todo el día, como NVIDIA Broadcast u OBS. Se apaga en Ajustes, Voz.
+
+Se prueba con `Scout.Widgets.Checks` (movimiento) y `Scout.Startup.Checks -- --talk` (cápsula, con imágenes). Falta oírlo con un micrófono de verdad.
 
 ## Órdenes dichas de otra manera (28 de diciembre): en `feature/cristal-ordenes-voz`, sin unir y sin verse en la laptop
 
@@ -348,6 +376,59 @@ Alexis dictó «Sube el brillo al cien por ciento»: se escribió bien y se busc
 - El dictado termina a los 0,7 s de silencio si lo dicho ya es una orden completa, a los 1,2 s si puede seguir («abre Word» con WordPad instalado, «sube el brillo») y a los 1,8 s en lo demás (`VoiceOrders.Pause`).
 - Medido con `LiveRecognizer` y tres voces sintéticas en español que dicen 32 frases: de 90 órdenes se cumplían 38 y ahora 71; ninguna hizo otra cosa. Falta la voz de Alexis.
 - TinyASR (Telegram) medido con las mismas grabaciones: palabras mal en órdenes 9 %, con ruido 14 %, con película 22 %; Kroko 3, 4 y 11 %. Usa unos 110 MB frente a 280 y su licencia es GPL 3. No se cambia.
+
+## Pedir música y niveles con una palabra mal oída (28 de diciembre): en `feature/cristal-pedir-cancion`, sin unir y sin verse en la laptop
+
+Alexis pidió «Reproduce Eslabon Armado en YouTube Music» y se escribió «Reproduces la bon armado…»; pidió «sube el volumen al 70» y se escribió «de setenta». Las dos se buscaron como archivos. Corregida a mano, la del volumen tampoco enseñaba nada: solo se cumplía al pulsar Enter.
+
+- `LevelQuery` toma también la orden entera: en cuanto se escribe «sube el volumen al setenta» sale el control, con el nivel que pone Enter.
+- `SpokenLevel` acepta una palabra corta cualquiera en lugar de «al» si hay verbo y un número que cierra la frase.
+- `MusicOrder` conoce más formas de pedir y los verbos como los oye el dictado («se produce», «con música de»). Los dudosos solo cuentan con una página de música, «música de» o un artista conocido.
+- `ArtistNames` es una lista de artistas para corregir nombres por cómo suenan. Lo que no se parece a ninguno se busca tal como se oyó. Se amplía a mano.
+- Una canción con su página ya es una orden completa: el dictado termina a los 0,7 s.
+- Con Kroko y seis voces sintéticas: música, de 114 a 373 pedidos bien de 594; niveles, de 271 a 290 de 324. En unas 4300 transcripciones anteriores ninguna búsqueda se tomó por música. Falta la voz de Alexis.
+
+## Más ligero y más rápido por dentro (28 de diciembre): en `feature/cristal-mas-ligero`, sin unir y sin verse en la laptop
+
+Alexis pidió buscar más cuellos de botella, aligerar, quitar lo que ya no se usa y ordenar el código por carpetas.
+
+**Peso, en MiB publicados, antes y después:** aplicación 292 → 276; ayudante del teclado 141 → 79; instalador 203 → 141; instalado, unos 733 → 592.
+
+- `Scout.KeyBridge` ya no lleva WPF: `MessageLoop.cs` hace su bucle de mensajes con Win32. `WindowsKey.cs` se comparte con la aplicación por `SCOUT_KEYBRIDGE`.
+- `Scout.Setup` usa `net10.0-windows` y no arrastra la proyección de WinRT. Las bibliotecas solo traen español e inglés.
+- Fuera el código sin ninguna llamada, incluido `OpenWakeWordEngine.cs`, que nunca se conectó. `LocalContextGraph` tampoco está conectado, pero está terminado y se queda.
+- Ojo al quitar propiedades de clases que se leen de JSON por su constructor: `SpeakerVoiceprintProfile` necesita `Centroid` y `UpdatedUtc` aunque nadie las llame.
+
+**Índice.** Medido en Linux con 33.000 archivos inventados y el ritmo de batería: primera pasada de nombres, de 98,9 s a 20,1. Con 8.250 archivos ya indexados, el repaso pasa de 14,2 s a 0,4. En Windows falta medirlo.
+
+- `UnchangedMetadataSql` leía todas las ubicaciones de la carpeta por cada archivo cuando la base no tenía estadísticas. El orden de la consulta va fijado, y `CatalogStore.Checks` lo vigila.
+- `ReusedCommands` prepara cada orden SQL una vez por pasada.
+- El turno del repaso dura 100 ms; ya no se corta además cada 100 archivos, porque cada corte paga un descanso de 40 ms.
+- `WriterGate` da la escritura en orden de llegada. Sin él, un repaso sin descansos dejaba esperando a los cambios hasta el final.
+- `SearchNames` ordena posiciones y no fichas enteras. Una palabra que está en todos los nombres, de unos 70 ms a 40, con los mismos resultados.
+- La base del trabajo pendiente ya no escribe en reposo: 30 turnos seguidos, ninguna sincronización.
+
+### Mapa de carpetas
+
+Hecho en `feature/cristal-carpetas`: solo se mueven archivos y se corrigen rutas. `App.xaml` se queda en la raíz, porque WPF lo busca ahí. Un archivo nuevo va en la carpeta de su parte, y una ruta a `Assets` desde un XAML empieza por `/`.
+
+| `Scout.App` | Qué lleva |
+|---|---|
+| `Glass` | El motor de cristal |
+| `Ventana` | La ventana principal: abrir, cerrar, tamaño |
+| `Busqueda` | La barra y los resultados |
+| `Ordenes` | Lo que se pide escrito o hablado |
+| `VistaPrevia`, con `Pdf` y `Office` | Ver un archivo dentro de Scout |
+| `Widgets` | Calendario, temporizador, copiado |
+| `Musica` | Canciones, volumen y brillo |
+| `Paginas` | Las páginas web y sus ventanitas |
+| `Voz` | Dictado y «Hey Scout» |
+| `Semantica` | Buscar por significado |
+| `Indice` | Leer y vigilar los archivos |
+| `Descargas` | Actualizaciones y modelos |
+| `Ajustes`, `Atajos`, `Avisos`, `Favoritos`, `Almacenamiento`, `Arranque`, `Piezas` | Lo que dice su nombre |
+
+`Scout.Core` usa los mismos nombres y añade `Trabajo` (turnos y reparto en segundo plano), `Documentos`, `Pdf`, `Multimedia`, `Indice/Ntfs`, `Textos` y `Sistema`.
 
 ## Dónde está todo
 
@@ -392,8 +473,18 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 | 2. La orilla | Hecha | Curva de la lente, línea oscura a los lados y luz abajo | Revisar en pantalla la línea tenue de arriba (alfa 0,18), añadida para verla sobre negro; la guía pedía ninguna |
 | 3. Una sola fórmula | **A medias** | Cápsula, separación de 12, sombra, y misma fórmula en reposo y en fusión | El texto HLSL ya es uno solo, `GlassShader.cs`. Los lados de la barra y de la isla de música se aclaran siguiendo el contorno (`Sides`, 0.35); el panel no, a propósito. `GlassFrame` describe cada cuadro y es la única entrada al sombreador, quieto o en movimiento; cada isla dice de qué está hecha en su `GlassLayers` |
 | 4. Respuesta | **A medias** | Desenfoque de 3 a 5 al escribir (la guía pedía de 0,6 a 2; se leía el texto de atrás), luz al pulsar botones, menú que nace y vuelve a su botón, submenús. Una sola tabla de movimiento, `Spring` (respuesta, forma, líquido, ambiente), y tres niveles en `Motion`: completo, reducido (solo funde) y ninguno. Luz del toque dentro del cristal (`TouchLight`, `GlassTouch`): 4 % encima, 16 % al presionar y 35 % en las islas vecinas. Iconos que se doblan (`IconBend`, fuerza media): los tres de la música cuando se rompe el cuello y al tocarlos, y el micrófono al empezar a dictar | En movimiento reducido las islas y los menús aún se van de golpe, filas del menú que se aclaran desde borrosas, botón que se funde en el menú, sombra del menú que crece, entrada de la lente al abrir, cursor con halo |
-| 5. Efectos y widgets | Hecha | Luz al escribir y al responder («La orilla»). La de buscar se quitó: Alexis la vio redundante con la mascota, anillo en actualizador, instalador y Almacenamiento, ventana de widgets (`Mayús+F4`), rehecha en la etapa 4 del manual | «La orilla» solo se encendió a mano |
+| 5. Efectos y widgets | Hecha | Luz al escribir y al responder («La orilla»). La de buscar se quitó: Alexis la vio redundante con la mascota, anillo en actualizador, instalador y Almacenamiento, ventana de widgets (`Ctrl+G`), rehecha en la etapa 4 del manual | «La orilla» solo se encendió a mano |
 | 6. El resto de la casa | En ramas, sin unir | Ver «Etapa 5 del manual» | Verla en la laptop |
+
+## Atajos que se cambian
+
+`ShortcutMap` (Scout.Core) es la única lista de lo que hace el teclado: las teclas de fábrica, las que cambió el usuario y sus comandos. En `settings.json` solo se guarda lo distinto de fábrica. De fábrica, `Ctrl+G` abre los widgets y `Ctrl+R` el reproductor; `Mayús+F4` y `F4` ya no hacen nada, pero se pueden volver a poner.
+
+- Se cambian en Ajustes, Atajos. Dos acciones no comparten teclas: Ajustes dice de quién son y ofrece intercambiarlas.
+- «En todo Windows» pide las teclas a Windows (`HotkeyRegistrations`, números desde 1000). Lo que actúa sobre un resultado solo sirve dentro de Scout.
+- Hablarle a Scout es la acción `ShortcutMap.Talk`, `Ctrl+Mayús+Espacio` en todo Windows. Un toque hace lo mismo que el micrófono de la barra.
+- Con `Ctrl` sostenido medio segundo, cada icono de la barra enseña su tecla. Falta verlo sobre cristal real.
+- Se rechazan las letras solas, `Ctrl+Alt` con una letra (es AltGr) y copiar, pegar y parecidas.
 
 ## Pendientes, en orden
 

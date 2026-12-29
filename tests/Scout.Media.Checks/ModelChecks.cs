@@ -86,6 +86,10 @@ static class ModelChecks
         using (var client = new HttpClient(new Server(body))) await store.DownloadAsync(model, client, null, default);
         File.SetLastWriteTimeUtc(store.PathOf(model), DateTime.UtcNow.AddMinutes(-5));
         check(!store.Installed(model), "a model file changed after verification is not trusted");
+        var held = new FileStream(store.PathOf(model), FileMode.Open, FileAccess.Read, FileShare.Read);
+        var letGo = Task.Run(async () => { await Task.Delay(400); held.Dispose(); });
+        store.Remove(model); await letGo;
+        check(!File.Exists(store.PathOf(model)), "a model whose program has just ended is removed as soon as Windows lets go of it");
 
         // Choice: the best model the hardware runs well, always falling back to the bundled one.
         var bundledOnly = new Func<CatalogModel, bool>(m => m.Bundled);

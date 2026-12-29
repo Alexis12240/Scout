@@ -195,7 +195,7 @@ internal static partial class Program
     static void CheckHandlersAfterWorkers()
     {
         string source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Scout.App", "App.xaml.cs"));
-        string entry = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Scout.App", "EntryPoint.cs"));
+        string entry = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Scout.App", "Arranque", "EntryPoint.cs"));
         // Worker modes answer in the entry point, before the application object exists.
         Check(entry.Contains("RunWorker(args)??RunLauncher()", StringComparison.Ordinal) && !source.Contains(".TryRun(", StringComparison.Ordinal),
             "worker modes run before the application and nowhere else");
@@ -236,7 +236,7 @@ internal static partial class Program
 
     static void CheckSingleLaunchPoint()
     {
-        var appSources = Directory.GetFiles(Path.Combine(RepositoryRoot(), "src", "Scout.App"), "*.cs");
+        var appSources = Directory.GetFiles(Path.Combine(RepositoryRoot(), "src", "Scout.App"), "*.cs", SearchOption.AllDirectories);
         var starts = new Regex(@"\bProcess\.Start\(");
         var offenders = appSources
             .Where(file => Path.GetFileName(file) != "Launcher.cs")
@@ -247,7 +247,7 @@ internal static partial class Program
         Check(offenders.Length == 0,
             "every app Process.Start outside Launcher is a documented owned worker" + (offenders.Length == 0 ? "" : ": " + string.Join(", ", offenders)));
         string[] external = ["Previews.cs", "Updates.cs", "StorageRecycle.cs", "SystemActions.cs", "PowerShellLauncher.cs"];
-        Check(external.All(name => !starts.IsMatch(File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Scout.App", name)))),
+        Check(external.All(name => !starts.IsMatch(File.ReadAllText(appSources.Single(file => Path.GetFileName(file) == name)))),
             "preview, updates, recycle bin, system actions and PowerShell launch through Launcher");
     }
 

@@ -1319,12 +1319,18 @@ K	Group.Glass	es-MX	Cristal
 K	Group.Glass	en-US	Glass
 K	Group.HeyScout	es-MX	Hey Scout
 K	Group.HeyScout	en-US	Hey Scout
+K	Group.InScout	es-MX	Con Scout abierto
+K	Group.InScout	en-US	With Scout open
 K	Group.Learning	es-MX	Lo que aprende de ti
 K	Group.Learning	en-US	What it learns from you
 K	Group.Libraries	es-MX	Contenido · bibliotecas
 K	Group.Libraries	en-US	Content · libraries
 K	Group.MostUsed	es-MX	Lo que más usas
 K	Group.MostUsed	en-US	Most used
+K	Group.MyCommands	es-MX	Tus comandos
+K	Group.MyCommands	en-US	Your commands
+K	Group.OnResult	es-MX	Con un resultado elegido
+K	Group.OnResult	en-US	With a chosen result
 K	Group.Opened	es-MX	Lo último que abriste
 K	Group.Opened	en-US	Last opened
 K	Group.Opening	es-MX	Abrir Scout
@@ -1333,6 +1339,8 @@ K	Group.Pinned	es-MX	Fijados
 K	Group.Pinned	en-US	Pinned
 K	Group.ProgramFiles	es-MX	Archivos de programas
 K	Group.ProgramFiles	en-US	Program files
+K	Group.Restore	es-MX	Volver al inicio
+K	Group.Restore	en-US	Start over
 K	Group.Scout	es-MX	En tu equipo
 K	Group.Scout	en-US	On your PC
 K	Group.Suggestions	es-MX	Sugerencias
@@ -1515,8 +1523,8 @@ K	Legal.PrivacyLocalText	es-MX	Scout no tiene cuentas ni servidores propios, y n
 K	Legal.PrivacyLocalText	en-US	Scout has no accounts or servers of its own, and sends no statistics to its author. The index of your files, your settings and what you opened last are kept in your Windows user.
 K	Legal.PrivacyScreen	es-MX	Pantalla, teclado y lo que copias
 K	Legal.PrivacyScreen	en-US	Screen, keyboard and what you copy
-K	Legal.PrivacyScreenText	es-MX	Para dibujar el cristal, Scout mira la pantalla detrás de su ventana y no la guarda. Del teclado solo busca su atajo. «Lo último que copiaste» viene apagado; si lo enciendes, se olvida al cerrar Scout.
-K	Legal.PrivacyScreenText	en-US	To draw the glass, Scout looks at the screen behind its window and does not keep it. From the keyboard it only looks for its shortcut. “Last copied” starts off; if you turn it on, it is forgotten when Scout closes.
+K	Legal.PrivacyScreenText	es-MX	Para dibujar el cristal, Scout mira la pantalla detrás de su ventana y no la guarda. Del teclado solo busca tus atajos. «Lo último que copiaste» viene apagado; si lo enciendes, se olvida al cerrar Scout.
+K	Legal.PrivacyScreenText	en-US	To draw the glass, Scout looks at the screen behind its window and does not keep it. From the keyboard it only looks for your shortcuts. “Last copied” starts off; if you turn it on, it is forgotten when Scout closes.
 K	Legal.PrivacyVoice	es-MX	Tu voz
 K	Legal.PrivacyVoice	en-US	Your voice
 K	Legal.PrivacyVoiceText	es-MX	El dictado y «Hey Scout» funcionan en tu PC, sin enviar audio a internet. Las grabaciones no se conservan. Si entrenas «Hey Scout», tu perfil de voz se guarda en la carpeta de Scout.
@@ -1761,6 +1769,8 @@ K	Models.CudaTitle	es-MX	Aceleración NVIDIA CUDA
 K	Models.CudaTitle	en-US	NVIDIA CUDA Acceleration
 K	Models.Dictation	es-MX	Dictado
 K	Models.Dictation	en-US	Dictation
+K	Models.DictationCareful	es-MX	Repasa la frase completa cuando terminas de hablar y corrige nombres y órdenes. Funciona junto con Kroko, sin internet, y usa la tarjeta gráfica si hay una.
+K	Models.DictationCareful	en-US	Hears the whole phrase again when you finish speaking and corrects names and commands. Works together with Kroko, offline, and uses the graphics card if there is one.
 K	Models.DictationSpanish	es-MX	Escribe en español mientras hablas y sin tarjeta gráfica. Con otro idioma, Scout dicta con el modelo de transcripción.
 K	Models.DictationSpanish	en-US	Writes Spanish as you speak, without a graphics card. In any other language, Scout dictates with the transcription model.
 K	Models.Download	es-MX	Descargar
@@ -1861,16 +1871,14 @@ K	NowPlaying.Seek	es-MX	Avance de la canción
 K	NowPlaying.Seek	en-US	Song position
 K	NowPlaying.SeekRefused	es-MX	Esta aplicación no dejó mover la canción.
 K	NowPlaying.SeekRefused	en-US	This app did not let the song be moved.
-K	NowPlaying.ShortcutHint	es-MX	F4 · Reproduciendo ahora
-K	NowPlaying.ShortcutHint	en-US	F4 · Now Playing
 K	NowPlaying.System	es-MX	Audio del equipo
 K	NowPlaying.System	en-US	PC audio
 K	NowPlaying.TimeOf	es-MX	{0} de {1}
 K	NowPlaying.TimeOf	en-US	{0} of {1}
 K	NowPlaying.Title	es-MX	Reproduciendo ahora
 K	NowPlaying.Title	en-US	Now Playing
-K	NowPlaying.Toggle	es-MX	Mostrar u ocultar Reproduciendo ahora (F4)
-K	NowPlaying.Toggle	en-US	Show or hide Now Playing (F4)
+K	NowPlaying.Toggle	es-MX	Mostrar u ocultar Reproduciendo ahora
+K	NowPlaying.Toggle	en-US	Show or hide Now Playing
 K	Opened.Clear	es-MX	Borrar todo
 K	Opened.Clear	en-US	Clear all
 K	Opened.Cleared	es-MX	Lista borrada
@@ -2995,6 +3003,10 @@ K	Settings.LocalSearchHint	es-MX	Elimina las asociaciones guardadas entre consul
 K	Settings.LocalSearchHint	en-US	Delete saved associations between queries and files.
 K	Settings.LocalSearchHint.Brief	es-MX	Borra lo aprendido de tus búsquedas.
 K	Settings.LocalSearchHint.Brief	en-US	Erase what Scout learned from your searches.
+K	Settings.LowerMusic	es-MX	Bajar la música con otras aplicaciones
+K	Settings.LowerMusic	en-US	Lower the music for other apps
+K	Settings.LowerMusicHint	es-MX	Cuando usan el micrófono, como Chrome o una llamada. Si le hablas a Scout, baja siempre.
+K	Settings.LowerMusicHint	en-US	When they use the microphone, such as Chrome or a call. When you talk to Scout, it always goes down.
 K	Settings.MainMonitor	es-MX	Principal
 K	Settings.MainMonitor	en-US	Primary
 K	Settings.Mascot	es-MX	Mascota de Scout
@@ -3075,8 +3087,8 @@ K	Settings.Options	es-MX	Opciones de Scout
 K	Settings.Options	en-US	Scout options
 K	Settings.OwnWidgets	es-MX	Widgets de Scout
 K	Settings.OwnWidgets	en-US	Scout widgets
-K	Settings.OwnWidgetsHint	es-MX	Salen al pulsar Mayús F4 o al escribir «widgets» en la barra.
-K	Settings.OwnWidgetsHint	en-US	They show with Shift F4, or by typing “widgets” in the bar.
+K	Settings.OwnWidgetsHint	es-MX	Salen con su atajo o al escribir «widgets» en la barra.
+K	Settings.OwnWidgetsHint	en-US	They show with their shortcut, or by typing “widgets” in the bar.
 K	Settings.Paths	es-MX	Rutas efectivas del motor
 K	Settings.Paths	en-US	Effective engine paths
 K	Settings.PathsHint	es-MX	Detectar archivos no confirma que el motor funcione. La verificación se realiza al usarlo.
@@ -3163,6 +3175,10 @@ K	Settings.StartupHint	es-MX	Iniciar Scout al entrar en Windows.
 K	Settings.StartupHint	en-US	Start Scout when you sign in to Windows.
 K	Settings.System	es-MX	Sistema
 K	Settings.System	en-US	System
+K	Settings.TalkPlace	es-MX	Dónde te escucha
+K	Settings.TalkPlace	en-US	Where it listens
+K	Settings.TalkPlaceHint	es-MX	Cuando le hablas sin tener Scout abierto.
+K	Settings.TalkPlaceHint	en-US	When you talk to Scout without having it open.
 K	Settings.Theme	es-MX	Tema
 K	Settings.Theme	en-US	Theme
 K	Settings.ThemeHint	es-MX	Elige claro, oscuro o el tema de Windows. La barra y los resultados siempre son oscuros.
@@ -3523,18 +3539,96 @@ K	Setup.Uninstaller.WindowsRegistrationPending	es-MX	Registro en Windows pendien
 K	Setup.Uninstaller.WindowsRegistrationPending	en-US	Windows registration pending: 
 K	Shell.IdentityRefreshed	es-MX	Ventana, bandeja y propiedades de tarea actualizadas; {0} accesos revisados. Caché anclada: verificar en Windows.
 K	Shell.IdentityRefreshed	en-US	Window, tray and task properties updated; {0} shortcuts checked. Pinned cache: verify in Windows.
+K	Shortcut.Actions	es-MX	Menú de acciones
+K	Shortcut.Actions	en-US	Actions menu
+K	Shortcut.ActionsHint	es-MX	Lo que se puede hacer con un resultado o con Scout.
+K	Shortcut.ActionsHint	en-US	What can be done with a result or with Scout.
+K	Shortcut.Add	es-MX	Agregar un comando
+K	Shortcut.Add	en-US	Add a command
 K	Shortcut.Bridge	es-MX	Principal: Windows (auxiliar protegido conectado)\nAlternativo: {0} ({1})
 K	Shortcut.Bridge	en-US	Primary: Windows (protected helper connected)\nAlternate: {0} ({1})
+K	Shortcut.Busy	es-MX	Otra aplicación ya usa {0}. Con Scout abierto sí responde.
+K	Shortcut.Busy	en-US	Another application already uses {0}. It still answers with Scout open.
+K	Shortcut.CopyHint	es-MX	Copiar dónde está, o su enlace.
+K	Shortcut.CopyHint	en-US	Copy where it is, or its link.
+K	Shortcut.CopyName	es-MX	Copiar la ruta
+K	Shortcut.CopyName	en-US	Copy the path
+K	Shortcut.ElevateHint	es-MX	Solo para aplicaciones.
+K	Shortcut.ElevateHint	en-US	Only for applications.
+K	Shortcut.ElevateName	es-MX	Abrir como administrador
+K	Shortcut.ElevateName	en-US	Open as administrator
+K	Shortcut.Everywhere	es-MX	En todo Windows
+K	Shortcut.Everywhere	en-US	All of Windows
 K	Shortcut.Health	es-MX	Renovaciones del capturador: {0} · pulsaciones atendidas: {1} · pendientes: {2} · última entrega a interfaz: {3} ms.
 K	Shortcut.Health	en-US	Capture renewals: {0} · handled taps: {1} · pending: {2} · last UI delivery: {3} ms.
+K	Shortcut.InformationHint	es-MX	Tamaño, fecha y lugar.
+K	Shortcut.InformationHint	en-US	Size, date and place.
+K	Shortcut.InformationName	es-MX	Información
+K	Shortcut.InformationName	en-US	Information
 K	Shortcut.LegacyHelper	es-MX	Auxiliar anterior conectado; la próxima actualización incorpora comprobación de salud.
 K	Shortcut.LegacyHelper	en-US	Previous helper connected; the next update adds health monitoring.
+K	Shortcut.Mine	es-MX	Agregar comandos
+K	Shortcut.Mine	en-US	Add commands
+K	Shortcut.MineHint	es-MX	Agrega uno y ponle sus teclas. A una aplicación o un archivo se le ponen al anclarlo.
+K	Shortcut.MineHint	en-US	Add one and give it its keys. An application or a file gets them when you pin it.
 K	Shortcut.NeedsResult	es-MX	Elige primero un resultado.
 K	Shortcut.NeedsResult	en-US	Choose a result first.
+K	Shortcut.None	es-MX	Sin atajo
+K	Shortcut.None	en-US	No shortcut
+K	Shortcut.NotEverywhere	es-MX	Para usarlo en todo Windows, ponle Ctrl o Alt con una letra, un número, Espacio o F1 a F11.
+K	Shortcut.NotEverywhere	en-US	To use it in all of Windows, give it Ctrl or Alt with a letter, a number, Space or F1 to F11.
 K	Shortcut.NotForResult	es-MX	{0} no sirve con este resultado.
 K	Shortcut.NotForResult	en-US	{0} does not work with this result.
-K	Shortcut.Preview	es-MX	Ctrl Espacio
-K	Shortcut.Preview	en-US	Ctrl+Space
+K	Shortcut.OnlyInScout	es-MX	Solo en Scout
+K	Shortcut.OnlyInScout	en-US	Only in Scout
+K	Shortcut.OpenPage	es-MX	Abrir {0}
+K	Shortcut.OpenPage	en-US	Open {0}
+K	Shortcut.Press	es-MX	Presiona las teclas
+K	Shortcut.Press	en-US	Press the keys
+K	Shortcut.PreviewHint	es-MX	Verlo sin abrirlo.
+K	Shortcut.PreviewHint	en-US	See it without opening it.
+K	Shortcut.PreviewName	es-MX	Vista previa
+K	Shortcut.PreviewName	en-US	Preview
+K	Shortcut.Remove	es-MX	Quitar {0}
+K	Shortcut.Remove	en-US	Remove {0}
+K	Shortcut.Reserved	es-MX	{0} ya tiene un uso fijo. Elige otra.
+K	Shortcut.Reserved	en-US	{0} already has a fixed use. Choose another one.
+K	Shortcut.Restore	es-MX	Atajos de fábrica
+K	Shortcut.Restore	en-US	Original shortcuts
+K	Shortcut.RestoreAction	es-MX	Restaurar
+K	Shortcut.RestoreAction	en-US	Restore
+K	Shortcut.RestoreHint	es-MX	Devuelve los de Scout. Tus comandos se quedan.
+K	Shortcut.RestoreHint	en-US	Brings back the ones of Scout. Your commands stay.
+K	Shortcut.RevealHint	es-MX	Abrir el lugar donde está guardado.
+K	Shortcut.RevealHint	en-US	Open the place where it is kept.
+K	Shortcut.RevealName	es-MX	Mostrar en su carpeta
+K	Shortcut.RevealName	en-US	Show in its folder
+K	Shortcut.SettingsHint	es-MX	Abrir la configuración de Scout.
+K	Shortcut.SettingsHint	en-US	Open the settings of Scout.
+K	Shortcut.ShiftKey	es-MX	Mayús
+K	Shortcut.ShiftKey	en-US	Shift
+K	Shortcut.Swap	es-MX	Intercambiarlos
+K	Shortcut.Swap	en-US	Swap them
+K	Shortcut.Taken	es-MX	{0} ya es de «{1}».
+K	Shortcut.Taken	en-US	{0} already belongs to “{1}”.
+K	Shortcut.TakenFavorite	es-MX	{0} ya es de tu favorito «{1}».
+K	Shortcut.TakenFavorite	en-US	{0} already belongs to your favorite “{1}”.
+K	Shortcut.TakesFromOthers	es-MX	{0} dejará de servir en tus otros programas. Con Mayús no se la quitas a casi ninguno.
+K	Shortcut.TakesFromOthers	en-US	{0} will stop working in your other programs. With Shift, almost none of them loses it.
+K	Shortcut.Talk	es-MX	Hablarle a Scout
+K	Shortcut.Talk	en-US	Talk to Scout
+K	Shortcut.TalkHint	es-MX	Escucha sin que digas «Hey Scout».
+K	Shortcut.TalkHint	en-US	It listens without you saying “Hey Scout”.
+K	Shortcut.Timer	es-MX	Temporizador
+K	Shortcut.Timer	en-US	Timer
+K	Shortcut.ToggleHint	es-MX	Abrir o cerrar.
+K	Shortcut.ToggleHint	en-US	Open or close.
+K	Shortcut.Unsupported	es-MX	Usa una letra, un número, Espacio, Enter o F1 a F12.
+K	Shortcut.Unsupported	en-US	Use a letter, a number, Space, Enter or F1 to F12.
+K	Shortcut.Writes	es-MX	Esa tecla sirve para escribir. Súmale Ctrl o Alt.
+K	Shortcut.Writes	en-US	That key is for writing. Add Ctrl or Alt.
+K	Shortcut.WritesSymbols	es-MX	Ctrl Alt con una letra escribe símbolos, como @. Elige otra.
+K	Shortcut.WritesSymbols	en-US	Ctrl Alt with a letter writes symbols, such as @. Choose another one.
 K	Snapshot.Failed	es-MX	No se pudo guardar la imagen. Revisa que haya espacio en el disco.
 K	Snapshot.Failed	en-US	The image could not be saved. Check that there is free disk space.
 K	Snapshot.Saved	es-MX	Imagen guardada en Imágenes, carpeta Scout
@@ -4101,6 +4195,10 @@ K	Surface.98	es-MX	No se pudo consultar la lista:
 K	Surface.98	en-US	Could not read the list: 
 K	Surface.99	es-MX	Tarjetas: consultando…
 K	Surface.99	en-US	Graphics cards: reading…
+K	TalkPlace.Capsule	es-MX	Una pieza
+K	TalkPlace.Capsule	en-US	One piece
+K	TalkPlace.Edge	es-MX	Se asoma
+K	TalkPlace.Edge	en-US	Peeks out
 K	Telemetry.Background	es-MX	Actualización en segundo plano
 K	Telemetry.Background	en-US	Background refresh
 K	Telemetry.Header	es-MX	Medición de esta sesión (ventana máxima 128 por vía; no certifica objetivos):\n
@@ -4375,6 +4473,8 @@ K	Voice.NoVolume	es-MX	No se pudo cambiar el volumen
 K	Voice.NoVolume	en-US	Could not change the volume
 K	Voice.NothingPlaying	es-MX	No hay nada sonando
 K	Voice.NothingPlaying	en-US	Nothing is playing
+K	Voice.Opening	es-MX	Abriendo {0}
+K	Voice.Opening	en-US	Opening {0}
 K	Voice.Paused	es-MX	Música en pausa
 K	Voice.Paused	en-US	Music paused
 K	Voice.Playing	es-MX	Música en marcha
@@ -4443,8 +4543,6 @@ K	WidgetBounce.Lively	es-MX	Con más rebote
 K	WidgetBounce.Lively	en-US	Livelier
 K	WidgetBounce.Soft	es-MX	Suave
 K	WidgetBounce.Soft	en-US	Soft
-K	Widgets.ShortcutHint	es-MX	Mayús F4 · Widgets
-K	Widgets.ShortcutHint	en-US	Shift F4 · Widgets
 K	Window.Back	es-MX	Volver
 K	Window.Back	en-US	Back
 K	Window.BackHint	es-MX	Volver · Escape
@@ -6596,6 +6694,13 @@ C	scout-pref-atajo-alternativo	Category	en-US	Scout
 C	scout-pref-atajo-alternativo	Detail	es-MX	Abrir este ajuste de Scout.
 C	scout-pref-atajo-alternativo	Detail	en-US	Open this Scout setting.
 C	scout-pref-atajo-alternativo	Aliases	*	scout Atajo alternativo Alternate shortcut   Alternate shortcut · Scout
+C	scout-pref-bajar-musica	Title	es-MX	Bajar la música con otras aplicaciones · Scout
+C	scout-pref-bajar-musica	Title	en-US	Lower the music for other apps · Scout
+C	scout-pref-bajar-musica	Category	es-MX	Scout
+C	scout-pref-bajar-musica	Category	en-US	Scout
+C	scout-pref-bajar-musica	Detail	es-MX	Abrir este ajuste de Scout.
+C	scout-pref-bajar-musica	Detail	en-US	Open this Scout setting.
+C	scout-pref-bajar-musica	Aliases	*	scout Bajar la música con otras aplicaciones Lower the music for other apps musica volumen microfono llamada chrome bajar music volume microphone call lower  Lower the music for other apps · Scout
 C	scout-pref-barra-compacta	Title	es-MX	Barra compacta · Scout
 C	scout-pref-barra-compacta	Title	en-US	Compact bar · Scout
 C	scout-pref-barra-compacta	Category	es-MX	Scout
@@ -6645,6 +6750,13 @@ C	scout-pref-dispositivo-del-motor-nativo	Category	en-US	Scout
 C	scout-pref-dispositivo-del-motor-nativo	Detail	es-MX	Abrir este ajuste de Scout.
 C	scout-pref-dispositivo-del-motor-nativo	Detail	en-US	Open this Scout setting.
 C	scout-pref-dispositivo-del-motor-nativo	Aliases	*	scout Dispositivo del motor nativo Native engine device   Native engine device · Scout
+C	scout-pref-donde-escucha	Title	es-MX	Dónde te escucha · Scout
+C	scout-pref-donde-escucha	Title	en-US	Where it listens · Scout
+C	scout-pref-donde-escucha	Category	es-MX	Scout
+C	scout-pref-donde-escucha	Category	en-US	Scout
+C	scout-pref-donde-escucha	Detail	es-MX	Abrir este ajuste de Scout.
+C	scout-pref-donde-escucha	Detail	en-US	Open this Scout setting.
+C	scout-pref-donde-escucha	Aliases	*	scout Dónde te escucha Where it listens voz hablar escucha hey scout capsula asoma orilla voice talk listen capsule edge  Where it listens · Scout
 C	scout-pref-ejecutable-nativo	Title	es-MX	Ejecutable nativo · Scout
 C	scout-pref-ejecutable-nativo	Title	en-US	Native executable · Scout
 C	scout-pref-ejecutable-nativo	Category	es-MX	Scout
@@ -7559,36 +7671,38 @@ P	0	scout-pref-ejecutable-nativo
 P	1	scout-pref-modelo-nativo
 P	2	scout-pref-movimiento
 P	3	scout-pref-entrada
-P	4	scout-pref-rebote
-P	5	scout-pref-oscurecimiento
-P	6	scout-pref-tema
-P	7	scout-pref-tipografia
-P	8	scout-pref-transparencia
-P	9	scout-pref-actualizaciones
-P	10	scout-pref-atajo-alternativo
-P	11	scout-pref-barra-compacta
-P	12	scout-pref-buscar-actualizaciones
-P	13	scout-pref-desplazamiento-suavizado
-P	14	scout-pref-favoritos-automaticos
-P	15	scout-pref-iconos-de-controles
-P	16	scout-pref-idioma-de-la-interfaz
-P	17	scout-pref-inicio-automatico
-P	18	scout-pref-monitor-de-apertura
-P	19	scout-pref-nucleo-de-indexacion-ntfs
-P	20	scout-pref-preferencias-de-busqueda-locales
-P	21	scout-pref-recordar-mis-elecciones-de-busqueda
-P	22	scout-pref-tecla-windows
-P	23	scout-pref-color-de-scout
-P	24	scout-pref-mascota-de-scout
-P	25	scout-pref-alcance-del-siguiente-plan
-P	26	scout-pref-busqueda-por-significado
-P	27	scout-pref-contenido-multimedia
-P	28	scout-pref-dispositivo-del-motor-nativo
-P	29	scout-pref-idioma-del-texto-en-imagenes
-P	30	scout-pref-leer-texto-de-imagenes
-P	31	scout-pref-motor
-P	32	scout-pref-ocr-selectivo-de-paginas-pdf
-P	33	scout-pref-procesamiento
-P	34	scout-pref-rutas-efectivas-del-motor
-P	35	scout-pref-transcribir-audio
-P	36	scout-pref-lo-ultimo-que-abriste
+P	4	scout-pref-donde-escucha
+P	5	scout-pref-bajar-musica
+P	6	scout-pref-rebote
+P	7	scout-pref-oscurecimiento
+P	8	scout-pref-tema
+P	9	scout-pref-tipografia
+P	10	scout-pref-transparencia
+P	11	scout-pref-actualizaciones
+P	12	scout-pref-atajo-alternativo
+P	13	scout-pref-barra-compacta
+P	14	scout-pref-buscar-actualizaciones
+P	15	scout-pref-desplazamiento-suavizado
+P	16	scout-pref-favoritos-automaticos
+P	17	scout-pref-iconos-de-controles
+P	18	scout-pref-idioma-de-la-interfaz
+P	19	scout-pref-inicio-automatico
+P	20	scout-pref-monitor-de-apertura
+P	21	scout-pref-nucleo-de-indexacion-ntfs
+P	22	scout-pref-preferencias-de-busqueda-locales
+P	23	scout-pref-recordar-mis-elecciones-de-busqueda
+P	24	scout-pref-tecla-windows
+P	25	scout-pref-color-de-scout
+P	26	scout-pref-mascota-de-scout
+P	27	scout-pref-alcance-del-siguiente-plan
+P	28	scout-pref-busqueda-por-significado
+P	29	scout-pref-contenido-multimedia
+P	30	scout-pref-dispositivo-del-motor-nativo
+P	31	scout-pref-idioma-del-texto-en-imagenes
+P	32	scout-pref-leer-texto-de-imagenes
+P	33	scout-pref-motor
+P	34	scout-pref-ocr-selectivo-de-paginas-pdf
+P	35	scout-pref-procesamiento
+P	36	scout-pref-rutas-efectivas-del-motor
+P	37	scout-pref-transcribir-audio
+P	38	scout-pref-lo-ultimo-que-abriste

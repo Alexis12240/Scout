@@ -7097,13 +7097,6 @@
       "en-US": "Calculator"
     },
     {
-      "key": "Shortcut.Preview",
-      "field": "ShortcutPreview",
-      "scope": "Scout.App",
-      "es-MX": "Ctrl Espacio",
-      "en-US": "Ctrl+Space"
-    },
-    {
       "key": "Phase.CheckingChanges",
       "field": "PhaseCheckingChanges",
       "scope": "Scout.Core",
@@ -9468,6 +9461,13 @@
       "scope": "Scout.App",
       "es-MX": "Escribe en español mientras hablas y sin tarjeta gráfica. Con otro idioma, Scout dicta con el modelo de transcripción.",
       "en-US": "Writes Spanish as you speak, without a graphics card. In any other language, Scout dictates with the transcription model."
+    },
+    {
+      "key": "Models.DictationCareful",
+      "field": "ModelsDictationCareful",
+      "scope": "Scout.App",
+      "es-MX": "Repasa la frase completa cuando terminas de hablar y corrige nombres y órdenes. Funciona junto con Kroko, sin internet, y usa la tarjeta gráfica si hay una.",
+      "en-US": "Hears the whole phrase again when you finish speaking and corrects names and commands. Works together with Kroko, offline, and uses the graphics card if there is one."
     },
     {
       "key": "Models.InUse",
@@ -12952,8 +12952,8 @@
       "key": "Settings.OwnWidgetsHint",
       "field": "SettingsOwnWidgetsHint",
       "scope": "Scout.App",
-      "es-MX": "Salen al pulsar Mayús F4 o al escribir «widgets» en la barra.",
-      "en-US": "They show with Shift F4, or by typing “widgets” in the bar."
+      "es-MX": "Salen con su atajo o al escribir «widgets» en la barra.",
+      "en-US": "They show with their shortcut, or by typing “widgets” in the bar."
     },
     {
       "key": "Settings.WidgetOn",
@@ -13470,8 +13470,8 @@
       "key": "Legal.PrivacyScreenText",
       "field": "LegalPrivacyScreenText",
       "scope": "Scout.App",
-      "es-MX": "Para dibujar el cristal, Scout mira la pantalla detrás de su ventana y no la guarda. Del teclado solo busca su atajo. «Lo último que copiaste» viene apagado; si lo enciendes, se olvida al cerrar Scout.",
-      "en-US": "To draw the glass, Scout looks at the screen behind its window and does not keep it. From the keyboard it only looks for its shortcut. “Last copied” starts off; if you turn it on, it is forgotten when Scout closes."
+      "es-MX": "Para dibujar el cristal, Scout mira la pantalla detrás de su ventana y no la guarda. Del teclado solo busca tus atajos. «Lo último que copiaste» viene apagado; si lo enciendes, se olvida al cerrar Scout.",
+      "en-US": "To draw the glass, Scout looks at the screen behind its window and does not keep it. From the keyboard it only looks for your shortcuts. “Last copied” starts off; if you turn it on, it is forgotten when Scout closes."
     },
     {
       "key": "Legal.PrivacyInternet",
@@ -13603,8 +13603,8 @@
       "key": "NowPlaying.Toggle",
       "field": "NowPlayingToggle",
       "scope": "Scout.App",
-      "es-MX": "Mostrar u ocultar Reproduciendo ahora (F4)",
-      "en-US": "Show or hide Now Playing (F4)"
+      "es-MX": "Mostrar u ocultar Reproduciendo ahora",
+      "en-US": "Show or hide Now Playing"
     },
     {
       "key": "NowPlaying.Title",
@@ -13640,20 +13640,6 @@
       "scope": "Scout.App",
       "es-MX": "Nada en reproducción",
       "en-US": "Nothing playing"
-    },
-    {
-      "key": "Widgets.ShortcutHint",
-      "field": "WidgetsShortcutHint",
-      "scope": "Scout.App",
-      "es-MX": "Mayús F4 · Widgets",
-      "en-US": "Shift F4 · Widgets"
-    },
-    {
-      "key": "NowPlaying.ShortcutHint",
-      "field": "NowPlayingShortcutHint",
-      "scope": "Scout.App",
-      "es-MX": "F4 · Reproduciendo ahora",
-      "en-US": "F4 · Now Playing"
     },
     {
       "key": "Settings.LiquidRefractionCaptureNote",
@@ -13836,6 +13822,55 @@
       "scope": "Scout.App",
       "es-MX": "Predeterminado del sistema",
       "en-US": "System default"
+    },
+    {
+      "key": "Settings.TalkPlace",
+      "field": "SettingsTalkPlace",
+      "scope": "Scout.App",
+      "es-MX": "Dónde te escucha",
+      "en-US": "Where it listens"
+    },
+    {
+      "key": "Settings.TalkPlaceHint",
+      "field": "SettingsTalkPlaceHint",
+      "scope": "Scout.App",
+      "es-MX": "Cuando le hablas sin tener Scout abierto.",
+      "en-US": "When you talk to Scout without having it open."
+    },
+    {
+      "key": "Settings.LowerMusic",
+      "field": "SettingsLowerMusic",
+      "scope": "Scout.App",
+      "es-MX": "Bajar la música con otras aplicaciones",
+      "en-US": "Lower the music for other apps"
+    },
+    {
+      "key": "Settings.LowerMusicHint",
+      "field": "SettingsLowerMusicHint",
+      "scope": "Scout.App",
+      "es-MX": "Cuando usan el micrófono, como Chrome o una llamada. Si le hablas a Scout, baja siempre.",
+      "en-US": "When they use the microphone, such as Chrome or a call. When you talk to Scout, it always goes down."
+    },
+    {
+      "key": "TalkPlace.Capsule",
+      "field": "TalkPlaceCapsule",
+      "scope": "Scout.App",
+      "es-MX": "Una pieza",
+      "en-US": "One piece"
+    },
+    {
+      "key": "TalkPlace.Edge",
+      "field": "TalkPlaceEdge",
+      "scope": "Scout.App",
+      "es-MX": "Se asoma",
+      "en-US": "Peeks out"
+    },
+    {
+      "key": "Voice.Opening",
+      "field": "VoiceOpening",
+      "scope": "Scout.App",
+      "es-MX": "Abriendo {0}",
+      "en-US": "Opening {0}"
     },
     {
       "key": "Voice.StudioSubtitle",
@@ -15915,6 +15950,314 @@
       "scope": "Scout.App",
       "es-MX": "Texto quitado",
       "en-US": "Text removed"
+    },
+    {
+      "key": "Shortcut.ShiftKey",
+      "field": "ShortcutShiftKey",
+      "scope": "Scout.App",
+      "es-MX": "Mayús",
+      "en-US": "Shift"
+    },
+    {
+      "key": "Shortcut.Actions",
+      "field": "ShortcutActions",
+      "scope": "Scout.App",
+      "es-MX": "Menú de acciones",
+      "en-US": "Actions menu"
+    },
+    {
+      "key": "Shortcut.Talk",
+      "field": "ShortcutTalk",
+      "scope": "Scout.App",
+      "es-MX": "Hablarle a Scout",
+      "en-US": "Talk to Scout"
+    },
+    {
+      "key": "Shortcut.TalkHint",
+      "field": "ShortcutTalkHint",
+      "scope": "Scout.App",
+      "es-MX": "Escucha sin que digas «Hey Scout».",
+      "en-US": "It listens without you saying “Hey Scout”."
+    },
+    {
+      "key": "Shortcut.PreviewName",
+      "field": "ShortcutPreviewName",
+      "scope": "Scout.App",
+      "es-MX": "Vista previa",
+      "en-US": "Preview"
+    },
+    {
+      "key": "Shortcut.RevealName",
+      "field": "ShortcutRevealName",
+      "scope": "Scout.App",
+      "es-MX": "Mostrar en su carpeta",
+      "en-US": "Show in its folder"
+    },
+    {
+      "key": "Shortcut.CopyName",
+      "field": "ShortcutCopyName",
+      "scope": "Scout.App",
+      "es-MX": "Copiar la ruta",
+      "en-US": "Copy the path"
+    },
+    {
+      "key": "Shortcut.InformationName",
+      "field": "ShortcutInformationName",
+      "scope": "Scout.App",
+      "es-MX": "Información",
+      "en-US": "Information"
+    },
+    {
+      "key": "Shortcut.ElevateName",
+      "field": "ShortcutElevateName",
+      "scope": "Scout.App",
+      "es-MX": "Abrir como administrador",
+      "en-US": "Open as administrator"
+    },
+    {
+      "key": "Shortcut.ToggleHint",
+      "field": "ShortcutToggleHint",
+      "scope": "Scout.App",
+      "es-MX": "Abrir o cerrar.",
+      "en-US": "Open or close."
+    },
+    {
+      "key": "Shortcut.SettingsHint",
+      "field": "ShortcutSettingsHint",
+      "scope": "Scout.App",
+      "es-MX": "Abrir la configuración de Scout.",
+      "en-US": "Open the settings of Scout."
+    },
+    {
+      "key": "Shortcut.ActionsHint",
+      "field": "ShortcutActionsHint",
+      "scope": "Scout.App",
+      "es-MX": "Lo que se puede hacer con un resultado o con Scout.",
+      "en-US": "What can be done with a result or with Scout."
+    },
+    {
+      "key": "Shortcut.PreviewHint",
+      "field": "ShortcutPreviewHint",
+      "scope": "Scout.App",
+      "es-MX": "Verlo sin abrirlo.",
+      "en-US": "See it without opening it."
+    },
+    {
+      "key": "Shortcut.RevealHint",
+      "field": "ShortcutRevealHint",
+      "scope": "Scout.App",
+      "es-MX": "Abrir el lugar donde está guardado.",
+      "en-US": "Open the place where it is kept."
+    },
+    {
+      "key": "Shortcut.CopyHint",
+      "field": "ShortcutCopyHint",
+      "scope": "Scout.App",
+      "es-MX": "Copiar dónde está, o su enlace.",
+      "en-US": "Copy where it is, or its link."
+    },
+    {
+      "key": "Shortcut.InformationHint",
+      "field": "ShortcutInformationHint",
+      "scope": "Scout.App",
+      "es-MX": "Tamaño, fecha y lugar.",
+      "en-US": "Size, date and place."
+    },
+    {
+      "key": "Shortcut.ElevateHint",
+      "field": "ShortcutElevateHint",
+      "scope": "Scout.App",
+      "es-MX": "Solo para aplicaciones.",
+      "en-US": "Only for applications."
+    },
+    {
+      "key": "Shortcut.Mine",
+      "field": "ShortcutMine",
+      "scope": "Scout.App",
+      "es-MX": "Agregar comandos",
+      "en-US": "Add commands"
+    },
+    {
+      "key": "Shortcut.MineHint",
+      "field": "ShortcutMineHint",
+      "scope": "Scout.App",
+      "es-MX": "Agrega uno y ponle sus teclas. A una aplicación o un archivo se le ponen al anclarlo.",
+      "en-US": "Add one and give it its keys. An application or a file gets them when you pin it."
+    },
+    {
+      "key": "Shortcut.Add",
+      "field": "ShortcutAdd",
+      "scope": "Scout.App",
+      "es-MX": "Agregar un comando",
+      "en-US": "Add a command"
+    },
+    {
+      "key": "Shortcut.Remove",
+      "field": "ShortcutRemove",
+      "scope": "Scout.App",
+      "es-MX": "Quitar {0}",
+      "en-US": "Remove {0}"
+    },
+    {
+      "key": "Shortcut.Timer",
+      "field": "ShortcutTimer",
+      "scope": "Scout.App",
+      "es-MX": "Temporizador",
+      "en-US": "Timer"
+    },
+    {
+      "key": "Shortcut.OpenPage",
+      "field": "ShortcutOpenPage",
+      "scope": "Scout.App",
+      "es-MX": "Abrir {0}",
+      "en-US": "Open {0}"
+    },
+    {
+      "key": "Shortcut.Restore",
+      "field": "ShortcutRestore",
+      "scope": "Scout.App",
+      "es-MX": "Atajos de fábrica",
+      "en-US": "Original shortcuts"
+    },
+    {
+      "key": "Shortcut.RestoreHint",
+      "field": "ShortcutRestoreHint",
+      "scope": "Scout.App",
+      "es-MX": "Devuelve los de Scout. Tus comandos se quedan.",
+      "en-US": "Brings back the ones of Scout. Your commands stay."
+    },
+    {
+      "key": "Shortcut.RestoreAction",
+      "field": "ShortcutRestoreAction",
+      "scope": "Scout.App",
+      "es-MX": "Restaurar",
+      "en-US": "Restore"
+    },
+    {
+      "key": "Shortcut.OnlyInScout",
+      "field": "ShortcutOnlyInScout",
+      "scope": "Scout.App",
+      "es-MX": "Solo en Scout",
+      "en-US": "Only in Scout"
+    },
+    {
+      "key": "Shortcut.Everywhere",
+      "field": "ShortcutEverywhere",
+      "scope": "Scout.App",
+      "es-MX": "En todo Windows",
+      "en-US": "All of Windows"
+    },
+    {
+      "key": "Shortcut.Press",
+      "field": "ShortcutPress",
+      "scope": "Scout.App",
+      "es-MX": "Presiona las teclas",
+      "en-US": "Press the keys"
+    },
+    {
+      "key": "Shortcut.None",
+      "field": "ShortcutNone",
+      "scope": "Scout.App",
+      "es-MX": "Sin atajo",
+      "en-US": "No shortcut"
+    },
+    {
+      "key": "Shortcut.Taken",
+      "field": "ShortcutTaken",
+      "scope": "Scout.App",
+      "es-MX": "{0} ya es de «{1}».",
+      "en-US": "{0} already belongs to “{1}”."
+    },
+    {
+      "key": "Shortcut.TakenFavorite",
+      "field": "ShortcutTakenFavorite",
+      "scope": "Scout.App",
+      "es-MX": "{0} ya es de tu favorito «{1}».",
+      "en-US": "{0} already belongs to your favorite “{1}”."
+    },
+    {
+      "key": "Shortcut.Swap",
+      "field": "ShortcutSwap",
+      "scope": "Scout.App",
+      "es-MX": "Intercambiarlos",
+      "en-US": "Swap them"
+    },
+    {
+      "key": "Shortcut.Writes",
+      "field": "ShortcutWrites",
+      "scope": "Scout.App",
+      "es-MX": "Esa tecla sirve para escribir. Súmale Ctrl o Alt.",
+      "en-US": "That key is for writing. Add Ctrl or Alt."
+    },
+    {
+      "key": "Shortcut.Reserved",
+      "field": "ShortcutReserved",
+      "scope": "Scout.App",
+      "es-MX": "{0} ya tiene un uso fijo. Elige otra.",
+      "en-US": "{0} already has a fixed use. Choose another one."
+    },
+    {
+      "key": "Shortcut.WritesSymbols",
+      "field": "ShortcutWritesSymbols",
+      "scope": "Scout.App",
+      "es-MX": "Ctrl Alt con una letra escribe símbolos, como @. Elige otra.",
+      "en-US": "Ctrl Alt with a letter writes symbols, such as @. Choose another one."
+    },
+    {
+      "key": "Shortcut.Unsupported",
+      "field": "ShortcutUnsupported",
+      "scope": "Scout.App",
+      "es-MX": "Usa una letra, un número, Espacio, Enter o F1 a F12.",
+      "en-US": "Use a letter, a number, Space, Enter or F1 to F12."
+    },
+    {
+      "key": "Shortcut.TakesFromOthers",
+      "field": "ShortcutTakesFromOthers",
+      "scope": "Scout.App",
+      "es-MX": "{0} dejará de servir en tus otros programas. Con Mayús no se la quitas a casi ninguno.",
+      "en-US": "{0} will stop working in your other programs. With Shift, almost none of them loses it."
+    },
+    {
+      "key": "Shortcut.NotEverywhere",
+      "field": "ShortcutNotEverywhere",
+      "scope": "Scout.App",
+      "es-MX": "Para usarlo en todo Windows, ponle Ctrl o Alt con una letra, un número, Espacio o F1 a F11.",
+      "en-US": "To use it in all of Windows, give it Ctrl or Alt with a letter, a number, Space or F1 to F11."
+    },
+    {
+      "key": "Shortcut.Busy",
+      "field": "ShortcutBusy",
+      "scope": "Scout.App",
+      "es-MX": "Otra aplicación ya usa {0}. Con Scout abierto sí responde.",
+      "en-US": "Another application already uses {0}. It still answers with Scout open."
+    },
+    {
+      "key": "Group.InScout",
+      "field": "GroupInScout",
+      "scope": "Scout.App",
+      "es-MX": "Con Scout abierto",
+      "en-US": "With Scout open"
+    },
+    {
+      "key": "Group.OnResult",
+      "field": "GroupOnResult",
+      "scope": "Scout.App",
+      "es-MX": "Con un resultado elegido",
+      "en-US": "With a chosen result"
+    },
+    {
+      "key": "Group.MyCommands",
+      "field": "GroupMyCommands",
+      "scope": "Scout.App",
+      "es-MX": "Tus comandos",
+      "en-US": "Your commands"
+    },
+    {
+      "key": "Group.Restore",
+      "field": "GroupRestore",
+      "scope": "Scout.App",
+      "es-MX": "Volver al inicio",
+      "en-US": "Start over"
     }
   ]
 }

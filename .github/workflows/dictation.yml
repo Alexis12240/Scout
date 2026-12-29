@@ -5,15 +5,15 @@ on:
     branches: [ 'feature/**' ]
     paths:
       - .github/workflows/dictation.yml
-      - src/Scout.App/Audio*.cs
-      - src/Scout.App/Dictation*.cs
-      - src/Scout.App/NativeWhisperApi.cs
-      - src/Scout.App/LiveRecognizer.cs
+      - src/Scout.App/Voz/**
+      - src/Scout.Core/Voz/SecondHearing.cs
+      - src/Scout.App/Musica/OtherSounds.cs
+      - src/Scout.Core/Busqueda/ProgramFamily.cs
+      - src/Scout.Core/Voz/MusicDucking.cs
       - src/Scout.App/Scout.App.csproj
-      - src/Scout.Core/ModelCatalog.cs
-      - src/Scout.App/WakeWordListenerService.cs
-      - src/Scout.Core/DictationContracts.cs
-      - src/Scout.Core/SpeechEnhancerContracts.cs
+      - src/Scout.Core/Descargas/ModelCatalog.cs
+      - src/Scout.Core/Voz/DictationContracts.cs
+      - src/Scout.Core/Voz/SpeechEnhancerContracts.cs
       - tests/Scout.Startup.Checks/DictationChecks.cs
   workflow_dispatch:
 
@@ -30,7 +30,7 @@ jobs:
   # de sonido virtual, porque la máquina no tiene ninguno.
   dictation:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -70,7 +70,7 @@ jobs:
       - name: Dictate live in Spanish
         if: always()
         shell: pwsh
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
           $ErrorActionPreference = 'Stop'
           Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 5 https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06/resolve/20cf7a4921613397841d31168796cade5b866585/test_wavs/0.wav -OutFile "$env:RUNNER_TEMP/22.wav"

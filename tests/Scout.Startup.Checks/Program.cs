@@ -33,6 +33,7 @@ internal static partial class Program
         if(command.FirstOrDefault()=="--multimodal")return RunMultimodal(command);
         if(command.FirstOrDefault()=="--dictation")return RunDictationChecks(command);
         if(command.FirstOrDefault()=="--microphone-sound")return RunMicrophoneSound(command);
+        if(command.FirstOrDefault()=="--hold-microphone")return HoldMicrophone(command[1]);
         if(command.FirstOrDefault()=="--dictation-live")return RunLiveDictationChecks(command);
         if(command.FirstOrDefault()=="--microphone")return RunMicrophoneChecks(command);
         if(command.FirstOrDefault()=="--reliability")return RunReliabilityChecks(command);
@@ -127,6 +128,7 @@ internal static partial class Program
                 if(command.Contains("--smoothness"))await RunSmoothnessChecks(window,store,library);
                 if(command.Contains("--small-touches"))await RunSmallTouchChecks(window,store,library);
                 if(command.Contains("--timer"))await RunTimerScreenChecks(window);
+                if(command.Contains("--talk"))await RunTalkChecks(window);
                 if(command.Contains("--quiet-notices"))await RunQuietNoticeChecks(window);
                 if(command.Contains("--entrance"))await RunEntranceChecks(window);
                 if(command.Contains("--first-run"))await RunFirstRunChecks(window);
