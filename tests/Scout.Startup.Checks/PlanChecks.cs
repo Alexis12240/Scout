@@ -39,9 +39,9 @@ internal static partial class Program
             Check(window.TryWidgetOrder("Reanuda el índice.")&&await until(()=>!Paused()),"later: and goes on");
             // From long ago nobody expects it.
             assistant.Add(new Reminder(DateTime.UtcNow.AddHours(-1),"Pausa el índice",false,"pausa el índice"));
-            Check(await until(()=>Capsule() is {} offer&&offer.Said.FindName("Action") is Button{Content:"Hacerlo"})&&!Paused(),"later: late, it is offered and not done");
+            Check(await until(()=>Capsule() is {} offer&&offer.Said.FindName("Action") is Button{Content:"Hacerlo"})&&!Paused()&&assistant.Reminders.Count==1,"later: late, it is offered, not done, and kept until it is answered");
             ((Button)Capsule()!.Said.FindName("Action")!).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            Check(await until(Paused),"later: and done when it is accepted");
+            Check(await until(()=>Paused()&&assistant.Reminders.Count==0),"later: and done when it is accepted");
             Check(window.TryWidgetOrder("Reanuda el índice.")&&await until(()=>!Paused()),"later: and goes on");
             // A word of the user that does several things.
             settings.Modes=[new(){Name="Modo prueba",Does="pausa el índice y pon un temporizador de 25 minutos"},new(){Name="Modo roto",Does="pausa el índice y ordena mi vida"}];

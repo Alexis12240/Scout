@@ -144,10 +144,12 @@ public partial class MainWindow
     /// <summary>Its time has come. Late, because Scout was closed or the computer asleep, it is offered and not done: nobody expects it any more.</summary>
     void DoKept(Reminder due,bool late)
     {
-        Change(()=>assistant.Answer(due));
         var steps=due.Does!.Split('\n');
-        if(late)Say(new("BellGlyph",due.What,(EnglishLevels?"It was for: ":"Era para: ")+At(due),EnglishLevels?"Do it":"Hacerlo",Stays:true),()=>RunSteps(steps).Observe("plan-late"));
-        else RunSteps(steps,due).Observe("plan-due");
+        void Go(string origin,Reminder? now){Change(()=>assistant.Answer(due));RunSteps(steps,now).Observe(origin);}
+        if(!late){Go("plan-due",due);return;}
+        // Like a reminder: nothing holds it back, and it is kept until it is answered.
+        if(reminderSaid is null)ownNotice?.Leave();
+        ownNotices.Add(new(new("BellGlyph",due.What,(EnglishLevels?"It was for: ":"Era para: ")+At(due),EnglishLevels?"Do it":"Hacerlo",Stays:true),()=>Go("plan-late",null),DateTime.UtcNow,Waits:false,For:due));
     }
 
     // --- One after another
