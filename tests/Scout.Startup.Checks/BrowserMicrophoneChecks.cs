@@ -145,8 +145,11 @@ internal static partial class Program
                 microphone.Start(null,60);await Task.Delay(1000);
                 await view.CoreWebView2.ExecuteScriptAsync("song.play()");
                 Check(await Reaches(()=>Is(MusicDucking.Left),8),"page: a song that begins while Scout listens goes down");Tell("began listening");
-                await view.CoreWebView2.ExecuteScriptAsync("song.remove();song.pause();song.src='';setTimeout(()=>{window.other=new Audio('song.wav');other.loop=true;other.play()},3000)");
-                await Reaches(()=>PageSound() is null,8);
+                // The music services change what the same player plays. The wait is on this side: a page slows its own clock when it is silent.
+                await view.CoreWebView2.ExecuteScriptAsync("song.pause();song.removeAttribute('src');song.load()");
+                Check(await Reaches(()=>PageSound() is null,8),"page: between two songs there is silence");await Task.Delay(1500);
+                await view.CoreWebView2.ExecuteScriptAsync("song.src='song.wav?next';song.play().then(()=>window.next='plays',error=>window.next=String(error))");
+                await Task.Delay(1000);Console.WriteLine("next song: "+await view.CoreWebView2.ExecuteScriptAsync("window.next+' '+document.visibilityState"));
                 Check(await Reaches(()=>Is(MusicDucking.Left),12),"page: and the next one too");Tell("next one");
                 microphone.StopAndDrain();Check(await Reaches(()=>Is(1),8),"page: it comes back when Scout stops listening");
             }
