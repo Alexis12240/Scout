@@ -436,6 +436,15 @@ Sale de `feature/cristal-sin-pausas` y la lleva entera. Alexis notó cuadros per
 - **Queda:** al terminar de recogerse los resultados, y al volver de toda la pantalla, la ventana cambia de tamaño y eso ocupa un cuadro largo. Ya no hay nada en movimiento en ese momento.
 - Prueba: `Scout.Startup.Checks -- --transitions` recorre todas, ida y vuelta, y dice cuántos cuadros llegaron tarde y qué los retrasó.
 
+### WhatsApp entrecortado al ampliar y al volver (29 de diciembre): en `feature/cristal-ventanita-fluida`, sin unir y sin verse en la laptop
+
+Alexis probó la 15553e1. El navegador cambiaba de tamaño a la vista: al ampliar, en el primer cuadro; al volver, en el último. Una página con muchos mensajes tarda en acomodarse, y se notaba.
+
+- Al cambiar de tamaño, una foto de la página va con el cristal (`PagePicture`): se disuelve en sus propios colores borrosos y encima entra nítida la página ya acomodada. Ninguna letra se estira.
+- Mientras tanto el navegador se acomoda fuera de la vista (`WebWidgetPage.ArrangeAside`) y regresa cuando nada se mueve (`WebWidgetWindow.Picture.cs`). No se recarga ni se duerme, así que la música sigue.
+- La foto se pide al acercar el puntero al botón, y el movimiento no la espera. Vive solo en memoria. Si el navegador no la da a tiempo, la ventanita se comporta como antes.
+- Prueba: `--page-turn`, con una página de mensajes que tarda 120 ms en acomodarse, comprueba que nunca toma su tamaño a la vista.
+
 ### Mapa de carpetas
 
 Hecho en `feature/cristal-carpetas`: solo se mueven archivos y se corrigen rutas. `App.xaml` se queda en la raíz, porque WPF lo busca ahí. Un archivo nuevo va en la carpeta de su parte, y una ruta a `Assets` desde un XAML empieza por `/`.
