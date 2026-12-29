@@ -27,6 +27,8 @@ internal static class Program
 
         if (arguments is ["--probar", var folder, var result])
         {
+            // The engines change the current folder, so it is resolved before.
+            result = Path.GetFullPath(result);
             try
             {
                 using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
