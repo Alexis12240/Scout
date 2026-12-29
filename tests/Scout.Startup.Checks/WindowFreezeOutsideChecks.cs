@@ -20,6 +20,7 @@ internal static partial class Program
         await CheckVolumeCallback();
         await CheckMicrophoneThreads();
         await CheckSlowMicrophone();
+        await CheckSettingsWithSlowWindows(window);
         await CheckOtherThreadsKeepScoutOpen();
     }
 
@@ -205,6 +206,29 @@ internal static partial class Program
             Check(!microphone.Open && !errors.Contains("mic_start_failed"), "stopping before it opens leaves it closed");
         }
         finally { never.Set(); }
+    }
+
+    /// <summary>Settings asks Windows for microphones, languages and services: it opens with the last answer.</summary>
+    static async Task CheckSettingsWithSlowWindows(Scout.MainWindow window)
+    {
+        await Scout.WindowsFacts.Read();
+        var ask = Scout.WindowsFacts.Ask;
+        try
+        {
+            const string added = "microfono-nuevo";
+            Scout.WindowsFacts.Ask = () => { Thread.Sleep(LateMs); var now = ask(); return now with { Microphones = [.. now.Microphones, new Scout.CaptureDeviceInfo(added, "Micrófono nuevo", false)] }; };
+            var watch = Stopwatch.StartNew();
+            Call(window, "Preferences");
+            double opened = watch.Elapsed.TotalMilliseconds;
+            Console.WriteLine($"INFO settings opened in {opened:F0} ms with Windows late");
+            Check((bool)Get(window, "internalPageOpen")! && opened < LateMs, "settings open without waiting for Windows");
+            var page = Get(window, "activePreferences")!;
+            bool Has() => ((System.Collections.IEnumerable)Get(page, "choices")!).Cast<System.Windows.Controls.ComboBox>().Any(choice => choice.Items.Contains(added));
+            Check(!Has(), "and with what was known");
+            for (int i = 0; i < 100 && !Has(); i++) await Task.Delay(50);
+            Check(Has(), "a microphone that has just been plugged in appears when Windows answers");
+        }
+        finally { Scout.WindowsFacts.Ask = ask; Call(window, "CloseInternalPage", true); await Scout.WindowsFacts.Read(); }
     }
 
     sealed class SlowMicrophone : Scout.IMicrophoneCapture
