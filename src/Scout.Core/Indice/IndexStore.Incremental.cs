@@ -321,6 +321,11 @@ public sealed partial class IndexStore
             active = skip;
             return true;
         }
+        if (MediaFormats.IsAudioVideo(path) && TranscriptionWaits?.Invoke() == true)
+        {
+            active = new BlockedExtractionSkip(stamp, bytes, epoch, expectedVersion, "transcription_waits", nowMs + 60_000);
+            return true;
+        }
         if (Changing.ShouldWait(path, stamp))
         {
             active = new BlockedExtractionSkip(stamp, bytes, epoch, expectedVersion, "still_changing", nowMs + 60_000);
@@ -329,6 +334,10 @@ public sealed partial class IndexStore
         active = null;
         return false;
     }
+
+    /// <summary>Tells that audio and video must wait to be transcribed (the computer runs from its
+    /// battery). They stay findable by name and pending, and are read later.</summary>
+    public Func<bool>? TranscriptionWaits { get; set; }
 
     /// <summary>Files that another program keeps rewriting wait their turn instead of being read over and over.</summary>
     public ChangingFiles Changing { get; init; } = new();
@@ -535,6 +544,8 @@ public sealed partial class IndexStore
                     catch (SqliteException) when (token.IsCancellationRequested) { throw new OperationCanceledException(token); }
                     if (next is not { } candidate) { if (wave.Count == 0) Consume(null, false); break; }
                     if (finished.Contains(candidate.Path) || wave.Any(w => string.Equals(w.Path, candidate.Path, StringComparison.OrdinalIgnoreCase))) break;
+                    // Transcribing loads a model of 1.5 GB for each file: never two in the same wave.
+                    if (MediaFormats.IsAudioVideo(candidate.Path) && wave.Any(w => MediaFormats.IsAudioVideo(w.Path))) break;
                     Consume(candidate.Path, priority); visited++;
                     var revision = CaptureExtractionRevision(candidate.Path, reader.Version(candidate.Path), candidate.Repair);
                     if (revision is null || (!revision.Repair && revision.BodyStamp == revision.Document.Stamp && revision.Document.ContentVersion == revision.RequestedVersion))

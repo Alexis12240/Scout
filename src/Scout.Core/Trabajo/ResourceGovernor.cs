@@ -409,6 +409,9 @@ public sealed class ResourceGovernor
         }
     }
 
+    /// <summary>Windows says the computer is unplugged; a desktop that does not tell is not.</summary>
+    public static bool Unplugged => OperatingSystem.IsWindows() && GetSystemPowerStatus(out var power) && power.Ac == 0;
+
     /// <summary>Running from the battery, or without knowing.</summary>
     internal static bool OnBattery => !OperatingSystem.IsWindows() || !GetSystemPowerStatus(out var power) || power.Ac != 1;
 
