@@ -140,7 +140,8 @@ internal static class RunningApps
         {
             return false;
         }
-        ShowWindowAsync(window.Handle, 9);
+        // Restored without being minimized, a maximized window would get small.
+        if (Native.Minimized(window.Handle)) ShowWindowAsync(window.Handle, 9);
         SetForegroundWindow(window.Handle);
         return true;
     }
