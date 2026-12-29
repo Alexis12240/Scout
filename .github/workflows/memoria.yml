@@ -44,7 +44,7 @@ jobs:
           dotnet tool install -g dotnet-trace
       - name: Measure
         shell: pwsh
-        run: '& "$env:RUNNER_TEMP/Measure-HiddenWork.ps1" -Scout out/preview/Scout.exe -Name ${{ matrix.name }} -Files 36000 -Extension .bin -Saving'
+        run: '& "$env:RUNNER_TEMP/Measure-HiddenWork.ps1" -Scout out/preview/Scout.exe -Name ${{ matrix.name }} -Files 4000 -Saving -Minutes 24'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

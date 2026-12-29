@@ -30,7 +30,7 @@ try {
     foreach ($minute in 1..$Minutes) {
         foreach ($half in 1..2) {
             # Como un programa que guarda: un archivo nuevo ocupa el lugar del anterior.
-            if ($Saving -and $minute -gt 5) { $mine = Join-Path $library 'carpeta 0\documento que se guarda.bin'; [IO.File]::WriteAllText("$mine.tmp", (Get-Date).Ticks); Move-Item "$mine.tmp" $mine -Force }
+            if ($Saving -and $minute -gt $Minutes / 2) { $mine = Join-Path $library 'carpeta 0\documento que se guarda.bin'; [IO.File]::WriteAllText("$mine.tmp", (Get-Date).Ticks); Move-Item "$mine.tmp" $mine -Force }
             Start-Sleep 30
         }
         $process.Refresh(); $now = $process.TotalProcessorTime.TotalSeconds
