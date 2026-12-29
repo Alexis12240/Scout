@@ -93,19 +93,20 @@ internal static partial class WidgetOrders
         Changing=new(@"^(?:cambia(?:r|me)? a|pasa(?:r|me)? a|ve a|ir a|vuelve a|volver a|regresa a|switch to|go to) (?:la aplicacion |la app |el programa )?(?:de )?(?:el |la |the )?(?<app>.+)$",Plain);
 
     /// <summary>These are closed in their own way: the session of Windows, Scout itself, the windows all together.</summary>
-    static readonly string[] NotAnApplication=["sesion","scout","ventana","ventanas","todo","todas","todas las ventanas","las ventanas","session","window","windows","everything"];
+    static readonly string[] NotAnApplication=["sesion","scout","ventana","ventanas","todo","todas","todas las ventanas","las ventanas","session","window","windows","everything","aplicacion","app","programa","pantalla","it","esto","eso","esta","este","lo","la","le"];
 
     [GeneratedRegex(@"^(?:cierra|cambia(?:r|me)? a|vuelve a|regresa a|maximiza(?:r|me)?|minimiza(?:r|me)?|maximi[zs]e|minimi[zs]e|close|switch to) (?:(?:la aplicacion|la app|el programa) (?:de )?)?(?:el |la |the )?(?<app>.+)$",Plain)]
     private static partial Regex Surely();
     /// <summary>What was named, when the words can only be about an application that is open.</summary>
     internal static string? NamesApplication(string text)
-        =>Parse(text) is {Order:WidgetOrder.Close or WidgetOrder.Switch or WidgetOrder.Arrange,Value:{} named} asked&&Surely().IsMatch(Spoken(text))?asked.Order==WidgetOrder.Arrange?Arranged(asked).Named:named:null;
+        =>Parse(text) is {Order:WidgetOrder.Close or WidgetOrder.Switch or WidgetOrder.Arrange,Value:{} named} asked&&(Surely().IsMatch(Spoken(text))||asked.Order==WidgetOrder.Arrange&&Arranged(asked).How is "left" or "right" or "other"&&SaysMoving(text))?asked.Order==WidgetOrder.Arrange?Arranged(asked).Named:named:null;
 
     /// <summary>The name as it was said. Whether something is open with it is looked at afterwards; if not, it is a search.</summary>
     static Asked? ParseApplication(string said)
     {
         foreach(var (how,says) in Arrangements)
             if(says.Match(said) is {Success:true} arranged&&arranged.Groups["app"].Value is var named&&!NotAnApplication.Contains(named))return new(WidgetOrder.Arrange,Value:how+"|"+named);
+        if(ParsePlace(said) is {} place)return place;
         if(Closing.Match(said) is {Success:true} closing&&closing.Groups["app"].Value is var gone&&!NotAnApplication.Contains(gone))return new(WidgetOrder.Close,Value:gone);
         return Changing.Match(said) is {Success:true} changing&&changing.Groups["app"].Value is var next&&!NotAnApplication.Contains(next)&&!WebWidgetCatalog.Presets.Any(page=>Names(page.Id).Contains(next))?new(WidgetOrder.Switch,Value:next):null;
     }
@@ -116,6 +117,7 @@ internal static partial class WidgetOrders
     static Asked? ParseCommand(string said)
     {
         foreach(var (command,says) in Commands)if(says.IsMatch(said))return new(WidgetOrder.Command,Value:command);
+        if(ParseInFront(said) is {} front)return front;
         foreach(var (folder,says) in Folders)if(says.IsMatch(said))return new(WidgetOrder.Folder,Value:folder.ToString());
         if(Shortcuts.IsMatch(said))return new(WidgetOrder.Shortcuts);
         if(Sounding.IsMatch(said))return new(WidgetOrder.Song);

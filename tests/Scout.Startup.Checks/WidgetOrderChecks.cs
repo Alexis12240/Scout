@@ -156,7 +156,17 @@ internal static partial class Program
             Check(window.TryWidgetOrder("Maximiza notepad.")&&await until(()=>PadZoomed(pad.Handle)&&!Native.Minimized(pad.Handle)),"arrange: maximized while it was minimized");
             Check(window.TryWidgetOrder("Minimiza notepad.")&&await until(()=>Native.Minimized(pad.Handle)),"arrange: and minimized again");
             Check(window.TryWidgetOrder("Pon notepad a la izquierda.")&&await until(()=>!Native.Minimized(pad.Handle)&&GetWindowRect(pad.Handle,out ScreenArea half)&&half.Left<=System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea.Left+20&&half.Right<=System.Windows.Forms.Screen.PrimaryScreen.WorkingArea.Width/2+40),"arrange: on the left half, from being minimized");
+            // Without its name, the one that was in front; and with the side in other words.
+            bool Half(bool left)=>!Native.Minimized(pad.Handle)&&GetWindowRect(pad.Handle,out ScreenArea at)&&System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea is var screen&&(left?at.Left<=screen.Left+20&&at.Right<=screen.Left+screen.Width/2+40:at.Right>=screen.Right-20&&at.Left>=screen.Left+screen.Width/2-40);
+            Check(RunningApps.Activate(pad)&&await until(()=>Native.Capture().Handle==pad.Handle),"place: it is in front");
+            Call(window,"ShowScout");await until(()=>window.IsVisible);
+            Check(window.TryWidgetOrder("Ponlo a la derecha.")&&await until(()=>Half(left:false)),"place: «ponlo a la derecha» is the window that was in front");
+            Check(window.TryWidgetOrder("Notepad del lado izquierdo")&&await until(()=>Half(left:true)),"place: with its name and no verb");
+            Check(window.TryWidgetOrder("Cambia a notepad y mándalo a la derecha.")&&await until(()=>Half(left:false)),"place: in two orders, the second is about the first");
+            Check(await until(()=>Get(window,"stepsSay") is null),"place: and both are over"); // Until then, what is said waits for the end.
             if(!window.IsVisible)Call(window,"ShowScout");
+            Call(window,"HideNotice");
+            Check(window.TryWidgetOrder("Pon Zanquilandia a la derecha.")&&said("No encuentro «zanquilandia» abierta"),"place: a name nobody has is said");
             Call(window,"HideNotice");
             Check(window.TryWidgetOrder("Maximiza Zanquilandia.")&&said("No encuentro «zanquilandia» abierta"),"arrange: a name nobody has is said");
             Call(window,"HideNotice");

@@ -54,8 +54,21 @@ internal sealed partial class OrderPlan(Func<string,bool> installed,Func<string,
     internal IReadOnlyList<string>? Steps(string said)
     {
         var steps=new List<string>();
-        return Split(said.Trim(' ',',','.',';'),steps,null)?steps:null;
+        if(!Split(said.Trim(' ',',','.',';'),steps,null))return null;
+        for(int step=1;step<steps.Count;step++)
+            if(Subject(steps[step-1]) is {} named&&WidgetOrders.About(steps[step],named) is {} clear)steps[step]=clear;
+        return steps;
     }
+
+    /// <summary>The application an order was about: «ponlo a la derecha», after it, is that one.</summary>
+    static string? Subject(string step)=>WidgetOrders.Parse(step) switch
+    {
+        {Order:WidgetOrder.Arrange} placed=>WidgetOrders.Arranged(placed).Named,
+        {Order:WidgetOrder.Switch,Value:{} gone}=>gone,
+        {Order:WidgetOrder.Page,Page:{} page}=>page.Title,
+        null when Rule(step) is {Action:VoiceActionKind.OpenApp,Target:{} opened}=>opened,
+        _=>null
+    };
 
     bool Split(string said,List<string> steps,string? verb)
     {
@@ -92,7 +105,7 @@ internal sealed partial class OrderPlan(Func<string,bool> installed,Func<string,
                 // A name alone may be anything: «Shakira y Spotify».
                 WidgetOrder.Page=>Opens().IsMatch(text),
                 WidgetOrder.Switch or WidgetOrder.Close=>WidgetOrders.NamesApplication(text) is not null,
-                WidgetOrder.Arrange=>WidgetOrders.Arranged(one).How is not ("maximize" or "minimize")||WidgetOrders.NamesApplication(text) is not null,
+                WidgetOrder.Arrange=>WidgetOrders.NamesApplication(text) is not null||WidgetOrders.Arranged(one) is var (how,named)&&how is not ("maximize" or "minimize")&&(how is not ("left" or "right")||installed(named)),
                 WidgetOrder.Web=>GeneralQuestion.Of(text) is null,
                 WidgetOrder.Answer or WidgetOrder.RemindWhen=>false,
                 _=>true
