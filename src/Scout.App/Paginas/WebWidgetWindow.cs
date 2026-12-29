@@ -122,7 +122,7 @@ internal sealed partial class WebWidgetWindow : Window
         SourceInitialized+=(_,_)=>
         {
             var made=new WebWidgetPage(page,asked,icons,Handle){Holder=this};
-            this.page=made;WatchTouch(made.Handle);
+            this.page=made;WatchTouch(made);
             bool wasReady=false;
             made.StateChanged+=state=>{if(state==WebPageState.Refused)Refused?.Invoke(true);ShowState();if(state==WebPageState.Ready&&!wasReady&&IsActive&&!welcoming)made.Focus();wasReady=state==WebPageState.Ready;};
             made.AccountSeen+=session=>{if(session&&signingIn)SigningIn=false;AccountSeen?.Invoke(session);};

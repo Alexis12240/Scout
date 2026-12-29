@@ -21,7 +21,7 @@ internal sealed partial class WebWidgetPage : IDisposable
     readonly WebWidgetDescriptor page;
     readonly string profile;
     readonly PageIcons icons;
-    readonly HwndSource host;
+    readonly PageHost host;
     readonly DispatcherTimer idle=new(DispatcherPriority.Background),nap=new(DispatcherPriority.Background),settle=new(DispatcherPriority.Background){Interval=WebNews.Doubt+TimeSpan.FromMilliseconds(200)},entry=new(DispatcherPriority.Background){Interval=TimeSpan.FromSeconds(3)};
     DateTime used=DateTime.UtcNow,heard=DateTime.MinValue;
     bool announces,looking;
@@ -47,6 +47,11 @@ internal sealed partial class WebWidgetPage : IDisposable
 
     internal WebPageState State{get;private set;}=WebPageState.Opening;
     internal IntPtr Handle=>host.Handle;
+    /// <summary>What there is until the page draws.</summary>
+    static readonly Color Ground=Color.FromArgb(25,26,29);
+    readonly System.Windows.Threading.Dispatcher dispatcher=System.Windows.Threading.Dispatcher.CurrentDispatcher;
+    /// <summary>The user is on it.</summary>
+    internal event Action? Touched;
     /// <summary>Off, what a notice says is dropped on arrival.</summary>
     internal bool Quotes{get;set{field=value;if(!value)Quote=null;}}
     internal string? Quote{get;private set;}
@@ -79,11 +84,7 @@ internal sealed partial class WebWidgetPage : IDisposable
     internal WebWidgetPage(WebWidgetDescriptor page,string profile,PageIcons icons,IntPtr frame)
     {
         this.page=page;this.profile=profile;this.icons=icons;
-        host=new(new HwndSourceParameters("Scout · "+page.Title,1,1)
-        {
-            WindowStyle=Popup|ClipChildren,ExtendedWindowStyle=ToolWindow|AlwaysOnTop,ParentWindow=frame,
-            PositionX=-32000,PositionY=-32000
-        });
+        host=new("Scout · "+page.Title,Popup|ClipChildren,ToolWindow|AlwaysOnTop,frame,(uint)(Ground.B<<16|Ground.G<<8|Ground.R));
         if(OperatingSystem.IsWindowsVersionAtLeast(10,0,22000))
         {
             int round=2;
@@ -92,7 +93,7 @@ internal sealed partial class WebWidgetPage : IDisposable
             int none=-2;
             _=DwmSetWindowAttribute(host.Handle,34,ref none,sizeof(int));
         }
-        host.AddHook(StayAway);
+        host.Activated+=()=>Touched?.Invoke();
         idle.Tick+=(_,_)=>Settle();
         nap.Tick+=(_,_)=>Look().Observe("web-widget-nap");
         // Signing in may happen in another window, without this page moving on.
@@ -113,7 +114,7 @@ internal sealed partial class WebWidgetPage : IDisposable
             made=await environment.CreateCoreWebView2ControllerAsync(host.Handle);
             if(disposed){made.Close();return;}
             controller=made;
-            made.DefaultBackgroundColor=Color.FromArgb(25,26,29);
+            made.DefaultBackgroundColor=Ground;
             Listen(made);
             await PagePermission.Sync(made.CoreWebView2);
             if(disposed||!ReferenceEquals(controller,made))return;
@@ -213,13 +214,13 @@ internal sealed partial class WebWidgetPage : IDisposable
         core.ProcessFailed+=(_,e)=>
         {
             if(e.ProcessFailedKind is not (CoreWebView2ProcessFailedKind.BrowserProcessExited or CoreWebView2ProcessFailedKind.RenderProcessExited))return;
-            host.Dispatcher.BeginInvoke(()=>{if(disposed)return;Close();Set(WebPageState.Failed);});
+            dispatcher.BeginInvoke(()=>{if(disposed)return;Close();Set(WebPageState.Failed);});
         };
         made.AcceleratorKeyPressed+=(_,e)=>
         {
             if(e.VirtualKey!=EscapeKey||e.KeyEventKind!=CoreWebView2KeyEventKind.KeyDown)return;
             e.Handled=true;
-            host.Dispatcher.BeginInvoke(()=>EscapePressed?.Invoke());
+            dispatcher.BeginInvoke(()=>EscapePressed?.Invoke());
         };
     }
 
@@ -359,20 +360,6 @@ internal sealed partial class WebWidgetPage : IDisposable
         fitter?.Placed();
     }
 
-    /// <summary>Only Scout puts it on screen: Windows also brings back the windows of another one, when it was minimized and is restored,
-    /// and it would be there empty, over everything and taking the clicks.</summary>
-    IntPtr StayAway(IntPtr window,int message,IntPtr how,IntPtr data,ref bool handled)
-    {
-        if(shown)return IntPtr.Zero;
-        if(message==ShowMessage&&how!=IntPtr.Zero)handled=true;
-        else if(message==PlaceMessage)
-        {
-            uint flags=(uint)Marshal.ReadInt32(data,PlaceFlags);
-            if((flags&ShowIt)!=0)Marshal.WriteInt32(data,PlaceFlags,(int)(flags&~ShowIt));
-        }
-        return IntPtr.Zero;
-    }
-
     /// <summary>On screen as soon as it is whole: seen before, it would be cut and shrink in sight.</summary>
     /// <param name="seen">Told when it comes on screen, if it was not there yet.</param>
     internal void Show(Action seen)
@@ -400,7 +387,7 @@ internal sealed partial class WebWidgetPage : IDisposable
 
     void Reveal()
     {
-        shown=true;
+        shown=host.MayShow=true;
         ShowWindow(host.Handle,ShowQuietly);
         if(wantedFocus)Focus();
         onSeen?.Invoke();
@@ -455,7 +442,7 @@ internal sealed partial class WebWidgetPage : IDisposable
         wantedShown=wantedFocus=false;
         if(shown)
         {
-            shown=false;
+            shown=host.MayShow=false;
             ShowWindow(host.Handle,Hidden);
         }
         if(!sleep)return;
@@ -570,10 +557,7 @@ internal sealed partial class WebWidgetPage : IDisposable
     static void Tolerate(Action ask){try{ask();}catch(Exception error) when(error is COMException or InvalidOperationException or ObjectDisposedException){}}
 
     const int Popup=unchecked((int)0x80000000),ClipChildren=0x02000000,ToolWindow=0x80,AlwaysOnTop=8,ShowQuietly=4,Hidden=0;
-    const uint NoZOrder=4,NoActivate=0x10,ShowIt=0x40;
-    const int ShowMessage=0x18,PlaceMessage=0x46;
-    /// <summary>Where the flags are in what Windows says about a new place: after two handles and four numbers.</summary>
-    static readonly int PlaceFlags=IntPtr.Size*2+sizeof(int)*4;
+    const uint NoZOrder=4,NoActivate=0x10;
     [StructLayout(LayoutKind.Sequential)]struct Area{public int Left,Top,Right,Bottom;}
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int width,int height,uint flags);
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll")]static extern bool GetClientRect(IntPtr window,out Area area);
