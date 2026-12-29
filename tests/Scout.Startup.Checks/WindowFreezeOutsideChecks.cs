@@ -211,6 +211,8 @@ internal static partial class Program
     /// <summary>Settings asks Windows for microphones, languages and services: it opens with the last answer.</summary>
     static async Task CheckSettingsWithSlowWindows(Scout.MainWindow window)
     {
+        // Settings opens inside the window: until it has come out once, there is nowhere to open.
+        if (!window.IsVisible) Call(window, "ShowScout");
         await Scout.WindowsFacts.Read();
         var ask = Scout.WindowsFacts.Ask;
         try
