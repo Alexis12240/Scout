@@ -40,8 +40,8 @@ internal static partial class Program
             await type("mis recordatorios");await enter();
             Check(await until(()=>Get(window,"widgetsPanel") is WidgetsPanel),"change: the widgets open");
             ((Grid)((WidgetsPanel)Get(window,"widgetsPanel")!).Widgets.NotesRows.Children[0]).Children.OfType<Button>().First().RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            Check(box.Text=="recuérdame todos los días a las 8 Tomar la pastilla","change: the reminder goes to the bar as it would be asked for ("+box.Text+")");
-            string words=box.Text.Replace("a las 8","a las 9",StringComparison.Ordinal);
+            Check(box.Text=="recuérdame todos los días a las 08:00 tomar la pastilla","change: the reminder goes to the bar as it would be asked for ("+box.Text+")");
+            string words=box.Text.Replace("a las 08:00","a las 9",StringComparison.Ordinal);
             await closePanel();
             Check(await type(words) is {IsBest:true} row&&row.Title.StartsWith("Cambiar · ",StringComparison.Ordinal),"change: the row says that it changes it ("+seen()+")");
             await enter();

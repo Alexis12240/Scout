@@ -106,7 +106,8 @@ internal static partial class Program
             await Hear(DictationState.Finalized,"recuérdame en cinco minutos que");
             await Until(()=>assistant.Reminders.Count==1,"the reminder is kept, without its text");
             Check(capsule.Text.Contains("minutos",StringComparison.Ordinal)||capsule.Text.Length>0,"talk: and it is said ('"+capsule.Text+"')");
-            Set(window,"talkQuestion","¿Qué te recuerdo?");Set(window,"talkOrder",null);
+            // As when it opens the microphone again.
+            capsule.Forget();Set(window,"talkQuestion","¿Qué te recuerdo?");Set(window,"talkOrder",null);
             await Hear(DictationState.Listening,"");await Task.Delay(700);Picture("reminder-rest");
             Check(capsule.Text=="¿Qué te recuerdo?","talk: it asks what for ('"+capsule.Text+"')");
             await Hear(DictationState.Finalized,"que llame al doctor");

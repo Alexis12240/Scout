@@ -216,7 +216,7 @@ internal static partial class Program
             await enter();
             Check(assistant.Reminders is [{What:"Pagar la luz",Alarm:false} one]&&one.At.ToLocalTime()==DateTime.Today.AddDays(1).AddHours(9)&&said("Te lo recuerdo: mañana, "+Hour(9)+" · Pagar la luz"),"assistant: and Enter keeps it");
             Check(!System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(kept)).Contains("luz",StringComparison.Ordinal)&&AssistantFile.Read(kept) is {Reminders.Length:1},"assistant: it is kept encrypted");
-            Undo();Check(await until(()=>assistant.Reminders.Count==0)&&box.Text=="recuérdame mañana a las 9 Pagar la luz","assistant: undoing takes it away, and leaves the words to correct them ("+box.Text+")");
+            Undo();Check(await until(()=>assistant.Reminders.Count==0)&&box.Text=="recuérdame mañana a las 09:00 pagar la luz","assistant: undoing takes it away, and leaves the words to correct them ("+box.Text+")");
 
             Check(await type("recuérdame comprar leche") is {IsBest:true} open&&open.Subtitle.StartsWith("¿A qué hora?",StringComparison.Ordinal),"assistant: without an hour it asks for it ("+seen()+")");
             await enter();
