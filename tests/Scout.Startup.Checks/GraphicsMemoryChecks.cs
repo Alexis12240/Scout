@@ -58,7 +58,8 @@ internal static partial class Program
         async Task Part(string name,Func<Task> act,int most)
         {
             frames=0;double before=GraphicsLedger.AliveMb;GraphicsLedger.Restart();await act();Tell(name);
-            // What is given back stays with the driver to be used again, and only serves for something of the same size.
+            // What is given back can only be used again for something of the same size. The counter of dedicated memory of a process is of no
+            // use here: with some drivers it adds what is asked for and does not take away what is given back.
             Check(GraphicsLedger.Sizes<=most,$"graphics {name}: surfaces of a few sizes, {GraphicsLedger.Sizes} of {most}");
             Check(GraphicsLedger.AliveMb<before+32,$"graphics {name}: what it asks for is given back, from {before:F0} to {GraphicsLedger.AliveMb:F0} MB");
         }
@@ -96,7 +97,7 @@ internal static partial class Program
                 glass.Follow(small.Handle);glass.Follow(inside.Handle);
             }
             async Task Close(){small.Leave();await Until(()=>!small.IsVisible,"the page is gone");}
-            await Open();await Task.Delay(300);Shoot("still");var way=Task.Run(async()=>{foreach(int at in new[]{60,120,180,240}){await Task.Delay(60);await window.Dispatcher.InvokeAsync(()=>Shoot("large "+at));}});Call(small,"ToggleLarge");await way;await Until(()=>(bool)Get(small,"AtRest")!,"the page is still");await Task.Delay(400);Shoot("large");Call(small,"ToggleLarge");await Until(()=>(bool)Get(small,"AtRest")!,"the page is still");await Close();Tell("page once");Console.WriteLine($"INFO graphics page glass: {((FrameworkElement)Get(plate,"lens")!).Effect}, screen {SystemParameters.PrimaryScreenWidth}x{SystemParameters.PrimaryScreenHeight}, duplicating {((Scout.Glass.DesktopFrameStream)Get(glass,"stream")!).IsDuplicating}");
+            await Open();await Task.Delay(300);Shoot("still");var way=Task.Run(async()=>{foreach(int at in new[]{60,120,180,240}){await Task.Delay(60);await window.Dispatcher.InvokeAsync(()=>Shoot("large "+at));}});Call(small,"ToggleLarge");await way;await Until(()=>(bool)Get(small,"AtRest")!,"the page is still");await Task.Delay(400);Shoot("large");Call(small,"ToggleLarge");await Until(()=>(bool)Get(small,"AtRest")!,"the page is still");await Close();Tell("page once");double first=committed("Total Committed");Console.WriteLine($"INFO graphics page glass: {((FrameworkElement)Get(plate,"lens")!).Effect}, screen {SystemParameters.PrimaryScreenWidth}x{SystemParameters.PrimaryScreenHeight}, duplicating {((Scout.Glass.DesktopFrameStream)Get(glass,"stream")!).IsDuplicating}");
             await Part("page 15 times",async()=>{for(int i=0;i<15;i++){await Open();await Task.Delay(100);await Close();}},36);
             await Open();
             await Part("page over a film",()=>Task.Delay(6000),12);
@@ -107,7 +108,7 @@ internal static partial class Program
             small.Leave(atOnce:true);await Task.Delay(500);
             Tell("all hidden");
             for(int i=0;i<3;i++){GC.Collect();GC.WaitForPendingFinalizers();await Task.Delay(300);}
-            Tell("all hidden and collected");Check(tints.Count(one=>one.IsAlive)<=600,"graphics: the pictures of the tint do not pile up");
+            Tell("all hidden and collected");double last=committed("Total Committed");Check(last<0||last<first+40,$"graphics: Windows counts no more memory of the card at the end than after the first page, {first:F0} and {last:F0} MB");Check(tints.Count(one=>one.IsAlive)<=600,"graphics: the pictures of the tint do not pile up");
             Call(window,"ShowScout");await Task.Delay(1500);Tell("and shown again");
         }
         finally
