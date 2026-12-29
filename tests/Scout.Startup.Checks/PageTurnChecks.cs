@@ -21,7 +21,7 @@ internal static partial class Program
         async Task Until(Func<bool> ready,string what){for(var end=DateTime.UtcNow+limit;!ready();await Task.Delay(30))if(DateTime.UtcNow>end)throw new TimeoutException(what);}
         const string host="scout-turn.invalid";
         var folder=Directory.CreateTempSubdirectory("scout-turn-");
-        File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<title>Prueba</title><body style='background:#123'><input><button>Uno</button><button>Dos</button><script>/* As slow to arrange itself as a page of messages. */addEventListener('resize',()=>{for(const t=performance.now();performance.now()-t<120;);})</script>");
+        File.WriteAllText(Path.Combine(folder.FullName,"index.html"),"<title>Prueba</title><style>body{margin:0;display:flex;height:100vh;background:#0b141a;color:#e9edef;font:14px sans-serif}nav{width:40%;background:#111b21;overflow:hidden}nav div{padding:14px;border-bottom:1px solid #222d34}main{flex:1;padding:16px;overflow:hidden}p{background:#005c4b;border-radius:8px;padding:10px;margin:0 0 10px 25%}p:nth-child(odd){background:#202c33;margin:0 25% 10px 0}</style><nav><input><button>Uno</button><button>Dos</button>"+string.Concat(Enumerable.Range(1,14).Select(i=>$"<div>Conversación {i}</div>"))+"</nav><main>"+string.Concat(Enumerable.Range(1,12).Select(i=>$"<p>Mensaje {i} de prueba, con un texto que ocupa más o menos líneas según el ancho que tenga la página en este momento</p>"))+"</main><script>/* As slow to arrange itself as a page of messages. */addEventListener('resize',()=>{for(const t=performance.now();performance.now()-t<120;);})</script>");
         var page=new WebWidgetDescriptor("spotify-web","Prueba",$"https://{host}/index.html","music",WebWidgetCatalog.DefaultUnloadAfterIdleSeconds,true);
         Call(window,"ShowScout");
         await Until(()=>window.IsVisible,"Scout on screen");
@@ -56,7 +56,7 @@ internal static partial class Program
                     var edge=(FrameworkElement)Get(small,"glass")!;
                     if(pane.Opacity>0&&pane.IsArrangeValid&&edge.IsArrangeValid)framed&=Math.Abs(pane.ActualWidth-edge.ActualWidth)<=1&&Math.Abs(pane.TranslatePoint(new Point(),edge).X)<=1;
                     seen.Add((Glass(),browser,pane.Opacity*Math.Max(Of(welcome),Of(back))));
-                    if(pictures.Count<14&&(seen.Count<2||seen[^1]!=seen[^2]))pictures.Add(Picture(browser));
+                    if(pictures.Count<14&&(seen.Count<2||seen[^1]!=seen[^2]))pictures.Add(Picture(Browser()));
                 }
                 BitmapSource Picture(Rect browser)
                 {
@@ -64,11 +64,11 @@ internal static partial class Program
                     var drawing=new DrawingVisual();
                     using(var to=drawing.RenderOpen())
                     {
-                        to.DrawRectangle(Brushes.SlateGray,null,new Rect(0,0,680,700));
+                        to.DrawRectangle(Brushes.SlateGray,null,new Rect(0,0,1000,700));
                         to.DrawImage(whole,new Rect(0,0,whole.PixelWidth,whole.PixelHeight));
                         if(!browser.IsEmpty){var corner=small.PointFromScreen(browser.TopLeft);to.DrawRectangle(Brushes.SeaGreen,null,new Rect(corner,small.PointFromScreen(browser.BottomRight)));}
                     }
-                    var picture=new RenderTargetBitmap(340,350,48,48,PixelFormats.Pbgra32);picture.Render(drawing);return picture;
+                    var picture=new RenderTargetBitmap(500,350,48,48,PixelFormats.Pbgra32);picture.Render(drawing);return picture;
                 }
                 void OnFrame(object? sender,EventArgs e)=>Look();
                 CompositionTarget.Rendering+=OnFrame;
@@ -76,8 +76,8 @@ internal static partial class Program
                 try{await Until(done,name);await Task.Delay(100);}finally{CompositionTarget.Rendering-=OnFrame;}
                 Look();
                 var strip=new DrawingVisual();
-                using(var to=strip.RenderOpen())for(int i=0;i<pictures.Count;i++)to.DrawImage(pictures[i],new Rect(i%7*342,i/7*352,340,350));
-                var sheet=new RenderTargetBitmap(7*342,2*352,96,96,PixelFormats.Pbgra32);sheet.Render(strip);
+                using(var to=strip.RenderOpen())for(int i=0;i<pictures.Count;i++)to.DrawImage(pictures[i],new Rect(i%5*502,i/5*352,500,350));
+                var sheet=new RenderTargetBitmap(5*502,3*352,96,96,PixelFormats.Pbgra32);sheet.Render(strip);
                 var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(sheet));
                 using(var file=File.Create(Path.Combine(AppContext.BaseDirectory,"turn-"+name+".png")))png.Save(file);
                 Console.WriteLine($"  {name}: "+string.Join(" ",seen.Select(one=>$"{one.Item1.Width:0}x{one.Item1.Height:0}{(one.Item2.IsEmpty?"":$"[{one.Item2.Width:0}x{one.Item2.Height:0}]")}/{one.Item3:0.0}")));
