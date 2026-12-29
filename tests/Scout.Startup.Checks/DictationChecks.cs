@@ -91,7 +91,10 @@ internal static partial class Program
         Check(Assets(new(LiveLanguage:"es"))?.Live is not null&&Assets(new(LiveLanguage:"en"))?.Live is null&&Assets(new("en",LiveLanguage:"es"))?.Live is null,"live dictation: only for Spanish");
         float[] voice=ReadWave(spanish),other=ReadWave(english),recording=voice;
         using var enhancer=new FastDpdfNetEnhancer(new SpeechEnhancerOptions(Enabled:true));
-        using var dictation=new DictationController(tap=>new RecordedMicrophone(tap,()=>recording),Assets,scout,speechEnhancer:enhancer);
+        // Each engine is started only once the one before has ended: two at once need twice the memory.
+        Process? last=null;bool together=false;
+        Process? Launch(ProcessStartInfo info){together|=last is{HasExited:false};var started=Process.Start(info);last=started is null?null:Process.GetProcessById(started.Id);return started;}
+        using var dictation=new DictationController(tap=>new RecordedMicrophone(tap,()=>recording),Assets,scout,Launch,enhancer);
         var clock=Stopwatch.StartNew();var words=new List<(double At,string Text)>();
         dictation.EventRaised+=e=>{lock(words)if(e is {State:DictationState.Listening,Text.Length:>0})words.Add((clock.Elapsed.TotalSeconds,e.Text));Console.WriteLine($"{clock.Elapsed.TotalSeconds,6:0.0}s {e.State} {e.ErrorCode} {e.Text}");};
         async Task<DictationEvent?> Say(float[] audio,DictationOptions options)
@@ -112,6 +115,7 @@ internal static partial class Program
         var random=new Random(1);
         Check((await Say([..Enumerable.Range(0,32000).Select(_=>(random.NextSingle()-.5f)*.002f)],new(LiveLanguage:"es")))?.ErrorCode==DictationController.NoSpeech,"live dictation: a quiet room writes nothing");
         Check((await Say(other,new("en",LiveLanguage:"es")))?.Text.Contains("country",StringComparison.OrdinalIgnoreCase)==true&&dictation.WorkerProcessId!=first,"live dictation: English is written by Whisper");
+        Check(!together,"live dictation: the engine before has ended when the next one starts");
         Check(Right(await Say(voice,new(LiveLanguage:"es"))),"live dictation: and back to Spanish");
         // The larger engine that hears the finished phrase again, on the processor: no graphics card here.
         using(var client=new System.Net.Http.HttpClient{Timeout=Timeout.InfiniteTimeSpan})await store.DownloadAsync(ModelCatalog.CarefulHearing,client,null,default);
