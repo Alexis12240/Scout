@@ -54,6 +54,8 @@ internal static partial class Program
             await Twice("photo",async()=>{Call(window,"ShowPreview");await Until(()=>(bool)Get(window,"previewOpen")!,"the photo made big");await Task.Delay(700);},
                 async()=>{Call(window,"BackFromPreview");await Until(()=>!(bool)Get(window,"previewOpen")!,"back from the photo");await Task.Delay(700);});
             await Clear();
+            await CheckPreviewGrowth(window,Twice,Until,()=>Type("transitionprobe00"));
+            await Clear();
             await Twice("menu",async()=>{Call(window,"ShowActions");await Task.Delay(600);},async()=>{Call(Get(window,"actionPanel")!,"Close");await Task.Delay(500);});
             await Twice("settings",async()=>{Call(window,"Preferences");await Task.Delay(900);},async()=>{Call(window,"CloseInternalPage",true);await Task.Delay(600);});
             await Twice("notice",async()=>{Call(window,"Notify","Un aviso de prueba");await Task.Delay(700);},async()=>{Call(window,"HideNotice");await Task.Delay(600);});
@@ -93,8 +95,48 @@ internal static partial class Program
         }
         finally
         {
-            small?.Finish();window.Hide();settings.EnabledWebWidgets=pages;settings.SemanticEnabled=semantic;Application.Current.Resources["UseAnimations"]=motion;
+            window.WindowState=WindowState.Normal;small?.Finish();window.Hide();settings.EnabledWebWidgets=pages;settings.SemanticEnabled=semantic;Application.Current.Resources["UseAnimations"]=motion;
             try{folder.Delete(true);}catch(IOException){}
         }
+    }
+
+    /// <summary>The document of the side made big, that one made the whole screen, and back: always moving, laid out once, and with
+    /// nothing left behind at the end.</summary>
+    static async Task CheckPreviewGrowth(Scout.MainWindow window,Func<string,Func<Task>,Func<Task>?,Task> twice,Func<Func<bool>,string,Task> until,Func<Task> search)
+    {
+        var side=(FrameworkElement)Get(window,"PreviewHost")!;var surface=(FrameworkElement)Get(window,"ResultsSurface")!;var island=(FrameworkElement)Get(window,"ResultsIsland")!;
+        window.Width=Math.Max(window.Width,760);await search();
+        await until(()=>side.IsVisible&&(bool)Get(window,"BesideIsOpen")!,"the document at the side");await Task.Delay(700);
+        bool Growing()=>side.Clip is not null;
+        bool moved=false;void See(object? s,EventArgs e)=>moved|=Growing();
+        CompositionTarget.Rendering+=See;
+        try
+        {
+            await twice("side to large",async()=>{Call(window,"ShowPreview");await until(()=>(bool)Get(window,"previewOpen")!&&!Growing(),"the document made big");await Task.Delay(300);},
+                async()=>{Call(window,"BackFromPreview");await until(()=>!(bool)Get(window,"previewOpen")!,"the document back at the side");await Task.Delay(700);});
+        }
+        finally{CompositionTarget.Rendering-=See;}
+        Check(moved,"transitions: the document of the side grows into the large one");
+        Call(window,"ShowPreview");await until(()=>(bool)Get(window,"previewOpen")!&&!Growing(),"the document made big");await Task.Delay(300);
+        var home=new Rect(window.Left,window.Top,window.Width,window.Height);
+        bool Moving()=>(bool)Get(window,"screenMoving")!;
+        double small=island.ActualWidth,first=double.NaN;int laid=0;
+        void Laid(object s,SizeChangedEventArgs e)=>laid++;
+        void Watch(object? s,EventArgs e){if(Moving()&&double.IsNaN(first)&&island.Clip is {} seen)first=seen.Bounds.Width;}
+        island.SizeChanged+=Laid;CompositionTarget.Rendering+=Watch;
+        async Task Screen(bool large){laid=0;first=double.NaN;Call(window,"ToggleWholeScreen");await until(()=>!Moving()&&(window.WindowState==WindowState.Maximized)==large,large?"the whole screen":"the small window");
+            Console.WriteLine($"INFO transitions screen {large}: first seen {first:F0} of {island.ActualWidth:F0}, laid out {laid}");
+            Check(laid<=1&&Math.Abs(first-small)<(large?80:double.MaxValue),"transitions: "+(large?"the whole screen starts from the small window and is laid out once":"and goes back with one layout"));await Task.Delay(400);}
+        try
+        {
+            await twice("whole screen",()=>Screen(true),()=>Screen(false));
+            Check(surface.RenderTransform.Value.IsIdentity&&surface.Opacity==1&&island.Clip is null&&((FrameworkElement)Get(window,"Surface")!).Margin==default,"transitions: nothing of the movement is left behind");
+            Check(Math.Abs(window.Left-home.Left)<1&&Math.Abs(window.Top-home.Top)<1&&Math.Abs(window.Width-home.Width)<1&&Math.Abs(window.Height-home.Height)<1,"transitions: the small window is where it was");
+            // Asked for again on the way, it turns round.
+            Call(window,"ToggleWholeScreen");await Task.Delay(120);Call(window,"ToggleWholeScreen");await until(()=>!Moving(),"it turned round");
+            Check(window.WindowState==WindowState.Normal&&Math.Abs(window.Width-home.Width)<1,"transitions: turned round half way, it ends small");
+        }
+        finally{island.SizeChanged-=Laid;CompositionTarget.Rendering-=Watch;}
+        Call(window,"BackFromPreview");await until(()=>!(bool)Get(window,"previewOpen")!,"the list again");await Task.Delay(700);
     }
 }
