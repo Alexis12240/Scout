@@ -42,7 +42,7 @@ for e in main["events"]:
 print(f"turns {len(turns)}, busy {sum(t['took'] for t in turns):.0f} ms")
 long_ones = [t for t in turns if t["took"] > 25]
 print(f"longer than 25 ms: {len(long_ones)}, {sum(t['took'] for t in long_ones):.0f} ms\n")
-for t in long_ones[-70:]:
+for t in long_ones[-110:]:
     scout = [(f, v) for f, v in t["own"].most_common() if "Scout" in frames[f] and "RunSmoothness" not in frames[f]][:9]
     print(f"--- at {t['at']:.0f}, {t['took']:.0f} ms")
     for f, v in scout:
