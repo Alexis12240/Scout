@@ -10,6 +10,8 @@ on:
       - src/Scout.App/Musica/OtherSounds.cs
       - src/Scout.Core/Busqueda/ProgramFamily.cs
       - src/Scout.Core/Voz/MusicDucking.cs
+      - src/Scout.Core/Voz/MicrophoneTurns.cs
+      - src/Scout.App/Musica/SongsOfCallers.cs
       - src/Scout.App/Scout.App.csproj
       - src/Scout.Core/Descargas/ModelCatalog.cs
       - src/Scout.Core/Voz/DictationContracts.cs
@@ -90,7 +92,7 @@ jobs:
   # Lo que da Windows y lo que deja Scout tienen que sonar como la grabación: si algo deforma la voz, falla aquí.
   microphone-sound:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -113,7 +115,7 @@ jobs:
       - name: Lower the music while Chrome listens
         if: always()
         shell: pwsh
-        timeout-minutes: 6
+        timeout-minutes: 10
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --browser-microphone "$env:RUNNER_TEMP/voz" "$env:RUNNER_TEMP/voz/voz.wav"
       - uses: actions/upload-artifact@v4
         if: always()

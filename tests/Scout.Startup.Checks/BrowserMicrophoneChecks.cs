@@ -58,8 +58,9 @@ internal static partial class Program
         }
         int failed=0;
         void Check(bool ok,string text){if(ok)Program.Check(true,text);else{failed++;Console.WriteLine("FAIL "+text);}}
-        async Task Case(string name,string program,Func<Process> open)
+        async Task Case(string name,string program,Func<Process> open,bool pauses=false)
         {
+            bool Paused()=>media.GetSessions().Any(session=>session.SourceAppUserModelId=="Chrome"&&session.GetPlaybackInfo().PlaybackStatus==GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused);
             SoundSession? Song()=>OtherSounds.Now().FirstOrDefault(sound=>sound.Playing&&sound.Program.Contains(program,StringComparison.OrdinalIgnoreCase));
             float Volume()=>Song()?.Volume??-1;
             var talking=open();
@@ -68,20 +69,41 @@ internal static partial class Program
                 Check(await Reaches(()=>Song() is not null),$"browser, {name}: the music plays");
                 Song()!.Volume=1; // Windows remembers the one of another day.
                 Tell("before");
-                Check(await Reaches(()=>MicrophoneUsers.Now().Count>0),$"browser, {name}: Chrome takes the microphone");
+                int others=MicrophoneUsers.Now().Count;
+                Check(await Reaches(()=>MicrophoneUsers.Now().Count>others),$"browser, {name}: Chrome takes the microphone");
                 var clock=Stopwatch.StartNew();
-                bool low=await Reaches(()=>Math.Abs(Volume()-MusicDucking.Left)<.02f,5);Tell("during");
+                bool low=await Reaches(()=>pauses?Paused():Math.Abs(Volume()-MusicDucking.Left)<.02f,5);Tell("during");
                 Check(low,$"browser, {name}: the music goes down ({clock.ElapsedMilliseconds} ms)");
-                Check(await Reaches(()=>MicrophoneUsers.Now().Count==0),$"browser, {name}: Chrome leaves the microphone");clock.Restart();
-                bool back=await Reaches(()=>Math.Abs(Volume()-1)<.02f,5);Tell("after");
+                Check(await Reaches(()=>MicrophoneUsers.Now().Count==others),$"browser, {name}: Chrome leaves the microphone");clock.Restart();
+                bool back=await Reaches(()=>!Paused()&&Math.Abs(Volume()-1)<.02f,5);Tell("after");
                 Check(back,$"browser, {name}: and it comes back ({clock.ElapsedMilliseconds} ms)");
             }
             finally{talking.Kill(true);await Task.Delay(1500);}
         }
+        Process Player()=>Process.Start(new ProcessStartInfo("powershell",["-NoProfile","-Command",$"$p=New-Object System.Media.SoundPlayer '{wave}';$p.PlayLooping();Start-Sleep 120"]){UseShellExecute=false})!;
+
+        // Scout itself, whole, as the user has it open.
+        using(var whole=Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"Scout.exe"),["--data-directory",Path.Combine(root,"scout")]){UseShellExecute=false})!)
+        using(var player=Player())
+            try{await Task.Delay(15000);await Case("with Scout open","powershell",()=>Chrome("zero","talk.html"));}finally{player.Kill(true);whole.Kill(true);await Task.Delay(1500);}
+
+        var clock=Stopwatch.StartNew();for(int i=0;i<50;i++)MicrophoneUsers.Now();Console.WriteLine($"asking the microphones: {clock.Elapsed.TotalMilliseconds/50:0.00} ms");
+
+        // Something that has the microphone since before, and without the notes of Windows.
+        using(var always=Process.Start(new ProcessStartInfo(Environment.ProcessPath!,["--hold-microphone",wave]){UseShellExecute=false})!)
+        using(var player=Player())
+            try
+            {
+                Check(await Reaches(()=>MicrophoneUsers.Now().Contains(always.Id)),"browser: a program has the microphone all day");
+                MicrophoneUsers.Watch(true,notes:false);
+                await Case("without the notes of Windows and with another at the microphone","powershell",()=>Chrome("four","talk.html"));
+            }
+            finally{MicrophoneUsers.Watch(false);player.Kill(true);always.Kill(true);await Task.Delay(1500);}
+
         MicrophoneUsers.Watch(true);
         try
         {
-            using(var player=Process.Start(new ProcessStartInfo("powershell",["-NoProfile","-Command",$"$p=New-Object System.Media.SoundPlayer '{wave}';$p.PlayLooping();Start-Sleep 120"]){UseShellExecute=false})!)
+            using(var player=Player())
                 try{await Case("music in another program","powershell",()=>Chrome("one","talk.html"));}finally{player.Kill(true);}
 
             var view=new WebView2();
@@ -90,7 +112,7 @@ internal static partial class Program
             view.CoreWebView2.Navigate(Page("song.html"));
             try{await Case("music in a page of Scout","msedgewebview2",()=>Chrome("two","talk.html"));}finally{view.Dispose();window.Close();await Task.Delay(1500);}
 
-            await Case("music in Chrome too","chrome",()=>Chrome("three","song.html","talk.html"));
+            await Case("music in Chrome too","chrome",()=>Chrome("three","song.html","talk.html"),pauses:true);
         }
         finally{MicrophoneUsers.Watch(false);OtherSounds.Music.Finish(TimeSpan.FromSeconds(2));}
         Program.Check(failed==0,$"browser: {failed} failures");
