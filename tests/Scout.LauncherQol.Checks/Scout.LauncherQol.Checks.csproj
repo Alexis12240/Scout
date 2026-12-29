@@ -9,6 +9,6 @@
     <ProjectReference Include="../../src/Scout.Core/Scout.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../../src/Scout.App/HotkeyRegistrations.cs" Link="HotkeyRegistrations.cs" />
+    <Compile Include="../../src/Scout.App/Atajos/HotkeyRegistrations.cs" Link="HotkeyRegistrations.cs" />
   </ItemGroup>
 </Project>
