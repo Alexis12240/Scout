@@ -9,7 +9,7 @@ using Scout.Core;
 internal static partial class Program
 {
     /// <summary>The first bar of the day, and several pages of Scout that leave and come back together.</summary>
-    static async Task RunSeveralWindowsChecks(Scout.MainWindow window)
+    static async Task RunSeveralWindowsChecks(Scout.MainWindow window,bool startsHidden)
     {
         var faults=new List<string>();
         void Check(bool right,string what){if(right)Program.Check(true,what);else{faults.Add(what);Console.WriteLine("FAIL "+what);}}
@@ -33,6 +33,7 @@ internal static partial class Program
         }
         try
         {
+            if(startsHidden){_=(Task)Call(window,"StartHidden")!;Call(window,"PrepareWhileHidden");await Until(()=>!(bool)Get(window,"preparingHidden")!,"ready behind");await Task.Delay(2500);}
             await Step("first bar",()=>Call(window,"ShowScout"),()=>window.IsVisible);
             await Started(window);Application.Current.Resources["UseAnimations"]=true;
             Check(Scout.ScoutMotion.Enabled,"several: Windows lets things move in this session");
@@ -41,6 +42,8 @@ internal static partial class Program
                 await Step("leave alone "+i,()=>Call(window,"LeaveScout"),()=>!window.IsVisible);
                 await Step("bar "+i,()=>Call(window,"ShowScout"),()=>window.IsVisible);
             }
+            // Left alone, as when nobody uses the computer for a moment.
+            await Task.Delay(7000);
             for(int turn=0;turn<3;turn++)
             {
                 await Step($"settings {turn}",()=>Call(window,"Preferences"),()=>(bool)Get(window,"internalPageOpen")!);
@@ -79,6 +82,15 @@ internal static partial class Program
                 foreach(var page in pages)await Step($"back {page.Page.Id} {turn}",()=>((Task)Call(window,"OpenWebWindow",page.Page,page.Page.Url)!).Wait(0),()=>(bool)Get(page,"AtRest")!);
                 await Step($"close all {turn}",()=>{foreach(var page in pages)page.Leave();},()=>pages.All(page=>!page.IsVisible));
                 foreach(var page in pages)await Step($"back {page.Page.Id} {turn}",()=>((Task)Call(window,"OpenWebWindow",page.Page,page.Page.Url)!).Wait(0),()=>(bool)Get(page,"AtRest")!);
+            }
+            foreach(var page in pages)
+            {
+                // What the last frame of a page that closes is made of.
+                var inside=(Scout.WebWidgetPage)Get(page,"page")!;var watch=Stopwatch.StartNew();
+                inside.Hide(sleep:false);double hidden=watch.Elapsed.TotalMilliseconds;
+                inside.Hide(sleep:true);double asleep=watch.Elapsed.TotalMilliseconds;
+                Call(page,"Away");Console.WriteLine($"INFO several away {page.Page.Id}: page hidden {hidden:F1}, asleep {asleep-hidden:F1}, the rest {watch.Elapsed.TotalMilliseconds-asleep:F1} ms");
+                await Task.Delay(500);
             }
         }
         finally

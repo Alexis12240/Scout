@@ -158,7 +158,7 @@ public partial class MainWindow : Window
             else if(!preparingHidden)QueryBox.Focus();
             if(!preparingHidden&&Environment.GetCommandLineArgs().Contains("--background")&&!startupVisibilityRequested){if(!startedHidden)ArmBackgroundBootGrace();Hide();}
             StartUiStallMonitor();
-            _ = Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(()=>
+            OnceStill(()=>
             {
                 if(exiting)return;
                 EnsureMediaExtractionConfigured();
@@ -168,7 +168,7 @@ public partial class MainWindow : Window
                     ConfigureWakeWordService();
                     MicrophoneUsers.Watch(settings.LowerMusicForOthers);
                 }
-            }));
+            });
             QueueColdStartPreWarm();
             if(!ManualInitialization)
             {
@@ -364,7 +364,7 @@ public partial class MainWindow : Window
     {
         if(coldStartPreWarmQueued||exiting)return;
         coldStartPreWarmQueued=true;
-        _ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(RunColdStartPreWarmOnce));
+        OnceStill(RunColdStartPreWarmOnce);
     }
     void RunColdStartPreWarmOnce()
     {
@@ -374,23 +374,6 @@ public partial class MainWindow : Window
         {
             _ = LiquidGlassEffect.TryGetSharedShader(out _);
             _ = LiquidFusionEffect.TryGetSharedShader(out _);
-            var typeface=new System.Windows.Media.Typeface(FontFamily,FontStyles.Normal,FontWeights.Normal,FontStretches.Normal);
-            var culture=System.Globalization.CultureInfo.CurrentUICulture;
-            double pixelsPerDip=System.Windows.Media.VisualTreeHelper.GetDpi(this).PixelsPerDip;
-            const string sample="Scout AaBbCc0123456789 ·/";
-            foreach(double size in (ReadOnlySpan<double>)[20.0,14.0,12.0,11.0,10.0])
-            {
-                var formatted=new System.Windows.Media.FormattedText(
-                    sample,
-                    culture,
-                    FlowDirection.LeftToRight,
-                    typeface,
-                    size,
-                    System.Windows.Media.Brushes.Transparent,
-                    pixelsPerDip);
-                _ = formatted.WidthIncludingTrailingWhitespace;
-                _ = formatted.Height;
-            }
             // Compiling the query expressions needs no interface thread.
             _ = System.Threading.Tasks.Task.Run(()=>LauncherQueryPlan.Resolve("a",SearchModes.All));
             // The first accent loads the tables of Windows for letters, and the first word would wait for them.
@@ -402,8 +385,37 @@ public partial class MainWindow : Window
         {
             FailureLog.RecordTolerated(error,"cold-start-prewarm");
         }
-        // A second idle turn, so a key pressed during the first one is answered in between.
-        _ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>PreWarmResultRows(1)));
+        // Each in an idle turn of its own, so a key pressed meanwhile is answered in between.
+        OnceStill(()=>PreWarmText(0));
+        WarmPages().Observe("cold-start-prewarm-pages");
+    }
+    static readonly double[] PreWarmTextSizes=[20.0,14.0,12.0,11.0,10.0];
+    void PreWarmText(int at)
+    {
+        if(exiting)return;
+        try
+        {
+            var typeface=new System.Windows.Media.Typeface(FontFamily,FontStyles.Normal,FontWeights.Normal,FontStretches.Normal);
+            var culture=System.Globalization.CultureInfo.CurrentUICulture;
+            double pixelsPerDip=System.Windows.Media.VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            const string sample="Scout AaBbCc0123456789 ·/";
+            var formatted=new System.Windows.Media.FormattedText(
+                sample,
+                culture,
+                FlowDirection.LeftToRight,
+                typeface,
+                PreWarmTextSizes[at],
+                System.Windows.Media.Brushes.Transparent,
+                pixelsPerDip);
+            _ = formatted.WidthIncludingTrailingWhitespace;
+            _ = formatted.Height;
+        }
+        catch(Exception error)
+        {
+            FailureLog.RecordTolerated(error,"cold-start-prewarm");
+        }
+        if(at+1<PreWarmTextSizes.Length)OnceStill(()=>PreWarmText(at+1));
+        else OnceStill(()=>PreWarmResultRows(1));
     }
     const int PreWarmRowCount=6;
     /// <summary>The compact launcher already holds its first rows, but the hidden results island never
@@ -426,7 +438,7 @@ public partial class MainWindow : Window
         }
         finally{Results.InvalidateMeasure();}
         if(rows==PreWarmRowCount)WarmPreview().Observe("cold-start-prewarm-preview");
-        if(rows<PreWarmRowCount)_ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>PreWarmResultRows(rows+1)));
+        if(rows<PreWarmRowCount)OnceStill(()=>PreWarmResultRows(rows+1));
     }
     void ApplyTypeface()
     {
