@@ -408,6 +408,8 @@ Alexis pidió «Reproduce Eslabon Armado en YouTube Music» y se escribió «Rep
 
 - `LevelQuery` toma también la orden entera: en cuanto se escribe «sube el volumen al setenta» sale el control, con el nivel que pone Enter.
 - `SpokenLevel` acepta una palabra corta cualquiera en lugar de «al» si hay verbo y un número que cierra la frase.
+- La primera palabra es la que peor se oye. `DictationText.FixFirst` la corrige solo cuando lo que sigue no deja duda: «con un temporizador de diez minutos», «pone una alarma a las seis», «ahora la carpeta de descargas» (`feature/cristal-primera-palabra`). El modelo grande escribe «Oye, ¿puedes…?»: el signo ya no impide entender la orden.
+- `VoiceLeveler`, medido con voz baja artificial, palabras mal antes y ahora: Kroko sin golpe 12,4 y 11,4 %, con un golpe nueve veces mayor 48,7 y 11,6 %; TinyASR no cambia (22,6 y 22,4; 19,8 y 18,6 %).
 - `MusicOrder` conoce más formas de pedir y los verbos como los oye el dictado («se produce», «con música de»). Los dudosos solo cuentan con una página de música, «música de» o un artista conocido.
 - `ArtistNames` es una lista de artistas para corregir nombres por cómo suenan. Lo que no se parece a ninguno se busca tal como se oyó. Se amplía a mano.
 - Una canción con su página ya es una orden completa: el dictado termina a los 0,7 s.
