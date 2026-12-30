@@ -19,7 +19,7 @@ internal sealed partial class OrderPlan(Func<string,bool> installed,Func<string,
     const RegexOptions Loose=RegexOptions.IgnoreCase|RegexOptions.CultureInvariant;
     [GeneratedRegex(@"[\s,;]+(?:y\s+)?(?:luego|despu[eé]s|entonces|adem[aá]s|tambi[eé]n)\s+|[\s,;]+(?:and then|then|and|y|e)\s+|\s*[,;]\s*",Loose)]
     private static partial Regex Joins();
-    [GeneratedRegex(@"^[\s¿¡]*(?:(?:oye|hey|ok|scout|por favor|porfa|please|puedes|podr[ií]as|quiero que|can you)[\s,]+)+|(?:[\s,]+(?:por favor|porfa|please|gracias))?[\s.!?]*$",Loose)]
+    [GeneratedRegex(@"^[\s¿¡]*(?:(?:oye|hey|ok|scout|por favor|porfa|please|puedes|podr[ií]as|quiero que|can you)[\s,¿¡]+)+|(?:[\s,]+(?:por favor|porfa|please|gracias))?[\s.!?]*$",Loose)]
     private static partial Regex Manners();
     [GeneratedRegex(@"\s+(?:en|on)\s+(?:spotify|apple music|you ?tube music)$",Loose)]
     private static partial Regex Page();

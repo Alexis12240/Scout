@@ -11,7 +11,7 @@ internal static partial class WidgetOrders
     /// <summary>A note or a reminder is longer than the other orders.</summary>
     internal const int LongestNote=300;
     const string Cancels="cancela(?:r)?|quita(?:r)?|borra(?:r)?|elimina(?:r)?|apaga(?:r)?|desactiva(?:r)?|cancel|remove|delete|turn off",
-        Politely=@"^[\s¿¡]*(?:(?:oye|hey|ok|scout|por favor|please|puedes|podr[ií]as|quiero que|quiero|can you)[\s,]+)*",Thanks=@"(?:[\s,]+(?:por favor|porfa|please|gracias))?[\s.!?]*$";
+        Politely=@"^[\s¿¡]*(?:(?:oye|hey|ok|scout|por favor|please|puedes|podr[ií]as|quiero que|quiero|can you)[\s,¿¡]+)*",Thanks=@"(?:[\s,]+(?:por favor|porfa|please|gracias))?[\s.!?]*$";
     const RegexOptions Written=RegexOptions.IgnoreCase|RegexOptions.CultureInvariant;
 
     static readonly Regex TheirReminders=new(@"^(?:(?:abre|abrir|ver|muestra(?:me)?|mostrar|ensena(?:me)?|cuales son|open|show(?: me)?) )?(?:(?:mis|my) (?:recordatorios|alarmas|reminders|alarms)|(?:que|cuales) (?:recordatorios|alarmas) (?:tengo|hay)(?: puestas| pendientes| puestos)?|(?:los|las) (?:recordatorios|alarmas)|(?:a que hora|cuando) (?:es|suena|tengo) (?:mi|la|el) (?:proxim[oa] )?(?:recordatorio|alarma))$",Plain),
