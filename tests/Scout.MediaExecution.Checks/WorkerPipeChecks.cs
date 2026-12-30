@@ -200,7 +200,8 @@ static class WorkerPipeChecks
         }
 
         // 4. Timeout recovery: kills hung child and spawns fresh worker on next request.
-        await using (var client = CreateSyntheticClient(pipeRoot, TimeSpan.FromMilliseconds(350)))
+        // The time covers starting the process too: in 350 ms a busy machine could kill it before it wrote its pid.
+        await using (var client = CreateSyntheticClient(pipeRoot, TimeSpan.FromSeconds(3)))
         {
             string pidFile = Path.Combine(pipeRoot, "hang-timeout.pid");
             bool timedOut = false;
