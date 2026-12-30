@@ -10,6 +10,9 @@ namespace Scout.KeyBridge;
 internal static class Program
 {
     internal const int UnacknowledgedTapThreshold=4;
+    /// <summary>How long Scout can be busy before Windows gets its key back. A shorter pause is only a pause: the tap waits and Scout opens.</summary>
+    internal static readonly TimeSpan BusyLimit=TimeSpan.FromSeconds(3);
+    static DateTime? silentSince;
     internal sealed record Configuration(string Sid,string Client);
     static MessageWindow? source;
     static WindowsKey? capture;
@@ -32,8 +35,8 @@ internal static class Program
     }
     static TapBinding? tapBinding;
     static volatile bool supportsActivation;
-    internal static bool ShouldReleaseHungClient(bool responsive,int sent,int delivered)
-        =>!responsive||Math.Max(0,sent-delivered)>=UnacknowledgedTapThreshold;
+    internal static bool ShouldReleaseHungClient(TimeSpan silent,int sent,int delivered)
+        =>silent>=BusyLimit||Math.Max(0,sent-delivered)>=UnacknowledgedTapThreshold;
     static void ClearCapture()
     {
         supportsActivation=false;
@@ -121,9 +124,10 @@ internal static class Program
             bool healthDue=DateTime.UtcNow-lastHealth>TimeSpan.FromSeconds(1);
             if(sent>delivered||healthDue)
             {
-                // Release Windows key capture immediately if Scout.App's UI thread hangs
+                // Release Windows key capture if Scout.App's UI thread stays hung
                 // or stops acknowledging delivered taps, then re-arm via Ping/Ack on recovery.
-                if(ShouldReleaseHungClient(ScoutKeyBridgeProtocol.IsResponsive(client),sent,delivered))
+                if(ScoutKeyBridgeProtocol.IsResponsive(client))silentSince=null;else silentSince??=DateTime.UtcNow;
+                if(ShouldReleaseHungClient(silentSince is {} since?DateTime.UtcNow-since:TimeSpan.Zero,sent,delivered))
                 {
                     ClearCapture();
                     lastPing=DateTime.MinValue;
@@ -168,7 +172,7 @@ internal static class Program
             TapBinding binding;
             try{binding=new TapBinding(client,source!.Handle,pid);binding.RetainIdentity();}
             catch(Exception error)when(error is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception){return IntPtr.Zero;}
-            Volatile.Write(ref tapBinding,binding);
+            Volatile.Write(ref tapBinding,binding);silentSince=null;
             try{registeredShortcut=new ScoutRegisteredShortcut(source!.Handle,13490,DeliverTap);capture=new WindowsKey(Tapped,hold:ScoutKeyBridgeProtocol.Value(wParam)==1?Held:null);}
             catch(Exception error)
             {

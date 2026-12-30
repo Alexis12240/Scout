@@ -1927,15 +1927,15 @@
       "key": "Settings.KeyBridge",
       "field": "SettingsKeyBridge",
       "scope": "Scout.App",
-      "es-MX": "Auxiliar de tecla Windows (UAC)",
-      "en-US": "Windows key helper (UAC)"
+      "es-MX": "Tecla Windows sobre ventanas de administrador",
+      "en-US": "Windows key over administrator windows"
     },
     {
       "key": "Settings.KeyBridgeHint",
       "field": "SettingsKeyBridgeHint",
       "scope": "Scout.App",
-      "es-MX": "Opcional: captura la tecla Windows sola incluso sobre ventanas elevadas.",
-      "en-US": "Optional: captures the standalone Windows key even over elevated windows."
+      "es-MX": "Para que también abra Scout con el Administrador de tareas delante. Windows te pide permiso.",
+      "en-US": "Opens Scout with Task Manager in front too. Windows asks for your permission."
     },
     {
       "key": "Settings.KeyBridgePrepare",
@@ -1978,6 +1978,34 @@
       "scope": "Scout.App",
       "es-MX": "No se pudo preparar la tecla Windows. Scout sigue como estaba.",
       "en-US": "The Windows key could not be set up. Scout stays as it was."
+    },
+    {
+      "key": "Settings.KeyBridgeOffer",
+      "field": "KeyBridgeOffer",
+      "scope": "Scout.App",
+      "es-MX": "La tecla Windows no abre Scout sobre ventanas de administrador, como el Administrador de tareas.",
+      "en-US": "The Windows key does not open Scout over administrator windows, such as Task Manager."
+    },
+    {
+      "key": "Settings.KeyBridgeOfferAccept",
+      "field": "KeyBridgeOfferAccept",
+      "scope": "Scout.App",
+      "es-MX": "Activar",
+      "en-US": "Turn on"
+    },
+    {
+      "key": "Settings.KeyBridgeOfferDone",
+      "field": "KeyBridgeOfferDone",
+      "scope": "Scout.App",
+      "es-MX": "La tecla Windows ya abre Scout también ahí.",
+      "en-US": "The Windows key now opens Scout there too."
+    },
+    {
+      "key": "Settings.KeyBridgeOfferLate",
+      "field": "KeyBridgeOfferLate",
+      "scope": "Scout.App",
+      "es-MX": "El permiso quedó dado, pero la tecla aún no responde ahí. Vuelve a abrir Scout.",
+      "en-US": "The permission is granted, but the key does not answer there yet. Reopen Scout."
     },
     {
       "key": "Settings.Shortcut",

@@ -42,8 +42,17 @@ public partial class MainWindow
     DispatcherTimer? keyBridgeWatch;
     void PrepareKeyBridge()
     {
-        if(exiting||hotkeyCapture||!settings.UseWindowsKey||Scout.Core.ScoutSettings.UsesCustomDataDirectory||!IsKeyBridgeInstalledForCurrentApp())return;
+        if(exiting||hotkeyCapture||!settings.UseWindowsKey||Scout.Core.ScoutSettings.UsesCustomDataDirectory)return;
+        if(!IsKeyBridgeInstalledForCurrentApp()){WatchForKeyBridgeOffer();return;}
         CreateKeyBridgeTarget();
+        keyBridgeCalls=0;CallKeyBridge();
+    }
+    // The helper can take long to start with Windows, or end by itself: until it answers it is called again, each time later.
+    int keyBridgeCalls;long keyBridgeNextCall;
+    internal static TimeSpan KeyBridgeWait(int calls)=>TimeSpan.FromSeconds(Math.Min(300,10*Math.Pow(2,Math.Clamp(calls-1,0,5))));
+    void CallKeyBridge()
+    {
+        keyBridgeNextCall=Environment.TickCount64+(long)KeyBridgeWait(++keyBridgeCalls).TotalMilliseconds;
         backendActivities.RunAsync(()=>Task.Run(()=>
         {
             try
@@ -69,6 +78,7 @@ public partial class MainWindow
                 if(windowsKey?.IsRunning==true){StopKeyBridge();PrepareKeyBridge();}
                 else ApplyWindowsKey();
             }
+            else if(!keyBridgeActive&&keyBridgeCalls>0&&Environment.TickCount64>=keyBridgeNextCall)CallKeyBridge();
         };
         keyBridgeWatch.Start();
     }
@@ -160,7 +170,15 @@ public partial class MainWindow
         }
         keyBridgeHandoffPending=false;keyBridgeActive=false;keyBridgeSupportsHealth=false;keyBridgeDirectActivation=false;keyBridgeActivationResult=null;keyBridgeForegroundGrant=null;keyBridgePeer=IntPtr.Zero;keyBridgeTarget?.Dispose();keyBridgeTarget=null;
     }
-    void ToggleFromWindowsKey(){keyBridgeLastToggle=Environment.TickCount64;ToggleFromShortcut(true);}
+    // With Scout busy, whoever sees nothing taps again: both taps ask to see Scout, and the second one does not hide it.
+    long windowsKeyShownAt=long.MinValue/2;
+    internal static bool AskedBeforeShown(long now,int waited,long shownAt)=>now-waited<=shownAt;
+    void ToggleFromWindowsKey(int waited)
+    {
+        long now=keyBridgeLastToggle=Environment.TickCount64;
+        ApplyShortcutRequest(true,IsVisible&&leaving==0&&AskedBeforeShown(now,waited,windowsKeyShownAt)?true:null);
+        if(IsVisible&&leaving==0)windowsKeyShownAt=Environment.TickCount64;
+    }
     void ToggleFromShortcut(bool probe)=>ApplyShortcutRequest(probe,null);
     void ApplyShortcutRequest(bool probe,bool? requestedVisible)
     {

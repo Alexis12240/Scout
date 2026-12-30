@@ -34,5 +34,19 @@ static class HoldKeyChecks
         check(!router.Hold(),"held key: nor with both Windows keys");
         router.Reset();router.Process(Win,true);router.Hold();router.Reset();
         check(!router.HasWithheldWinHold&&router.Process(Win,false).Hold==WindowsHold.None,"held key: locking the computer forgets it");
+
+        // Control Shift Escape opens Task Manager, which is of administrator: Scout no longer hears how those keys are let go.
+        bool Nothing(int key)=>false;
+        router.Reset();foreach(int key in new[]{0xA2,0xA0,0x1B})router.Process(key,true);
+        router.ForgetLost(key=>key==0xA2);
+        check(router.Process(Win,true).Disposition==WindowsKeyDisposition.Pass&&!router.Process(Win,false).Tap,"lost key: one that is still down keeps the shortcut for Windows");
+        router.ForgetLost(Nothing);
+        check(router.Process(Win,true).Disposition==WindowsKeyDisposition.Block&&router.Process(Win,false).Tap,"lost key: let go over an administrator window, the next tap opens Scout and not Start");
+        // Windows R, and the permission window comes before the Windows key is up.
+        router.Reset();router.Process(Win,true);router.Process(0x52,true);
+        router.ForgetLost(Nothing);
+        check(router.Process(Win,true).Disposition==WindowsKeyDisposition.Block&&router.Process(Win,false).Tap,"lost key: a Windows key whose release was not seen does not spoil the next tap");
+        router.Process(Win,true);router.ForgetLost(Nothing);
+        check(router.HasWithheldWinHold&&router.Process(Win,false).Tap,"lost key: a withheld tap, that nobody else sees, is not forgotten");
     }
 }
