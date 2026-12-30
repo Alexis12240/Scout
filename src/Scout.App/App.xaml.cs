@@ -57,6 +57,11 @@ public partial class App : Application
             return;
         }
         exitRequest=new EventWaitHandle(false,EventResetMode.AutoReset,mutexName+".Exit");
+        // Only here: the helper processes and the tests measure nothing.
+        Scout.Core.PerformanceLog.Start(Scout.Core.ScoutSettings.DataDirectory);
+        Scout.Core.PerformanceLog.Add("start",Array.IndexOf(e.Args,"--background")>=0?"with-windows":"by-hand",(DateTime.Now-System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds,PerformanceSampler.Word(FailureLog.Version));
+        PerformanceSampler.Start();
+        NativeWorkerBackend.Started=(took,asked)=>Scout.Core.PerformanceLog.Add("engine","meaning",took.TotalMilliseconds,asked?"asked":"ahead");
         StartupReceipt=new(Scout.Core.ScoutSettings.DataDirectory,Array.IndexOf(e.Args,"--background")>=0);
         _=StartupReceipt.RecordAsync("started");
         try
@@ -98,5 +103,5 @@ public partial class App : Application
         }
         catch (Exception ex) { _=StartupReceipt.RecordAsync("startup-failed",ex.GetType().Name);var language=UiText.Configured?UiText.Language:Scout.Core.ScoutLocalization.SystemLanguage();FailureWindow.Show(null,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.AppStartupFailedTitle,language),ex,language); Shutdown(1); }
     }
-    protected override void OnExit(ExitEventArgs e) { exitWait?.Unregister(null);exitRequest?.Dispose();activationWait?.Unregister(null);activation?.Dispose();instance?.Dispose(); base.OnExit(e); }
+    protected override void OnExit(ExitEventArgs e) { PerformanceSampler.Stop();Scout.Core.PerformanceLog.Add("end","closed");Scout.Core.PerformanceLog.Stop();exitWait?.Unregister(null);exitRequest?.Dispose();activationWait?.Unregister(null);activation?.Dispose();instance?.Dispose(); base.OnExit(e); }
 }

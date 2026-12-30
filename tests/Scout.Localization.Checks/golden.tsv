@@ -1559,6 +1559,14 @@ K	Legal.TextsFailed	es-MX	No se pudo abrir la carpeta de licencias
 K	Legal.TextsFailed	en-US	The licenses folder could not be opened
 K	Legal.Title	es-MX	Términos, privacidad y licencias
 K	Legal.Title	en-US	Terms, privacy and licenses
+K	Log.Save	es-MX	Guardar registro
+K	Log.Save	en-US	Save log
+K	Log.SaveHint	es-MX	Cuánto tarda y cuánta memoria usa Scout. No lleva lo que escribes, dices o abres.
+K	Log.SaveHint	en-US	How long Scout takes and how much memory it uses. It has nothing of what you type, say or open.
+K	Log.Saved	es-MX	Registro guardado en Descargas
+K	Log.Saved	en-US	Log saved in Downloads
+K	Log.Show	es-MX	Ver
+K	Log.Show	en-US	Show
 K	Media.AsrEnginesUnavailable	es-MX	Motores de transcripción no disponibles: {0}
 K	Media.AsrEnginesUnavailable	en-US	Transcription engines unavailable: {0}
 K	Media.AtInstant	es-MX	 · instante {0} s
@@ -2981,16 +2989,24 @@ K	Settings.Integrated	es-MX	Integrada
 K	Settings.Integrated	en-US	Integrated GPU
 K	Settings.IntegratedAuto	es-MX	Auto con integrada
 K	Settings.IntegratedAuto	en-US	Auto with integrated GPU
-K	Settings.KeyBridge	es-MX	Auxiliar de tecla Windows (UAC)
-K	Settings.KeyBridge	en-US	Windows key helper (UAC)
+K	Settings.KeyBridge	es-MX	Tecla Windows sobre ventanas de administrador
+K	Settings.KeyBridge	en-US	Windows key over administrator windows
 K	Settings.KeyBridgeElsewhere	es-MX	Ahora trabaja para otra copia de Scout. Pásalo a esta para usarlo aquí.
 K	Settings.KeyBridgeElsewhere	en-US	It currently works for another copy of Scout. Move it here to use it in this one.
 K	Settings.KeyBridgeFailed	es-MX	No se pudo preparar la tecla Windows. Scout sigue como estaba.
 K	Settings.KeyBridgeFailed	en-US	The Windows key could not be set up. Scout stays as it was.
-K	Settings.KeyBridgeHint	es-MX	Opcional: captura la tecla Windows sola incluso sobre ventanas elevadas.
-K	Settings.KeyBridgeHint	en-US	Optional: captures the standalone Windows key even over elevated windows.
+K	Settings.KeyBridgeHint	es-MX	Para que también abra Scout con el Administrador de tareas delante. Windows te pide permiso.
+K	Settings.KeyBridgeHint	en-US	Opens Scout with Task Manager in front too. Windows asks for your permission.
 K	Settings.KeyBridgeMove	es-MX	Usar aquí
 K	Settings.KeyBridgeMove	en-US	Use here
+K	Settings.KeyBridgeOffer	es-MX	La tecla Windows no abre Scout sobre ventanas de administrador, como el Administrador de tareas.
+K	Settings.KeyBridgeOffer	en-US	The Windows key does not open Scout over administrator windows, such as Task Manager.
+K	Settings.KeyBridgeOfferAccept	es-MX	Activar
+K	Settings.KeyBridgeOfferAccept	en-US	Turn on
+K	Settings.KeyBridgeOfferDone	es-MX	La tecla Windows ya abre Scout también ahí.
+K	Settings.KeyBridgeOfferDone	en-US	The Windows key now opens Scout there too.
+K	Settings.KeyBridgeOfferLate	es-MX	El permiso quedó dado, pero la tecla aún no responde ahí. Vuelve a abrir Scout.
+K	Settings.KeyBridgeOfferLate	en-US	The permission is granted, but the key does not answer there yet. Reopen Scout.
 K	Settings.KeyBridgeOld	es-MX	Actualízalo para hablarle a Scout con la tecla Windows.
 K	Settings.KeyBridgeOld	en-US	Update it to talk to Scout with the Windows key.
 K	Settings.KeyBridgePrepare	es-MX	Preparar
@@ -4587,8 +4603,8 @@ K	Window.Hide	es-MX	Ocultar Scout
 K	Window.Hide	en-US	Hide Scout
 K	Window.HideHint	es-MX	Ocultar · Escape
 K	Window.HideHint	en-US	Hide · Escape
-K	Window.Memory.Hidden	es-MX	La última vez con Scout oculto ({4}): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}
-K	Window.Memory.Hidden	en-US	Last time with Scout hidden ({4}): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}
+K	Window.Memory.Hidden	es-MX	La última vez con Scout oculto ({4}, llevaba {5:F1} min): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}
+K	Window.Memory.Hidden	en-US	Last time with Scout hidden ({4}, for {5:F1} min): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}
 K	Window.Memory.Now	es-MX	Memoria propia de la ventana, ahora ({4}): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}
 K	Window.Memory.Now	en-US	Window's own memory, now ({4}): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}
 K	Window.Move	es-MX	Mover ventana

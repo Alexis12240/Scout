@@ -292,6 +292,14 @@ public partial class PreviewView : UserControl, IDisposable
 
     internal async Task Load(Hit hit, IndexStore store, string query = "")
     {
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        await LoadShown(hit, store, query);
+        PerformanceLog.Add("preview", currentSurface.ToString(), System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+            cancellation.IsCancellationRequested ? "left" : "shown", ("beside", Beside ? 1 : 0));
+    }
+
+    async Task LoadShown(Hit hit, IndexStore store, string query)
+    {
         DisposeShellPreview();
         activeOfficeHit = null;
         activeOfficeStore = null;

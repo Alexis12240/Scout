@@ -34,6 +34,10 @@ internal static class PdfiumNative
 
     static readonly List<CachedPdfDocument> documentCache = new();
     static long cachedTotalBytes;
+    static long lastUsed;
+
+    /// <summary>When a document was last asked for, in the milliseconds of <see cref="Environment.TickCount64"/>.</summary>
+    internal static long LastUsed => System.Threading.Volatile.Read(ref lastUsed);
 
     static readonly object initLock = new();
     static readonly object renderLock = new();
@@ -107,6 +111,7 @@ internal static class PdfiumNative
 
     static bool ExecuteWithDocument(string path, Func<IntPtr, bool> action)
     {
+        System.Threading.Volatile.Write(ref lastUsed, Environment.TickCount64);
         string fullPath;
         long length;
         long ticks;

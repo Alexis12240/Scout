@@ -51,6 +51,7 @@ public partial class MainWindow
     async Task RunCommandOrder(WidgetOrders.Asked asked)
     {
         if(exiting)return;
+        using var measured=PerformanceLog.Time("order",asked.Order.ToString());
         try
         {
             switch(asked.Order)

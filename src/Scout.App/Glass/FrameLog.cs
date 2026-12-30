@@ -48,6 +48,16 @@ internal sealed class FrameLog(Func<(string Scene, FrameLoad Load)> context)
     }
 
     internal Tally Counts { get; } = new();
+    /// <summary>The same, only since it was last asked for.</summary>
+    Tally recent = new();
+    internal int Hz => hz;
+
+    internal Tally.Line[] Since()
+    {
+        var lines = recent.Worst(12);
+        recent = new();
+        return lines;
+    }
 
     /// <summary>Whether to look from now on. Asked twice each second and when the window appears.</summary>
     /// <param name="shown">It is on the screen, used or not.</param>
@@ -74,7 +84,11 @@ internal sealed class FrameLog(Func<(string Scene, FrameLoad Load)> context)
         {
             double gap = Stopwatch.GetElapsedTime(last, now).TotalMilliseconds;
             var (scene, load) = context();
-            if (gap < AsleepMs) Counts.Add(scene, load, gap, 1500.0 / hz);
+            if (gap < AsleepMs)
+            {
+                Counts.Add(scene, load, gap, 1500.0 / hz);
+                recent.Add(scene, load, gap, 1500.0 / hz);
+            }
         }
         last = now;
     }

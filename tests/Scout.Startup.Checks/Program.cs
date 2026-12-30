@@ -143,6 +143,8 @@ internal static partial class Program
                 if(command.Contains("--incident-ui")||command.Contains("--incident-hidden"))await RunIncidentUiChecks(window,root);
                 if(command.Contains("--quiet-engine"))await RunQuietEngineChecks(window,store,library);
                 if(command.Contains("--quiet-engine"))await RunWindowMemoryChecks(window);
+                if(command.Contains("--seen-documents"))await RunSeenDocumentsChecks(window,root);
+                if(command.Contains("--measures"))await RunMeasureChecks(window);
                 if(command.Contains("--catalog-live"))await RunCatalogLiveChecks(window,store,library,root);
                 if(command.Contains("--watcher-burst"))await RunWatcherBurstChecks(window,root);
                 if(command.Contains("--startup-receipts"))await RunStartupReceiptChecks(root);

@@ -61,8 +61,11 @@ internal static class FileIcons
 
     internal static void Clear() => cache.Clear();
 
-    static string Key(string path)
+    /// <summary>Files of one type share their icon. A folder has its own: Downloads does not look like the rest, and a folder is
+    /// not a file without extension.</summary>
+    static string Key(string path, bool folder = false)
     {
+        if (folder) return "folder:" + path;
         bool special = path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)
             || Path.GetExtension(path).ToLowerInvariant() is ".lnk" or ".exe" or ".ico";
         return special ? path : Path.GetExtension(path);
@@ -70,12 +73,12 @@ internal static class FileIcons
 
     internal static void Invalidate(string path) => cache.Invalidate(Key(path));
 
-    internal static ImageSource? TryGetCached(string path) =>
-        string.IsNullOrWhiteSpace(path) ? null : cache.TryGetCached(Key(path), out var cached) ? cached : null;
+    internal static ImageSource? TryGetCached(string path, bool folder = false) =>
+        string.IsNullOrWhiteSpace(path) ? null : cache.TryGetCached(Key(path, folder), out var cached) ? cached : null;
 
-    internal static Task<ImageSource?> GetAsync(string path)
+    internal static Task<ImageSource?> GetAsync(string path, bool folder = false)
     {
-        string key = Key(path);
+        string key = Key(path, folder);
         return cache.GetAsync(key, async () =>
         {
             await workers.WaitAsync().ConfigureAwait(false);

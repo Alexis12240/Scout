@@ -539,6 +539,7 @@ public sealed class WakeWordListenerService : IDisposable
                     goto NotifyOutsideLock;
                 }
 
+                Scout.Core.ForegroundUse.NoteVoice();
                 stage2VerificationInFlight = true;
                 CancellationToken stage2Token = stage2Cts?.Token ?? CancellationToken.None;
                 if (!HandleStage2VerificationLocked(

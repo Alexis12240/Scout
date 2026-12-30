@@ -92,8 +92,9 @@ internal static class SongPress
     }
 
     /// <summary>In YouTube Music, its first song, which goes on with the rest. Null where the list has its own button.</summary>
-    internal static string? Lead(string page)=>page==YouTube
-        ?Guarded("return [...document.querySelectorAll('ytmusic-responsive-list-item-renderer a[href*=\"watch?\"]')].map(a=>a.href).find(link=>new URL(link).searchParams.has('list'))??'';"):null;
+    /// <param name="any">Any of those in sight: asked for «algo de música», the first one would always be the same.</param>
+    internal static string? Lead(string page,bool any=false)=>page==YouTube
+        ?Guarded("return [...document.querySelectorAll('ytmusic-responsive-list-item-renderer a[href*=\"watch?\"]')].map(a=>a.href).filter(link=>new URL(link).searchParams.has('list')).at("+(any?"Math.floor(Math.random()*document.querySelectorAll('ytmusic-responsive-list-item-renderer a[href*=\"watch?\"]').length)":"0")+")??'';"):null;
 
     /// <summary>Like <see cref="Press"/>, on the page of a list.</summary>
     internal static string PressList(string page,string to)=>page==Spotify

@@ -95,6 +95,17 @@ static class RequestChecks
             var asked=MusicOrder.Parse(text);
             check(asked is {Plays:true,Own:{} own}&&(own.Playlist??"")==list&&asked.Page?.Id==page&&WidgetOrders.Parse(text) is null,$"own music: «{text}» ({asked}, {WidgetOrders.Parse(text)})");
         }
+        // Nothing in particular, on a page: something they like.
+        foreach(var (text,page) in new[]{("Pon algo de música en YouTube Music",YouTube),("pon música en Spotify",Spotify),("ponme algo en Apple Music",Apple),("pon música de Spotify",Spotify),("reproduce algo de música en Spotify",Spotify),("quiero escuchar música en YouTube Music",YouTube),("toca cualquier cosa en Spotify",Spotify),
+            ("pon una canción en Spotify",Spotify),("pon lo que sea en YouTube Music",YouTube),("abre Spotify y pon música",Spotify),("en Spotify pon algo de música",Spotify),("pon algo bueno en Apple Music",Apple),("con algo de música en Spotify",Spotify),("play some music on Spotify",Spotify),("oye Scout, pon un poco de música en YouTube Music por favor",YouTube)})
+            check(MusicOrder.Parse(text) is {Plays:true,Own:{Any:true,Playlist:null}} some&&some.Page?.Id==page&&WidgetOrders.Parse(text) is null,$"any music: «{text}» ({MusicOrder.Parse(text)}, {WidgetOrders.Parse(text)})");
+        foreach(string text in new[]{"pon la música en Spotify","busca música en Spotify","pon algo de rock en Spotify","pon algo de Shakira en Spotify","pon música tranquila en Spotify","pon la siguiente en Spotify","música en Spotify","una en Spotify","pon un poco en Spotify de Shakira"})
+            check(MusicOrder.Parse(text) is not {Own.Any:true},$"any music: «{text}» is another thing ({MusicOrder.Parse(text)})");
+        // Without a page it goes on with what was paused. «Pon música» used to go back one song.
+        foreach(string text in new[]{"pon música","ponme música","pon algo de música","reproduce música","quiero escuchar música","quiero escuchar algo de música","toca música","play some music","play music"})
+            check(WidgetOrders.Parse(text) is {Order:WidgetOrder.Play,Whole:true}&&MusicOrder.Anything(text)&&MusicOrder.Parse(text) is null,$"any music: «{text}» ({WidgetOrders.Parse(text)}, {MusicOrder.Parse(text)}, {MusicOrder.Anything(text)})");
+        foreach(string text in new[]{"pon la música","pon pausa","pon la canción anterior","reanuda la música","pon música tranquila","pon a Shakira","música","pon algo"})check(!MusicOrder.Anything(text),$"any music: «{text}» is not anything");
+        check(WidgetOrders.Parse("pon la canción anterior")?.Order==WidgetOrder.Previous&&WidgetOrders.Parse("pon la anterior")?.Order==WidgetOrder.Previous,"any music: the previous one is still asked for by its name");
         foreach(string text in NotOwn)check(MusicOrder.Parse(text) is not {Own:not null},$"own music: «{text}» is another thing ({MusicOrder.Parse(text)})");
         foreach(string text in General)check(WidgetOrders.Parse(text) is {Order:WidgetOrder.Web,Value:{} value}&&value.StartsWith("google|",StringComparison.Ordinal),$"question: «{text}» ({WidgetOrders.Parse(text)})");
         foreach(string text in Particular)check(WidgetOrders.Parse(text) is not {Order:WidgetOrder.Web},$"question: «{text}» is not for the internet ({WidgetOrders.Parse(text)})");

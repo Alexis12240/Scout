@@ -58,6 +58,15 @@ internal static class ProductRepairChecks
         File.WriteAllText(Path.Combine(repairTarget,"Scout.dll"),"tampered assembly");File.Delete(Path.Combine(repairTarget,"Scout.exe"));
         var damaged=await engine.VerifyInstalledAsync(repairTarget);
         check(damaged.Count==2&&damaged.Contains("Scout.dll")&&damaged.Contains("Scout.exe")&&File.ReadAllText(Path.Combine(repairTarget,"Scout.dll"))=="tampered assembly","repair verification lists every damaged or missing file and modifies nothing");
+        // Installing again is what brings a broken installation back, and it must not stay in the way of the next ones.
+        await engine.InstallAsync(new(payload,repairTarget,manifest));
+        check((await engine.VerifyInstalledAsync(repairTarget)).Count==0&&!Directory.EnumerateFileSystemEntries(root,".repair-verify.scout-*").Any(p=>!p.EndsWith("setup.lock")),"installing again repairs damaged and missing files and leaves no copy behind");
+        File.WriteAllText(Path.Combine(repairTarget,"Scout.dll"),"damaged again");File.Delete(Path.Combine(repairTarget,"Scout.exe"));
+        await Reject<OperationCanceledException>(()=>new TransactionalInstaller(new FixtureHost{Checkpoint=(name,_)=>name=="published"?throw new OperationCanceledException():ValueTask.CompletedTask}).InstallAsync(new(payload,repairTarget,manifest)),"an interrupted repair reports its interruption");
+        check(File.ReadAllText(Path.Combine(repairTarget,"Scout.dll"))=="damaged again"&&(await engine.VerifyInstalledAsync(repairTarget)).Count==2,"an interrupted repair puts back exactly what was there");
+        File.WriteAllText(Path.Combine(repairTarget,"mine.txt"),"mine");
+        await Reject<InstallationRecoveryException>(()=>engine.InstallAsync(new(payload,repairTarget,manifest)),"a repair still refuses a folder with files that are not Scout's");
+        check(File.ReadAllText(Path.Combine(repairTarget,"mine.txt"))=="mine","the file that is not Scout's survives the refused repair");
         string copy=Path.Combine(root,"verified-uninstaller-copy");
         check(await TransactionalInstaller.CopyUninstallerAsync(target,copy)==identity&&File.ReadAllText(Path.Combine(copy,"Scout.Setup.exe"))=="fixture uninstaller","maintenance copy matches the committed installation manifest before launch");
         await Reject<IOException>(()=>TransactionalInstaller.CopyUninstallerAsync(target,copy),"maintenance copy never overwrites an existing directory");
