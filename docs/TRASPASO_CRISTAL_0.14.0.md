@@ -516,6 +516,16 @@ El informe de Alexis con la f20a3e5 da 438 MB de memoria propia a la ventana con
 - **Regla:** todo archivo del usuario se abre con `SharedFile.Open` o con `FileShare.Delete`.
 - Pruebas: `Scout.Extraction.Checks` (`LeftWhileReadChecks`) y `Scout.Hash.Checks`; el bloqueo solo existe en Windows.
 
+### La primera barra y la primera vez de Ajustes (30 de diciembre): en `feature/cristal-varias-ventanas`, sin unir y sin verse en la laptop
+
+Alexis notó bajones pequeños sin enchufar: al minimizar muchas ventanas de Scout y al abrir la barra por primera vez. En su informe de la aa9eb74 la peor pausa, 416 ms, fue con una página abierta y con batería.
+
+- **Primera barra:** si Scout se abre a mano, lo que deja preparado (letras, primeras filas, música) caía a mitad de la animación. Ahora espera a que la barra haya salido (`OnceStill`) y va en turnos cortos.
+- **Ajustes:** la primera vez leía todos sus controles y estilos. Se construye uno donde nadie lo ve, una sola vez, cuando nadie usa Scout (`WarmPages`), y se suelta.
+- Medido en Windows sin tarjeta gráfica, dos veces antes y dos después. Parada más larga de la ventana en la primera barra: de 59-214 ms a 40-77. Abrir Ajustes por primera vez: de 185-187 ms a 80-137; las siguientes, 30-70 como antes. Que los 416 ms vinieran de ahí es una deducción.
+- **Varias ventanas a la vez:** al minimizarlas y restaurarlas Scout casi no trabaja (1 a 6 % del tiempo). Al irse, cada ventanita cuesta de 3 a 13 ms. Repartir el cristal una sola vez para todas no mejoró nada y se quitó.
+- Prueba: `Scout.Startup.Checks -- --several`, y con `--hidden` empieza oculta. `WindowPace` dice qué ocupó la ventana más de 15 ms.
+
 ### Mapa de carpetas
 
 Hecho en `feature/cristal-carpetas`: solo se mueven archivos y se corrigen rutas. `App.xaml` se queda en la raíz, porque WPF lo busca ahí. Un archivo nuevo va en la carpeta de su parte, y una ruta a `Assets` desde un XAML empieza por `/`.
