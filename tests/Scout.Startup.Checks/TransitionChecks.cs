@@ -67,6 +67,8 @@ internal static partial class Program
             await Clear();
             Check((bool)Get(window,"compact")!&&window.Height<200,"transitions: and they leave again");
             await Type("transitionprobe");
+            // Each frame makes the rows it has time for, so with few frames per second they take longer; none may stay without its turn.
+            await Until(()=>Scout.Glass.RowInTurn.Waiting==0&&Rows(list).Any(row=>row.IsVisible),"every row had its turn");
             var made=Rows(list).Where(row=>row.IsVisible).ToArray();
             Check(made.Length>=6&&made.All(row=>row.Child is not null&&row.ActualHeight>=43)&&Scout.Glass.RowInTurn.Waiting==0,$"every row in sight is made, {made.Length} of them, and none is left waiting");
             static IEnumerable<Scout.Glass.RowInTurn> Rows(DependencyObject inside)

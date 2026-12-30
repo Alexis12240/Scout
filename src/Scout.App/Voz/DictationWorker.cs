@@ -47,7 +47,7 @@ public static class DictationWorker
         using var output = Console.OpenStandardOutput();
         var artifactLocks = new List<FileStream>();
         NativeWhisperApi? whisper = null;
-        LiveRecognizer? live = null;
+        ILiveRecognizer? live = null;
 
         try
         {
@@ -82,7 +82,11 @@ public static class DictationWorker
 
             try
             {
-                if (init.Live is not null)
+                if (init.Tiny is not null)
+                {
+                    live = new TinyRecognizer(init.Tiny);
+                }
+                else if (init.Live is not null)
                 {
                     live = new LiveRecognizer(init.Live);
                 }
@@ -179,9 +183,9 @@ public static class DictationWorker
 
     static async Task VerifyAndLockArtifactsAsync(DictationWorkerInit init, List<FileStream> locks, CancellationToken token)
     {
-        if (init.Live is { } live)
+        if ((init.Tiny?.Files ?? init.Live?.Files) is { } files)
         {
-            foreach (var file in new[] { live.Encoder, live.Decoder, live.Joiner, live.Tokens })
+            foreach (var file in files)
             {
                 if (!Path.IsPathFullyQualified(file.Path))
                 {

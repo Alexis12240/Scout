@@ -97,6 +97,14 @@ internal static partial class Program
             capsule=await Open();await Hear(DictationState.Listening,"hola");Call(window,"CancelTalk");
             await Until(()=>Talk() is null,"cancelled, it leaves");Check(!window.IsVisible&&box.Text.Length==0,"talk: cancelled, nothing is left behind");
 
+            // Left halfway, it is waited for; whole, it is as quick as before.
+            foreach(var (heard,pause) in new[]{("abre",VoiceOrders.UnfinishedPause),("anota que",VoiceOrders.UnfinishedPause),("busca",VoiceOrders.UnfinishedPause),("pon pausa",VoiceOrders.OpenEndedPause),("siguiente canción",VoiceOrders.WholePause),("baja el volumen al veinte",VoiceOrders.WholePause)})
+            {
+                capsule=await Open();await Hear(DictationState.Listening,heard);int waits=(int)Get(window,"dictationPause")!;
+                Check(waits==pause,$"talk: after «{heard}» it waits {pause} ms ({waits})");
+                Call(window,"CancelTalk");await Until(()=>Talk() is null,"cancelled, it leaves");
+            }
+
             // The phrase was cut: the capsule asks, and the next words are the rest.
             var assistant=(AssistantList)Get(window,"assistant")!;
             capsule=await Open();await Hear(DictationState.Listening,"recuérdame en cinco minutos");

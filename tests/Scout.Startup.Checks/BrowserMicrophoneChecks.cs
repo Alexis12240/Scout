@@ -45,6 +45,7 @@ internal static partial class Program
             <!doctype html><title>Talk</title>
             <script>setTimeout(async()=>{const taken=await navigator.mediaDevices.getUserMedia({audio:true});setTimeout(()=>taken.getTracks().forEach(track=>track.stop()),8000)},9000)</script>
             """);
+        File.WriteAllText(Path.Combine(root,"hold.html"),"""<!doctype html><title>Hold</title><script>navigator.mediaDevices.getUserMedia({audio:true}).then(taken=>window.taken=taken)</script>""");
         string Page(string name)=>new Uri(Path.Combine(root,name)).AbsoluteUri;
         Process Chrome(string profile,params string[] pages)=>Process.Start(new ProcessStartInfo(chrome,["--user-data-dir="+Path.Combine(root,profile),"--no-first-run","--no-default-browser-check","--autoplay-policy=no-user-gesture-required","--use-fake-ui-for-media-stream","--new-window",..pages.Select(Page)]){UseShellExecute=false})!;
         async Task<bool> Reaches(Func<bool> ready,double seconds=25){for(var end=DateTime.UtcNow.AddSeconds(seconds);!await Task.Run(ready);await Task.Delay(100))if(DateTime.UtcNow>end)return false;return true;}
@@ -110,6 +111,49 @@ internal static partial class Program
             var window=new Window{Content=view,Width=300,Height=200,ShowInTaskbar=false,ShowActivated=false};window.Show();
             await view.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null,Path.Combine(root,"paginas"),new("--autoplay-policy=no-user-gesture-required")));
             view.CoreWebView2.Navigate(Page("song.html"));
+            // Scout itself listens, and the song begins, stops and changes with the microphone already open.
+            using(var microphone=new AudioCaptureService())
+            {
+                SoundSession? PageSound()=>OtherSounds.Now().FirstOrDefault(sound=>sound.Playing&&sound.Program.Contains("msedgewebview2",StringComparison.OrdinalIgnoreCase));
+                bool Is(float volume)=>PageSound() is {} page&&Math.Abs(page.Volume-volume)<.02f;
+                Check(await Reaches(()=>PageSound() is not null),"page: the song plays");PageSound()!.Volume=1;
+                // Already playing for a while, with the page on screen and with it hidden.
+                foreach(bool shown in new[]{true,false})
+                {
+                    if(!shown)window.Hide();
+                    await Task.Delay(4000);microphone.Start(null,60);
+                    Check(await Reaches(()=>Is(MusicDucking.Left),5),$"page: a song that was already playing goes down (on screen: {shown})");
+                    microphone.StopAndDrain();Check(await Reaches(()=>Is(1),5),"page: and comes back");
+                }
+                window.Show();
+                WakeHush.Suspected();Check(await Reaches(()=>Is(MusicDucking.Left),3),"page: it goes down as soon as «Hey Scout» is suspected");
+                WakeHush.Dismissed();Check(await Reaches(()=>Is(1),3),"page: if it was not, it comes back");
+                WakeHush.Suspected();await Task.Delay(1000);Check(Is(1),"page: and a song that sounds like it does not go up and down");
+                WakeHush.Confirmed();
+                // Another program has the microphone for long and the user has turned the song up meanwhile.
+                using(var holder=Chrome("hold","hold.html"))
+                    try
+                    {
+                        Check(await Reaches(()=>Is(MusicDucking.Left),20),"page: it goes down for another program");
+                        PageSound()!.Volume=.6f;await Task.Delay(2500);Check(Is(.6f),"page: turned up by hand, it stays");
+                        microphone.Start(null,60);Check(await Reaches(()=>Is(.6f*MusicDucking.Left),5),"page: and to talk to Scout it goes down again");
+                        microphone.StopAndDrain();Check(await Reaches(()=>Is(.6f),5),"page: then it goes back to where it was turned up to");
+                    }
+                    finally{holder.Kill(true);}
+                await Task.Delay(3000);PageSound()!.Volume=1;
+                await view.CoreWebView2.ExecuteScriptAsync("song.pause()");Check(await Reaches(()=>PageSound() is null),"page: and stops");
+                microphone.Start(null,60);await Task.Delay(1000);
+                await view.CoreWebView2.ExecuteScriptAsync("song.play()");
+                Check(await Reaches(()=>Is(MusicDucking.Left),8),"page: a song that begins while Scout listens goes down");Tell("began listening");
+                // The music services change what the same player plays. The wait is on this side: a page slows its own clock when it is silent.
+                await view.CoreWebView2.ExecuteScriptAsync("song.pause();song.removeAttribute('src');song.load()");
+                Check(await Reaches(()=>PageSound() is null,8),"page: between two songs there is silence");await Task.Delay(1500);
+                await view.CoreWebView2.ExecuteScriptAsync("song.src='song.wav?next';song.play().then(()=>window.next='plays',error=>window.next=String(error))");
+                await Task.Delay(1000);Console.WriteLine("next song: "+await view.CoreWebView2.ExecuteScriptAsync("window.next+' '+document.visibilityState"));
+                Check(await Reaches(()=>Is(MusicDucking.Left),12),"page: and the next one too");Tell("next one");
+                microphone.StopAndDrain();Check(await Reaches(()=>Is(1),8),"page: it comes back when Scout stops listening");
+            }
+            view.CoreWebView2.Navigate(Page("song.html")); // The one above took its song away: the next check begins with the page as it was.
             try{await Case("music in a page of Scout","msedgewebview2",()=>Chrome("two","talk.html"));}finally{view.Dispose();window.Close();await Task.Delay(1500);}
 
             await Case("music in Chrome too","chrome",()=>Chrome("three","song.html","talk.html"),pauses:true);

@@ -33,7 +33,8 @@ internal static class Program
    }
    // Una tarjeta es la misma en toda la aplicación: blanco al 7 % sobre el cristal, que es oscuro también en el tema claro.
    if(Scout.ThemePalette.OnGlass("GlassControlFill") is not SolidColorBrush{Color:{A:18,R:255,G:255,B:255}})throw new Exception(mode+": las tarjetas deben ser de blanco al 7 %.");
-   byte expectedAlpha=246;
+   // Nothing blurs what is behind these windows, so nothing of it can come through.
+   byte expectedAlpha=255;
    var dialog=Scout.ConfirmDialog.Create(owner,new("¿Salir de Scout?","","Salir"));
    Check(dialog,"confirmación "+mode,expectedAlpha);
    var popup=new Scout.TrayPopup{Width=250,Height=400};
@@ -475,7 +476,7 @@ internal static class Program
    var color=((SolidColorBrush)window.Surface.Background).Color;
    if(backdrop==3)throw new Exception("Windows pone su material detrás de una pieza que dibuja su propia curva.");
    // Nothing blurs what is behind, so it stays readable whatever the transparency setting says.
-   bool follows=color.A==246&&color.R==(mode=="Oscuro"?24:250);
+   bool follows=color.A==255&&color.R==(mode=="Oscuro"?24:250);
    if(!follows)throw new Exception("El material no sigue el tema actual al cambiar sin cerrar ventana.");
    if(Rim(window).Visibility!=(mode=="Oscuro"?Visibility.Visible:Visibility.Collapsed))throw new Exception("La orilla de luz es solo de lo oscuro.");
    window.Surface.Width=420;window.Surface.Height=180;window.Surface.Measure(new Size(420,180));window.Surface.Arrange(new Rect(0,0,420,180));window.Surface.UpdateLayout();
@@ -509,12 +510,16 @@ internal static class Program
   if(pixels[3]!=0||pixels[(179*420+419)*4+3]!=0)throw new Exception(name+": la esquina no es curva.");
   // The menu of the tray is the grey of the other menus; a dialog is black that opens.
   if(Scout.ThemePalette.IsDark&&window is Scout.TrayPopup&&window.Surface.Background is not SolidColorBrush{Color:{R:24}})throw new Exception(name+": no es el gris de los menús.");
-  if(Scout.ThemePalette.IsDark&&window is not Scout.TrayPopup)
+  // A question opens over the bar, which is dark with Windows in light too.
+  if(window is not Scout.TrayPopup)
   {
-   if(window.Surface.Background is not LinearGradientBrush black||black.GradientStops[0].Color.A!=242)throw new Exception(name+": falta el negro en degradado.");
-   if(Math.Abs(Seen(10)-black.GradientStops[0].Color.A)>1||Seen(50)>Seen(10)||Seen(150)>=Seen(50)||Seen(150)<229)throw new Exception($"{name}: el negro no se abre hacia abajo ({Seen(10)}, {Seen(50)}, {Seen(150)}).");
+   if(window.Surface.Background is not LinearGradientBrush black||black.GradientStops.Any(stop=>stop.Color.A!=255))throw new Exception(name+": falta el negro en degradado.");
+   // It opens in grey and not in transparency.
+   int Light(int y)=>pixels[(y*420+30)*4+2];
+   if(Seen(10)!=255||Seen(150)!=255||Light(10)>1||Light(150)<=Light(50)||Light(150)>30)throw new Exception($"{name}: el negro no se abre hacia abajo ({Light(10)}, {Light(50)}, {Light(150)}), o se transparenta.");
   }
   else if(window.Surface.Background is not SolidColorBrush tint||tint.Color.A!=expectedAlpha||Seen(10)!=expectedAlpha||Seen(50)!=expectedAlpha)throw new Exception(name+": franja WPF sobre el material.");
+  if(window is not Scout.TrayPopup&&(!ReferenceEquals(window.TryFindResource("Ink"),Scout.ThemePalette.Glass["Ink"])||Rim(window).Visibility!=Visibility.Visible))throw new Exception(name+": lo que va sobre la barra no lleva sus colores.");
   window.SetMaterial(false,30);
   if(((SolidColorBrush)window.Surface.Background).Color.A!=255)throw new Exception(name+": no respeta fondo sólido.");
   window.SetMaterial(true,30);

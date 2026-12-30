@@ -127,8 +127,41 @@ public partial class MainWindow
     string lastWorkerReport="Sin sesión de modelo en esta ejecución";
     volatile Task semanticRelease=Task.CompletedTask;
     Task semanticPausePersistence=Task.CompletedTask;
+    /// <summary>What a verified model said about itself. A pass that only checks whether something is pending
+    /// plans with it, so a file that changed no longer keeps hundreds of megabytes loaded with nothing to read.</summary>
+    sealed record VerifiedEngine(SemanticEngineOptions Options,SemanticEngineInfo Info,string StorePath,string? DeviceId,int MaxSequences);
+    volatile VerifiedEngine? verifiedEngine;
+    volatile string? plannedProfile;
+    volatile bool passUsedEngine;
+    VerifiedEngine? KnownEngine()=>verifiedEngine is {} known&&!cudaPendingWorkerSwap&&known.Options.Key==CurrentEngineOptions.Key
+        &&(semanticWorker?.ActiveProfile is not {} active||active==known.Info.Profile)&&File.Exists(known.StorePath)?known:null;
+    async Task<VerifiedEngine> StartEngineAsync(CancellationToken token)
+    {
+        passUsedEngine=true;
+        var session=await ReadyWorker(token);var info=await session.Info(token);
+        return verifiedEngine=new(session.Options,info,session.StorePath??throw new InvalidOperationException("Falta verificar el perfil nativo antes de abrir su índice."),
+            session.ActiveDeviceId,session.RecommendedMaxSequences);
+    }
+    /// <summary>The model for a unit of the index. If it is no longer the one the pass was planned with, nothing is
+    /// saved under the old profile: the pass stops and another one plans again from the start.</summary>
+    async Task<SemanticEngineSession> IndexWorker(CancellationToken token)
+    {
+        passUsedEngine=true;
+        var session=await ReadyWorker(token).ConfigureAwait(false);
+        if(plannedProfile is {} planned)
+        {
+            string active=session.ActiveProfile??(await session.Info(token).ConfigureAwait(false)).Profile;
+            if(active!=planned)
+            {
+                verifiedEngine=null;RecordSemanticProgress(RequestAutomaticSemantics);semanticCancellation?.Cancel();
+                throw new OperationCanceledException("El motor cambió desde la última pasada; se vuelve a planear.");
+            }
+        }
+        return session;
+    }
     void ReleaseWorker()
     {
+        verifiedEngine=null;
         if(semanticWorker is null)return;
         var retired=semanticWorker;lastWorkerReport=retired.DeviceDescription+"\n"+retired.Telemetry;
         // Process teardown can wait for native exit. Keep it off the WPF thread,
@@ -137,19 +170,32 @@ public partial class MainWindow
         // The bounded retrieval snapshot is independent of the model process.
         // Its own identity/revision/profile checks still govern reuse.
     }
-    async Task FinishSemanticPassModel()
+    /// <summary>When the last automatic pass that used the model ended with nothing left to read.</summary>
+    DateTime enginePassEnded=DateTime.MinValue;
+    bool EngineRests()=>HiddenEngineRest.Rests(windowVisible,semanticWorker is not null,ResourceGovernor.Unplugged,DateTime.UtcNow-enginePassEnded);
+    async Task FinishSemanticPassModel(bool finished)
     {
+        if(passUsedEngine)enginePassEnded=finished?DateTime.UtcNow:DateTime.MinValue;
         if(!queryBusy&&(exiting||semanticPassFailed||settings.SemanticAutomaticPaused||cudaPendingWorkerSwap))
         {cudaPendingWorkerSwap=false;textPlanLiveCache.Invalidate();ReleaseWorker();await semanticRelease;}
+        else if(finished&&!queryBusy&&HiddenEngineRest.LeavesAfterPass(windowVisible,DateTime.UtcNow-lastInteractiveSemanticUse))
+        {
+            // What the model said about itself is kept: the next pass plans with it and loads nothing in vain.
+            if(semanticWorker is {} current)lastWorkerReport=current.DeviceDescription+"\n"+current.Telemetry;
+            semanticRelease=ModelSessions.RetireAsync();await semanticRelease;
+        }
     }
     async Task<SemanticEngineSession> ReadyWorker(CancellationToken token)
     {await semanticRelease.WaitAsync(token);token.ThrowIfCancellationRequested();if(exiting)throw new OperationCanceledException("Scout está cerrándose.");return await ModelSessions.GetAsync(CurrentEngineOptions,token);}
     bool clearingIdleSearchCaches;
     DateTime idleCachesClearedFor=DateTime.MinValue;
+    /// <summary>Last reading with Scout hidden: with Estado open, it no longer is.</summary>
+    WindowMemory? hiddenMemory;
     async void ReleaseIdleModel()
     {
         try
         {
+            if(!IsVisible)hiddenMemory=WindowMemory.Read();
             var idle=DateTime.UtcNow-semanticLastUse;
         // Called every 2 s by the running-apps timer. Once the model is unloaded and
         // the caches were cleared for this period of disuse, there is nothing to do
@@ -317,7 +363,7 @@ public partial class MainWindow
             }
             return activity;
         },token,check,yieldOnPause,activity=>resources?.Transition(activity.Mode),inference),token).ConfigureAwait(false))
-            RecordSemanticProgress(()=>semanticLastUse=DateTime.UtcNow);
+            RecordSemanticProgress(()=>{if(passUsedEngine)semanticLastUse=DateTime.UtcNow;});
     }
     readonly Dictionary<string,SemanticStore> legacySearchStores=new(StringComparer.Ordinal);
     readonly Dictionary<string,Task<SemanticStore>> legacySearchStoreOpening=new(StringComparer.Ordinal);
@@ -360,6 +406,7 @@ public partial class MainWindow
         // Resuming by hand clears the failures that stopped automatic indexing.
         if(!passAutomatic)automaticWork.ClearFailures();
         mediaProcessed=mediaPlanned=mediaEmpty=mediaCurrent=0;mediaProcessing=false;semanticPassFailed=false;
+        plannedProfile=null;passUsedEngine=false;
         semanticBusy=true;semanticPaused=false;semanticTotal=0;semanticCancellation=new();var token=semanticCancellation.Token;
         semanticDone=fragmentDone=fragmentTotal=semanticErrors=measuredBatches=semanticAlreadySaved=fragmentRestored=semanticDeferred=0;secondsPerFragment=0;fragmentEncoded=fragmentReused=fragmentGlobalReused=fragmentBatchReused=semanticProgressiveWaiting=semanticLastMicrobatch=0;semanticReadMs=semanticLoadMs=semanticEncodeMs=semanticSaveMs=0;semanticError="";semanticElapsed.Restart();semanticStatus=UiText.Get(UiStrings.PreparingFilePlan);UpdateStatus();
         // Suspend-resume registration also reports Modern Standby, which never reached
@@ -369,7 +416,7 @@ public partial class MainWindow
             semanticSuspended=suspended;
             try{UpdateSemanticResourceMode();}catch(Exception ex){RecordSemanticProgress(()=>semanticResourceReport="No se pudo persistir transición de energía: "+ex.Message);}
         }
-        SuspendResumeNotification? power=null;
+        SuspendResumeNotification? power=null;bool namesLeft=true;
         try
         {
             int pauseRevision=semanticPauseRevision;
@@ -381,8 +428,11 @@ public partial class MainWindow
             else await PersistSemanticPause(graph,semanticPaused);
             power=SuspendResumeNotification.Register(PowerChanged);
             await WaitForIndexTurn(token);
-            var initialSession=await ReadyWorker(token);var metadata=await initialSession.Info(token);await CheckResourceBudget(token);var profile=metadata.Profile;var vectorStore=await SessionVectorsAsync(initialSession);
-            var embeddingCache=await Task.Run(()=>new SemanticEmbeddingCache(initialSession.StorePath!),token);
+            // An automatic pass often finds nothing to do: the model starts only if something has to be read.
+            var engine=passAutomatic?KnownEngine():null;
+            if(engine is null)engine=await StartEngineAsync(token);else plannedProfile=engine.Info.Profile;
+            var metadata=engine.Info;await CheckResourceBudget(token);var profile=metadata.Profile;semanticVerifiedProfile=profile;var vectorStore=await StoreForAsync(engine.StorePath,engine.Options.Key);
+            var embeddingCache=await Task.Run(()=>new SemanticEmbeddingCache(engine.StorePath),token);
             var dispatcher = new DurableWorkDispatcher(graph);
             var processor = await Task.Run(()=>new SemanticDocumentProcessor(store, vectorStore, jobs: null, embeddingCache, profile, SemanticModelContract.Dimension),token);
             await using var epochCommitter = !passEconomic
@@ -417,11 +467,11 @@ public partial class MainWindow
             await using var coalescer=!passEconomic
                 ?new EmbeddingCoalescer(async(combined,batchToken)=>
                 {
-                    var session=await ReadyWorker(batchToken).ConfigureAwait(false);
+                    var session=await IndexWorker(batchToken).ConfigureAwait(false);
                     var values=await session.Embed(combined,"document",batchToken).ConfigureAwait(false);
                     if(session.ActiveProfile!=profile)throw new InvalidDataException("El perfil del lote no coincide con el perfil de la pasada.");
                     return values;
-                },maxBatchInputs:SemanticResourceBudget.MaxCoalescedBatchInputs,maxBatchBytes:SemanticResourceBudget.MaxCoalescedBatchBytes,flushDelay:TimeSpan.FromMilliseconds(25),maxBatchInputsProvider:()=>Math.Clamp(semanticWorker?.RecommendedMaxSequences??initialSession.RecommendedMaxSequences,8,SemanticResourceBudget.MaxCoalescedBatchInputs))
+                },maxBatchInputs:SemanticResourceBudget.MaxCoalescedBatchInputs,maxBatchBytes:SemanticResourceBudget.MaxCoalescedBatchBytes,flushDelay:TimeSpan.FromMilliseconds(25),maxBatchInputsProvider:()=>Math.Clamp(semanticWorker?.RecommendedMaxSequences??engine.MaxSequences,8,SemanticResourceBudget.MaxCoalescedBatchInputs))
                 :null;
             long lastJobReportStamp=Stopwatch.GetTimestamp();
             int jobReportInFlight=0;
@@ -470,7 +520,7 @@ public partial class MainWindow
                     ObserveBody=semanticResources.ObserveBody,ObserveBatch=semanticResources.ObserveBatch,
                     Encode=async(texts,ct)=>
                     {
-                        var session=await ReadyWorker(ct).ConfigureAwait(false);
+                        var session=await IndexWorker(ct).ConfigureAwait(false);
                         var batch=await SemanticBatchEncoder.EncodeAsync(embeddingCache,profile,SemanticModelContract.Dimension,texts,async(missing,cancellation)=>
                         {
                             if(coalescer is not null)
@@ -563,18 +613,19 @@ public partial class MainWindow
             if(mediaPreparationPending)RetryAutomaticSemantics();
             if (mediaPass is not null) UpdateNativeMediaPass(mediaPass);
             // Names go last, once the text is in: a small vector per file, also for an index made before they existed.
-            if(initialSession.Options.Native)
+            if(engine.Options.Native)
             {
+                namesLeft=false;
                 var names=await SemanticNamePass.RunAsync(vectorStore,profile,SemanticModelContract.Dimension,async(texts,ct)=>
                 {
-                    var session=await ReadyWorker(ct).ConfigureAwait(false);
+                    var session=await IndexWorker(ct).ConfigureAwait(false);
                     var values=await session.Embed(texts,"similarity",ct).ConfigureAwait(false);
                     if(session.ActiveProfile!=profile)throw new InvalidDataException("El perfil del lote no coincide con el perfil de la pasada.");
                     return values;
                 },async ct=>{await WaitForIndexTurn(ct,inference:true).ConfigureAwait(false);await CheckResourceBudget(ct).ConfigureAwait(false);},
                 (done,all)=>RecordSemanticProgressAndStatus(()=>{semanticStatus=UiText.Get(UiStrings.ReadingFileNames,done,all);lastSemanticActivity=semanticLastUse=DateTime.UtcNow;}),
                 passAutomatic?AutomaticNameBudget:null,token);
-                if(names.Remaining>0)RecordSemanticProgress(RequestAutomaticSemantics);
+                if(names.Remaining>0){namesLeft=true;RecordSemanticProgress(RequestAutomaticSemantics);}
             }
             semanticStatus=mediaPreparationPending?UiText.Get(UiStrings.PassCompletedFilesSaved,semanticDone-semanticDeferred-semanticErrors):automaticSemanticRunning&&automaticSemanticRequested?UiText.Get(UiStrings.BatchSavedFileTasks,Percentage(semanticDone,semanticTotal)):semanticDeferred>0?UiText.Get(UiStrings.PassCompletedSavedFiles,semanticDone-semanticErrors-semanticDeferred,semanticDeferred):UiText.Get(UiStrings.SemanticIndexReadyFiles,semanticDone,semanticTotal,semanticErrors);if(!automaticSemanticRunning)Notify(semanticStatus);
         }
@@ -600,11 +651,11 @@ public partial class MainWindow
             catch(Exception ex){semanticResourceReport="No se pudo completar telemetría durable: "+ex.Message;}
             finally{semanticResources=null;}
             engineScope.Dispose();
-            semanticElapsed.Stop();semanticLastUse=DateTime.UtcNow;semanticBusy=false;semanticPaused=false;
+            semanticElapsed.Stop();if(passUsedEngine)semanticLastUse=DateTime.UtcNow;plannedProfile=null;semanticBusy=false;semanticPaused=false;
             semanticCancellation.Dispose();semanticCancellation=null;
             // Index completion is not model inactivity. Keep the verified session
             // through the existing idle grace; explicit pause/error/exit can retire it.
-            await FinishSemanticPassModel();UpdateStatus();
+            await FinishSemanticPassModel(passAutomatic&&passUsedEngine&&!semanticPassFailed&&!namesLeft&&semanticDone>=semanticTotal);UpdateStatus();
         }
     }
     async Task SemanticSearch(string query)
@@ -874,6 +925,11 @@ public partial class MainWindow
         }
     }
     string SemanticSummary()=>queryBusy?UiText.Get(UiStrings.SemanticSummarySearching):semanticBusy?(semanticPaused?UiText.Get(UiStrings.SemanticSummaryPaused):semanticTotal==0?semanticStatus:UiText.Get(UiStrings.SemanticSummaryBatch,Percentage(semanticDone,semanticTotal))):semanticStatus;
+    string WindowMemoryReport()
+    {
+        static string Line(UiString text,WindowMemory memory)=>UiText.Get(text,memory.Private/1048576.0,memory.Data/1048576.0,memory.Reserved/1048576.0,memory.Rest/1048576.0,memory.At.ToString("T"));
+        return Line(UiStrings.WindowMemoryNow,WindowMemory.Read())+(hiddenMemory is {} hidden?"\n"+Line(UiStrings.WindowMemoryHidden,hidden):"");
+    }
     string SemanticDetails(string treeMemory)=>resourceProtectionReport+"\n"+semanticRelocationReport+"\n"+SemanticDetailsCore(treeMemory);
     string SemanticDetailsCore(string treeMemory)
     {
@@ -887,6 +943,6 @@ public partial class MainWindow
             UiText.Get(UiStrings.SemanticDetailsTiming,semanticLastMicrobatch,Personalization.Duration(semanticElapsed.Elapsed.TotalSeconds,UiText.Language),eta,(secondsPerFragment>0?(1/secondsPerFragment).ToString("F2"):"—"),semanticErrors)+"\n"+
             UiText.Get(UiStrings.SemanticDetailsConfig,lastSemanticActivity.ToLocalTime().ToString("T"),UiText.Display(settings.SemanticMode,SemanticModes.Label),UiText.Display(settings.SemanticScope,SemanticScopes.Label))+"\n\n"+
             UiText.Get(UiStrings.SemanticDetailsWorker,semanticWorker?.DeviceDescription??notStarted,semanticWorker?.PowerDescription??pendingText,semanticWorker?.Telemetry??UiText.Get(UiStrings.SemanticDetailWorkerUnloaded),lastWorkerReport,semanticWorker?.BackendDescription??settings.SemanticBackend,semanticWorker?.ActiveProfile??pendingText,(CurrentEngineOptions.Native?"EmbeddingGemma GGUF Q8 experimental":SemanticModelContract.Model),semanticStorePath??pendingText)+"\n"+
-            UiText.Get(UiStrings.SemanticDetailsProcess,semanticWorker?.ProcessId?.ToString()??UiText.Get(UiStrings.SemanticDetailNotStartedPid),treeMemory,(semanticWorker?.MemoryBytes??0)/1048576.0,semanticWorker?.PythonPath??UiText.Get(UiStrings.SemanticDetailNotStartedPid),semanticError,semanticWorker?.LastDiagnostic??"—");
+            UiText.Get(UiStrings.SemanticDetailsProcess,semanticWorker?.ProcessId?.ToString()??UiText.Get(UiStrings.SemanticDetailNotStartedPid),treeMemory,(semanticWorker?.MemoryBytes??0)/1048576.0,semanticWorker?.PythonPath??UiText.Get(UiStrings.SemanticDetailNotStartedPid),semanticError,semanticWorker?.LastDiagnostic??"—",Environment.WorkingSet/1048576.0)+"\n"+WindowMemoryReport();
     }
 }

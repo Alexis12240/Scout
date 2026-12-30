@@ -165,7 +165,9 @@ public sealed partial class IndexStore
                 denyReason = (attrs & FileAttributes.ReparsePoint) != 0 ? "reparse_point" : "not_hydrated";
                 return null;
             }
-            var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            // Held for as long as the file is read, minutes for a recording: whoever uses the computer can still
+            // delete it, move it or save another over it. Only writing inside it waits, so that what is read is one version.
+            var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             try
             {
                 using var db = Open();
@@ -198,6 +200,20 @@ public sealed partial class IndexStore
             }
             RecordIoExtractionBackoff(revision);
             throw;
+        }
+    }
+
+    /// <summary>A read that failed because the file left or another took its place meanwhile: a change, not a fault.</summary>
+    internal bool ExtractionSourceLeft(ExtractionRevision revision, FileStream? source)
+    {
+        try
+        {
+            using var db = Open();
+            return !File.Exists(revision.Document.Path) || !ExtractionSourceCurrent(db, revision, source);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return !File.Exists(revision.Document.Path);
         }
     }
 

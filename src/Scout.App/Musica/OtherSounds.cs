@@ -10,7 +10,8 @@ namespace Scout;
 /// <summary>What the other programs are playing, on any speaker. The web pages of Scout count as another program: Windows gives them their own volume.</summary>
 internal static class OtherSounds
 {
-    internal static readonly MusicDucking Music=new(Now,()=>Path.Combine(ScoutSettings.DataDirectory,"music-volume.json"),error=>FailureLog.RecordTolerated(error,"music-volume"));
+    internal static readonly MusicDucking Music=new(Now,()=>Path.Combine(ScoutSettings.DataDirectory,"music-volume.json"),error=>FailureLog.RecordTolerated(error,"music-volume"),
+        (what,count)=>DiagnosticEventLog.Record(DiagnosticEventLog.Create("music-volume","music",what,processedCount:count),static()=>ScoutSettings.DataDirectory).Observe("music-volume"));
 
     internal static IReadOnlyList<SoundSession> Now()
     {

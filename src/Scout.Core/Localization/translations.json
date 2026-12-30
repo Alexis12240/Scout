@@ -7520,8 +7520,15 @@
       "key": "Telemetry.Header",
       "field": "TelemetryHeader",
       "scope": "Scout.App",
-      "es-MX": "Medición de esta sesión (ventana máxima 128 por vía; no certifica objetivos):\n",
-      "en-US": "This session's measurements (at most 128 per path; does not certify targets):\n"
+      "es-MX": "Medición de esta sesión (ventana máxima 512 por vía; no certifica objetivos):\n",
+      "en-US": "This session's measurements (at most 512 per path; does not certify targets):\n"
+    },
+    {
+      "key": "Telemetry.SavedHeader",
+      "field": "TelemetrySavedHeader",
+      "scope": "Scout.App",
+      "es-MX": "Historial guardado (suma sesiones y versiones anteriores de Scout; no dice cómo va hoy):\n",
+      "en-US": "Saved history (adds up earlier sessions and versions of Scout; it does not say how today is going):\n"
     },
     {
       "key": "Telemetry.Repairs",
@@ -9498,11 +9505,18 @@
       "en-US": "Writes Spanish as you speak, without a graphics card. In any other language, Scout dictates with the transcription model."
     },
     {
+      "key": "Models.DictationEarlier",
+      "field": "ModelsDictationEarlier",
+      "scope": "Scout.App",
+      "es-MX": "El que escribía en español antes de TinyASR. Se usa solo mientras no descargues TinyASR; después puedes quitarlo.",
+      "en-US": "The one that wrote Spanish before TinyASR. It is used only until you download TinyASR; after that you can remove it."
+    },
+    {
       "key": "Models.DictationCareful",
       "field": "ModelsDictationCareful",
       "scope": "Scout.App",
-      "es-MX": "Repasa la frase completa cuando terminas de hablar y corrige nombres y órdenes. Funciona junto con Kroko, sin internet, y usa la tarjeta gráfica si hay una.",
-      "en-US": "Hears the whole phrase again when you finish speaking and corrects names and commands. Works together with Kroko, offline, and uses the graphics card if there is one."
+      "es-MX": "Repasa la frase completa cuando terminas de hablar y corrige nombres y órdenes. Funciona junto con TinyASR, sin internet, y usa la tarjeta gráfica si hay una.",
+      "en-US": "Hears the whole phrase again when you finish speaking and corrects names and commands. Works together with TinyASR, offline, and uses the graphics card if there is one."
     },
     {
       "key": "Models.InUse",
@@ -10369,8 +10383,22 @@
       "key": "Semantic.Details.Process",
       "field": "SemanticDetailsProcess",
       "scope": "Scout.App",
-      "es-MX": "PID propio: {0}\nRAM del árbol del motor: {1}\nRAM del lanzador: {2:F0} MB (puede existir un intérprete hijo)\nPython: {3}\nÚltimo error: {4}\nDiagnóstico del proceso: {5}",
-      "en-US": "Own PID: {0}\nEngine process tree RAM: {1}\nLauncher RAM: {2:F0} MB (a child interpreter may exist)\nPython: {3}\nLast error: {4}\nProcess diagnostics: {5}"
+      "es-MX": "PID del motor de significado: {0} (es un proceso aparte; no es la ventana)\nRAM del motor de significado: {1}\nRAM de su proceso principal: {2:F0} MB\nRAM de la ventana de Scout: {6:F0} MB\nPython: {3}\nÚltimo error: {4}\nDiagnóstico del proceso: {5}",
+      "en-US": "Meaning engine PID: {0} (a separate process; not the window)\nMeaning engine RAM: {1}\nIts main process RAM: {2:F0} MB\nScout window RAM: {6:F0} MB\nPython: {3}\nLast error: {4}\nProcess diagnostics: {5}"
+    },
+    {
+      "key": "Window.Memory.Now",
+      "field": "WindowMemoryNow",
+      "scope": "Scout.App",
+      "es-MX": "Memoria propia de la ventana, ahora ({4}): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}",
+      "en-US": "Window's own memory, now ({4}): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}"
+    },
+    {
+      "key": "Window.Memory.Hidden",
+      "field": "WindowMemoryHidden",
+      "scope": "Scout.App",
+      "es-MX": "La última vez con Scout oculto ({4}): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}",
+      "en-US": "Last time with Scout hidden ({4}): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}"
     },
     {
       "key": "Backdrop.NotRequested",
@@ -10565,8 +10593,8 @@
       "key": "Telemetry.TimingHeader",
       "field": "TelemetryTimingHeader",
       "scope": "Scout.App",
-      "es-MX": "\nDesglose persistido por etapa (ventana 128; tiempos reales sin debounce salvo Debounce):\n",
-      "en-US": "\nPersisted stage breakdown (window 128; execution times excluding debounce except Debounce):\n"
+      "es-MX": "\nDesglose de esta sesión por etapa (ventana 512; tiempos reales sin debounce salvo Debounce):\n",
+      "en-US": "\nThis session's stage breakdown (window 512; execution times excluding debounce except Debounce):\n"
     },
     {
       "key": "Telemetry.TimingRow",
@@ -13575,8 +13603,8 @@
       "key": "Legal.LicensesPartsText",
       "field": "LegalLicensesPartsText",
       "scope": "Scout.App",
-      "es-MX": ".NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD y DigUp (MIT). SQLitePCLRaw, PdfPig y sherpa-onnx (Apache 2.0). PDFium (BSD y Apache 2.0). SQLite (dominio público). WebView2 (Microsoft).",
-      "en-US": ".NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD and DigUp (MIT). SQLitePCLRaw, PdfPig and sherpa-onnx (Apache 2.0). PDFium (BSD and Apache 2.0). SQLite (public domain). WebView2 (Microsoft)."
+      "es-MX": ".NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD y DigUp (MIT). SQLitePCLRaw, PdfPig, sherpa-onnx y TinyASR (Apache 2.0). PDFium (BSD y Apache 2.0). SQLite (dominio público). WebView2 (Microsoft).",
+      "en-US": ".NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD and DigUp (MIT). SQLitePCLRaw, PdfPig, sherpa-onnx and TinyASR (Apache 2.0). PDFium (BSD and Apache 2.0). SQLite (public domain). WebView2 (Microsoft)."
     },
     {
       "key": "Legal.LicensesTools",

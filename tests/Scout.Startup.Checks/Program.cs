@@ -39,18 +39,6 @@ internal static partial class Program
         if(command.FirstOrDefault()=="--microphone")return RunMicrophoneChecks(command);
         if(command.FirstOrDefault()=="--reliability")return RunReliabilityChecks(command);
         if(command.FirstOrDefault()=="--closed-reminders")return RunClosedReminderChecks();
-        if(command.FirstOrDefault()=="--shaders")
-        {
-            var type=typeof(Scout.App).Assembly.GetType("Scout.Glass.GlassShader")!;var all=BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Instance;
-            var compiler=Delegate.CreateDelegate(type.GetNestedType("Compiler",BindingFlags.NonPublic)!,type.GetMethod("D3DCompile",all)!);
-            foreach(var (field,file) in new[]{("Rest","LiquidGlass.ps"),("Joined","LiquidFusion.ps")})
-            {
-                var bytes=(byte[])type.GetMethod("Compile",all)!.Invoke(type.GetField(field,all)!.GetValue(null),[compiler])!;
-                var to=Path.Combine(command[1],file);Console.WriteLine($"SHADER {file} {bytes.Length} was {new FileInfo(to).Length} same {File.ReadAllBytes(to).AsSpan().SequenceEqual(bytes)}");
-                File.WriteAllBytes(to,bytes);Console.WriteLine($"BYTES {file} {Convert.ToBase64String(bytes)}");
-            }
-            return 0;
-        }
         AllowAnimations(command);
         if(command.Contains("--graphics-memory"))GraphicsLedger.Open();
         // Select the isolated profile before constructing any WPF Application.
@@ -70,7 +58,6 @@ internal static partial class Program
         Check(legacyRejected&&!Directory.Exists(Path.Combine(root,"legacy")),"production rejects a legacy backend explicitly without creating or migrating its index");
         rejected=false;try{ScoutSettings.ConfigureDataDirectory(root);}catch(InvalidOperationException){rejected=true;}
         Check(rejected,"profile cannot be switched after opening");
-        AppDomain.CurrentDomain.FirstChanceException+=(_,e)=>{if(e.Exception is InvalidOperationException&&Environment.StackTrace is var where&&where.Contains("TransformToAncestor"))Console.WriteLine("INFO ancestor "+where.Replace("\r","").Replace("\n"," | "));};
         Scout.App.SuppressAutomaticStartup=true;
         var app=new Scout.App();app.InitializeComponent();
         Dispatcher.CurrentDispatcher.BeginInvoke(new Action(async()=>
@@ -143,6 +130,7 @@ internal static partial class Program
                 if(command.Contains("--page-turn"))await RunPageTurnChecks(window);
                 if(command.Contains("--smoothness"))await RunSmoothnessChecks(window,store,library);
                 if(command.Contains("--reopen"))await RunReopenChecks(window);
+                if(command.Contains("--several"))await RunSeveralWindowsChecks(window);
                 if(command.Contains("--graphics-memory"))await RunGraphicsMemoryChecks(window);
                 if(command.Contains("--transitions"))await RunTransitionChecks(window,store,library);
                 if(command.Contains("--small-touches"))await RunSmallTouchChecks(window,store,library);
@@ -154,6 +142,8 @@ internal static partial class Program
                 if(command.Contains("--voice-orders")){await RunLevelChecks(window);await RunVoiceOrderChecks(window);await RunWidgetOrderChecks(window,store,library);}
                 if(command.Contains("--key-bridge"))await RunKeyBridgeChecks(window);
                 if(command.Contains("--incident-ui")||command.Contains("--incident-hidden"))await RunIncidentUiChecks(window,root);
+                if(command.Contains("--quiet-engine"))await RunQuietEngineChecks(window,store,library);
+                if(command.Contains("--quiet-engine"))await RunWindowMemoryChecks(window);
                 if(command.Contains("--catalog-live"))await RunCatalogLiveChecks(window,store,library,root);
                 if(command.Contains("--watcher-burst"))await RunWatcherBurstChecks(window,root);
                 if(command.Contains("--startup-receipts"))await RunStartupReceiptChecks(root);

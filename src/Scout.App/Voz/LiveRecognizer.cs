@@ -7,14 +7,20 @@ using SherpaOnnx;
 
 namespace Scout;
 
-/// <summary>Writes while it hears. Scout always sends everything said so far. The engine works in pieces of 1.3 s, too
+/// <summary>An engine that writes Spanish while it hears.</summary>
+internal interface ILiveRecognizer : IDisposable
+{
+    /// <param name="samples">Everything said so far.</param>
+    /// <param name="partial">The person is still speaking.</param>
+    string Transcribe(float[] samples, bool partial);
+}
+
+/// <summary>Kroko, for who downloaded it and does not have TinyASR yet. Writes while it hears. Scout always sends everything said so far. The engine works in pieces of 1.3 s, too
 /// long to see the words appear, so an order is worked out whole each time, about a quarter of a second. A long
 /// dictation goes piece by piece, and each step costs the same. On the processor, about 290 MB.</summary>
-internal sealed class LiveRecognizer : IDisposable
+internal sealed class LiveRecognizer : ILiveRecognizer
 {
     const int Rate = 16000;
-    /// <summary>The engine loses the first word when the voice begins at once.</summary>
-    const int LeadIn = Rate * 6 / 10;
     const int OrderSamples = Rate * 8;
 
     readonly OnlineRecognizer recognizer;
@@ -50,7 +56,7 @@ internal sealed class LiveRecognizer : IDisposable
                 : throw new InvalidDataException("The files of the model are not together.");
     }
 
-    internal string Transcribe(float[] samples, bool partial)
+    public string Transcribe(float[] samples, bool partial)
     {
         if (partial && samples.Length <= OrderSamples)
         {
@@ -120,14 +126,7 @@ internal sealed class LiveRecognizer : IDisposable
         stream = recognizer.CreateStream();
         leveler = new VoiceLeveler();
         heardHash = Hash([]);
-        var random = new Random(1);
-        var quiet = new float[LeadIn];
-        for (int i = 0; i < quiet.Length; i++)
-        {
-            quiet[i] = (random.NextSingle() - .5f) * 3e-4f;
-        }
-
-        stream.AcceptWaveform(Rate, quiet);
+        stream.AcceptWaveform(Rate, VoiceLeadIn.Quiet());
     }
 
     void Hear(float[] sound)

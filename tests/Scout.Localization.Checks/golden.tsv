@@ -1499,8 +1499,8 @@ K	Legal.LicensesModelsText	es-MX	EmbeddingGemma 2 de Google (Apache 2.0) y Whisp
 K	Legal.LicensesModelsText	en-US	Google EmbeddingGemma 2 (Apache 2.0) and OpenAI Whisper (MIT). The ones you download later keep their own license.
 K	Legal.LicensesParts	es-MX	Piezas
 K	Legal.LicensesParts	en-US	Parts
-K	Legal.LicensesPartsText	es-MX	.NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD y DigUp (MIT). SQLitePCLRaw, PdfPig y sherpa-onnx (Apache 2.0). PDFium (BSD y Apache 2.0). SQLite (dominio público). WebView2 (Microsoft).
-K	Legal.LicensesPartsText	en-US	.NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD and DigUp (MIT). SQLitePCLRaw, PdfPig and sherpa-onnx (Apache 2.0). PDFium (BSD and Apache 2.0). SQLite (public domain). WebView2 (Microsoft).
+K	Legal.LicensesPartsText	es-MX	.NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD y DigUp (MIT). SQLitePCLRaw, PdfPig, sherpa-onnx y TinyASR (Apache 2.0). PDFium (BSD y Apache 2.0). SQLite (dominio público). WebView2 (Microsoft).
+K	Legal.LicensesPartsText	en-US	.NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD and DigUp (MIT). SQLitePCLRaw, PdfPig, sherpa-onnx and TinyASR (Apache 2.0). PDFium (BSD and Apache 2.0). SQLite (public domain). WebView2 (Microsoft).
 K	Legal.LicensesScout	es-MX	El programa
 K	Legal.LicensesScout	en-US	The program
 K	Legal.LicensesScoutText	es-MX	Scout, licencia Apache 2.0. © 2026 Alexis Pérez.
@@ -1789,8 +1789,10 @@ K	Models.CudaTitle	es-MX	Aceleración NVIDIA CUDA
 K	Models.CudaTitle	en-US	NVIDIA CUDA Acceleration
 K	Models.Dictation	es-MX	Dictado
 K	Models.Dictation	en-US	Dictation
-K	Models.DictationCareful	es-MX	Repasa la frase completa cuando terminas de hablar y corrige nombres y órdenes. Funciona junto con Kroko, sin internet, y usa la tarjeta gráfica si hay una.
-K	Models.DictationCareful	en-US	Hears the whole phrase again when you finish speaking and corrects names and commands. Works together with Kroko, offline, and uses the graphics card if there is one.
+K	Models.DictationCareful	es-MX	Repasa la frase completa cuando terminas de hablar y corrige nombres y órdenes. Funciona junto con TinyASR, sin internet, y usa la tarjeta gráfica si hay una.
+K	Models.DictationCareful	en-US	Hears the whole phrase again when you finish speaking and corrects names and commands. Works together with TinyASR, offline, and uses the graphics card if there is one.
+K	Models.DictationEarlier	es-MX	El que escribía en español antes de TinyASR. Se usa solo mientras no descargues TinyASR; después puedes quitarlo.
+K	Models.DictationEarlier	en-US	The one that wrote Spanish before TinyASR. It is used only until you download TinyASR; after that you can remove it.
 K	Models.DictationSpanish	es-MX	Escribe en español mientras hablas y sin tarjeta gráfica. Con otro idioma, Scout dicta con el modelo de transcripción.
 K	Models.DictationSpanish	en-US	Writes Spanish as you speak, without a graphics card. In any other language, Scout dictates with the transcription model.
 K	Models.Download	es-MX	Descargar
@@ -2795,8 +2797,8 @@ K	Semantic.Details.Counters	es-MX	Archivos completos reutilizados al iniciar: {0
 K	Semantic.Details.Counters	en-US	Complete files reused at start: {0:N0}\nRecoverable saved fragments at start: {1:N0}\nFiles modified during task, pending: {2:N0}\nLong documents waiting for second pass: {3:N0} (first 30 fragments saved, not searchable until complete)\nFragments computed by model: {4:N0}\nIdentical content fragments reused: {5:N0}\nReused from global cache: {6:N0} · batch duplicates: {7:N0}
 K	Semantic.Details.Pipeline	es-MX	Cola durable (unidades por documento): {0}\nEtapa: {1}\nPerfilado de la pasada (etapas solapadas): espera de lectura {2:F1} s · carga {3:F1} s · embeddings {4:F1} s · SQLite {5:F1} s
 K	Semantic.Details.Pipeline	en-US	Durable queue (units per document): {0}\nStage: {1}\nPass profiling (overlapping stages): read wait {2:F1} s · load {3:F1} s · embeddings {4:F1} s · SQLite {5:F1} s
-K	Semantic.Details.Process	es-MX	PID propio: {0}\nRAM del árbol del motor: {1}\nRAM del lanzador: {2:F0} MB (puede existir un intérprete hijo)\nPython: {3}\nÚltimo error: {4}\nDiagnóstico del proceso: {5}
-K	Semantic.Details.Process	en-US	Own PID: {0}\nEngine process tree RAM: {1}\nLauncher RAM: {2:F0} MB (a child interpreter may exist)\nPython: {3}\nLast error: {4}\nProcess diagnostics: {5}
+K	Semantic.Details.Process	es-MX	PID del motor de significado: {0} (es un proceso aparte; no es la ventana)\nRAM del motor de significado: {1}\nRAM de su proceso principal: {2:F0} MB\nRAM de la ventana de Scout: {6:F0} MB\nPython: {3}\nÚltimo error: {4}\nDiagnóstico del proceso: {5}
+K	Semantic.Details.Process	en-US	Meaning engine PID: {0} (a separate process; not the window)\nMeaning engine RAM: {1}\nIts main process RAM: {2:F0} MB\nScout window RAM: {6:F0} MB\nPython: {3}\nLast error: {4}\nProcess diagnostics: {5}
 K	Semantic.Details.Timing	es-MX	Último microlote del motor: {0}\nTiempo transcurrido: {1}\nRestante estimado: {2}\nVelocidad estimada: {3} fragmentos/s\nCon error en este lote: {4}
 K	Semantic.Details.Timing	en-US	Last engine micro-batch: {0}\nElapsed time: {1}\nEstimated remaining: {2}\nEstimated speed: {3} fragments/s\nErrors in this batch: {4}
 K	Semantic.Details.Worker	es-MX	Dispositivo: {0}\nPolítica de alimentación: {1}\nMemoria del motor: {2}\nÚltima sesión: {3}\nMotor: {4}\nPerfil: {5}\nModelo: {6}\nÍndice: {7}
@@ -4233,8 +4235,8 @@ K	TalkPlace.Edge	es-MX	Se asoma
 K	TalkPlace.Edge	en-US	Peeks out
 K	Telemetry.Background	es-MX	Actualización en segundo plano
 K	Telemetry.Background	en-US	Background refresh
-K	Telemetry.Header	es-MX	Medición de esta sesión (ventana máxima 128 por vía; no certifica objetivos):\n
-K	Telemetry.Header	en-US	This session's measurements (at most 128 per path; does not certify targets):\n
+K	Telemetry.Header	es-MX	Medición de esta sesión (ventana máxima 512 por vía; no certifica objetivos):\n
+K	Telemetry.Header	en-US	This session's measurements (at most 512 per path; does not certify targets):\n
 K	Telemetry.Interactive	es-MX	Interactiva completa (incluye debounce y espera híbrida)
 K	Telemetry.Interactive	en-US	Full interactive (includes debounce and hybrid wait)
 K	Telemetry.Lexical	es-MX	Texto (ejecución del lector)
@@ -4253,6 +4255,8 @@ K	Telemetry.NoSampleSaved	es-MX	Aún sin guardar muestra
 K	Telemetry.NoSampleSaved	en-US	No sample saved yet
 K	Telemetry.Repairs	es-MX	\nReparaciones sin texto nuevo: {0} · texto anterior conservado; se reintenta al cambiar archivo o extractor.
 K	Telemetry.Repairs	en-US	\nRepairs without new text: {0} · previous text kept; retried when the file or extractor changes.
+K	Telemetry.SavedHeader	es-MX	Historial guardado (suma sesiones y versiones anteriores de Scout; no dice cómo va hoy):\n
+K	Telemetry.SavedHeader	en-US	Saved history (adds up earlier sessions and versions of Scout; it does not say how today is going):\n
 K	Telemetry.ScopeAll	es-MX	Todas
 K	Telemetry.ScopeAll	en-US	All
 K	Telemetry.ScopeBackground	es-MX	Segundo plano
@@ -4265,8 +4269,8 @@ K	Telemetry.Semantic	es-MX	Significado (preparación + inferencia + recuperació
 K	Telemetry.Semantic	en-US	Meaning (preparation + inference + retrieval)
 K	Telemetry.Stage	es-MX	{0}: p50 {1} · p95 {2} · ventana {3} completadas · canceladas {4} · fallidas {5} · candidatos última {6}
 K	Telemetry.Stage	en-US	{0}: p50 {1} · p95 {2} · window {3} completed · cancelled {4} · failed {5} · last candidates {6}
-K	Telemetry.TimingHeader	es-MX	\nDesglose persistido por etapa (ventana 128; tiempos reales sin debounce salvo Debounce):\n
-K	Telemetry.TimingHeader	en-US	\nPersisted stage breakdown (window 128; execution times excluding debounce except Debounce):\n
+K	Telemetry.TimingHeader	es-MX	\nDesglose de esta sesión por etapa (ventana 512; tiempos reales sin debounce salvo Debounce):\n
+K	Telemetry.TimingHeader	en-US	\nThis session's stage breakdown (window 512; execution times excluding debounce except Debounce):\n
 K	Telemetry.TimingRow	es-MX	{0} ({1} muestras · {2} completadas · {3} canceladas): Debounce {4} · Launcher {5} · First {6} · LocalFirst {7} · Complete {8}
 K	Telemetry.TimingRow	en-US	{0} ({1} samples · {2} completed · {3} cancelled): Debounce {4} · Launcher {5} · First {6} · LocalFirst {7} · Complete {8}
 K	Tint.Clear	es-MX	Claro
@@ -4583,6 +4587,10 @@ K	Window.Hide	es-MX	Ocultar Scout
 K	Window.Hide	en-US	Hide Scout
 K	Window.HideHint	es-MX	Ocultar · Escape
 K	Window.HideHint	en-US	Hide · Escape
+K	Window.Memory.Hidden	es-MX	La última vez con Scout oculto ({4}): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}
+K	Window.Memory.Hidden	en-US	Last time with Scout hidden ({4}): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}
+K	Window.Memory.Now	es-MX	Memoria propia de la ventana, ahora ({4}): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}
+K	Window.Memory.Now	en-US	Window's own memory, now ({4}): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}
 K	Window.Move	es-MX	Mover ventana
 K	Window.Move	en-US	Move window
 K	Window.MoveHint	es-MX	Arrastra para mover Scout · Alt + arrastrar desde cualquier zona

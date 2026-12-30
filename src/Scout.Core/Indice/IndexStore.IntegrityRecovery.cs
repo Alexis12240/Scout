@@ -37,7 +37,7 @@ public sealed partial class IndexStore
             // Attributes only: the token is identity, change time and USN, never bytes.
             if(revisionObserver is null)return WindowsHashSource.ObserveRevision(path);
             if((File.GetAttributes(path)&(FileAttributes.Offline|FileAttributes.ReparsePoint|(FileAttributes)0x400000|(FileAttributes)0x40000))!=0)return null;
-            using var source=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);return ObserveRevision(source);
+            using var source=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete);return ObserveRevision(source);
         }
         catch(Exception error)when(error is IOException or UnauthorizedAccessException){return null;}
     }

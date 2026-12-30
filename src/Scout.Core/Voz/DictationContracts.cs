@@ -89,10 +89,10 @@ public static partial class DictationText
     public static string ForSearch(string? text) => (text ?? "").Trim().TrimEnd('.', '…', ',', ' ');
 
     /// <summary>What was heard, with the beginning of a reminder and the names of the applications as they were said.</summary>
-    public static string FixOrders(string text, IReadOnlyCollection<string> titles) => FixAppNames(FixReminder(text), titles);
+    public static string FixOrders(string text, IReadOnlyCollection<string> titles) => FixAppNames(FixReminder(FixFirst(text)), titles);
 
     const RegexOptions Loose = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
-    [GeneratedRegex(@"\b(?:en|dentro de|a las?|ma[ñn]ana|minutos?|media hora|horas?)\b", Loose)]
+    [GeneratedRegex(@"\b(?:en|dentro de|a las?|ma[ñn]ana|minutos?|media hora|horas?|el (?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)|el [\p{L}\d]+(?: y [\p{L}]+)? de (?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre))\b", Loose)]
     private static partial Regex SaysWhen();
     [GeneratedRegex(@"^(?:y |e )?(?:(?:es|pro|a|re|rea)cu[eé]rdame(?:n|nte)?|recu[eé]rdan(?:me)?|recu[eé]rda (?:(?:a )?m[ií]|a?me|de)) (?=\S)", Loose)]
     private static partial Regex Reminded();
@@ -100,6 +100,14 @@ public static partial class DictationText
     private static partial Regex Placed();
     [GeneratedRegex(@"^(Recuérdame) (?:el |y )?(?=(?:un minuto|una hora|media hora)\b)", Loose)]
     private static partial Regex Bare();
+
+    [GeneratedRegex(@"^(?:con|como|por|pong|pongo|pone|pona|ponen|bon|pom|home) (?=(?:un|el) (?:temporizador|timer) (?:de|para|por) .*\b(?:segundos?|minutos?|horas?)\b|(?:una|la) alarma (?:a|al|para|en|ma[ñn]ana)\b)", Loose)]
+    private static partial Regex Put();
+    [GeneratedRegex(@"^(?:ahora|abren|abra|abro|abri|aura|habra|hable) (?:en )?(?=(?:la|mi) carpeta (?:de |del )?\S)", Loose)]
+    private static partial Regex Opened();
+
+    /// <summary>«Con un temporizador de diez minutos», «ahora en la carpeta de descargas»: what comes behind leaves no doubt of the verb.</summary>
+    static string FixFirst(string text) => Opened().Replace(Put().Replace(text, "Pon "), "Abre ");
 
     /// <summary>The first word of an order is the one heard worst: «recuerdan en media hora», «acuérdame», «con un recordatorio».
     /// Only when it also says when is it a reminder.</summary>
@@ -273,7 +281,8 @@ public static partial class DictationText
 }
 
 /// <summary>Raises a quiet voice while it is being spoken, using only what has been heard so far. The live engine loses
-/// whole words of a low recording: with the same noise, 35 of every 100 words wrong became 6.</summary>
+/// whole words of a low recording: with the same noise, 35 of every 100 words wrong became 6. A blow, such as the key that
+/// opened the microphone, lasts less than a syllable: it is lowered where it sounds, and the voice after it is raised the same.</summary>
 public sealed class VoiceLeveler
 {
     /// <summary>100 ms at 16 kHz.</summary>
@@ -282,7 +291,7 @@ public sealed class VoiceLeveler
 
     readonly float[] pending = new float[BlockSamples];
     int waiting;
-    float peak = .02f, gain;
+    float peak = .02f, gain, before, earlier;
 
     /// <summary>The leveled sound of every whole block; what is left over waits for the next call.</summary>
     public float[] Append(ReadOnlySpan<float> samples)
@@ -321,8 +330,10 @@ public sealed class VoiceLeveler
             loudest = Math.Max(loudest, Math.Abs(sample));
         }
 
-        peak = Math.Max(Math.Max(loudest, peak * Release), Quietest);
-        float next = Math.Min(MostGain, Target / peak);
+        // Only what has lasted three blocks is remembered as the voice.
+        peak = Math.Max(Math.Max(Math.Min(loudest, Math.Min(before, earlier)), peak * Release), Quietest);
+        (earlier, before) = (before, loudest);
+        float next = Math.Min(MostGain, Target / Math.Max(peak, loudest));
         // Going down is immediate, or a sudden loud word would be cut off; going up is gradual.
         float from = gain == 0 ? next : Math.Min(gain, next);
         for (int i = 0; i < output.Length; i++)
@@ -929,12 +940,27 @@ public sealed record DictationWorkerInit(
     int IdleTimeoutSeconds,
     string? InitialPrompt = null,
     bool RequireGpu = false,
-    LiveSpeechModel? Live = null);
+    LiveSpeechModel? Live = null,
+    TinySpeechModel? Tiny = null)
+{
+    /// <summary>Whether it writes while it hears. These engines want the sound as it comes, and only what they write is heard again.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool WritesLive => Live is not null || Tiny is not null;
+}
 
 public sealed record SpeechModelFile(string Path, string Sha256);
 
 /// <summary>An engine that writes as it hears, on the processor. When it is there, Whisper is not loaded.</summary>
-public sealed record LiveSpeechModel(SpeechModelFile Encoder, SpeechModelFile Decoder, SpeechModelFile Joiner, SpeechModelFile Tokens);
+public sealed record LiveSpeechModel(SpeechModelFile Encoder, SpeechModelFile Decoder, SpeechModelFile Joiner, SpeechModelFile Tokens)
+{
+    public IReadOnlyList<SpeechModelFile> Files => [Encoder, Decoder, Joiner, Tokens];
+}
+
+/// <summary>TinyASR: the model that writes and the one that tells a voice from the rest.</summary>
+public sealed record TinySpeechModel(SpeechModelFile Words, SpeechModelFile Voice)
+{
+    public IReadOnlyList<SpeechModelFile> Files => [Words, Voice];
+}
 
 /// <summary>Bounded length-prefixed binary framing for dictation worker IPC.</summary>
 public static class DictationFraming

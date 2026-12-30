@@ -7,6 +7,11 @@ on:
       - .github/workflows/dictation.yml
       - src/Scout.App/Voz/**
       - src/Scout.Core/Voz/SecondHearing.cs
+      - src/Scout.Core/Voz/SteadyWords.cs
+      - src/Scout.Core/Voz/VoiceLeadIn.cs
+      - native/tinyasr/**
+      - tools/Build-Tinyasr.ps1
+      - src/Scout.Core/Voz/PlaybackCanceller.cs
       - src/Scout.App/Musica/OtherSounds.cs
       - src/Scout.Core/Busqueda/ProgramFamily.cs
       - src/Scout.Core/Voz/MusicDucking.cs
@@ -115,7 +120,7 @@ jobs:
       - name: Lower the music while Chrome listens
         if: always()
         shell: pwsh
-        timeout-minutes: 10
+        timeout-minutes: 12
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --browser-microphone "$env:RUNNER_TEMP/voz" "$env:RUNNER_TEMP/voz/voz.wav"
       - uses: actions/upload-artifact@v4
         if: always()

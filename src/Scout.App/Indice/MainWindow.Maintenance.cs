@@ -130,14 +130,14 @@ public partial class MainWindow
             Wait=WaitForMediaTurn,CheckBudget=CheckResourceBudget,GraphCheckpoint=graphCheckpoint,
             Encode=async(piece,ct)=>
             {
-                var session=await ReadyWorker(ct).ConfigureAwait(false);
+                var session=await IndexWorker(ct).ConfigureAwait(false);
                 var batch=await session.EmbedMedia(piece.Bytes,piece.Kind==InferenceMediaKind.Audio?NativeMediaKind.Audio:NativeMediaKind.Image,ct).ConfigureAwait(false);
                 if(batch.Vectors.Length!=1)throw new InvalidDataException("Cantidad de vectores temporal incompatible.");
                 return new(batch.ProfileId+"|"+NativeMediaReader.Contract(options,tools.Ffmpeg,tools.Ffprobe),batch.Vectors[0],batch.Metrics.Request.TotalMilliseconds);
             },
             EncodeText=async(input,ct)=>
             {
-                var session=await ReadyWorker(ct).ConfigureAwait(false);
+                var session=await IndexWorker(ct).ConfigureAwait(false);
                 var watch=System.Diagnostics.Stopwatch.StartNew();
                 var vectors=await session.Embed([input],"document",ct).ConfigureAwait(false);
                 if(vectors.Length!=1)throw new InvalidDataException("Cantidad de vectores de transcripción incompatible.");

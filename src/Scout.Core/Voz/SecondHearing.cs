@@ -6,18 +6,16 @@ namespace Scout.Core;
 /// larger one that has the whole phrase. This decides which of the two is believed.</summary>
 public static class SecondHearing
 {
-    /// <summary>The careful engine never says that it heard nothing: from noise it makes up a phrase. It is not believed
-    /// without words of the live one, nor when it wrote something that has little to do with them.</summary>
+    /// <summary>The careful one, also when both have little in common: that is when the live one heard worst. It stays silent
+    /// with noise and music alone. Only an order that the live one got whole is not lost to a phrase that is none, which is
+    /// what the careful one writes when somebody else talks louder, in a film.</summary>
     /// <param name="understood">Whether Scout can carry out these words as they are.</param>
     public static string Choose(string? live, string? careful, Func<string, bool> understood)
     {
         ArgumentNullException.ThrowIfNull(understood);
         live = (live ?? "").Trim();
         careful = (careful ?? "").Trim();
-        if (live.Length == 0 || careful.Length == 0) return live;
-        if (understood(careful)) return careful;
-        if (understood(live)) return live;
-        string a = DictationText.Letters(live), b = DictationText.Letters(careful);
-        return b.Length > 0 && DictationText.EditDistance(a, b) * 2 <= Math.Max(a.Length, b.Length) ? careful : live;
+        if (DictationText.Letters(careful).Length == 0) return live;
+        return live.Length > 0 && !understood(careful) && understood(live) ? live : careful;
     }
 }

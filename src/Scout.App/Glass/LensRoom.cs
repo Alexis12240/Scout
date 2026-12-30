@@ -5,8 +5,8 @@ using System.Windows.Controls;
 namespace Scout.Glass;
 
 /// <summary>Gives a lens a little more room than its glass has, in few sizes. WPF asks the graphics card for a surface of the size of the
-/// lens in every frame, and the card keeps the ones it is given back to use them again. A glass that grows was never twice the same size, so
-/// none served again and they piled up: some hundreds of megabytes each time a page was opened or made large.</summary>
+/// lens in every frame and gives it back afterwards. A glass that grows was never twice the same size, so none could be used again and the
+/// card had to make a new one each time: hundreds of megabytes in each opening of a page, although no more than a few are in use.</summary>
 internal sealed class LensRoom : Panel
 {
     const double Small = 64.0, Large = 128.0;

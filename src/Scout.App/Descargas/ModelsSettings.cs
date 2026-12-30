@@ -475,18 +475,22 @@ public partial class MainWindow
 
         // --- Dictation: in use from the moment they are downloaded ---
         panel.Children.Add(new TextBlock { Text = UiText.Get(UiStrings.ModelsDictation), FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 20, 0, 8) });
-        foreach (var (model, purpose) in new[] { (ModelCatalog.SpanishDictation, UiStrings.ModelsDictationSpanish), (ModelCatalog.CarefulHearing, UiStrings.ModelsDictationCareful) })
+        foreach (var (model, purpose) in new[] { (ModelCatalog.SpanishDictation, UiStrings.ModelsDictationSpanish), (ModelCatalog.EarlierDictation, UiStrings.ModelsDictationEarlier), (ModelCatalog.CarefulHearing, UiStrings.ModelsDictationCareful) })
         {
+            // No longer offered: it is here for who has it, to remove it.
+            if (model == ModelCatalog.EarlierDictation && !Available(model)) continue;
             var card = new ModelCard(model.Name, model.TotalBytes, UiText.Get(purpose));
             string? failure = null;
             refreshers.Add(() =>
             {
                 bool running = modelDownloads.TryGetValue(model.Id, out var job), installed = Available(model);
+                bool used = installed && (model == ModelCatalog.CarefulHearing || DictationController.LiveDictation(store) == model);
                 long partial = CachedPartialBytes(model);
-                card.Show(failure is not null ? ModelState.Failed : running ? ModelState.Downloading : installed ? ModelState.InUse : partial > 0 ? ModelState.Partial : ModelState.Missing,
+                card.Show(failure is not null ? ModelState.Failed : running ? ModelState.Downloading : used ? ModelState.InUse : installed ? ModelState.Installed : partial > 0 ? ModelState.Partial : ModelState.Missing,
                     failure is not null ? UiText.Get(UiStrings.ModelsFailed, failure)
                     : running ? UiText.Get(UiStrings.ModelsDownloading, Size(job.Done), Size(model.TotalBytes))
-                    : installed ? UiText.Get(UiStrings.ModelsInUseNow)
+                    : used ? UiText.Get(UiStrings.ModelsInUseNow)
+                    : installed ? UiText.Get(UiStrings.ModelsInstalled)
                     : partial > 0 ? UiText.Get(UiStrings.ModelsPartial, Size(partial), Size(model.TotalBytes))
                     : UiText.Get(UiStrings.ModelsNotInstalled),
                     (double)(running ? job.Done : partial) / model.TotalBytes, true);

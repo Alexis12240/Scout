@@ -162,7 +162,7 @@ public partial class MainWindow
         string speechManifestAnchor = await Task.Run(()=>LlamaPinnedRuntime.ResolveRuntimeAsset(paths.ModelPath, paths.RuntimePath, "speech-tools.json") ?? paths.ModelPath, token);
         var options = await Task.Run(()=>SpeechTools.Resolve(configured, speechManifestAnchor, tools.Ffmpeg),token);
         bool onBattery = SemanticPower.OnBattery() == true;
-        string? activeEngineDevice = semanticWorker?.ActiveDeviceId;
+        string? activeEngineDevice = semanticWorker?.ActiveDeviceId ?? verifiedEngine?.DeviceId;
         if (lexicalVulkanDevices is null
             && options.AsrEnabled
             && options.WhisperDependencies.ContainsKey("ggml-vulkan.dll")
@@ -202,6 +202,9 @@ public partial class MainWindow
     // timeline, or one image. Each quantum returns to the global selector.
     async Task<MediaUnitState> IndexNativeMediaUnit(NativeMediaPass pass,IndexedDocument doc,CancellationToken token)
     {
+        // Audio and video load the speech model besides this one: not by itself from the battery.
+        if(automaticSemanticRunning&&ResourceGovernor.Unplugged&&MediaFormats.IsAudioVideo(doc.Path))
+        {RecordSemanticProgress(RetryAutomaticSemantics);return MediaUnitState.Deferred;}
         var executor=new MediaUnitExecutor(store,jobs:null,pass.Sidecar,pass.Graph);
         var result=await Task.Run(()=>executor.RunAsync(pass.Definition,doc,new MediaUnitExecution
         {
@@ -235,14 +238,14 @@ public partial class MainWindow
             Read=Read,State=()=>new(reader.Coverage,reader.Detail),Wait=WaitForMediaTurn,CheckBudget=CheckResourceBudget,GraphCheckpoint=checkpoint,
             Encode=async(piece,ct)=>
             {
-                var session=await ReadyWorker(ct).ConfigureAwait(false);var batch=await session.EmbedMedia(piece.Bytes,NativeMediaKind.Image,ct).ConfigureAwait(false);
+                var session=await IndexWorker(ct).ConfigureAwait(false);var batch=await session.EmbedMedia(piece.Bytes,NativeMediaKind.Image,ct).ConfigureAwait(false);
                 if(batch.Vectors.Length!=1)throw new InvalidDataException("Cantidad de vectores de imagen incompatible.");
                 return new(batch.ProfileId+"|"+NativeMediaReader.Contract(options,tools.Ffmpeg,tools.Ffprobe),batch.Vectors[0],batch.Metrics.Request.TotalMilliseconds);
             },
             Progress=activity=>RecordSemanticProgressAndStatus(()=>
             {
                 pass.Encoded+=activity.Encoded;pass.Reused+=activity.Reused;mediaEmbedMilliseconds+=activity.Milliseconds;
-                semanticLastUse=lastSemanticActivity=DateTime.UtcNow;semanticStatus=UiText.Get(UiStrings.ImagePrefix)+doc.Title;UpdateNativeMediaPass(pass);
+                lastSemanticActivity=DateTime.UtcNow;if(activity.Encoded+activity.Reused>0)semanticLastUse=DateTime.UtcNow;semanticStatus=UiText.Get(UiStrings.ImagePrefix)+doc.Title;UpdateNativeMediaPass(pass);
             })
         },token);return true;
     }

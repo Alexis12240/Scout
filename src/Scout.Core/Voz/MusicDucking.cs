@@ -28,7 +28,8 @@ public abstract class SoundSession
 /// </summary>
 /// <param name="sessions">What is being played now by other programs.</param>
 /// <param name="file">Where what is owed is written down.</param>
-public sealed class MusicDucking(Func<IReadOnlyList<SoundSession>> sessions,Func<string> file,Action<Exception> tolerated)
+/// <param name="told">What was done, and to how many: for the report, without names.</param>
+public sealed class MusicDucking(Func<IReadOnlyList<SoundSession>> sessions,Func<string> file,Action<Exception> tolerated,Action<string,int>? told=null)
 {
     /// <summary>What is left of the volume, some 16 decibels less: it is still heard, and the voice is over it.</summary>
     public const float Left=.15f;
@@ -39,6 +40,8 @@ public sealed class MusicDucking(Func<IReadOnlyList<SoundSession>> sessions,Func
     public TimeSpan Down{get;init;}=TimeSpan.FromMilliseconds(120);
     public TimeSpan Up{get;init;}=TimeSpan.FromMilliseconds(400);
     public TimeSpan Before{get;init;}=TimeSpan.FromMilliseconds(350);
+    /// <summary>How often it looks again while Scout listens: a song may begin, or change, with the microphone already open.</summary>
+    public TimeSpan Every{get;init;}=TimeSpan.FromMilliseconds(400);
 
     public sealed class Debt
     {
@@ -52,25 +55,36 @@ public sealed class MusicDucking(Func<IReadOnlyList<SoundSession>> sessions,Func
     readonly object gate=new();
     readonly object work=new();
     List<Debt>? owed; // Guarded by work.
-    bool mine,others,lowered,again;
-    bool Wanted=>mine||others;
+    readonly HashSet<object> listening=[]; // The microphones of Scout that are open. One that closes late does not speak for another.
+    bool others,lowered,again,afresh,raised;
+    readonly Dictionary<string,float> kept=[]; // What was turned up during a call, before Scout listened. Guarded by work.
+    bool Mine=>listening.Count>0;
+    bool Wanted=>Mine||others;
     readonly HashSet<string> seen=[]; // What was already playing in this turn. Guarded by work.
     Task? running;
 
     /// <summary>Scout opens the microphone. It does not wait. Opened again right after closing, nothing had come back up yet: what has
     /// begun to play in between goes down too.</summary>
-    public void Begin()=>Want(ref mine,true,look:true);
-    /// <summary>Scout closed it. It does not wait either.</summary>
-    public void End()=>Want(ref mine,false);
+    public void Begin(object? microphone=null)=>Want(()=>
+    {
+        // Already low for another program, perhaps for hours and turned up by hand since: to talk to Scout it goes down again.
+        afresh|=lowered&&!Mine&&others;
+        listening.Add(microphone??this);
+    },look:true);
+    /// <summary>Scout closed it. It does not wait either. If another program goes on using one, its voice comes back.</summary>
+    public void End(object? microphone=null)=>Want(()=>listening.Remove(microphone??this),look:true);
     /// <summary>Whether another program is using it. Told again while it lasts, what has begun to play since then goes down too.</summary>
-    public void Others(bool use)=>Want(ref others,use,look:use);
+    public void Others(bool use)=>Want(()=>others=use,look:use);
 
-    void Want(ref bool who,bool low,bool look=false)
+    /// <summary>Whether somebody has turned up, since the last time it was asked, what was low for another program.</summary>
+    public bool TakeRaised(){lock(gate){bool was=raised;raised=false;return was;}}
+
+    void Want(Action change,bool look)
     {
         lock(gate)
         {
-            who=low;
-            again|=look&&lowered;
+            change();
+            again|=look&&lowered&&Wanted;
             Monitor.PulseAll(gate);
             if(running is null&&(Wanted!=lowered||again))running=Task.Run(Follow);
         }
@@ -80,12 +94,20 @@ public sealed class MusicDucking(Func<IReadOnlyList<SoundSession>> sessions,Func
     {
         while(true)
         {
-            bool low,look;
+            bool low,look,calls,anew;
             lock(gate)
             {
+                // While Scout listens it stays, and looks again now and then.
+                if(lowered&&Mine&&!again)
+                {
+                    Monitor.Wait(gate,Every);
+                    again|=lowered&&Mine;
+                }
                 look=again&&lowered&&Wanted;again=false;
+                anew=look&&afresh&&Mine;if(anew||!Mine||!lowered)afresh=false;
                 if(Wanted==lowered&&!look){running=null;Monitor.PulseAll(gate);return;}
                 low=Wanted;
+                calls=!Mine;
                 if(!low&&Before>TimeSpan.Zero)
                 {
                     // It is opened again right away: it never came back up.
@@ -94,7 +116,7 @@ public sealed class MusicDucking(Func<IReadOnlyList<SoundSession>> sessions,Func
                     if(Wanted)continue;
                 }
             }
-            try{lock(work){if(look)Look();else if(low)Lower();else Return();}}
+            try{lock(work){if(anew)Lower(calls,keep:true);else if(look)Look(calls);else if(low)Lower(calls);else Return();}}
             catch(Exception error){tolerated(error);}
             lock(gate)lowered=low;
         }
@@ -106,7 +128,7 @@ public sealed class MusicDucking(Func<IReadOnlyList<SoundSession>> sessions,Func
     {
         lock(gate)
         {
-            hurry=true;mine=others=false;
+            hurry=true;listening.Clear();others=again=afresh=raised=false;
             Monitor.PulseAll(gate);
             if(running is null&&lowered)running=Task.Run(Follow);
             var until=DateTime.UtcNow+patience;
@@ -125,23 +147,33 @@ public sealed class MusicDucking(Func<IReadOnlyList<SoundSession>> sessions,Func
 
     List<Debt> Owed=>owed??=Read();
 
-    void Lower()
+    /// <param name="calls">Whether the program that uses the microphone is left as it is. Not when it is Scout who listens: then
+    /// everything else is noise, also what plays in a program that has a microphone open.</param>
+    /// <param name="keep">It was low already: what somebody turned up since goes back to where they left it when Scout ends.</param>
+    void Lower(bool calls,bool keep=false)
     {
         // A program that closed while it was low comes back low: what it had is what was owed to it.
         var before=Owed;
         var lowering=new List<(SoundSession Sound,Debt Debt)>();
-        seen.Clear();
+        string[] known=[..seen];
+        seen.Clear();kept.Clear();
         foreach(var sound in sessions())
         {
-            if(!sound.Playing||sound.Speaking)continue;
-            seen.Add(sound.Id);
-            float volume=sound.Volume;
-            var old=Find(before,sound);
-            float was=old is not null&&Math.Abs(volume-old.Now)<Same?old.Was:volume;
-            if(was<Audible)continue;
-            lowering.Add((sound,new(){Id=sound.Id,Program=sound.Program,Was=was,Now=was*Left}));
+            try
+            {
+                if(!sound.Playing||calls&&sound.Speaking)continue;
+                float volume=sound.Volume;
+                var old=Find(before,sound);
+                float was=old is not null&&Math.Abs(volume-old.Now)<Same?old.Was:volume;
+                seen.Add(sound.Id);
+                if(was<Audible)continue;
+                if(keep&&was==volume&&known.Contains(sound.Id)){kept[sound.Id]=volume;Raised();}
+                lowering.Add((sound,new(){Id=sound.Id,Program=sound.Program,Was=was,Now=was*Left}));
+            }
+            catch(Exception error){tolerated(error);} // One that closes just now does not keep the others loud.
         }
         owed=[..before.Where(debt=>!lowering.Any(one=>one.Debt.Id==debt.Id||one.Debt.Program==debt.Program)),..lowering.Select(one=>one.Debt)];
+        told?.Invoke("music-down",lowering.Count);
         if(lowering.Count==0)return;
         Write();
         Move([..lowering.Select(one=>(one.Sound,one.Debt,one.Sound.Volume,one.Debt.Was*Left))],Down);
@@ -149,22 +181,30 @@ public sealed class MusicDucking(Func<IReadOnlyList<SoundSession>> sessions,Func
 
     /// <summary>It is already low and stays so for long, as in a call: a song that begins goes down, and a program that takes the
     /// microphone gets its volume back. What was playing and was moved by somebody stays as they left it.</summary>
-    void Look()
+    void Look(bool calls)
     {
         var moves=new List<(SoundSession,Debt,float,float)>();
         var next=new List<Debt>(Owed);
         foreach(var sound in sessions())
         {
+            float volume;bool playing;
+            try{volume=sound.Volume;playing=sound.Playing;}
+            catch(Exception error){tolerated(error);continue;}
             var debt=Find(next,sound);
-            float volume=sound.Volume;
             bool low=debt is not null&&Math.Abs(volume-debt.Now)<Same;
-            if(sound.Speaking)
+            if(calls&&kept.TryGetValue(sound.Id,out float left))
+            {
+                if(low){next.Remove(debt!);moves.Add((sound,debt!,volume,left));}
+                continue;
+            }
+            if(calls&&playing&&!low&&debt?.Id==sound.Id&&volume>debt.Now+Same)Raised();
+            if(calls&&sound.Speaking)
             {
                 if(!low)continue;
                 next.Remove(debt!);seen.Remove(sound.Id);
                 moves.Add((sound,debt!,volume,debt!.Was));
             }
-            else if(sound.Playing&&seen.Add(sound.Id)&&(low||volume>=Audible))
+            else if(playing&&seen.Add(sound.Id)&&(low||volume>=Audible))
             {
                 if(low&&debt!.Id==sound.Id)continue;
                 // The program was moved by somebody meanwhile: its next song too is as they want it.
@@ -176,7 +216,9 @@ public sealed class MusicDucking(Func<IReadOnlyList<SoundSession>> sessions,Func
                 if(!low)moves.Add((sound,fresh,volume,fresh.Now));
             }
         }
+        if(calls)kept.Clear();
         if(moves.Count==0&&next.Count==Owed.Count)return;
+        if(moves.Count>0)told?.Invoke("music-later",moves.Count);
         // While they move, what is written is the most that can be owed.
         var after=next;
         owed=[..after,..Owed.Where(debt=>!after.Contains(debt))];
@@ -186,8 +228,11 @@ public sealed class MusicDucking(Func<IReadOnlyList<SoundSession>> sessions,Func
         Write();
     }
 
+    void Raised(){lock(gate)raised=true;}
+
     void Return(bool slowly=true)
     {
+        kept.Clear();
         var paid=new HashSet<Debt>();
         var rising=new List<(SoundSession,Debt,float,float)>();
         foreach(var sound in sessions())

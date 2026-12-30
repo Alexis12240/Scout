@@ -25,6 +25,23 @@ public static class WorkerIdlePolicy
     }
 }
 
+/// <summary>With Scout hidden nobody is waiting for a new file to be found by its meaning. One file every
+/// few minutes used to load the model again each time, so it was never really gone: the work is
+/// gathered and the model loads once for all of it.</summary>
+public static class HiddenEngineRest
+{
+    public static readonly TimeSpan PluggedIn = TimeSpan.FromMinutes(5), OnBattery = TimeSpan.FromMinutes(15);
+
+    /// <param name="sincePass">Since the last pass that used the model and left nothing to read.</param>
+    public static bool Rests(bool visible, bool engineLoaded, bool battery, TimeSpan sincePass)
+        => !visible && !engineLoaded && sincePass >= TimeSpan.Zero && sincePass < (battery ? OnBattery : PluggedIn);
+
+    /// <summary>A finished pass gives the model back at once when Scout is hidden, unless somebody searched
+    /// a moment ago and may come back.</summary>
+    public static bool LeavesAfterPass(bool visible, TimeSpan sinceSearch)
+        => !visible && sinceSearch > WorkerIdlePolicy.InteractiveGrace;
+}
+
 public sealed record InferenceSessionOwnerSnapshot(bool Loaded,bool Closing,int Waiting,long Created,long Retired,long Failed)
 {
     public bool Retiring {get;init;}

@@ -9,15 +9,15 @@ public partial class MainWindow
 {
     static readonly TimeSpan OpensWithin=TimeSpan.FromSeconds(12),OpenLook=TimeSpan.FromMilliseconds(400);
 
-    /// <summary>What is neither open nor installed is a search. A page of Scout that is not out is opened.</summary>
+    /// <summary>What is neither open nor installed is a search. A page of Scout that is not out is opened, in its own place whatever side was said.</summary>
     WidgetOrders.Asked? AskedArrangement(WidgetOrders.Asked asked)
     {
         var (how,named)=WidgetOrders.Arranged(asked);
         if(named.Length==0)return null;
-        if(OpenPage(named) is not null)return how is "left" or "right" or "other"?null:asked;
+        if(OpenPage(named) is not null)return how is "left" or "right" or "other"?OpenPage(named) is {} shown?new(WidgetOrder.Page,shown.Page):null:asked;
         var found=FindApplication(named);
         if(found.Windows.Count>0||found.Installed is not null)return asked;
-        return how is "maximize" or "restore"&&WidgetOrders.Parse(named) is {Order:WidgetOrder.Page,Whole:true,Page:{} page} open&&PageOn(page)?open:null;
+        return how!="minimize"&&WidgetOrders.Parse(named) is {Order:WidgetOrder.Page,Whole:true,Page:{} page} open&&PageOn(page)?open:null;
     }
 
     (string Title,string Detail,string Icon,bool Sure)? DescribeArrangement(WidgetOrders.Asked asked)

@@ -13,6 +13,14 @@ public sealed class WhisperWindowSession : IAsyncDisposable
     readonly record struct VerifiedStamp(long Length, long LastWriteUtcTicks);
     static readonly ConcurrentDictionary<string, VerifiedStamp> VerifiedLargeArtifacts = new(StringComparer.OrdinalIgnoreCase);
 
+    // Each whisper process loads its own copy of the model (1.5 GB): one at a time in all of
+    // Scout. Waiting for the turn happens before the time limit of the reading starts.
+    static readonly SemaphoreSlim Turn = new(1);
+    internal static async Task<IDisposable> EnterTurnAsync(CancellationToken token)
+    { await Turn.WaitAsync(token).ConfigureAwait(false); return new TurnLease(); }
+    sealed class TurnLease : IDisposable
+    { int done; public void Dispose() { if (Interlocked.Exchange(ref done, 1) == 0) Turn.Release(); } }
+
     readonly MediaOptions options;
     readonly List<FileStream> locks = [];
     volatile bool gpuFailed;
@@ -72,6 +80,12 @@ public sealed class WhisperWindowSession : IAsyncDisposable
         catch { await session.DisposeAsync(); throw; }
     }
     public async Task<MediaText> TranscribeAsync(byte[] wave, double start, double duration, CancellationToken token)
+    {
+        using var turn = await EnterTurnAsync(token).ConfigureAwait(false);
+        return await TranscribeInTurnAsync(wave, start, duration, token).ConfigureAwait(false);
+    }
+    /// <summary>For a caller that already holds the turn.</summary>
+    internal async Task<MediaText> TranscribeInTurnAsync(byte[] wave, double start, double duration, CancellationToken token)
     {
         if (wave.Length is < 44 or > 20_000_000 || !double.IsFinite(start) || start < 0 || duration <= 0 || duration > 600) throw new ArgumentException("Ventana ASR inválida.");
         await ResourceGovernor.Process.WaitAsync(token).ConfigureAwait(false);

@@ -2,7 +2,8 @@ using Microsoft.Data.Sqlite;
 
 namespace Scout.Core;
 
-public sealed record CatalogPathReceipt(string Path, bool Confirmed, bool Changed = false);
+/// <param name="Unlisted">A folder that holds entries the catalog has never seen: only a sweep finds what is inside them.</param>
+public sealed record CatalogPathReceipt(string Path, bool Confirmed, bool Changed = false, bool Unlisted = false);
 
 public sealed partial class IndexStore
 {
@@ -123,7 +124,7 @@ public sealed partial class IndexStore
                 {
                     token.ThrowIfCancellationRequested();
                     var root = selected.FirstOrDefault(r => Inside(path, r));
-                    bool confirmed = false;
+                    bool confirmed = false, unlisted = false;
                     try
                     {
                         if (root is not null)
@@ -174,7 +175,20 @@ public sealed partial class IndexStore
                                 hiddenCommand.Parameters.AddWithValue("$p", path);
                                 confirmed = hiddenCommand.ExecuteScalar() is null;
                             }
-                            else if (!Directory.Exists(path) && Directory.Exists(root) && ConfirmedMissing(path, root))
+                            else if (Directory.Exists(path))
+                            {
+                                if ((File.GetAttributes(path) & (FileAttributes.Hidden | FileAttributes.ReparsePoint)) == 0)
+                                {
+                                    var receipt = IsObservedFolderCurrent(db, path) ? CompareFolder(db, path, root, token) : FolderReceipt.Pending;
+                                    // One the catalog did not know a moment ago may still be filling
+                                    // up: it is compared again before it is taken as known.
+                                    bool familiar = existed.GetValueOrDefault(path);
+                                    confirmed = receipt == FolderReceipt.Settled && familiar;
+                                    // A file missing from a known folder has an event of its own on its way.
+                                    unlisted = receipt == FolderReceipt.Unlisted || receipt == FolderReceipt.MissingFile && !familiar;
+                                }
+                            }
+                            else if (Directory.Exists(root) && ConfirmedMissing(path, root))
                             {
                                 var (from, to) = CatalogPathRange.Bounds(path);
                                 missPath.Value = path;
@@ -189,9 +203,9 @@ public sealed partial class IndexStore
                         confirmed = false;
                     }
                     bool folderPublished = !old.GetValueOrDefault(path) && IsObservedFolderCurrent(db, path);
-                    // A directory name is publishable immediately, but its event
-                    // remains unconfirmed until descendants are reconciled.
-                    results.Add(new(path, confirmed, root is not null && !Excluded(path, root) && (folderPublished || confirmed && (invalidated.Contains(path) || !old.GetValueOrDefault(path) && (File.Exists(path) || existed.GetValueOrDefault(path))))));
+                    // A directory name is publishable immediately, but its event remains
+                    // unconfirmed until the catalog holds what is inside it.
+                    results.Add(new(path, confirmed, root is not null && !Excluded(path, root) && (folderPublished || confirmed && (invalidated.Contains(path) || !old.GetValueOrDefault(path) && (File.Exists(path) || existed.GetValueOrDefault(path)))), unlisted));
                 }
             }
             // New and changed files jump the extraction backlog.
@@ -307,9 +321,26 @@ public sealed partial class IndexStore
             active = skip;
             return true;
         }
+        if (MediaFormats.IsAudioVideo(path) && TranscriptionWaits?.Invoke() == true)
+        {
+            active = new BlockedExtractionSkip(stamp, bytes, epoch, expectedVersion, "transcription_waits", nowMs + 60_000);
+            return true;
+        }
+        if (Changing.ShouldWait(path, stamp))
+        {
+            active = new BlockedExtractionSkip(stamp, bytes, epoch, expectedVersion, "still_changing", nowMs + 60_000);
+            return true;
+        }
         active = null;
         return false;
     }
+
+    /// <summary>Tells that audio and video must wait to be transcribed (the computer runs from its
+    /// battery). They stay findable by name and pending, and are read later.</summary>
+    public Func<bool>? TranscriptionWaits { get; set; }
+
+    /// <summary>Files that another program keeps rewriting wait their turn instead of being read over and over.</summary>
+    public ChangingFiles Changing { get; init; } = new();
 
     void RecordTerminalSkip(string path, string transition, string reason, long stamp, long bytes, int epoch, int expectedVersion, bool writeScanIssue, long retryUntilMs = 0)
     {
@@ -513,6 +544,8 @@ public sealed partial class IndexStore
                     catch (SqliteException) when (token.IsCancellationRequested) { throw new OperationCanceledException(token); }
                     if (next is not { } candidate) { if (wave.Count == 0) Consume(null, false); break; }
                     if (finished.Contains(candidate.Path) || wave.Any(w => string.Equals(w.Path, candidate.Path, StringComparison.OrdinalIgnoreCase))) break;
+                    // Transcribing loads a model of 1.5 GB for each file: never two in the same wave.
+                    if (MediaFormats.IsAudioVideo(candidate.Path) && wave.Any(w => MediaFormats.IsAudioVideo(w.Path))) break;
                     Consume(candidate.Path, priority); visited++;
                     var revision = CaptureExtractionRevision(candidate.Path, reader.Version(candidate.Path), candidate.Repair);
                     if (revision is null || (!revision.Repair && revision.BodyStamp == revision.Document.Stamp && revision.Document.ContentVersion == revision.RequestedVersion))
@@ -520,6 +553,7 @@ public sealed partial class IndexStore
                         finished.Add(candidate.Path);
                         continue;
                     }
+                    Changing.ReadStarted(candidate.Path, revision.Document.Stamp);
                     wave.Add((candidate.Path, priority, revision));
                 }
                 if (wave.Count == 0) break;

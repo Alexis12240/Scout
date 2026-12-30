@@ -115,8 +115,9 @@ public partial class MainWindow
         };
 
         // Counters keep the process culture, as before.
-        var snapshot = searchTelemetry.Snapshot();
-        var lines = snapshot.Stages.Select(s =>
+        var snapshot = searchTelemetry.ThisRun!.Snapshot();
+        var saved = searchTelemetry.Snapshot();
+        IEnumerable<string> Lines(SearchTelemetrySnapshot measured) => measured.Stages.Select(s =>
             UiText.Get(UiStrings.TelemetryStage,UiText.Get(Label(s.Stage)),Duration(s.P50Milliseconds),Duration(s.P95Milliseconds),s.WindowSamples.ToString(),s.Cancelled.ToString(),s.Failed.ToString(),s.LastCandidates?.ToString() ?? "—")
             + $" · p99/p99.9/max/jitter={Duration(s.P99Milliseconds)}/{Duration(s.P99_9Milliseconds)}/{Duration(s.MaxMilliseconds)}/{Duration(s.JitterMilliseconds)}");
         string breakdown = "";
@@ -143,6 +144,7 @@ public partial class MainWindow
                 $"\nUI {name} ({b.WindowSamples} muestras): p50={Duration(b.P50Ms)} · p95={Duration(b.P95Ms)} · p99={Duration(b.P99Ms)} · p99.9={Duration(b.P99_9Ms)} · max={Duration(b.MaxMs)} · jitter={Duration(b.JitterMs)} · picos >=50/250/1500ms={b.Lag50MsCount}/{b.Lag250MsCount}/{b.Stall1500MsCount}";
             uiSummary = FormatBucket("loop", ui.DispatcherLoop) + FormatBucket("show", ui.ShowWindow) + FormatBucket("paint", ui.ShowToPaint);
         }
-        return UiText.Get(UiStrings.TelemetryHeader) + string.Join("\n", lines) + breakdown + uiSummary + "\n" + telemetryPersistence.Show() + "\n" + MediaCapabilitiesReport()+"\n"+ChangeJournalReport()+UiText.Get(UiStrings.TelemetryRepairs,retainedRepairCount?.ToString()??UiText.Get(UiStrings.PendingSample));
+        return UiText.Get(UiStrings.TelemetryHeader) + (snapshot.Stages.Length == 0 ? UiText.Get(UiStrings.TelemetryNoSample) : string.Join("\n", Lines(snapshot))) + breakdown + uiSummary
+            + (saved.Stages.Length == 0 ? "" : "\n" + UiText.Get(UiStrings.TelemetrySavedHeader) + string.Join("\n", Lines(saved))) + "\n" + telemetryPersistence.Show() + "\n" + MediaCapabilitiesReport()+"\n"+ChangeJournalReport()+UiText.Get(UiStrings.TelemetryRepairs,retainedRepairCount?.ToString()??UiText.Get(UiStrings.PendingSample));
     }
 }

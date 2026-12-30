@@ -23,14 +23,14 @@ internal static partial class MusicOrder
     /// <param name="Own">Their own music, and then there is nothing to look for among everybody's.</param>
     internal sealed record Asked(string Song,WebWidgetDescriptor? Page,bool Plays=true,OwnMusic? Own=null);
 
-    const string Start=@"^(?:(?:por favor|oye|hey|hola|bueno|ahora|entonces|y|please|(?:quiero|quisiera|necesito|me gustar[ií]a) que|(?:me )?(?:puedes?|podr[ií]as?)|(?:can|could|would) you|i want to)[\s,]+)*",
+    const string Start=@"^(?:(?:por favor|oye|hey|hola|bueno|ahora|entonces|y|please|(?:quiero|quisiera|necesito|me gustar[ií]a) que|(?:me )?(?:puedes?|podr[ií]as?)|(?:can|could|would) you|i want to)[\s,¿¡]+)*",
         End=@"(?:[\s,]+(?:por favor|porfa|please|gracias))?$",Gap=@"[\s,:]+";
     const string Listen=@"(?:(?:quiero |quisiera |me gustar[ií]a )?(?:escuchar|o[ií]r)|listen to)";
     const string Reproduce=@"(?:reproduce(?:me|s)?|reprod[uú]ceme|reproducir|reproduzcas?|(?:te|el|él|pero|e) produces?|preproduce)";
     const string Play=@"(?:"+Reproduce+@"|pon(?:me|er(?:me)?|gas?|es)?|toca(?:me|r|s)?|toques?|"+Listen+"|play|put on)";
     const string Look=@"(?:busca(?:me|r)?|b[uú]scame|search(?: for)?|find)";
     // The same verbs as the dictation hears them. They are words of any sentence, so they only count with a page or with a known artist.
-    const string Unsure=@"(?:(?:(?:se|lo|y|de) )?produces?|pone|pong|con|kon|come|conme|forme|f[oó]n(?:me)?|bon|ponde|pome|colme|por|tome|pon (?:de|mi)|bona|cona|jona|una|tocan|toco|tocaba|poca|quieren escuchar|quiero escucharle)";
+    const string Unsure=@"(?:(?:(?:se|lo|y|de) )?produces?|pone|pona|pong|con|kon|come|conme|forme|f[oó]n(?:me)?|bon|ponde|pome|colme|por|tome|pon (?:de|mi)|bona|cona|jona|una|tocan|toco|tocaba|poca|quieren escuchar|quiero escucharle)";
     // As they are written, and as the dictation writes them.
     const string Pages=@"(?:(?<spotify>[e]?s[pc]otif(?:y|ai|i))|(?<apple>apple(?: ?music| ?m[uú]sica?)?|(?:g?a[cbkp]{1,2}le|n?ap[oe]l[ei]?|naple|nple) ?music|(?:por|paul|poem) music)|(?<youtube>(?:[yl]o?[uo]?t[uú]b?[em]? ?|you ?tube,? ?|yt ?)m(?:usic|[uú]sica?)))";
     const string At=@"[\s,]+(?:(?:que\s+)?(?:en|on|in|con|with|desde|el)\s+)?";

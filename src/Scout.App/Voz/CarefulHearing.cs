@@ -25,6 +25,13 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
     const long MemoryLimitBytes = 6L * 1024 * 1024 * 1024;
     // It works for a second or two and somebody is waiting: the threads limit it, not a cap that would stop it halfway.
     const int Threads = 4, CpuPercent = 100, MostSeconds = 30, SampleRate = PcmAudioResampler.TargetSampleRate;
+    /// <summary>Half a second of silence before the phrase: with a low voice in a room with noise it mistakes fewer words.</summary>
+    internal const int LeadIn = SampleRate / 2;
+    /// <summary>Late or not, it is left to finish up to here: how long it really takes goes in the report.</summary>
+    static readonly TimeSpan Given = TimeSpan.FromSeconds(12);
+    /// <summary>After being late this many times in a row, only what is already there is used, until it is on time again.</summary>
+    const int LateToHurry = 2;
+    static readonly TimeSpan Hurried = TimeSpan.FromMilliseconds(400);
     static readonly TimeSpan Unused = TimeSpan.FromMinutes(5), StartLimit = TimeSpan.FromSeconds(90), RestAfterFailure = TimeSpan.FromMinutes(2), RestWhenSlow = TimeSpan.FromHours(6);
     static readonly HttpClient Client = new(new SocketsHttpHandler { UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
 
@@ -35,13 +42,18 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
     Timer? idle;
     string address = "", key = "";
     volatile bool ready;
+    /// <summary>Loaded only because Scout came out, and nobody spoke: it is almost 3 GB, for a dictation that did not come.</summary>
+    internal TimeSpan UnusedAhead { get; init; } = TimeSpan.FromMinutes(1);
     long restUntil;
+    int late;
+    Hearing? current;
+    string? fastest; // What it runs on, once found: asking takes about as long as loading.
 
     /// <summary>What it runs on: "none" is the processor.</summary>
     internal string? Device { get; private set; }
     internal bool Ready => ready && server is { HasExited: false };
     /// <summary>For the report: why a phrase was not heard again. When it is ready, it was late or the phrase too long.</summary>
-    internal string State => Ready ? "late" : state;
+    internal string State => Ready ? "late-" + (Device == "none" ? "processor" : Device) : state;
     volatile string state = "not-loaded";
     internal int? ProcessId => server?.Id;
 
@@ -56,7 +68,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
         {
             if (Ready || await ForegroundUse.RestAsync(lifetime.Token).ConfigureAwait(false))
             {
-                await PrepareAsync(lifetime.Token).ConfigureAwait(false);
+                await PrepareAsync(lifetime.Token, ahead: true).ConfigureAwait(false);
             }
         }
         catch (Exception error) when (error is OperationCanceledException or ObjectDisposedException)
@@ -65,7 +77,8 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
         }
     });
 
-    internal async Task<bool> PrepareAsync(CancellationToken token)
+    /// <param name="ahead">In case somebody speaks: it neither stays as long nor lengthens what was left.</param>
+    internal async Task<bool> PrepareAsync(CancellationToken token, bool ahead = false)
     {
         try
         {
@@ -80,7 +93,11 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
         {
             if (Ready)
             {
-                KeepLoaded();
+                if (!ahead)
+                {
+                    KeepLoaded(Unused);
+                }
+
                 return true;
             }
 
@@ -101,7 +118,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token);
             limit.CancelAfter(StartLimit);
             await StartAsync(store, limit.Token).ConfigureAwait(false);
-            KeepLoaded();
+            KeepLoaded(ahead ? UnusedAhead : Unused);
             return true;
         }
         catch (Exception error)
@@ -122,13 +139,94 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
         }
     }
 
+    /// <summary>A phrase that is being heard again.</summary>
+    internal sealed class Hearing(CancellationTokenSource stop)
+    {
+        internal Task<string?> Text { get; set; } = Task.FromResult<string?>(null);
+        internal void Stop()
+        {
+            try { stop.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+    }
+
+    /// <summary>Begins to hear a phrase, and leaves the one before. Null when it is not loaded or the phrase is too long.
+    /// The samples are copied before it returns.</summary>
+    internal Hearing? Begin(float[] samples)
+    {
+        if (!Ready || samples.Length is 0 or > MostSeconds * SampleRate)
+        {
+            return null;
+        }
+
+        var stop = new CancellationTokenSource();
+        var next = new Hearing(stop);
+        Interlocked.Exchange(ref current, next)?.Stop();
+        next.Text = RunAsync();
+        return next;
+
+        async Task<string?> RunAsync()
+        {
+            var clock = Stopwatch.StartNew();
+            var running = server;
+            running?.Attend();
+            try
+            {
+                string? text = await AskAsync(samples, Given, stop.Token).ConfigureAwait(false);
+                if (!stop.IsCancellationRequested)
+                {
+                    Record("careful-took", clock.ElapsedMilliseconds, FormattableString.Invariant($"{Device}-{samples.Length / (double)SampleRate:0.0}s"));
+                }
+
+                return text;
+            }
+            finally
+            {
+                // The next phrase may already be waiting.
+                if (ReferenceEquals(Volatile.Read(ref current), next))
+                {
+                    running?.Yield();
+                }
+
+                stop.Dispose();
+            }
+        }
+    }
+
     /// <summary>What it heard, or null when it is not there in time.</summary>
-    internal Task<string?> HearAsync(float[] samples, CancellationToken token) =>
-        Ready && samples.Length is > 0 and <= MostSeconds * SampleRate ? AskAsync(samples, Patience, token) : Task.FromResult<string?>(null);
+    internal async Task<string?> AnswerAsync(Hearing? hearing, CancellationToken token)
+    {
+        if (hearing is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            string? text = await hearing.Text.WaitAsync(Volatile.Read(ref late) >= LateToHurry ? Hurried : Patience, token).ConfigureAwait(false);
+            Volatile.Write(ref late, 0);
+            return text;
+        }
+        catch (TimeoutException)
+        {
+            Interlocked.Increment(ref late);
+            return null;
+        }
+        catch (OperationCanceledException)
+        {
+            hearing.Stop();
+            return null;
+        }
+    }
+
+    internal Task<string?> HearAsync(float[] samples, CancellationToken token) => AnswerAsync(Begin(samples), token);
+
+    static void Record(string moment, long milliseconds, string? detail) =>
+        _ = DiagnosticEventLog.Record(DiagnosticEventLog.Create("dictation", "dictation", moment, detail, elapsedMs: milliseconds), static () => ScoutSettings.DataDirectory);
 
     async Task<string?> AskAsync(float[] samples, TimeSpan patience, CancellationToken token)
     {
-        byte[] sound = Wave(samples);
+        byte[] sound = Wave(samples); // Before anything is waited for: whoever asked clears theirs.
         try
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token);
@@ -147,7 +245,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
             response.EnsureSuccessStatusCode();
             await using var body = await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false);
             using var answer = await JsonDocument.ParseAsync(body, default, limit.Token).ConfigureAwait(false);
-            KeepLoaded();
+            KeepLoaded(Unused);
             return answer.RootElement.GetProperty("text").GetString()?.ReplaceLineEndings(" ").Trim();
         }
         catch (Exception error) when (error is OperationCanceledException or ObjectDisposedException)
@@ -167,8 +265,9 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
 
     async Task StartAsync(ModelStore store, CancellationToken token)
     {
+        var loading = Stopwatch.StartNew();
         string folder = Unpack(store, token);
-        string chosen = Device = device ?? await FastestDeviceAsync(folder, token).ConfigureAwait(false);
+        string chosen = Device = device ?? (fastest ??= await FastestDeviceAsync(folder, token).ConfigureAwait(false));
         int port;
         using (var free = new TcpListener(System.Net.IPAddress.Loopback, 0))
         {
@@ -226,6 +325,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
         var clock = Stopwatch.StartNew();
         await AskAsync(new float[3 * SampleRate], StartLimit, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
+        Record("careful-loaded", loading.ElapsedMilliseconds, FormattableString.Invariant($"{chosen}-3s-in-{clock.ElapsedMilliseconds}ms"));
         if (clock.Elapsed > Patience)
         {
             throw new TimeoutException(TooSlow);
@@ -315,7 +415,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
         }
 
         float gain = loudest is > 0 and < .5f ? Math.Min(20f, .5f / loudest) : 1f;
-        byte[] wave = new byte[44 + samples.Length * 2];
+        byte[] wave = new byte[44 + (LeadIn + samples.Length) * 2];
         Span<byte> head = wave;
         "RIFF"u8.CopyTo(head);
         BinaryPrimitives.WriteInt32LittleEndian(head[4..], wave.Length - 8);
@@ -328,19 +428,19 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
         BinaryPrimitives.WriteInt16LittleEndian(head[32..], 2);
         BinaryPrimitives.WriteInt16LittleEndian(head[34..], 16);
         "data"u8.CopyTo(head[36..]);
-        BinaryPrimitives.WriteInt32LittleEndian(head[40..], samples.Length * 2);
+        BinaryPrimitives.WriteInt32LittleEndian(head[40..], (LeadIn + samples.Length) * 2);
         for (int i = 0; i < samples.Length; i++)
         {
-            BinaryPrimitives.WriteInt16LittleEndian(head[(44 + i * 2)..], (short)(Math.Clamp(samples[i] * gain, -1f, 1f) * short.MaxValue));
+            BinaryPrimitives.WriteInt16LittleEndian(head[(44 + (LeadIn + i) * 2)..], (short)(Math.Clamp(samples[i] * gain, -1f, 1f) * short.MaxValue));
         }
 
         return wave;
     }
 
     /// <summary>It takes memory of the graphics card: after a while without orders it is given back.</summary>
-    void KeepLoaded()
+    void KeepLoaded(TimeSpan unused)
     {
-        var next = new Timer(_ => _ = ReleaseAsync(), null, Unused, Timeout.InfiniteTimeSpan);
+        var next = new Timer(_ => _ = ReleaseAsync(), null, unused, Timeout.InfiniteTimeSpan);
         Interlocked.Exchange(ref idle, next)?.Dispose();
     }
 

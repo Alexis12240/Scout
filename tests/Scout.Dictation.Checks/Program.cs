@@ -592,10 +592,15 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
         ("Recuerdan en media hora sacar la ropa", "Recuérdame en media hora sacar la ropa"), ("y acuérdame en un minuto poner pausa", "Recuérdame en un minuto poner pausa"),
         ("Recuerda mí poner pausa dentro de un minuto", "Recuérdame poner pausa dentro de un minuto"), ("Recuérdame media hora sacar la ropa", "Recuérdame en media hora sacar la ropa"),
         ("Recuerdamente en un minuto poner pausa", "Recuérdame en un minuto poner pausa"), ("Con un recordatorio en veinte minutos para salir", "Pon un recordatorio en veinte minutos para salir"),
-        ("Recuérdame dentro de un minuto poner pausa", "Recuérdame dentro de un minuto poner pausa")
+        ("Recuérdame dentro de un minuto poner pausa", "Recuérdame dentro de un minuto poner pausa"),
+        ("Acuérdame el quince de enero pagar la renta", "Recuérdame el quince de enero pagar la renta"), ("Recuerdan el lunes sacar la basura", "Recuérdame el lunes sacar la basura"),
+        ("Con un temporizador de diez minutos.", "Pon un temporizador de diez minutos."), ("Home un temporizador de media hora", "Pon un temporizador de media hora"), ("Por el temporizador de 5 minutos", "Pon el temporizador de 5 minutos"),
+        ("Pone una alarma a las seis cuarenta de la mañana", "Pon una alarma a las seis cuarenta de la mañana"), ("Por una alarma mañana a las siete", "Pon una alarma mañana a las siete"),
+        ("Ahora en la carpeta de descargas.", "Abre la carpeta de descargas."), ("Ahora la carpeta de descargas", "Abre la carpeta de descargas"), ("Abren mi carpeta de fotos", "Abre mi carpeta de fotos")
     })
         Check(DictationText.FixOrders(said, apps) == meant, $"reminder_misheard ({said} -> {DictationText.FixOrders(said, apps)})");
-    foreach (string said in new[] { "Recuerdan a mi abuela", "Con un recordatorio basta", "Recuerda de quién es", "Busca acuerdo en un minuto", "Recuerda no poner pausa en un minuto" })
+    foreach (string said in new[] { "Recuerdan a mi abuela", "Con un recordatorio basta", "Recuerda de quién es", "Busca acuerdo en un minuto", "Recuerda no poner pausa en un minuto",
+        "Con un temporizador", "Con un temporizador de cocina", "Por una alarma falsa", "Con una alarma", "Ahora la carpeta", "Ahora no", "Recuerdan los días de enero", "Busca con un temporizador de diez minutos", "Pon un temporizador de diez minutos", "Abre la carpeta de descargas" })
         Check(DictationText.FixOrders(said, apps) == said, $"reminder_not_asked ({said} -> {DictationText.FixOrders(said, apps)})");
     Check(Fix("Abre") == "Abre" && Fix("") == "" && DictationText.FixAppNames("Abre Spotific", []) == "Abre Spotific", "names_nothing_to_fix");
 
@@ -618,6 +623,14 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     var loud = new VoiceLeveler();
     loud.Append(quiet.AsSpan(0, 16000));
     Check(loud.Append(Enumerable.Range(0, 1600).Select(i => MathF.Sin(i * .05f) * .9f).ToArray()).Max(Math.Abs) <= .6f, "leveler_sudden_loud_word_not_cut");
+    // The key that opened the microphone, across two blocks: neither cut nor remembered.
+    foreach (int at in new[] { 400, 1500, 4000 })
+    {
+        var struck = (float[])quiet.Clone();
+        for (int i = 0; i < 320; i++) struck[at + i] = MathF.Sin(i * .9f) * .9f;
+        float[] after = new VoiceLeveler().Append(struck);
+        Check(after.Max(Math.Abs) <= .6f && after.AsSpan(16000).ToArray().Max(Math.Abs) > .4f, $"leveler_forgets_a_blow (at={at} after={after.AsSpan(16000).ToArray().Max(Math.Abs):0.00})");
+    }
     Check(new VoiceLeveler().Append(new float[1600]).All(sample => sample == 0f), "leveler_silence_stays_silence");
 }
 
@@ -625,13 +638,33 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
 // 10. Live dictation: when it is used
 // ============================================================================
 {
-    var model = ModelCatalog.SpanishDictation;
-    Check(model.TotalBytes == model.Bytes + model.Parts.Sum(part => part.Bytes) && model.Parts.Count == 3, "live_model_counts_all_its_files");
-    Check(new[] { model }.Concat(model.Parts).All(file => file.Sha256.Length == 64 && file.Url!.Contains("/resolve/20cf7a4921613397841d31168796cade5b866585/", StringComparison.Ordinal))
-        && new[] { model }.Concat(model.Parts).Select(file => file.File).Distinct().Count() == 4, "live_model_files_pinned_and_distinct");
+    foreach (var (model, files, revision) in new[] { (ModelCatalog.SpanishDictation, 2, "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"), (ModelCatalog.EarlierDictation, 4, "20cf7a4921613397841d31168796cade5b866585") })
+    {
+        CatalogModel[] all = [model, .. model.Parts];
+        Check(model.TotalBytes == all.Sum(file => file.Bytes) && all.Length == files, $"live_model_counts_all_its_files ({model.Name})");
+        Check(all.All(file => file.Sha256.Length == 64 && file.Url!.Contains($"/resolve/{revision}/", StringComparison.Ordinal))
+            && all.Select(file => file.File).Distinct().Count() == files, $"live_model_files_pinned_and_distinct ({model.Name})");
+    }
+
     var live = new LiveSpeechModel(new("a", "1"), new("b", "2"), new("c", "3"), new("d", "4"));
     var init = new DictationWorkerInit("", "", "", "", null, null, [], false, -1, 1, 300, Live: live);
     Check(DictationFraming.DecodeInit(DictationFraming.EncodeInit(init)).Live == live, "live_model_travels_to_the_voice_process");
+    var tiny = new TinySpeechModel(new("a", "1"), new("b", "2"));
+    Check(DictationFraming.DecodeInit(DictationFraming.EncodeInit(init with { Live = null, Tiny = tiny })) is { Live: null } arrived && arrived.Tiny == tiny, "tiny_model_travels_to_the_voice_process");
+    Check(init.WritesLive && (init with { Live = null, Tiny = tiny }).WritesLive && !(init with { Live = null }).WritesLive, "both_engines_write_live_and_whisper_does_not");
+
+    var steady = new SteadyWords();
+    long at = 0;
+    string Shown(string heard, int more = SteadyWords.Between) => string.Join(' ', steady.Show(heard.Split(' ', StringSplitOptions.RemoveEmptyEntries), at += more));
+    Check(Shown("abre pos") == "abre", "steady_the_first_word_shows_at_once");
+    Check(Shown("Abre Spotify") == "Abre", "steady_a_word_waits_until_it_is_heard_twice");
+    Check(Shown("Abre Spotify", 1600) == "Abre", "steady_the_same_answer_again_is_not_another_hearing");
+    Check(Shown("Abre Spotify", 3520) == "Abre Spotify", "steady_heard_twice_it_shows");
+    Check(Shown("Sobre Spotify y") == "Abre Spotify", "steady_what_shows_does_not_change_for_one_hearing");
+    Check(Shown("Abre Spotify y pon") == "Abre Spotify", "steady_and_it_goes_on_from_there");
+    Check(Shown("Abre Spotify y pon música") == "Abre Spotify y pon", "steady_several_words_at_once");
+    Check(Shown("Abre YouTube y pon música") == "Abre Spotify y pon" && Shown("Abre YouTube y ponme música") == "Abre YouTube y ponme", "steady_a_correction_shows_when_heard_twice_and_takes_no_words_away");
+    Check(Shown("") == "Abre YouTube y ponme", "steady_nothing_heard_takes_nothing_away");
 }
 
 // ============================================================================
@@ -645,11 +678,90 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     Check(Heard("abre es potifai", "Abre Spotify.") == "Abre Spotify.", "again_the_order_it_heard_wins");
     Check(Heard("abre Spotify", "Ahora es por ti.") == "abre Spotify", "again_an_order_is_not_lost_to_a_made_up_phrase");
     Check(Heard("busca a natalia la fourcade", "Busca a Natalia Lafourcade.") == "Busca a Natalia Lafourcade.", "again_names_are_corrected");
-    Check(Heard("contrato de la renta", "Gracias por ver el video.") == "contrato de la renta", "again_a_phrase_from_noise_is_not_believed");
-    Check(Heard("", "Abre Spotify.") == "" && Heard("fotos de la playa", " ") == "fotos de la playa" && Heard("fotos", null!) == "fotos", "again_without_one_of_them_the_live_one_counts");
+    // The worse the live one hears, the less both look alike.
+    Check(Heard("su volumen atento", "Sube el volumen al sesenta.") == "Sube el volumen al sesenta." && Heard("mañate a disocia la tierra", "Mañana te aviso si cierra.") == "Mañana te aviso si cierra.", "again_the_careful_one_counts_though_they_look_different");
+    Check(Heard("cuánto es doscientos cuarenta por doce", "¿Cuánto es 240 por 12?") == "¿Cuánto es 240 por 12?", "again_figures_are_not_another_phrase");
+    Check(Heard("", "Abre Spotify.") == "Abre Spotify.", "again_what_only_the_careful_one_heard_counts");
+    Check(Heard("", "...") == "" && Heard("fotos de la playa", " ") == "fotos de la playa" && Heard("fotos", null!) == "fotos", "again_without_one_of_them_the_live_one_counts");
     var model = ModelCatalog.CarefulHearing;
     var files = new[] { model }.Concat(model.Parts).ToArray();
     Check(files.All(file => file.Sha256.Length == 64 && file.Url!.StartsWith("https://", StringComparison.Ordinal) && !file.Url.Contains("/main/", StringComparison.Ordinal)) && files.Select(file => file.File).Distinct().Count() == 3 && files.All(file => file.Bytes <= model.Bytes), "again_model_files_pinned_and_the_largest_shows_progress");
+}
+
+// ============================================================================
+// 12. «Hey Scout» over a song: what the computer plays is taken away from the microphone
+// ============================================================================
+{
+    const int rate = 16000, seconds = 14;
+    var chance = new Random(7);
+    float Noise() => (float)(chance.NextDouble() + chance.NextDouble() - 1);
+    float[] song = new float[rate * seconds], room = new float[1600];
+    float low = 0;
+    for (int i = 0; i < song.Length; i++) song[i] = (low = (.9f * low) + (.1f * Noise())) * (.6f + (.4f * MathF.Sin(i * .0008f)));
+    room[500] = .8f;
+    for (int i = 501; i < room.Length; i++) room[i] = Noise() * .15f * MathF.Exp(-(i - 500) / 250f);
+    // It stops for two seconds, when Windows gives nothing, and begins again.
+    Array.Clear(song, rate * 6, rate * 2);
+    float[] voice = new float[song.Length], heard = new float[song.Length], jumped = new float[song.Length];
+    for (int at = rate * 11, i = 0; i < rate; i++) voice[at + i] = MathF.Sin(i * .09f) * .05f * MathF.Sin(i * MathF.PI / rate);
+    for (int i = 0; i < heard.Length; i++)
+    {
+        float Echo(int later)
+        {
+            float echo = 0;
+            for (int d = 500; d < room.Length && d + later <= i; d++) echo += song[i - d - later] * room[d];
+            return echo;
+        }
+
+        // After the pause the same sound comes nine samples later, as Windows does.
+        float noise = Noise() * .0005f;
+        heard[i] = Echo(i >= rate * 7 ? 9 : 0) + voice[i] + noise;
+        // A computer that chokes: ten milliseconds are lost in the middle of the song, and later they come back.
+        jumped[i] = i < rate * 4 ? heard[i] : Echo(i < rate * 9 ? -160 : 27) + voice[i] + noise;
+    }
+
+    float[] Run(bool told, bool busy = false, float[]? microphone = null)
+    {
+        var canceller = new PlaybackCanceller();
+        var late = new Random(3);
+        List<float> clean = [];
+        int givenMicrophone = 0, givenSong = 0;
+        for (int i = 0; i < song.Length; i += 160)
+        {
+            // With the computer busy, twice every second what plays arrives up to 150 ms late, all at once.
+            for (; told && givenSong <= i && !(busy && i % (rate / 2) < 2400); givenSong += 160)
+            {
+                bool quiet = givenSong >= rate * 6 && givenSong < rate * 8;
+                if (!quiet) canceller.Play(song.AsSpan(givenSong, 160), 100 + ((givenSong + (late.NextDouble() * 12)) / rate));
+            }
+
+            // The microphone arrives in pieces of 50 ms, up to 15 ms late.
+            if (i + 160 - givenMicrophone < 800) continue;
+            clean.AddRange(canceller.Hear((microphone ?? heard).AsSpan(givenMicrophone, 800), 100 + ((i + 160) / (double)rate) + (late.NextDouble() * .015)));
+            givenMicrophone += 800;
+        }
+
+        return [.. clean];
+    }
+
+    double Left(float[] clean, double from, double to)
+    {
+        double left = 0, was = 0;
+        for (int i = (int)(from * rate); i < (int)(to * rate); i++) { left += clean[i] * clean[i]; was += heard[i] * heard[i]; }
+        return 10 * Math.Log10(left / was);
+    }
+
+    float[] without = Run(told: true), untouched = Run(told: false);
+    Check(Left(without, 4, 5.8) < -12, $"song_is_taken_away ({Left(without, 4, 5.8):0.0} dB)");
+    Check(Left(without, 10, 11) < -12, $"song_is_taken_away_after_a_pause ({Left(without, 10, 11):0.0} dB)");
+    float[] busy = Run(told: true, busy: true);
+    Check(Left(busy, 4, 5.8) < -12 && Left(busy, 10, 11) < -12, $"song_is_taken_away_with_the_computer_busy ({Left(busy, 4, 5.8):0.0} dB, {Left(busy, 10, 11):0.0} dB)");
+    float[] moved = Run(told: true, microphone: jumped);
+    Check(Left(moved, 4.4, 5.8) < -12 && Left(moved, 9.4, 11) < -12, $"song_that_jumps_is_followed_at_once ({Left(moved, 4.4, 5.8):0.0} dB, {Left(moved, 9.4, 11):0.0} dB)");
+    double same = 0, own = 0, given = 0;
+    for (int i = rate * 11; i < rate * 12; i++) { same += without[i] * voice[i]; own += voice[i] * voice[i]; given += without[i] * without[i]; }
+    Check(same / Math.Sqrt(own * given) > .9 && same / own is > .8 and < 1.2, $"voice_over_the_song_stays ({same / Math.Sqrt(own * given):0.00}, {same / own:0.00})");
+    Check(untouched.AsSpan().SequenceEqual(heard.AsSpan(0, untouched.Length)) && untouched.Length > heard.Length - 1100, "with_nothing_playing_the_microphone_is_not_touched");
 }
 
 Console.WriteLine($"Scout.Dictation.Checks: {passed}/{passed} passed.");
