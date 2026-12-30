@@ -69,7 +69,19 @@ internal static partial class Program
             await inside.Start().WaitAsync(limit);
             var core=((CoreWebView2Controller)Get(inside,"controller")!).CoreWebView2;
             Check((await core.CookieManager.GetCookiesAsync(site)).Any(cookie=>cookie.Name=="session"&&cookie.Value=="open"),"signing in once is enough for the large panel and the small window");
+            // What the place where the account signs in had kept has to go too, not only what the page had.
+            const string door="login.scout-probe.invalid",kept="document.cookie='trace=1;path=/;secure';localStorage.setItem('account','open');localStorage.length";
+            const string look="location.host+localStorage.length+document.cookie";
+            async Task Visit()
+            {
+                Serve(core,door);
+                await Until(async()=>(await core.ExecuteScriptAsync(look)).StartsWith("\""+door)&&await core.ExecuteScriptAsync("document.title")=="\"Prueba\"","the page where the account signs in",()=>core.ExecuteScriptAsync(look));
+            }
+            await Visit();
+            Check(await core.ExecuteScriptAsync(kept)=="1","signing in leaves something in its own site");
             Check(await inside.Erase(["scout-probe.invalid"]).WaitAsync(limit),"turning a page off erases its session");
+            await Visit();
+            Check(await core.ExecuteScriptAsync(look)==$"\"{door}0\"","and what the place where it signs in had kept");
         }
         finally{small.Finish();}
 
@@ -132,6 +144,7 @@ internal static partial class Program
             }
             finally{talk.Finish();}
             await CheckOpening(window,folder.FullName,limit,Until);
+            await CheckAhead(window,limit,Until);
         }
         finally
         {
@@ -195,6 +208,32 @@ internal static partial class Program
             Check(inside.Back(),"there is a page to go back to");
             await until(()=>Task.FromResult(opening),"back to a page that loads again, it is opening and not empty",()=>Task.FromResult(inside.State.ToString()));
             Check(took>=Scout.PageCalm.Longest-TimeSpan.FromSeconds(1)&&took<Scout.PageCalm.Longest+TimeSpan.FromSeconds(8),$"a page that never finishes is shown at the limit ({took.TotalSeconds:0.0} s)");
+        }
+        finally{open.Finish();}
+    }
+
+    /// <summary>A page of music loads behind its welcome, unseen, and having loaded is not having been in it.</summary>
+    static async Task CheckAhead(Scout.MainWindow window,TimeSpan limit,Func<Func<Task<bool>>,string,Func<Task<string>>?,Task> until)
+    {
+        var page=new WebWidgetDescriptor("apple-music-web","Apple Music","https://scout-ahead.invalid/","music",WebWidgetCatalog.DefaultUnloadAfterIdleSeconds,true);
+        var open=(Scout.WebWidgetWindow)Call(window,"WebWindowFor",page)!;
+        try
+        {
+            void Open()=>open.Open(null,System.Windows.Media.Brushes.Black,1);
+            Open();
+            Check((bool)Get(open,"welcoming")!,"a page of music starts with its welcome");
+            var inside=(Scout.WebWidgetPage)Get(open,"page")!;
+            await until(()=>Task.FromResult(inside.Started),"the page loads behind the welcome",()=>Task.FromResult($"paused {Scout.WebWidgetPage.Paused}, visible {open.IsVisible}"));
+            await inside.Start().WaitAsync(limit);
+            Check(!IsWindowVisible(inside.Handle),"and is not seen yet");
+            open.Leave(atOnce:true);
+            Check(!((CoreWebView2Controller)Get(inside,"controller")!).IsVisible,"closing the welcome puts it to sleep");
+            Open();
+            Check((bool)Get(open,"welcoming")!&&ReferenceEquals(Get(open,"page"),inside),"opened again it is still the welcome, with the same page behind");
+            Call(open,"Enter",(object?)null);
+            Check(((CoreWebView2Controller)Get(inside,"controller")!).IsVisible,"going in uses the page that was loading");
+            open.Leave(atOnce:true);Open();
+            Check(!(bool)Get(open,"welcoming")!,"and once the user has been in it, it opens as it was left");
         }
         finally{open.Finish();}
     }

@@ -13,7 +13,8 @@ internal sealed partial class WebWidgetWindow
     const double WelcomeWidth=400;
     MusicWelcome? welcome;
     bool HasWelcome=>welcome is not null||events is not null;
-    bool welcoming;
+    /// <summary>With the welcome on screen, and whether the page behind it is only there in case it is wanted.</summary>
+    bool welcoming,unasked;
     /// <summary>Of the glass around the welcome.</summary>
     Size cover;
 
@@ -84,16 +85,31 @@ internal sealed partial class WebWidgetWindow
     void ChooseWelcome(string? address)
     {
         // A calendar is asked what comes next each time; its page may already be there only to watch for notices.
-        bool wanted=HasWelcome&&address is null&&!signingIn&&(welcoming||events is not null||page?.Started!=true);
+        bool wanted=HasWelcome&&address is null&&!signingIn&&(welcoming||events is not null||!PageUsed);
         SetWelcoming(wanted);
         if(wanted)FitWelcome();else FitPageSize();
+    }
+
+    /// <summary>It is there because the user has been in it.</summary>
+    bool PageUsed=>page?.Started==true&&!unasked;
+
+    /// <summary>Whoever asks for a page of music and sees its welcome is probably going in: it loads meanwhile. A calendar already says
+    /// in the welcome what most come to see.</summary>
+    void LoadAhead()
+    {
+        if(!welcoming||welcome is null||page is null||page.Started)return;
+        unasked=true;
+        double scale=Scale;
+        page.PlaceAway((int)((PageSize.Width-WebWidgetState.Sides)*scale),(int)((PageSize.Height-WebWidgetState.Above)*scale));
+        page.StartAhead();
+        if(!page.Started)unasked=false;
     }
 
     void SetWelcoming(bool on)
     {
         DropPicture();
         welcoming=glass.Cards=on;
-        frame.ShowWelcome(on,left:page?.Started==true);
+        frame.ShowWelcome(on,left:PageUsed);
         foreach(var grip in grips)grip.Visibility=on?Visibility.Collapsed:Visibility.Visible;
         Listen();Glance();
     }
@@ -130,6 +146,7 @@ internal sealed partial class WebWidgetWindow
     {
         if(gone||!welcoming||closing>=0||page is null)return;
         double title=frame.TitleAt;
+        unasked=false;
         SetWelcoming(false);
         sizes.MarkOpened(Page.Id);
         if(IsVisible&&ScoutMotion.Enabled){TurnTo(PageSize,cross:true);SlideTitle(title);}

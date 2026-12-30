@@ -124,7 +124,7 @@ internal sealed partial class WebWidgetPage : IDisposable
             if(WebNap.Rings(page))await made.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(WebNap.NoticeScriptFor(page));
             if(disposed||!ReferenceEquals(controller,made))return;
             Fit();
-            made.IsVisible=awake;
+            made.IsVisible=awake||preparing;
             made.CoreWebView2.Navigate(wanted??page.Url);
         }
         catch(Exception error) when(error is COMException or InvalidOperationException or IOException or UnauthorizedAccessException or WebView2RuntimeNotFoundException)
@@ -502,7 +502,7 @@ internal sealed partial class WebWidgetPage : IDisposable
         }
         if(!sleep)return;
         if(awake)used=DateTime.UtcNow;
-        awake=false;entry.Stop();
+        awake=preparing=false;entry.Stop();
         Rest();
         Tolerate(()=>{if(controller is not null)controller.IsVisible=false;});
         Sleep().Observe("web-widget-sleep");
@@ -514,6 +514,24 @@ internal sealed partial class WebWidgetPage : IDisposable
         if(announces){nap.Interval=WebNap.Every(DateTime.UtcNow-used);nap.Start();return;}
         idle.Interval=QuietNow().Next;
         idle.Start();
+    }
+
+    /// <summary>Loads behind the welcome, so it is there when it is asked for. It is not used yet: closing the welcome puts it to sleep,
+    /// and it leaves like any other.</summary>
+    internal void StartAhead()
+    {
+        if(disposed||Paused||starting is not null)return;
+        preparing=true;
+        Start().Observe("web-widget-ahead");
+    }
+
+    /// <summary>It draws itself out of sight, which many pages need to be whole, and stops drawing once it is.</summary>
+    bool preparing;
+    void Prepared()
+    {
+        if(!preparing)return;
+        preparing=false;
+        if(!awake)Tolerate(()=>{if(controller is not null)controller.IsVisible=false;});
     }
 
     /// <summary>Loads it out of sight, long enough to say whether it has news, and puts it to sleep.</summary>
