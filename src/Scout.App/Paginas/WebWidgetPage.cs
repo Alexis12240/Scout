@@ -120,7 +120,8 @@ internal sealed partial class WebWidgetPage : IDisposable
             if(disposed||!ReferenceEquals(controller,made))return;
             await AllowNotices(made.CoreWebView2);
             if(disposed||!ReferenceEquals(controller,made))return;
-            await made.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(WebNap.NoticeScript);
+            // The pages where an account signs in may take a browser with something changed for one that is not to be trusted.
+            if(WebNap.Rings(page))await made.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(WebNap.NoticeScriptFor(page));
             if(disposed||!ReferenceEquals(controller,made))return;
             Fit();
             made.IsVisible=awake;
@@ -242,14 +243,27 @@ internal sealed partial class WebWidgetPage : IDisposable
             await Start();
             if(controller?.CoreWebView2 is not {} core)return false;
             // With the page still there it could write its session again.
-            core.Stop();core.Navigate("about:blank");
+            await GoBlank(core);
             var cookies=core.CookieManager;
-            foreach(var cookie in await cookies.GetCookiesAsync(null))if(WebSession.Owns(sites,cookie.Domain))cookies.DeleteCookie(cookie);
-            string origin=new Uri(page.Url).GetLeftPart(UriPartial.Authority);
-            await core.CallDevToolsProtocolMethodAsync("Storage.clearDataForOrigin",System.Text.Json.JsonSerializer.Serialize(new{origin,storageTypes="all"}));
+            var hosts=new List<string>();
+            foreach(var cookie in await cookies.GetCookiesAsync(null))if(WebSession.Owns(sites,cookie.Domain)){hosts.Add(cookie.Domain);cookies.DeleteCookie(cookie);}
+            // Half of a session left behind is worse than none: the site finds what it kept of an account that is no longer there.
+            foreach(string origin in WebSession.Origins(page.Url,sites,hosts))
+                await core.CallDevToolsProtocolMethodAsync("Storage.clearDataForOrigin",System.Text.Json.JsonSerializer.Serialize(new{origin,storageTypes="all"}));
             return !(await cookies.GetCookiesAsync(null)).Any(cookie=>WebSession.Owns(sites,cookie.Domain));
         }
         catch(Exception error) when(error is COMException or InvalidOperationException or ObjectDisposedException or ArgumentException){FailureLog.RecordTolerated(error,"web-widget-erase");return false;}
+    }
+
+    static async Task GoBlank(CoreWebView2 core)
+    {
+        const string blank="about:blank";
+        var gone=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Ended(object? sender,CoreWebView2NavigationCompletedEventArgs e){if(core.Source==blank)gone.TrySetResult();}
+        core.NavigationCompleted+=Ended;
+        try{core.Stop();core.Navigate(blank);await gone.Task.WaitAsync(TimeSpan.FromSeconds(3));}
+        catch(TimeoutException){}
+        finally{core.NavigationCompleted-=Ended;}
     }
 
     async Task SeeAccount()
