@@ -6,7 +6,7 @@ name: Pruebas completas
 # ya está en el traspaso y sus arreglos están en la unión.
 on:
   push:
-    branches: [ feature/cristal-integracion, feature/cristal-silencio-delante, feature/cristal-primera-palabra, feature/cristal-sin-volver-a-empezar, feature/cristal-musica-a-tiempo, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final, feature/cristal-sin-congelarse, feature/cristal-sin-congelarse-2, feature/cristal-version-2, feature/cristal-capsula, feature/cristal-significado-mas, feature/cristal-un-servicio-a-la-vez, feature/cristal-fluidez, feature/cristal-flujos-y-escalas, feature/cristal-temporizador-pantalla, feature/cristal-aviso-con-resultados-2, feature/cristal-lanzar-avisos, feature/cristal-ordenes-escritas, feature/cristal-capitulos, feature/cristal-ideas-apple, feature/cristal-temporizador-abajo, feature/cristal-atajos, feature/cristal-escucha, feature/cristal-pedir-cancion, feature/cristal-oido, feature/cristal-segundo-oido, feature/cristal-ventanita-crece, feature/cristal-musica-nota, feature/cristal-musica-otros, feature/cristal-carpetas, feature/cristal-whatsapp-completo, feature/cristal-detalles-fluidez, feature/cristal-abrir-sin-esperar, feature/cristal-tecla-windows, feature/cristal-musica-chrome, feature/cristal-ventanas-por-nombre, feature/cristal-tal-vez-querias, feature/cristal-tecla-voz, feature/cristal-musica-siempre, feature/cristal-voz-con-musica, feature/cristal-nivel-de-voz ]
+    branches: [ feature/cristal-integracion, feature/cristal-silencio-delante, feature/cristal-primera-palabra, feature/cristal-sin-volver-a-empezar, feature/cristal-musica-a-tiempo, feature/cristal-tres-funciones, feature/cristal-pedir-musica, feature/cristal-version-final, feature/cristal-sin-congelarse, feature/cristal-sin-congelarse-2, feature/cristal-version-2, feature/cristal-capsula, feature/cristal-significado-mas, feature/cristal-un-servicio-a-la-vez, feature/cristal-fluidez, feature/cristal-flujos-y-escalas, feature/cristal-temporizador-pantalla, feature/cristal-aviso-con-resultados-2, feature/cristal-lanzar-avisos, feature/cristal-ordenes-escritas, feature/cristal-capitulos, feature/cristal-ideas-apple, feature/cristal-temporizador-abajo, feature/cristal-atajos, feature/cristal-escucha, feature/cristal-pedir-cancion, feature/cristal-oido, feature/cristal-segundo-oido, feature/cristal-ventanita-crece, feature/cristal-musica-nota, feature/cristal-musica-otros, feature/cristal-carpetas, feature/cristal-whatsapp-completo, feature/cristal-detalles-fluidez, feature/cristal-abrir-sin-esperar, feature/cristal-tecla-windows, feature/cristal-musica-chrome, feature/cristal-ventanas-por-nombre, feature/cristal-tal-vez-querias, feature/cristal-tecla-voz, feature/cristal-musica-siempre, feature/cristal-voz-con-musica, feature/cristal-nivel-de-voz, feature/cristal-registro ]
   workflow_dispatch:
 
 permissions:
@@ -136,6 +136,11 @@ jobs:
         if: always()
         timeout-minutes: 4
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --quiet-engine
+      # Lo que Scout mide de sí mismo mientras se usa: que llegue completo y sin nada privado.
+      - name: What Scout measures of itself
+        if: always()
+        timeout-minutes: 4
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --measures
       # La lista abierta se actualiza sola cuando un archivo cambia, también con resultados por significado.
       - name: Open list follows the files
         if: always()

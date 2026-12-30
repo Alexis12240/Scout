@@ -2063,6 +2063,10 @@ public static partial class UiStrings
     public static readonly UiString FramesLine=S("Frames.Line","{0}: {1} cuadros por segundo · 95 de cada 100 en {6} ms · {7} % pierden su turno · {2} % tarde · {3} tropiezos · el peor, {4} ms · {5} s","{0}: {1} frames per second · 95 in 100 within {6} ms · {7} % miss their turn · {2} % late · {3} stumbles · worst {4} ms · {5} s");
     public static readonly UiString FramesGlass=S("Frames.Glass","Cristal: el fondo llega en {0} ms, {1} cuadros · en reposo, {2} fondos nuevos en {3} s","Glass: the background arrives in {0} ms, {1} frames · at rest, {2} new backgrounds in {3} s");
     public static readonly UiString FramesNone=S("Frames.None","Fluidez: todavía sin datos","Smoothness: no data yet");
+    public static readonly UiString LogSave=S("Log.Save","Guardar registro","Save log");
+    public static readonly UiString LogSaveHint=S("Log.SaveHint","Cuánto tarda y cuánta memoria usa Scout. No lleva lo que escribes, dices o abres.","How long Scout takes and how much memory it uses. It has nothing of what you type, say or open.");
+    public static readonly UiString LogSaved=S("Log.Saved","Registro guardado en Descargas","Log saved in Downloads");
+    public static readonly UiString LogShow=S("Log.Show","Ver","Show");
     public static readonly UiString StatusCopyReport=S("Status.CopyReport","Copiar informe","Copy report");
     public static readonly UiString UpdateSee=S("Update.See","Ver","View");
     public static readonly UiString CleanupSendMany=S("Cleanup.SendMany","Mandar {0} archivos a la papelera","Move {0} files to the Recycle Bin");

@@ -199,6 +199,7 @@ public partial class MainWindow : Window
             if(IsVisible)
             {
                 QueueBackdropRefresh();
+                PerformanceSampler.Look(visible:true);
                 if(statusDirtyWhileHidden)UpdateStatusNow();
                 if(webVisible)ResumeBrowserAndCancelTeardown();
                 UpdatePlayingBars();
@@ -209,6 +210,7 @@ public partial class MainWindow : Window
                 StopPlayingBars(rest:true);
                 pendingSelectAllRevision=0;actionPanel?.Close();widgetsPanel?.Leave(atOnce:true);if(previewOpen)ClosePreview();thumbnailCache=null;thumbnailPath=null;
                 SuspendBrowserAndScheduleTeardown();
+                MeasureHiding();
             }
         };
         Closing+=(_,e)=>{if(!exiting){e.Cancel=true;pendingSelectAllRevision=0;SaveBounds();Hide();}};
@@ -227,6 +229,7 @@ public partial class MainWindow : Window
     {
         long showStarted=System.Diagnostics.Stopwatch.GetTimestamp();
         CancelBackgroundBootGrace();FinishHiddenPreparation();
+        bool wasAway=!IsVisible;
         var target=Native.Capture();if(Native.ValidExternal(target))previous=target;
         long activation=++shortcutActivationRevision;
         startupVisibilityRequested=true;ShowActivated=true;
@@ -282,7 +285,10 @@ public partial class MainWindow : Window
         {
             Dispatcher.BeginInvoke(DispatcherPriority.Render,new Action(()=>
             {
-                if(!exiting)searchTelemetry.RecordShowWindow(showSyncMs,System.Diagnostics.Stopwatch.GetElapsedTime(showStarted).TotalMilliseconds);
+                if(exiting)return;
+                double paintMs=System.Diagnostics.Stopwatch.GetElapsedTime(showStarted).TotalMilliseconds;
+                searchTelemetry.RecordShowWindow(showSyncMs,paintMs);
+                if(wasAway)MeasureOpening(showSyncMs,paintMs);
             }));
         }
         else searchTelemetry.RecordShowWindow(showSyncMs);
@@ -299,7 +305,7 @@ public partial class MainWindow : Window
     async Task ExitScoutCore()
     {
         if(exiting)return;
-        SaveBounds();exiting=true;
+        SaveBounds();exiting=true;MeasureFrames();
         CancelDictationSynchronously();
         DisposeVoiceAndWidgetServices();
         DisposeLiquidGlassShell();
@@ -1747,8 +1753,13 @@ public partial class MainWindow : Window
         still??=()=>string.Equals(QueryBox.Text.Trim(),utterance.Trim(),StringComparison.Ordinal);
         try
         {
-            if(TryWidgetOrder(utterance)||TryTimerOrder(utterance)||TrySongOrder(utterance))return;
+            long said=System.Diagnostics.Stopwatch.GetTimestamp();
+            void Understood(string how,string? detail=null)=>PerformanceLog.Add("understood",how,System.Diagnostics.Stopwatch.GetElapsedTime(said).TotalMilliseconds,detail);
+            if(TryWidgetOrder(utterance)){Understood("order");return;}
+            if(TryTimerOrder(utterance)){Understood("timer");return;}
+            if(TrySongOrder(utterance)){Understood("song");return;}
             var intent=await EnsureVoiceIntentEngine().ResolveAsync(utterance,CancellationToken.None).ConfigureAwait(false);
+            Understood(intent.Action.ToString(),intent.Level.ToString());
             if(exiting||Dispatcher.HasShutdownStarted)return;
             _=Dispatcher.BeginInvoke(new Action(()=>
             {

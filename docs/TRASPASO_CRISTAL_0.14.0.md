@@ -538,6 +538,19 @@ Hecho en `feature/cristal-carpetas`: solo se mueven archivos y se corrigen rutas
 
 `Scout.Core` usa los mismos nombres y añade `Trabajo` (turnos y reparto en segundo plano), `Documentos`, `Pdf`, `Multimedia`, `Indice/Ntfs`, `Textos` y `Sistema`.
 
+## El registro de rendimiento (30 de diciembre): en `feature/cristal-registro`, sin unir y sin verse en la laptop
+
+Alexis usa Scout un día entero y entrega un solo archivo: Ajustes, Estado, «Guardar registro». Todo se queda en su PC; Scout no lo envía.
+
+- `PerformanceLog` (Scout.Core) escribe una línea por suceso en `rendimiento/AAAA-MM-DD-NNN.jsonl`, dentro del perfil. Junta lo de 10 s para no despertar el disco, guarda 14 días y 40 MB como mucho, y 1200 sucesos de cada clase por hora.
+- **Sin datos privados por su forma:** nombre, dos palabras fijas del código y números. Nunca texto escrito o dicho, archivos, direcciones ni nombres de aplicaciones. Un suceso nuevo usa `PerformanceLog.Add` o `Time` con palabras fijas.
+- Solo lo enciende `App.OnStartup`: los procesos auxiliares y las pruebas no miden.
+- **Qué mide:** arranque y cierre; cada apertura hasta que se ve; la tecla Windows y la cápsula que escucha (pedida, dibujada, si de verdad estaba a la vista y cuándo se fue); dictado, «Hey Scout» y órdenes, sin lo que se dijo; búsquedas por etapa; vista previa y páginas; motor de significado; cuadros por segundo de cada uso; pausas de la ventana desde 100 ms; fallos; suspensión.
+- **Fugas:** `PerformanceSampler` anota cada minuto a la vista y cada cinco oculto la memoria propia, el procesador, los identificadores y la memoria de la tarjeta (`Total Committed`), de la ventana y de cada auxiliar por su función.
+- El archivo lleva también `resumen.txt` y los registros de fallos que ya existían, sin carpetas ni nombres de programas.
+- Un arranque sin `end` se cerró de golpe.
+- Pruebas: `Scout.Observability.Checks` y `Scout.Startup.Checks -- --measures` (Windows).
+
 ## Dónde está todo
 
 | Rama | Qué es |

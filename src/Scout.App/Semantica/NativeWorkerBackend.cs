@@ -124,6 +124,7 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
             await NativeWorkerProtocol.Write(process.StandardInput.BaseStream, new NativeWorkerRequest(1, "initialize", options, Verified: verified), deadline.Token).ConfigureAwait(false);
             var response = await NativeWorkerProtocol.Read<NativeWorkerResponse>(process.StandardOutput.BaseStream, deadline.Token).ConfigureAwait(false);
             Validate(response); startup = watch.Elapsed;
+            PerformanceLog.Add("engine", "meaning", startup.TotalMilliseconds, interactiveQuery ? "asked" : "ahead");
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested && !lifetime.IsCancellationRequested)
         {

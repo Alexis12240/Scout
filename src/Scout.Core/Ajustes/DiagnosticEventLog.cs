@@ -124,6 +124,11 @@ public static class DiagnosticEventLog
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(directory);
+        // Freezes are measured where they are seen, the short ones too. The component goes unsaid: it may be the
+        // program that was using the microphone.
+        if (entry.Origin != "ui-stall")
+            PerformanceLog.Add(entry.Origin, entry.Transition, entry.ElapsedMs, entry.ReasonCode,
+                ("processed", entry.ProcessedCount), ("pending", entry.PendingCount), ("retained", entry.RetainedCount), ("blocked", entry.BlockedCount));
         if (Interlocked.Increment(ref sessionRecords) > MaxRecordsPerSession)
         {
             return Task.FromResult(false);

@@ -1559,6 +1559,14 @@ K	Legal.TextsFailed	es-MX	No se pudo abrir la carpeta de licencias
 K	Legal.TextsFailed	en-US	The licenses folder could not be opened
 K	Legal.Title	es-MX	Términos, privacidad y licencias
 K	Legal.Title	en-US	Terms, privacy and licenses
+K	Log.Save	es-MX	Guardar registro
+K	Log.Save	en-US	Save log
+K	Log.SaveHint	es-MX	Cuánto tarda y cuánta memoria usa Scout. No lleva lo que escribes, dices o abres.
+K	Log.SaveHint	en-US	How long Scout takes and how much memory it uses. It has nothing of what you type, say or open.
+K	Log.Saved	es-MX	Registro guardado en Descargas
+K	Log.Saved	en-US	Log saved in Downloads
+K	Log.Show	es-MX	Ver
+K	Log.Show	en-US	Show
 K	Media.AsrEnginesUnavailable	es-MX	Motores de transcripción no disponibles: {0}
 K	Media.AsrEnginesUnavailable	en-US	Transcription engines unavailable: {0}
 K	Media.AtInstant	es-MX	 · instante {0} s
