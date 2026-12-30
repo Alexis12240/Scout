@@ -229,6 +229,12 @@ public static partial class AssistantIntentResolver
             return null;
         }
 
+        // What is of Scout goes before the page of Windows with the same name.
+        if (ScoutPlaces.Find(trimmed) is { } place)
+        {
+            return new AssistantIntent(AssistantIntentKind.Command, place.Command);
+        }
+
         if (TryResolveQuickToggle(tokens) is { } toggleIntent)
         {
             return toggleIntent;
@@ -698,6 +704,11 @@ public static partial class AssistantIntentResolver
     static AssistantIntent? TryResolveSettingsAndFolders(List<string> tokens)
     {
         var meaningful = StripFillers(tokens);
+        // That is how Windows calls its own.
+        if (meaningful is ["configuracion"] or ["settings"])
+        {
+            return new AssistantIntent(AssistantIntentKind.Command, "settings");
+        }
         if (meaningful.Count < 2 || meaningful.Count > 4)
         {
             return null;
@@ -712,7 +723,7 @@ public static partial class AssistantIntentResolver
 
         return subject switch
         {
-            "configuracion" or "ajustes" or "settings" or "configuracion windows" or "ajustes windows" or "windows settings"
+            "configuracion" or "settings" or "configuracion windows" or "ajustes windows" or "windows settings"
                 => new AssistantIntent(AssistantIntentKind.Command, "settings"),
             "bluetooth" or "configuracion bluetooth" or "ajustes bluetooth" or "bluetooth settings"
                 => new AssistantIntent(AssistantIntentKind.Command, "win:bluetooth"),
@@ -724,8 +735,6 @@ public static partial class AssistantIntentResolver
                 => new AssistantIntent(AssistantIntentKind.Command, "win:wifi"),
             "red" or "redes" or "network" or "network settings" or "configuracion red"
                 => new AssistantIntent(AssistantIntentKind.Command, "win:network"),
-            "almacenamiento" or "storage" or "storage settings"
-                => new AssistantIntent(AssistantIntentKind.Command, "win:storage"),
             "energia" or "bateria" or "power" or "battery" or "power settings" or "battery settings"
                 => new AssistantIntent(AssistantIntentKind.Command, "win:power"),
             "aplicaciones" or "apps settings" or "installed apps"

@@ -549,6 +549,10 @@ K	Command.scout-mode-maximum.Detail	es-MX	Rampa rápida y máximo rendimiento de
 K	Command.scout-mode-maximum.Detail	en-US	Fast ramp and full batch and I/O throughput in llama.cpp.
 K	Command.scout-mode-maximum.Title	es-MX	Activar Máximo rendimiento
 K	Command.scout-mode-maximum.Title	en-US	Enable Maximum performance
+K	Command.scout-models.Detail	es-MX	Los que escriben lo que dictas y leen tus archivos.
+K	Command.scout-models.Detail	en-US	The ones that write what you dictate and read your files.
+K	Command.scout-models.Title	es-MX	Modelos de Scout
+K	Command.scout-models.Title	en-US	Scout models
 K	Command.scout-ntfs.Detail	es-MX	Mira cómo está y dale permiso si le falta.
 K	Command.scout-ntfs.Detail	en-US	See how it is and give it permission if it needs it.
 K	Command.scout-ntfs.Title	es-MX	Lectura rápida del disco
@@ -573,6 +577,10 @@ K	Command.scout-resume.Detail	es-MX	Continuar el índice de archivos y sus actua
 K	Command.scout-resume.Detail	en-US	Continue the file index and its automatic updates.
 K	Command.scout-resume.Title	es-MX	Reanudar indexación local
 K	Command.scout-resume.Title	en-US	Resume local indexing
+K	Command.scout-search-settings.Detail	es-MX	Qué busca Scout y qué recuerda.
+K	Command.scout-search-settings.Detail	en-US	What Scout searches and remembers.
+K	Command.scout-search-settings.Title	es-MX	Ajustes de búsqueda de Scout
+K	Command.scout-search-settings.Title	en-US	Scout search settings
 K	Command.scout-semantic-cancel.Detail	es-MX	Detener el procesamiento conservando los fragmentos guardados.
 K	Command.scout-semantic-cancel.Detail	en-US	Stop processing and keep saved fragments.
 K	Command.scout-semantic-cancel.Title	es-MX	Cancelar tarea semántica
@@ -605,6 +613,14 @@ K	Command.scout-updates.Detail	es-MX	Comprobar nuevas versiones en el canal púb
 K	Command.scout-updates.Detail	en-US	Check new versions on the signed public channel.
 K	Command.scout-updates.Title	es-MX	Buscar actualizaciones de Scout
 K	Command.scout-updates.Title	en-US	Check for Scout updates
+K	Command.scout-voice.Detail	es-MX	«Hey Scout», micrófono e idioma.
+K	Command.scout-voice.Detail	en-US	“Hey Scout”, microphone, and language.
+K	Command.scout-voice.Title	es-MX	Voz y dictado de Scout
+K	Command.scout-voice.Title	en-US	Scout voice and dictation
+K	Command.scout-widget-settings.Detail	es-MX	Qué aparece en los widgets y tus páginas.
+K	Command.scout-widget-settings.Detail	en-US	What the widgets show, and your pages.
+K	Command.scout-widget-settings.Title	es-MX	Ajustes de widgets de Scout
+K	Command.scout-widget-settings.Title	en-US	Scout widget settings
 K	Command.scout-widgets.Detail	es-MX	Temporizador, lo que lees, tu equipo y tus páginas.
 K	Command.scout-widgets.Detail	en-US	Timer, what you are reading, this computer and your pages.
 K	Command.screenshot.Detail	es-MX	Abre la herramienta de recorte de Windows.
@@ -6708,6 +6724,13 @@ C	scout-mode-maximum	Category	en-US	Scout
 C	scout-mode-maximum	Detail	es-MX	Rampa rápida y máximo rendimiento de lotes e I/O en llama.cpp.
 C	scout-mode-maximum	Detail	en-US	Fast ramp and full batch and I/O throughput in llama.cpp.
 C	scout-mode-maximum	Aliases	*	maximo rendimiento rapido turbo scout  Enable Maximum performance
+C	scout-models	Title	es-MX	Modelos de Scout
+C	scout-models	Title	en-US	Scout models
+C	scout-models	Category	es-MX	Scout
+C	scout-models	Category	en-US	Scout
+C	scout-models	Detail	es-MX	Los que escriben lo que dictas y leen tus archivos.
+C	scout-models	Detail	en-US	The ones that write what you dictate and read your files.
+C	scout-models	Aliases	*	modelos descargar modelos voz dictado transcribir scout  Scout models
 C	scout-news	Title	es-MX	Novedades de la versión
 C	scout-news	Title	en-US	What's new in this version
 C	scout-news	Category	es-MX	Scout
@@ -7037,6 +7060,13 @@ C	scout-resume	Category	en-US	Scout
 C	scout-resume	Detail	es-MX	Continuar el índice de archivos y sus actualizaciones automáticas.
 C	scout-resume	Detail	en-US	Continue the file index and its automatic updates.
 C	scout-resume	Aliases	*	reanudar continuar indice indexacion local archivos scout  Resume local indexing
+C	scout-search-settings	Title	es-MX	Ajustes de búsqueda de Scout
+C	scout-search-settings	Title	en-US	Scout search settings
+C	scout-search-settings	Category	es-MX	Scout
+C	scout-search-settings	Category	en-US	Scout
+C	scout-search-settings	Detail	es-MX	Qué busca Scout y qué recuerda.
+C	scout-search-settings	Detail	en-US	What Scout searches and remembers.
+C	scout-search-settings	Aliases	*	ajustes de busqueda scout  Scout search settings
 C	scout-semantic-cancel	Title	es-MX	Cancelar tarea semántica
 C	scout-semantic-cancel	Title	en-US	Cancel semantic task
 C	scout-semantic-cancel	Category	es-MX	Scout
@@ -7093,6 +7123,20 @@ C	scout-updates	Category	en-US	Scout
 C	scout-updates	Detail	es-MX	Comprobar nuevas versiones en el canal público firmado.
 C	scout-updates	Detail	en-US	Check new versions on the signed public channel.
 C	scout-updates	Aliases	*	actualizar actualiza actualizaciones comprobar buscar version update updates check scout  Check for Scout updates
+C	scout-voice	Title	es-MX	Voz y dictado de Scout
+C	scout-voice	Title	en-US	Scout voice and dictation
+C	scout-voice	Category	es-MX	Scout
+C	scout-voice	Category	en-US	Scout
+C	scout-voice	Detail	es-MX	«Hey Scout», micrófono e idioma.
+C	scout-voice	Detail	en-US	“Hey Scout”, microphone, and language.
+C	scout-voice	Aliases	*	voz dictado hey scout ajustes hablar  Scout voice and dictation
+C	scout-widget-settings	Title	es-MX	Ajustes de widgets de Scout
+C	scout-widget-settings	Title	en-US	Scout widget settings
+C	scout-widget-settings	Category	es-MX	Scout
+C	scout-widget-settings	Category	en-US	Scout
+C	scout-widget-settings	Detail	es-MX	Qué aparece en los widgets y tus páginas.
+C	scout-widget-settings	Detail	en-US	What the widgets show, and your pages.
+C	scout-widget-settings	Aliases	*	ajustes de widgets paginas scout  Scout widget settings
 C	scout-widgets	Title	es-MX	Widgets
 C	scout-widgets	Title	en-US	Widgets
 C	scout-widgets	Category	es-MX	Scout

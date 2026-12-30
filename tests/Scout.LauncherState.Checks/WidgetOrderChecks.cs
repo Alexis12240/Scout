@@ -47,7 +47,7 @@ static class WidgetOrderChecks
             ("atrasa 15 segundos","-15"),("regresa cuarenta y cinco segundos","-45"),("retrocede 2 minutos","-120"),("skip forward 30 seconds","+30"),("go back 10 seconds","-10")})
             check(WidgetOrders.Parse(text) is {Order:WidgetOrder.Seek} jump&&jump.Value==seconds,$"command order: «{text}» moves {seconds} ({WidgetOrders.Parse(text)})");
         foreach(string text in new[]{"captura","capturas","captura 2026","captura de pago","toma","minimiza","papelera","ventana","cierra","índice","índice de precios","indice.docx","carpeta","documentos","carpeta documentos viejos",
-            "canción","canción de cuna","qué es esta canción de cuna","adelanta","adelanta la reunión","adelanta 3 días","regresa en 10 minutos","adelanta 0 segundos","adelanta muchos segundos","ajustes","color","cambia el color del texto","qué cambió","espacio","sound","skip 3 pages"})
+            "canción","canción de cuna","qué es esta canción de cuna","adelanta","adelanta la reunión","adelanta 3 días","regresa en 10 minutos","adelanta 0 segundos","adelanta muchos segundos","color","cambia el color del texto","qué cambió","espacio","sound","skip 3 pages"})
             check(WidgetOrders.Parse(text) is not {} other||!WidgetOrders.IsCommand(other.Order),$"command order: «{text}» is not one ({WidgetOrders.Parse(text)})");
 
         foreach(var (text,order,value) in new (string,WidgetOrder,string?)[]{("Hacía la papelera",WidgetOrder.Command,"recycle-empty"),("Saco un pantallazo",WidgetOrder.Command,"screenshot"),("Tómale una captura de pantalla",WidgetOrder.Command,"screenshot"),("Adelante treinta segundos",WidgetOrder.Seek,"+30"),

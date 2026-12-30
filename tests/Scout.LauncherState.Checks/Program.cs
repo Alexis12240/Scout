@@ -24,6 +24,8 @@ PlanChecks.Run(Check);
 ReminderChecks.Run(Check);
 GuessChecks.Run(Check);
 PlaceChecks.Run(Check);
+OwnPlaceChecks.Run(Check);
+MeantChecks.Run(Check);
 ResultRefreshChecks.Run(Check);
 LauncherSurfaceChecks.Run(Check);
 SearchTimingChecks.Run(Check);

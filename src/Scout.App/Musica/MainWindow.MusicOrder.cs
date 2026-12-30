@@ -27,7 +27,8 @@ public partial class MainWindow
     /// that are on. None when no song was asked for or there is nowhere to look.</summary>
     IReadOnlyList<ResultItem> CreateSongItems(string text)
     {
-        if(mode!=SearchModes.All||AskedSong(text) is not {Page:{} page} asked)return [];
+        if(AskedSong(text) is not {} asked)return CreateMeantItems(text.Trim());
+        if(mode!=SearchModes.All||asked.Page is not {} page)return [];
         var others=MusicOrder.Parse(text)?.Page is null?MusicOrder.Others(page,settings.EnabledWebWidgets):[];
         pageIcons.Load([page,..others]);
         return [Offer(page,ResultGroups.BestMatch),..others.Select(other=>Offer(other,ResultGroups.AlsoIn))];

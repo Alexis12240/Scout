@@ -17,8 +17,9 @@ internal static partial class WidgetOrders
     const int Beginning=4;
 
     /// <param name="Whole">False while only the beginning of a name has been written.</param>
+    /// <param name="Firm">False when it is only the name of something of Scout, which may also be a file.</param>
     /// <param name="Value">The command, the folder, the application or the seconds, with their sign.</param>
-    internal sealed record Asked(WidgetOrder Order,WebWidgetDescriptor? Page=null,bool Whole=true,string? Value=null);
+    internal sealed record Asked(WidgetOrder Order,WebWidgetDescriptor? Page=null,bool Whole=true,string? Value=null,bool Firm=true);
 
     const string Open=@"(?:(?:abre(?:me)?|abrir|abras|ens[e]na(?:me)?|muestra(?:me)?|mostrar|mu[e]strame|ver|ve a|ir a|entra(?:r)? a|quiero ver|open|show(?: me)?|go to) )?",
         Mine=@"(?:(?:el|la|los|las|mi|mis|the|my) )?",Song=@"(?:cancion|musica|pista|rola|tema|song|track|music)",
@@ -75,6 +76,8 @@ internal static partial class WidgetOrders
         if(text.Length>80)return Question();
         string said=Spoken(text);
         if(said.Length==0)return null;
+        // Before the rest: it is one look at a table.
+        if(ParsePlaceOfScout(text) is {} own)return own;
         foreach(var (order,says) in Phrases)if(says.IsMatch(said))return new(order);
         if(ParseCommand(Misheard(said)) is {} usual)return usual;
         if(ParseFiles(said,text) is {} files)return files;

@@ -169,7 +169,7 @@ public partial class MainWindow
     /// <summary>The order itself. While it runs, however long it takes, the capsule stays.</summary>
     async Task ObeyVoice(VoiceIntentResult intent)
     {
-        if(Guessed(intent) is {} meant){AskGuess(meant.Said,meant.Order);return;}
+        if((Guessed(intent)??await Understood(intent)) is {} meant){AskGuess(meant.Said,meant.Order);return;}
         bool mine=Talking;
         if(mine)answeringTalk=true;
         try{await RunVoiceOrder(intent);}

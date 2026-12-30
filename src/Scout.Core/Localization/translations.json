@@ -8497,6 +8497,62 @@
       "en-US": "Application, indexes, and models."
     },
     {
+      "key": "Command.scout-models.Title",
+      "field": "CommandScoutModelsTitle",
+      "scope": "Scout.Core",
+      "es-MX": "Modelos de Scout",
+      "en-US": "Scout models"
+    },
+    {
+      "key": "Command.scout-models.Detail",
+      "field": "CommandScoutModelsDetail",
+      "scope": "Scout.Core",
+      "es-MX": "Los que escriben lo que dictas y leen tus archivos.",
+      "en-US": "The ones that write what you dictate and read your files."
+    },
+    {
+      "key": "Command.scout-voice.Title",
+      "field": "CommandScoutVoiceTitle",
+      "scope": "Scout.Core",
+      "es-MX": "Voz y dictado de Scout",
+      "en-US": "Scout voice and dictation"
+    },
+    {
+      "key": "Command.scout-voice.Detail",
+      "field": "CommandScoutVoiceDetail",
+      "scope": "Scout.Core",
+      "es-MX": "«Hey Scout», micrófono e idioma.",
+      "en-US": "“Hey Scout”, microphone, and language."
+    },
+    {
+      "key": "Command.scout-search-settings.Title",
+      "field": "CommandScoutSearchTitle",
+      "scope": "Scout.Core",
+      "es-MX": "Ajustes de búsqueda de Scout",
+      "en-US": "Scout search settings"
+    },
+    {
+      "key": "Command.scout-search-settings.Detail",
+      "field": "CommandScoutSearchDetail",
+      "scope": "Scout.Core",
+      "es-MX": "Qué busca Scout y qué recuerda.",
+      "en-US": "What Scout searches and remembers."
+    },
+    {
+      "key": "Command.scout-widget-settings.Title",
+      "field": "CommandScoutWidgetSettingsTitle",
+      "scope": "Scout.Core",
+      "es-MX": "Ajustes de widgets de Scout",
+      "en-US": "Scout widget settings"
+    },
+    {
+      "key": "Command.scout-widget-settings.Detail",
+      "field": "CommandScoutWidgetSettingsDetail",
+      "scope": "Scout.Core",
+      "es-MX": "Qué aparece en los widgets y tus páginas.",
+      "en-US": "What the widgets show, and your pages."
+    },
+    {
       "key": "Command.scout-center.Title",
       "field": "CommandScoutCenterTitle",
       "scope": "Scout.Core",
