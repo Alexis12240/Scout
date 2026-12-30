@@ -42,6 +42,7 @@ internal static partial class Program
         await Task.Delay(3000);
         Check(await Pressed(apple)=="\"p.favoritas\""&&apple.IsDocumentPlayingAudio,"own music: pressed once ("+await Pressed(apple)+")");
         await Plays(apple,"pon mi playlist del gym en Apple Music","p.gym");
+        await Plays(apple,"pon algo en Apple Music","p.favoritas"); // Nothing in particular: something they like.
 
         // More than one could be, or none: it says so and plays nothing.
         Check(window.TrySongOrder("reproduce mi playlist Viaje en Apple Music")&&await until(()=>Task.FromResult(Notice().StartsWith("Hay varias playlists",StringComparison.Ordinal)),null),"own music: with two that could be, it does not choose ("+Notice()+")");
@@ -58,5 +59,6 @@ internal static partial class Program
 
         await Plays(youtube,"pon mis me gusta en YouTube Music","de-LM");
         await Plays(youtube,"reproduce mi playlist fiesta en YouTube Music","de-fiesta");
+        await Plays(youtube,"Pon algo de música en YouTube Music","de-LM");
     }
 }

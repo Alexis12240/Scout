@@ -16,6 +16,7 @@ public partial class MainWindow
         if(WidgetOrders.Parse(text) is not {} asked)return null;
         return asked.Order switch
         {
+            WidgetOrder.Play when NothingToResume(text)=>null,
             _ when WidgetOrders.IsTimer(asked.Order)=>countdown.Active?asked:null,
             _ when WidgetOrders.IsAssistant(asked.Order)=>AskedAssistant(asked),
             WidgetOrder.TurnOffCancel=>countdown.TurnsOff?asked:null,

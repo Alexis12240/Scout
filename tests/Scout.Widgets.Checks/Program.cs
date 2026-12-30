@@ -362,7 +362,7 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(MusicOrder.Parse("busca Corazón en Spotify") is { Plays: false } && MusicOrder.Parse("abre Spotify y busca Corazón") is { Plays: false }, "«busca» only looks for it");
     foreach (var text in new[] { "reproduce Corazón en Spotify", "pon a Shakira", "abre Spotify y pon Corazón", "reproduce Corazón", "Pon la cafeta Cuba en YouTube Music", "quiero escuchar Coldplay" })
         Check(MusicOrder.Parse(text) is { Plays: true }, $"«{text}» asks for it to sound");
-    foreach (var text in new[] { "", "con música de fondo", "se produce acero en México", "una factura en Spotify", "pon a cargar el celular", "toca pagar la luz", "pon música de Spotify", "reproduce el video de Shakira", "reproduce", "reproduce música", "reproduce la música", "reproduce la siguiente canción", "pon música", "pon la música en Spotify", "play", "play store", "pon Spotify", "abre Spotify",
+    foreach (var text in new[] { "", "con música de fondo", "se produce acero en México", "una factura en Spotify", "pon a cargar el celular", "toca pagar la luz", "reproduce el video de Shakira", "reproduce", "reproduce música", "reproduce la música", "reproduce la siguiente canción", "pon música", "pon la música en Spotify", "play", "play store", "pon Spotify", "abre Spotify",
         "pon el modo oscuro", "busca Noche de verano", "reproduce el video de la boda", "reproduce boda.mp4", "reproduce tacos en YouTube", "sube el volumen al 60", "presupuesto en Spotify" })
         Check(MusicOrder.Parse(text) is null, $"«{text}» does not ask for a song ({MusicOrder.Parse(text)})");
 
