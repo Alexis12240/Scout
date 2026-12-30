@@ -167,7 +167,7 @@ public partial class MainWindow
         });
         if(!tell||!Tells("machine"))return;
         bool english=EnglishLevels;
-        Say(new("WarningGlyph",english?$"Drive {state.Drive} is almost full":$"El disco {state.Drive} está casi lleno",OwnWidgets.Free(state.Free,english),english?"Settings":"Ajustes",Warns:true,Whole:true),()=>OpenWindowsSettings("ms-settings:storagesense"));
+        Say(new("WarningGlyph",english?$"Drive {state.Drive} is almost full":$"El disco {state.Drive} está casi lleno",OwnWidgets.Free(state.Free,english),english?"Storage":"Almacenamiento",Warns:true,Whole:true),()=>ShowSettings(PreferenceSection.Storage));
     }
 
     void OpenWindowsSettings(string page)

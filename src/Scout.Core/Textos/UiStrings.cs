@@ -1215,6 +1215,14 @@ public static partial class UiStrings
     public static readonly UiString CommandScoutNtfsDetail=S("Command.scout-ntfs.Detail","Mira cómo está y dale permiso si le falta.","See how it is and give it permission if it needs it.");
     public static readonly UiString CommandScoutStorageTitle=S("Command.scout-storage.Title","Almacenamiento de Scout","Scout storage");
     public static readonly UiString CommandScoutStorageDetail=S("Command.scout-storage.Detail","Aplicación, índices y modelos.","Application, indexes, and models.");
+    public static readonly UiString CommandScoutModelsTitle=S("Command.scout-models.Title","Modelos de Scout","Scout models");
+    public static readonly UiString CommandScoutModelsDetail=S("Command.scout-models.Detail","Los que escriben lo que dictas y leen tus archivos.","The ones that write what you dictate and read your files.");
+    public static readonly UiString CommandScoutVoiceTitle=S("Command.scout-voice.Title","Voz y dictado de Scout","Scout voice and dictation");
+    public static readonly UiString CommandScoutVoiceDetail=S("Command.scout-voice.Detail","«Hey Scout», micrófono e idioma.","“Hey Scout”, microphone, and language.");
+    public static readonly UiString CommandScoutSearchTitle=S("Command.scout-search-settings.Title","Ajustes de búsqueda de Scout","Scout search settings");
+    public static readonly UiString CommandScoutSearchDetail=S("Command.scout-search-settings.Detail","Qué busca Scout y qué recuerda.","What Scout searches and remembers.");
+    public static readonly UiString CommandScoutWidgetSettingsTitle=S("Command.scout-widget-settings.Title","Ajustes de widgets de Scout","Scout widget settings");
+    public static readonly UiString CommandScoutWidgetSettingsDetail=S("Command.scout-widget-settings.Detail","Qué aparece en los widgets y tus páginas.","What the widgets show, and your pages.");
     public static readonly UiString CommandScoutCenterTitle=S("Command.scout-center.Title","Centrar ventana de Scout","Center Scout window");
     public static readonly UiString CommandScoutCenterDetail=S("Command.scout-center.Detail","Centrar Scout en el área disponible de la pantalla actual.","Center Scout in the current screen's available area.");
     public static readonly UiString CommandScoutResumeTitle=S("Command.scout-resume.Title","Reanudar indexación local","Resume local indexing");

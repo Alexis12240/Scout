@@ -157,6 +157,8 @@ public static class LauncherSelection
         string? assistantCommandId = assistantIntent is { Kind: AssistantIntentKind.Command or AssistantIntentKind.QuickToggle }
             ? assistantIntent.CommandId
             : null;
+        // Half written it is offered first, and its twin of Windows below.
+        string? own = assistantCommandId ?? ScoutPlaces.Find(query)?.Command ?? ScoutPlaces.Begun(query), twin = ScoutPlaces.Twin(own);
         var (subject, openSubject) = ActionLanguageCatalog.PrepareSubjects(query);
         bool hasUses = uses.Count > 0;
         var scored = new List<(CommandSpec Command, int Score)>();
@@ -177,6 +179,8 @@ public static class LauncherSelection
                 ? 2500
                 : command.Id == assistantCommandId
                     ? 2600 + Math.Min(commandUses, 20) * 8
+                : command.Id == own || command.Id == twin
+                    ? 2400
                     : ScoutActions.Score(command, query, commandUses, scoutIntent, subject, openSubject);
             if (score == int.MinValue)
             {
@@ -205,6 +209,8 @@ public static class LauncherSelection
         var ordered = scored
             .OrderByDescending(x => x.Command.Id == assistantCommandId)
             .ThenByDescending(x => x.Command.Id == exactTool)
+            .ThenByDescending(x => x.Command.Id == own)
+            .ThenByDescending(x => x.Command.Id == twin)
             .ThenByDescending(x => isSettingsIntent && x.Command.Id.StartsWith("win:", StringComparison.Ordinal))
             .ThenByDescending(x => x.Score)
             .ThenBy(x => x.Command.Title)

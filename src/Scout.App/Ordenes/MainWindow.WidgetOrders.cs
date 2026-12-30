@@ -71,6 +71,7 @@ public partial class MainWindow
             case var _ when WidgetOrders.IsCommand(asked.Order):
                 if(DescribeCommand(asked,track) is not {} usual)return null;
                 (title,detail,icon,sure)=usual;
+                sure&=asked.Firm;
                 break;
             default:
                 (title,icon)=asked.Order switch

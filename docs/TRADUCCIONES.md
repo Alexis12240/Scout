@@ -47,9 +47,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2342 (`es-MX` / `en-US`)  
+**Total de claves sincronizadas:** 2350 (`es-MX` / `en-US`)  
 - `Scout.App`: 1923 claves
-- `Scout.Core`: 293 claves
+- `Scout.Core`: 301 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
 
@@ -1264,6 +1264,14 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Command.scout-ntfs.Detail` | `Scout.Core` | `CommandScoutNtfsDetail` | Mira cómo está y dale permiso si le falta. | See how it is and give it permission if it needs it. |
 | `Command.scout-storage.Title` | `Scout.Core` | `CommandScoutStorageTitle` | Almacenamiento de Scout | Scout storage |
 | `Command.scout-storage.Detail` | `Scout.Core` | `CommandScoutStorageDetail` | Aplicación, índices y modelos. | Application, indexes, and models. |
+| `Command.scout-models.Title` | `Scout.Core` | `CommandScoutModelsTitle` | Modelos de Scout | Scout models |
+| `Command.scout-models.Detail` | `Scout.Core` | `CommandScoutModelsDetail` | Los que escriben lo que dictas y leen tus archivos. | The ones that write what you dictate and read your files. |
+| `Command.scout-voice.Title` | `Scout.Core` | `CommandScoutVoiceTitle` | Voz y dictado de Scout | Scout voice and dictation |
+| `Command.scout-voice.Detail` | `Scout.Core` | `CommandScoutVoiceDetail` | «Hey Scout», micrófono e idioma. | “Hey Scout”, microphone, and language. |
+| `Command.scout-search-settings.Title` | `Scout.Core` | `CommandScoutSearchTitle` | Ajustes de búsqueda de Scout | Scout search settings |
+| `Command.scout-search-settings.Detail` | `Scout.Core` | `CommandScoutSearchDetail` | Qué busca Scout y qué recuerda. | What Scout searches and remembers. |
+| `Command.scout-widget-settings.Title` | `Scout.Core` | `CommandScoutWidgetSettingsTitle` | Ajustes de widgets de Scout | Scout widget settings |
+| `Command.scout-widget-settings.Detail` | `Scout.Core` | `CommandScoutWidgetSettingsDetail` | Qué aparece en los widgets y tus páginas. | What the widgets show, and your pages. |
 | `Command.scout-center.Title` | `Scout.Core` | `CommandScoutCenterTitle` | Centrar ventana de Scout | Center Scout window |
 | `Command.scout-center.Detail` | `Scout.Core` | `CommandScoutCenterDetail` | Centrar Scout en el área disponible de la pantalla actual. | Center Scout in the current screen's available area. |
 | `Command.scout-resume.Title` | `Scout.Core` | `CommandScoutResumeTitle` | Reanudar indexación local | Resume local indexing |
