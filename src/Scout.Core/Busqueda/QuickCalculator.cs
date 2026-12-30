@@ -29,7 +29,8 @@ public sealed record QuickCalculation(
 /// <summary>Bounded arithmetic and closed-table unit conversions, never a script evaluator.
 /// Comma and dot are decimal marks, except where they can only group thousands («1,250», «1.234,50»,
 /// see <see cref="SpokenSum.Plain"/>); functions separate arguments
-/// with ';'. Percent is postfix division by 100 (200*(1+10%)=220, 200+10%=200.1), and
+/// with ';'. Percent is postfix division by 100 (200*(1+10%)=220); added to or taken from a number it is
+/// that part of the number, as said aloud (200+10%=220, 200-15%=170), and
 /// "% de/% of" multiplies that fraction by the following term (15% de 200=30). Powers
 /// associate right, bind above unary minus, and every operation must produce a finite double.</summary>
 public static partial class QuickCalculator
@@ -567,16 +568,16 @@ public static partial class QuickCalculator
             Enter();
             try
             {
-                double value = Term();
+                double value = Term(out bool percents);
                 while (true)
                 {
                     if (Take('+'))
                     {
-                        value = Checked(value + Term());
+                        value = Checked(value + Share(value, ref percents));
                     }
                     else if (Take('-') || Take('−'))
                     {
-                        value = Checked(value - Term());
+                        value = Checked(value - Share(value, ref percents));
                     }
                     else
                     {
@@ -590,9 +591,23 @@ public static partial class QuickCalculator
             }
         }
 
-        double Term()
+        /// <summary>The next term; a lone percentage is that part of what comes before. «50% + 10%» has nothing before to
+        /// take a part of, and stays 60%.</summary>
+        double Share(double whole, ref bool percents)
+        {
+            double value = Term(out bool percent);
+            if (percent && !percents)
+            {
+                return Checked(whole * value);
+            }
+            percents &= percent;
+            return value;
+        }
+
+        double Term(out bool percent)
         {
             double value = Unary(out bool hadPercent);
+            percent = hadPercent;
             while (true)
             {
                 if (hadPercent && TakePercentMultiplierKeyword())
@@ -616,6 +631,7 @@ public static partial class QuickCalculator
                 {
                     return value;
                 }
+                percent = false;
             }
         }
 

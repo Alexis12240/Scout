@@ -16,7 +16,7 @@ public partial class MainWindow
         if(calculation.Status is QuickCalculationStatus.NotExpression or QuickCalculationStatus.Incomplete)return null;
         string title=calculation.Status==QuickCalculationStatus.Success?calculation.Format(CultureInfo.CurrentCulture):CalculationError(calculation.ErrorCode);
         string detail=System.Text.RegularExpressions.Regex.Replace(calculation.Expression,@"\s+"," ").Trim();
-        if(calculation.Expression.Contains('%'))detail+=UiText.Get(UiStrings.PercentDividesBy100);
+        if(calculation.Expression.Contains('%')&&!System.Text.RegularExpressions.Regex.IsMatch(detail,@"[+\-−] ?[\d.,]+ ?%"))detail+=UiText.Get(UiStrings.PercentDividesBy100);
         detail+=calculation.Status==QuickCalculationStatus.Success?UiText.Get(UiStrings.EnterCopy):UiText.Get(UiStrings.CheckExpression);
         var item=new ResultItem(new(title,"scout-calculator:"+(calculation.Status==QuickCalculationStatus.Success?calculation.InvariantText:calculation.ErrorCode.ToString()),ResultGroups.Calculator,detail,HitKinds.Calculator),ResultGroups.Calculator);
         item.SetFeedback(detail);quickCalculations.Add(item,calculation);return item;

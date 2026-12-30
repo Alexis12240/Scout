@@ -157,11 +157,11 @@ public static class SpokenSum
                     words = words[1..];
                     continue;
                 }
-                // «200 más 15 por ciento» is said of the 200.
-                if (parts is [var whole, "+" or "-"] && words.Length == 0) return asked || !spelled ? $"{whole} {parts[1]} {number}% de {whole}" : null;
-                return null;
+                // «200 más 15 por ciento» is said of the 200, and the calculator reads it so.
+                if (parts.Count == 0) return null;
+                after = "%" + after;
             }
-            if (words is ["al", "cuadrado", ..]) { after = "^2" + after; words = words[2..]; operation = true; }
+            else if (words is ["al", "cuadrado", ..]) { after = "^2" + after; words = words[2..]; operation = true; }
             else if (words is ["al", "cubo", ..]) { after = "^3" + after; words = words[2..]; operation = true; }
             else if (words is ["squared", ..]) { after = "^2" + after; words = words[1..]; operation = true; }
             parts.Add(before + number + after);
@@ -195,7 +195,7 @@ public static class SpokenSum
     {
         ["%" or "porciento" or "percent", ..] => 1,
         ["por", "ciento" or "cien"] => 2,
-        ["por", "ciento" or "cien", var next, ..] when next is "de" or "del" => 2,
+        ["por", "ciento" or "cien", var next, ..] when next is "de" or "del" or "mas" or "menos" or "plus" or "minus" or "+" or "-" => 2,
         _ => 0
     };
 
