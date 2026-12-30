@@ -62,6 +62,12 @@ docs/licenses/ (and src/Scout.Setup/Fonts/LICENSE.txt).
      DigUp (https://github.com/ARahim3/DigUp), Sources/DigUpKit/Searcher.swift
      Copyright (c) 2026 Abdur Rahim (MIT License) — see docs/licenses/DigUp-LICENSE.txt.
 
+   - Example sentences to understand orders, a Spanish subset of MASSIVE 1.1
+     (https://github.com/alexa/massive), relabelled, and the table learned from
+     them (tools/Scout.Learning, src/Scout.Core/Ordenes/intents.bin)
+     Copyright Amazon.com Inc. or its affiliates. Licensed under CC BY 4.0,
+     https://creativecommons.org/licenses/by/4.0/
+
 3. External Runtime Binaries and AI Models (Downloaded Separately; Not
    Included in Source Control)
    Scout downloads or invokes standalone third-party tools and model
