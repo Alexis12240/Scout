@@ -61,6 +61,7 @@ public partial class App : Application
         Scout.Core.PerformanceLog.Start(Scout.Core.ScoutSettings.DataDirectory);
         Scout.Core.PerformanceLog.Add("start",Array.IndexOf(e.Args,"--background")>=0?"with-windows":"by-hand",(DateTime.Now-System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds,PerformanceSampler.Word(FailureLog.Version));
         PerformanceSampler.Start();
+        NativeWorkerBackend.Started=(took,asked)=>Scout.Core.PerformanceLog.Add("engine","meaning",took.TotalMilliseconds,asked?"asked":"ahead");
         StartupReceipt=new(Scout.Core.ScoutSettings.DataDirectory,Array.IndexOf(e.Args,"--background")>=0);
         _=StartupReceipt.RecordAsync("started");
         try
