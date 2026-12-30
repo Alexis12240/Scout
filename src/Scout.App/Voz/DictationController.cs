@@ -391,12 +391,15 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             }
 
             transcript = Meant(transcript);
+            Console.WriteLine(FormattableString.Invariant($"  oido {sessionClock.ElapsedMilliseconds} para {stoppedAt} adelantado {early} escrito «{transcript}» en vivo «{liveText}» voz {Volatile.Read(ref voiceAt)}"));
             string? answer = await Careful.AnswerAsync(hearing, linkedCts.Token).ConfigureAwait(false);
+            Console.WriteLine(FormattableString.Invariant($"  oido {sessionClock.ElapsedMilliseconds} respuesta «{answer}»"));
             // Said afterwards, so low that only the live engine noticed: what was begun lacks it.
             if (early && answer is not null && stoppedAt - begun!.Value.Began > LateWordsMs
                 && DictationText.Letters(transcript).Length > Math.Max(DictationText.Letters(begun.Value.Words).Length, DictationText.Letters(answer).Length) + 2)
             {
                 early = false;
+                Console.WriteLine(FormattableString.Invariant($"  oido {sessionClock.ElapsedMilliseconds} otra vez, empezó {begun!.Value.Began}"));
                 answer = await Careful.AnswerAsync(Careful.Begin(pcm), linkedCts.Token).ConfigureAwait(false);
             }
 
@@ -484,6 +487,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             {
                 if (begun.VoiceAt != voice)
                 {
+                    Console.WriteLine(FormattableString.Invariant($"  oido {sessionClock.ElapsedMilliseconds} deja: voz {begun.VoiceAt} a {voice}"));
                     begun.Hearing.Stop();
                     ahead = null;
                 }
@@ -498,6 +502,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             if (ahead is null && liveText.Length > 0 && sessionClock.ElapsedMilliseconds - voice >= MaybeOverMs && Careful.Begin(soFar) is { } hearing)
             {
                 ahead = (hearing, voice, liveText, sessionClock.ElapsedMilliseconds);
+                Console.WriteLine(FormattableString.Invariant($"  oido {sessionClock.ElapsedMilliseconds} empieza: voz {voice} muestras {soFar.Length} «{liveText}»"));
             }
         }
     }
@@ -741,6 +746,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
 
                     lastEmittedText = liveText = stepText;
                     Volatile.Write(ref liveTextAt, sessionClock.ElapsedMilliseconds);
+                    Console.WriteLine(FormattableString.Invariant($"  oido {sessionClock.ElapsedMilliseconds} «{stepText}»"));
                     EventRaised?.Invoke(new DictationEvent(
                         sessionId,
                         partialRev,

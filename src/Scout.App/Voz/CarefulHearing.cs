@@ -173,6 +173,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
             try
             {
                 string? text = await AskAsync(samples, Given, stop.Token).ConfigureAwait(false);
+                Console.WriteLine(FormattableString.Invariant($"  oido tardó {clock.ElapsedMilliseconds} con {samples.Length} parado {stop.IsCancellationRequested}"));
                 if (!stop.IsCancellationRequested)
                 {
                     Record("careful-took", clock.ElapsedMilliseconds, FormattableString.Invariant($"{Device}-{samples.Length / (double)SampleRate:0.0}s"));

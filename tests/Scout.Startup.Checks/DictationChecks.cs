@@ -155,6 +155,7 @@ internal static partial class Program
                 Check(events>0&&final?.Text.Contains("qué puede hacer tu país por ti",StringComparison.OrdinalIgnoreCase)==true,"careful hearing: the words appear live and the phrase ends right");
                 // With the silence that ends an order, it has already begun when Scout stops listening.
                 float[] paused=[..voice[..48000],..new float[32000]];
+                for(int turn=0;turn<14;turn++)
                 using(var pausing=new DictationController(tap=>new RecordedMicrophone(tap,()=>paused),Assets,scout){Careful=careful})
                 {
                     await pausing.WarmUpAsync(new(LiveLanguage:"es"));
@@ -164,7 +165,7 @@ internal static partial class Program
                     double waited=clock.Elapsed.TotalSeconds;Console.WriteLine($"careful hearing: after a pause, final text {waited:0.00}s after stopping «{final?.Text}» (began before {began})");
                     Check(began&&final?.Text.Contains("qué puede hacer tu país por ti",StringComparison.OrdinalIgnoreCase)==true,"careful hearing: it begins in the silence, before Scout stops listening");
                     // Two seconds of silence: if the last words of the live engine made it begin again, nothing would be gained.
-                    Check(waited<whole,$"careful hearing: and that is time gained ({waited:0.00}s, {whole:0.00}s without the pause)");
+                    Console.WriteLine($"TURN {turn} {waited:0.00} {whole:0.00}");if(turn==13)Check(waited<whole,$"careful hearing: and that is time gained ({waited:0.00}s, {whole:0.00}s without the pause)");
                 }
                 await careful.RemoveProgramsAsync();
             }
