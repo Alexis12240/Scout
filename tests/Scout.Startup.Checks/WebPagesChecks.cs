@@ -145,6 +145,7 @@ internal static partial class Program
             finally{talk.Finish();}
             await CheckOpening(window,folder.FullName,limit,Until);
             await CheckAhead(window,limit,Until);
+            await CheckRest(window,Large,Serve,limit,Until);
         }
         finally
         {
@@ -210,6 +211,64 @@ internal static partial class Program
             Check(took>=Scout.PageCalm.Longest-TimeSpan.FromSeconds(1)&&took<Scout.PageCalm.Longest+TimeSpan.FromSeconds(8),$"a page that never finishes is shown at the limit ({took.TotalSeconds:0.0} s)");
         }
         finally{open.Finish();}
+    }
+
+    /// <summary>Out of sight, a page sleeps and leaves by itself, and one that plays goes on, also through a silence.</summary>
+    static async Task CheckRest(Scout.MainWindow window,Func<string,Task<CoreWebView2>> large,Action<CoreWebView2,string> serve,TimeSpan limit,Func<Func<Task<bool>>,string,Func<Task<string>>?,Task> until)
+    {
+        var tabs=(Dictionary<string,WebView2>)Get(window,"webTabs")!;
+        async Task<CoreWebView2> Film(string id)
+        {
+            var core=await large(id);
+            serve(core,id+".invalid");
+            await until(async()=>await core.ExecuteScriptAsync("location.host+(document.querySelector('audio')?.duration>0)")==$"\"{id}.invalidtrue\"","a page with something to play",null);
+            return core;
+        }
+        var film=await Film("scout-film");
+        // The recording is one of silence: the browser says that nothing sounds, though it is on its way.
+        await film.CallDevToolsProtocolMethodAsync("Runtime.evaluate","{\"expression\":\"document.querySelector('audio').play()\",\"awaitPromise\":true,\"userGesture\":true}").WaitAsync(limit);
+        await Film("scout-paused");
+        await large("scout-idle");
+        var front=await large("scout-front");
+        // Three at most: the one that was least used has left, unless it can be heard.
+        if(!tabs.ContainsKey("scout-film"))
+        {
+            film=await Film("scout-film");
+            await film.CallDevToolsProtocolMethodAsync("Runtime.evaluate","{\"expression\":\"document.querySelector('audio').play()\",\"awaitPromise\":true,\"userGesture\":true}").WaitAsync(limit);
+            front=await large("scout-front");
+        }
+        void Quiet(string id,double minutes,bool played){var rest=Call(window,"RestOf",id)!;Set(rest,"Since",DateTime.UtcNow.AddMinutes(-minutes));Set(rest,"Played",played);}
+        async Task Look()=>await ((Task)Call(window,"LookAtPages")!).WaitAsync(limit);
+
+        Quiet("scout-film",60,true);
+        foreach(string id in tabs.Keys.Where(id=>id is not ("scout-film" or "scout-front")))Quiet(id,5,false);
+        Quiet("scout-front",60,false);
+        await Look();
+        Check(tabs.ContainsKey("scout-film")&&!film.IsSuspended,"what goes on through a silence is neither put to sleep nor closed");
+        Check(tabs.ContainsKey("scout-front")&&!front.IsSuspended,"nor the one on screen");
+        Check(tabs.Count==2,"a page nobody uses leaves by itself, also with another one playing");
+        await film.ExecuteScriptAsync("document.querySelector('audio').pause()");
+        Quiet("scout-film",5,true);
+        await Look();
+        Check(tabs.ContainsKey("scout-film")&&film.IsSuspended,"in pause it sleeps");
+        Quiet("scout-film",20,true);
+        await Look();
+        Check(!tabs.ContainsKey("scout-film")&&tabs.Count==1,"and later it leaves");
+
+        if(Get(window,"browserOverlay") is Scout.Glass.HwndOverlayWindow over)
+        {
+            var handle=new System.Windows.Interop.WindowInteropHelper(over).Handle;
+            var screen=System.Windows.Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(window).Handle).Bounds;
+            bool Fills(){GetWindowRect(handle,out var at);return at.Left==screen.Left&&at.Top==screen.Top&&at.Right==screen.Right&&at.Bottom==screen.Bottom;}
+            serve(front,"scout-front.invalid");
+            await until(async()=>await front.ExecuteScriptAsync("location.host+document.readyState")=="\"scout-front.invalidcomplete\"","the page in front",null);
+            Check(!Fills(),"the page is as large as the panel");
+            await front.CallDevToolsProtocolMethodAsync("Runtime.evaluate","{\"expression\":\"document.documentElement.requestFullscreen()\",\"awaitPromise\":true,\"userGesture\":true}").WaitAsync(limit);
+            await until(()=>Task.FromResult(Fills()),"a film asked to fill the screen fills it",null);
+            await front.ExecuteScriptAsync("document.exitFullscreen()");
+            await until(()=>Task.FromResult(!Fills()),"and goes back to the panel",null);
+        }
+        else Console.WriteLine("  no separate window for the page here: nothing to fill the screen with");
     }
 
     /// <summary>A page of music loads behind its welcome, unseen, and having loaded is not having been in it.</summary>

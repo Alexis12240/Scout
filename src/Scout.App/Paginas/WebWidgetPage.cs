@@ -94,7 +94,7 @@ internal sealed partial class WebWidgetPage : IDisposable
             _=DwmSetWindowAttribute(host.Handle,34,ref none,sizeof(int));
         }
         host.Activated+=()=>Touched?.Invoke();
-        idle.Tick+=(_,_)=>Settle();
+        idle.Tick+=(_,_)=>Settle().Observe("web-widget-settle");
         nap.Tick+=(_,_)=>Look().Observe("web-widget-nap");
         // Signing in may happen in another window, without this page moving on.
         entry.Tick+=(_,_)=>SeeAccount().Observe("web-widget-account");
@@ -600,11 +600,20 @@ internal sealed partial class WebWidgetPage : IDisposable
     }
 
     /// <summary>Out of sight and with nothing to announce: once quiet for a while it sleeps, and later it closes.</summary>
-    void Settle()
+    async Task Settle()
     {
         if(disposed||awake){idle.Stop();return;}
         if(Playing){idle.Interval=PlayingCheck;return;}
         var (sleeps,leaves,next)=QuietNow();
+        // What it plays may be silent for a long while.
+        if(played&&sleeps&&!Asleep&&controller?.CoreWebView2 is {} core)
+        {
+            idle.Stop();
+            bool goes=await PagePlayers.Goes(core);
+            if(disposed||awake)return;
+            idle.Start();
+            if(goes){heard=DateTime.UtcNow;idle.Interval=PlayingCheck;return;}
+        }
         if(leaves){idle.Stop();Unloaded?.Invoke();return;}
         if(sleeps)Sleep().Observe("web-widget-sleep");
         idle.Interval=next;

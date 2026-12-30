@@ -18,6 +18,7 @@ public partial class MainWindow
     /// it is playing, and then it stays.</summary>
     bool CloseLargeTab(string page,bool evenPlaying=false)
     {
+        leftAt.Remove(page);
         if(!webTabs.TryGetValue(page,out var tab))return true;
         if(!evenPlaying&&Plays(tab.CoreWebView2))return false;
         if(ReferenceEquals(browser,tab))
@@ -46,9 +47,9 @@ public partial class MainWindow
         {
             if(exiting)return false;
             var asleep=Players().Where(Wake).ToArray();
-            if(asleep.Length>0)webIdleTeardownTimer.Stop();
             // Whatever ends up in silence goes back to sleep.
-            if(asleep.Length>0&&!(webVisible&&IsVisible))webIdleTeardownTimer.Start();
+            foreach(var (id,tab) in webTabs)if(asleep.Contains(tab.CoreWebView2))RestOf(id).Since=DateTime.UtcNow;
+            if(asleep.Length>0)PagesMoved();
             return asleep.Length>0;
         });
         if(woke)await Task.Delay(60).ConfigureAwait(false);

@@ -45,6 +45,17 @@ internal sealed class PagePlayers : IAsyncDisposable
         finally{if(!any)await found.DisposeAsync();}
     }
 
+    /// <summary>Whether something is on its way in the page, also when it is silent for a while. False when it does not answer.</summary>
+    internal static async Task<bool> Goes(CoreWebView2 core)
+    {
+        try
+        {
+            await using var found=await Find(core);
+            return found is not null&&await found.Playing();
+        }
+        catch(Exception error) when(error is System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException or TimeoutException or JsonException or System.Collections.Generic.KeyNotFoundException){return false;}
+    }
+
     internal async Task<bool> Playing()=>(await Call(Now)).GetBoolean();
     internal async Task Set(bool playing)=>await Call(playing?Go:Stop);
 

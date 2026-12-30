@@ -62,8 +62,7 @@ public partial class MainWindow : Window
     Task? browserInitialization;
     long browserGeneration;
     string activeWebProfileFolder="WebProfile";
-    static readonly TimeSpan WebIdleTeardownDelay=TimeSpan.FromMinutes(3);
-    readonly DispatcherTimer webIdleTeardownTimer=new(){Interval=WebIdleTeardownDelay};
+    readonly DispatcherTimer webIdleTeardownTimer=new();
     DictationController? dictation;
     ISpeechEnhancer? dictationEnhancer;
     bool dictationEnhancerEnabled;
@@ -110,7 +109,7 @@ public partial class MainWindow : Window
         PrepareNotices();WatchShadows();IsVisibleChanged+=(_,_)=>{if(!IsVisible&&turningSolid)SolidArrived();};MenuMaterial.Attach();QuietScroll.Attach();
         PrepareFilters();PrepareCompletion();
         fileChangesTimer.Tick+=async(_,_)=>await ApplyFileChanges();
-        webIdleTeardownTimer.Tick+=(_,_)=>TeardownIdleBrowser();
+        webIdleTeardownTimer.Tick+=(_,_)=>LookAtPages().Observe("web-pages-rest");
         updateTimer.Tick+=async(_,_)=>
         {
             try
@@ -200,7 +199,7 @@ public partial class MainWindow : Window
             {
                 QueueBackdropRefresh();
                 if(statusDirtyWhileHidden)UpdateStatusNow();
-                if(webVisible)ResumeBrowserAndCancelTeardown();
+                if(webVisible)ResumeBrowser();
                 UpdatePlayingBars();
             }
             else
@@ -208,7 +207,7 @@ public partial class MainWindow : Window
                 CancelDictationSynchronously();
                 StopPlayingBars(rest:true);
                 pendingSelectAllRevision=0;actionPanel?.Close();widgetsPanel?.Leave(atOnce:true);if(previewOpen)ClosePreview();thumbnailCache=null;thumbnailPath=null;
-                SuspendBrowserAndScheduleTeardown();
+                PagesMoved();
             }
         };
         Closing+=(_,e)=>{if(!exiting){e.Cancel=true;pendingSelectAllRevision=0;SaveBounds();Hide();}};
@@ -1244,7 +1243,7 @@ public partial class MainWindow : Window
         ActionsButton.Visibility=Visibility.Visible;Title="Scout";
 
         UpdateLauncherLayout();ClampWindow();QueryBox.Focus();UpdateStatus();
-        SuspendBrowserAndScheduleTeardown();
+        PagesMoved();
     }
     Rect CurrentWorkArea()
     {
@@ -1261,51 +1260,13 @@ public partial class MainWindow : Window
         Width=wishedWidth.Fit(Width,area.Width);Height=wishedHeight.Fit(Height,area.Height);
         Left=Math.Clamp(Left,area.Left,Math.Max(area.Left,area.Right-Width));Top=Math.Clamp(Top,area.Top,Math.Max(area.Top,area.Bottom-Height));
     }
-    void SuspendBrowserAndScheduleTeardown(bool immediateSuspend = false)
+    void ResumeBrowser()
     {
-        if(exiting||(webVisible&&IsVisible))return;
-        if(browser is null&&browserInitialization is null&&webTabs.Count==0)return;
-        // Never freeze or tear down while any browser/widget tab is actively playing audio.
-        foreach(var tab in webTabs.Values)
-        {
-            if(tab.CoreWebView2 is {IsDocumentPlayingAudio:true})
-            {
-                webIdleTeardownTimer.Stop();
-                return;
-            }
-        }
-        webIdleTeardownTimer.Stop();
-        webIdleTeardownTimer.Start();
-        if(immediateSuspend&&browser?.CoreWebView2 is {IsDocumentPlayingAudio:false} core)_ = SuspendBrowserCoreAsync(core);
-    }
-    async Task SuspendBrowserCoreAsync(CoreWebView2 core)
-    {
-        try
-        {
-            if(core.IsDocumentPlayingAudio)return;
-            await core.TrySuspendAsync();
-            if(!exiting&&webVisible&&IsVisible)core.Resume();
-        }
-        catch(Exception ex)when(ex is System.Runtime.InteropServices.COMException or ObjectDisposedException or InvalidOperationException){}
-    }
-    void ResumeBrowserAndCancelTeardown()
-    {
-        webIdleTeardownTimer.Stop();
+        PagesMoved();
         if(browser?.CoreWebView2 is {} core)
         {
             try{core.Resume();}
             catch(Exception ex)when(ex is System.Runtime.InteropServices.COMException or ObjectDisposedException or InvalidOperationException){}
-        }
-    }
-    void TeardownIdleBrowser()
-    {
-        webIdleTeardownTimer.Stop();
-        if(exiting||(webVisible&&IsVisible))return;
-        // Keep unified browser/widget tabs suspended (~15-25 MiB) instead of destroying
-        // active logins or interrupting any background tab that is actively playing audio.
-        foreach(var tab in webTabs.Values)
-        {
-            if(tab.CoreWebView2 is {IsDocumentPlayingAudio:false} core)_ = SuspendBrowserCoreAsync(core);
         }
     }
     void DisposeBrowser()
@@ -1352,6 +1313,7 @@ public partial class MainWindow : Window
             BrowserHost.Children.Clear();
             browserOverlay??=new HwndOverlayWindow(this);
             browserOverlay.AttachTarget(BrowserHost,webView);
+            FitFilm();
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{if(!exiting&&webVisible)browserOverlay?.SyncBounds();}));
         }
         else
@@ -1402,21 +1364,16 @@ public partial class MainWindow : Window
                 SetWebStatus(e.IsSuccess ? "" : UiText.Get(UiStrings.BrowserLoadError,e.WebErrorStatus));
             }
         };
-        core.IsDocumentPlayingAudioChanged+=(_,_)=>
-        {
-            // The next song has started: the silence between the two must not put the page to sleep later.
-            if(core.IsDocumentPlayingAudio){webIdleTeardownTimer.Stop();OnPageHeard(tabId,core);}
-            if(!exiting&&(!webVisible||!IsVisible||!ReferenceEquals(browser,createdBrowser))&&!core.IsDocumentPlayingAudio)
-            {
-                SuspendBrowserAndScheduleTeardown(immediateSuspend:false);
-            }
-        };
+        WatchRest(tabId,core);
+        core.ContainsFullScreenElementChanged+=(_,_)=>{if(ReferenceEquals(browser,createdBrowser))FitFilm();};
         // Fitted by width, so what is made for a wide window is whole here too, and grows back when the panel does.
         var fitter=new PageFitter(core,()=>createdBrowser.ActualWidth,()=>createdBrowser.ZoomFactor,zoom=>createdBrowser.ZoomFactor=zoom,()=>!exiting&&webVisible&&IsVisible&&ReferenceEquals(browser,createdBrowser));
         createdBrowser.ZoomFactorChanged+=(_,_)=>fitter.Zoomed();
         createdBrowser.SizeChanged+=(_,_)=>fitter.Placed();
         createdBrowser.PreviewKeyDown+=(_,e)=>
         {
+            // A film that fills the screen gives it back first; the browser does that by itself.
+            if(e.Key==Key.Escape&&core.ContainsFullScreenElement)return;
             if(e.Key==Key.Escape){e.Handled=true;ReturnToLauncher();return;}
             if((Keyboard.Modifiers&ModifierKeys.Control)!=0)
             {
@@ -1427,7 +1384,7 @@ public partial class MainWindow : Window
             // The page is a window of its own: what it does not use has to be handed to Scout.
             Window_KeyDown(this,e);
         };
-        if(!exiting&&(!webVisible||!IsVisible)&&!core.IsDocumentPlayingAudio)SuspendBrowserAndScheduleTeardown(immediateSuspend:false);
+        PagesMoved();
     }
     async Task Navigate(string url,string profileFolder="WebProfile",string? windowTitle=null,bool reuseSameOrigin=false,string tabId="browser")
     {
@@ -1447,7 +1404,7 @@ public partial class MainWindow : Window
             browser=null;
             browserInitialization=null;
         }
-        ResumeBrowserAndCancelTeardown();UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;BrowserPanel.Visibility=Visibility.Visible;ActionsButton.Visibility=Visibility.Collapsed;if(!string.IsNullOrWhiteSpace(windowTitle))Title="Scout · "+windowTitle;UpdateStatus();ClampWindow();
+        ResumeBrowser();UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;BrowserPanel.Visibility=Visibility.Visible;ActionsButton.Visibility=Visibility.Collapsed;if(!string.IsNullOrWhiteSpace(windowTitle))Title="Scout · "+windowTitle;UpdateStatus();ClampWindow();
         if(browser is not null)
         {
             AttachBrowserHost(browser);
@@ -1502,7 +1459,7 @@ public partial class MainWindow : Window
         if(!WebWidgetCatalog.IsAllowedWidgetUrl(widget.Url))return Task.CompletedTask;
         // Dedicated tab per widget (max 3 live tabs sharing WebProfile) so playing music
         // in YouTube Music / Spotify / Apple Music continues uninterrupted when opening WhatsApp or Calendar.
-        return Navigate(widget.Url,profileFolder:"WebProfile",windowTitle:widget.Title,reuseSameOrigin:true,tabId:widget.Id);
+        return Navigate(leftAt.Remove(widget.Id,out var place)&&!webTabs.ContainsKey(widget.Id)?place:widget.Url,profileFolder:"WebProfile",windowTitle:widget.Title,reuseSameOrigin:true,tabId:widget.Id);
     }
     bool IsDictationActive=>dictation?.State is DictationState.Starting or DictationState.Listening or DictationState.Transcribing;
     void CancelDictationSynchronously()
