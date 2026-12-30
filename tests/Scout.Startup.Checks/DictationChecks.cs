@@ -120,6 +120,8 @@ internal static partial class Program
         Check(Right(await Say(voice,new(LiveLanguage:"es"))),"live dictation: and back to Spanish");
         // The larger engine that hears the finished phrase again, on the processor: no graphics card here.
         using(var client=new System.Net.Http.HttpClient{Timeout=Timeout.InfiniteTimeSpan})await store.DownloadAsync(ModelCatalog.CarefulHearing,client,null,default);
+        byte[] sent=CarefulHearing.Wave([.25f,-.25f]);int lead=44+CarefulHearing.LeadIn*2;
+        Check(sent.Length==lead+4&&BitConverter.ToInt32(sent,4)==sent.Length-8&&BitConverter.ToInt32(sent,40)==sent.Length-44&&sent[44..lead].All(value=>value==0)&&BitConverter.ToInt16(sent,lead)>16000&&BitConverter.ToInt16(sent,lead+2)<-16000,"careful hearing: it gets half a second of silence and then the whole phrase");
         // One of these machines took 1.3 s and another more than 2.5: a computer that slow does without it.
         await using(var hurried=new CarefulHearing(()=>store){Patience=TimeSpan.FromMilliseconds(20)})
             Check(!await hurried.PrepareAsync(default)&&!hurried.Ready&&hurried.ProcessId is null&&await hurried.HearAsync(voice[..48000],default) is null,"careful hearing: where it cannot answer in time, it is unloaded and nobody waits for it");

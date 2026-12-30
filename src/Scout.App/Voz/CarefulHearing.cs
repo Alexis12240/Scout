@@ -25,6 +25,8 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
     const long MemoryLimitBytes = 6L * 1024 * 1024 * 1024;
     // It works for a second or two and somebody is waiting: the threads limit it, not a cap that would stop it halfway.
     const int Threads = 4, CpuPercent = 100, MostSeconds = 30, SampleRate = PcmAudioResampler.TargetSampleRate;
+    /// <summary>Half a second of silence before the phrase: with a low voice in a room with noise it mistakes fewer words.</summary>
+    internal const int LeadIn = SampleRate / 2;
     /// <summary>Late or not, it is left to finish up to here: how long it really takes goes in the report.</summary>
     static readonly TimeSpan Given = TimeSpan.FromSeconds(12);
     /// <summary>After being late this many times in a row, only what is already there is used, until it is on time again.</summary>
@@ -413,7 +415,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
         }
 
         float gain = loudest is > 0 and < .5f ? Math.Min(20f, .5f / loudest) : 1f;
-        byte[] wave = new byte[44 + samples.Length * 2];
+        byte[] wave = new byte[44 + (LeadIn + samples.Length) * 2];
         Span<byte> head = wave;
         "RIFF"u8.CopyTo(head);
         BinaryPrimitives.WriteInt32LittleEndian(head[4..], wave.Length - 8);
@@ -426,10 +428,10 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
         BinaryPrimitives.WriteInt16LittleEndian(head[32..], 2);
         BinaryPrimitives.WriteInt16LittleEndian(head[34..], 16);
         "data"u8.CopyTo(head[36..]);
-        BinaryPrimitives.WriteInt32LittleEndian(head[40..], samples.Length * 2);
+        BinaryPrimitives.WriteInt32LittleEndian(head[40..], (LeadIn + samples.Length) * 2);
         for (int i = 0; i < samples.Length; i++)
         {
-            BinaryPrimitives.WriteInt16LittleEndian(head[(44 + i * 2)..], (short)(Math.Clamp(samples[i] * gain, -1f, 1f) * short.MaxValue));
+            BinaryPrimitives.WriteInt16LittleEndian(head[(44 + (LeadIn + i) * 2)..], (short)(Math.Clamp(samples[i] * gain, -1f, 1f) * short.MaxValue));
         }
 
         return wave;
