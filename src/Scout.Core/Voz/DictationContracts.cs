@@ -89,10 +89,10 @@ public static partial class DictationText
     public static string ForSearch(string? text) => (text ?? "").Trim().TrimEnd('.', '…', ',', ' ');
 
     /// <summary>What was heard, with the beginning of a reminder and the names of the applications as they were said.</summary>
-    public static string FixOrders(string text, IReadOnlyCollection<string> titles) => FixAppNames(FixReminder(text), titles);
+    public static string FixOrders(string text, IReadOnlyCollection<string> titles) => FixAppNames(FixReminder(FixFirst(text)), titles);
 
     const RegexOptions Loose = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
-    [GeneratedRegex(@"\b(?:en|dentro de|a las?|ma[ñn]ana|minutos?|media hora|horas?)\b", Loose)]
+    [GeneratedRegex(@"\b(?:en|dentro de|a las?|ma[ñn]ana|minutos?|media hora|horas?|el (?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)|el [\p{L}\d]+(?: y [\p{L}]+)? de (?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre))\b", Loose)]
     private static partial Regex SaysWhen();
     [GeneratedRegex(@"^(?:y |e )?(?:(?:es|pro|a|re|rea)cu[eé]rdame(?:n|nte)?|recu[eé]rdan(?:me)?|recu[eé]rda (?:(?:a )?m[ií]|a?me|de)) (?=\S)", Loose)]
     private static partial Regex Reminded();
@@ -100,6 +100,14 @@ public static partial class DictationText
     private static partial Regex Placed();
     [GeneratedRegex(@"^(Recuérdame) (?:el |y )?(?=(?:un minuto|una hora|media hora)\b)", Loose)]
     private static partial Regex Bare();
+
+    [GeneratedRegex(@"^(?:con|como|por|pong|pongo|pone|pona|ponen|bon|pom|home) (?=(?:un|el) (?:temporizador|timer) (?:de|para|por) .*\b(?:segundos?|minutos?|horas?)\b|(?:una|la) alarma (?:a|al|para|en|ma[ñn]ana)\b)", Loose)]
+    private static partial Regex Put();
+    [GeneratedRegex(@"^(?:ahora|abren|abra|abro|abri|aura|habra|hable) (?:en )?(?=(?:la|mi) carpeta (?:de |del )?\S)", Loose)]
+    private static partial Regex Opened();
+
+    /// <summary>«Con un temporizador de diez minutos», «ahora en la carpeta de descargas»: what comes behind leaves no doubt of the verb.</summary>
+    static string FixFirst(string text) => Opened().Replace(Put().Replace(text, "Pon "), "Abre ");
 
     /// <summary>The first word of an order is the one heard worst: «recuerdan en media hora», «acuérdame», «con un recordatorio».
     /// Only when it also says when is it a reminder.</summary>
