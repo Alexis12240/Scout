@@ -1779,7 +1779,7 @@ public partial class MainWindow : Window
         VoiceWakeProfile profile;
         try{profile=VoiceWakeProfile.FromJson(settings.WakeWordProfileJson);}
         catch{return;}
-        var engine=new AcousticWakeWordEngine(profile);
+        var engine=new AcousticWakeWordEngine(profile,templateFloor:WakeWordOptions.VerifiedTemplateFloor);
         wakeWordEnhancer=settings.SpeechEnhancerEnabled?new FastDpdfNetEnhancer(new SpeechEnhancerOptions(Enabled:true)):null;
         var listener=wakeWordService=new WakeWordListenerService(engine,speechEnhancer:wakeWordEnhancer);
         EnsureDictationController();
@@ -1798,7 +1798,7 @@ public partial class MainWindow : Window
             Enabled:true,
             Phrase:profile.Phrase,
             // Whisper confirms every candidate in parallel, so Stage 1 favours recall on CPU.
-            Sensitivity:0.92f,
+            MatchThreshold:WakeWordOptions.VerifiedMatchThreshold,
             PreRollSeconds:WakeWordOptions.DefaultPreRollSeconds,
             DeviceId:string.IsNullOrWhiteSpace(settings.MicrophoneId)?null:settings.MicrophoneId);
         OnWakeMicrophone(()=>

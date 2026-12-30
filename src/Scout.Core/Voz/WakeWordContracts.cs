@@ -26,8 +26,12 @@ public sealed record WakeWordOptions(
     bool PauseOnBatterySaver = true,
     double CooldownSeconds = 2.5,
     string? DeviceId = null,
-    float RmsGateThreshold = WakeWordOptions.DefaultRmsGateThreshold)
+    float RmsGateThreshold = WakeWordOptions.DefaultRmsGateThreshold,
+    float? MatchThreshold = null)
 {
+    /// <summary>When what is suspected is read afterwards, the likeness only has to be enough to read it: with the strict one,
+    /// the same voice in a quiet room was not even suspected in one of three calls.</summary>
+    public const float VerifiedMatchThreshold = 0.62f, VerifiedTemplateFloor = 0.50f;
     public const double DefaultPreRollSeconds = 2.5;
     public const double MinCooldownSeconds = 2.5;
     /// <summary>Calibrated Stage-1 RMS energy gate for real Windows WASAPI laptop/headset mics
@@ -49,8 +53,9 @@ public sealed record WakeWordOptions(
 
     /// <summary>Maps user sensitivity [0.05..0.99] to a hardened confidence threshold [0.95..0.70].
     /// Higher sensitivity lowers the match threshold while keeping a strict anti-false-positive floor.</summary>
-    public float EffectiveMatchThreshold =>
-        Math.Clamp(0.96f - (EffectiveSensitivity * 0.26f), 0.70f, 0.96f);
+    public float EffectiveMatchThreshold => MatchThreshold is { } own && float.IsFinite(own)
+        ? Math.Clamp(own, VerifiedMatchThreshold, 0.96f)
+        : Math.Clamp(0.96f - (EffectiveSensitivity * 0.26f), 0.70f, 0.96f);
 
     public double EffectivePreRollSeconds =>
         double.IsFinite(PreRollSeconds) ? Math.Clamp(PreRollSeconds, 0.25, 5.0) : DefaultPreRollSeconds;
@@ -345,12 +350,13 @@ public sealed class AcousticWakeWordEngine : IWakeWordEngine
     const float MinSnrRatio = 2.4f;       // ~7.6 dB minimum energy ratio over adaptive ambient noise floor
     const float NoiseFloorMin = 0.0012f;
     const float NoiseFloorAlphaAdapt = 0.08f;
-    const float MinTemplateConsistencyFloor = 0.70f;
+    const float MinTemplateConsistencyFloor = 0.70f; // By itself; see VerifiedTemplateFloor.
     const float MinUtteranceTemporalFlux = 0.04f;
 
     readonly object sync = new();
     readonly float rmsGateThreshold;
     readonly float vadSpeechThreshold;
+    readonly float templateFloor;
     readonly float[] sampleRemainder = new float[FrameSamples];
     readonly float[] workFrame = new float[FrameSamples];
     readonly float[] frameMelScratch = new float[VoiceWakeProfile.DefaultMelBands];
@@ -373,10 +379,12 @@ public sealed class AcousticWakeWordEngine : IWakeWordEngine
     public AcousticWakeWordEngine(
         VoiceWakeProfile? profile = null,
         float rmsGateThreshold = WakeWordOptions.DefaultRmsGateThreshold,
-        float vadSpeechThreshold = 0.45f)
+        float vadSpeechThreshold = 0.45f,
+        float templateFloor = MinTemplateConsistencyFloor)
     {
         this.rmsGateThreshold = float.IsFinite(rmsGateThreshold) ? Math.Clamp(rmsGateThreshold, 0.001f, 0.5f) : WakeWordOptions.DefaultRmsGateThreshold;
         this.vadSpeechThreshold = float.IsFinite(vadSpeechThreshold) ? Math.Clamp(vadSpeechThreshold, 0.05f, 0.95f) : 0.45f;
+        this.templateFloor = float.IsFinite(templateFloor) ? Math.Clamp(templateFloor, WakeWordOptions.VerifiedTemplateFloor, 0.95f) : MinTemplateConsistencyFloor;
         ambientNoiseRms = this.rmsGateThreshold * 0.45f;
         UpdateProfile(profile);
     }
@@ -666,8 +674,8 @@ public sealed class AcousticWakeWordEngine : IWakeWordEngine
 
         // Multi-template consistency gate: require both centroid and median/second-best template
         // to clear the consistency floor so a single noisy template cannot fire on random speech.
-        bool passedConsistency = medianSampleSim >= MinTemplateConsistencyFloor
-            && centroidSim >= MinTemplateConsistencyFloor;
+        bool passedConsistency = medianSampleSim >= templateFloor
+            && centroidSim >= templateFloor;
         float phraseScore = passedConsistency
             ? Math.Clamp((0.45f * centroidSim) + (0.25f * bestSampleSim) + (0.30f * medianSampleSim), 0f, 1f)
             : Math.Clamp(Math.Min(centroidSim, medianSampleSim) * 0.70f, 0f, 1f);
