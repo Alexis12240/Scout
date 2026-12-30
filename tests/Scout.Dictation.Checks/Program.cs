@@ -592,10 +592,15 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
         ("Recuerdan en media hora sacar la ropa", "Recuérdame en media hora sacar la ropa"), ("y acuérdame en un minuto poner pausa", "Recuérdame en un minuto poner pausa"),
         ("Recuerda mí poner pausa dentro de un minuto", "Recuérdame poner pausa dentro de un minuto"), ("Recuérdame media hora sacar la ropa", "Recuérdame en media hora sacar la ropa"),
         ("Recuerdamente en un minuto poner pausa", "Recuérdame en un minuto poner pausa"), ("Con un recordatorio en veinte minutos para salir", "Pon un recordatorio en veinte minutos para salir"),
-        ("Recuérdame dentro de un minuto poner pausa", "Recuérdame dentro de un minuto poner pausa")
+        ("Recuérdame dentro de un minuto poner pausa", "Recuérdame dentro de un minuto poner pausa"),
+        ("Acuérdame el quince de enero pagar la renta", "Recuérdame el quince de enero pagar la renta"), ("Recuerdan el lunes sacar la basura", "Recuérdame el lunes sacar la basura"),
+        ("Con un temporizador de diez minutos.", "Pon un temporizador de diez minutos."), ("Home un temporizador de media hora", "Pon un temporizador de media hora"), ("Por el temporizador de 5 minutos", "Pon el temporizador de 5 minutos"),
+        ("Pone una alarma a las seis cuarenta de la mañana", "Pon una alarma a las seis cuarenta de la mañana"), ("Por una alarma mañana a las siete", "Pon una alarma mañana a las siete"),
+        ("Ahora en la carpeta de descargas.", "Abre la carpeta de descargas."), ("Ahora la carpeta de descargas", "Abre la carpeta de descargas"), ("Abren mi carpeta de fotos", "Abre mi carpeta de fotos")
     })
         Check(DictationText.FixOrders(said, apps) == meant, $"reminder_misheard ({said} -> {DictationText.FixOrders(said, apps)})");
-    foreach (string said in new[] { "Recuerdan a mi abuela", "Con un recordatorio basta", "Recuerda de quién es", "Busca acuerdo en un minuto", "Recuerda no poner pausa en un minuto" })
+    foreach (string said in new[] { "Recuerdan a mi abuela", "Con un recordatorio basta", "Recuerda de quién es", "Busca acuerdo en un minuto", "Recuerda no poner pausa en un minuto",
+        "Con un temporizador", "Con un temporizador de cocina", "Por una alarma falsa", "Con una alarma", "Ahora la carpeta", "Ahora no", "Recuerdan los días de enero", "Busca con un temporizador de diez minutos", "Pon un temporizador de diez minutos", "Abre la carpeta de descargas" })
         Check(DictationText.FixOrders(said, apps) == said, $"reminder_not_asked ({said} -> {DictationText.FixOrders(said, apps)})");
     Check(Fix("Abre") == "Abre" && Fix("") == "" && DictationText.FixAppNames("Abre Spotific", []) == "Abre Spotific", "names_nothing_to_fix");
 

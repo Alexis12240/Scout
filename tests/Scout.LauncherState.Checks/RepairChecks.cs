@@ -23,7 +23,7 @@ static class RepairChecks
         ("Pon un temporizador de diez, digo, de quince minutos","Pon un temporizador de quince minutos"),("Pon un temporizador de diez minutos, digo, quince","Pon un temporizador de quince minutos"),("Pon un temporizador de diez segundos no quince","Pon un temporizador de quince segundos"),
         ("Busca fotos de la playa, no, de la boda","Busca fotos de la boda"),("Busca fotos de la playa no de la boda","Busca fotos de la boda"),
         ("Eh, este, abre el, abre el Excel","abre el Excel"),("E este abre el abre el Excel","abre el Excel"),("E este abre él abre el Excel","abre el Excel"),("Este abre el abre el Excel","abre el Excel"),("Abre abre WhatsApp","abre WhatsApp"),("Eh sube el el volumen al veinte","sube el volumen al veinte"),
-        ("Oye, me puedes poner, este, música de Shakira en Spotify","Oye, me puedes poner, música de Shakira en Spotify"),("Oye me puedes poner este música de Shakira en Spotify","Oye me puedes poner música de Shakira en Spotify"),
+        ("Oye, me puedes poner, este, música de Shakira en Spotify","Oye, me puedes poner, música de Shakira en Spotify"),("Oye me puedes poner este música de Shakira en Spotify","Oye me puedes poner música de Shakira en Spotify"),("Oye, ¿puedes poner este música de Shakira en Spotify?","Oye, ¿puedes poner música de Shakira en Spotify?"),
     ];
 
     /// <summary>They have the same words, and nothing was corrected.</summary>
@@ -41,6 +41,11 @@ static class RepairChecks
     {
         foreach(var (said,meant) in Mended){string got=SpokenRepair.Clean(said,Apps);check(got.TrimEnd('.')==meant,$"repair: «{said}» → «{got}»");}
         foreach(string said in Left){string got=SpokenRepair.Clean(said,Apps);check(got==said,$"repair: «{said}» is left alone → «{got}»");}
+        // The larger model opens the question after the call.
+        var now=new DateTime(2026,12,29,12,0,0);
+        check(MusicOrder.Parse("Oye, ¿me puedes poner música de Shakira en Spotify?")==MusicOrder.Parse("Oye, me puedes poner música de Shakira en Spotify"),"question after the call: music");
+        check(ReminderText.Parse("Oye, ¿me puedes recordar a las siete tomar la pastilla?",now) is {What:"Tomar la pastilla",At:not null},$"question after the call: reminder ({ReminderText.Parse("Oye, ¿me puedes recordar a las siete tomar la pastilla?",now)})");
+        check(WidgetOrders.Parse("Oye, ¿puedes buscar en internet recetas de mole?")==WidgetOrders.Parse("Oye, puedes buscar en internet recetas de mole?"),"question after the call: search");
         Console.WriteLine($"repairs: {Mended.Length} mended, {Left.Length} left alone");
     }
 }
