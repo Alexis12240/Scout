@@ -94,7 +94,7 @@ internal sealed partial class WebWidgetPage : IDisposable
             _=DwmSetWindowAttribute(host.Handle,34,ref none,sizeof(int));
         }
         host.Activated+=()=>Touched?.Invoke();
-        idle.Tick+=(_,_)=>Settle();
+        idle.Tick+=(_,_)=>Settle().Observe("web-widget-settle");
         nap.Tick+=(_,_)=>Look().Observe("web-widget-nap");
         // Signing in may happen in another window, without this page moving on.
         entry.Tick+=(_,_)=>SeeAccount().Observe("web-widget-account");
@@ -120,10 +120,11 @@ internal sealed partial class WebWidgetPage : IDisposable
             if(disposed||!ReferenceEquals(controller,made))return;
             await AllowNotices(made.CoreWebView2);
             if(disposed||!ReferenceEquals(controller,made))return;
-            await made.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(WebNap.NoticeScript);
+            // The pages where an account signs in may take a browser with something changed for one that is not to be trusted.
+            if(WebNap.Rings(page))await made.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(WebNap.NoticeScriptFor(page));
             if(disposed||!ReferenceEquals(controller,made))return;
             Fit();
-            made.IsVisible=awake;
+            made.IsVisible=awake||preparing;
             made.CoreWebView2.Navigate(wanted??page.Url);
         }
         catch(Exception error) when(error is COMException or InvalidOperationException or IOException or UnauthorizedAccessException or WebView2RuntimeNotFoundException)
@@ -140,7 +141,9 @@ internal sealed partial class WebWidgetPage : IDisposable
         var core=made.CoreWebView2;
         core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
         core.NavigationStarting+=(_,e)=>{if(!MainWindow.IsAllowedBrowserNavigation(e.Uri))e.Cancel=true;};
-        core.IsDocumentPlayingAudioChanged+=(_,_)=>{if(Playing){played=true;Sounding?.Invoke();}else heard=DateTime.UtcNow;};
+        var sound=PageSound.Of(core);
+        sound.Heard+=()=>{played=true;Sounding?.Invoke();};
+        sound.Silent+=()=>heard=DateTime.UtcNow;
         core.NavigationCompleted+=(_,e)=>
         {
             if(WebSession.IsRefusal(core.Source)){Set(WebPageState.Refused);return;}
@@ -242,14 +245,27 @@ internal sealed partial class WebWidgetPage : IDisposable
             await Start();
             if(controller?.CoreWebView2 is not {} core)return false;
             // With the page still there it could write its session again.
-            core.Stop();core.Navigate("about:blank");
+            await GoBlank(core);
             var cookies=core.CookieManager;
-            foreach(var cookie in await cookies.GetCookiesAsync(null))if(WebSession.Owns(sites,cookie.Domain))cookies.DeleteCookie(cookie);
-            string origin=new Uri(page.Url).GetLeftPart(UriPartial.Authority);
-            await core.CallDevToolsProtocolMethodAsync("Storage.clearDataForOrigin",System.Text.Json.JsonSerializer.Serialize(new{origin,storageTypes="all"}));
+            var hosts=new List<string>();
+            foreach(var cookie in await cookies.GetCookiesAsync(null))if(WebSession.Owns(sites,cookie.Domain)){hosts.Add(cookie.Domain);cookies.DeleteCookie(cookie);}
+            // Half of a session left behind is worse than none: the site finds what it kept of an account that is no longer there.
+            foreach(string origin in WebSession.Origins(page.Url,sites,hosts))
+                await core.CallDevToolsProtocolMethodAsync("Storage.clearDataForOrigin",System.Text.Json.JsonSerializer.Serialize(new{origin,storageTypes="all"}));
             return !(await cookies.GetCookiesAsync(null)).Any(cookie=>WebSession.Owns(sites,cookie.Domain));
         }
         catch(Exception error) when(error is COMException or InvalidOperationException or ObjectDisposedException or ArgumentException){FailureLog.RecordTolerated(error,"web-widget-erase");return false;}
+    }
+
+    static async Task GoBlank(CoreWebView2 core)
+    {
+        const string blank="about:blank";
+        var gone=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Ended(object? sender,CoreWebView2NavigationCompletedEventArgs e){if(core.Source==blank)gone.TrySetResult();}
+        core.NavigationCompleted+=Ended;
+        try{core.Stop();core.Navigate(blank);await gone.Task.WaitAsync(TimeSpan.FromSeconds(3));}
+        catch(TimeoutException){}
+        finally{core.NavigationCompleted-=Ended;}
     }
 
     async Task SeeAccount()
@@ -488,7 +504,7 @@ internal sealed partial class WebWidgetPage : IDisposable
         }
         if(!sleep)return;
         if(awake)used=DateTime.UtcNow;
-        awake=false;entry.Stop();
+        awake=preparing=false;entry.Stop();
         Rest();
         Tolerate(()=>{if(controller is not null)controller.IsVisible=false;});
         Sleep().Observe("web-widget-sleep");
@@ -500,6 +516,24 @@ internal sealed partial class WebWidgetPage : IDisposable
         if(announces){nap.Interval=WebNap.Every(DateTime.UtcNow-used);nap.Start();return;}
         idle.Interval=QuietNow().Next;
         idle.Start();
+    }
+
+    /// <summary>Loads behind the welcome, so it is there when it is asked for. It is not used yet: closing the welcome puts it to sleep,
+    /// and it leaves like any other.</summary>
+    internal void StartAhead()
+    {
+        if(disposed||Paused||starting is not null)return;
+        preparing=true;
+        Start().Observe("web-widget-ahead");
+    }
+
+    /// <summary>It draws itself out of sight, which many pages need to be whole, and stops drawing once it is.</summary>
+    bool preparing;
+    void Prepared()
+    {
+        if(!preparing)return;
+        preparing=false;
+        if(!awake)Tolerate(()=>{if(controller is not null)controller.IsVisible=false;});
     }
 
     /// <summary>Loads it out of sight, long enough to say whether it has news, and puts it to sleep.</summary>
@@ -544,7 +578,7 @@ internal sealed partial class WebWidgetPage : IDisposable
     {
         get
         {
-            try{return controller?.CoreWebView2.IsDocumentPlayingAudio==true;}
+            try{return controller?.CoreWebView2 is {} core&&PageSound.Of(core).Sounds;}
             catch(Exception error) when(error is COMException or InvalidOperationException){return false;}
         }
     }
@@ -568,11 +602,20 @@ internal sealed partial class WebWidgetPage : IDisposable
     }
 
     /// <summary>Out of sight and with nothing to announce: once quiet for a while it sleeps, and later it closes.</summary>
-    void Settle()
+    async Task Settle()
     {
         if(disposed||awake){idle.Stop();return;}
         if(Playing){idle.Interval=PlayingCheck;return;}
         var (sleeps,leaves,next)=QuietNow();
+        // What it plays may be silent for a long while.
+        if(played&&sleeps&&!Asleep&&controller?.CoreWebView2 is {} core)
+        {
+            idle.Stop();
+            bool goes=await PagePlayers.Goes(core);
+            if(disposed||awake)return;
+            idle.Start();
+            if(goes){heard=DateTime.UtcNow;idle.Interval=PlayingCheck;return;}
+        }
         if(leaves){idle.Stop();Unloaded?.Invoke();return;}
         if(sleeps)Sleep().Observe("web-widget-sleep");
         idle.Interval=next;

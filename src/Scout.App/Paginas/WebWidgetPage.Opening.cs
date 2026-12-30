@@ -31,6 +31,7 @@ internal sealed partial class WebWidgetPage
         }
         State=state;
         if(state==WebPageState.Opening){arrived=false;latest=null;Expect();}
+        else Prepared();
         StateChanged?.Invoke(state);
     }
 
@@ -89,7 +90,7 @@ internal sealed partial class WebWidgetPage
             {
                 try
                 {
-                    if(PageCalm.Read(await core.ExecuteScriptAsync(PageCalm.Script).WaitAsync(left)) is {} page)
+                    if(PageCalm.Read(await core.ExecuteScriptAsync(PageCalm.Script).WaitAsync(calm.Drew&&PageCalm.Answer<left?PageCalm.Answer:left)) is {} page)
                     {
                         if(PageCalm.Missing(page))return;
                         ready=calm.Look(page);

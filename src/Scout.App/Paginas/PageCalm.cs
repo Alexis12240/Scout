@@ -17,8 +17,14 @@ internal sealed class PageCalm
     /// <summary>Of the 36 places looked at in the middle of the page, those that have something when it is no longer only a
     /// frame around a wheel that turns, and when it is plainly drawn, whatever goes on arriving behind.</summary>
     const int Begun=4,Drawn=10;
-    /// <summary>Looks without a change: for a page with something in the middle, and for one that has almost nothing.</summary>
-    const int Quiet=3,Bare=16;
+    /// <summary>Looks without a change: for a page plainly drawn, for one with something in the middle, and for one that has almost nothing.</summary>
+    const int Whole=2,Quiet=3,Bare=16;
+
+    /// <summary>Once drawn, a page that takes longer to answer is preparing what is not seen, and it is not waited for.</summary>
+    internal static readonly TimeSpan Answer=TimeSpan.FromMilliseconds(500);
+
+    /// <summary>The last look found it plainly drawn, with plenty to use.</summary>
+    internal bool Drew{get;private set;}
 
     int all=-1,loads,middle,still;
 
@@ -57,6 +63,7 @@ internal sealed class PageCalm
         bool drawn=all>=0&&filled>=Drawn&&use>=Plenty&&Math.Abs(filled-middle)<=2;
         all=now;loads=asked;middle=filled;
         still=(quiet||drawn)&&use>0&&(page[1]==0||use>=Plenty)?still+1:0;
-        return still>=(filled>=Begun?Quiet:Bare);
+        Drew=filled>=Drawn&&use>=Plenty;
+        return still>=(Drew?Whole:filled>=Begun?Quiet:Bare);
     }
 }

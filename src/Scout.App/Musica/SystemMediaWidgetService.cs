@@ -72,9 +72,10 @@ internal sealed class SystemMediaWidgetService : IDisposable
                     return;
                 _manager = manager;
                 _manager.CurrentSessionChanged += OnCurrentSessionChanged;
+                _manager.SessionsChanged += OnSessionsChanged;
             }
 
-            AttachCurrentSession(manager.GetCurrentSession());
+            AttachCurrentSession(Heard(manager));
             await RefreshAsync(linked.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -123,7 +124,7 @@ internal sealed class SystemMediaWidgetService : IDisposable
             GlobalSystemMediaTransportControlsSession? session;
             try
             {
-                session = manager.GetCurrentSession();
+                session = Heard(manager);
             }
             catch (Exception ex) when (IsRecoverableMediaError(ex))
             {
@@ -279,7 +280,7 @@ internal sealed class SystemMediaWidgetService : IDisposable
             GlobalSystemMediaTransportControlsSessionManager? manager;
             lock (_gate)
                 manager = _manager;
-            var session = manager?.GetCurrentSession();
+            var session = manager is null ? null : Heard(manager);
             AttachCurrentSession(session);
             return session;
         }
@@ -330,7 +331,7 @@ internal sealed class SystemMediaWidgetService : IDisposable
     {
         try
         {
-            AttachCurrentSession(sender.GetCurrentSession());
+            AttachCurrentSession(Heard(sender));
         }
         catch (Exception ex) when (IsRecoverableMediaError(ex))
         {
@@ -338,6 +339,29 @@ internal sealed class SystemMediaWidgetService : IDisposable
         }
         ScheduleCoalescedRefresh();
     }
+
+    void OnSessionsChanged(GlobalSystemMediaTransportControlsSessionManager sender, SessionsChangedEventArgs args) => ScheduleCoalescedRefresh();
+
+    /// <summary>Windows goes on naming the one before for a while after another starts: the one that plays goes first.</summary>
+    static GlobalSystemMediaTransportControlsSession? Heard(GlobalSystemMediaTransportControlsSessionManager manager)
+    {
+        var current = manager.GetCurrentSession();
+        if (current is null || Playing(current))
+            return current;
+        foreach (var other in manager.GetSessions())
+            if (Playing(other))
+                return other;
+        return current;
+
+        static bool Playing(GlobalSystemMediaTransportControlsSession session)
+        {
+            try { return session.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; }
+            catch (Exception ex) when (IsRecoverableMediaError(ex)) { return false; }
+        }
+    }
+
+    /// <summary>Another one may be playing now, without Windows having said so.</summary>
+    internal void LookAgain() => ScheduleCoalescedRefresh();
 
     void OnSessionMediaPropertiesChanged(GlobalSystemMediaTransportControlsSession sender, MediaPropertiesChangedEventArgs args)
     {
@@ -567,6 +591,7 @@ internal sealed class SystemMediaWidgetService : IDisposable
                 try
                 {
                     _manager.CurrentSessionChanged -= OnCurrentSessionChanged;
+                    _manager.SessionsChanged -= OnSessionsChanged;
                 }
                 catch (Exception ex) when (IsRecoverableMediaError(ex))
                 {

@@ -81,7 +81,7 @@ internal static class WebNap
 
     /// <summary>The first two the user has on and has opened at least once. Music has nothing to count.</summary>
     internal static IReadOnlyList<WebWidgetDescriptor> Watched(IEnumerable<WebWidgetDescriptor> pages,Func<string,bool> opened)
-        =>pages.Where(page=>page.IconKey!="music"&&opened(page.Id)).Take(MostPages).ToArray();
+        =>pages.Where(page=>Rings(page)&&opened(page.Id)).Take(MostPages).ToArray();
 
     /// <summary>A message that comes late is of little use, so these pages stay connected out of sight instead of sleeping.</summary>
     internal static bool Listens(WebWidgetDescriptor page)=>page.IconKey=="message-circle";
@@ -102,7 +102,12 @@ internal static class WebNap
 
     /// <summary>Scout only hears the notices a page raises by itself, not the ones it hands to the part of it that works in the
     /// background. Asked for one of those, the page raises it by itself.</summary>
-    internal const string NoticeScript=
+    internal static string NoticeScriptFor(WebWidgetDescriptor page)=>"if(location.host==="+System.Text.Json.JsonSerializer.Serialize(new Uri(page.Url).Host)+")"+NoticeScript;
+
+    /// <summary>Music has nothing to say.</summary>
+    internal static bool Rings(WebWidgetDescriptor page)=>page.IconKey!="music";
+
+    const string NoticeScript=
         "(()=>{const kind=globalThis.ServiceWorkerRegistration&&ServiceWorkerRegistration.prototype;"+
         "if(!kind||!kind.showNotification||typeof Notification!=='function')return;"+
         "const own=kind.showNotification;"+
