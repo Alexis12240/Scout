@@ -47,9 +47,9 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2350 (`es-MX` / `en-US`)  
+**Total de claves sincronizadas:** 2358 (`es-MX` / `en-US`)  
 - `Scout.App`: 1931 claves
-- `Scout.Core`: 293 claves
+- `Scout.Core`: 301 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
 
