@@ -534,6 +534,14 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     var busy = new PageCalm();
     Check(!busy.Drew && !busy.Look([20, 0, 8000, 80, 36]) && busy.Drew, "One look is enough to know that it is drawn, and then it is not waited for if it stops answering");
     Check(!busy.Look([3, 0, 60, 4, 7]) && !busy.Drew, "A sign-in that takes its place is waited for again");
+    var log = new PagePlayerLog();
+    static string Told(string id, params string[] said) => System.Text.Json.JsonSerializer.Serialize(new { playerId = id, events = said.Select(value => new { timestamp = 1.0, value }) });
+    static string Tracks(string id, string tracks) => System.Text.Json.JsonSerializer.Serialize(new { playerId = id, properties = new[] { new { name = "kBitrate", value = "128017" }, new { name = "kAudioTracks", value = tracks } } });
+    Check(!log.Events(Told("a", "{\"event\":\"kPlay\"}", "{\"duration\":200.5,\"event\":\"kDurationChanged\"}")) && !log.Playing, "A player with nothing to hear is not a song");
+    Check(log.Properties(Tracks("a", "[{\"codec\":\"aac\"}]")) && log is { Playing: true, Longest: 200.5 }, "With sound it starts, whoever plays it");
+    Check(!log.Events(Told("a", "{\"event\":\"kPause\"}")) && !log.Playing && log.Longest == 0 && log.Events(Told("a", "{\"event\":\"kPlay\"}")), "It stops and starts again");
+    Check(!log.Properties(Tracks("b", "[]")) && !log.Events(Told("b", "{\"event\":\"kPlay\"}")), "A moving cover is silent");
+    Check(!log.Events(Told("a", "{\"event\":\"kWebMediaPlayerDestroyed\"}")) && !log.Playing && !log.Events("not told") && !log.Events("{}"), "One that is gone does not play, and what is not understood is left");
     Check(PageStep.SameSite("https://music.apple.com/mx/home", "https://music.apple.com/library") && !PageStep.SameSite("https://accounts.google.com/", "https://music.youtube.com/") && !PageStep.SameSite(null, "https://music.apple.com/"), "Only inside the same site is a link of the page looked for");
     var fit = new PageFit();
     fit.Visit("https://open.spotify.com/search/x");

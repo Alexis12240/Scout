@@ -115,13 +115,13 @@ public partial class MainWindow
                     continue;
                 }
                 if(DateTime.UtcNow-pressed<SongPress.Again)continue;
-                if(presses>0&&core.IsDocumentPlayingAudio)return;
+                if(presses>0&&Plays(core))return;
                 if(presses==SongPress.Presses(page.Id))continue;
                 bool outside=SongPress.Account(page.Id) is {} account&&await Answer(core,account)!="in";
                 if(signIn&&outside)continue;
                 string answer=await Answer(core,SongPress.Press(page.Id,to));
                 // It says that it plays before it sounds.
-                if(answer=="going"&&(core.IsDocumentPlayingAudio||SongPress.Account(page.Id) is null))return;
+                if(answer=="going"&&(Plays(core)||SongPress.Account(page.Id) is null))return;
                 if(answer!="pressed")continue;
                 pressed=DateTime.UtcNow;
                 if(outside)
@@ -207,10 +207,10 @@ public partial class MainWindow
                     return;
                 }
                 if(DateTime.UtcNow-pressed<SongPress.Again)continue;
-                if(presses>0&&core.IsDocumentPlayingAudio)return;
+                if(presses>0&&Plays(core))return;
                 if(presses==SongPress.Presses(page.Id))continue;
                 string answer=await Answer(core,SongPress.PressList(page.Id,to));
-                if(answer=="going"&&core.IsDocumentPlayingAudio)return;
+                if(answer=="going"&&Plays(core))return;
                 if(answer=="pressed"){pressed=DateTime.UtcNow;presses++;}
             }
             catch(Exception error) when(Gone(error)||error is TimeoutException or JsonException){}

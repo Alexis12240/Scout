@@ -141,7 +141,9 @@ internal sealed partial class WebWidgetPage : IDisposable
         var core=made.CoreWebView2;
         core.Settings.AreHostObjectsAllowed=false;core.Settings.IsWebMessageEnabled=false;
         core.NavigationStarting+=(_,e)=>{if(!MainWindow.IsAllowedBrowserNavigation(e.Uri))e.Cancel=true;};
-        core.IsDocumentPlayingAudioChanged+=(_,_)=>{if(Playing){played=true;Sounding?.Invoke();}else heard=DateTime.UtcNow;};
+        var sound=PageSound.Of(core);
+        sound.Heard+=()=>{played=true;Sounding?.Invoke();};
+        sound.Silent+=()=>heard=DateTime.UtcNow;
         core.NavigationCompleted+=(_,e)=>
         {
             if(WebSession.IsRefusal(core.Source)){Set(WebPageState.Refused);return;}
@@ -576,7 +578,7 @@ internal sealed partial class WebWidgetPage : IDisposable
     {
         get
         {
-            try{return controller?.CoreWebView2.IsDocumentPlayingAudio==true;}
+            try{return controller?.CoreWebView2 is {} core&&PageSound.Of(core).Sounds;}
             catch(Exception error) when(error is COMException or InvalidOperationException){return false;}
         }
     }

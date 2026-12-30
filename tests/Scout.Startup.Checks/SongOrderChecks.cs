@@ -206,17 +206,48 @@ internal static partial class Program
             }
             await Task.Delay(5000);
             Check(await Says(spotify,"!song.paused&&song.volume===0.8")&&await Says(apple,"song.paused"),"one music: and it stays that way");
+
+            // One that does not answer, as a page with a lot to do: it goes on sounding by itself, and it must not be heard over the new one.
+            bool answers=false;
+            var busy=spotify.ExecuteScriptAsync("const end=Date.now()+9000;while(Date.now()<end);1");
+            await Task.Delay(300);
+            var wait=System.Diagnostics.Stopwatch.StartNew();
+            await Play(apple);
+            Check(await Until(()=>Task.FromResult(spotify.IsMuted))&&wait.ElapsedMilliseconds<4000&&!busy.IsCompleted,$"one music: a page that does not answer is left without sound meanwhile ({wait.ElapsedMilliseconds} ms)");
+            await busy.WaitAsync(limit);answers=true;
+            Check(answers&&await Until(()=>Says(spotify,"song.paused")),"one music: and it stops when it answers");
+            Check(await Until(()=>Task.FromResult(!spotify.IsMuted))&&await Says(apple,"!song.paused"),"one music: with its sound back for the next time, and the other goes on");
+
+            // Any page, not only those of music: a film in the large panel.
+            WriteTone(folder.FullName,20,"film.wav");
+            File.WriteAllText(Path.Combine(folder.FullName,"film.html"),"<title>Video</title><script>const levels=[];window.song=document.createElement('video');song.src='film.wav';song.volume=0.8;document.documentElement.append(song)</script>");
+            var tabs=(Dictionary<string,Microsoft.Web.WebView2.Wpf.WebView2>)Get(window,"webTabs")!;
+            await ((Task)Call(window,"Navigate","https://scout-film.invalid/film.html","WebProfile",null,false,"browser")!).WaitAsync(limit);
+            var film=tabs["browser"].CoreWebView2;
+            Check(await Until(async()=>await film.ExecuteScriptAsync("location.protocol+document.readyState")=="\"chrome-error:complete\""),"one music: the large panel opens");
+            film.SetVirtualHostNameToFolderMapping("scout-film.invalid",folder.FullName,CoreWebView2HostResourceAccessKind.Allow);
+            film.Navigate("https://scout-film.invalid/film.html");
+            Check(await Until(async()=>await film.ExecuteScriptAsync("window.song?.duration>0")=="true"),"one music: the film is ready");
+            await Play(film);
+            Check(await Until(()=>Says(apple,"song.paused"))&&await Says(film,"!song.paused"),"one music: a film in any page stops the music");
+            await Play(spotify);
+            Check(await Until(()=>Says(film,"song.paused"))&&await Says(spotify,"!song.paused"),"one music: and the music stops the film");
+            // The sound of a message is not something to listen to.
+            await film.ExecuteScriptAsync("window.bell=new Audio('tone.wav');bell.play();0");
+            await Task.Delay(4000);
+            Check(await Says(spotify,"!song.paused"),"one music: a short sound of another page stops nothing");
         }
         finally
         {
             foreach(string id in new[]{"spotify-web","apple-music-web"})if(windows.TryGetValue(id,out var open))open.Finish();
+            Call(window,"CloseLargeTab","browser",true);
             try{folder.Delete(true);}catch(IOException){}
         }
     }
 
-    static void WriteTone(string folder,int seconds=2)
+    static void WriteTone(string folder,int seconds=2,string name="tone.wav")
     {
-        using(var writer=new BinaryWriter(File.Create(Path.Combine(folder,"tone.wav"))))
+        using(var writer=new BinaryWriter(File.Create(Path.Combine(folder,name))))
         {
             const int rate=8000;int length=rate*seconds;
             writer.Write("RIFF"u8);writer.Write(36+length);writer.Write("WAVEfmt "u8);writer.Write(16);writer.Write((short)1);writer.Write((short)1);

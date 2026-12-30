@@ -36,14 +36,9 @@ public partial class MainWindow
     {
         pageRests[id]=new();
         core.DownloadStarting+=(_,e)=>RestOf(id).Files.Add(e.DownloadOperation);
-        core.IsDocumentPlayingAudioChanged+=(_,_)=>
-        {
-            if(exiting)return;
-            var rest=RestOf(id);
-            rest.Since=DateTime.UtcNow;
-            if(Plays(core)){rest.Played=true;OnPageHeard(id,core);}
-            PagesMoved();
-        };
+        var sound=PageSound.Of(core);
+        sound.Heard+=()=>{if(exiting)return;var rest=RestOf(id);rest.Played=true;rest.Since=DateTime.UtcNow;OnPageHeard(id,core);PagesMoved();};
+        sound.Silent+=()=>{if(exiting)return;RestOf(id).Since=DateTime.UtcNow;PagesMoved();};
     }
 
     /// <summary>A page came to the screen, or left it.</summary>
@@ -81,7 +76,7 @@ public partial class MainWindow
         var rest=RestOf(id);
         try
         {
-            if(core.IsDocumentPlayingAudio||rest.Files.Any(file=>file.State==CoreWebView2DownloadState.InProgress)){rest.Since=DateTime.UtcNow;return BusyLook;}
+            if(Plays(core)||rest.Files.Any(file=>file.State==CoreWebView2DownloadState.InProgress)){rest.Since=DateTime.UtcNow;return BusyLook;}
             var (sleeps,leaves,next)=WebNap.Quiet(DateTime.UtcNow-rest.Since,rest.Played,WebWidgetCatalog.DefaultUnloadAfterIdleSeconds);
             if(!leaves&&!(sleeps&&rest.Played))return next;
             // A film goes on through a long silence, and a page asleep cannot be playing.

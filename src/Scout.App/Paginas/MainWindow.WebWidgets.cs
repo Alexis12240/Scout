@@ -44,6 +44,7 @@ public partial class MainWindow
         if(webWidget is {Pinned:false} other&&other.Page.Id!=page.Id)other.Leave(atOnce:true);
         var window=WebWindowFor(page);
         webWidget=window;
+        BackToPage(window.Core);
         // The widgets turn into the page, in the same glass: they go once it is on screen in their place.
         var widgets=widgetsPanel;
         if(!window.IsVisible)window.Born=widgets is {GlassBounds:{IsEmpty:false} glass}?glass:null;

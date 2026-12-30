@@ -29,6 +29,7 @@ public partial class MainWindow
             WatchPages();
         };
         newsWatch.Start();
+        BrowserPopupWindow.Heard+=OnPopupHeard;Closed+=(_,_)=>BrowserPopupWindow.Heard-=OnPopupHeard;
         RefreshOwnWidgets();
         WatchAgenda();
         WatchOwn();
@@ -37,6 +38,8 @@ public partial class MainWindow
         IsVisibleChanged+=(_,_)=>RefreshSmallGlass();
         Closed+=(_,_)=>{newsWatch.Stop();newsNotice?.Leave(atOnce:true);clipboardWatch?.Dispose();DropAwayGlass();};
     }
+
+    void OnPopupHeard(Microsoft.Web.WebView2.Core.CoreWebView2 core)=>OnPageHeard("",core);
 
     /// <summary>Keeps a browser asleep for each page that may announce something, and lets go of the ones turned off.</summary>
     void WatchPages()

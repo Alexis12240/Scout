@@ -72,7 +72,7 @@ public partial class MainWindow
 
     static bool Plays(CoreWebView2? page)
     {
-        try{return page?.IsDocumentPlayingAudio==true;}
+        try{return page is not null&&PageSound.Of(page).Sounds;}
         catch(Exception error) when(Gone(error)){return false;}
     }
 

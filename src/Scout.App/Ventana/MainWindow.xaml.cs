@@ -1291,7 +1291,7 @@ public partial class MainWindow : Window
         while(webTabs.Count>=MaxLiveWebTabs)
         {
             string? victim=webTabOrder.FirstOrDefault(id=>!string.Equals(id,incomingTabId,StringComparison.OrdinalIgnoreCase)
-                && webTabs.TryGetValue(id,out var w)&&w.CoreWebView2 is not {IsDocumentPlayingAudio:true});
+                && webTabs.TryGetValue(id,out var w)&&!Plays(w.CoreWebView2));
             if(victim is null)break;
             if(webTabs.Remove(victim,out var disposed))
             {
@@ -1408,6 +1408,7 @@ public partial class MainWindow : Window
         if(browser is not null)
         {
             AttachBrowserHost(browser);
+            BackToPage(browser.CoreWebView2);
             ShowPageAddress(browser.Source?.ToString()??url);
         }
         try
