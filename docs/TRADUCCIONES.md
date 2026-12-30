@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2342 (`es-MX` / `en-US`)  
-- `Scout.App`: 1923 claves
+**Total de claves sincronizadas:** 2346 (`es-MX` / `en-US`)  
+- `Scout.App`: 1927 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -329,14 +329,18 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.HoldWindowsHint` | `Scout.App` | `SettingsHoldWindowsHint` | Con la tecla Windows encendida: un toque abre Scout, sostenerla lo pone a escuchar. | With the Windows key on: a tap opens Scout, holding it makes it listen. |
 | `Settings.KeyBridgeUpdate` | `Scout.App` | `SettingsKeyBridgeUpdate` | Actualizar | Update |
 | `Settings.KeyBridgeOld` | `Scout.App` | `SettingsKeyBridgeOld` | Actualízalo para hablarle a Scout con la tecla Windows. | Update it to talk to Scout with the Windows key. |
-| `Settings.KeyBridge` | `Scout.App` | `SettingsKeyBridge` | Auxiliar de tecla Windows (UAC) | Windows key helper (UAC) |
-| `Settings.KeyBridgeHint` | `Scout.App` | `SettingsKeyBridgeHint` | Opcional: captura la tecla Windows sola incluso sobre ventanas elevadas. | Optional: captures the standalone Windows key even over elevated windows. |
+| `Settings.KeyBridge` | `Scout.App` | `SettingsKeyBridge` | Tecla Windows sobre ventanas de administrador | Windows key over administrator windows |
+| `Settings.KeyBridgeHint` | `Scout.App` | `SettingsKeyBridgeHint` | Para que también abra Scout con el Administrador de tareas delante. Windows te pide permiso. | Opens Scout with Task Manager in front too. Windows asks for your permission. |
 | `Settings.KeyBridgePrepare` | `Scout.App` | `SettingsKeyBridgePrepare` | Preparar | Set up |
 | `Settings.KeyBridgeRemove` | `Scout.App` | `SettingsKeyBridgeRemove` | Quitar | Remove |
 | `Settings.KeyBridgeUnavailable` | `Scout.App` | `SettingsKeyBridgeUnavailable` | No incluido aquí | Not bundled here |
 | `Settings.KeyBridgeMove` | `Scout.App` | `SettingsKeyBridgeMove` | Usar aquí | Use here |
 | `Settings.KeyBridgeElsewhere` | `Scout.App` | `SettingsKeyBridgeElsewhere` | Ahora trabaja para otra copia de Scout. Pásalo a esta para usarlo aquí. | It currently works for another copy of Scout. Move it here to use it in this one. |
 | `Settings.KeyBridgeFailed` | `Scout.App` | `SettingsKeyBridgeFailed` | No se pudo preparar la tecla Windows. Scout sigue como estaba. | The Windows key could not be set up. Scout stays as it was. |
+| `Settings.KeyBridgeOffer` | `Scout.App` | `KeyBridgeOffer` | La tecla Windows no abre Scout sobre ventanas de administrador, como el Administrador de tareas. | The Windows key does not open Scout over administrator windows, such as Task Manager. |
+| `Settings.KeyBridgeOfferAccept` | `Scout.App` | `KeyBridgeOfferAccept` | Activar | Turn on |
+| `Settings.KeyBridgeOfferDone` | `Scout.App` | `KeyBridgeOfferDone` | La tecla Windows ya abre Scout también ahí. | The Windows key now opens Scout there too. |
+| `Settings.KeyBridgeOfferLate` | `Scout.App` | `KeyBridgeOfferLate` | El permiso quedó dado, pero la tecla aún no responde ahí. Vuelve a abrir Scout. | The permission is granted, but the key does not answer there yet. Reopen Scout. |
 | `Settings.Shortcut` | `Scout.App` | `SettingsShortcut` | Atajo alternativo | Alternate shortcut |
 | `Settings.ShortcutPage` | `Scout.App` | `ShortcutPage` | Atajos | Shortcuts |
 | `Settings.SearchPage` | `Scout.App` | `SearchPage` | Búsqueda | Search |

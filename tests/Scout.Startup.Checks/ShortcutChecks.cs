@@ -40,6 +40,14 @@ internal static partial class Program
                 Call(hotkeys,"HoldEscape",false);
                 Check(await Tap(),$"the Windows key brings Scout after it has listened ({turn})");
             }
+            // Scout busy: whoever sees nothing taps again, and the second tap must not hide what the first one opened.
+            window.Hide();
+            var key=(Scout.WindowsKey)Get(window,"windowsKey")!;key.HandleTap();key.HandleTap();
+            await Task.Delay(700);
+            Check(window.IsVisible&&(int)Get(window,"leaving")! ==0,"two taps while Scout is busy leave it open");
+            key.HandleTap();
+            for(var end=DateTime.UtcNow.AddSeconds(3);DateTime.UtcNow<end&&window.IsVisible;)await Task.Delay(20);
+            Check(!window.IsVisible,"and a tap with Scout in sight still hides it");
         }
         finally{settings.UseWindowsKey=kept;Call(window,"ApplyWindowsKey");window.Hide();}
     }

@@ -84,6 +84,16 @@ internal static partial class Program
             PostMessage(target.Handle,message,new IntPtr(14),fake.Handle);
             await System.Threading.Tasks.Task.Delay(80);
             Check(!(bool)Get(window,"heldToTalk")!,"a release that began nothing does nothing");
+            Check(Scout.Native.Elevated((uint)Environment.ProcessId)==Environment.IsPrivilegedProcess&&!Scout.Native.Elevated(0),"a program of administrator is told from the others");
+            const string here=@"C:\Scout\Scout.exe",before=@"C:\Before\Scout.exe";
+            Check(Scout.MainWindow.KeyBridgeOfferDue(true,false,before,here)&&!Scout.MainWindow.KeyBridgeOfferDue(true,true,here,here),"a new copy offers the helper that was already wanted, and only until it has been told");
+            Check(!Scout.MainWindow.KeyBridgeOfferDue(false,false,"",here)&&Scout.MainWindow.KeyBridgeOfferDue(false,true,"",here)&&!Scout.MainWindow.KeyBridgeOfferDue(false,true,before,here),"without a helper it is offered after an administrator window, and not again in every copy");
+            Check(Scout.MainWindow.KeyBridgeWait(1)==TimeSpan.FromSeconds(10)&&Scout.MainWindow.KeyBridgeWait(2)==TimeSpan.FromSeconds(20)&&Scout.MainWindow.KeyBridgeWait(50)==TimeSpan.FromSeconds(300),"a helper that does not answer is called again, each time later");
+            Call(window,"ShowScout");await When(()=>window.IsVisible);
+            Call(window,"OfferKeyBridge");
+            var offer=(System.Windows.Controls.Button)Get(window,"ToastButton")!;
+            Check(((System.Windows.FrameworkElement)Get(window,"ToastHost")!).IsVisible&&offer.IsVisible&&Equals(offer.Content,Scout.UiText.Get(UiStrings.KeyBridgeOfferAccept)),"the offer is seen with its button");
+            Call(window,"HideNotice");
             Call(window,"StopKeyBridge");
             Check(stopped&&Get(window,"keyBridgeTarget") is null&&!(bool)Get(window,"keyBridgeActive")!,"shutdown sends bounded stop before destroying the receiver and clears bridge ownership");
         }

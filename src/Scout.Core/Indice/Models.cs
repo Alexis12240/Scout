@@ -35,6 +35,8 @@ public sealed class ScoutSettings
     public bool UseWindowsKey { get; set; }
     /// <summary>With the Windows key: held, Scout listens.</summary>
     public bool HoldWindowsToTalk { get; set; } = true;
+    /// <summary>The copy of Scout that already offered to answer the Windows key over administrator windows.</summary>
+    public string KeyBridgeOfferedTo { get; set; } = "";
     public bool StartWithWindows { get; set; }
     public bool NtfsSetupExplained { get; set; }
     public bool NtfsRuntimeAuthorizationAttempted { get; set; }
