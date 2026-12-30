@@ -349,7 +349,12 @@ public sealed class TransactionalInstaller(IInstallationHost? host=null)
 {
     readonly IInstallationHost host=host??new LocalInstallationHost();
     sealed record Installed(int SchemaVersion,string Product,string InstallationId,string State,PackageManifest Manifest);
-    sealed record Journal(int SchemaVersion,string Product,string Id,string Destination,string Stage,string Backup,bool PreviousExisted,string? PreviousId,string ManifestHash,string? PreviousManifestHash,string State);
+    sealed record Journal(int SchemaVersion,string Product,string Id,string Destination,string Stage,string Backup,bool PreviousExisted,string? PreviousId,string ManifestHash,string? PreviousManifestHash,string State)
+    {
+        /// <summary>Files of the previous installation that were already broken before it was replaced, as they were: without a
+        /// hash they were missing. An antivirus or a failed disk leaves it so, and installing again is how it is repaired.</summary>
+        public IReadOnlyList<PackageFile>? PreviousDamaged {get;init;}
+    }
     sealed record Paths(string Destination,string Journal,string Lock,string Prefix);
     static Paths Locations(string destination)
     {
@@ -376,7 +381,7 @@ public sealed class TransactionalInstaller(IInstallationHost? host=null)
         await RecoverLocked(paths,progress,token).ConfigureAwait(false);
         Report(progress,new(InstallationPhase.Validating,0,manifest.Files.Sum(f=>f.Length),0,manifest.Files.Count));
         ValidatePayload(payload,manifest);
-        bool previous=Directory.Exists(paths.Destination);string? previousId=null,previousHash=null;
+        bool previous=Directory.Exists(paths.Destination);string? previousId=null,previousHash=null;IReadOnlyList<PackageFile>? damaged=null;
         if(File.Exists(paths.Destination))throw new IOException("El destino no es una carpeta.");
         if(previous)
         {
@@ -387,13 +392,13 @@ public sealed class TransactionalInstaller(IInstallationHost? host=null)
                 {
                     throw new InstallationRecoveryException("El destino no tiene un commit confirmado.");
                 }
-                ValidateTree(paths.Destination, installed.Manifest);
+                damaged = await CaptureDamaged(paths.Destination, installed.Manifest, token).ConfigureAwait(false);
                 previousId = installed.InstallationId;
                 previousHash = HashManifest(installed.Manifest);
             }
         }
         await RequireIdle(paths.Destination,token).ConfigureAwait(false);
-        string id=Guid.NewGuid().ToString("N");var journal=new Journal(1,"Scout",id,paths.Destination,paths.Prefix+"stage-"+id,paths.Prefix+"backup-"+id,previous,previousId,HashManifest(manifest),previousHash,"Copying");
+        string id=Guid.NewGuid().ToString("N");var journal=new Journal(1,"Scout",id,paths.Destination,paths.Prefix+"stage-"+id,paths.Prefix+"backup-"+id,previous,previousId,HashManifest(manifest),previousHash,"Copying"){PreviousDamaged=damaged};
         if(Directory.Exists(journal.Stage)||Directory.Exists(journal.Backup))throw new IOException("Ya existe una carpeta de transacción inesperada.");
         Save(paths,journal);bool committed=false;
         try
@@ -540,7 +545,7 @@ public sealed class TransactionalInstaller(IInstallationHost? host=null)
         }
         if(count!=expected.Count)throw new InvalidDataException("El paquete está incompleto.");
     }
-    static void ValidateTree(string root,PackageManifest manifest)
+    static void ValidateTree(string root,PackageManifest manifest,IReadOnlyList<PackageFile>? damaged=null)
     {
         var expected=manifest.Files.Select(f=>f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);expected.Add(PathPolicy.Marker);int count=0;
         foreach(string path in PathPolicy.EnumerateFiles(root))
@@ -548,7 +553,7 @@ public sealed class TransactionalInstaller(IInstallationHost? host=null)
             string relative=Path.GetRelativePath(root,path).Replace('\\','/');
             if(!expected.Contains(relative))throw new InstallationRecoveryException("Se encontró un archivo ajeno a la instalación; se conserva: "+relative);count++;
         }
-        if(count!=expected.Count)throw new InstallationRecoveryException("La instalación administrada está incompleta.");
+        if(count!=expected.Count-(damaged?.Count(f=>f.Sha256.Length==0)??0))throw new InstallationRecoveryException("La instalación administrada está incompleta.");
     }
     const long LargeFileFlushThresholdBytes = 1024 * 1024;
 
@@ -631,13 +636,28 @@ public sealed class TransactionalInstaller(IInstallationHost? host=null)
             done+=file.Length;files++;Report(progress,new(InstallationPhase.Verifying,done,total,files,manifest.Files.Count,file.Path));
         }
     }
+    /// <summary>What is broken in an installation that is about to be replaced. Files that are not Scout's still stop it.</summary>
+    static async Task<IReadOnlyList<PackageFile>?> CaptureDamaged(string root,PackageManifest manifest,CancellationToken token)
+    {
+        var damaged=new List<PackageFile>();
+        foreach(var file in manifest.Files)
+        {
+            string path=PathPolicy.Inside(root,file.Path);
+            if(!File.Exists(path)){damaged.Add(new(file.Path,0,""));continue;}
+            using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,128*1024,FileOptions.Asynchronous|FileOptions.SequentialScan);
+            string actual=Convert.ToHexString(await SHA256.HashDataAsync(stream,token).ConfigureAwait(false));
+            if(!actual.Equals(file.Sha256,StringComparison.OrdinalIgnoreCase))damaged.Add(new(file.Path,stream.Length,actual));
+        }
+        ValidateTree(root,manifest,damaged);
+        return damaged.Count==0?null:damaged;
+    }
     static void ValidatePrevious(string root,Journal journal)
     {
         PathPolicy.RequireDirectory(root);
         if(journal.PreviousId is null){if(Directory.EnumerateFileSystemEntries(root).Any())throw new InstallationRecoveryException("El destino vacío fue modificado.");return;}
-        var previous=ReadInstalled(root);if(previous.State!="committed"||previous.InstallationId!=journal.PreviousId||HashManifest(previous.Manifest)!=journal.PreviousManifestHash)throw new InstallationRecoveryException("Cambió el dueño de la instalación anterior.");ValidateTree(root,previous.Manifest);
+        var previous=ReadInstalled(root);if(previous.State!="committed"||previous.InstallationId!=journal.PreviousId||HashManifest(previous.Manifest)!=journal.PreviousManifestHash)throw new InstallationRecoveryException("Cambió el dueño de la instalación anterior.");ValidateTree(root,previous.Manifest,journal.PreviousDamaged);
     }
-    static void DeleteOwned(string root,string id,bool requireComplete,string? manifestHash=null,bool verifyRemaining=false)
+    static void DeleteOwned(string root,string id,bool requireComplete,string? manifestHash=null,bool verifyRemaining=false,IReadOnlyList<PackageFile>? damaged=null)
     {
         if(!Directory.Exists(root))return;
         if(!File.Exists(Path.Combine(root,PathPolicy.Marker)))
@@ -650,8 +670,9 @@ public sealed class TransactionalInstaller(IInstallationHost? host=null)
             foreach(string path in PathPolicy.EnumerateFiles(root))if(!allowed.Contains(Path.GetRelativePath(root,path).Replace('\\','/')))throw new InstallationRecoveryException("La carpeta temporal contiene archivos ajenos; se conserva.");
         }
         if(verifyRemaining)
-            foreach(var expected in installed.Manifest.Files)
+            foreach(var owned in installed.Manifest.Files)
             {
+                var expected=damaged?.FirstOrDefault(f=>f.Path.Equals(owned.Path,StringComparison.OrdinalIgnoreCase)&&f.Sha256.Length>0)??owned;
                 string path=PathPolicy.Inside(root,expected.Path);if(!File.Exists(path))continue;
                 using var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
                 if(input.Length!=expected.Length||!Convert.ToHexString(SHA256.HashData(input)).Equals(expected.Sha256,StringComparison.OrdinalIgnoreCase))
@@ -684,7 +705,7 @@ public sealed class TransactionalInstaller(IInstallationHost? host=null)
         }
         else
         {
-            DeleteOwned(journal.Backup, journal.PreviousId, false, journal.PreviousManifestHash, true);
+            DeleteOwned(journal.Backup, journal.PreviousId, false, journal.PreviousManifestHash, true, journal.PreviousDamaged);
         }
     }
     static void RemoveInterruptedMarkerWrite(string root,string id)
@@ -697,7 +718,7 @@ public sealed class TransactionalInstaller(IInstallationHost? host=null)
     async Task<bool> RecoverLocked(Paths paths,IProgress<InstallationProgress>? progress,CancellationToken token)
     {
         if(!File.Exists(paths.Journal))return false;
-        PathPolicy.RequireRegularFile(paths.Journal);if(new FileInfo(paths.Journal).Length>65536)throw new InstallationRecoveryException("Journal de preparación inválido.");
+        PathPolicy.RequireRegularFile(paths.Journal);if(new FileInfo(paths.Journal).Length>8*1024*1024)throw new InstallationRecoveryException("Journal de preparación inválido.");
         var journal=JsonSerializer.Deserialize<Journal>(File.ReadAllBytes(paths.Journal))??throw new InstallationRecoveryException("Journal vacío.");
         if(journal.State=="MetadataConflict")throw new InstallationRecoveryException("La transacción conserva un conflicto de metadatos; no se elimina nada automáticamente.");
         if(journal.SchemaVersion!=1||journal.Product!="Scout"||!Guid.TryParseExact(journal.Id,"N",out _)||!PathPolicy.Same(journal.Destination,paths.Destination)
