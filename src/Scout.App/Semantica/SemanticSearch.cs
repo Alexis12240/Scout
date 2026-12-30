@@ -191,6 +191,7 @@ public partial class MainWindow
     DateTime idleCachesClearedFor=DateTime.MinValue;
     /// <summary>Last reading with Scout hidden: with Estado open, it no longer is.</summary>
     WindowMemory? hiddenMemory;
+    TimeSpan hiddenMemoryAfter;
     long documentsReleasedFor=-1;
     /// <summary>A minute after hiding, what was looked at leaves the memory: up to 64 MB of PDFs and the remains of the previews.
     /// It does not depend on having searched by meaning: opening Scout only to look at a document counts too.</summary>
@@ -209,7 +210,7 @@ public partial class MainWindow
     {
         try
         {
-            if(!IsVisible)hiddenMemory=WindowMemory.Read();
+            if(!IsVisible){hiddenMemory=WindowMemory.Read();hiddenMemoryAfter=TimeSpan.FromMilliseconds(Environment.TickCount64-ForegroundUse.HiddenAt);}
             ReleaseSeenDocuments();
             var idle=DateTime.UtcNow-semanticLastUse;
         // Called every 2 s by the running-apps timer. Once the model is unloaded and
@@ -937,8 +938,8 @@ public partial class MainWindow
     string SemanticSummary()=>queryBusy?UiText.Get(UiStrings.SemanticSummarySearching):semanticBusy?(semanticPaused?UiText.Get(UiStrings.SemanticSummaryPaused):semanticTotal==0?semanticStatus:UiText.Get(UiStrings.SemanticSummaryBatch,Percentage(semanticDone,semanticTotal))):semanticStatus;
     string WindowMemoryReport()
     {
-        static string Line(UiString text,WindowMemory memory)=>UiText.Get(text,memory.Private/1048576.0,memory.Data/1048576.0,memory.Reserved/1048576.0,memory.Rest/1048576.0,memory.At.ToString("T"));
-        return Line(UiStrings.WindowMemoryNow,WindowMemory.Read())+(hiddenMemory is {} hidden?"\n"+Line(UiStrings.WindowMemoryHidden,hidden):"");
+        static string Line(UiString text,WindowMemory memory,TimeSpan hiddenFor=default)=>UiText.Get(text,memory.Private/1048576.0,memory.Data/1048576.0,memory.Reserved/1048576.0,memory.Rest/1048576.0,memory.At.ToString("T"),hiddenFor.TotalMinutes);
+        return Line(UiStrings.WindowMemoryNow,WindowMemory.Read())+(hiddenMemory is {} hidden?"\n"+Line(UiStrings.WindowMemoryHidden,hidden,hiddenMemoryAfter):"");
     }
     string SemanticDetails(string treeMemory)=>resourceProtectionReport+"\n"+semanticRelocationReport+"\n"+SemanticDetailsCore(treeMemory);
     string SemanticDetailsCore(string treeMemory)
