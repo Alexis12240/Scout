@@ -265,10 +265,14 @@ internal static partial class Program
             Check(!Fills(),"the page is as large as the panel");
             // The browser only gives the screen to whoever presses in it.
             window.Activate();tabs["scout-front"].Focus();
-            await front.ExecuteScriptAsync("window.said='';onclick=()=>document.documentElement.requestFullscreen().then(()=>said='yes',e=>said=String(e));0");
-            foreach(string kind in new[]{"mousePressed","mouseReleased"})
-                await front.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent","{\"type\":\""+kind+"\",\"x\":60,\"y\":60,\"button\":\"left\",\"clickCount\":1}").WaitAsync(limit);
-            await until(()=>Task.FromResult(Fills()),"a film asked to fill the screen fills it",async()=>front.ContainsFullScreenElement+" "+await front.ExecuteScriptAsync("said+' '+!!document.fullscreenElement+' '+document.hasFocus()"));
+            await front.ExecuteScriptAsync("window.said='';for(const kind of ['pointerdown','click','fullscreenchange','fullscreenerror'])addEventListener(kind,()=>said+=kind+' ',true);onclick=()=>document.documentElement.requestFullscreen().then(()=>said+='yes',e=>said+=e);0");
+            // A press of the mouse itself, as the user would.
+            GetWindowRect(handle,out var panel);
+            int x=(panel.Left+panel.Right)/2,y=(panel.Top+panel.Bottom)/2;
+            SetCursorPos(x,y);await Task.Delay(200);
+            uint under=0;_=OwnerOf(WindowFromPoint(new(){X=x,Y=y}),out under);
+            mouse_event(2,0,0,0,0);await Task.Delay(60);mouse_event(4,0,0,0,0);
+            await until(()=>Task.FromResult(Fills()),"a film asked to fill the screen fills it",async()=>front.ContainsFullScreenElement+$" at {x},{y}, under it {under}, browser {front.BrowserProcessId}, "+await front.ExecuteScriptAsync("said+' '+!!document.fullscreenElement+' '+document.hasFocus()"));
             await front.ExecuteScriptAsync("document.exitFullscreen()");
             await until(()=>Task.FromResult(!Fills()),"and goes back to the panel",null);
         }
@@ -341,6 +345,11 @@ internal static partial class Program
         Check(Same(default),"what lies past the end of each row does not count");
     }
 
+    struct ScreenSpot{public int X,Y;}
+    [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool SetCursorPos(int x,int y);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]static extern IntPtr WindowFromPoint(ScreenSpot at);
+    [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="GetWindowThreadProcessId")]static extern uint OwnerOf(IntPtr window,out uint process);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]static extern void mouse_event(uint what,int x,int y,uint data,nuint extra);
     [System.Runtime.InteropServices.DllImport("user32.dll",SetLastError=true)]
     static extern bool GetWindowDisplayAffinity(IntPtr window,out uint affinity);
 }

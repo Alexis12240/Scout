@@ -41,9 +41,12 @@ public partial class MainWindow
         if(soundsFollowed.TryAdd(core,core))
         {
             var sound=PageSound.Of(core);
-            sound.Silent+=()=>Unhush(core);
+            // One that is stuck falls silent by itself and goes on later: until it is stopped, silence means nothing.
+            sound.Silent+=()=>{if(!fading.Contains(core))Unhush(core);};
             sound.Again+=()=>OnPageAgain(id,core).Observe("song-again");
         }
+        // What is being stopped may sound again as soon as it answers, and nobody asked for it.
+        if(fading.Contains(core))return;
         if(IsMusicPage(id))Listened(core);else Wait().Observe("page-heard");
 
         async Task Wait()
@@ -67,6 +70,8 @@ public partial class MainWindow
 
     void Listened(CoreWebView2 core)
     {
+        // Whatever was still trying to stop it gives up.
+        fades.Remove(core);
         Unhush(core);
         lastMusic=core;musicStarted=DateTime.UtcNow;
         FadeMusic(except:core);
@@ -87,7 +92,7 @@ public partial class MainWindow
         try
         {
             Task<bool>? again;
-            try{again=await Stopped(core);}
+            try{again=await Stopped(core,round);}
             finally{fading.Remove(core);}
             mediaWidgetService?.LookAgain();
             if(again is null)return;
@@ -102,20 +107,23 @@ public partial class MainWindow
 
     /// <summary>Lowers it and stops it. A page with a lot to do may take its time to answer, or not answer: meanwhile it has no sound.
     /// Null when there was nothing to stop, or it could not be stopped.</summary>
-    async Task<Task<bool>?> Stopped(CoreWebView2 core)
+    async Task<Task<bool>?> Stopped(CoreWebView2 core,int round)
     {
+        bool Wanted()=>fades.GetValueOrDefault(core)!=round;
         for(int turn=1;;turn++)
         {
+            bool answered=true;
             try
             {
                 var fade=SongFade.Out(core,MusicEcho);
-                if(await Task.WhenAny(fade,Task.Delay(FadePatience))!=fade)Hush(core);
+                if(await Task.WhenAny(fade,Task.Delay(FadePatience))!=fade&&!Wanted())Hush(core);
                 var (found,again)=await fade;
                 if(found){Unhush(core);return again;}
                 again.Observe("song-fade");
             }
-            catch(Exception error) when(PageSilent(error)){FailureLog.RecordTolerated(error,"song-fade");}
-            if(exiting||!Plays(core)){Unhush(core);return null;}
+            catch(Exception error) when(PageSilent(error)){answered=error is not TimeoutException;FailureLog.RecordTolerated(error,"song-fade");}
+            // A page that does not answer may be silent only because it is stuck, and go on afterwards.
+            if(exiting||Wanted()||!SoundPages().Any(page=>ReferenceEquals(page.Core,core))||answered&&!Plays(core)){Unhush(core);return null;}
             Hush(core);
             if(turn==FadeTries)return null;
             await Task.Delay(FadePatience*turn);
