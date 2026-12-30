@@ -62,7 +62,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     float loudest;
     long firstVoiceAt = -1;
     /// <summary>The silence after which the phrase may be over: the larger engine begins with it, and is ahead when it was.</summary>
-    const int MaybeOverMs = 400;
+    const int MaybeOverMs = 400, SilenceStepMs = 100;
     /// <summary>What the live engine writes this soon after that, it heard before: a word shows once it is heard twice
     /// (<see cref="SteadyWords"/>). The larger engine has that sound already.</summary>
     const int LateWordsMs = 800;
@@ -468,6 +468,23 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         }
     }
 
+    /// <summary>Apart from the live engine: on a slow computer each of its turns lasts, and the silence would be noticed late.</summary>
+    async Task FollowSilenceAsync(long sessionId, CancellationToken token)
+    {
+        try
+        {
+            while (gate.CurrentSessionId == sessionId && gate.CurrentState == DictationState.Listening)
+            {
+                HearAhead(sessionId);
+                await Task.Delay(SilenceStepMs, token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Scout has stopped listening.
+        }
+    }
+
     bool HearingAhead
     {
         get { lock (sessionSync) { return ahead is not null; } }
@@ -475,7 +492,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
 
     /// <summary>The silence that ends a dictation is time that the larger engine can use. If the person goes on, it was for
     /// nothing and it is left.</summary>
-    void HearAhead(long sessionId, float[] soFar)
+    void HearAhead(long sessionId)
     {
         long voice = Volatile.Read(ref voiceAt);
         if (!capture.Untreated || !Careful.Ready || voice < 0)
@@ -506,10 +523,20 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
                 }
             }
 
-            if (ahead is null && liveText.Length > 0 && sessionClock.ElapsedMilliseconds - voice >= MaybeOverMs && Careful.Begin(soFar) is { } hearing)
+            if (ahead is null && liveText.Length > 0 && sessionClock.ElapsedMilliseconds - voice >= MaybeOverMs)
             {
-                ahead = (hearing, voice, liveText, sessionClock.ElapsedMilliseconds);
-                Console.WriteLine(FormattableString.Invariant($"  oido {sessionClock.ElapsedMilliseconds} empieza: voz {voice} muestras {soFar.Length} «{liveText}»"));
+                float[] soFar = PrependSeed(streamingTap.Snapshot(out _), consume: false);
+                try
+                {
+                    if (Careful.Begin(soFar) is { } hearing)
+                    {
+                        ahead = (hearing, voice, liveText, sessionClock.ElapsedMilliseconds); Console.WriteLine(FormattableString.Invariant($"  oido {sessionClock.ElapsedMilliseconds} empieza: voz {voice} muestras {soFar.Length} «{liveText}»"));
+                    }
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(soFar.AsSpan()));
+                }
             }
         }
     }
@@ -672,6 +699,11 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             return;
         }
 
+        if (capture.Untreated)
+        {
+            FollowSilenceAsync(sessionId, partialToken).Observe("dictation-silence");
+        }
+
         TimeSpan interval = TimeSpan.FromMilliseconds(
             Math.Clamp(PartialTranscribeInterval.TotalMilliseconds, 200, 3000));
         long lastSamplePosition = 0;
@@ -701,7 +733,6 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             float[] snapshot = PrependSeed(streamingTap.Snapshot(out long currentSamplePosition), consume: false);
             try
             {
-                HearAhead(sessionId, snapshot);
                 if (lastPass - Math.Max(Volatile.Read(ref voiceAt), Volatile.Read(ref soundAt)) >= LateWordsMs && HearingAhead)
                 {
                     // Only silence since then: it would go on guessing, and take the processor from the larger engine.
