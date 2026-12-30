@@ -72,9 +72,7 @@ public partial class MainWindow : Window
     VoiceEnrollmentView? activeVoiceEnrollmentView;
     WakeWordListenerService? wakeWordService;
     ISpeechEnhancer? wakeWordEnhancer;
-    readonly SemaphoreSlim wakeVerifyGate=new(1,1);
-    System.Diagnostics.Process? wakeVerifyWorker;
-    ProcessResourceJob? wakeVerifyJob;
+    WakePhraseReader? wakeReader;
     SystemMediaWidgetService? mediaWidgetService;
     HardwareSliderService? hardwareSliderService;
     bool nowPlayingUserHidden,nowPlayingUserForced;
@@ -1775,7 +1773,8 @@ public partial class MainWindow : Window
         }
         var (left,leftEnhancer)=(wakeWordService,wakeWordEnhancer);
         wakeWordService=null;wakeWordEnhancer=null;
-        OnWakeMicrophone(()=>{left?.Dispose();leftEnhancer?.Dispose();StopWakeVerifyWorker();});
+        var leftReader=Interlocked.Exchange(ref wakeReader,null);
+        OnWakeMicrophone(()=>{left?.Dispose();leftEnhancer?.Dispose();leftReader?.Dispose();});
         if(!settings.WakeWordEnabled||string.IsNullOrWhiteSpace(settings.WakeWordProfileJson))return;
         VoiceWakeProfile profile;
         try{profile=VoiceWakeProfile.FromJson(settings.WakeWordProfileJson);}
@@ -1785,6 +1784,7 @@ public partial class MainWindow : Window
         var listener=wakeWordService=new WakeWordListenerService(engine,speechEnhancer:wakeWordEnhancer);
         EnsureDictationController();
         var words=dictation;
+        var reader=WakeReader();
         string language=string.IsNullOrWhiteSpace(settings.SpeechLanguage)?"auto":settings.SpeechLanguage;
         wakeWordService.RequireVerification=true;
         wakeWordService.CandidateTailSeconds=0.4;
@@ -1816,7 +1816,7 @@ public partial class MainWindow : Window
                 }));
                 return;
             }
-            listener.PhraseVerifier=(pcm16k,ct)=>VerifyWakePhraseWithWhisperAsync(pcm16k,verifyOptions,ct);
+            listener.PhraseVerifier=async(pcm16k,ct)=>WakeWordListenerService.MatchesWakePhraseTranscript(await reader.ReadAsync(pcm16k,verifyOptions.NormalizedLanguage(),ct).ConfigureAwait(false));
             try{listener.Enable(wakeOptions);}
             catch(ObjectDisposedException){} // Scout is closing, or the settings changed again.
         });
@@ -1832,156 +1832,19 @@ public partial class MainWindow : Window
         OnBattery:SemanticPower.OnBattery()==true,
         HasDiscreteGpu:NativeGpuProbe.HasNvidiaGpu(),
         PreferGpu:!string.Equals(settings.SemanticNativeDevice,NativeDevices.Cpu,StringComparison.OrdinalIgnoreCase)));
-    async Task<bool> VerifyWakePhraseWithWhisperAsync(float[] pcm16k,DictationOptions options,CancellationToken ct)
+    WakePhraseReader WakeReader()=>wakeReader??=new(()=>
     {
-        if(exiting||pcm16k.Length==0||!PcmAudioResampler.HasSpeechActivity(pcm16k))return false;
-        bool entered=false;
-        try
-        {
-            await wakeVerifyGate.WaitAsync(ct).ConfigureAwait(false);
-            entered=true;
-            if(exiting)return false;
-            var proc=await EnsureWakeVerifyWorkerLockedAsync(options).ConfigureAwait(false);
-            if(proc is null)return false;
-            byte[] requestBody=DictationFraming.EncodeTranscribe(options.NormalizedLanguage(),pcm16k);
-            try
-            {
-                await DictationFraming.WriteFrameAsync(
-                    proc.StandardInput.BaseStream,
-                    DictationMessageKind.Transcribe,
-                    requestBody,
-                    DictationFraming.MaxTranscribeFrameBytes,
-                    ct).ConfigureAwait(false);
-                var response=await DictationFraming.ReadFrameAsync(
-                    proc.StandardOutput.BaseStream,
-                    DictationFraming.MaxResponseFrameBytes,
-                    ct).ConfigureAwait(false);
-                if(response is null)
-                {
-                    StopWakeVerifyWorkerLocked();
-                    return false;
-                }
-                if(response.Value.Kind!=DictationMessageKind.Transcript)return false;
-                string transcript=DictationFraming.DecodeTranscript(response.Value.Body);
-                return WakeWordListenerService.MatchesWakePhraseTranscript(transcript);
-            }
-            catch(OperationCanceledException)
-            {
-                StopWakeVerifyWorkerLocked();
-                return false;
-            }
-            catch(IOException)
-            {
-                StopWakeVerifyWorkerLocked();
-                return false;
-            }
-            finally
-            {
-                System.Security.Cryptography.CryptographicOperations.ZeroMemory(requestBody);
-            }
-        }
-        catch
-        {
-            return false;
-        }
-        finally
-        {
-            if(entered)wakeVerifyGate.Release();
-        }
-    }
-    async Task<System.Diagnostics.Process?> EnsureWakeVerifyWorkerLockedAsync(DictationOptions options)
-    {
-        // Loading has its own deadline: a phrase timeout must not kill a half-loaded worker, or it never gets warm.
-        if(wakeVerifyWorker is { HasExited: false })return wakeVerifyWorker;
-        StopWakeVerifyWorkerLocked();
         var gpuPolicy=ResolveVoiceGpuPolicy();
-        var effectiveOptions=options with
-        {
-            UseGpu=gpuPolicy.UseGpu,
-            GpuDevice=gpuPolicy.GpuDevice,
-            IdleTimeout=gpuPolicy.IdleTimeout
-        };
-        DictationWorkerInit? init=DictationController.ResolveSpeechAssets(effectiveOptions,speechModelChoice:"whisper-base",dataDirectory:ScoutSettings.DataDirectory);
-        if(init is null)return null;
-        // Loaded on demand on the discrete GPU (or CPU fallback on battery/no-RTX) and unloaded automatically after idle.
-        init=init with { IdleTimeoutSeconds=(int)gpuPolicy.IdleTimeout.TotalSeconds,InitialPrompt=WakeWordListenerService.VerifierPrompt };
-        using var startup=new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var ct=startup.Token;
-        string workerExe=Environment.ProcessPath??Path.Combine(AppContext.BaseDirectory,"Scout.exe");
-        var startInfo=new System.Diagnostics.ProcessStartInfo(workerExe)
-        {
-            UseShellExecute=false,
-            CreateNoWindow=true,
-            RedirectStandardInput=true,
-            RedirectStandardOutput=true,
-            RedirectStandardError=true,
-            WorkingDirectory=Path.GetDirectoryName(workerExe)??AppContext.BaseDirectory
-        };
-        startInfo.ArgumentList.Add("--dictation-worker");
-        var proc=System.Diagnostics.Process.Start(startInfo);
-        if(proc is null)return null;
-        wakeVerifyWorker=proc;
-        try
-        {
-            wakeVerifyJob=new ProcessResourceJob(2L*1024*1024*1024,60);
-            wakeVerifyJob.Assign(proc);
-            WorkerPriority.Yield(proc); // It listens for a phrase that is hardly ever said: the windows go first.
-            _=DrainWakeVerifyStderrAsync(proc.StandardError);
-            byte[] initPayload=DictationFraming.EncodeInit(init);
-            await DictationFraming.WriteFrameAsync(
-                proc.StandardInput.BaseStream,
-                DictationMessageKind.Init,
-                initPayload,
-                DictationFraming.MaxControlFrameBytes,
-                ct).ConfigureAwait(false);
-            var reply=await DictationFraming.ReadFrameAsync(
-                proc.StandardOutput.BaseStream,
-                DictationFraming.MaxResponseFrameBytes,
-                ct).ConfigureAwait(false);
-            if(reply is null||reply.Value.Kind!=DictationMessageKind.Ready)
-            {
-                StopWakeVerifyWorkerLocked();
-                return null;
-            }
-            return proc;
-        }
-        catch
-        {
-            StopWakeVerifyWorkerLocked();
-            return null;
-        }
-    }
-    static async Task DrainWakeVerifyStderrAsync(StreamReader reader)
-    {
-        char[] buf=new char[512];
-        try{while(await reader.ReadAsync(buf.AsMemory()).ConfigureAwait(false)>0){}}
-        catch{}
-    }
-    void StopWakeVerifyWorker()
-    {
-        if(!wakeVerifyGate.Wait(250))
-        {
-            StopWakeVerifyWorkerLocked();
-            return;
-        }
-        try{StopWakeVerifyWorkerLocked();}
-        finally{wakeVerifyGate.Release();}
-    }
-    void StopWakeVerifyWorkerLocked()
-    {
-        var proc=Interlocked.Exchange(ref wakeVerifyWorker,null);
-        if(proc is not null)
-        {
-            try{if(!proc.HasExited)proc.Kill(entireProcessTree:true);}catch{}
-            try{proc.Dispose();}catch{}
-        }
-        var job=Interlocked.Exchange(ref wakeVerifyJob,null);
-        try{job?.Dispose();}catch{}
-    }
+        var options=new DictationOptions(UseGpu:gpuPolicy.UseGpu,GpuDevice:gpuPolicy.GpuDevice,IdleTimeout:gpuPolicy.IdleTimeout);
+        // On demand and for a minute, also on battery: who is not heard at first calls again, and by then it is there.
+        return DictationController.ResolveSpeechAssets(options,speechModelChoice:"whisper-base",dataDirectory:ScoutSettings.DataDirectory) is { } init
+            ?init with { IdleTimeoutSeconds=(int)VoiceGpuPolicy.DefaultAcIdleTimeout.TotalSeconds,InitialPrompt=WakeWordListenerService.VerifierPrompt }:null;
+    },Environment.ProcessPath??Path.Combine(AppContext.BaseDirectory,"Scout.exe"));
     void OnWakeWordDetected(WakeWordCandidateEvent candidate)
     {
         if(exiting||Dispatcher.HasShutdownStarted)return;
         WakeHush.Suspected();
+        wakeReader?.Prepare();
         Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(()=>
         {
             // Only a suspicion: many end in nothing, and Scout would peek out without having been called.
@@ -2019,59 +1882,9 @@ public partial class MainWindow : Window
     }
     async Task<string?> TranscribeEnrollmentSnippetAsync(float[] pcm16k,DictationOptions options,CancellationToken ct)
     {
-        if(exiting||pcm16k.Length==0||!PcmAudioResampler.HasSpeechActivity(pcm16k))return null;
-        bool entered=false;
-        try
-        {
-            await wakeVerifyGate.WaitAsync(ct).ConfigureAwait(false);
-            entered=true;
-            if(exiting)return null;
-            var proc=await EnsureWakeVerifyWorkerLockedAsync(options).ConfigureAwait(false);
-            if(proc is null)return null;
-            byte[] requestBody=DictationFraming.EncodeTranscribe(options.NormalizedLanguage(),pcm16k);
-            try
-            {
-                await DictationFraming.WriteFrameAsync(
-                    proc.StandardInput.BaseStream,
-                    DictationMessageKind.Transcribe,
-                    requestBody,
-                    DictationFraming.MaxTranscribeFrameBytes,
-                    ct).ConfigureAwait(false);
-                var response=await DictationFraming.ReadFrameAsync(
-                    proc.StandardOutput.BaseStream,
-                    DictationFraming.MaxResponseFrameBytes,
-                    ct).ConfigureAwait(false);
-                if(response is null)
-                {
-                    StopWakeVerifyWorkerLocked();
-                    return null;
-                }
-                if(response.Value.Kind!=DictationMessageKind.Transcript)return null;
-                return DictationFraming.DecodeTranscript(response.Value.Body);
-            }
-            catch(OperationCanceledException)
-            {
-                StopWakeVerifyWorkerLocked();
-                return null;
-            }
-            catch(IOException)
-            {
-                StopWakeVerifyWorkerLocked();
-                return null;
-            }
-            finally
-            {
-                System.Security.Cryptography.CryptographicOperations.ZeroMemory(requestBody);
-            }
-        }
-        catch
-        {
-            return null;
-        }
-        finally
-        {
-            if(entered)wakeVerifyGate.Release();
-        }
+        if(exiting)return null;
+        try{return await WakeReader().ReadAsync(pcm16k,options.NormalizedLanguage(),ct).ConfigureAwait(false);}
+        catch(OperationCanceledException){return null;}
     }
     void ShowVoiceEnrollment()
     {
@@ -2362,7 +2175,7 @@ public partial class MainWindow : Window
             wakeWordService=null;
         }
         wakeWordEnhancer?.Dispose();wakeWordEnhancer=null;
-        StopWakeVerifyWorker();
+        Interlocked.Exchange(ref wakeReader,null)?.Dispose();
         NowPlayingStrip?.DetachServices();
         if(mediaWidgetService is not null)
         {
