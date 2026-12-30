@@ -75,7 +75,9 @@ public sealed class ScoutSettings
     public bool OnboardingCompleted { get; set; } = false;
     public Dictionary<string,string> IconOverrides { get; set; } = new();
     public bool SemanticEnabled { get; set; } = false;
-    public bool QueryLearningEnabled { get; set; } = false;
+    public bool QueryLearningEnabled { get; set; } = true;
+    /// <summary>Written since learning comes on from the start. A file without it said «false» without anybody choosing it.</summary>
+    public int LearningVersion { get; set; } = 1;
     public bool SemanticAutomaticPaused { get; set; } = false;
     public bool UseBackdrop { get; set; } = true;
     public int BackdropTint { get; set; } = 60;
@@ -151,9 +153,11 @@ public sealed class ScoutSettings
     static ScoutSettings Read(string text)
     {
         var value=JsonSerializer.Deserialize<ScoutSettings>(text)??new();
-        if(value.IdentityVersion>=LookVersion)return value;
         using var json=JsonDocument.Parse(text);
-        if(json.RootElement.ValueKind!=JsonValueKind.Object||json.RootElement.TryGetProperty(nameof(LiquidRefraction),out _))return value;
+        if(json.RootElement.ValueKind!=JsonValueKind.Object)return value;
+        // Once: turning it off afterwards writes the version next to it, and stays.
+        if(!json.RootElement.TryGetProperty(nameof(LearningVersion),out _))value.QueryLearningEnabled=true;
+        if(value.IdentityVersion>=LookVersion||json.RootElement.TryGetProperty(nameof(LiquidRefraction),out _))return value;
         var fresh=new ScoutSettings();
         value.Typeface=fresh.Typeface;value.IconPack=fresh.IconPack;
         value.UseBackdrop=fresh.UseBackdrop;value.BackdropTint=fresh.BackdropTint;
