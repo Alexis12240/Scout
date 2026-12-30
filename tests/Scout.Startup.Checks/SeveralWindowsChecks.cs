@@ -42,6 +42,8 @@ internal static partial class Program
                 await Step("leave alone "+i,()=>Call(window,"LeaveScout"),()=>!window.IsVisible);
                 await Step("bar "+i,()=>Call(window,"ShowScout"),()=>window.IsVisible);
             }
+            // Left alone, as when nobody uses the computer for a moment.
+            await Task.Delay(7000);
             for(int turn=0;turn<3;turn++)
             {
                 await Step($"settings {turn}",()=>Call(window,"Preferences"),()=>(bool)Get(window,"internalPageOpen")!);
