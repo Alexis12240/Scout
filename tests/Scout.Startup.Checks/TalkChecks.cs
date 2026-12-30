@@ -173,6 +173,38 @@ internal static partial class Program
             await Hear(DictationState.Listening,"");await Hear(DictationState.Listening,"abre el reporte");await Task.Delay(700);Picture("9-edge-words");
             Call(window,"ShowScout");
             await Until(()=>Talk() is null,"with the bar there is no capsule");Check(window.IsVisible,"talk: with Scout on screen, the bar is the one that listens");
+
+            // The bar stays open when another window is used. Behind it nobody sees it listen: the capsule comes, by the key and by voice.
+            bool InSight()=>(bool)Get(window,"BarInSight")!;
+            Check(InSight(),"talk: in front, the bar is in sight");
+            var other=new Window{Title="other",WindowStyle=WindowStyle.None,ShowInTaskbar=false,Topmost=true,Width=60,Height=60,Left=0,Top=0,WindowStartupLocation=WindowStartupLocation.Manual};
+            try
+            {
+                other.Show();other.Activate();
+                await Until(()=>!(bool)Get(window,"ScoutOwnsForeground")!,"the other window has the keyboard");
+                Check(window.IsVisible&&InSight(),"talk: beside another window, the bar is still in sight");
+                other.WindowState=WindowState.Maximized;
+                await Until(()=>!InSight(),"the other window covers the bar");
+                Check(window.IsVisible,"talk: covered, the bar is still open");
+                var shortcut=(Task)Call(window,"RunShortcut",ShortcutMap.Talk)!;
+                Check(!window.IsVisible&&Talk() is {IsVisible:true,Leaving:false},"talk: with the bar behind another window, holding the key shows the capsule");
+                await shortcut;
+                Call(window,"CancelTalk");await Until(()=>Talk() is null,"it leaves");
+                Call(window,"ShowScout");await Until(()=>window.IsVisible,"the bar shows");
+                other.Activate();await Until(()=>!InSight(),"covered again");
+                Call(window,"OnWakeWordTriggered",new object?[]{null});
+                await Until(()=>Talk() is {IsVisible:true},"called by voice, the capsule comes");
+                Check(!window.IsVisible,"talk: and the bar behind does not take the words");
+                Call(window,"CancelTalk");await Until(()=>Talk() is null,"it leaves");
+                other.Close();
+
+                // Asked for while the bar was leaving: its end must not cancel what is being said.
+                Call(window,"ShowScout");await Until(()=>window.IsVisible,"the bar shows");
+                Call(window,"LeaveScout");await (Task)Call(window,"RunShortcut",ShortcutMap.Talk)!;
+                Check(!window.IsVisible&&(int)Get(window,"leaving")! ==0&&Talk() is {IsVisible:true},"talk: asked for while the bar leaves, the capsule comes at once");
+                Call(window,"CancelTalk");await Until(()=>Talk() is null,"it leaves");
+            }
+            finally{other.Close();}
         }
         finally{settings.TalkPlace=place;Talk()?.Leave(atOnce:true);countdown.Clear();box.Clear();window.Hide();}
     }

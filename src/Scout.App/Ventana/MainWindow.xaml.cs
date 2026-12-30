@@ -1642,7 +1642,7 @@ public partial class MainWindow : Window
         }));
     }
     bool dictationHeard;
-    void RetryDictation(){if(IsVisible)StartDictationAsync().Observe("dictation-retry");else StartTalk();}
+    void RetryDictation(){if(BarInSight)StartDictationAsync().Observe("dictation-retry");else StartTalk();}
     void SayNothingHeard(string? code)
     {
         FailureLog.Record(new InvalidOperationException("dictation"),"dictation",component:"dictation",stateTransition:code??"empty");
@@ -2012,7 +2012,7 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(new Action(()=>
         {
             if(exiting||IsDictationActive)return;
-            if(!IsVisible){StartTalk(fromWakeWord:true);return;}
+            if(!BarInSight){StartTalk(fromWakeWord:true);return;}
             ShowScout();
             StartDictationAsync(fromWakeWord:true).Observe("wakeword-dictation");
         }));
