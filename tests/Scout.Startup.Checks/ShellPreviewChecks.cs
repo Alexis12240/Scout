@@ -196,7 +196,9 @@ internal static partial class Program
             "MainWindow.IsPreviewableFile recognizes OpenXML/ODT and gates .doc/.xls/.ppt on Shell handler registration");
 
         // 6. PreviewView automatic fallback to structured Word viewer when COM activation fails
-        string officeDir = Path.Combine(root, "office-shell-checks");
+        // Inside the folder that Scout has in its settings: anything outside it leaves the index, and stops
+        // being readable, whenever Scout goes through its folders in the background.
+        string officeDir = Path.Combine(library, "office-shell-checks");
         Directory.CreateDirectory(officeDir);
         string syntheticDocx = Path.Combine(officeDir, "presupuesto.docx");
         using (var fs = File.Create(syntheticDocx))
@@ -231,8 +233,9 @@ internal static partial class Program
         string syntheticDoc = Path.Combine(officeDir, "legacy.doc");
         File.WriteAllBytes(syntheticDoc, [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
 
-        store.ConfigureAccess([library, officeDir]);
-        await store.UpdatePathsAsync([syntheticDocx, syntheticPptx, syntheticDoc], [library, officeDir]);
+        await store.UpdatePathsAsync([syntheticDocx, syntheticPptx, syntheticDoc], [library]);
+        // The background pass may come at any moment. Here it always comes, so the documents have to survive it.
+        await store.IndexMetadataAsync([library], null, CancellationToken.None);
 
         var previousOverride = Scout.ShellPreviewHost.ActivationOverrideForTests;
         Scout.ShellPreviewHost.ActivationOverrideForTests = (_, _, _) => Task.FromResult(IntPtr.Zero);
@@ -270,7 +273,7 @@ internal static partial class Program
                 shellSurface.Visibility == Visibility.Collapsed
                 && textPanel.Visibility == Visibility.Visible
                 && docFallbackText.Contains("Resumen legado", StringComparison.Ordinal),
-                "PreviewView falls back gracefully for legacy .doc when Shell handler activation fails");
+                $"PreviewView falls back gracefully for legacy .doc when Shell handler activation fails (shell {shellSurface.Visibility}, text {textPanel.Visibility}, indexed {store.CanAccessPath(syntheticDoc)}: {docFallbackText.Trim()})");
         }
         finally
         {

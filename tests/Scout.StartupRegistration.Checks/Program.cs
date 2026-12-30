@@ -63,4 +63,5 @@ Check(startupCalled&&failure is not null&&failure.Notice.English.Contains("short
 await SetupIntegrationOperations.RunAsync(()=>Task.CompletedTask,null);
 Check(true,"no shortcut operation is invoked when the option is absent");
 TaskContractChecks.Run(Check,executable,legacy,profile,args is ["--task-xml",var actualTaskXml]?actualTaskXml:null);
+ReminderTaskChecks.Run(Check,executable,legacy,profile);
 Console.WriteLine($"{checks} startup-registration checks passed; no registry, tasks, shortcuts, profiles or processes were changed.");

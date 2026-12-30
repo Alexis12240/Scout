@@ -5,7 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Scout.Core/Scout.Core.csproj" />
-    <Compile Include="../../src/Scout.App/NativeMediaTools.cs" Link="NativeMediaTools.cs" />
-    <Compile Include="../../src/Scout.App/SpeechTools.cs" Link="SpeechTools.cs" />
+    <Compile Include="../../src/Scout.App/Semantica/NativeMediaTools.cs" Link="NativeMediaTools.cs" />
+    <Compile Include="../../src/Scout.App/Voz/SpeechTools.cs" Link="SpeechTools.cs" />
   </ItemGroup>
 </Project>
