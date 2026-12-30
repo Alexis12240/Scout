@@ -13,6 +13,17 @@ public partial class MainWindow
     bool preparingHidden;
     Point preparedFrom;
 
+    /// <summary>What is got ready for later waits until the bar has come out: in an idle turn it still fell in the middle of its
+    /// movement, when Scout is opened by hand, and stopped it.</summary>
+    void OnceStill(Action act)
+    {
+        if(exiting)return;
+        if(!IslandsInMotion&&!arriving){_ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>{if(IslandsInMotion||arriving)OnceStill(act);else act();}));return;}
+        var wait=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(80)};
+        wait.Tick+=(_,_)=>{wait.Stop();OnceStill(act);};
+        wait.Start();
+    }
+
     void PrepareWhileHidden()
     {
         if(!startedHidden||startupVisibilityRequested||preparingHidden||internalPageOpen||exiting||IsLoaded||source is null)return;
