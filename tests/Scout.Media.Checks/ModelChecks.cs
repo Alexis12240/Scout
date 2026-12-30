@@ -69,10 +69,27 @@ static class ModelChecks
         check(rejected && !store.Installed(model) && !File.Exists(store.PathOf(model)) && store.PartialBytes(model) == 0,
             "a download that does not match the pinned hash is discarded");
 
+        // A model of several files is one model: installed, and removed, with all of them.
+        var several = model with { Id = "several", File = "several.bin", Parts = [model with { Id = "part", File = "part.bin" }] };
+        using (var client = new HttpClient(new Server(body)))
+        {
+            var seen = new List<(long Done, long Total)>();
+            await store.DownloadAsync(several, client, new SyncProgress(seen.Add), default);
+            check(store.Installed(several) && seen[^1] == (body.Length * 2L, body.Length * 2L), "a model of several files is downloaded whole and its progress counts them all");
+        }
+        File.Delete(store.PathOf(several.Parts[0]));
+        check(!store.Installed(several), "a model that lacks one of its files is not installed");
+        store.Remove(several);
+        check(!File.Exists(store.PathOf(several)), "removing a model of several files removes them all");
+
         // A model file changed after its verified download is no longer installed.
         using (var client = new HttpClient(new Server(body))) await store.DownloadAsync(model, client, null, default);
         File.SetLastWriteTimeUtc(store.PathOf(model), DateTime.UtcNow.AddMinutes(-5));
         check(!store.Installed(model), "a model file changed after verification is not trusted");
+        var held = new FileStream(store.PathOf(model), FileMode.Open, FileAccess.Read, FileShare.Read);
+        var letGo = Task.Run(async () => { await Task.Delay(400); held.Dispose(); });
+        store.Remove(model); await letGo;
+        check(!File.Exists(store.PathOf(model)), "a model whose program has just ended is removed as soon as Windows lets go of it");
 
         // Choice: the best model the hardware runs well, always falling back to the bundled one.
         var bundledOnly = new Func<CatalogModel, bool>(m => m.Bundled);

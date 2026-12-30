@@ -13,8 +13,9 @@ internal static class TextScale
 {
     internal const double Most = 2.25;
 
-    /// <summary>A row has air around its text, so it does not have to grow as much as the text does.</summary>
-    const double RowShare = 0.6;
+    /// <summary>A row has air around its text, so it does not have to grow as much as the text does. With less than this the two
+    /// lines of a result do not fit at 225 %.</summary>
+    const double RowShare = 0.64;
 
     static UISettings? windows;
     static double? current;
