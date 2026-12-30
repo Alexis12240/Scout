@@ -13,7 +13,7 @@ public partial class MainWindow
 
     WidgetOrders.Asked? AskedOne(string text)
     {
-        if(WidgetOrders.Parse(text) is not {} asked)return null;
+        if((WidgetOrders.Of(text)??WidgetOrders.Parse(text)) is not {} asked)return null;
         return asked.Order switch
         {
             _ when WidgetOrders.IsTimer(asked.Order)=>countdown.Active?asked:null,
@@ -36,7 +36,8 @@ public partial class MainWindow
     bool PageOn(WebWidgetDescriptor page)=>settings.EnabledWebWidgets.Contains(page.Id,StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The tall first row that does it, or null when the text is a search.</summary>
-    ResultItem? CreateWidgetOrderItem(string text)
+    /// <param name="guessed">It is not what was written, but what it seems to ask for.</param>
+    ResultItem? CreateWidgetOrderItem(string text,bool guessed=false)
     {
         if(mode!=SearchModes.All||AskedWidget(text) is not {} asked)return null;
         bool english=EnglishLevels,sure=asked.Whole;
@@ -86,6 +87,11 @@ public partial class MainWindow
                 sure&=there;
                 detail=!there?UiText.Get(UiStrings.VoiceNothingPlaying):string.Join(" · ",new[]{track!.Title,track.Artist}.Where(part=>part.Length>0));
                 break;
+        }
+        if(guessed)
+        {
+            sure=false;
+            detail=english?"I think you asked for this":"Creo que me pides esto";
         }
         string id=WidgetOrders.Command(asked,sure);
         var item=new ResultItem(new(title,"cmd:"+id,CommandCategories.Utilities,detail,HitKinds.Command),ResultGroups.BestMatch,new CommandSpec(id,title,CommandCategories.Utilities,icon,detail));
