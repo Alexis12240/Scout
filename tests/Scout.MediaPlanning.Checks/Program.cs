@@ -152,5 +152,6 @@ sealed class Fixture:IDisposable
         f.Image=docs.Single(d=>d.Path.EndsWith("image-000.png"));f.Empty=docs.Single(d=>d.Path.EndsWith("empty.png"));
         f.Jobs=new(f.JobsPath);f.Sidecar=new(f.MediaPath);f.Graph=new(f.Store.WorkGraphPath);return f;
     }
-    public void Dispose()=>Jobs.Dispose();
+    // The dispatcher writes down the last turn after it is given back: until it ends, the index is still open.
+    public void Dispose(){Jobs.Dispose();CrossDomainDispatcher.ForGraph(Graph).DisposeAsync().AsTask().GetAwaiter().GetResult();}
 }

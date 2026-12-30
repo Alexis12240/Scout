@@ -86,6 +86,7 @@ Check(!SemanticResourceBudget.CanPrefetch(1000000,250001),"code point length can
 Reject(()=>SemanticResourceBudget.ValidateBody(new string('x',500001)),"overbudget body rejected without silent truncation");
 Reject(()=>budget.ValidateBatch(new[]{"x"},768,out _,out _),"dimension unchanged by budget policy");
 Reject(()=>new SemanticResourceBudget(100),"invalid configured budget rejected");
+await ForegroundUseChecks.Run(Check);
 await DurableSchedulerChecks.Run(Check);
 ScaleClaimChecks.Run(Check);
 DispatchChecks.Run(Check);
