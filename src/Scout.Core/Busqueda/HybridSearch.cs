@@ -390,7 +390,9 @@ public static partial class HybridSearch
             // Tier 3 override unless the user explicitly asked for an extension.
             bool queryMentionsExt = DocumentNameRanking.QueryMentionsExtension(query);
             var codeIntent = DocumentNameRanking.ClassifyCodeIntent(query);
-            bool obscureUnrequested = !queryMentionsExt && DocumentNameRanking.IsObscureExtension(candidate.Hit.Title);
+            // A mail saved from Outlook that was found by what it says is what was looked for, not an internal file.
+            bool savedMail = candidate.LexicalRank.HasValue && candidate.Hit.Title.EndsWith(".msg", StringComparison.OrdinalIgnoreCase);
+            bool obscureUnrequested = !queryMentionsExt && !savedMail && DocumentNameRanking.IsObscureExtension(candidate.Hit.Title);
             bool generatedNoise = !queryMentionsExt && DocumentNameRanking.IsGeneratedNoise(candidate.Hit.Title, candidate.Hit.Path);
             if (obscureUnrequested)
             {
