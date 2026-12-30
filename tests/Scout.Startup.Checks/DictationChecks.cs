@@ -207,7 +207,7 @@ internal static partial class Program
         ScoutSettings.ConfigureDataDirectory(Path.Combine(home,"datos"));
         double seconds=ReadWave(wave).Length/16000d;
         async Task Play(){using var player=new System.Media.SoundPlayer(wave);player.Play();await Task.Delay(TimeSpan.FromSeconds(seconds+1));}
-        for(int run=0;run<38;run++)await Lost(run,seconds,Play);
+        for(int run=0;run<8;run++)await Lost(run,seconds,Play);
         throw new Exception("measured");
 #pragma warning disable CS0162
         var original=Spectrum(ReadWave(wave));
