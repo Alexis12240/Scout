@@ -80,12 +80,12 @@ public sealed record WordDocumentModel(
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         token.ThrowIfCancellationRequested();
         var info = new FileInfo(path);
-        if (!info.Exists || info.Length > ContentReader.MaxFileBytes)
+        if (!info.Exists || info.Length > DocumentKinds.MaxContainerBytes)
         {
-            return new([], info.Exists && info.Length > ContentReader.MaxFileBytes);
+            return new([], info.Exists && info.Length > DocumentKinds.MaxContainerBytes);
         }
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        var ext = Path.GetExtension(path.AsSpan());
+        string ext = DocumentKinds.Usual(Path.GetExtension(path));
         if (ext.Equals(".odt", StringComparison.OrdinalIgnoreCase))
         {
             return ParseOdt(stream, maxBlocks, maxChars, token);

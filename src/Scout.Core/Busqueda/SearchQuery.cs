@@ -108,11 +108,11 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
         ["text"] = [".txt", ".md", ".rst", ".log", ".csv"],
         ["audio"] = [".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac", ".wma", ".opus"],
         ["video"] = [".mp4", ".mkv", ".mov", ".avi", ".webm", ".wmv", ".m4v"],
-        ["document"] = [".pdf", ".txt", ".doc", ".docx", ".rtf", ".odt", ".md", ".tex", ".csv", ".xls", ".xlsx", ".ods", ".ppt", ".pptx", ".odp", ".epub"],
+        ["document"] = [".pdf", ".txt", ".doc", ".docx", ".rtf", ".odt", ".md", ".tex", ".csv", ".xls", ".xlsx", ".ods", ".ppt", ".pptx", ".odp", ".epub", ".docm", ".dotx", ".xlsm", ".pptm", ".ppsx", ".pps", ".markdown", ".eml", ".msg"],
         ["pdf"] = [".pdf"],
-        ["word"] = [".doc", ".docx", ".odt", ".rtf"],
-        ["excel"] = [".xls", ".xlsx", ".ods", ".csv"],
-        ["powerpoint"] = [".ppt", ".pptx", ".odp"],
+        ["word"] = [".doc", ".docx", ".odt", ".rtf", ".docm", ".dotx"],
+        ["excel"] = [".xls", ".xlsx", ".ods", ".csv", ".xlsm", ".xltx"],
+        ["powerpoint"] = [".ppt", ".pptx", ".odp", ".pptm", ".ppsx", ".pps"],
         ["markdown"] = [".md", ".markdown"]
     };
 
