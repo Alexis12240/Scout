@@ -6,7 +6,8 @@ namespace Scout;
 /// <summary>The user's own music, asked for: «mis favoritos», «lo que me gusta», «mi playlist del gym». It is never looked for among everybody's.</summary>
 /// <param name="Playlist">Its name; null for what they like.</param>
 /// <param name="Surely">Said to be theirs. «La playlist del gym» may also be one of somebody else.</param>
-internal sealed record OwnMusic(string? Playlist,bool Surely=true)
+/// <param name="Any">«Algo de música»: nothing in particular was asked for, so it is something they like.</param>
+internal sealed record OwnMusic(string? Playlist,bool Surely=true,bool Any=false)
 {
     const RegexOptions Loose=RegexOptions.IgnoreCase|RegexOptions.CultureInvariant;
     const string Kind=@"(?:canci[oó]n(?:es)?|m[uú]sica|rolas?|temas?|songs?|music|tracks?)";
@@ -31,5 +32,5 @@ internal sealed record OwnMusic(string? Playlist,bool Surely=true)
         return Favorite.IsMatch(name)?new((string?)null):new(name,list.Groups["mine"].Success);
     }
 
-    internal string Name(bool english)=>Playlist is null?english?"Your favorites":"Tus favoritos":(english?"Your playlist ":"Tu playlist ")+Playlist;
+    internal string Name(bool english)=>Any?english?"Something from your favorites":"Algo de tus favoritos":Playlist is null?english?"Your favorites":"Tus favoritos":(english?"Your playlist ":"Tu playlist ")+Playlist;
 }
