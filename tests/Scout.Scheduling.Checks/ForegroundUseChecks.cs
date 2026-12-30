@@ -27,6 +27,17 @@ static class ForegroundUseChecks
         ForegroundUse.Visible = false;
         check(!await ready.WaitAsync(TimeSpan.FromSeconds(5)), "and with the window hidden meanwhile it is not got ready");
 
+        // Nobody touches anything and the window is not even there, but somebody is speaking.
+        ForegroundUse.NoteVoice();
+        check(!ForegroundUse.Active, "speaking is not touching the window: what is got ready for the voice does not wait for it");
+        var spoken = Stopwatch.StartNew();
+        var background = ForegroundUse.WaitAsync(default);
+        await Task.Delay(300);
+        ForegroundUse.NoteVoice();
+        check(!background.IsCompleted, "the index waits while somebody speaks to Scout");
+        await background.WaitAsync(TimeSpan.FromSeconds(10));
+        check(spoken.ElapsedMilliseconds >= 2700, "and goes on a moment after the last word");
+
         bool active = true;
         var waiting = ForegroundUse.WaitAsync(() => Volatile.Read(ref active), TimeSpan.FromSeconds(30), default);
         await Task.Delay(300);

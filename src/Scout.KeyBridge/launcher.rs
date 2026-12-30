@@ -67,7 +67,8 @@ fn ascii(buffer:&mut[u16],at:&mut usize,value:&[u8]){for ch in value{append(buff
  let created=CreateProcessW(own.as_ptr(),command.as_mut_ptr(),ptr::null_mut(),ptr::null_mut(),0,0x08000400,environment.as_mut_ptr()as *mut c_void,directory.as_ptr(),&mut startup,&mut child);
  drop(environment);drop(windows);drop(command);drop(directory);drop(own);
  if created==0{ExitProcess(1);}
- CloseHandle(child.thread);WaitForSingleObject(child.process,0xffffffff);let mut code=1;GetExitCodeProcess(child.process,&mut code);CloseHandle(child.process);ExitProcess(code);
+ // Only a start that fails is reported. Then the helper goes on alone: this one would be a second process waiting for it.
+ CloseHandle(child.thread);let going=WaitForSingleObject(child.process,5000)==258;let mut code=1;if going{code=0;}else{GetExitCodeProcess(child.process,&mut code);}CloseHandle(child.process);ExitProcess(code);
 }}
 #[link(name="ntdll",kind="raw-dylib")]
 unsafe extern "system"{fn __chkstk();}

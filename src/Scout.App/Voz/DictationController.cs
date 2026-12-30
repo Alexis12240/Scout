@@ -195,6 +195,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             activeOptions = options;
+            Scout.Core.ForegroundUse.NoteVoice();
             (sessionId, startRev) = gate.BeginSession();
             sessionCts = localCts = CancellationTokenSource.CreateLinkedTokenSource(token);
             partialCts = CancellationTokenSource.CreateLinkedTokenSource(sessionCts.Token);
@@ -472,6 +473,7 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
         {
             while (gate.CurrentSessionId == sessionId && gate.CurrentState == DictationState.Listening)
             {
+                Scout.Core.ForegroundUse.NoteVoice();
                 HearAhead(sessionId);
                 await Task.Delay(SilenceStepMs, token).ConfigureAwait(false);
             }

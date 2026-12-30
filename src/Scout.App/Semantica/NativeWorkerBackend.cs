@@ -101,6 +101,8 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
         await gate.WaitAsync(token).ConfigureAwait(false);
         try { await Ensure(token).ConfigureAwait(false); } finally { gate.Release(); }
     }
+    /// <summary>How long a start took, and whether somebody was waiting for it. Whoever measures listens here.</summary>
+    internal static Action<TimeSpan, bool>? Started;
     async Task Ensure(CancellationToken token, bool interactiveQuery = false)
     {
         ObjectDisposedException.ThrowIf(disposed, this); if (process is { HasExited: false }) return;
@@ -124,6 +126,7 @@ internal sealed class NativeWorkerBackend : INativeEmbeddingBackend
             await NativeWorkerProtocol.Write(process.StandardInput.BaseStream, new NativeWorkerRequest(1, "initialize", options, Verified: verified), deadline.Token).ConfigureAwait(false);
             var response = await NativeWorkerProtocol.Read<NativeWorkerResponse>(process.StandardOutput.BaseStream, deadline.Token).ConfigureAwait(false);
             Validate(response); startup = watch.Elapsed;
+            Started?.Invoke(startup, interactiveQuery);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested && !lifetime.IsCancellationRequested)
         {

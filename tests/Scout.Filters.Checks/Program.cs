@@ -4,8 +4,17 @@ using Scout.Core;
 int checks=0;
 void Check(bool condition,string label){if(!condition)throw new Exception(label);checks++;Console.WriteLine("PASS "+label);}
 long At(int year,int month,int day,int hour=0,int minute=0,int second=0)=>new DateTime(year,month,day,hour,minute,second,DateTimeKind.Utc).Ticks;
-SearchQuery Q(string value)=>SearchQuery.Parse(value);
+SearchQuery Q(string value)=>SearchQuery.Parse(value,DateTime.UtcNow,TimeZoneInfo.Utc);
 bool M(string value,long stamp,long bytes=1024)=>Q(value).Matches("/fixture/report.pdf",stamp,bytes);
+// Eight in the evening of December 30 in Mexico City is already December 31 in UTC.
+var mexico=TimeZoneInfo.CreateCustomTimeZone("mexico-fixture",TimeSpan.FromHours(-6),null,null);
+SearchQuery Evening(string value)=>SearchQuery.Parse(value,new DateTime(2026,12,31,2,0,0,DateTimeKind.Utc),mexico);
+bool E(string value,long stamp)=>Evening(value).Matches("/fixture/report.pdf",stamp,1024);
+foreach(string today in new[]{"date:today","archivos de hoy","pdf de hoy"})
+    Check(E(today,At(2026,12,30,16))&&E(today,At(2026,12,31,1))&&!E(today,At(2026,12,30,5)),"in the evening, today is still the day of the user: "+today);
+Check(E("archivos de ayer",At(2026,12,30,3))&&!E("archivos de ayer",At(2026,12,30,16)),"yesterday ends at the midnight of the user");
+Check(E("date:2026-12-30",At(2026,12,31,5))&&!E("date:2026-12-30",At(2026,12,31,6)),"a written date is a day of the user too");
+Check(Evening("contrato").Text=="contrato"&&!Evening("contrato").HasMetadataFilters,"a search without dates does not change");
 var query=Q("tipo:pdf en:projects fecha:2026-10-27 tamaño:>=1,5MiB presupuesto anual");
 Check(query.Text=="presupuesto anual"&&query.HasMetadataFilters&&query.Filters.Count==5,"structured filters leave only document words in encoder text while composing existing filters");
 Check(query.Matches("/fixture/projects/report.pdf",At(2026,10,27,15),1572864)&&!query.Matches("/fixture/projects/report.pdf",At(2026,10,27,15),1572863),"Spanish size decimal comma and UTC date compose with extension and root segment filters");

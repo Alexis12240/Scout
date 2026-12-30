@@ -70,6 +70,7 @@ public partial class MainWindow
         await RefreshRunning();if(exiting)return;ApplyTimerCadence();runningTimer.Start();
         if(await EnsureIndexReady())
         {
+            MeasureReady();
             await MigrateStorageDomainsAtStartupAsync();if(exiting)return;
             await ConvertLegacyStorageAsync();if(exiting)return;
             await PrepareNtfsRuntimeAtStartup();if(exiting)return;

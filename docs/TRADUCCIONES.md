@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2343 (`es-MX` / `en-US`)  
-- `Scout.App`: 1924 claves
+**Total de claves sincronizadas:** 2351 (`es-MX` / `en-US`)  
+- `Scout.App`: 1932 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -329,14 +329,18 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Settings.HoldWindowsHint` | `Scout.App` | `SettingsHoldWindowsHint` | Con la tecla Windows encendida: un toque abre Scout, sostenerla lo pone a escuchar. | With the Windows key on: a tap opens Scout, holding it makes it listen. |
 | `Settings.KeyBridgeUpdate` | `Scout.App` | `SettingsKeyBridgeUpdate` | Actualizar | Update |
 | `Settings.KeyBridgeOld` | `Scout.App` | `SettingsKeyBridgeOld` | Actualízalo para hablarle a Scout con la tecla Windows. | Update it to talk to Scout with the Windows key. |
-| `Settings.KeyBridge` | `Scout.App` | `SettingsKeyBridge` | Auxiliar de tecla Windows (UAC) | Windows key helper (UAC) |
-| `Settings.KeyBridgeHint` | `Scout.App` | `SettingsKeyBridgeHint` | Opcional: captura la tecla Windows sola incluso sobre ventanas elevadas. | Optional: captures the standalone Windows key even over elevated windows. |
+| `Settings.KeyBridge` | `Scout.App` | `SettingsKeyBridge` | Tecla Windows sobre ventanas de administrador | Windows key over administrator windows |
+| `Settings.KeyBridgeHint` | `Scout.App` | `SettingsKeyBridgeHint` | Para que también abra Scout con el Administrador de tareas delante. Windows te pide permiso. | Opens Scout with Task Manager in front too. Windows asks for your permission. |
 | `Settings.KeyBridgePrepare` | `Scout.App` | `SettingsKeyBridgePrepare` | Preparar | Set up |
 | `Settings.KeyBridgeRemove` | `Scout.App` | `SettingsKeyBridgeRemove` | Quitar | Remove |
 | `Settings.KeyBridgeUnavailable` | `Scout.App` | `SettingsKeyBridgeUnavailable` | No incluido aquí | Not bundled here |
 | `Settings.KeyBridgeMove` | `Scout.App` | `SettingsKeyBridgeMove` | Usar aquí | Use here |
 | `Settings.KeyBridgeElsewhere` | `Scout.App` | `SettingsKeyBridgeElsewhere` | Ahora trabaja para otra copia de Scout. Pásalo a esta para usarlo aquí. | It currently works for another copy of Scout. Move it here to use it in this one. |
 | `Settings.KeyBridgeFailed` | `Scout.App` | `SettingsKeyBridgeFailed` | No se pudo preparar la tecla Windows. Scout sigue como estaba. | The Windows key could not be set up. Scout stays as it was. |
+| `Settings.KeyBridgeOffer` | `Scout.App` | `KeyBridgeOffer` | La tecla Windows no abre Scout sobre ventanas de administrador, como el Administrador de tareas. | The Windows key does not open Scout over administrator windows, such as Task Manager. |
+| `Settings.KeyBridgeOfferAccept` | `Scout.App` | `KeyBridgeOfferAccept` | Activar | Turn on |
+| `Settings.KeyBridgeOfferDone` | `Scout.App` | `KeyBridgeOfferDone` | La tecla Windows ya abre Scout también ahí. | The Windows key now opens Scout there too. |
+| `Settings.KeyBridgeOfferLate` | `Scout.App` | `KeyBridgeOfferLate` | El permiso quedó dado, pero la tecla aún no responde ahí. Vuelve a abrir Scout. | The permission is granted, but the key does not answer there yet. Reopen Scout. |
 | `Settings.Shortcut` | `Scout.App` | `SettingsShortcut` | Atajo alternativo | Alternate shortcut |
 | `Settings.ShortcutPage` | `Scout.App` | `ShortcutPage` | Atajos | Shortcuts |
 | `Settings.SearchPage` | `Scout.App` | `SearchPage` | Búsqueda | Search |
@@ -1539,7 +1543,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Semantic.Details.Worker` | `Scout.App` | `SemanticDetailsWorker` | Dispositivo: {0}<br>Política de alimentación: {1}<br>Memoria del motor: {2}<br>Última sesión: {3}<br>Motor: {4}<br>Perfil: {5}<br>Modelo: {6}<br>Índice: {7} | Device: {0}<br>Power policy: {1}<br>Engine memory: {2}<br>Last session: {3}<br>Engine: {4}<br>Profile: {5}<br>Model: {6}<br>Index: {7} |
 | `Semantic.Details.Process` | `Scout.App` | `SemanticDetailsProcess` | PID del motor de significado: {0} (es un proceso aparte; no es la ventana)<br>RAM del motor de significado: {1}<br>RAM de su proceso principal: {2:F0} MB<br>RAM de la ventana de Scout: {6:F0} MB<br>Python: {3}<br>Último error: {4}<br>Diagnóstico del proceso: {5} | Meaning engine PID: {0} (a separate process; not the window)<br>Meaning engine RAM: {1}<br>Its main process RAM: {2:F0} MB<br>Scout window RAM: {6:F0} MB<br>Python: {3}<br>Last error: {4}<br>Process diagnostics: {5} |
 | `Window.Memory.Now` | `Scout.App` | `WindowMemoryNow` | Memoria propia de la ventana, ahora ({4}): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0} | Window's own memory, now ({4}): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0} |
-| `Window.Memory.Hidden` | `Scout.App` | `WindowMemoryHidden` | La última vez con Scout oculto ({4}): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0} | Last time with Scout hidden ({4}): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0} |
+| `Window.Memory.Hidden` | `Scout.App` | `WindowMemoryHidden` | La última vez con Scout oculto ({4}, llevaba {5:F1} min): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0} | Last time with Scout hidden ({4}, for {5:F1} min): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0} |
 | `Backdrop.NotRequested` | `Scout.App` | `BackdropNotRequested` | No solicitado | Not requested |
 | `Backdrop.AcrylicAccepted` | `Scout.App` | `BackdropAcrylicAccepted` | Acrylic activo · DWM tipo {0} · composición NC {1} · tinte {2}% | Acrylic active · DWM type {0} · NC composition {1} · tint {2}% |
 | `Backdrop.SolidSelected` | `Scout.App` | `BackdropSolidSelected` | Fondo sólido seleccionado | Solid background selected |
@@ -2112,6 +2116,10 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Frames.Line` | `Scout.App` | `FramesLine` | {0}: {1} cuadros por segundo · 95 de cada 100 en {6} ms · {7} % pierden su turno · {2} % tarde · {3} tropiezos · el peor, {4} ms · {5} s | {0}: {1} frames per second · 95 in 100 within {6} ms · {7} % miss their turn · {2} % late · {3} stumbles · worst {4} ms · {5} s |
 | `Frames.Glass` | `Scout.App` | `FramesGlass` | Cristal: el fondo llega en {0} ms, {1} cuadros · en reposo, {2} fondos nuevos en {3} s | Glass: the background arrives in {0} ms, {1} frames · at rest, {2} new backgrounds in {3} s |
 | `Frames.None` | `Scout.App` | `FramesNone` | Fluidez: todavía sin datos | Smoothness: no data yet |
+| `Log.Save` | `Scout.App` | `LogSave` | Guardar registro | Save log |
+| `Log.SaveHint` | `Scout.App` | `LogSaveHint` | Cuánto tarda y cuánta memoria usa Scout. No lleva lo que escribes, dices o abres. | How long Scout takes and how much memory it uses. It has nothing of what you type, say or open. |
+| `Log.Saved` | `Scout.App` | `LogSaved` | Registro guardado en Descargas | Log saved in Downloads |
+| `Log.Show` | `Scout.App` | `LogShow` | Ver | Show |
 | `Status.CopyReport` | `Scout.App` | `StatusCopyReport` | Copiar informe | Copy report |
 | `Update.See` | `Scout.App` | `UpdateSee` | Ver | View |
 | `Cleanup.SendMany` | `Scout.App` | `CleanupSendMany` | Mandar {0} archivos a la papelera | Move {0} files to the Recycle Bin |

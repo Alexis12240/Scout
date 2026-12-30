@@ -143,16 +143,18 @@ internal static class Installer
         string path=Path.GetFullPath(ScoutKeyBridgeProtocol.DirectoryPath+suffix+Guid.NewGuid().ToString("N"));
         if(Path.GetDirectoryName(path)!=Path.GetFullPath(parent))throw new InvalidDataException();NoLinks(path);return path;
     }
-    // Stopping the task only ends its launcher. The helper goes on while Scout is open and keeps
+    // The task ends as soon as its launcher does. The helper goes on while Scout is open and keeps
     // its own files in use, so it is closed here: only the one of this protected folder.
-    static bool CloseHelper()
+    static bool CloseHelper()=>Helpers(process=>{process.Kill();return process.WaitForExit(5000);});
+    static bool HelperOpen(){bool open=false;Helpers(_=>open=true);return open;}
+    static bool Helpers(Func<Process,bool> each)
     {
         foreach(var process in Process.GetProcessesByName("Scout.KeyBridge"))using(process)
         {
             try
             {
                 if(process.Id==Environment.ProcessId||!string.Equals(process.MainModule?.FileName,ScoutKeyBridgeProtocol.Executable,StringComparison.OrdinalIgnoreCase))continue;
-                process.Kill();if(!process.WaitForExit(5000))return false;
+                if(!each(process))return false;
             }
             catch(InvalidOperationException){}
             catch(System.ComponentModel.Win32Exception){return false;}
@@ -200,7 +202,7 @@ internal static class Installer
         }
         // Reinstalling from the protected folder itself has nothing to copy.
         if(installed&&string.Equals(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory),Path.TrimEndingDirectorySeparator(destination),StringComparison.OrdinalIgnoreCase))return 0;
-        bool wasRunning=previous is not null&&(int)previous.State==4;
+        bool wasRunning=previous is not null&&((int)previous.State==4||HelperOpen());
         if(previous is not null)
         {
             // An open Scout asks for its helper again as soon as it loses it: not while it is being replaced.

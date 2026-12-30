@@ -29,6 +29,7 @@ internal static class FailureLog
 
     static readonly object gate = new();
     static readonly object writeGate = new();
+    internal static string Version => version;
     static readonly string version = typeof(FailureLog).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
     static Task<bool> tail = Task.FromResult(true);
@@ -85,6 +86,7 @@ internal static class FailureLog
 
     static Task<bool> RecordEntry(Entry entry, Func<string?> directory)
     {
+        Measure(entry);
         // A failing timer can repeat every tick; keep disk use bounded per run.
         if (Interlocked.Increment(ref sessionRecords) > MaxRecordsPerSession)
         {
@@ -122,7 +124,18 @@ internal static class FailureLog
     /// </summary>
     internal static bool RecordNow(Exception error, string origin, bool fatal)
     {
-        return AppendTo(DefaultDirectory, Describe(error, origin, fatal));
+        var entry = Describe(error, origin, fatal);
+        bool kept = AppendTo(DefaultDirectory, entry);
+        Measure(entry);
+        PerformanceLog.Flush();
+        return kept;
+    }
+
+    /// <summary>Among the measures goes only which failure it was: with what came before and after it, that is enough.</summary>
+    static void Measure(Entry entry)
+    {
+        if (entry.Origin != "ui-stall")
+            PerformanceLog.Add("failure", entry.Origin, entry.ElapsedMs, entry.Type.Split('.')[^1], ("fatal", entry.Fatal ? 1 : null), ("code", entry.HResult));
     }
 
     internal static Entry Describe(Exception error, string origin, bool fatal)

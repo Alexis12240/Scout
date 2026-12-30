@@ -400,6 +400,26 @@ internal static partial class Program
         var speech=ReadWave(wave);
         DictationWorkerInit? Assets(DictationOptions options)=>DictationController.ResolveSpeechAssets(options,appBase:home,localAppData:Path.Combine(home,"none"),modelsDirectory:Path.Combine(home,"models"));
         Check(Assets(new()) is not null,"dictation: the engine is found next to Scout");
+        // What tells «Hey Scout» from anything else. Giving up on it while it loads used to close it, so the next call was late too.
+        using(var reader=new WakePhraseReader(()=>Assets(new()) is { } init?init with { IdleTimeoutSeconds=60,InitialPrompt=WakeWordListenerService.VerifierPrompt }:null,scout))
+        {
+            var called=speech[..Math.Min(speech.Length,40000)];var loading=Stopwatch.StartNew();
+            using(var hurry=new CancellationTokenSource(50))
+            {
+                bool late=false;try{await reader.ReadAsync(called,"en",hurry.Token);}catch(OperationCanceledException){late=true;}
+                Check(late&&loading.ElapsedMilliseconds<2000,"wake phrase: who asks does not wait longer than wanted");
+            }
+            for(var end=DateTime.UtcNow.AddSeconds(30);reader.ProcessId is null&&DateTime.UtcNow<end;)await Task.Delay(20);
+            int? process=reader.ProcessId;
+            string? first=await reader.ReadAsync(called,"en",default).WaitAsync(TimeSpan.FromSeconds(60));
+            Console.WriteLine($"wake phrase: loaded and read in {loading.Elapsed.TotalSeconds:0.00}s «{first}»");
+            Check(process is not null&&reader.ProcessId==process&&first?.Contains("Americans",StringComparison.OrdinalIgnoreCase)==true,"wake phrase: the engine goes on loading and reads the next call");
+            loading.Restart();string? second=await reader.ReadAsync(called,"en",default).WaitAsync(TimeSpan.FromSeconds(60));
+            Console.WriteLine($"wake phrase: read in {loading.Elapsed.TotalSeconds:0.00}s once loaded");
+            Check(second==first&&reader.ProcessId==process,"wake phrase: and it stays for the one after");
+            using(var hurry=new CancellationTokenSource(100)){try{await reader.ReadAsync(called,"en",hurry.Token);}catch(OperationCanceledException){}}
+            Check(await reader.ReadAsync(called,"en",default).WaitAsync(TimeSpan.FromSeconds(60))==first&&reader.ProcessId==process,"wake phrase: an answer that nobody waited for is not taken for the next one");
+        }
         var recording=speech;
         using var enhancer=new FastDpdfNetEnhancer(new SpeechEnhancerOptions(Enabled:true));
         using var dictation=new DictationController(tap=>new RecordedMicrophone(tap,()=>recording),Assets,scout,speechEnhancer:enhancer);

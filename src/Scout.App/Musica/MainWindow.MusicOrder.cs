@@ -19,7 +19,9 @@ public partial class MainWindow
     readonly ConditionalWeakTable<ResultItem,MusicOrder.Asked> songOffers=[];
 
     MusicOrder.Asked? AskedSong(string text)
-        =>MusicOrder.Parse(text) is not {} asked?null:asked with{Page=asked.Page??MusicOrder.Usual(lastMusicPage.Id,settings.EnabledWebWidgets)};
+        =>(MusicOrder.Parse(text)??(NothingToResume(text)?MusicOrder.Anywhere:null)) is not {} asked?null:asked with{Page=asked.Page??MusicOrder.Usual(lastMusicPage.Id,settings.EnabledWebWidgets)};
+    /// <summary>«Pon música» goes on with what was paused; without anything, it is something they like.</summary>
+    bool NothingToResume(string text)=>mediaWidgetService?.CurrentSnapshot is not {IsAvailable:true}&&MusicOrder.Anything(text);
 
     /// <summary>The tall first row that offers to look for the song and, when no page was named, one more for each of the others
     /// that are on. None when no song was asked for or there is nowhere to look.</summary>
@@ -151,7 +153,7 @@ public partial class MainWindow
     async Task PlayOwn(MusicOrder.Asked asked,WebWidgetDescriptor page,string home,int mine)
     {
         bool english=EnglishLevels,told=false,away=false;
-        string? find=SongPress.Find(page.Id,asked.Own!),lead=SongPress.Lead(page.Id),to=find is null?home:null;
+        string? find=SongPress.Find(page.Id,asked.Own!),lead=SongPress.Lead(page.Id,asked.Own!.Any),to=find is null?home:null;
         int presses=0;
         DateTime end=DateTime.UtcNow+SongPress.Longest+ListPatience,looking=default,pressed=default;
         while(DateTime.UtcNow<end)
@@ -190,6 +192,7 @@ public partial class MainWindow
                     }
                     if(found.Length==0||!SongPress.Leads(page.Id,found))
                     {
+                        if(asked.Own!.Any&&found.Length==0){Notify(english?$"You have no favorites in {page.Title} yet. Tell me a song or an artist":$"Todavía no tienes favoritos en {page.Title}. Dime una canción o un artista");return;}
                         string name=asked.Own!.Playlist??(english?"Favorite Songs":"Canciones favoritas");
                         Notify(found=="many"?english?$"Several playlists fit “{name}”. Choose one":$"Hay varias playlists con «{name}». Elige una"
                             :english?$"I can't find “{name}” among your playlists":$"No encuentro «{name}» entre tus playlists");

@@ -191,6 +191,8 @@ public partial class MainWindow
                 {
                     var elapsed = Stopwatch.GetElapsedTime(postedTicks, ranTicks);
                     searchTelemetry.RecordUiBeat(elapsed.TotalMilliseconds);
+                    if (elapsed.TotalMilliseconds >= 100)
+                        PerformanceLog.Add("stall", atPost + "-" + lastContext, elapsed.TotalMilliseconds, null, ("pauses", (GC.GetTotalPauseDuration() - pauseAtPost).TotalMilliseconds));
                     if (uiStalls.Observe(ranAt - elapsed, ranAt) is { } stall)
                         FailureLog.Record(
                             new TimeoutException("ui-stall"),
@@ -257,6 +259,7 @@ public partial class MainWindow
     void OnSystemPowerChanged(bool suspended)
     {
         if(exiting)return;
+        PerformanceLog.Add("sleep",suspended?"begins":"ends");
         if(suspended)
         {
             systemResume.OnSuspend();

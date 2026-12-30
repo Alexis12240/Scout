@@ -39,8 +39,16 @@ public static partial class ApplicationSearch
         ("windows terminal", ["wt", "terminal"]),
         ("command prompt", ["cmd", "simbolo del sistema"]),
         ("símbolo del sistema", ["cmd", "command prompt"]),
-        ("google chrome", ["chrome"]),
-        ("microsoft edge", ["edge"]),
+        ("google chrome", ["chrome", "navegador", "browser"]),
+        ("microsoft edge", ["edge", "navegador", "browser"]),
+        ("firefox", ["navegador", "browser"]),
+        ("mozilla firefox", ["navegador", "browser"]),
+        ("brave", ["navegador", "browser"]),
+        ("opera", ["navegador", "browser"]),
+        ("powerpoint", ["ppt"]),
+        ("adobe photoshop", ["fotoshop"]),
+        ("explorador de archivos", ["file explorer", "windows explorer", "explorer"]),
+        ("file explorer", ["explorador de archivos", "explorador"]),
         ("bloc de notas", ["notepad"])
     ]);
 
@@ -140,6 +148,11 @@ public static partial class ApplicationSearch
                         break;
                     }
                 }
+            }
+            // «Power point» and «photo shop» are one word in the name.
+            else if (launchQuery.Replace(" ", "") is { Length: >= 6 } joined && app.TitleWords.Contains(joined))
+            {
+                score = Math.Max(1, 1000 - Math.Min(title.Length, 100) - app.AuxiliaryPenalty);
             }
             else if (MatchesMultiWordTypo(app.TitleWords, launchQuery))
             {

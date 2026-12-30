@@ -30,17 +30,33 @@ function Install-For([string]$copy) {
     Write-Host "PASS el auxiliar atiende a $client"
 }
 
-function Test-Connected([string]$copy) {
+# Con $late, el auxiliar no puede empezar hasta pasados unos segundos, como en un inicio de Windows cargado.
+function Test-Connected([string]$copy, [string]$late) {
     $health = Join-Path $env:LOCALAPPDATA 'Scout\shortcut-health-v1.json'
     Remove-Item -LiteralPath $health -ErrorAction SilentlyContinue
     $exe = Join-Path $copy 'Scout.exe'
+    if ($late) {
+        Disable-ScheduledTask -TaskName $late | Out-Null
+        # El de antes espera medio minuto por si Scout vuelve; al iniciar Windows no hay ninguno.
+        Get-Process Scout.KeyBridge -ErrorAction SilentlyContinue | Stop-Process -Force
+        Start-Sleep -Seconds 1
+    }
     $scout = Start-Process $exe -PassThru
+    if ($late) { Start-Sleep -Seconds 12; if (Test-Path -LiteralPath $health) { throw 'El auxiliar no debia poder empezar.' }; Enable-ScheduledTask -TaskName $late | Out-Null }
     $connected = $false
     for ($i = 0; $i -lt 50 -and -not $connected; $i++) {
         Start-Sleep -Seconds 1
         if (Test-Path -LiteralPath $health) { $connected = (Get-Content -LiteralPath $health -Raw | ConvertFrom-Json).Connected }
     }
-    if ($connected) { Get-Content -LiteralPath $health -Raw | Write-Host }
+    if ($connected) {
+        Get-Content -LiteralPath $health -Raw | Write-Host
+        # Quien lo arranca se va enseguida: queda un solo proceso, y sigue vivo sin el.
+        for ($i = 0; $i -lt 20 -and (Get-Process Scout.KeyBridge.Launch -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 1 }
+        if (Get-Process Scout.KeyBridge.Launch -ErrorAction SilentlyContinue) { throw 'Quien arranca el auxiliar se quedo abierto.' }
+        Start-Sleep -Seconds 3
+        if (@(Get-Process Scout.KeyBridge -ErrorAction SilentlyContinue).Count -ne 1) { throw 'El auxiliar no siguio abierto por si solo.' }
+        Write-Host 'PASS el auxiliar es un solo proceso'
+    }
     Get-Process Scout.KeyBridge* -ErrorAction SilentlyContinue |
         Format-Table Name, @{ n = 'PrivadaMiB'; e = { [math]::Round($_.PrivateMemorySize64 / 1MB, 1) } } -AutoSize | Out-String | Write-Host
     [pscustomobject]@{ Connected = $connected; Process = $scout; Exe = $exe }
@@ -71,6 +87,20 @@ try {
     $open = Test-Connected $second
     if (-not $open.Connected) { throw 'La otra copia no quedo conectada con el auxiliar.' }
     Write-Host 'PASS la otra copia queda conectada'
+    # Si el auxiliar se cierra, Scout lo llama otra vez.
+    $health = Join-Path $env:LOCALAPPDATA 'Scout\shortcut-health-v1.json'
+    Get-Process Scout.KeyBridge -ErrorAction Stop | Stop-Process -Force
+    Start-Sleep -Seconds 1
+    Remove-Item -LiteralPath $health -ErrorAction SilentlyContinue
+    for ($i = 0; $i -lt 60 -and -not (Test-Path -LiteralPath $health); $i++) { Start-Sleep -Seconds 1 }
+    if (-not (Test-Path -LiteralPath $health)) { throw 'Scout no volvio a llamar al auxiliar que se cerro.' }
+    Write-Host 'PASS Scout vuelve a llamar al auxiliar que se cerro'
+    Close-Scout $open
+
+    $task = @(Get-ScheduledTask -TaskName 'Scout Keyboard Bridge*')[0].TaskName
+    $open = Test-Connected $second $task
+    if (-not $open.Connected) { throw 'Scout dejo de llamar al auxiliar que tardo en empezar.' }
+    Write-Host 'PASS Scout insiste hasta que el auxiliar empieza'
     Close-Scout $open
 }
 finally {
