@@ -35,7 +35,7 @@ public partial class MainWindow
         {
             await Dispatcher.InvokeAsync(()=>
             {
-                if(!exiting&&!internalPageOpen&&activePreferences is null)page=new PreferencesWindow(settings,PreferenceSection.General,ReadOcrLanguages());
+                if(!exiting&&!internalPageOpen&&activePreferences is null)page=new PreferencesWindow(settings,Scout.Core.PreferenceSection.General,ReadOcrLanguages());
             },DispatcherPriority.ApplicationIdle);
             await Dispatcher.InvokeAsync(()=>
             {
