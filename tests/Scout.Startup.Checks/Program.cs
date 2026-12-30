@@ -140,7 +140,7 @@ internal static partial class Program
                 if(command.Contains("--quiet-notices"))await RunQuietNoticeChecks(window);
                 if(command.Contains("--entrance"))await RunEntranceChecks(window);
                 if(command.Contains("--first-run"))await RunFirstRunChecks(window);
-                if(command.Contains("--voice-orders")){await RunLevelChecks(window);await RunVoiceOrderChecks(window);await RunWidgetOrderChecks(window,store,library);await RunMeantChecks(window,store,library);}
+                if(command.Contains("--voice-orders")){await RunLevelChecks(window);await RunVoiceOrderChecks(window);await RunWidgetOrderChecks(window,store,library);for(int turn=0;turn<30;turn++){Console.WriteLine("TURN "+turn);await RunMeantChecks(window,store,library);}}
                 if(command.Contains("--key-bridge"))await RunKeyBridgeChecks(window);
                 if(command.Contains("--incident-ui")||command.Contains("--incident-hidden"))await RunIncidentUiChecks(window,root);
                 if(command.Contains("--quiet-engine"))await RunQuietEngineChecks(window,store,library);
