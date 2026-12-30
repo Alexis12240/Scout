@@ -169,7 +169,7 @@ static class OfficeAndSyntaxChecks
         var extraction = ContentReader.ReadDetailed(docxPath);
         check(
             extraction.Coverage == ExtractionCoverage.Complete
-            && extraction.BodyVersion == 1
+            && extraction.BodyVersion == 2
             && extraction.ExtractorProfile == "office-xml-v1",
             "DOCX extraction reports complete office-xml-v1 metadata");
         check(
