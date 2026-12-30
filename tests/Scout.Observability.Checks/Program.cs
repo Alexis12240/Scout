@@ -1,6 +1,8 @@
 using Scout.Core;
 using System.Text.Json;
 
+PerformanceLogChecks.Run();
+
 var telemetry = new SearchTelemetry(3);
 foreach(var time in new[]{10,20,30,40}) telemetry.Record(SearchStage.Lexical, time, 7);
 telemetry.Record(SearchStage.Lexical, 1000, outcome:SearchOutcome.Cancelled);

@@ -141,6 +141,11 @@ jobs:
         if: always()
         timeout-minutes: 5
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --seen-documents
+      # Lo que Scout mide de sí mismo mientras se usa: que llegue completo y sin nada privado.
+      - name: What Scout measures of itself
+        if: always()
+        timeout-minutes: 4
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --measures
       # La lista abierta se actualiza sola cuando un archivo cambia, también con resultados por significado.
       - name: Open list follows the files
         if: always()

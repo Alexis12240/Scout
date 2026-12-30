@@ -184,6 +184,7 @@ public partial class MainWindow
     {
         if(exiting||hotkeyCapture)return;
         bool show=requestedVisible??(leaving!=0||!ScoutOwnsForeground);
+        Scout.Core.PerformanceLog.Add("key",show?"show":"hide",null,probe?"windows":"shortcut",("talking",Talking?1:0));
         if(show)ShowScout();else LeaveScout();
         if(probe)QueueShortcutProbe(show);
     }

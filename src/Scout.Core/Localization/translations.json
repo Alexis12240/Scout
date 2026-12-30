@@ -14433,6 +14433,34 @@
       "en-US": "Smoothness: no data yet"
     },
     {
+      "key": "Log.Save",
+      "field": "LogSave",
+      "scope": "Scout.App",
+      "es-MX": "Guardar registro",
+      "en-US": "Save log"
+    },
+    {
+      "key": "Log.SaveHint",
+      "field": "LogSaveHint",
+      "scope": "Scout.App",
+      "es-MX": "Cuánto tarda y cuánta memoria usa Scout. No lleva lo que escribes, dices o abres.",
+      "en-US": "How long Scout takes and how much memory it uses. It has nothing of what you type, say or open."
+    },
+    {
+      "key": "Log.Saved",
+      "field": "LogSaved",
+      "scope": "Scout.App",
+      "es-MX": "Registro guardado en Descargas",
+      "en-US": "Log saved in Downloads"
+    },
+    {
+      "key": "Log.Show",
+      "field": "LogShow",
+      "scope": "Scout.App",
+      "es-MX": "Ver",
+      "en-US": "Show"
+    },
+    {
       "key": "Status.CopyReport",
       "field": "StatusCopyReport",
       "scope": "Scout.App",

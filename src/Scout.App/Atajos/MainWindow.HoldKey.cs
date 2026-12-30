@@ -22,6 +22,7 @@ public partial class MainWindow
     void HearHeldKey(WindowsHold step)
     {
         if(exiting||hotkeyCapture)return;
+        PerformanceLog.Add("key","hold-"+step,null,IsDictationActive?"listening":IsVisible?"in-sight":"hidden");
         switch(step)
         {
             case WindowsHold.Started:

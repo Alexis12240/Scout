@@ -126,7 +126,13 @@ public sealed class SearchTelemetry
     {
         if (!Enum.IsDefined(stage) || !Enum.IsDefined(outcome)) throw new ArgumentOutOfRangeException(nameof(stage));
         if (!double.IsFinite(milliseconds) || milliseconds < 0 || candidates < 0) throw new ArgumentOutOfRangeException(nameof(milliseconds));
-        ThisRun?.Record(stage, milliseconds, candidates, outcome);
+        if (ThisRun is not null)
+        {
+            ThisRun.Record(stage, milliseconds, candidates, outcome);
+            // The whole search has its own line, with all its moments.
+            if (stage is not (SearchStage.Interactive or SearchStage.Background))
+                PerformanceLog.Add("search-stage", stage.ToString(), milliseconds, outcome.ToString(), ("found", candidates));
+        }
         lock (sync)
         {
             if (!stages.TryGetValue(stage, out var bucket)) stages.Add(stage, bucket = new());
@@ -176,7 +182,12 @@ public sealed class SearchTelemetry
             completeMs,
             candidates);
 
-        ThisRun?.RecordTiming(scope, outcome, debounceMs, launcherMs, firstMs, localFirstMs, completeMs, candidates, sample.TimestampUtc);
+        if (ThisRun is not null)
+        {
+            ThisRun.RecordTiming(scope, outcome, debounceMs, launcherMs, firstMs, localFirstMs, completeMs, candidates, sample.TimestampUtc);
+            PerformanceLog.Add("search", scope.ToString(), completeMs, outcome.ToString(),
+                ("wait", debounceMs), ("launcher", launcherMs), ("first", firstMs), ("local", localFirstMs), ("found", candidates));
+        }
         lock (sync)
         {
             history.Enqueue(sample);

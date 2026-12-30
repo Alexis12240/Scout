@@ -44,6 +44,7 @@ public partial class MainWindow
             RefreshSmallGlass();
         };
         var (live,material,rim)=SmallGlass(capsule);
+        MeasureTalk(capsule);
         capsule.Open(live,material,rim);
         RefreshSmallGlass();
         return capsule;
@@ -89,6 +90,7 @@ public partial class MainWindow
     void StartTalk(bool fromWakeWord=false)
     {
         if(exiting||IsDictationActive)return;
+        PerformanceLog.Add("talk",fromWakeWord?"called":"asked");
         CancelBackgroundBootGrace();
         // A bar that nobody sees would take the words, or cancel them as it finishes leaving.
         FinishHiddenPreparation();
@@ -212,6 +214,7 @@ public partial class MainWindow
                 BrandMascot.Listen();
                 if(capsule.Heard.Length>0){QueryBox.Text=capsule.Heard;QueryBox.CaretIndex=capsule.Heard.Length;}
             }
+            PerformanceLog.Add("talk","to-bar");
             capsule.Leave(toBar:true);
         };
         Closed+=(_,_)=>talk?.Leave(atOnce:true);

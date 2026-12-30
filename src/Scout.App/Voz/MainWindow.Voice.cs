@@ -88,6 +88,7 @@ public partial class MainWindow
     internal async Task RunVoiceOrder(VoiceIntentResult order)
     {
         if(exiting)return;
+        using var measured=PerformanceLog.Time("order",order.Action.ToString(),VoiceOrders.Outcome(order).ToString());
         try
         {
             // Those of the volume and the brightness are followed by «más», not repeated.
