@@ -150,6 +150,9 @@ var negativeWork = new WindowWorkRect(-1920, -120, 0, 960);
 Check(WindowLayoutMath.ComputeHalfSnap(negativeWork, true) == new WindowSnapPlacement(-1920, -120, 960, 1080), "snap left handles negative multi-monitor coordinates");
 Check(LauncherSelection.Commands("tema", "Todo", false, activity, uses).FirstOrDefault()?.Id == QuickToggles.Theme, "QuickToggles outranks ScoutPreferenceCatalog when both match");
 Check(Ranking.Score("Google Chrome", "chorme") > int.MinValue && Ranking.Score("Notepad", "ontepad") > int.MinValue && Ranking.Score("Notepad", "motepad") > int.MinValue, "Ranking.FuzzyPrefix tolerates adjacent transpositions and first-character typos");
+foreach (var (app, asked) in new[] { ("PowerPoint", "power point"), ("PowerPoint", "ppt"), ("Adobe Photoshop 2026", "photo shop"), ("Adobe Photoshop 2026", "fotoshop"), ("Google Chrome", "navegador"), ("Microsoft Edge", "navegador"), ("Firefox", "navegador"), ("Explorador de archivos", "file explorer"), ("File Explorer", "explorador de archivos") })
+    Check(ApplicationSearch.Score(app, asked) > int.MinValue, $"«{asked}» finds {app}");
+Check(ApplicationSearch.Score("PowerPoint", "power bi") == int.MinValue && ApplicationSearch.Score("Power BI Desktop", "power point") == int.MinValue && ApplicationSearch.Score("Spotify", "navegador") == int.MinValue, "a name split in two finds only its program");
 Check(ApplicationSearch.Score("Google Chrome", "google chorme") > int.MinValue && ApplicationSearch.Score("Visual Studio Code", "visula stuido") > int.MinValue && ApplicationSearch.Score("Microsoft Edge", "microsft edge") > int.MinValue, "multi-word ApplicationSearch tolerates word typos cleanly");
 Check(WindowLayoutMath.ComputeHalfSnap(negativeWork, false) == new WindowSnapPlacement(-960, -120, 960, 1080), "snap right handles negative multi-monitor coordinates");
 var oddNegativeWork = new WindowWorkRect(-1921, -50, 0, 1030);

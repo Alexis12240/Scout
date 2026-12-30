@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 
 namespace Scout.Core;
 
-/// <summary>Opt-in local query preferences, separate from diagnostics/telemetry.
+/// <summary>Local query preferences, on unless the user turns them off, separate from diagnostics/telemetry.
 /// This store never discovers a result or grants access. Call only after opening
 /// a selected file successfully, then rerank an already eligible bounded list.
 /// Forgetting is logical deletion, not secure erasure of SQLite/WAL or backups.</summary>
@@ -94,10 +94,10 @@ public sealed partial class QueryAffinityStore
         using var db=Open();using var tx=db.BeginTransaction();using var c=db.CreateCommand();c.Transaction=tx;
         using var cancelled=token.Register(c.Cancel);
         c.Parameters.AddWithValue("$scope",scope);c.Parameters.AddWithValue("$query",normalized);c.Parameters.AddWithValue("$path",target.Path);
-        c.CommandText="SELECT root,file_id,revision_id,stamp,bytes,epoch,strength,last_used FROM query_affinity WHERE scope=$scope AND query=$query AND path=$path";
+        c.CommandText="SELECT root,file_id,strength,last_used FROM query_affinity WHERE scope=$scope AND query=$query AND path=$path";
         double strength=1;
         using(var r=c.ExecuteReader())
-            if(r.Read()&&Same(r,target))strength=Math.Min(8,Decay(r.GetDouble(6),r.GetInt64(7),now)+1);
+            if(r.Read()&&Same(r,target))strength=Math.Min(8,Decay(r.GetDouble(2),r.GetInt64(3),now)+1);
         // Recheck the captured revision immediately before committing its preference.
         // A later race cannot authorize a result: every read checks the binding again.
         if(index.CaptureAffinityTarget(path,token)!=target)return false;
@@ -112,25 +112,17 @@ public sealed partial class QueryAffinityStore
         c.CommandText="DELETE FROM query_affinity WHERE scope=$scope AND query=$query AND path NOT IN (SELECT path FROM query_affinity WHERE scope=$scope AND query=$query ORDER BY last_used DESC,strength DESC,path COLLATE NOCASE LIMIT 8)";c.ExecuteNonQuery();
         Prune(db,tx,token);token.ThrowIfCancellationRequested();tx.Commit();return true;
     }
-    static bool Same(SqliteDataReader r, AffinityTarget d)
-        => StringComparer.OrdinalIgnoreCase.Equals(r.GetString(0), d.Root)
-            && r.GetString(1) == d.FileId
-            && r.GetString(2) == d.RevisionId
-            && r.GetInt64(3) == d.Stamp
-            && r.GetInt64(4) == d.Bytes
-            && r.GetInt32(5) == d.Epoch;
+    // The same file, whatever was written in it since: what is opened most is also what is edited most, and a preference
+    // tied to one revision was forgotten with every save.
+    static bool Same(SqliteDataReader r, AffinityTarget d) => Same(r.GetString(0), r.GetString(1), d);
 
-    static bool Same(string root, string fileId, string revisionId, long stamp, long bytes, int epoch, AffinityTarget d)
-        => StringComparer.OrdinalIgnoreCase.Equals(root, d.Root)
-            && fileId == d.FileId
-            && revisionId == d.RevisionId
-            && stamp == d.Stamp
-            && bytes == d.Bytes
-            && epoch == d.Epoch;
+    static bool Same(string root, string fileId, AffinityTarget d)
+        => StringComparer.OrdinalIgnoreCase.Equals(root, d.Root) && fileId == d.FileId;
 
     static double Decay(double strength,long then,long now)
         =>double.IsFinite(strength)&&strength>0?Math.Min(8,strength)*Math.Pow(.5,Math.Max(0,(double)now-then)/TimeSpan.FromDays(14).TotalSeconds):0;
-    /// <summary>Only small adjacent promotions, within weak evidence. Exact name,
+    /// <summary>One place up after the first time and, once it is a habit (three recent times), as far as the evidence
+    /// allows. Exact name,
     /// verified phrase and complete query coverage are immovable barriers. No
     /// path can enter this method's output unless present in eligibleHits.</summary>
     public IReadOnlyList<Hit> Reorder(string query,IndexStore index,IReadOnlyList<Hit> eligibleHits,CancellationToken token=default)
@@ -140,12 +132,12 @@ public sealed partial class QueryAffinityStore
         token.ThrowIfCancellationRequested();
         if(eligibleHits.Count<2||NormalizeQuery(query) is not {} normalized||Scope(index) is not {} scope)return eligibleHits.ToArray();
         HashSet<string>? eligiblePaths = null;
-        List<(string Path, string Root, string FileId, string RevisionId, long Stamp, long Bytes, int Epoch, double Strength, long LastUsed)>? candidates = null;
+        List<(string Path, string Root, string FileId, double Strength, long LastUsed)>? candidates = null;
         long now = Now;
         using (var db = Open())
         using (var c = db.CreateCommand())
         {
-            c.CommandText = "SELECT root,file_id,revision_id,stamp,bytes,epoch,strength,last_used,path FROM query_affinity WHERE scope=$scope AND query=$query AND last_used>=$cutoff ORDER BY strength DESC,last_used DESC,path COLLATE NOCASE LIMIT 8";
+            c.CommandText = "SELECT root,file_id,strength,last_used,path FROM query_affinity WHERE scope=$scope AND query=$query AND last_used>=$cutoff ORDER BY strength DESC,last_used DESC,path COLLATE NOCASE LIMIT 8";
             c.Parameters.AddWithValue("$scope", scope);
             c.Parameters.AddWithValue("$query", normalized);
             c.Parameters.AddWithValue("$cutoff", Cutoff);
@@ -162,13 +154,13 @@ public sealed partial class QueryAffinityStore
                         eligiblePaths.Add(hit.Path);
                     }
                 }
-                string path = r.GetString(8);
+                string path = r.GetString(4);
                 if (!eligiblePaths.Contains(path))
                 {
                     continue;
                 }
                 candidates ??= new(PerQueryLimit);
-                candidates.Add((path, r.GetString(0), r.GetString(1), r.GetString(2), r.GetInt64(3), r.GetInt64(4), r.GetInt32(5), r.GetDouble(6), r.GetInt64(7)));
+                candidates.Add((path, r.GetString(0), r.GetString(1), r.GetDouble(2), r.GetInt64(3)));
             }
         }
         if (candidates is null || candidates.Count == 0)
@@ -176,12 +168,12 @@ public sealed partial class QueryAffinityStore
             return eligibleHits.ToArray();
         }
         var weights = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-        // Resolve up to 8 affinity bindings in one IndexStore connection before comparing revisions.
+        // Resolve up to 8 affinity bindings in one IndexStore connection before comparing files.
         var targets = index.CaptureAffinityTargets(candidates.Select(x => x.Path).ToArray(), token);
         foreach (var item in candidates)
         {
             if (!targets.TryGetValue(item.Path, out var target)
-                || !Same(item.Root, item.FileId, item.RevisionId, item.Stamp, item.Bytes, item.Epoch, target))
+                || !Same(item.Root, item.FileId, target))
             {
                 continue;
             }
@@ -212,7 +204,7 @@ public sealed partial class QueryAffinityStore
         foreach (var hit in eligibleHits)
         {
             if (!promoted.Add(hit.Path) || protectedPaths.Contains(hit.Path) || !weights.TryGetValue(hit.Path, out double weight)) continue;
-            int at = result.FindIndex(h => StringComparer.OrdinalIgnoreCase.Equals(h.Path, hit.Path)); int steps = weight >= 2.5 ? 2 : 1;
+            int at = result.FindIndex(h => StringComparer.OrdinalIgnoreCase.Equals(h.Path, hit.Path)); int steps = weight >= 2.5 ? at : 1;
             while (at > 0 && steps-- > 0 && !protectedPaths.Contains(result[at - 1].Path))
             {
                 var prior = result[at - 1];

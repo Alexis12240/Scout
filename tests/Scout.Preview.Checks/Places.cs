@@ -11,6 +11,14 @@ using Scout.Core;
 
 internal static partial class Program
 {
+    static byte[] Pixels(System.Windows.Media.ImageSource image)
+    {
+        var bitmap = new System.Windows.Media.Imaging.FormatConvertedBitmap((System.Windows.Media.Imaging.BitmapSource)image, System.Windows.Media.PixelFormats.Bgra32, null, 0);
+        var bytes = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
+        bitmap.CopyPixels(bytes, bitmap.PixelWidth * 4, 0);
+        return bytes;
+    }
+
     /// <summary>A folder shows what changed last in it; an application, its icon, its version and its place.</summary>
     static async Task Places(string root)
     {
@@ -29,6 +37,15 @@ internal static partial class Program
         File.SetAttributes(hidden, FileAttributes.Hidden);
         Directory.SetLastWriteTime(inner, now.AddDays(-1));
         Directory.SetLastWriteTime(empty, now.AddDays(-400));
+
+        // A file without extension, asked first, does not lend its icon to the folders of the results.
+        string plain = Path.Combine(root, "LICENCIA");
+        File.WriteAllText(plain, "x");
+        FileIcons.Clear();
+        var sheet = await FileIcons.GetAsync(plain);
+        var folder = await FileIcons.GetAsync(project, folder: true);
+        Check(sheet is not null && folder is not null && !ReferenceEquals(sheet, folder) && !Pixels(sheet).SequenceEqual(Pixels(folder)), "Icons: a folder does not look like a file without extension");
+        Check(ReferenceEquals(FileIcons.TryGetCached(project, folder: true), folder) && ReferenceEquals(FileIcons.TryGetCached(plain), sheet), "Icons: both are remembered apart");
 
         var store = new IndexStore(Path.Combine(root, "lugares.db"));
         store.ConfigureAccess([library]);

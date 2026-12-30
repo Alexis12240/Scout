@@ -298,6 +298,13 @@ try
     Assert(chosen.Typeface=="Inter"&&chosen.IconPack=="Lucide"&&!chosen.UseBackdrop,"The look changes only once: what is chosen after updating is kept");
     File.WriteAllText(lookFile,oldLook.Replace("}",",\"LiquidRefraction\":true}"));
     Assert(ScoutSettings.Load(look).Typeface=="Inter","Settings already written by 0.14.0 keep the look chosen there");
+    string learning=Path.Combine(temp,"learning"),learningFile=Path.Combine(learning,"settings.json");Directory.CreateDirectory(learning);
+    Assert(ScoutSettings.Load(Path.Combine(temp,"learning-new")).QueryLearningEnabled,"A new profile learns what is opened from the start");
+    File.WriteAllText(learningFile,"{\"IdentityVersion\":2,\"LiquidRefraction\":true,\"QueryLearningEnabled\":false,\"ThemeMode\":\"Oscuro\"}");
+    var learns=ScoutSettings.Load(learning);
+    Assert(learns.QueryLearningEnabled&&learns.ThemeMode=="Oscuro","A profile from before gets learning on once, and keeps the rest");
+    learns.QueryLearningEnabled=false;learns.Save(learning);
+    Assert(!ScoutSettings.Load(learning).QueryLearningEnabled,"Learning turned off by the user stays off");
     File.WriteAllText(lookFile+".bak",oldLook);File.WriteAllText(lookFile,"{broken");ScoutSettings.Load(look);
     Assert(NewLook(ScoutSettings.Load(look)),"The new look also reaches settings recovered from their backup");
     var verifiedDoc=new IndexedDocument("/Verified.txt","Verified.txt",root,5,20);
