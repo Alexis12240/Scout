@@ -83,13 +83,33 @@ public static class SpokenSum
         return value;
     }
 
-    /// <summary>«1.5», «1,5» and also «1,250», where the comma only groups.</summary>
-    static decimal? Written(string word)
+    /// <summary>A number as it is written, with a dot for its decimals. «1,250» and «1,234,567» group thousands, as in Mexico;
+    /// «1.234.567» and «1.234,50» too. A single dot is always a decimal. Null when the marks make no number.</summary>
+    internal static string? Plain(string word)
     {
-        string[] groups = word.Split(',');
-        string plain = groups.Length > 1 && groups[0].Length is > 0 and <= 3 && groups[0] != "0" && groups.Skip(1).All(group => group.Split('.')[0].Length == 3) ? word.Replace(",", "") : word.Replace(',', '.');
-        return decimal.TryParse(plain, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal value) && value < 1_000_000_000_000m ? value : null;
+        int comma = word.LastIndexOf(','), dot = word.LastIndexOf('.');
+        if (comma < 0 && dot < 0) return word;
+        if (comma >= 0 && dot >= 0)
+        {
+            // The last mark is the decimal one, and it appears once.
+            char mark = comma > dot ? ',' : '.', other = comma > dot ? '.' : ',';
+            int at = Math.Max(comma, dot);
+            return word.IndexOf(mark) == at && Grouped(word[..at], other) ? word[..at].Replace(other.ToString(), "") + "." + word[(at + 1)..] : null;
+        }
+        char only = comma >= 0 ? ',' : '.';
+        bool once = word.IndexOf(only) == word.LastIndexOf(only);
+        if (Grouped(word, only) && (only == ',' || !once)) return word.Replace(only.ToString(), "");
+        return once ? word.Replace(only, '.') : null;
     }
+
+    static bool Grouped(string word, char mark)
+    {
+        string[] groups = word.Split(mark);
+        return groups.Length > 1 && groups[0].Length is > 0 and <= 3 && groups[0][0] != '0' && groups.Skip(1).All(group => group.Length == 3);
+    }
+
+    static decimal? Written(string word) =>
+        Plain(word) is { } plain && decimal.TryParse(plain, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal value) && value < 1_000_000_000_000m ? value : null;
 
     static ReadOnlySpan<string> WithoutLead(string[] words, out bool asked)
     {
