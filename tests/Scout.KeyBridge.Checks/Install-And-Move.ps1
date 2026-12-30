@@ -35,7 +35,12 @@ function Test-Connected([string]$copy, [string]$late) {
     $health = Join-Path $env:LOCALAPPDATA 'Scout\shortcut-health-v1.json'
     Remove-Item -LiteralPath $health -ErrorAction SilentlyContinue
     $exe = Join-Path $copy 'Scout.exe'
-    if ($late) { Disable-ScheduledTask -TaskName $late | Out-Null }
+    if ($late) {
+        Disable-ScheduledTask -TaskName $late | Out-Null
+        # El de antes espera medio minuto por si Scout vuelve; al iniciar Windows no hay ninguno.
+        Get-Process Scout.KeyBridge -ErrorAction SilentlyContinue | Stop-Process -Force
+        Start-Sleep -Seconds 1
+    }
     $scout = Start-Process $exe -PassThru
     if ($late) { Start-Sleep -Seconds 12; if (Test-Path -LiteralPath $health) { throw 'El auxiliar no debia poder empezar.' }; Enable-ScheduledTask -TaskName $late | Out-Null }
     $connected = $false
