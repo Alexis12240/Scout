@@ -263,8 +263,10 @@ internal static partial class Program
             serve(front,"scout-front.invalid");
             await until(async()=>await front.ExecuteScriptAsync("location.host+document.readyState")=="\"scout-front.invalidcomplete\"","the page in front",null);
             Check(!Fills(),"the page is as large as the panel");
-            await front.CallDevToolsProtocolMethodAsync("Runtime.evaluate","{\"expression\":\"document.documentElement.requestFullscreen()\",\"awaitPromise\":true,\"userGesture\":true}").WaitAsync(limit);
-            await until(()=>Task.FromResult(Fills()),"a film asked to fill the screen fills it",null);
+            int told=0;front.ContainsFullScreenElementChanged+=(_,_)=>told++;
+            string said=await front.CallDevToolsProtocolMethodAsync("Runtime.evaluate","{\"expression\":\"document.documentElement.requestFullscreen().then(()=>'yes',e=>String(e))\",\"awaitPromise\":true,\"userGesture\":true}").WaitAsync(limit);
+            await until(()=>Task.FromResult(Fills()),"a film asked to fill the screen fills it",async()=>{GetWindowRect(handle,out var at);
+                return $"{said}, told {told}, full {front.ContainsFullScreenElement} {await front.ExecuteScriptAsync("!!document.fullscreenElement+' '+document.hasFocus()+' '+document.visibilityState")}, window {at.Left},{at.Top},{at.Right},{at.Bottom} of {screen}, seen {over.IsVisible} attached {over.IsAttached} same {new System.Windows.Interop.WindowInteropHelper(over).Handle==handle}";});
             await front.ExecuteScriptAsync("document.exitFullscreen()");
             await until(()=>Task.FromResult(!Fills()),"and goes back to the panel",null);
         }
