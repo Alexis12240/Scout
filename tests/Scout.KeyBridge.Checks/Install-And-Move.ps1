@@ -43,7 +43,15 @@ function Test-Connected([string]$copy, [string]$late) {
         Start-Sleep -Seconds 1
         if (Test-Path -LiteralPath $health) { $connected = (Get-Content -LiteralPath $health -Raw | ConvertFrom-Json).Connected }
     }
-    if ($connected) { Get-Content -LiteralPath $health -Raw | Write-Host }
+    if ($connected) {
+        Get-Content -LiteralPath $health -Raw | Write-Host
+        # Quien lo arranca se va enseguida: queda un solo proceso, y sigue vivo sin el.
+        for ($i = 0; $i -lt 20 -and (Get-Process Scout.KeyBridge.Launch -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 1 }
+        if (Get-Process Scout.KeyBridge.Launch -ErrorAction SilentlyContinue) { throw 'Quien arranca el auxiliar se quedo abierto.' }
+        Start-Sleep -Seconds 3
+        if (@(Get-Process Scout.KeyBridge -ErrorAction SilentlyContinue).Count -ne 1) { throw 'El auxiliar no siguio abierto por si solo.' }
+        Write-Host 'PASS el auxiliar es un solo proceso'
+    }
     Get-Process Scout.KeyBridge* -ErrorAction SilentlyContinue |
         Format-Table Name, @{ n = 'PrivadaMiB'; e = { [math]::Round($_.PrivateMemorySize64 / 1MB, 1) } } -AutoSize | Out-String | Write-Host
     [pscustomobject]@{ Connected = $connected; Process = $scout; Exe = $exe }
