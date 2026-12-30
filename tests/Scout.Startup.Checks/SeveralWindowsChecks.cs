@@ -41,6 +41,13 @@ internal static partial class Program
                 await Step("leave alone "+i,()=>Call(window,"LeaveScout"),()=>!window.IsVisible);
                 await Step("bar "+i,()=>Call(window,"ShowScout"),()=>window.IsVisible);
             }
+            for(int turn=0;turn<3;turn++)
+            {
+                await Step($"settings {turn}",()=>Call(window,"Preferences"),()=>(bool)Get(window,"internalPageOpen")!);
+                foreach(var section in new[]{PreferenceSection.Status,PreferenceSection.Widgets})
+                    await Step($"settings {turn} {section}",()=>Call(Get(window,"activePreferences")!,"SelectSection",section,true),()=>true);
+                await Step($"settings back {turn}",()=>Call(window,"CloseInternalPage",true),()=>!(bool)Get(window,"internalPageOpen")!);
+            }
             foreach(string id in ids)
             {
                 string host=id+"-several.invalid";
