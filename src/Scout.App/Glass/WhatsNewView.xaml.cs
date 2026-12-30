@@ -29,7 +29,7 @@ public partial class WhatsNewView : UserControl
     public WhatsNewView()
     {
         InitializeComponent();
-        MaxWidth = 660 * TextScale.Row;
+        MaxWidth = 640 * TextScale.Row;
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -119,7 +119,7 @@ public partial class WhatsNewView : UserControl
             var icon = UiIcons.CreateMaterialIcon(CategoryIcon(category), 20); icon.Margin = new Thickness(0, 0, 10, 0);
             section.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, heading } });
             foreach (ReleaseNoteEntry entry in items)
-                section.Children.Add(new TextBlock { Text = entry.Text, FontSize = 13, LineHeight = 19, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(30, 8, 0, 0) }.UseTheme(TextBlock.ForegroundProperty, "Ink"));
+                section.Children.Add(new TextBlock { Text = entry.Text, FontSize = 12.5, LineHeight = 19, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(30, 8, 0, 0) }.UseTheme(TextBlock.ForegroundProperty, "Ink"));
             SectionsHost.Children.Add(new Border { CornerRadius = new CornerRadius(13), Padding = new Thickness(16, 14, 16, 16), Margin = new Thickness(0, SectionsHost.Children.Count == 0 ? 0 : 8, 0, 0), Child = section }.UseTheme(Border.BackgroundProperty, "GlassControlFill"));
         }
         if(fullNotes is {} details&&details.Version==document.Version)
