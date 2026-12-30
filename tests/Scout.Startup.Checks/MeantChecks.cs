@@ -42,6 +42,16 @@ internal static partial class Program
             var off=await Type("apágate en una hora");
             Check(off is not null&&window.IsVisible&&!(bool)Get(window,"exiting")!,"meant: turning off is only offered ("+Seen()+")");
 
+            // A song in other words, with no music page on: nowhere to look, and the search is shown as always.
+            var settings=(ScoutSettings)Get(window,"settings")!;var pages=settings.EnabledWebWidgets;
+            foreach(var (on,offered) in new[]{(new List<string>(),false),(["spotify-web"],true)})
+            {
+                settings.EnabledWebWidgets=[..on];
+                await Type("se me antoja escuchar jazz");
+                Check(Rows().Any(one=>one.Command?.Id==MusicOrder.Command)==offered,$"meant: a song in other words, {on.Count} pages ({Seen()})");
+            }
+            settings.EnabledWebWidgets=pages;
+
             // In doubt: the examples are not enough, so the meaning is asked once and the row arrives by itself.
             const string doubt="quiero que respondas a mi voz";
             int asked=0;var bytes=Convert.FromBase64String(AnswerMyVoice);

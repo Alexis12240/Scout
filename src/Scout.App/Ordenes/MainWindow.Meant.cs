@@ -37,7 +37,7 @@ public partial class MainWindow
         if(guess is null||Meant.Of(text,guess) is not {} order)return [];
         if(CreateWidgetOrderItem(order,guessed:true) is {} known)return [known];
         if(CreateCountdownItem(order) is {} countdownRow)return [countdownRow];
-        if(MusicOrder.Parse(order) is not null)return AskedSong(order) is null?[]:CreateSongItems(order);
+        if(MusicOrder.Parse(order) is not null)return AskedSong(order) is {Page:not null}?CreateSongItems(order):[];
         if(OrderPlan.Rule(order) is {Action:VoiceActionKind.OpenApp} opens&&VoiceOrders.Application(opens.Target,apps) is {} application)return [new ResultItem(application,ResultGroups.Applications)];
         return CreateWidgetOrderItem(WidgetOrders.Command(new(WidgetOrder.Plan,Value:OrderPlan.Write(new([order],null))),false),guessed:true) is {} step?[step]:[];
     }
