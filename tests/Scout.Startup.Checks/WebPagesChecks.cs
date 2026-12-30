@@ -265,14 +265,15 @@ internal static partial class Program
             Check(!Fills(),"the page is as large as the panel");
             // The browser only gives the screen to whoever presses in it.
             window.Activate();tabs["scout-front"].Focus();
-            await front.ExecuteScriptAsync("window.said='';for(const kind of ['pointerdown','click','fullscreenchange','fullscreenerror'])addEventListener(kind,()=>said+=kind+' ',true);onclick=()=>document.documentElement.requestFullscreen().then(()=>said+='yes',e=>said+=e);0");
+            await front.ExecuteScriptAsync("document.body.innerHTML='<h1 style=height:100vh;background:teal>Video</h1>';window.said='';window.drawn=0;const draw=()=>{drawn++;requestAnimationFrame(draw);};draw();for(const kind of ['pointerdown','click','fullscreenchange','fullscreenerror'])addEventListener(kind,()=>said+=kind+' ',true);onclick=()=>document.documentElement.requestFullscreen().then(()=>said+='yes',e=>said+=e);0");
+            await until(async()=>await front.ExecuteScriptAsync("drawn>5&&performance.getEntriesByType('paint').length>0")=="true","the page in front is drawn",()=>front.ExecuteScriptAsync("drawn+document.visibilityState"));
             // A press of the mouse itself, as the user would.
             GetWindowRect(handle,out var panel);
             int x=(panel.Left+panel.Right)/2,y=(panel.Top+panel.Bottom)/2;
             SetCursorPos(x,y);await Task.Delay(200);
             uint under=0;_=OwnerOf(WindowFromPoint(new(){X=x,Y=y}),out under);
             mouse_event(2,0,0,0,0);await Task.Delay(60);mouse_event(4,0,0,0,0);
-            await until(()=>Task.FromResult(Fills()),"a film asked to fill the screen fills it",async()=>front.ContainsFullScreenElement+$" at {x},{y}, under it {under}, browser {front.BrowserProcessId}, "+await front.ExecuteScriptAsync("said+' '+!!document.fullscreenElement+' '+document.hasFocus()"));
+            await until(()=>Task.FromResult(Fills()),"a film asked to fill the screen fills it",async()=>front.ContainsFullScreenElement+$" at {x},{y}, under it {under}, browser {front.BrowserProcessId}, "+await front.ExecuteScriptAsync("said+' '+drawn+document.visibilityState+innerWidth+'x'+innerHeight+document.elementFromPoint(60,60)?.tagName+' '+!!document.fullscreenElement+' '+document.hasFocus()"));
             await front.ExecuteScriptAsync("document.exitFullscreen()");
             await until(()=>Task.FromResult(!Fills()),"and goes back to the panel",null);
         }
