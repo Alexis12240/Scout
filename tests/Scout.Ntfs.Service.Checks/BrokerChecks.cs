@@ -243,6 +243,9 @@ static class BrokerChecks
         await using(var unavailable=new Server(owner,_=>null))
             check((await SendRaw(unavailable,Json("{\"Operation\":\"open-v1\",\"Roots\":[\""+root.Replace("\\","\\\\")+"\"]}"))).Error=="IOException","unavailable volume is reported to the client");
 
+        await using(var closed=new Server(owner,_=>throw new VolumeUnavailableException("volume-access-5")))
+            check((await SendRaw(closed,Json("{\"Operation\":\"open-v1\",\"Roots\":[\""+root.Replace("\\","\\\\")+"\"]}"))).Detail=="volume-access-5","and why it did not open, as a code");
+
         await using(var foreign=new Server("S-1-5-18",_=>volume))
             check((await SendRaw(foreign,Json("{\"Operation\":\"open-v1\",\"Roots\":[\""+root.Replace("\\","\\\\")+"\"]}"))).Error=="UnauthorizedAccessException","caller other than the owner SID is refused under impersonation");
 

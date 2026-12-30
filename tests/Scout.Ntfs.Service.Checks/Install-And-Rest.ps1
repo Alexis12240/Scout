@@ -48,7 +48,9 @@ function Wait-Rest {
     Write-Host "PASS sin uso se cierra solo ($([int]$watch.Elapsed.TotalSeconds) s)"
 }
 
-$listed = Join-Path $env:RUNNER_TEMP 'scout-ntfs-carpeta'
+# En el disco de Windows, que siempre es NTFS.
+$listed = Join-Path $env:SystemDrive\ 'scout-ntfs-carpeta'
+Get-Volume | Format-Table DriveLetter, FileSystem, DriveType | Out-String | Write-Host
 New-Item -ItemType Directory -Force $listed | Out-Null
 1..20 | ForEach-Object { Set-Content (Join-Path $listed "archivo-$_.txt") $_ }
 try {

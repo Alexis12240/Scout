@@ -97,8 +97,10 @@ public sealed class NtfsBrokerClient : INtfsChangeSource
         // A malformed or incomplete reply (bad frame, bad JSON, missing key) means the
         // broker is unusable: fall back to Win32 like any other broker failure.
         catch(Exception error) when(error is IOException or TimeoutException or UnauthorizedAccessException or OperationCanceledException or InvalidDataException or System.Text.Json.JsonException)
-        {pipe?.Dispose();reason="componente NTFS no disponible: "+error.GetType().Name;return null;}
+        {pipe?.Dispose();reason="componente NTFS no disponible: "+(error is ServiceRefusal?error.Message:error.GetType().Name);return null;}
     }
+    /// <summary>The service did answer, and said why not.</summary>
+    sealed class ServiceRefusal(string why):IOException("Servicio NTFS: "+why);
     static NtfsReply Exchange(Stream pipe,NtfsRequest request)
     {
         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -106,7 +108,7 @@ public sealed class NtfsBrokerClient : INtfsChangeSource
         {
             NtfsBrokerProtocol.WriteAsync(pipe,request,timeout.Token).GetAwaiter().GetResult();
             var reply=NtfsBrokerProtocol.ReadAsync<NtfsReply>(pipe,timeout.Token).GetAwaiter().GetResult();
-            if(reply.Error is not null)throw new IOException("Servicio NTFS: "+reply.Error);
+            if(reply.Error is not null)throw new ServiceRefusal(reply.Detail??reply.Error);
             return reply;
         }
         catch(OperationCanceledException error){throw new IOException("Plazo del componente NTFS agotado.",error);}

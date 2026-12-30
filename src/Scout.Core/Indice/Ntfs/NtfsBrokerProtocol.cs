@@ -9,7 +9,8 @@ namespace Scout.Core;
 /// pages (<see cref="NtfsPage.Held"/>) instead of reconciling at every page boundary. An
 /// older service ignores the field and keeps answering with per-page reconciliation.</summary>
 public sealed record NtfsRequest(string Operation,string[]? Roots=null,ulong Position=0,ulong Journal=0,long High=long.MaxValue,int Protocol=1);
-public sealed record NtfsReply(string? Key=null,NtfsJournalState? Journal=null,NtfsPage? Page=null,string? Path=null,string? Error=null);
+/// <summary><paramref name="Detail"/> is a code that says why the volume did not open; never a path.</summary>
+public sealed record NtfsReply(string? Key=null,NtfsJournalState? Journal=null,NtfsPage? Page=null,string? Path=null,string? Error=null,string? Detail=null);
 
 /// <summary>Metadata-only protocol. No raw volume handle, file content or general IOCTL is exposed.</summary>
 public static class NtfsBrokerProtocol

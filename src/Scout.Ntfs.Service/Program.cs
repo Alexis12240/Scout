@@ -33,5 +33,5 @@ internal static class Program
     static Task Serve(CancellationToken lifetime)
         =>new BrokerServer(CreatePipe,Owner,OpenVolume,unused:Unused).RunAsync(lifetime);
     static INtfsChangeSource? OpenVolume(string drive)
-        =>NtfsVolume.TryOpen(drive,out _);
+        =>NtfsVolume.TryOpen(drive,out string reason)??throw new VolumeUnavailableException(reason);
 }

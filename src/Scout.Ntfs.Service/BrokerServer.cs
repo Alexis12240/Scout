@@ -4,6 +4,9 @@ using Scout.Core;
 
 namespace Scout.Ntfs.Service;
 
+/// <summary>Its message is the code of <see cref="NtfsVolume.TryOpen"/>, without names.</summary>
+internal sealed class VolumeUnavailableException(string reason):IOException(reason);
+
 /// <summary>
 /// Pipe server of the NTFS metadata broker. Each client session is isolated: any
 /// failure it causes ends that session only, is reported to the client by exception
@@ -247,7 +250,7 @@ internal sealed class BrokerServer(Func<NamedPipeServerStream> createPipe,string
         try
         {
             using var timeout=new CancellationTokenSource(ErrorReplyTimeout);
-            await NtfsBrokerProtocol.WriteAsync(pipe,new NtfsReply(Error:error.GetType().Name),timeout.Token);
+            await NtfsBrokerProtocol.WriteAsync(pipe,new NtfsReply(Error:error.GetType().Name,Detail:(error as VolumeUnavailableException)?.Message),timeout.Token);
         }
         catch(Exception reportError) when(reportError is IOException or OperationCanceledException or ObjectDisposedException or InvalidOperationException)
         {
