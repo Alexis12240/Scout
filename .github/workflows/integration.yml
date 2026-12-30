@@ -17,3 +17,7 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet build tests/Scout.Startup.Checks -c Release
       - run: dotnet run --no-build --project tests/Scout.Startup.Checks -c Release -- --voice-orders
+      - if: always()
+        run: dotnet run --no-build --project tests/Scout.Startup.Checks -c Release -- --voice-orders
+      - if: always()
+        run: dotnet run --no-build --project tests/Scout.Startup.Checks -c Release -- --voice-orders

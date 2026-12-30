@@ -29,6 +29,8 @@ internal static partial class Program
         {
             foreach(string name in new[]{"quedando sin espacio.txt","respondas a mi voz.txt"})File.WriteAllText(Path.Combine(library,name),"me estoy quedando sin espacio, quiero que respondas a mi voz");
             await store.IndexMetadataAsync([library],null,CancellationToken.None);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256,CancellationToken.None)>0){}
+            // The window may be reading them already, and it leaves the reading for when nobody is using Scout.
+            Check(await Until(()=>store.SearchContent("quiero que respondas a mi voz").Count(one=>one.Title is "quedando sin espacio.txt" or "respondas a mi voz.txt")==2),"meant: both files are read");
             _=IntentGuess.Default;
 
             const string full="me estoy quedando sin espacio";
@@ -61,17 +63,7 @@ internal static partial class Program
             var vector=Enumerable.Range(0,bytes.Length/2).Select(at=>(float)BitConverter.ToHalf(bytes,at*2)).ToArray();
             window.MeaningOf=(_,_)=>{asked++;return Task.FromResult<float[]?>(vector);};
             bool Offered()=>Rows().FirstOrDefault()?.Subtitle.Contains("Creo que me pides esto",StringComparison.Ordinal)==true;
-            string State(){var c=(SearchCoordinator)Get(window,"searchCoordinator")!;var error=Path.Combine(ScoutSettings.DataDirectory,"last-search-error.json");return c.Snapshot+" busy="+Get(window,"queryBusy")+" indexing="+Get(window,"indexingBusy")+" apps="+Get(window,"refreshingApps")+" error="+(File.Exists(error)?File.ReadAllText(error):"-");}
-            string start=State();
             await Type(doubt);
-            if(!Rows().Any(one=>one.Hit.Kind==HitKinds.File))
-            {
-                Console.WriteLine("SONDA antes "+start);Console.WriteLine("SONDA justo despues "+State()+" "+Seen());
-                for(int i=0;i<8;i++){await Task.Delay(i<3?20:400);Console.WriteLine("SONDA "+i+" "+State()+" "+Seen());}
-                Console.WriteLine("SONDA contenido "+store.SearchContent(doubt).Count+" pedida="+asked);
-                using var db=new Microsoft.Data.Sqlite.SqliteConnection("Data Source="+store.DatabasePath+";Mode=ReadOnly");db.Open();using var c=db.CreateCommand();c.CommandText="SELECT name,stamp,body_stamp FROM files WHERE name LIKE '%voz.txt' OR name LIKE 'quedando%'";using var r=c.ExecuteReader();while(r.Read())Console.WriteLine("SONDA fila "+r.GetString(0)+" "+r.GetValue(1)+" "+r.GetValue(2));
-                return;
-            }
             Check(!Offered()&&Rows().Any(one=>one.Hit.Kind==HitKinds.File),"meant: in doubt, the search is shown without waiting ("+Seen()+")");
             Check(await Until(Offered),"meant: the meaning settles it and the row arrives ("+Seen()+")");
             Check(asked==1&&Rows().Any(one=>one.Hit.Kind==HitKinds.File&&one.Title=="respondas a mi voz.txt"),$"meant: asked {asked} time, files still below ("+Seen()+")");
