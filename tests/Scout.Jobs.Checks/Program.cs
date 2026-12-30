@@ -171,9 +171,13 @@ try
         // Every inference batch re-reports the current mode before it runs. Re-reporting
         // Active must not restart the 5 s flush timer: batches every second postponed it
         // forever, so whole passes were booked as unobserved instead of active work.
+        var earlier=jobs.Sessions().Select(s=>s.Id).ToHashSet();
         await using(var busySession=new SemanticResourceSession(jobs))
         {
-            var started=jobs.Sessions().MaxBy(s=>s.StartedMs)!;
+            // A session is written in the background: without waiting, this could take the previous one.
+            waitUntil=DateTime.UtcNow.AddSeconds(5);
+            while(jobs.Sessions().All(s=>earlier.Contains(s.Id))&&DateTime.UtcNow<waitUntil)await Task.Delay(10);
+            var started=jobs.Sessions().Single(s=>!earlier.Contains(s.Id));
             var until=DateTime.UtcNow.AddSeconds(7);
             while(DateTime.UtcNow<until){busySession.Transition(SemanticSessionMode.Active);await Task.Delay(300);}
             var observed=jobs.Sessions().Single(s=>s.Id==started.Id);
