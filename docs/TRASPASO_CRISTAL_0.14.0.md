@@ -602,6 +602,7 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 - **Iconos:** una carpeta y un archivo sin extensión compartían icono en `FileIcons`, así que el primero en salir se lo ponía a los demás. Ahora cada carpeta pide el suyo. Lo cubre `Scout.Preview.Checks`. Falta verlo en la laptop.
 - **Porcentajes:** `200+10%` daba 200.1 escrito y 220 dictado. Ahora un porcentaje suelto sumado o restado es esa parte de lo que va antes, en los dos: `200-15%` es 170 y «200 más 10 por ciento menos 5 por ciento», 209. `20%` solo sigue siendo 0.2, `200*(1+10%)` 220 y `50%+10%` 0.6.
 - **Aprender qué se abre** (`QueryAffinityStore`): viene encendido (`QueryLearningEnabled`) y se enciende una vez en los perfiles que ya existían; quien lo apague después lo conserva apagado (`LearningVersion`). Antes se olvidaba en cuanto cambiaba el contenido del archivo, y nunca subía más de dos lugares. Ahora sigue al archivo aunque se edite, y a la tercera vez abierto con la misma búsqueda sube hasta donde lo dejan el nombre exacto, la frase exacta o tener todas las palabras. Se apaga y se borra en Ajustes, Búsqueda. Solo archivos; las aplicaciones ya se ordenan por uso.
+- **Fechas:** «archivos de hoy», «ayer», «esta semana» y `fecha:` usaban el día de UTC, que en México cambia a las seis de la tarde: desde esa hora, «hoy» dejaba fuera lo hecho durante el día. `SearchQuery.Parse` usa ahora los días de la zona del usuario.
 
 ## Pendientes, en orden
 
