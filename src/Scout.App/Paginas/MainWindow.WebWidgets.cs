@@ -126,17 +126,7 @@ public partial class MainWindow
     {
         if(!ReferenceEquals(webWidget,window))return;
         webWidget=webWidgets.Values.FirstOrDefault(other=>!ReferenceEquals(other,window)&&other.IsVisible&&!other.Leaving);
-        if(!leavingTogether)RefreshSmallGlass();
-    }
-
-    /// <summary>Several pages go with Scout. Each one would give the glass to the next, which starts to read the desktop only to
-    /// leave as well; now it is shared out once, when all of them have gone.</summary>
-    bool leavingTogether;
-    void LeaveTogether()
-    {
-        leavingTogether=true;
-        try{foreach(var window in webWidgets.Values.Where(window=>!window.Pinned).ToArray())window.Leave(atOnce:true);}
-        finally{leavingTogether=false;}
+        RefreshSmallGlass();
     }
 
     void WatchWebWidgets()
@@ -146,7 +136,7 @@ public partial class MainWindow
         WatchPinnedPages();
         IsVisibleChanged+=(_,_)=>
         {
-            if(!IsVisible)LeaveTogether();
+            if(!IsVisible)foreach(var window in webWidgets.Values.Where(window=>!window.Pinned).ToArray())window.Leave(atOnce:true);
             RefreshSmallGlass();
         };
         Closed+=(_,_)=>{foreach(var window in webWidgets.Values.ToArray())window.Finish();};
