@@ -595,6 +595,12 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 - Con `Ctrl` sostenido medio segundo, cada icono de la barra enseña su tecla. Falta verlo sobre cristal real.
 - Se rechazan las letras solas, `Ctrl+Alt` con una letra (es AltGr) y copiar, pegar y parecidas.
 
+## Cuentas, nombres de programas e iconos de carpetas
+
+- **Cuentas:** escrito, `1,500*2` daba 3 y dictado daba 3000. Ahora los dos leen el número con `SpokenSum.Plain`: la coma que solo puede separar miles separa miles, y también valen `1,234,567` y `1.234,50`. Un solo punto siempre es decimal. Por eso `round(2,345;2)` es ahora 2345. Se añadieron litros, galones, semanas y los nombres completos de kilos y kilómetros.
+- **Programas:** «power point», «photo shop», «ppt», «fotoshop», «navegador» y «file explorer» no encontraban nada. Los nombres están en `ApplicationSearch.Known`; un nombre partido en dos se busca también junto.
+- **Iconos:** una carpeta y un archivo sin extensión compartían icono en `FileIcons`, así que el primero en salir se lo ponía a los demás. Ahora cada carpeta pide el suyo. Lo cubre `Scout.Preview.Checks`. Falta verlo en la laptop.
+
 ## Pendientes, en orden
 
 1. **Que Alexis vea en su pantalla la etapa 1** (tabla de arriba) y lo corregido después de `7eb1ba8`:
