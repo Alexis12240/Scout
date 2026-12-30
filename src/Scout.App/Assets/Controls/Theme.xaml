@@ -42,7 +42,7 @@
   <Style.Resources><CornerRadius x:Key="ButtonCorner">8</CornerRadius><Thickness x:Key="ButtonInset">0,3</Thickness></Style.Resources>
   <Setter Property="Background" Value="{DynamicResource ButtonLabelFill}"/><Setter Property="FontSize" Value="12"/><Setter Property="Padding" Value="10,4"/><Setter Property="Margin" Value="4,0"/><Setter Property="FocusVisualStyle" Value="{StaticResource LabelButtonFocus}"/>
  </Style>
- <!-- The step that really deletes. It never answers to Enter. -->
+ <!-- What deletes, whether it asks first or is the last step: light red over a red veil. It never answers to Enter. -->
  <Style x:Key="DestroyButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
   <Style.Resources><sys:Double x:Key="ButtonHoverLight">0.05</sys:Double><sys:Double x:Key="ButtonPressLight">0.10</sys:Double><SolidColorBrush x:Key="ButtonLight" Color="White"/></Style.Resources>
   <Setter Property="Background" Value="{DynamicResource DangerFill}"/><Setter Property="Foreground" Value="{DynamicResource DangerInk}"/><Setter Property="FontWeight" Value="SemiBold"/>
@@ -94,7 +94,7 @@
   <Setter Property="MinHeight" Value="40"/><Setter Property="FontSize" Value="15"/><Setter Property="Padding" Value="20,7"/><Setter Property="FocusVisualStyle" Value="{StaticResource LargeButtonFocus}"/>
  </Style>
  <Style x:Key="SettingsToggle" TargetType="CheckBox">
-  <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontSize" Value="13"/><Setter Property="Margin" Value="0,4,0,4"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+  <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Margin" Value="0,4,0,4"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
    <Grid x:Name="Root" Background="Transparent"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <ContentPresenter VerticalAlignment="Center" Margin="0,0,14,0" RecognizesAccessKey="True"/>
@@ -142,7 +142,7 @@
   <Style TargetType="CheckBox" BasedOn="{StaticResource SettingsToggle}"/>
  <!-- To choose several things of a list. What is turned on or off is a switch. -->
  <Style x:Key="PickBox" TargetType="CheckBox">
-  <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+  <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
    <Grid x:Name="Root" Background="Transparent"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
     <Border x:Name="Ring" Width="28" Height="28" CornerRadius="10" BorderBrush="{DynamicResource ButtonFocusBrush}" BorderThickness="2" Margin="-4,0" Visibility="Collapsed" IsHitTestVisible="False"/>
@@ -159,29 +159,14 @@
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
- <Style x:Key="ResultToggleSwitch" TargetType="ToggleButton">
-  <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Width" Value="38"/><Setter Property="Height" Value="20"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Focusable" Value="False"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
-   <Border x:Name="Track" Width="38" Height="20" CornerRadius="16" Background="{DynamicResource ControlTrackBrush}" BorderBrush="Transparent" BorderThickness="1">
-    <Ellipse x:Name="Thumb" Width="14" Height="14" Fill="{DynamicResource Ink}" HorizontalAlignment="Left" Margin="2,0"/>
-   </Border>
-   <ControlTemplate.Triggers>
-    <Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="{DynamicResource Accent}"/><Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource AccentInk}"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/></Trigger>
-    <Trigger Property="IsChecked" Value="{x:Null}"><Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentSoft}"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Center"/></Trigger>
-    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/></Trigger>
-    <Trigger Property="IsPressed" Value="True"><Setter TargetName="Thumb" Property="Opacity" Value="0.75"/></Trigger>
-    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Track" Property="Opacity" Value="{StaticResource DisabledOpacity}"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
-   </ControlTemplate.Triggers>
-  </ControlTemplate></Setter.Value></Setter>
- </Style>
  <!-- A row of a menu: 36 high, its key in a chip and a check at the right on the current one. -->
  <Style TargetType="MenuItem">
-  <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="FontSize" Value="14"/><Setter Property="MinHeight" Value="36"/><Setter Property="Padding" Value="12,0"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+  <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/><Setter Property="FontSize" Value="14.5"/><Setter Property="MinHeight" Value="36"/><Setter Property="Padding" Value="12,0"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
    <Border x:Name="MenuChrome" Background="Transparent" Padding="{TemplateBinding Padding}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="8">
     <DockPanel>
      <Viewbox x:Name="Check" DockPanel.Dock="Right" Width="16" Height="16" Margin="18,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"><Canvas Width="24" Height="24"><Path Data="{DynamicResource CheckMaterialIcon}" Fill="{DynamicResource Ink}"/></Canvas></Viewbox>
-     <Border x:Name="Key" DockPanel.Dock="Right" Margin="24,0,0,0" Padding="6,2" CornerRadius="5" Background="{DynamicResource ChipBrush}" BorderBrush="{DynamicResource ChipLineBrush}" BorderThickness="1" VerticalAlignment="Center"><TextBlock Text="{TemplateBinding InputGestureText}" FontSize="11"/></Border>
+     <Border x:Name="Key" DockPanel.Dock="Right" Margin="24,0,0,0" Padding="6,2" CornerRadius="5" Background="{DynamicResource ChipBrush}" BorderBrush="{DynamicResource ChipLineBrush}" BorderThickness="1" VerticalAlignment="Center"><TextBlock Text="{TemplateBinding InputGestureText}" FontSize="12"/></Border>
      <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
     </DockPanel>
    </Border>
@@ -232,9 +217,9 @@
     </ToggleButton>
     <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding ItemTemplate}" ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" Margin="14,5,34,5" VerticalAlignment="Center" IsHitTestVisible="False"/>
     <Border x:Name="Focus" Margin="-3" CornerRadius="20" BorderBrush="{DynamicResource ButtonFocusBrush}" BorderThickness="2" Visibility="Collapsed" IsHitTestVisible="False"/>
-    <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" HorizontalOffset="-8" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+    <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" HorizontalOffset="-8" AllowsTransparency="True" Focusable="False" PopupAnimation="None">
      <Grid Margin="8,6,8,12" MinWidth="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}">
-      <Border Background="{DynamicResource MenuBrush}" CornerRadius="16"><Border.Effect><DropShadowEffect Opacity="0.32" BlurRadius="10" ShadowDepth="3" Direction="270"/></Border.Effect></Border>
+      <Control Tag="16" Template="{DynamicResource MenuShadow}" Focusable="False" IsHitTestVisible="False"/>
       <Border x:Name="DropSurface" Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource MenuRim}" BorderThickness="1" CornerRadius="16" Padding="5">
        <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" CanContentScroll="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
       </Border>
@@ -265,24 +250,25 @@
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
- <!-- Rail of 6, thumb of 28 by 18 that turns to glass while it is held, and 32 to press on. -->
+ <!-- Rail of 6, thumb of 28 by 18 (one slider can bring its own sizes) that turns to glass while it is held, and 32 to press on. -->
  <Style x:Key="ModernSlider" TargetType="Slider">
+  <Style.Resources><sys:Double x:Key="SliderRail">6</sys:Double><sys:Double x:Key="SliderRailOpacity">1</sys:Double><sys:Double x:Key="SliderThumbWidth">28</sys:Double><sys:Double x:Key="SliderThumbHeight">18</sys:Double><Thickness x:Key="SliderRailUnderThumb">0,0,-14,0</Thickness></Style.Resources>
   <Setter Property="Foreground" Value="{DynamicResource Accent}"/><Setter Property="Background" Value="{DynamicResource ControlTrackBrush}"/><Setter Property="Height" Value="32"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/><Setter Property="IsMoveToPointEnabled" Value="True"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
    <Border x:Name="Root" BorderBrush="Transparent" BorderThickness="1" CornerRadius="16" Padding="7,0">
     <Grid Background="Transparent">
-     <Border x:Name="Rail" Background="{DynamicResource ControlTrackBrush}" CornerRadius="3" Height="6" VerticalAlignment="Center"/>
+     <Border x:Name="Rail" Background="{DynamicResource ControlTrackBrush}" Opacity="{DynamicResource SliderRailOpacity}" CornerRadius="3" Height="{DynamicResource SliderRail}" VerticalAlignment="Center"/>
      <Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}" IsDirectionReversed="{TemplateBinding IsDirectionReversed}" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{Binding Value,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}">
-      <Track.DecreaseRepeatButton><RepeatButton Command="{x:Static Slider.DecreaseLarge}" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Height="6" Margin="0,0,-14,0" Background="{DynamicResource Accent}" CornerRadius="3"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
-      <Track.Thumb><Thumb x:Name="FallbackThumb" Width="28" Height="18" Opacity="0" Focusable="False"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border x:Name="Knob" Width="28" Height="18" CornerRadius="9" Background="{DynamicResource Ink}" BorderThickness="1.5" BorderBrush="Transparent" HorizontalAlignment="Center" VerticalAlignment="Center"/><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Knob" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><Trigger Property="IsDragging" Value="True"><Setter TargetName="Knob" Property="Background" Value="{DynamicResource Accent}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+      <Track.DecreaseRepeatButton><RepeatButton Command="{x:Static Slider.DecreaseLarge}" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Height="{DynamicResource SliderRail}" Margin="{DynamicResource SliderRailUnderThumb}" Background="{DynamicResource Accent}" CornerRadius="3"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+      <Track.Thumb><Thumb x:Name="FallbackThumb" Width="{DynamicResource SliderThumbWidth}" Height="{DynamicResource SliderThumbHeight}" Opacity="0" Focusable="False"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border x:Name="Knob" Width="28" Height="18" CornerRadius="9" Background="{DynamicResource Ink}" BorderThickness="1.5" BorderBrush="Transparent" HorizontalAlignment="Center" VerticalAlignment="Center"/><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Knob" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger><Trigger Property="IsDragging" Value="True"><Setter TargetName="Knob" Property="Background" Value="{DynamicResource Accent}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
       <Track.IncreaseRepeatButton><RepeatButton Command="{x:Static Slider.IncreaseLarge}" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>
      </Track>
-     <Image x:Name="PART_Glass" HorizontalAlignment="Left" VerticalAlignment="Center" Width="28" Height="18" Stretch="Fill" RenderTransformOrigin="0.5,0.5" IsHitTestVisible="False"/>
+     <Image x:Name="PART_Glass" HorizontalAlignment="Left" VerticalAlignment="Center" Width="{DynamicResource SliderThumbWidth}" Height="{DynamicResource SliderThumbHeight}" Stretch="Fill" RenderTransformOrigin="0.5,0.5" IsHitTestVisible="False"/>
     </Grid>
    </Border>
    <ControlTemplate.Triggers>
     <DataTrigger Binding="{Binding Source, ElementName=PART_Glass}" Value="{x:Null}"><Setter TargetName="FallbackThumb" Property="Opacity" Value="1"/></DataTrigger>
-    <DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True"><Setter TargetName="PART_Glass" Property="Visibility" Value="Collapsed"/><Setter TargetName="FallbackThumb" Property="Opacity" Value="1"/></DataTrigger>
+    <DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True"><Setter TargetName="PART_Glass" Property="Visibility" Value="Collapsed"/><Setter TargetName="FallbackThumb" Property="Opacity" Value="1"/><Setter TargetName="Rail" Property="Opacity" Value="1"/></DataTrigger>
     <MultiDataTrigger>
      <MultiDataTrigger.Conditions>
       <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>

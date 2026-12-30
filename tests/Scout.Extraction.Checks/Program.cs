@@ -165,6 +165,7 @@ try
     await CrossDomainIntegration.Run(root,index,Check);
     await PagingChecks.Run(root,Check);
     await ConcurrencyChecks.Run(root,Check);
+    await LeftWhileReadChecks.Run(workspace,Check);
     await MalformedSourceChecks.Run(workspace,Check);
     await OversizedPdfChecks.Run(workspace,Check);
     await PriorityQueuePlanChecks.Run(workspace,Check);

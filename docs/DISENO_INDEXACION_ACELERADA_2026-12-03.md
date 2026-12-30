@@ -82,7 +82,7 @@ flowchart TB
     - **Tier 0:** Archivos creados/modificados en las últimas 24 h (incluidas fotos o PDFs recientes) para frescura inmediata.
     - **Tier 1:** Documentos de texto, código, Office y el canal de texto digital extraído de PDFs (`pdf_text`), servidos por el **worker de texto puro** (sin `mmproj`, menor huella VRAM, cero recargas).
     - **Tier 2/3:** Renderizado visual PDF (`pdf_visual`), OCR selectivo (`pdf_ocr`) y timeline audio/video. La fase de extracción/render/OCR en CPU puede preparar insumos mientras Tier 1 usa la GPU, y el pase multimodal toma la GPU en bloques continuos al drenar Tier 1 (o cuando solo queden archivos de Tier 2/3).
-- **Archivos afectados:** `src/Scout.Core/DurableWorkDispatcher.cs`, `src/Scout.Core/WorkPassCoordinator.cs`, `src/Scout.App/SemanticSearch.cs`, `src/Scout.Core/MediaWorkPlanner.cs`.
+- **Archivos afectados:** `src/Scout.Core/Trabajo/DurableWorkDispatcher.cs`, `src/Scout.Core/Trabajo/WorkPassCoordinator.cs`, `src/Scout.App/Semantica/SemanticSearch.cs`, `src/Scout.Core/Multimedia/MediaWorkPlanner.cs`.
 
 ### Propuesta 2 — *Epoch Batch Committer* (reducir ~20 transacciones/doc a 1 transacción por lote)
 - **Qué cambia:**
@@ -94,27 +94,27 @@ flowchart TB
       2. `SemanticEmbeddingCache.PutBatch(...)`: inserta/actualiza LRU en una sola transacción por época.
       3. `SemanticJobStore.MarkCommittedBatch(...)`: actualiza `semantic_job` en lote.
   - Los documentos grandes (`> 32` chunks) y los quanta multimedia conservan el checkpoint granular actual.
-- **Archivos afectados:** `src/Scout.Core/SemanticStore.cs`, `src/Scout.Core/SemanticJobStore.cs`, `src/Scout.Core/SemanticEmbeddingCache.cs`, `src/Scout.Core/SemanticDocumentProcessor.cs`.
+- **Archivos afectados:** `src/Scout.Core/Semantica/SemanticStore.cs`, `src/Scout.Core/Semantica/SemanticJobStore.cs`, `src/Scout.Core/Semantica/SemanticEmbeddingCache.cs`, `src/Scout.Core/Semantica/SemanticDocumentProcessor.cs`.
 
 ### Propuesta 3 — Planificador vivo `O(delta)` en RAM (eliminar el re-escaneo de 4 minutos)
 - **Qué cambia:**
   - Separar el **presupuesto de pausa/mantenimiento** (podar WAL cada ~4 min o cuando supere 8 MB, ceder a input en ms) del **ciclo de vida del plan**.
   - `TextWorkPlanner` y `MediaWorkPlanner` construyen las colas ordenadas en RAM una sola vez al iniciar la sesión de indexación; mientras `MetaIdentity`/`MoveIdentity`/`AccessIdentity` sigan vigentes, los deltas del diario USN (`MetadataChanges`) se inyectan directamente en la cola en RAM sin volver a recorrer 19k filas de `TextPlanningKnownEntriesPage` ni 3.9k archivos de `MediaPlanningPage`.
-- **Archivos afectados:** `src/Scout.Core/TextWorkPlanner.cs`, `src/Scout.Core/MediaWorkPlanner.cs`, `src/Scout.Core/WorkPassCoordinator.cs`, `src/Scout.App/SemanticSearch.cs`.
+- **Archivos afectados:** `src/Scout.Core/Semantica/TextWorkPlanner.cs`, `src/Scout.Core/Multimedia/MediaWorkPlanner.cs`, `src/Scout.Core/Trabajo/WorkPassCoordinator.cs`, `src/Scout.App/Semantica/SemanticSearch.cs`.
 
 ### Propuesta 4 — *Mega-Batching* continuo con *Length-Bucketing* y Doble Búfer
 - **Qué cambia:**
   - **Batch Cache Probe:** consultar `SemanticEmbeddingCache.Find` en bloques de 256–512 chunks en una sola lectura SQL antes de encolar al backend.
   - **Length-Sorted Token Packing:** en `EmbeddingCoalescer` y `NativeLlamaApi.EmbedBatch`, acumular una ventana de 128–256 chunks pendientes, ordenarlos por longitud estimada de tokens y empaquetar sub-lotes ajustados al presupuesto real de tokens (`BatchTokens = 4096` u `8192`) permitiendo `MaxSequences = 32..64` para fragmentos cortos (en lugar de cortar siempre a `16`).
   - **Doble búfer:** ejecutar tokenización y armado del lote $N+1$ (y persistencia del lote $N-1$) en paralelo con `llama_process` del lote $N$.
-- **Archivos afectados:** `src/Scout.Core/EmbeddingCoalescer.cs`, `src/Scout.Core/SemanticResourceBudget.cs`, `src/Scout.App/NativeWorkerBackend.cs`, `src/Scout.App/NativeLlamaApi.cs`.
+- **Archivos afectados:** `src/Scout.Core/Semantica/EmbeddingCoalescer.cs`, `src/Scout.Core/Semantica/SemanticResourceBudget.cs`, `src/Scout.App/Semantica/NativeWorkerBackend.cs`, `src/Scout.App/Semantica/NativeLlamaApi.cs`.
 
 ### Propuesta 5 — PDF nativo en memoria (PDFium) y extracción de texto previa al visual/OCR
 - **Qué cambia:**
   - Separar claramente la extracción de texto digital PDF para que alimente **Tier 1** a máxima velocidad antes de invocar renderizado visual + `mmproj` + OCR.
   - Evaluar migración de Poppler CLI (`pdftotext`/`pdftoppm` vía `MediaVisualWorker`) a **PDFium embebido vía P/Invoke** (`pdfium.dll` fijado por SHA-256 en `semantic/runtime-lock.json`), eliminando el overhead de lanzar procesos y codificar/decodificar PNGs intermedios cuando se rendericen páginas en Tier 2.
   - Mantener el aislamiento ante PDFs corruptos en un worker persistente dedicado (para conservar la protección de fallos nativos documentada en Issue #2).
-- **Archivos afectados:** `semantic/runtime-lock.json`, `src/Scout.Core/PdfTextCoordinator.cs`, `src/Scout.App/PdfIndexing.cs`, `src/Scout.App/MediaVisualWorker.cs`.
+- **Archivos afectados:** `semantic/runtime-lock.json`, `src/Scout.Core/Pdf/PdfTextCoordinator.cs`, `src/Scout.App/VistaPrevia/Pdf/PdfIndexing.cs`, `src/Scout.App/Semantica/MediaVisualWorker.cs`.
 
 ### Propuesta 6 — Backend CUDA opcional para NVIDIA, autocalibración *AIMD* e *Idle Boost*
 - **Qué cambia:**
@@ -122,7 +122,7 @@ flowchart TB
   - **Autocalibración AIMD sin WMI bloqueante:** reemplazar el muestreo WMI GPU cada 5 s durante lotes de texto por una calibración rápida al inicio de sesión (`MaxSequences` 16 → 32 → 48 midiendo `tokens/s` y memoria del proceso) sin abortar con pausas de 5 minutos ante lecturas lentas de WMI.
   - **Idle Boost:** tras 30–60 s sin input de usuario (`GetLastInputInfo`) conectado a corriente (o en modo `Máximo rendimiento`), elevar dinámicamente el tope CPU del `ProcessResourceJob` del worker de `50%` a `85–90%`, regresando a `50%` en <50 ms ante cualquier tecla o movimiento de ratón.
   - **Cierre del desacoplamiento UI:** desplegar los cambios pendientes del worktree que retiran `SemanticUi`/`SemanticUiAsync` del bucle de indexación.
-- **Archivos afectados:** `src/Scout.App/SemanticEngineSession.cs`, `src/Scout.App/NativeWorkerBackend.cs`, `src/Scout.App/SemanticResourceProtection.cs`, `src/Scout.Core/ResourceGovernor.cs`.
+- **Archivos afectados:** `src/Scout.App/Semantica/SemanticEngineSession.cs`, `src/Scout.App/Semantica/NativeWorkerBackend.cs`, `src/Scout.App/Semantica/SemanticResourceProtection.cs`, `src/Scout.Core/Trabajo/ResourceGovernor.cs`.
 
 ---
 
