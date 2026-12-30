@@ -158,6 +158,8 @@ public sealed class UnprivilegedNtfsJournal : INtfsChangeSource
         return final.StartsWith("\\\\?\\", StringComparison.Ordinal) && !final.StartsWith("\\\\?\\UNC\\", StringComparison.Ordinal) ? final[4..] : null;
     }
 
+    public IReadOnlyList<string> Links(ulong id) => NtfsVolume.LinksOf(handle, id);
+
     public bool Inaccessible(ulong id)
     {
         var descriptor = new FileIdDescriptor { Size = 24, Id = id };

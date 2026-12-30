@@ -297,6 +297,11 @@ jobs:
             tests/Scout.Startup.Checks/bin/Release/**/order-*.png
           if-no-files-found: ignore
           retention-days: 7
+      # Lo que enseña el Administrador de tareas con y sin páginas.
+      - name: Processes
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --processes
       - name: Storage pages
         if: always()
         timeout-minutes: 6

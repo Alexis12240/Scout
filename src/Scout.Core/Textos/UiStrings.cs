@@ -2122,6 +2122,7 @@ public static partial class UiStrings
     public static readonly UiString DiskRepairAction=S("Disk.RepairAction","Reparar","Repair");
     public static readonly UiString DiskCheck=S("Disk.Check","Comprobar la lectura del disco","Check disk reading");
     public static readonly UiString DiskComponent=S("Disk.Component","Instalar el componente de lectura","Install the reading component");
+    public static readonly UiString DiskComponentUpdate=S("Disk.ComponentUpdate","Actualizar el componente de lectura","Update the reading component");
     public static readonly UiString UpdatesCheckShort=S("Updates.CheckShort","Buscar","Check");
     public static readonly UiString UpdatesYours=S("Updates.Yours","Tienes Scout {0}.","You have Scout {0}.");
     public static readonly UiString UpdatesIsOut=S("Updates.IsOut","Scout {0} está disponible","Scout {0} is available");

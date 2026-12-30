@@ -937,6 +937,8 @@ K	Disk.CompatibleWhy	es-MX	Tus carpetas están en unidades que no avisan de los 
 K	Disk.CompatibleWhy	en-US	Your folders are on drives that do not report changes, so Scout goes through them.
 K	Disk.Component	es-MX	Instalar el componente de lectura
 K	Disk.Component	en-US	Install the reading component
+K	Disk.ComponentUpdate	es-MX	Actualizar el componente de lectura
+K	Disk.ComponentUpdate	en-US	Update the reading component
 K	Disk.Declined	es-MX	La última vez no se dio el permiso.
 K	Disk.Declined	en-US	Permission was not given last time.
 K	Disk.Missing	es-MX	Falta prepararla

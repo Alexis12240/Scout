@@ -8,7 +8,12 @@ namespace Scout.Core;
 
 public static class NtfsSources
 {
-    /// <summary>The elevated broker (optional, advanced: MFT enumeration), a volume handle
+    /// <summary>To follow the changes. The standard-user journal goes first: it needs no
+    /// other process, so the service does not have to stay awake for it. Always in the same order: each
+    /// source has its own cursor, and passing from one to another checks every folder again.</summary>
+    public static INtfsChangeSource? TryOpenChanges(string root,out string reason,string[]? scope=null,INtfsCatalogNames? names=null)
+        =>UnprivilegedNtfsJournal.TryOpen(root,names,out reason)??TryOpen(root,out reason,scope,names);
+    /// <summary>To list what is in a disk: the elevated broker (optional, advanced: MFT enumeration), a volume handle
     /// when the process itself is elevated, or the standard-user journal, which needs no
     /// administrator rights at all.</summary>
     public static INtfsChangeSource? TryOpen(string root,out string reason,string[]? scope=null,INtfsCatalogNames? names=null)
@@ -92,8 +97,10 @@ public sealed class NtfsBrokerClient : INtfsChangeSource
         // A malformed or incomplete reply (bad frame, bad JSON, missing key) means the
         // broker is unusable: fall back to Win32 like any other broker failure.
         catch(Exception error) when(error is IOException or TimeoutException or UnauthorizedAccessException or OperationCanceledException or InvalidDataException or System.Text.Json.JsonException)
-        {pipe?.Dispose();reason="componente NTFS no disponible: "+error.GetType().Name;return null;}
+        {pipe?.Dispose();reason="componente NTFS no disponible: "+(error is ServiceRefusal?error.Message:error.GetType().Name);return null;}
     }
+    /// <summary>The service did answer, and said why not.</summary>
+    sealed class ServiceRefusal(string why):IOException("Servicio NTFS: "+why);
     static NtfsReply Exchange(Stream pipe,NtfsRequest request)
     {
         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -101,7 +108,7 @@ public sealed class NtfsBrokerClient : INtfsChangeSource
         {
             NtfsBrokerProtocol.WriteAsync(pipe,request,timeout.Token).GetAwaiter().GetResult();
             var reply=NtfsBrokerProtocol.ReadAsync<NtfsReply>(pipe,timeout.Token).GetAwaiter().GetResult();
-            if(reply.Error is not null)throw new IOException("Servicio NTFS: "+reply.Error);
+            if(reply.Error is not null)throw new ServiceRefusal(reply.Detail??reply.Error);
             return reply;
         }
         catch(OperationCanceledException error){throw new IOException("Plazo del componente NTFS agotado.",error);}

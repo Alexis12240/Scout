@@ -2171,6 +2171,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Disk.RepairAction` | `Scout.App` | `DiskRepairAction` | Reparar | Repair |
 | `Disk.Check` | `Scout.App` | `DiskCheck` | Comprobar la lectura del disco | Check disk reading |
 | `Disk.Component` | `Scout.App` | `DiskComponent` | Instalar el componente de lectura | Install the reading component |
+| `Disk.ComponentUpdate` | `Scout.App` | `DiskComponentUpdate` | Actualizar el componente de lectura | Update the reading component |
 | `Updates.CheckShort` | `Scout.App` | `UpdatesCheckShort` | Buscar | Check |
 | `Updates.Yours` | `Scout.App` | `UpdatesYours` | Tienes Scout {0}. | You have Scout {0}. |
 | `Updates.IsOut` | `Scout.App` | `UpdatesIsOut` | Scout {0} está disponible | Scout {0} is available |

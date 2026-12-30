@@ -6,6 +6,8 @@ using Scout.Core;
 /// places each change as it does with the elevated broker.</summary>
 static class UnprivilegedJournalChecks
 {
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    static extern bool CreateHardLinkW(string link, string existing, IntPtr security);
     sealed class Names : INtfsCatalogNames
     {
         public readonly Dictionary<ulong, string> Files = [];
@@ -49,6 +51,16 @@ static class UnprivilegedJournalChecks
             "records of existing files and folders carry the names Windows withholds from a standard user");
         check(created.Where(r => r.Name is "b.txt" or "c.txt").All(r => journal.Resolve(r.File) is { } path && path.StartsWith(root, StringComparison.OrdinalIgnoreCase)),
             "file ids resolve to their paths without elevation");
+
+        // The same file under two names: a change made through one changes both.
+        string twin = Path.Combine(root, "twin.txt");
+        if (CreateHardLinkW(twin, b, IntPtr.Zero))
+        {
+            ulong shared = created.First(r => r.Name == "b.txt").File;
+            check(journal.Links(shared).Order(StringComparer.OrdinalIgnoreCase).SequenceEqual(new[] { b, twin }.Order(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase),
+                "every name of a file is known without elevation");
+            ReadFrom(ref position);
+        }
 
         // The catalog knows the deleted file by its id, and the deleted folder by its path.
         ulong cId = created.First(r => r.Name == "c.txt").File;

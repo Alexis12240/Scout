@@ -129,6 +129,12 @@ jobs:
         timeout-minutes: 5
         run: ./tests/Scout.KeyBridge.Checks/Install-And-Move.ps1 -Preview out/preview
 
+      # Instala de verdad el componente del disco: se cierra solo sin uso y vuelve cuando hace falta.
+      - name: NTFS component rests when nobody uses it
+        shell: pwsh
+        timeout-minutes: 12
+        run: ./tests/Scout.Ntfs.Service.Checks/Install-And-Rest.ps1
+
   # Suites de la interfaz. Van en un trabajo aparte para que la vista previa
   # se publique aunque una falle.
   glass-checks:

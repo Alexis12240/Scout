@@ -635,6 +635,13 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 - Con `Ctrl` sostenido medio segundo, cada icono de la barra enseña su tecla. Falta verlo sobre cristal real.
 - Se rechazan las letras solas, `Ctrl+Alt` con una letra (es AltGr) y copiar, pegar y parecidas.
 
+## Los procesos de Scout (30 de diciembre)
+
+- **El componente del disco (`Scout.Ntfs.Service`)** empezaba con Windows y no se cerraba nunca, aunque solo hace falta para la primera lista de archivos. Ahora se instala a petición, Scout lo despierta cuando queda disco por leer (`MftDiscovery`) y se cierra a los dos minutos sin uso (`BrokerServer`).
+- **Los cambios del disco** se leen siempre con el diario de Windows, sin el componente (`NtfsSources.TryOpenChanges`). Antes iban por él cada cinco segundos, y si un día no contestaba se pasaba al diario, que lleva su propia posición: todas las carpetas se revisaban otra vez. Quien ya lo tenga instalado hará esa revisión una última vez.
+- Un componente de antes (`AlwaysOn`) sigue funcionando igual; en Estado, detalles técnicos, sale «Actualizar el componente de lectura», que pide permiso de administrador. En una descarga de prueba, que no lo trae, el botón ya no aparece.
+- `Install-And-Rest.ps1` lo instala de verdad en la máquina de pruebas. `Scout.Startup.Checks -- --processes` escribe qué procesos hay sin páginas, con una, con dos y después de cerrarlas.
+
 ## Cuentas, nombres de programas e iconos de carpetas
 
 - **Cuentas:** escrito, `1,500*2` daba 3 y dictado daba 3000. Ahora los dos leen el número con `SpokenSum.Plain`: la coma que solo puede separar miles separa miles, y también valen `1,234,567` y `1.234,50`. Un solo punto siempre es decimal. Por eso `round(2,345;2)` es ahora 2345. Se añadieron litros, galones, semanas y los nombres completos de kilos y kilómetros.
