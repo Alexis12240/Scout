@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 namespace Scout;
@@ -22,6 +23,29 @@ public partial class MainWindow
         var wait=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(80)};
         wait.Tick+=(_,_)=>{wait.Stop();OnceStill(act);};
         wait.Start();
+    }
+
+    /// <summary>The first page of settings reads all its controls and styles, and stopped the window three times longer than the
+    /// next ones. One is built and laid out where nobody sees it, once, when Scout is left alone; nothing of it is kept.</summary>
+    async Task WarmPages()
+    {
+        do await Task.Delay(2500);while(Scout.Core.ForegroundUse.Active&&!exiting);
+        PreferencesWindow? page=null;
+        try
+        {
+            await Dispatcher.InvokeAsync(()=>
+            {
+                if(!exiting&&!internalPageOpen&&activePreferences is null)page=new PreferencesWindow(settings,PreferenceSection.General,ReadOcrLanguages());
+            },DispatcherPriority.ApplicationIdle);
+            await Dispatcher.InvokeAsync(()=>
+            {
+                if(exiting||internalPageOpen||page?.Content is not UIElement content)return;
+                page.Content=null;
+                var room=new Size(720,PageHeight);
+                content.Measure(room);content.Arrange(new Rect(room));
+            },DispatcherPriority.ApplicationIdle);
+        }
+        finally{page?.Close();}
     }
 
     void PrepareWhileHidden()

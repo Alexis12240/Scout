@@ -387,6 +387,7 @@ public partial class MainWindow : Window
         }
         // Each in an idle turn of its own, so a key pressed meanwhile is answered in between.
         OnceStill(()=>PreWarmText(0));
+        WarmPages().Observe("cold-start-prewarm-pages");
     }
     static readonly double[] PreWarmTextSizes=[20.0,14.0,12.0,11.0,10.0];
     void PreWarmText(int at)
