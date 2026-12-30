@@ -758,6 +758,15 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     Check(Left(busy, 4, 5.8) < -12 && Left(busy, 10, 11) < -12, $"song_is_taken_away_with_the_computer_busy ({Left(busy, 4, 5.8):0.0} dB, {Left(busy, 10, 11):0.0} dB)");
     float[] moved = Run(told: true, microphone: jumped);
     Check(Left(moved, 4.4, 5.8) < -12 && Left(moved, 9.4, 11) < -12, $"song_that_jumps_is_followed_at_once ({Left(moved, 4.4, 5.8):0.0} dB, {Left(moved, 9.4, 11):0.0} dB)");
+    // The clock of what plays may be wrong by more: the song is heard before Windows says that it was played, from the first moment
+    // or in the middle, and without looking for it nothing of it was ever taken away again.
+    float[] early = [.. heard.AsSpan(900), .. new float[900]], earlier = [.. heard.AsSpan(0, rate * 3), .. heard.AsSpan((rate * 3) + 1400), .. new float[1400]];
+    foreach (var (name, microphone) in new[] { ("from_the_start", early), ("in_the_middle", earlier) })
+    {
+        float[] found = Run(told: true, microphone: microphone);
+        Check(Left(found, 4.8, 5.8) < -12 && Left(found, 10, 10.8) < -12, $"song_heard_before_its_time_{name} ({Left(found, 4.8, 5.8):0.0} dB, {Left(found, 10, 10.8):0.0} dB)");
+    }
+
     double same = 0, own = 0, given = 0;
     for (int i = rate * 11; i < rate * 12; i++) { same += without[i] * voice[i]; own += voice[i] * voice[i]; given += without[i] * without[i]; }
     Check(same / Math.Sqrt(own * given) > .9 && same / own is > .8 and < 1.2, $"voice_over_the_song_stays ({same / Math.Sqrt(own * given):0.00}, {same / own:0.00})");

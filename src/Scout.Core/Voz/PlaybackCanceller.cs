@@ -22,6 +22,9 @@ public sealed class PlaybackCanceller
     /// <summary>When a program plays again, or the computer chokes, the song jumps some milliseconds. That is looked for in the
     /// last eighth of a second, up to this far, and what was learnt of the room is kept.</summary>
     const int Jump = 480, Looked = 2048, LookEvery = 4;
+    /// <summary>When nothing is taken away for half a second, the song is looked for further, in the last half second: heard before
+    /// Windows says that it was played, it can never be learnt.</summary>
+    const int Wide = 8192, Before = 3200, After = 4800, Stuck = 32;
     const int Kept = Rate * 2;
     /// <summary>How much of what it knows it still believes a moment later. With more, a small jump in the sound of Windows
     /// took seconds to be learnt; with less, a voice over the song spoils it.</summary>
@@ -43,7 +46,7 @@ public sealed class PlaybackCanceller
     long? start;
     long earliest = long.MaxValue;
     int arrivals;
-    long shift;
+    long shift, settled;
 
     readonly Complex[] work = new Complex[Size], echo = new Complex[Bins], error = new Complex[Bins];
     readonly Complex[][] history = New(), path = New();
@@ -60,6 +63,10 @@ public sealed class PlaybackCanceller
     readonly float[][] wellDoubt = [.. Enumerable.Range(0, Parts).Select(_ => new float[Bins])];
     bool known;
     int looked, seen;
+    readonly float[] wide = new float[Wide];
+    Complex[]? wideSearch;
+    int stuck, tries;
+    int? once;
 
     public PlaybackCanceller() => Reset();
 
@@ -70,21 +77,22 @@ public sealed class PlaybackCanceller
     {
         lock (sync)
         {
-            foreach (var part in new[] { work, echo, error, search }.Concat(older).Concat(well))
+            foreach (var part in new[] { work, echo, error, search }.Concat(older).Concat(well).Append(wideSearch ?? []))
             {
                 Array.Clear(part);
             }
 
             Forget();
-            foreach (float[] sound in new[] { played, waiting, before, reference, block, voice, total, lately, guessed, pair })
+            foreach (float[] sound in new[] { played, waiting, before, reference, block, voice, total, lately, guessed, pair, wide })
             {
                 CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(sound.AsSpan()));
             }
 
             playedUntil = soundUntil = long.MinValue / 2;
             waitingCount = arrivals = newest = turn = 0;
-            heardCount = taken = shift = 0;
-            looked = seen = 0;
+            heardCount = taken = shift = settled = 0;
+            looked = seen = stuck = tries = 0;
+            once = null;
             known = false;
             start = null;
             earliest = long.MaxValue;
@@ -172,7 +180,18 @@ public sealed class PlaybackCanceller
                 }
 
                 Take(at, reference);
+                into.CopyTo(Moved(wide));
                 Subtract(into);
+                if (Astray(at) is var away and not 0)
+                {
+                    shift += away;
+                    settled = shift;
+                    known = false;
+                    Forget();
+                    Remember(at - away);
+                    continue;
+                }
+
                 if (++looked >= LookEvery)
                 {
                     looked = 0;
@@ -265,21 +284,7 @@ public sealed class PlaybackCanceller
         }
 
         int size = search.Length;
-        Fft(search, back: false);
-        double whole = 0, floor = Math.Sqrt(heard * expected) * size * 1e-5;
-        for (int k = 0; k <= size / 2; k++)
-        {
-            Complex one = search[k], other = Complex.Conjugate(search[(size - k) % size]);
-            Complex both = (one + other) * Complex.Conjugate((one - other) / Complex.ImaginaryOne) / 4;
-            // Every tone counts about the same: a long note is like itself in many places, all of them together only in one.
-            double strong = both.Magnitude;
-            both /= strong + floor;
-            whole += strong / (strong + floor) * 2 / size;
-            search[k] = both;
-            search[(size - k) % size] = Complex.Conjugate(both);
-        }
-
-        Fft(search, back: true);
+        double whole = Alike(search, heard, expected);
         int best = 0;
         for (int far = -Jump; far <= Jump; far++)
         {
@@ -297,19 +302,112 @@ public sealed class PlaybackCanceller
         return sure ? best : 0;
     }
 
+    /// <summary>How much two sounds, one in each half of the complex numbers, are alike at each distance. Returns what it would be if they were the same.</summary>
+    static double Alike(Complex[] search, double first, double second)
+    {
+        int size = search.Length;
+        Fft(search, back: false);
+        double whole = 0, floor = Math.Sqrt(first * second) * size * 1e-5;
+        for (int k = 0; k <= size / 2; k++)
+        {
+            Complex one = search[k], other = Complex.Conjugate(search[(size - k) % size]);
+            Complex both = (one + other) * Complex.Conjugate((one - other) / Complex.ImaginaryOne) / 4;
+            // Every tone counts about the same: a long note is like itself in many places, all of them together only in one.
+            double strong = both.Magnitude;
+            both /= strong + floor;
+            whole += strong / (strong + floor) * 2 / size;
+            search[k] = both;
+            search[(size - k) % size] = Complex.Conjugate(both);
+        }
+
+        Fft(search, back: true);
+        return whole;
+    }
+
+    static Span<float> Moved(float[] sound)
+    {
+        sound.AsSpan(Hop).CopyTo(sound);
+        return sound.AsSpan(sound.Length - Hop);
+    }
+
+    /// <summary>How far the song is from where it could be learnt, or 0. Only looked for while nothing of it is taken away.</summary>
+    int Astray(long at)
+    {
+        if (powerIn < 1e-4f || powerOut < powerIn * .7f)
+        {
+            stuck = tries = 0;
+            once = null;
+            return 0;
+        }
+
+        // With headphones the microphone never hears it: after some tries, only every two seconds.
+        if (++stuck < Stuck || stuck % (tries < 8 ? Stuck / 2 : Stuck * 4) != 0)
+        {
+            return 0;
+        }
+
+        tries++;
+        Complex[] both = wideSearch ??= new Complex[Wide * 2];
+        long from = at - Wide + Hop;
+        double heard = 0, sounded = 0;
+        for (int i = 0; i < Wide; i++)
+        {
+            float song = from + i < playedUntil && from + i >= playedUntil - Kept ? played[Slot(from + i)] : 0;
+            both[i] = new Complex(wide[i], song);
+            both[Wide + i] = 0;
+            heard += wide[i] * wide[i];
+            sounded += song * song;
+        }
+
+        if (heard < .001 || sounded < .001)
+        {
+            return 0;
+        }
+
+        double whole = Alike(both, heard, sounded);
+        int size = both.Length, best = -Before;
+        for (int far = -Before; far <= After; far++)
+        {
+            if (both[(far + size) % size].Real > both[(best + size) % size].Real)
+            {
+                best = far;
+            }
+        }
+
+        bool same = once is { } last && Math.Abs(best - last) <= 3;
+        once = best;
+        if (!same || both[(best + size) % size].Real < whole * .08)
+        {
+            return 0;
+        }
+
+        // Where it is learnt by itself there is nothing to move.
+        once = null;
+        return best is >= Ahead / 4 and < (Parts - 4) * Hop ? 0 : best - Ahead;
+    }
+
     /// <summary>Goes on from another moment of what plays, with the room as it was learnt.</summary>
     void Follow(long at)
     {
         for (int p = 0; p < Parts; p++)
         {
-            Spectrum(at - (p * Hop), history[(newest + p) % Parts]);
             well[p].CopyTo(path[p], 0);
             wellDoubt[p].CopyTo(doubt[p], 0);
         }
 
-        Take(at, before);
+        Remember(at);
         Array.Clear(voice);
         powerIn = powerOut = 0;
+    }
+
+    void Remember(long at)
+    {
+        for (int p = 0; p < Parts; p++)
+        {
+            Spectrum(at - (p * Hop), history[(newest + p) % Parts]);
+        }
+
+        Take(at, before);
     }
 
     /// <summary>The spectrum of the piece that begins at that moment, with the one before it.</summary>
@@ -349,9 +447,9 @@ public sealed class PlaybackCanceller
             // already known where it is: only the count changes.
             shift += earliest - start.Value;
             start = earliest;
-            if (Math.Abs(shift) > Jump)
+            if (Math.Abs(shift - settled) > Jump)
             {
-                shift = 0;
+                shift = settled;
                 Forget();
             }
         }
@@ -482,7 +580,7 @@ public sealed class PlaybackCanceller
 
     static float Power(Complex value) => (float)((value.Real * value.Real) + (value.Imaginary * value.Imaginary));
 
-    static readonly Complex[] Turns = [.. Enumerable.Range(0, Looked).Select(k => Complex.FromPolarCoordinates(1, -Math.PI * k / Looked))];
+    static readonly Complex[] Turns = [.. Enumerable.Range(0, Wide).Select(k => Complex.FromPolarCoordinates(1, -Math.PI * k / Wide))];
 
     static void Fft(Complex[] a, bool back)
     {
