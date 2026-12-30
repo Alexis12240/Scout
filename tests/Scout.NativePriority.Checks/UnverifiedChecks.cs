@@ -91,7 +91,19 @@ static class UnverifiedChecks
         journal.TryRecord(root, fresh); await Pass(); await Pass();
         check(store.SearchNames("arrival").Count == 1, "a folder that arrives with files inside is swept at once, as before");
         File.Delete(Path.Combine(work, "old-00.txt")); journal.TryRecord(root, work, true);
-        for (int i = 0; i < 40; i++) await Pass();
+        var trace = new System.Text.StringBuilder();
+        int sweepsBefore = backend.Sweeps;
+        for (int i = 0; i < 40; i++)
+        {
+            clock.Advance(TimeSpan.FromSeconds(2)); await journal.FlushAsync();
+            var step = await catalog.ApplyChangesAsync([root], journal);
+            bool listed = Directory.EnumerateFiles(work).Any(f => f.EndsWith("old-00.txt"));
+            if (step.Refresh.Reconcile) await catalog.ReconcileAsync([root], null, maintenance, nativeJournal: journal);
+            var left = await journal.SnapshotAsync();
+            var proof = (await backend.EvidenceAsync([root], default)).FirstOrDefault();
+            trace.AppendLine($"{i} refresh={step.Refresh.Reason}/{step.Refresh.Reconcile} sweeps={backend.Sweeps - sweepsBefore} events=[{string.Join(';', left.Events.Select(e => Path.GetFileName(e.Path)))}] gaps=[{string.Join(';', left.Gaps.Select(g => g.Reason))}] listed={listed} exists={File.Exists(Path.Combine(work, "old-00.txt"))} found={store.SearchNames("old-00").Count} scan={proof?.State}/{proof?.Errors}/{proof?.FoldersReady} health={catalog.NativeReport}");
+        }
+        if (store.SearchNames("old-00").Count != 0) Console.WriteLine("TRACE\n" + trace);
         check(store.SearchNames("old-00").Count == 0, "a folder whose missing file sent no event of its own is still put right");
         File.WriteAllText(Path.Combine(work, "old-01.txt"), "longer text than before"); journal.TryRecord(root, work, true); await Pass();
         check((await journal.SnapshotAsync()).Events.Any(e => e.Path == work), "a folder holding a file the catalog knows by another size is not taken as known");

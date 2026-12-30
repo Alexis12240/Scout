@@ -1,0 +1,31 @@
+name: Sonda carpeta
+on:
+  push:
+    branches: [ feature/cristal-sonda-carpeta ]
+permissions:
+  contents: read
+jobs:
+  sonda:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - run: dotnet run --project tools/Scout.Build -c Release -- native
+      - shell: pwsh
+        run: |
+          dotnet build tests/Scout.NativePriority.Checks -c Release
+          if ($LASTEXITCODE) { exit 1 }
+          $dll = "$(Resolve-Path tests/Scout.NativePriority.Checks/bin/Release/net10.0/Scout.NativePriority.Checks.dll)"
+          1..100 | ForEach-Object -ThrottleLimit 4 -Parallel {
+            $out = & dotnet $using:dll --unverified 2>&1 | Out-String
+            $code = $LASTEXITCODE
+            "RUN $_ exit $code"
+            if ($code) { $out }
+          }
+          exit 0

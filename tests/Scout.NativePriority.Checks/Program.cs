@@ -4,6 +4,7 @@ using System.Reflection;
 
 int checks=0;void Check(bool value,string name){if(!value)throw new Exception(name);checks++;Console.WriteLine("PASS "+name);}
 string directory=Path.Combine(Path.GetTempPath(),"Scout-native-first-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(directory);
+if(args.Contains("--unverified")){await UnverifiedChecks.Run(directory,Check);return;}
 try
 {
     if(!args.Contains("--catalog-only"))
