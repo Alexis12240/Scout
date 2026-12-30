@@ -104,8 +104,5 @@ public partial class MainWindow
         return Directory.Exists(usual)?usual:Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
     }
 
-    [StructLayout(LayoutKind.Sequential)]struct ScreenPoint{public int X,Y;}
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll")]static extern IntPtr WindowFromPoint(ScreenPoint point);
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll")]static extern IntPtr GetAncestor(IntPtr window,uint which);
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("dwmapi.dll")]static extern int DwmGetWindowAttribute(IntPtr window,int attribute,out int value,int size);
 }
