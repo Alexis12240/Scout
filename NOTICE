@@ -29,6 +29,15 @@ docs/licenses/ (and src/Scout.Setup/Fonts/LICENSE.txt).
      Apache License 2.0 — see docs/licenses/PdfPig-LICENSE.txt.
    - NAudio (NAudio.Core / NAudio.Wasapi)
      Copyright 2020 Mark Heath (MIT License) — see docs/licenses/NAudio-LICENSE.txt.
+   - TinyASR (live dictation), source in native/tinyasr
+     Copyright (c) the TinyASR authors, https://github.com/dkaraush/tinyasr, commit c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+     Apache License 2.0 — see docs/licenses/TinyASR-LICENSE.txt.
+     Its models were trained primarily on YODAS v3 (ESPnet, CC BY 3.0).
+   - sherpa-onnx (live dictation)
+     Copyright (c) 2022-2026 Xiaomi Corporation
+     Apache License 2.0 — see docs/licenses/sherpa-onnx-LICENSE.txt.
+   - ONNX Runtime (used by sherpa-onnx)
+     Copyright (c) Microsoft Corporation (MIT License) — see docs/licenses/ONNXRuntime-LICENSE.txt.
 
 2. Fonts and Iconography
    - Inter Font Family (v4.1)
@@ -40,7 +49,8 @@ docs/licenses/ (and src/Scout.Setup/Fonts/LICENSE.txt).
      Licensed under the SIL Open Font License, Version 1.1.
      See src/Scout.App/Assets/Fonts/GoogleSans-OFL.txt.
    - Google Material Icons / Material Symbols (vector paths)
-     Copyright Google LLC. Apache License 2.0 (see LICENSE).
+     Copyright Google LLC. Apache License 2.0.
+     See docs/licenses/MaterialIcons-LICENSE.txt.
    - Lucide Icons (derived vector geometries)
      Copyright (c) 2026 Lucide Icons and Contributors (ISC License).
      See docs/licenses/Lucide-LICENSE.txt.
@@ -48,16 +58,24 @@ docs/licenses/ (and src/Scout.Setup/Fonts/LICENSE.txt).
      Copyright (c) 2020-2026 Paweł Kuna (MIT License).
      See docs/licenses/Tabler-LICENSE.txt.
 
+   - Result ordering by meaning (src/Scout.Core/HybridSearch.cs), adapted from
+     DigUp (https://github.com/ARahim3/DigUp), Sources/DigUpKit/Searcher.swift
+     Copyright (c) 2026 Abdur Rahim (MIT License) — see docs/licenses/DigUp-LICENSE.txt.
+
 3. External Runtime Binaries and AI Models (Downloaded Separately; Not
    Included in Source Control)
    Scout downloads or invokes standalone third-party tools and model
    weights defined in semantic/runtime-lock.json, semantic/model-lock.json,
    and ModelCatalog under their own respective licenses:
-   - llama.cpp (MIT License)
-   - whisper.cpp and Whisper models (MIT License)
-   - Silero VAD via whisper-vad (MIT License)
+   - llama.cpp (MIT License) — see docs/licenses/llama.cpp-LICENSE.txt
+   - whisper.cpp and Whisper models (MIT License) — see
+     docs/licenses/whisper.cpp-LICENSE.txt and docs/licenses/Whisper-LICENSE.txt
+   - Silero VAD via whisper-vad (MIT License) — see docs/licenses/SileroVAD-LICENSE.txt
+   - PDFium (BSD-3-Clause and Apache License 2.0) — see docs/licenses/PDFium-LICENSE.txt
    - Nomic Embed v1.5 models (Apache License 2.0)
-   - Google EmbeddingGemma models (Gemma Terms of Use)
+   - Google EmbeddingGemma 2 models (Apache License 2.0)
+   - Google EmbeddingGemma 300M (Gemma Terms of Use, https://ai.google.dev/gemma/terms;
+     only if the user downloads it)
    - Poppler for Windows (GPL-2.0-or-later; upstream licenses retained in
      downloaded runtime packages)
    - FFmpeg / FFprobe (Gyan.FFmpeg full build; GPL-3.0; upstream licenses

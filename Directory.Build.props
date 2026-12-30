@@ -8,6 +8,8 @@
   <PropertyGroup>
     <ScoutProductVersion Condition="'$(ScoutProductVersion)' == ''">0.14.0</ScoutProductVersion>
     <Deterministic>true</Deterministic>
+    <!-- Scout habla español e inglés; el inglés ya va dentro de cada biblioteca. -->
+    <SatelliteResourceLanguages>es</SatelliteResourceLanguages>
     <NuGetAudit Condition="'$(NuGetAudit)' == '' and '$(ContinuousIntegrationBuild)' != 'true'">false</NuGetAudit>
   </PropertyGroup>
 

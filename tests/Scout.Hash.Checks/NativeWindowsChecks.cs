@@ -50,5 +50,18 @@ static class NativeWindowsChecks
         var changedDoc=resumed.CatalogMetadataForPaths([path]).Single();
         check(changedDoc.RevisionEpoch>doc.RevisionEpoch&&resumed.VerifiedContent(changedDoc,"local-user") is {} updated&&updated!=expected,
             "native audit advances catalog revision for deceptive same-metadata content");
+
+        // The digest of a large file takes a while: its owner can still move or delete it, and never writes inside it meanwhile.
+        string held=Path.Combine(root,"held.bin"),moved=Path.Combine(root,"held-moved.bin");File.WriteAllBytes(held,new byte[4096]);
+        using(var source=WindowsHashSource.Open(held))
+        {
+            string? before=source?.Revision();string refused="";
+            try{File.Open(held,FileMode.Open,FileAccess.ReadWrite,FileShare.ReadWrite|FileShare.Delete).Dispose();}catch(IOException){refused="write";}
+            check(before is not null&&refused=="write","native digest still refuses writers while bytes are read");
+            File.Move(held,moved);
+            check(File.Exists(moved)&&!File.Exists(held)&&source!.Revision()!=before,"native digest lets the file be moved and no longer certifies its old revision");
+            File.Delete(moved);
+            check(!File.Exists(moved),"native digest lets the file be deleted");
+        }
     }
 }
