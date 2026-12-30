@@ -55,13 +55,6 @@
       "en-US": "Search mode"
     },
     {
-      "key": "Search.Filter",
-      "field": "SearchFilter",
-      "scope": "Scout.App",
-      "es-MX": "Filtrar",
-      "en-US": "Filter"
-    },
-    {
       "key": "Mode.All",
       "field": "ModeAll",
       "scope": "Scout.App",
@@ -81,6 +74,41 @@
       "scope": "Scout.App",
       "es-MX": "Apps",
       "en-US": "Apps"
+    },
+    {
+      "key": "Mode.Photos",
+      "field": "ModePhotos",
+      "scope": "Scout.App",
+      "es-MX": "Fotos",
+      "en-US": "Photos"
+    },
+    {
+      "key": "Mode.Videos",
+      "field": "ModeVideos",
+      "scope": "Scout.App",
+      "es-MX": "Videos",
+      "en-US": "Videos"
+    },
+    {
+      "key": "Mode.AllFiles",
+      "field": "ModeAllFiles",
+      "scope": "Scout.App",
+      "es-MX": "Todos los archivos",
+      "en-US": "All files"
+    },
+    {
+      "key": "Photos.SeeAll",
+      "field": "PhotosSeeAll",
+      "scope": "Scout.App",
+      "es-MX": "Ver todas",
+      "en-US": "See all"
+    },
+    {
+      "key": "Search.ModeHint",
+      "field": "SearchModeHint",
+      "scope": "Scout.App",
+      "es-MX": "Cambia con Tab",
+      "en-US": "Change with Tab"
     },
     {
       "key": "Mode.Files",
@@ -1217,6 +1245,13 @@
       "en-US": "Hey Scout"
     },
     {
+      "key": "Group.Modes",
+      "field": "GroupModes",
+      "scope": "Scout.App",
+      "es-MX": "Modos",
+      "en-US": "Modes"
+    },
+    {
       "key": "Group.Dictation",
       "field": "GroupDictation",
       "scope": "Scout.App",
@@ -1770,6 +1805,76 @@
       "en-US": "Interface animations and transitions."
     },
     {
+      "key": "Settings.Entrance",
+      "field": "SettingsEntrance",
+      "scope": "Scout.App",
+      "es-MX": "Al abrir y cerrar Scout",
+      "en-US": "When Scout opens and closes"
+    },
+    {
+      "key": "Settings.EntranceHint",
+      "field": "SettingsEntranceHint",
+      "scope": "Scout.App",
+      "es-MX": "Cómo aparece y se va la barra.",
+      "en-US": "How the bar comes and goes."
+    },
+    {
+      "key": "Entrance.Capsule",
+      "field": "EntranceCapsule",
+      "scope": "Scout.App",
+      "es-MX": "Cápsula",
+      "en-US": "Capsule"
+    },
+    {
+      "key": "Entrance.Gather",
+      "field": "EntranceGather",
+      "scope": "Scout.App",
+      "es-MX": "Se recoge",
+      "en-US": "Gathers"
+    },
+    {
+      "key": "Entrance.Fade",
+      "field": "EntranceFade",
+      "scope": "Scout.App",
+      "es-MX": "Se apaga",
+      "en-US": "Fades"
+    },
+    {
+      "key": "Entrance.None",
+      "field": "EntranceNone",
+      "scope": "Scout.App",
+      "es-MX": "De golpe",
+      "en-US": "At once"
+    },
+    {
+      "key": "Settings.WidgetBounce",
+      "field": "SettingsWidgetBounce",
+      "scope": "Scout.App",
+      "es-MX": "Al abrir los widgets",
+      "en-US": "When the widgets open"
+    },
+    {
+      "key": "Settings.WidgetBounceHint",
+      "field": "SettingsWidgetBounceHint",
+      "scope": "Scout.App",
+      "es-MX": "Cuánto rebota el cristal al abrirse: suave es 10 %; con más rebote, 25 %, como antes.",
+      "en-US": "How much the glass bounces as it opens: soft is 10%; livelier is 25%, as before."
+    },
+    {
+      "key": "WidgetBounce.Soft",
+      "field": "WidgetBounceSoft",
+      "scope": "Scout.App",
+      "es-MX": "Suave",
+      "en-US": "Soft"
+    },
+    {
+      "key": "WidgetBounce.Lively",
+      "field": "WidgetBounceLively",
+      "scope": "Scout.App",
+      "es-MX": "Con más rebote",
+      "en-US": "Livelier"
+    },
+    {
       "key": "Settings.MonitorHint",
       "field": "SettingsMonitorHint",
       "scope": "Scout.App",
@@ -1791,18 +1896,46 @@
       "en-US": "Press the Windows key alone to show Scout."
     },
     {
+      "key": "Settings.HoldWindows",
+      "field": "SettingsHoldWindows",
+      "scope": "Scout.App",
+      "es-MX": "Mantener Windows para hablar",
+      "en-US": "Hold Windows to talk"
+    },
+    {
+      "key": "Settings.HoldWindowsHint",
+      "field": "SettingsHoldWindowsHint",
+      "scope": "Scout.App",
+      "es-MX": "Con la tecla Windows encendida: un toque abre Scout, sostenerla lo pone a escuchar.",
+      "en-US": "With the Windows key on: a tap opens Scout, holding it makes it listen."
+    },
+    {
+      "key": "Settings.KeyBridgeUpdate",
+      "field": "SettingsKeyBridgeUpdate",
+      "scope": "Scout.App",
+      "es-MX": "Actualizar",
+      "en-US": "Update"
+    },
+    {
+      "key": "Settings.KeyBridgeOld",
+      "field": "SettingsKeyBridgeOld",
+      "scope": "Scout.App",
+      "es-MX": "Actualízalo para hablarle a Scout con la tecla Windows.",
+      "en-US": "Update it to talk to Scout with the Windows key."
+    },
+    {
       "key": "Settings.KeyBridge",
       "field": "SettingsKeyBridge",
       "scope": "Scout.App",
-      "es-MX": "Auxiliar de tecla Windows (UAC)",
-      "en-US": "Windows key helper (UAC)"
+      "es-MX": "Tecla Windows sobre ventanas de administrador",
+      "en-US": "Windows key over administrator windows"
     },
     {
       "key": "Settings.KeyBridgeHint",
       "field": "SettingsKeyBridgeHint",
       "scope": "Scout.App",
-      "es-MX": "Opcional: captura la tecla Windows sola incluso sobre ventanas elevadas.",
-      "en-US": "Optional: captures the standalone Windows key even over elevated windows."
+      "es-MX": "Para que también abra Scout con el Administrador de tareas delante. Windows te pide permiso.",
+      "en-US": "Opens Scout with Task Manager in front too. Windows asks for your permission."
     },
     {
       "key": "Settings.KeyBridgePrepare",
@@ -1824,6 +1957,55 @@
       "scope": "Scout.App",
       "es-MX": "No incluido aquí",
       "en-US": "Not bundled here"
+    },
+    {
+      "key": "Settings.KeyBridgeMove",
+      "field": "SettingsKeyBridgeMove",
+      "scope": "Scout.App",
+      "es-MX": "Usar aquí",
+      "en-US": "Use here"
+    },
+    {
+      "key": "Settings.KeyBridgeElsewhere",
+      "field": "SettingsKeyBridgeElsewhere",
+      "scope": "Scout.App",
+      "es-MX": "Ahora trabaja para otra copia de Scout. Pásalo a esta para usarlo aquí.",
+      "en-US": "It currently works for another copy of Scout. Move it here to use it in this one."
+    },
+    {
+      "key": "Settings.KeyBridgeFailed",
+      "field": "SettingsKeyBridgeFailed",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo preparar la tecla Windows. Scout sigue como estaba.",
+      "en-US": "The Windows key could not be set up. Scout stays as it was."
+    },
+    {
+      "key": "Settings.KeyBridgeOffer",
+      "field": "KeyBridgeOffer",
+      "scope": "Scout.App",
+      "es-MX": "La tecla Windows no abre Scout sobre ventanas de administrador, como el Administrador de tareas.",
+      "en-US": "The Windows key does not open Scout over administrator windows, such as Task Manager."
+    },
+    {
+      "key": "Settings.KeyBridgeOfferAccept",
+      "field": "KeyBridgeOfferAccept",
+      "scope": "Scout.App",
+      "es-MX": "Activar",
+      "en-US": "Turn on"
+    },
+    {
+      "key": "Settings.KeyBridgeOfferDone",
+      "field": "KeyBridgeOfferDone",
+      "scope": "Scout.App",
+      "es-MX": "La tecla Windows ya abre Scout también ahí.",
+      "en-US": "The Windows key now opens Scout there too."
+    },
+    {
+      "key": "Settings.KeyBridgeOfferLate",
+      "field": "KeyBridgeOfferLate",
+      "scope": "Scout.App",
+      "es-MX": "El permiso quedó dado, pero la tecla aún no responde ahí. Vuelve a abrir Scout.",
+      "en-US": "The permission is granted, but the key does not answer there yet. Reopen Scout."
     },
     {
       "key": "Settings.Shortcut",
@@ -6285,6 +6467,13 @@
       "en-US": "Processing · {0} · fragment {1}/{2}"
     },
     {
+      "key": "Progress.Names",
+      "field": "ReadingFileNames",
+      "scope": "Scout.App",
+      "es-MX": "Aprendiendo los nombres de los archivos · {0:N0} de {1:N0}",
+      "en-US": "Learning file names · {0:N0} of {1:N0}"
+    },
+    {
       "key": "Progress.31",
       "field": "ProgressSavedFirstFragments",
       "scope": "Scout.App",
@@ -6957,18 +7146,18 @@
       "en-US": "Top hit"
     },
     {
+      "key": "Group.AlsoIn",
+      "field": "GroupAlsoIn",
+      "scope": "Scout.App",
+      "es-MX": "También en",
+      "en-US": "Also on"
+    },
+    {
       "key": "Kind.Calculator",
       "field": "KindCalculator",
       "scope": "Scout.Core",
       "es-MX": "Calculadora",
       "en-US": "Calculator"
-    },
-    {
-      "key": "Shortcut.Preview",
-      "field": "ShortcutPreview",
-      "scope": "Scout.App",
-      "es-MX": "Ctrl Espacio",
-      "en-US": "Ctrl+Space"
     },
     {
       "key": "Phase.CheckingChanges",
@@ -7004,6 +7193,20 @@
       "scope": "Scout.App",
       "es-MX": "Oscurecimiento del cristal",
       "en-US": "Glass tint level"
+    },
+    {
+      "key": "Shortcut.NeedsResult",
+      "field": "ShortcutNeedsResult",
+      "scope": "Scout.App",
+      "es-MX": "Elige primero un resultado.",
+      "en-US": "Choose a result first."
+    },
+    {
+      "key": "Shortcut.NotForResult",
+      "field": "ShortcutNotForResult",
+      "scope": "Scout.App",
+      "es-MX": "{0} no sirve con este resultado.",
+      "en-US": "{0} does not work with this result."
     },
     {
       "key": "Settings.ShortcutInvalid",
@@ -7345,8 +7548,15 @@
       "key": "Telemetry.Header",
       "field": "TelemetryHeader",
       "scope": "Scout.App",
-      "es-MX": "Medición de esta sesión (ventana máxima 128 por vía; no certifica objetivos):\n",
-      "en-US": "This session's measurements (at most 128 per path; does not certify targets):\n"
+      "es-MX": "Medición de esta sesión (ventana máxima 512 por vía; no certifica objetivos):\n",
+      "en-US": "This session's measurements (at most 512 per path; does not certify targets):\n"
+    },
+    {
+      "key": "Telemetry.SavedHeader",
+      "field": "TelemetrySavedHeader",
+      "scope": "Scout.App",
+      "es-MX": "Historial guardado (suma sesiones y versiones anteriores de Scout; no dice cómo va hoy):\n",
+      "en-US": "Saved history (adds up earlier sessions and versions of Scout; it does not say how today is going):\n"
     },
     {
       "key": "Telemetry.Repairs",
@@ -8250,6 +8460,13 @@
       "scope": "Scout.Core",
       "es-MX": "Fijados y frecuentes.",
       "en-US": "Pinned and frequent items."
+    },
+    {
+      "key": "Command.scout-widgets.Detail",
+      "field": "CommandScoutWidgetsDetail",
+      "scope": "Scout.Core",
+      "es-MX": "Temporizador, lo que lees, tu equipo y tus páginas.",
+      "en-US": "Timer, what you are reading, this computer and your pages."
     },
     {
       "key": "Command.scout-ntfs.Title",
@@ -9302,6 +9519,34 @@
       "en-US": "Audio and video transcription"
     },
     {
+      "key": "Models.Dictation",
+      "field": "ModelsDictation",
+      "scope": "Scout.App",
+      "es-MX": "Dictado",
+      "en-US": "Dictation"
+    },
+    {
+      "key": "Models.DictationSpanish",
+      "field": "ModelsDictationSpanish",
+      "scope": "Scout.App",
+      "es-MX": "Escribe en español mientras hablas y sin tarjeta gráfica. Con otro idioma, Scout dicta con el modelo de transcripción.",
+      "en-US": "Writes Spanish as you speak, without a graphics card. In any other language, Scout dictates with the transcription model."
+    },
+    {
+      "key": "Models.DictationEarlier",
+      "field": "ModelsDictationEarlier",
+      "scope": "Scout.App",
+      "es-MX": "El que escribía en español antes de TinyASR. Se usa solo mientras no descargues TinyASR; después puedes quitarlo.",
+      "en-US": "The one that wrote Spanish before TinyASR. It is used only until you download TinyASR; after that you can remove it."
+    },
+    {
+      "key": "Models.DictationCareful",
+      "field": "ModelsDictationCareful",
+      "scope": "Scout.App",
+      "es-MX": "Repasa la frase completa cuando terminas de hablar y corrige nombres y órdenes. Funciona junto con TinyASR, sin internet, y usa la tarjeta gráfica si hay una.",
+      "en-US": "Hears the whole phrase again when you finish speaking and corrects names and commands. Works together with TinyASR, offline, and uses the graphics card if there is one."
+    },
+    {
       "key": "Models.InUse",
       "field": "ModelsInUse",
       "scope": "Scout.App",
@@ -9447,6 +9692,13 @@
       "scope": "Scout.App",
       "es-MX": "Coincidencias de contenido",
       "en-US": "Content matches"
+    },
+    {
+      "key": "Group.ProgramFiles",
+      "field": "GroupProgramFiles",
+      "scope": "Scout.App",
+      "es-MX": "Archivos de programas",
+      "en-US": "Program files"
     },
     {
       "key": "Group.Libraries",
@@ -10159,8 +10411,22 @@
       "key": "Semantic.Details.Process",
       "field": "SemanticDetailsProcess",
       "scope": "Scout.App",
-      "es-MX": "PID propio: {0}\nRAM del árbol del motor: {1}\nRAM del lanzador: {2:F0} MB (puede existir un intérprete hijo)\nPython: {3}\nÚltimo error: {4}\nDiagnóstico del proceso: {5}",
-      "en-US": "Own PID: {0}\nEngine process tree RAM: {1}\nLauncher RAM: {2:F0} MB (a child interpreter may exist)\nPython: {3}\nLast error: {4}\nProcess diagnostics: {5}"
+      "es-MX": "PID del motor de significado: {0} (es un proceso aparte; no es la ventana)\nRAM del motor de significado: {1}\nRAM de su proceso principal: {2:F0} MB\nRAM de la ventana de Scout: {6:F0} MB\nPython: {3}\nÚltimo error: {4}\nDiagnóstico del proceso: {5}",
+      "en-US": "Meaning engine PID: {0} (a separate process; not the window)\nMeaning engine RAM: {1}\nIts main process RAM: {2:F0} MB\nScout window RAM: {6:F0} MB\nPython: {3}\nLast error: {4}\nProcess diagnostics: {5}"
+    },
+    {
+      "key": "Window.Memory.Now",
+      "field": "WindowMemoryNow",
+      "scope": "Scout.App",
+      "es-MX": "Memoria propia de la ventana, ahora ({4}): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}",
+      "en-US": "Window's own memory, now ({4}): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}"
+    },
+    {
+      "key": "Window.Memory.Hidden",
+      "field": "WindowMemoryHidden",
+      "scope": "Scout.App",
+      "es-MX": "La última vez con Scout oculto ({4}, llevaba {5:F1} min): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}",
+      "en-US": "Last time with Scout hidden ({4}, for {5:F1} min): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}"
     },
     {
       "key": "Backdrop.NotRequested",
@@ -10355,8 +10621,8 @@
       "key": "Telemetry.TimingHeader",
       "field": "TelemetryTimingHeader",
       "scope": "Scout.App",
-      "es-MX": "\nDesglose persistido por etapa (ventana 128; tiempos reales sin debounce salvo Debounce):\n",
-      "en-US": "\nPersisted stage breakdown (window 128; execution times excluding debounce except Debounce):\n"
+      "es-MX": "\nDesglose de esta sesión por etapa (ventana 512; tiempos reales sin debounce salvo Debounce):\n",
+      "en-US": "\nThis session's stage breakdown (window 512; execution times excluding debounce except Debounce):\n"
     },
     {
       "key": "Telemetry.TimingRow",
@@ -11346,6 +11612,20 @@
       "en-US": "Everything processed."
     },
     {
+      "key": "Health.MeaningAllReady",
+      "field": "HealthMeaningAllReady",
+      "scope": "Scout.App",
+      "es-MX": "Todo procesado, también los nombres de los archivos.",
+      "en-US": "Everything processed, file names included."
+    },
+    {
+      "key": "Health.MeaningNames",
+      "field": "HealthMeaningNames",
+      "scope": "Scout.App",
+      "es-MX": "El texto ya está completo. Faltan {0} nombres de archivos; Scout los aprende cuando no lo usas.",
+      "en-US": "The text is complete. {0} file names are left; Scout learns them while you are not using it."
+    },
+    {
       "key": "Health.Pace",
       "field": "HealthPace",
       "scope": "Scout.App",
@@ -12030,6 +12310,20 @@
       "scope": "Scout.App",
       "es-MX": "Página {0}",
       "en-US": "Page {0}"
+    },
+    {
+      "key": "Preview.OpenInWindows",
+      "field": "PreviewOpenInWindows",
+      "scope": "Scout.App",
+      "es-MX": "Abrir en Windows",
+      "en-US": "Open in Windows"
+    },
+    {
+      "key": "Preview.FolderMatches",
+      "field": "PreviewFolderMatches",
+      "scope": "Scout.App",
+      "es-MX": "Coincide con «{0}»",
+      "en-US": "Matches “{0}”"
     },
     {
       "key": "Preview.Recent",
@@ -12749,8 +13043,8 @@
       "key": "Settings.OwnWidgetsHint",
       "field": "SettingsOwnWidgetsHint",
       "scope": "Scout.App",
-      "es-MX": "Salen al pulsar Mayús F4, solo cuando tienen algo que decir.",
-      "en-US": "They show with Shift F4, only when they have something to say."
+      "es-MX": "Salen con su atajo o al escribir «widgets» en la barra.",
+      "en-US": "They show with their shortcut, or by typing “widgets” in the bar."
     },
     {
       "key": "Settings.WidgetOn",
@@ -12858,6 +13152,125 @@
       "en-US": "The last five texts live only in memory and are gone when Scout closes. A program can mark a password so nobody keeps it, and Scout respects that mark. Not all of them do: a password copied by hand from a note would show up."
     },
     {
+      "key": "Tone.Wood",
+      "field": "ToneWood",
+      "scope": "Scout.App",
+      "es-MX": "Madera",
+      "en-US": "Wood"
+    },
+    {
+      "key": "Tone.Marimba",
+      "field": "ToneMarimba",
+      "scope": "Scout.App",
+      "es-MX": "Marimba",
+      "en-US": "Marimba"
+    },
+    {
+      "key": "Tone.Kalimba",
+      "field": "ToneKalimba",
+      "scope": "Scout.App",
+      "es-MX": "Kalimba",
+      "en-US": "Kalimba"
+    },
+    {
+      "key": "Tone.Harp",
+      "field": "ToneHarp",
+      "scope": "Scout.App",
+      "es-MX": "Arpa",
+      "en-US": "Harp"
+    },
+    {
+      "key": "Tone.Keys",
+      "field": "ToneKeys",
+      "scope": "Scout.App",
+      "es-MX": "Teclas",
+      "en-US": "Keys"
+    },
+    {
+      "key": "Tone.Own",
+      "field": "ToneOwn",
+      "scope": "Scout.App",
+      "es-MX": "Uno tuyo",
+      "en-US": "Your own"
+    },
+    {
+      "key": "Tone.Silence",
+      "field": "ToneSilence",
+      "scope": "Scout.App",
+      "es-MX": "Silencio",
+      "en-US": "Silence"
+    },
+    {
+      "key": "Settings.TimerOnScreen",
+      "field": "SettingsTimerOnScreen",
+      "scope": "Scout.App",
+      "es-MX": "Temporizador en pantalla",
+      "en-US": "Timer on screen"
+    },
+    {
+      "key": "Settings.TimerOnScreenHint",
+      "field": "SettingsTimerOnScreenHint",
+      "scope": "Scout.App",
+      "es-MX": "Mientras corre queda a la vista, también con Scout escondido. Muévelo y se queda donde lo sueltes, o lánzalo a una esquina o a media orilla. Se esconde cuando algo ocupa toda la pantalla.",
+      "en-US": "While it runs it stays in sight, also with Scout hidden. Move it and it stays where you let it go, or throw it to a corner or the middle of a side. It hides when something fills the whole screen."
+    },
+    {
+      "key": "Settings.TimerTone",
+      "field": "SettingsTimerTone",
+      "scope": "Scout.App",
+      "es-MX": "Tono del temporizador",
+      "en-US": "Timer tone"
+    },
+    {
+      "key": "Settings.TimerToneHint",
+      "field": "SettingsTimerToneHint",
+      "scope": "Scout.App",
+      "es-MX": "Suena al elegirlo. Al final se repite hasta que respondas, un minuto como máximo.",
+      "en-US": "It plays when you choose it. At the end it repeats until you answer, for a minute at most."
+    },
+    {
+      "key": "Settings.TimerToneFile",
+      "field": "SettingsTimerToneFile",
+      "scope": "Scout.App",
+      "es-MX": "Tu sonido",
+      "en-US": "Your sound"
+    },
+    {
+      "key": "Settings.TimerToneFileHint",
+      "field": "SettingsTimerToneFileHint",
+      "scope": "Scout.App",
+      "es-MX": "Una canción o un sonido de tu equipo. Si lo mueves o lo borras, suena Madera.",
+      "en-US": "A song or a sound on your computer. If you move or delete it, Wood plays."
+    },
+    {
+      "key": "Settings.TimerToneListen",
+      "field": "SettingsTimerToneListen",
+      "scope": "Scout.App",
+      "es-MX": "Escuchar",
+      "en-US": "Listen"
+    },
+    {
+      "key": "Settings.TimerTonePick",
+      "field": "SettingsTimerTonePick",
+      "scope": "Scout.App",
+      "es-MX": "Elegir archivo…",
+      "en-US": "Choose a file…"
+    },
+    {
+      "key": "Settings.TimerTonePickTitle",
+      "field": "SettingsTimerTonePickTitle",
+      "scope": "Scout.App",
+      "es-MX": "Elige un sonido",
+      "en-US": "Choose a sound"
+    },
+    {
+      "key": "Settings.TimerToneFiles",
+      "field": "SettingsTimerToneFiles",
+      "scope": "Scout.App",
+      "es-MX": "Sonidos|*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac",
+      "en-US": "Sounds|*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac"
+    },
+    {
       "key": "Menu.Widgets",
       "field": "MenuWidgets",
       "scope": "Scout.App",
@@ -12928,11 +13341,361 @@
       "en-US": "What's new in Scout"
     },
     {
+      "key": "Greeting.Title",
+      "field": "GreetingTitle",
+      "scope": "Scout.App",
+      "es-MX": "Hola de nuevo",
+      "en-US": "Hello again"
+    },
+    {
+      "key": "Greeting.Version",
+      "field": "GreetingVersion",
+      "scope": "Scout.App",
+      "es-MX": "Scout se actualizó a la versión {0}. Tus ajustes y cuentas siguen igual.",
+      "en-US": "Scout was updated to version {0}. Your settings and accounts are as you left them."
+    },
+    {
+      "key": "Greeting.Start",
+      "field": "GreetingStart",
+      "scope": "Scout.App",
+      "es-MX": "Empezar",
+      "en-US": "Start"
+    },
+    {
+      "key": "Greeting.Everything",
+      "field": "GreetingEverything",
+      "scope": "Scout.App",
+      "es-MX": "Ver todo lo nuevo",
+      "en-US": "See everything new"
+    },
+    {
+      "key": "Greeting.0140.Widgets",
+      "field": "Greeting0140Widgets",
+      "scope": "Scout.App",
+      "es-MX": "Widgets a un toque",
+      "en-US": "Widgets one click away"
+    },
+    {
+      "key": "Greeting.0140.WidgetsNote",
+      "field": "Greeting0140WidgetsNote",
+      "scope": "Scout.App",
+      "es-MX": "WhatsApp, tu música y tu calendario se abren dentro de Scout.",
+      "en-US": "WhatsApp, your music and your calendar open inside Scout."
+    },
+    {
+      "key": "Greeting.0140.Voice",
+      "field": "Greeting0140Voice",
+      "scope": "Scout.App",
+      "es-MX": "Habla en vez de escribir",
+      "en-US": "Speak instead of typing"
+    },
+    {
+      "key": "Greeting.0140.VoiceNote",
+      "field": "Greeting0140VoiceNote",
+      "scope": "Scout.App",
+      "es-MX": "Toca el micrófono y di qué quieres buscar.",
+      "en-US": "Press the microphone and say what to search for."
+    },
+    {
+      "key": "Greeting.0140.Look",
+      "field": "Greeting0140Look",
+      "scope": "Scout.App",
+      "es-MX": "Fotos y documentos sin salir",
+      "en-US": "Photos and documents without leaving"
+    },
+    {
+      "key": "Greeting.0140.LookNote",
+      "field": "Greeting0140LookNote",
+      "scope": "Scout.App",
+      "es-MX": "Filtra los resultados y míralos aquí mismo.",
+      "en-US": "Filter the results and look at them right here."
+    },
+    {
+      "key": "Legal.Terms",
+      "field": "LegalTerms",
+      "scope": "Scout.App",
+      "es-MX": "Términos",
+      "en-US": "Terms"
+    },
+    {
+      "key": "Legal.Privacy",
+      "field": "LegalPrivacy",
+      "scope": "Scout.App",
+      "es-MX": "Privacidad",
+      "en-US": "Privacy"
+    },
+    {
+      "key": "Legal.Licenses",
+      "field": "LegalLicenses",
+      "scope": "Scout.App",
+      "es-MX": "Licencias",
+      "en-US": "Licenses"
+    },
+    {
+      "key": "Legal.Title",
+      "field": "LegalTitle",
+      "scope": "Scout.App",
+      "es-MX": "Términos, privacidad y licencias",
+      "en-US": "Terms, privacy and licenses"
+    },
+    {
+      "key": "Legal.Agree",
+      "field": "LegalAgree",
+      "scope": "Scout.App",
+      "es-MX": "Al instalar aceptas los {0}. Lee también la {1} y las {2}.",
+      "en-US": "By installing you accept the {0}. See also {1} and {2}."
+    },
+    {
+      "key": "Legal.AgreeTerms",
+      "field": "LegalAgreeTerms",
+      "scope": "Scout.App",
+      "es-MX": "términos",
+      "en-US": "terms"
+    },
+    {
+      "key": "Legal.AgreePrivacy",
+      "field": "LegalAgreePrivacy",
+      "scope": "Scout.App",
+      "es-MX": "privacidad",
+      "en-US": "privacy"
+    },
+    {
+      "key": "Legal.AgreeLicenses",
+      "field": "LegalAgreeLicenses",
+      "scope": "Scout.App",
+      "es-MX": "licencias",
+      "en-US": "licenses"
+    },
+    {
+      "key": "Legal.TermsWhat",
+      "field": "LegalTermsWhat",
+      "scope": "Scout.App",
+      "es-MX": "Qué es Scout",
+      "en-US": "What Scout is"
+    },
+    {
+      "key": "Legal.TermsWhatText",
+      "field": "LegalTermsWhatText",
+      "scope": "Scout.App",
+      "es-MX": "Scout busca y abre lo que tienes en tu PC. Es gratis y de código abierto, con licencia Apache 2.0: puedes usarlo, copiarlo y cambiarlo. Si algo de aquí choca con esa licencia, vale la licencia.",
+      "en-US": "Scout finds and opens what is on your PC. It is free and open source under the Apache 2.0 license: you may use it, copy it and change it. If anything here conflicts with that license, the license applies."
+    },
+    {
+      "key": "Legal.TermsWarranty",
+      "field": "LegalTermsWarranty",
+      "scope": "Scout.App",
+      "es-MX": "Sin garantía",
+      "en-US": "No warranty"
+    },
+    {
+      "key": "Legal.TermsWarrantyText",
+      "field": "LegalTermsWarrantyText",
+      "scope": "Scout.App",
+      "es-MX": "Scout se entrega tal como está. Hasta donde la ley lo permite, su autor no responde por daños ni por datos perdidos. Guarda una copia de lo que te importa.",
+      "en-US": "Scout is provided as is. As far as the law allows, its author is not liable for damages or lost data. Keep a copy of what matters to you."
+    },
+    {
+      "key": "Legal.TermsActions",
+      "field": "LegalTermsActions",
+      "scope": "Scout.App",
+      "es-MX": "Lo que le pides",
+      "en-US": "What you ask it to do"
+    },
+    {
+      "key": "Legal.TermsActionsText",
+      "field": "LegalTermsActionsText",
+      "scope": "Scout.App",
+      "es-MX": "Scout puede abrir y mover archivos, enviarlos a la papelera y cambiar ajustes de Windows cuando se lo pides. Revisa lo que dice antes de confirmar.",
+      "en-US": "Scout can open and move files, send them to the recycle bin and change Windows settings when you ask. Read what it says before you confirm."
+    },
+    {
+      "key": "Legal.TermsOthers",
+      "field": "LegalTermsOthers",
+      "scope": "Scout.App",
+      "es-MX": "Servicios de otras empresas",
+      "en-US": "Services of other companies"
+    },
+    {
+      "key": "Legal.TermsOthersText",
+      "field": "LegalTermsOthersText",
+      "scope": "Scout.App",
+      "es-MX": "WhatsApp, Spotify, Apple Music, Google y las demás páginas tienen sus propias condiciones. Scout solo las muestra: no las representa ni responde por ellas.",
+      "en-US": "WhatsApp, Spotify, Apple Music, Google and the other pages have their own terms. Scout only shows them: it does not represent them or answer for them."
+    },
+    {
+      "key": "Legal.PrivacyLocal",
+      "field": "LegalPrivacyLocal",
+      "scope": "Scout.App",
+      "es-MX": "Lo tuyo se queda en tu PC",
+      "en-US": "What is yours stays on your PC"
+    },
+    {
+      "key": "Legal.PrivacyLocalText",
+      "field": "LegalPrivacyLocalText",
+      "scope": "Scout.App",
+      "es-MX": "Scout no tiene cuentas ni servidores propios, y no envía estadísticas a su autor. El índice de tus archivos, tus ajustes y lo último que abriste se guardan en tu usuario de Windows.",
+      "en-US": "Scout has no accounts or servers of its own, and sends no statistics to its author. The index of your files, your settings and what you opened last are kept in your Windows user."
+    },
+    {
+      "key": "Legal.PrivacyVoice",
+      "field": "LegalPrivacyVoice",
+      "scope": "Scout.App",
+      "es-MX": "Tu voz",
+      "en-US": "Your voice"
+    },
+    {
+      "key": "Legal.PrivacyVoiceText",
+      "field": "LegalPrivacyVoiceText",
+      "scope": "Scout.App",
+      "es-MX": "El dictado y «Hey Scout» funcionan en tu PC, sin enviar audio a internet. Las grabaciones no se conservan. Si entrenas «Hey Scout», tu perfil de voz se guarda cifrado en la carpeta de Scout.",
+      "en-US": "Dictation and “Hey Scout” run on your PC and send no audio to the internet. Recordings are not kept. If you train “Hey Scout”, your voice profile is kept encrypted in the Scout folder."
+    },
+    {
+      "key": "Legal.PrivacyScreen",
+      "field": "LegalPrivacyScreen",
+      "scope": "Scout.App",
+      "es-MX": "Pantalla, teclado y lo que copias",
+      "en-US": "Screen, keyboard and what you copy"
+    },
+    {
+      "key": "Legal.PrivacyScreenText",
+      "field": "LegalPrivacyScreenText",
+      "scope": "Scout.App",
+      "es-MX": "Para dibujar el cristal, Scout mira la pantalla detrás de su ventana y no la guarda. Del teclado solo busca tus atajos. «Lo último que copiaste» viene apagado; si lo enciendes, se olvida al cerrar Scout.",
+      "en-US": "To draw the glass, Scout looks at the screen behind its window and does not keep it. From the keyboard it only looks for your shortcuts. “Last copied” starts off; if you turn it on, it is forgotten when Scout closes."
+    },
+    {
+      "key": "Legal.PrivacyInternet",
+      "field": "LegalPrivacyInternet",
+      "scope": "Scout.App",
+      "es-MX": "Cuándo usa internet",
+      "en-US": "When it uses the internet"
+    },
+    {
+      "key": "Legal.PrivacyInternetText",
+      "field": "LegalPrivacyInternetText",
+      "scope": "Scout.App",
+      "es-MX": "Para buscar actualizaciones, bajar modelos y piezas de GitHub y Hugging Face, leer el calendario que conectes y mostrar las páginas que enciendas. Si buscas en internet, tu búsqueda va a Google. Esos sitios ven tu dirección de internet. El aviso de actualizaciones se apaga en Ajustes.",
+      "en-US": "To look for updates, download models and parts from GitHub and Hugging Face, read the calendar you connect and show the pages you turn on. If you search the web, your search goes to Google. Those sites see your internet address. Update notices can be turned off in Settings."
+    },
+    {
+      "key": "Legal.PrivacyWeb",
+      "field": "LegalPrivacyWeb",
+      "scope": "Scout.App",
+      "es-MX": "Páginas dentro de Scout",
+      "en-US": "Pages inside Scout"
+    },
+    {
+      "key": "Legal.PrivacyWebText",
+      "field": "LegalPrivacyWebText",
+      "scope": "Scout.App",
+      "es-MX": "Las muestra WebView2, de Microsoft. Incluye Microsoft Defender SmartScreen, que recopila información tuya y la envía a Microsoft según su declaración de privacidad: aka.ms/privacy. WebView2 también envía a Microsoft datos de diagnóstico. Tus sesiones y las contraseñas que decidas guardar quedan en tu PC.",
+      "en-US": "They are shown by Microsoft WebView2. It includes Microsoft Defender SmartScreen, which collects and sends your information to Microsoft as described in its privacy statement: aka.ms/privacy. WebView2 also sends diagnostic data to Microsoft. Your sessions and any passwords you choose to save stay on your PC."
+    },
+    {
+      "key": "Legal.PrivacyErase",
+      "field": "LegalPrivacyErase",
+      "scope": "Scout.App",
+      "es-MX": "Cómo borrarlo",
+      "en-US": "How to erase it"
+    },
+    {
+      "key": "Legal.PrivacyEraseText",
+      "field": "LegalPrivacyEraseText",
+      "scope": "Scout.App",
+      "es-MX": "Al desinstalar puedes elegir que se borren también tus datos de Scout.",
+      "en-US": "When you uninstall you can choose to erase your Scout data too."
+    },
+    {
+      "key": "Legal.LicensesScout",
+      "field": "LegalLicensesScout",
+      "scope": "Scout.App",
+      "es-MX": "El programa",
+      "en-US": "The program"
+    },
+    {
+      "key": "Legal.LicensesScoutText",
+      "field": "LegalLicensesScoutText",
+      "scope": "Scout.App",
+      "es-MX": "Scout, licencia Apache 2.0. © 2026 Alexis Pérez.",
+      "en-US": "Scout, Apache License 2.0. © 2026 Alexis Pérez."
+    },
+    {
+      "key": "Legal.LicensesParts",
+      "field": "LegalLicensesParts",
+      "scope": "Scout.App",
+      "es-MX": "Piezas",
+      "en-US": "Parts"
+    },
+    {
+      "key": "Legal.LicensesPartsText",
+      "field": "LegalLicensesPartsText",
+      "scope": "Scout.App",
+      "es-MX": ".NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD y DigUp (MIT). SQLitePCLRaw, PdfPig, sherpa-onnx y TinyASR (Apache 2.0). PDFium (BSD y Apache 2.0). SQLite (dominio público). WebView2 (Microsoft).",
+      "en-US": ".NET, EF Core, NAudio, ONNX Runtime, llama.cpp, whisper.cpp, Silero VAD and DigUp (MIT). SQLitePCLRaw, PdfPig, sherpa-onnx and TinyASR (Apache 2.0). PDFium (BSD and Apache 2.0). SQLite (public domain). WebView2 (Microsoft)."
+    },
+    {
+      "key": "Legal.LicensesTools",
+      "field": "LegalLicensesTools",
+      "scope": "Scout.App",
+      "es-MX": "Programas aparte",
+      "en-US": "Separate programs"
+    },
+    {
+      "key": "Legal.LicensesToolsText",
+      "field": "LegalLicensesToolsText",
+      "scope": "Scout.App",
+      "es-MX": "FFmpeg (GPL 3.0), para leer audio y video, y Poppler (GPL 2.0 o posterior), para leer PDF. Su código está en ffmpeg.org y poppler.freedesktop.org.",
+      "en-US": "FFmpeg (GPL 3.0), to read audio and video, and Poppler (GPL 2.0 or later), to read PDFs. Their source code is at ffmpeg.org and poppler.freedesktop.org."
+    },
+    {
+      "key": "Legal.LicensesLook",
+      "field": "LegalLicensesLook",
+      "scope": "Scout.App",
+      "es-MX": "Letra e iconos",
+      "en-US": "Typefaces and icons"
+    },
+    {
+      "key": "Legal.LicensesLookText",
+      "field": "LegalLicensesLookText",
+      "scope": "Scout.App",
+      "es-MX": "Google Sans e Inter (SIL OFL 1.1). Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).",
+      "en-US": "Google Sans and Inter (SIL OFL 1.1). Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT)."
+    },
+    {
+      "key": "Legal.LicensesModels",
+      "field": "LegalLicensesModels",
+      "scope": "Scout.App",
+      "es-MX": "Modelos",
+      "en-US": "Models"
+    },
+    {
+      "key": "Legal.LicensesModelsText",
+      "field": "LegalLicensesModelsText",
+      "scope": "Scout.App",
+      "es-MX": "EmbeddingGemma 2 de Google (Apache 2.0) y Whisper de OpenAI (MIT). Los que descargues después conservan su propia licencia.",
+      "en-US": "Google EmbeddingGemma 2 (Apache 2.0) and OpenAI Whisper (MIT). The ones you download later keep their own license."
+    },
+    {
+      "key": "Legal.Texts",
+      "field": "LegalTexts",
+      "scope": "Scout.App",
+      "es-MX": "Ver los textos completos",
+      "en-US": "See the full texts"
+    },
+    {
+      "key": "Legal.TextsFailed",
+      "field": "LegalTextsFailed",
+      "scope": "Scout.App",
+      "es-MX": "No se pudo abrir la carpeta de licencias",
+      "en-US": "The licenses folder could not be opened"
+    },
+    {
       "key": "NowPlaying.Toggle",
       "field": "NowPlayingToggle",
       "scope": "Scout.App",
-      "es-MX": "Mostrar u ocultar Reproduciendo ahora (F4)",
-      "en-US": "Show or hide Now Playing (F4)"
+      "es-MX": "Mostrar u ocultar Reproduciendo ahora",
+      "en-US": "Show or hide Now Playing"
     },
     {
       "key": "NowPlaying.Title",
@@ -12970,18 +13733,11 @@
       "en-US": "Nothing playing"
     },
     {
-      "key": "NowPlaying.ShortcutHint",
-      "field": "NowPlayingShortcutHint",
-      "scope": "Scout.App",
-      "es-MX": "F4 · Reproduciendo ahora",
-      "en-US": "F4 · Now Playing"
-    },
-    {
       "key": "Settings.LiquidRefractionCaptureNote",
       "field": "SettingsLiquidRefractionCaptureNote",
       "scope": "Scout.App",
-      "es-MX": "F8 · Pausar para Recortes (30 s)     Ctrl+F8 · Guardar PNG",
-      "en-US": "F8 · Pause for Snipping Tool (30 s)     Ctrl+F8 · Save PNG"
+      "es-MX": "F8 · Copiar una captura     Ctrl+F8 · Guardar PNG     Mayús+F8 · Pausar para Recortes (30 s)",
+      "en-US": "F8 · Copy a screenshot     Ctrl+F8 · Save PNG     Shift+F8 · Pause for Snipping Tool (30 s)"
     },
     {
       "key": "Settings.LiquidGlassSection",
@@ -13157,6 +13913,132 @@
       "scope": "Scout.App",
       "es-MX": "Predeterminado del sistema",
       "en-US": "System default"
+    },
+    {
+      "key": "Settings.TalkPlace",
+      "field": "SettingsTalkPlace",
+      "scope": "Scout.App",
+      "es-MX": "Dónde te escucha",
+      "en-US": "Where it listens"
+    },
+    {
+      "key": "Settings.TalkPlaceHint",
+      "field": "SettingsTalkPlaceHint",
+      "scope": "Scout.App",
+      "es-MX": "Cuando le hablas sin tener Scout abierto.",
+      "en-US": "When you talk to Scout without having it open."
+    },
+    {
+      "key": "Settings.Modes",
+      "field": "SettingsModes",
+      "scope": "Scout.App",
+      "es-MX": "Tus modos",
+      "en-US": "Your modes"
+    },
+    {
+      "key": "Settings.ModesHint",
+      "field": "SettingsModesHint",
+      "scope": "Scout.App",
+      "es-MX": "Dices o escribes el nombre y Scout hace todo lo demás.",
+      "en-US": "Say or type the name and Scout does all the rest."
+    },
+    {
+      "key": "Mode.Add",
+      "field": "ModeAdd",
+      "scope": "Scout.App",
+      "es-MX": "Agregar un modo",
+      "en-US": "Add a mode"
+    },
+    {
+      "key": "Mode.Name",
+      "field": "ModeName",
+      "scope": "Scout.App",
+      "es-MX": "Nombre del modo",
+      "en-US": "Name of the mode"
+    },
+    {
+      "key": "Mode.Does",
+      "field": "ModeDoes",
+      "scope": "Scout.App",
+      "es-MX": "Qué hace. Escríbelo como se lo pedirías, con comas o «y»",
+      "en-US": "What it does. Write it as you would ask for it, with commas or “and”"
+    },
+    {
+      "key": "Mode.Understood",
+      "field": "ModeUnderstood",
+      "scope": "Scout.App",
+      "es-MX": "Hará: {0}",
+      "en-US": "It will do: {0}"
+    },
+    {
+      "key": "Mode.NotUnderstood",
+      "field": "ModeNotUnderstood",
+      "scope": "Scout.App",
+      "es-MX": "No entiendo «{0}»",
+      "en-US": "I don’t understand “{0}”"
+    },
+    {
+      "key": "Mode.Study",
+      "field": "ModeStudy",
+      "scope": "Scout.App",
+      "es-MX": "Modo estudio",
+      "en-US": "Study mode"
+    },
+    {
+      "key": "Mode.StudyDoes",
+      "field": "ModeStudyDoes",
+      "scope": "Scout.App",
+      "es-MX": "baja el volumen al 20 y pon un temporizador de 25 minutos",
+      "en-US": "set the volume to 20 and set a timer for 25 minutes"
+    },
+    {
+      "key": "Mode.Sleep",
+      "field": "ModeSleep",
+      "scope": "Scout.App",
+      "es-MX": "Modo dormir",
+      "en-US": "Sleep mode"
+    },
+    {
+      "key": "Mode.SleepDoes",
+      "field": "ModeSleepDoes",
+      "scope": "Scout.App",
+      "es-MX": "pon pausa y baja el brillo al 20",
+      "en-US": "pause the music and set the brightness to 20"
+    },
+    {
+      "key": "Settings.LowerMusic",
+      "field": "SettingsLowerMusic",
+      "scope": "Scout.App",
+      "es-MX": "Bajar la música con otras aplicaciones",
+      "en-US": "Lower the music for other apps"
+    },
+    {
+      "key": "Settings.LowerMusicHint",
+      "field": "SettingsLowerMusicHint",
+      "scope": "Scout.App",
+      "es-MX": "Cuando usan el micrófono, como Chrome o una llamada. Si le hablas a Scout, baja siempre.",
+      "en-US": "When they use the microphone, such as Chrome or a call. When you talk to Scout, it always goes down."
+    },
+    {
+      "key": "TalkPlace.Capsule",
+      "field": "TalkPlaceCapsule",
+      "scope": "Scout.App",
+      "es-MX": "Una pieza",
+      "en-US": "One piece"
+    },
+    {
+      "key": "TalkPlace.Edge",
+      "field": "TalkPlaceEdge",
+      "scope": "Scout.App",
+      "es-MX": "Se asoma",
+      "en-US": "Peeks out"
+    },
+    {
+      "key": "Voice.Opening",
+      "field": "VoiceOpening",
+      "scope": "Scout.App",
+      "es-MX": "Abriendo {0}",
+      "en-US": "Opening {0}"
     },
     {
       "key": "Voice.StudioSubtitle",
@@ -13523,6 +14405,62 @@
       "en-US": "Analyze"
     },
     {
+      "key": "Frames.Title",
+      "field": "FramesTitle",
+      "scope": "Scout.App",
+      "es-MX": "Fluidez: pantalla a {0} Hz · hilo de la ventana al {1} %",
+      "en-US": "Smoothness: {0} Hz screen · window thread at {1} %"
+    },
+    {
+      "key": "Frames.Line",
+      "field": "FramesLine",
+      "scope": "Scout.App",
+      "es-MX": "{0}: {1} cuadros por segundo · 95 de cada 100 en {6} ms · {7} % pierden su turno · {2} % tarde · {3} tropiezos · el peor, {4} ms · {5} s",
+      "en-US": "{0}: {1} frames per second · 95 in 100 within {6} ms · {7} % miss their turn · {2} % late · {3} stumbles · worst {4} ms · {5} s"
+    },
+    {
+      "key": "Frames.Glass",
+      "field": "FramesGlass",
+      "scope": "Scout.App",
+      "es-MX": "Cristal: el fondo llega en {0} ms, {1} cuadros · en reposo, {2} fondos nuevos en {3} s",
+      "en-US": "Glass: the background arrives in {0} ms, {1} frames · at rest, {2} new backgrounds in {3} s"
+    },
+    {
+      "key": "Frames.None",
+      "field": "FramesNone",
+      "scope": "Scout.App",
+      "es-MX": "Fluidez: todavía sin datos",
+      "en-US": "Smoothness: no data yet"
+    },
+    {
+      "key": "Log.Save",
+      "field": "LogSave",
+      "scope": "Scout.App",
+      "es-MX": "Guardar registro",
+      "en-US": "Save log"
+    },
+    {
+      "key": "Log.SaveHint",
+      "field": "LogSaveHint",
+      "scope": "Scout.App",
+      "es-MX": "Cuánto tarda y cuánta memoria usa Scout. No lleva lo que escribes, dices o abres.",
+      "en-US": "How long Scout takes and how much memory it uses. It has nothing of what you type, say or open."
+    },
+    {
+      "key": "Log.Saved",
+      "field": "LogSaved",
+      "scope": "Scout.App",
+      "es-MX": "Registro guardado en Descargas",
+      "en-US": "Log saved in Downloads"
+    },
+    {
+      "key": "Log.Show",
+      "field": "LogShow",
+      "scope": "Scout.App",
+      "es-MX": "Ver",
+      "en-US": "Show"
+    },
+    {
       "key": "Status.CopyReport",
       "field": "StatusCopyReport",
       "scope": "Scout.App",
@@ -13577,27 +14515,6 @@
       "scope": "Scout.App",
       "es-MX": "En uso",
       "en-US": "In use"
-    },
-    {
-      "key": "About.Licenses",
-      "field": "AboutLicenses",
-      "scope": "Scout.App",
-      "es-MX": "Licencias",
-      "en-US": "Licenses"
-    },
-    {
-      "key": "About.LicenseTexts",
-      "field": "AboutLicenseTexts",
-      "scope": "Scout.App",
-      "es-MX": "Ver los textos completos",
-      "en-US": "See the full texts"
-    },
-    {
-      "key": "About.Credits",
-      "field": "AboutCredits",
-      "scope": "Scout.App",
-      "es-MX": "Scout: licencia Apache 2.0.\nIconos: Material Symbols de Google (Apache 2.0), Lucide (ISC) y Tabler (MIT).\nLetra: Google Sans e Inter (SIL OFL 1.1).\nPiezas: .NET, EF Core, NAudio y llama.cpp (MIT); SQLitePCLRaw y PdfPig (Apache 2.0); SQLite (dominio público); WebView2 (Microsoft).\nLos modelos que descargas conservan su propia licencia.",
-      "en-US": "Scout: Apache License 2.0.\nIcons: Google Material Symbols (Apache 2.0), Lucide (ISC) and Tabler (MIT).\nTypefaces: Google Sans and Inter (SIL OFL 1.1).\nParts: .NET, EF Core, NAudio and llama.cpp (MIT); SQLitePCLRaw and PdfPig (Apache 2.0); SQLite (public domain); WebView2 (Microsoft).\nThe models you download keep their own license."
     },
     {
       "key": "Browser.EscapeHint",
@@ -13680,8 +14597,8 @@
       "key": "Status.Page",
       "field": "StatusPage",
       "scope": "Scout.App",
-      "es-MX": "Estado",
-      "en-US": "Status"
+      "es-MX": "Estado de Scout",
+      "en-US": "Scout status"
     },
     {
       "key": "Snapshot.Saved",
@@ -13773,6 +14690,13 @@
       "scope": "Scout.App",
       "es-MX": "La última vez no se dio el permiso.",
       "en-US": "Permission was not given last time."
+    },
+    {
+      "key": "Disk.NotReady",
+      "field": "DiskNotReady",
+      "scope": "Scout.App",
+      "es-MX": "La lectura del disco no está lista. Puedes buscar, pero Scout tarda más en ver los cambios.",
+      "en-US": "Disk reading is not ready. You can search, but Scout takes longer to see changes."
     },
     {
       "key": "Disk.Repair",
@@ -14898,8 +15822,8 @@
       "key": "Search.Completion",
       "field": "SearchCompletion",
       "scope": "Scout.App",
-      "es-MX": "Flecha derecha para completar: {0}",
-      "en-US": "Right arrow to complete: {0}"
+      "es-MX": "Tabulador o flecha derecha para completar: {0}",
+      "en-US": "Tab or right arrow to complete: {0}"
     },
     {
       "key": "Voice.Volume",
@@ -14928,6 +15852,13 @@
       "scope": "Scout.App",
       "es-MX": "No se pudo cambiar el brillo",
       "en-US": "Could not change the brightness"
+    },
+    {
+      "key": "Voice.NoApplication",
+      "field": "VoiceNoApplication",
+      "scope": "Scout.App",
+      "es-MX": "No encontré «{0}» entre tus aplicaciones",
+      "en-US": "«{0}» is not among your applications"
     },
     {
       "key": "Voice.Muted",
@@ -15005,6 +15936,524 @@
       "scope": "Scout.App",
       "es-MX": "Scout no manda mensajes por voz",
       "en-US": "Scout does not send messages by voice"
+    },
+    {
+      "key": "Page.Leave",
+      "field": "PageLeave",
+      "scope": "Scout.App",
+      "es-MX": "¿Salir de {0}?",
+      "en-US": "Leave {0}?"
+    },
+    {
+      "key": "Page.LeaveAfter",
+      "field": "PageLeaveAfter",
+      "scope": "Scout.App",
+      "es-MX": "Puede que no se guarde lo que estabas haciendo ahí.",
+      "en-US": "What you were doing there may not be saved."
+    },
+    {
+      "key": "Page.LeaveAction",
+      "field": "PageLeaveAction",
+      "scope": "Scout.App",
+      "es-MX": "Salir",
+      "en-US": "Leave"
+    },
+    {
+      "key": "Page.Stay",
+      "field": "PageStay",
+      "scope": "Scout.App",
+      "es-MX": "Quedarme",
+      "en-US": "Stay"
+    },
+    {
+      "key": "Page.Says",
+      "field": "PageSays",
+      "scope": "Scout.App",
+      "es-MX": "{0} dice",
+      "en-US": "{0} says"
+    },
+    {
+      "key": "Page.Accept",
+      "field": "PageAccept",
+      "scope": "Scout.App",
+      "es-MX": "Aceptar",
+      "en-US": "OK"
+    },
+    {
+      "key": "Empty.InFilter",
+      "field": "EmptyInFilter",
+      "scope": "Scout.App",
+      "es-MX": "Nada en {0}.",
+      "en-US": "Nothing in {0}."
+    },
+    {
+      "key": "Empty.Elsewhere",
+      "field": "EmptyElsewhere",
+      "scope": "Scout.App",
+      "es-MX": "Hay {0} en {1}.",
+      "en-US": "There are {0} in {1}."
+    },
+    {
+      "key": "Empty.ElsewhereOne",
+      "field": "EmptyElsewhereOne",
+      "scope": "Scout.App",
+      "es-MX": "Hay 1 en {0}.",
+      "en-US": "There is 1 in {0}."
+    },
+    {
+      "key": "Empty.ElsewhereMany",
+      "field": "EmptyElsewhereMany",
+      "scope": "Scout.App",
+      "es-MX": "Hay más de {0} en {1}.",
+      "en-US": "There are more than {0} in {1}."
+    },
+    {
+      "key": "Empty.SeeThem",
+      "field": "EmptySeeThem",
+      "scope": "Scout.App",
+      "es-MX": "Ver los {0}",
+      "en-US": "See all {0}"
+    },
+    {
+      "key": "Empty.SeeIt",
+      "field": "EmptySeeIt",
+      "scope": "Scout.App",
+      "es-MX": "Verlo",
+      "en-US": "See it"
+    },
+    {
+      "key": "Empty.SeeMany",
+      "field": "EmptySeeMany",
+      "scope": "Scout.App",
+      "es-MX": "Verlos",
+      "en-US": "See them"
+    },
+    {
+      "key": "Group.Opened",
+      "field": "GroupOpened",
+      "scope": "Scout.App",
+      "es-MX": "Lo último que abriste",
+      "en-US": "Last opened"
+    },
+    {
+      "key": "Group.MostUsed",
+      "field": "GroupMostUsed",
+      "scope": "Scout.App",
+      "es-MX": "Lo que más usas",
+      "en-US": "Most used"
+    },
+    {
+      "key": "Opened.Now",
+      "field": "OpenedNow",
+      "scope": "Scout.App",
+      "es-MX": "hace un momento",
+      "en-US": "just now"
+    },
+    {
+      "key": "Opened.Minutes",
+      "field": "OpenedMinutes",
+      "scope": "Scout.App",
+      "es-MX": "hace {0} min",
+      "en-US": "{0} min ago"
+    },
+    {
+      "key": "Opened.Hours",
+      "field": "OpenedHours",
+      "scope": "Scout.App",
+      "es-MX": "hace {0} h",
+      "en-US": "{0} h ago"
+    },
+    {
+      "key": "Opened.Yesterday",
+      "field": "OpenedYesterday",
+      "scope": "Scout.App",
+      "es-MX": "ayer",
+      "en-US": "yesterday"
+    },
+    {
+      "key": "Opened.Days",
+      "field": "OpenedDays",
+      "scope": "Scout.App",
+      "es-MX": "hace {0} días",
+      "en-US": "{0} days ago"
+    },
+    {
+      "key": "Opened.Clear",
+      "field": "OpenedClear",
+      "scope": "Scout.App",
+      "es-MX": "Borrar todo",
+      "en-US": "Clear all"
+    },
+    {
+      "key": "Opened.Cleared",
+      "field": "OpenedCleared",
+      "scope": "Scout.App",
+      "es-MX": "Lista borrada",
+      "en-US": "List cleared"
+    },
+    {
+      "key": "Settings.Opened",
+      "field": "SettingsOpened",
+      "scope": "Scout.App",
+      "es-MX": "Lo último que abriste",
+      "en-US": "Last opened"
+    },
+    {
+      "key": "Settings.Opened.Hint",
+      "field": "SettingsOpenedHint",
+      "scope": "Scout.App",
+      "es-MX": "Aparece al bajar con la flecha sin escribir nada. Se guarda solo en este equipo.",
+      "en-US": "Shows when you press the Down arrow without typing. It stays on this computer."
+    },
+    {
+      "key": "Ask.ClearCopied",
+      "field": "AskClearCopied",
+      "scope": "Scout.App",
+      "es-MX": "¿Vaciar los {0} textos que copiaste?",
+      "en-US": "Clear the {0} texts you copied?"
+    },
+    {
+      "key": "Ask.ClearCopiedOne",
+      "field": "AskClearCopiedOne",
+      "scope": "Scout.App",
+      "es-MX": "¿Vaciar el texto que copiaste?",
+      "en-US": "Clear the text you copied?"
+    },
+    {
+      "key": "Ask.ClearCopied.After",
+      "field": "AskClearCopiedAfter",
+      "scope": "Scout.App",
+      "es-MX": "Se borran de esta lista y no se pueden recuperar.",
+      "en-US": "They are deleted from this list and cannot be recovered."
+    },
+    {
+      "key": "Ask.ClearCopied.AfterOne",
+      "field": "AskClearCopiedAfterOne",
+      "scope": "Scout.App",
+      "es-MX": "Se borra de esta lista y no se puede recuperar.",
+      "en-US": "It is deleted from this list and cannot be recovered."
+    },
+    {
+      "key": "Ask.ClearCopied.Action",
+      "field": "AskClearCopiedAction",
+      "scope": "Scout.App",
+      "es-MX": "Vaciar lo copiado",
+      "en-US": "Clear what I copied"
+    },
+    {
+      "key": "Copied.Removed",
+      "field": "CopiedRemoved",
+      "scope": "Scout.App",
+      "es-MX": "Texto quitado",
+      "en-US": "Text removed"
+    },
+    {
+      "key": "Shortcut.ShiftKey",
+      "field": "ShortcutShiftKey",
+      "scope": "Scout.App",
+      "es-MX": "Mayús",
+      "en-US": "Shift"
+    },
+    {
+      "key": "Shortcut.Actions",
+      "field": "ShortcutActions",
+      "scope": "Scout.App",
+      "es-MX": "Menú de acciones",
+      "en-US": "Actions menu"
+    },
+    {
+      "key": "Shortcut.Talk",
+      "field": "ShortcutTalk",
+      "scope": "Scout.App",
+      "es-MX": "Hablarle a Scout",
+      "en-US": "Talk to Scout"
+    },
+    {
+      "key": "Shortcut.TalkHint",
+      "field": "ShortcutTalkHint",
+      "scope": "Scout.App",
+      "es-MX": "Escucha sin que digas «Hey Scout».",
+      "en-US": "It listens without you saying “Hey Scout”."
+    },
+    {
+      "key": "Shortcut.PreviewName",
+      "field": "ShortcutPreviewName",
+      "scope": "Scout.App",
+      "es-MX": "Vista previa",
+      "en-US": "Preview"
+    },
+    {
+      "key": "Shortcut.RevealName",
+      "field": "ShortcutRevealName",
+      "scope": "Scout.App",
+      "es-MX": "Mostrar en su carpeta",
+      "en-US": "Show in its folder"
+    },
+    {
+      "key": "Shortcut.CopyName",
+      "field": "ShortcutCopyName",
+      "scope": "Scout.App",
+      "es-MX": "Copiar la ruta",
+      "en-US": "Copy the path"
+    },
+    {
+      "key": "Shortcut.InformationName",
+      "field": "ShortcutInformationName",
+      "scope": "Scout.App",
+      "es-MX": "Información",
+      "en-US": "Information"
+    },
+    {
+      "key": "Shortcut.ElevateName",
+      "field": "ShortcutElevateName",
+      "scope": "Scout.App",
+      "es-MX": "Abrir como administrador",
+      "en-US": "Open as administrator"
+    },
+    {
+      "key": "Shortcut.ToggleHint",
+      "field": "ShortcutToggleHint",
+      "scope": "Scout.App",
+      "es-MX": "Abrir o cerrar.",
+      "en-US": "Open or close."
+    },
+    {
+      "key": "Shortcut.SettingsHint",
+      "field": "ShortcutSettingsHint",
+      "scope": "Scout.App",
+      "es-MX": "Abrir la configuración de Scout.",
+      "en-US": "Open the settings of Scout."
+    },
+    {
+      "key": "Shortcut.ActionsHint",
+      "field": "ShortcutActionsHint",
+      "scope": "Scout.App",
+      "es-MX": "Lo que se puede hacer con un resultado o con Scout.",
+      "en-US": "What can be done with a result or with Scout."
+    },
+    {
+      "key": "Shortcut.PreviewHint",
+      "field": "ShortcutPreviewHint",
+      "scope": "Scout.App",
+      "es-MX": "Verlo sin abrirlo.",
+      "en-US": "See it without opening it."
+    },
+    {
+      "key": "Shortcut.RevealHint",
+      "field": "ShortcutRevealHint",
+      "scope": "Scout.App",
+      "es-MX": "Abrir el lugar donde está guardado.",
+      "en-US": "Open the place where it is kept."
+    },
+    {
+      "key": "Shortcut.CopyHint",
+      "field": "ShortcutCopyHint",
+      "scope": "Scout.App",
+      "es-MX": "Copiar dónde está, o su enlace.",
+      "en-US": "Copy where it is, or its link."
+    },
+    {
+      "key": "Shortcut.InformationHint",
+      "field": "ShortcutInformationHint",
+      "scope": "Scout.App",
+      "es-MX": "Tamaño, fecha y lugar.",
+      "en-US": "Size, date and place."
+    },
+    {
+      "key": "Shortcut.ElevateHint",
+      "field": "ShortcutElevateHint",
+      "scope": "Scout.App",
+      "es-MX": "Solo para aplicaciones.",
+      "en-US": "Only for applications."
+    },
+    {
+      "key": "Shortcut.Mine",
+      "field": "ShortcutMine",
+      "scope": "Scout.App",
+      "es-MX": "Agregar comandos",
+      "en-US": "Add commands"
+    },
+    {
+      "key": "Shortcut.MineHint",
+      "field": "ShortcutMineHint",
+      "scope": "Scout.App",
+      "es-MX": "Agrega uno y ponle sus teclas. A una aplicación o un archivo se le ponen al anclarlo.",
+      "en-US": "Add one and give it its keys. An application or a file gets them when you pin it."
+    },
+    {
+      "key": "Shortcut.Add",
+      "field": "ShortcutAdd",
+      "scope": "Scout.App",
+      "es-MX": "Agregar un comando",
+      "en-US": "Add a command"
+    },
+    {
+      "key": "Shortcut.Remove",
+      "field": "ShortcutRemove",
+      "scope": "Scout.App",
+      "es-MX": "Quitar {0}",
+      "en-US": "Remove {0}"
+    },
+    {
+      "key": "Shortcut.Timer",
+      "field": "ShortcutTimer",
+      "scope": "Scout.App",
+      "es-MX": "Temporizador",
+      "en-US": "Timer"
+    },
+    {
+      "key": "Shortcut.OpenPage",
+      "field": "ShortcutOpenPage",
+      "scope": "Scout.App",
+      "es-MX": "Abrir {0}",
+      "en-US": "Open {0}"
+    },
+    {
+      "key": "Shortcut.Restore",
+      "field": "ShortcutRestore",
+      "scope": "Scout.App",
+      "es-MX": "Atajos de fábrica",
+      "en-US": "Original shortcuts"
+    },
+    {
+      "key": "Shortcut.RestoreHint",
+      "field": "ShortcutRestoreHint",
+      "scope": "Scout.App",
+      "es-MX": "Devuelve los de Scout. Tus comandos se quedan.",
+      "en-US": "Brings back the ones of Scout. Your commands stay."
+    },
+    {
+      "key": "Shortcut.RestoreAction",
+      "field": "ShortcutRestoreAction",
+      "scope": "Scout.App",
+      "es-MX": "Restaurar",
+      "en-US": "Restore"
+    },
+    {
+      "key": "Shortcut.OnlyInScout",
+      "field": "ShortcutOnlyInScout",
+      "scope": "Scout.App",
+      "es-MX": "Solo en Scout",
+      "en-US": "Only in Scout"
+    },
+    {
+      "key": "Shortcut.Everywhere",
+      "field": "ShortcutEverywhere",
+      "scope": "Scout.App",
+      "es-MX": "En todo Windows",
+      "en-US": "All of Windows"
+    },
+    {
+      "key": "Shortcut.Press",
+      "field": "ShortcutPress",
+      "scope": "Scout.App",
+      "es-MX": "Presiona las teclas",
+      "en-US": "Press the keys"
+    },
+    {
+      "key": "Shortcut.None",
+      "field": "ShortcutNone",
+      "scope": "Scout.App",
+      "es-MX": "Sin atajo",
+      "en-US": "No shortcut"
+    },
+    {
+      "key": "Shortcut.Taken",
+      "field": "ShortcutTaken",
+      "scope": "Scout.App",
+      "es-MX": "{0} ya es de «{1}».",
+      "en-US": "{0} already belongs to “{1}”."
+    },
+    {
+      "key": "Shortcut.TakenFavorite",
+      "field": "ShortcutTakenFavorite",
+      "scope": "Scout.App",
+      "es-MX": "{0} ya es de tu favorito «{1}».",
+      "en-US": "{0} already belongs to your favorite “{1}”."
+    },
+    {
+      "key": "Shortcut.Swap",
+      "field": "ShortcutSwap",
+      "scope": "Scout.App",
+      "es-MX": "Intercambiarlos",
+      "en-US": "Swap them"
+    },
+    {
+      "key": "Shortcut.Writes",
+      "field": "ShortcutWrites",
+      "scope": "Scout.App",
+      "es-MX": "Esa tecla sirve para escribir. Súmale Ctrl o Alt.",
+      "en-US": "That key is for writing. Add Ctrl or Alt."
+    },
+    {
+      "key": "Shortcut.Reserved",
+      "field": "ShortcutReserved",
+      "scope": "Scout.App",
+      "es-MX": "{0} ya tiene un uso fijo. Elige otra.",
+      "en-US": "{0} already has a fixed use. Choose another one."
+    },
+    {
+      "key": "Shortcut.WritesSymbols",
+      "field": "ShortcutWritesSymbols",
+      "scope": "Scout.App",
+      "es-MX": "Ctrl Alt con una letra escribe símbolos, como @. Elige otra.",
+      "en-US": "Ctrl Alt with a letter writes symbols, such as @. Choose another one."
+    },
+    {
+      "key": "Shortcut.Unsupported",
+      "field": "ShortcutUnsupported",
+      "scope": "Scout.App",
+      "es-MX": "Usa una letra, un número, Espacio, Enter o F1 a F12.",
+      "en-US": "Use a letter, a number, Space, Enter or F1 to F12."
+    },
+    {
+      "key": "Shortcut.TakesFromOthers",
+      "field": "ShortcutTakesFromOthers",
+      "scope": "Scout.App",
+      "es-MX": "{0} dejará de servir en tus otros programas. Con Mayús no se la quitas a casi ninguno.",
+      "en-US": "{0} will stop working in your other programs. With Shift, almost none of them loses it."
+    },
+    {
+      "key": "Shortcut.NotEverywhere",
+      "field": "ShortcutNotEverywhere",
+      "scope": "Scout.App",
+      "es-MX": "Para usarlo en todo Windows, ponle Ctrl o Alt con una letra, un número, Espacio o F1 a F11.",
+      "en-US": "To use it in all of Windows, give it Ctrl or Alt with a letter, a number, Space or F1 to F11."
+    },
+    {
+      "key": "Shortcut.Busy",
+      "field": "ShortcutBusy",
+      "scope": "Scout.App",
+      "es-MX": "Otra aplicación ya usa {0}. Con Scout abierto sí responde.",
+      "en-US": "Another application already uses {0}. It still answers with Scout open."
+    },
+    {
+      "key": "Group.InScout",
+      "field": "GroupInScout",
+      "scope": "Scout.App",
+      "es-MX": "Con Scout abierto",
+      "en-US": "With Scout open"
+    },
+    {
+      "key": "Group.OnResult",
+      "field": "GroupOnResult",
+      "scope": "Scout.App",
+      "es-MX": "Con un resultado elegido",
+      "en-US": "With a chosen result"
+    },
+    {
+      "key": "Group.MyCommands",
+      "field": "GroupMyCommands",
+      "scope": "Scout.App",
+      "es-MX": "Tus comandos",
+      "en-US": "Your commands"
+    },
+    {
+      "key": "Group.Restore",
+      "field": "GroupRestore",
+      "scope": "Scout.App",
+      "es-MX": "Volver al inicio",
+      "en-US": "Start over"
     }
   ]
 }
