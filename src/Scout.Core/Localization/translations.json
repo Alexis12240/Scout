@@ -10397,8 +10397,8 @@
       "key": "Window.Memory.Hidden",
       "field": "WindowMemoryHidden",
       "scope": "Scout.App",
-      "es-MX": "La última vez con Scout oculto ({4}): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}",
-      "en-US": "Last time with Scout hidden ({4}): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}"
+      "es-MX": "La última vez con Scout oculto ({4}, llevaba {5:F1} min): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}",
+      "en-US": "Last time with Scout hidden ({4}, for {5:F1} min): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}"
     },
     {
       "key": "Backdrop.NotRequested",

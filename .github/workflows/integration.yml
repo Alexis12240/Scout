@@ -136,6 +136,11 @@ jobs:
         if: always()
         timeout-minutes: 4
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --quiet-engine
+      # Abrir Scout solo para mirar un documento: al ocultarlo, el documento sale de la memoria.
+      - name: Seen documents leave the memory
+        if: always()
+        timeout-minutes: 5
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --seen-documents
       # La lista abierta se actualiza sola cuando un archivo cambia, también con resultados por significado.
       - name: Open list follows the files
         if: always()

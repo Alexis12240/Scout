@@ -21,13 +21,28 @@ public static class ForegroundUse
     static readonly TimeSpan Look = TimeSpan.FromMilliseconds(100);
 
     static volatile bool visible;
+    static long hiddenAt = Environment.TickCount64;
+    static long heardAt = -(long)TimeSpan.FromDays(1).TotalMilliseconds;
     static long movedAt = -(long)TimeSpan.FromDays(1).TotalMilliseconds; // Long before the machine was turned on.
 
     /// <summary>The window is on screen. Hidden, nothing it does can be interrupted.</summary>
-    public static bool Visible { get => visible; set => visible = value; }
+    public static bool Visible
+    {
+        get => visible;
+        set { visible = value; if (!value) Volatile.Write(ref hiddenAt, Environment.TickCount64); }
+    }
+
+    /// <summary>When it was last hidden, in the milliseconds of <see cref="Environment.TickCount64"/>.</summary>
+    public static long HiddenAt => Volatile.Read(ref hiddenAt);
 
     /// <summary>Scout itself is moving something, also when nobody touches anything.</summary>
     public static void NoteMovement() => Volatile.Write(ref movedAt, Environment.TickCount64);
+
+    /// <summary>Somebody is talking to Scout. They touch nothing, and the window may not even be in sight.</summary>
+    public static void NoteVoice() => Volatile.Write(ref heardAt, Environment.TickCount64);
+
+    /// <summary>Background work steps aside for the voice too: recognizing it shares the processor and the disk with the index.</summary>
+    internal static bool Attending => Active || TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref heardAt)) < Linger;
 
     public static bool Active => Decide(visible, SinceInput, TimeSpan.FromMilliseconds(Environment.TickCount64 - Volatile.Read(ref movedAt)));
 
@@ -50,8 +65,8 @@ public static class ForegroundUse
     }
 
     /// <summary>Waits until Scout is left alone, or for the longest time that the power allows.</summary>
-    public static Task WaitAsync(CancellationToken token) => !Active ? WaitAsync(static () => false, default, token)
-        : WaitAsync(() => Active, ResourceGovernor.OnBattery ? LongestWaitOnBattery : LongestWait, token);
+    public static Task WaitAsync(CancellationToken token) => !Attending ? WaitAsync(static () => false, default, token)
+        : WaitAsync(static () => Attending, ResourceGovernor.OnBattery ? LongestWaitOnBattery : LongestWait, token);
 
     internal static async Task WaitAsync(Func<bool> active, TimeSpan longest, CancellationToken token)
     {

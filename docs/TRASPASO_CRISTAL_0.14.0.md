@@ -510,6 +510,13 @@ El informe de Alexis con la f20a3e5 da 438 MB de memoria propia a la ventana con
 - El informe de Estado dice ahora de qué se compone, en ese momento y la última vez con Scout oculto (`WindowMemory`). Con el siguiente informe de la laptop se sabe qué parte hay que bajar.
 - Prueba: `--quiet-engine`.
 
+### Lo que se suelta al ocultar y la voz primero (30 de diciembre): en `feature/cristal-memoria-al-ocultar-2`, sin unir y sin verse en la laptop
+
+- Los PDF vistos (hasta 64 MB) solo se soltaban si además se había buscado por significado. Ahora salen un minuto después de ocultar Scout, siempre (`ReleaseSeenDocuments`).
+- Leer archivos y calcular significado cedían el paso al teclado y al ratón, no a la voz: quien habla no toca nada. Ahora esperan mientras se comprueba «Hey Scout» y mientras se dicta (`ForegroundUse.NoteVoice`), hasta 20 s, o 3 min con batería. Lo que se prepara para la voz no espera.
+- El informe de Estado dice cuántos minutos llevaba oculto Scout al medir su memoria.
+- Pruebas: `--seen-documents` y Scheduling.
+
 ### Borrar o mover un archivo que Scout está leyendo (29 de diciembre): en `feature/cristal-lectura-sin-bloqueo`, sin unir y sin verse en la laptop
 
 - Al leer el texto de un archivo o calcular su huella, Scout lo abría sin permitir borrarlo, moverlo ni guardar otro encima. En un audio duraba toda la transcripción. Ahora lo permite (`FileShare.Delete`). Escribir dentro sigue esperando, para no leer media versión.
