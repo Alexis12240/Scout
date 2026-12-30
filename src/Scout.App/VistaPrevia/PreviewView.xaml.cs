@@ -323,7 +323,8 @@ public partial class PreviewView : UserControl, IDisposable
         shownQuery = query;
         ShowFact("");
         loading.Start();
-        var ext = Path.GetExtension(hit.Path).ToLowerInvariant();
+        // A document with macros, or a template, is drawn as the usual one.
+        var ext = DocumentKinds.Usual(Path.GetExtension(hit.Path));
         try
         {
             if (hit.Kind == HitKinds.Folder)
@@ -387,7 +388,7 @@ public partial class PreviewView : UserControl, IDisposable
                 }
                 return;
             }
-            if (SearchQuery.IsCode(hit.Path) || PreviewTextExtensions.Contains(ext))
+            if (SearchQuery.IsCode(hit.Path) || PreviewTextExtensions.Contains(ext) || DocumentKinds.ShownAsText(hit.Path))
             {
                 string content = await ReadPreviewContentAsync(hit.Path, ext, store, cancellation.Token);
                 if (cancellation.IsCancellationRequested) return;

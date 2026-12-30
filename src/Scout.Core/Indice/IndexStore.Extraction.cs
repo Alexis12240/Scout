@@ -601,7 +601,7 @@ public sealed partial class IndexStore
         ExtractionCoverage.Skipped => content.Reason is "asr_disabled" or "ocr_disabled"
             or "no_audio_stream" or "no_speech_or_no_text" or "no_speech"
             or "format_unsupported" or "file_limit" or "pixel_limit"
-            or "pdf_encrypted" or "office_entry_limit" or "source_malformed",
+            or "pdf_encrypted" or "document_encrypted" or "office_entry_limit" or "source_malformed",
         ExtractionCoverage.Unsupported => true,
         ExtractionCoverage.Partial => content.Reason == "timeline_managed",
         _ => false

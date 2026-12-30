@@ -23,6 +23,8 @@ public partial class PreviewView
         var extraction = await Task.Run(() => ContentReader.ReadDetailed(path, token), token);
         if (!string.IsNullOrEmpty(extraction.Text)) return extraction.Text;
 
+        // The bytes of these say nothing to anyone.
+        if (ext is ".rtf" or ".epub" or ".ods" or ".odp" or ".msg" or ".eml") return "";
         if (extraction.Coverage == ExtractionCoverage.Unsupported || (extraction.Coverage == ExtractionCoverage.Skipped && ext is not (".docx" or ".odt" or ".ipynb")))
             return await Task.Run(() => ReadBoundedTextFallback(path, token), token);
 

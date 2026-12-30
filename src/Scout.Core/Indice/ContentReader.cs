@@ -45,7 +45,8 @@ public static class ContentReader
             || extension.Equals(".odt", StringComparison.OrdinalIgnoreCase)
             || extension.Equals(".pptx", StringComparison.OrdinalIgnoreCase)
             || extension.Equals(".xlsx", StringComparison.OrdinalIgnoreCase)
-            || TextExtensionsSpan.Contains(extension);
+            || TextExtensionsSpan.Contains(extension)
+            || DocumentKinds.IsText(extension.ToString()) || DocumentKinds.IsContainer(extension.ToString()) || DocumentKinds.IsAdded(extension.ToString());
     }
     public const long MaxFileBytes = 25 * 1024 * 1024;
     public const int MaxTextChars = 500_000;
@@ -100,14 +101,9 @@ public static class ContentReader
         {
             return 2;
         }
-        if (ext.Equals(".docx", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".odt", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".pptx", StringComparison.OrdinalIgnoreCase)
-            || ext.Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
-        {
-            return 1;
-        }
-        return 0;
+        // Word also has its headers, notes and comments since version 2.
+        string usual = DocumentKinds.Usual(ext.ToString());
+        return usual == ".docx" ? 2 : usual is ".odt" or ".pptx" or ".xlsx" || DocumentKinds.IsAdded(usual) || DocumentKinds.IsText(usual) ? 1 : 0;
     }
 
     public static string Read(string path) => ReadDetailed(path).Text;
@@ -134,7 +130,7 @@ public static class ContentReader
         verifiedContent = null;
         token.ThrowIfCancellationRequested();
         var file = new FileInfo(path);
-        ReadOnlySpan<char> extension = Path.GetExtension(path.AsSpan());
+        string extension = DocumentKinds.Usual(Path.GetExtension(path));
         bool isPdf = extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase);
         bool isHtml = !isPdf && (extension.Equals(".html", StringComparison.OrdinalIgnoreCase) || extension.Equals(".htm", StringComparison.OrdinalIgnoreCase));
         bool isNotebook = !isPdf && !isHtml && extension.Equals(".ipynb", StringComparison.OrdinalIgnoreCase);
@@ -143,7 +139,8 @@ public static class ContentReader
         bool isPptx = !isPdf && !isHtml && !isNotebook && !isDocx && !isOdt && extension.Equals(".pptx", StringComparison.OrdinalIgnoreCase);
         bool isXlsx = !isPdf && !isHtml && !isNotebook && !isDocx && !isOdt && !isPptx && extension.Equals(".xlsx", StringComparison.OrdinalIgnoreCase);
         bool isOffice = isDocx || isOdt || isPptx || isXlsx;
-        string profile = isPdf ? "pdf-geometric-v1" : isHtml ? "html-passive-v2" : isOffice ? "office-xml-v1" : "text-utf8-bom-v0";
+        string profile = isPdf ? "pdf-geometric-v1" : isHtml ? "html-passive-v2" : isOffice || extension is ".ods" or ".odp" ? "office-xml-v1"
+            : extension is ".doc" or ".xls" or ".ppt" or ".msg" ? "office-binary-v1" : extension is ".rtf" or ".epub" or ".eml" ? extension[1..] + "-v1" : "text-utf8-bom-v0";
         // A digital PDF stays at its native text profile when OCR is configured.
         // The optional OCR fallback returns its own distinct media version.
         int version = isPdf ? 1 : CurrentVersion(path, optionalVersion);
@@ -159,7 +156,7 @@ public static class ContentReader
             return new(text, profile, version, partial ? ExtractionCoverage.Partial : ExtractionCoverage.Complete, reason,
                 [new(kind, 0, text.Length, FirstLine: lastLine.HasValue ? 1 : null, LastLine: lastLine)]);
         }
-        if (file.Length > MaxFileBytes)
+        if (file.Length > DocumentKinds.Limit(path))
         {
             return Empty(ExtractionCoverage.Skipped, "file_limit");
         }
@@ -193,7 +190,7 @@ public static class ContentReader
             var (notebookText, partialNotebook) = ExtractNotebookText(source, MaxTextChars, token);
             return Text(notebookText, "text_lines", partialNotebook, partialNotebook ? "char_limit" : "");
         }
-        if (TextExtensionsSpan.Contains(extension))
+        if (TextExtensions.Contains(extension) || DocumentKinds.IsText(extension))
         {
             var (text, partial, isBinary) = ReadTextWithFallback(path, openSource, computeContentProof, securityScope, file.Length, MaxTextChars, out verifiedContent, token);
             if (isBinary)
@@ -294,6 +291,7 @@ public static class ContentReader
             var (text, partial) = isDocx
                 ? ExtractDocxText(entry, MaxTextChars, token)
                 : ExtractOdtText(entry, MaxTextChars, token);
+            if (isDocx && !partial) (text, partial) = WithDocxMargins(zip, text, token);
             return Text(text, "office_document", partial, partial ? "char_limit" : "");
         }
         if (isPptx)
@@ -303,6 +301,10 @@ public static class ContentReader
         if (isXlsx)
         {
             return ExtractXlsx(path, profile, version, token);
+        }
+        if (DocumentKinds.IsAdded(extension))
+        {
+            return ReadAdded(path, extension, profile, version, token);
         }
         if ((MediaFormats.IsImage(path) || MediaFormats.IsAudioVideo(path)) && optionalReader is { } mediaReader && mediaReader(path, token) is { } mediaResult)
             return mediaResult;
@@ -821,10 +823,109 @@ public static class ContentReader
         return FinalizeBounded(output, maxChars, partial);
     }
 
-    static (string Text, bool Partial) ExtractOdtText(ZipArchiveEntry entry, int maxChars, CancellationToken token)
+    /// <summary>What a Word document says outside its body. The header of each section is usually the same one, said once.</summary>
+    static (string Text, bool Partial) WithDocxMargins(ZipArchive zip, string body, CancellationToken token)
+    {
+        var output = new BoundedText(MaxTextChars);
+        output.Append(body);
+        var said = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string part in new[] { "footnotes", "endnotes", "comments", "header", "footer" })
+            foreach (var entry in zip.Entries.Where(entry => IsPart(entry.FullName, part)).OrderBy(entry => entry.FullName, StringComparer.OrdinalIgnoreCase).Take(64))
+            {
+                if (output.Full) return (output.ToString(), true);
+                if (entry.Length > OfficeXmlHelpers.MaxDocumentXmlBytes) { output.Cut(); continue; }
+                string text;
+                bool cut;
+                // The body is already read: a damaged note does not hide it.
+                try { (text, cut) = ExtractDocxText(entry, MaxTextChars, token); }
+                catch (InvalidDataException) { continue; }
+                if (string.IsNullOrWhiteSpace(text) || !said.Add(text.Trim())) continue;
+                output.Line();
+                output.Append(text.Trim('\n'));
+                if (cut) output.Cut();
+            }
+        return (output.ToString(), output.Full);
+
+        static bool IsPart(string name, string part)
+        {
+            const string Folder = "word/";
+            name = name.Replace('\\', '/');
+            if (!name.StartsWith(Folder + part, StringComparison.OrdinalIgnoreCase) || !name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)) return false;
+            return name.AsSpan(Folder.Length + part.Length, name.Length - Folder.Length - part.Length - 4).IndexOfAnyExceptInRange('0', '9') < 0;
+        }
+    }
+
+    /// <summary>The kinds of document in <see cref="DocumentKinds"/> that need their own reader.</summary>
+    static ContentExtraction ReadAdded(string path, string kind, string profile, int version, CancellationToken token)
+    {
+        var units = new List<ExtractionUnit>();
+        int pages = 0;
+        ContentExtraction Nothing(ExtractionCoverage coverage, string reason) => new("", profile, version, coverage, reason, []);
+        try
+        {
+            BoundedText output;
+            if (kind is ".ods" or ".odp" or ".epub")
+            {
+                using var zip = SharedFile.OpenZip(path);
+                if (kind == ".epub") output = BookText.Extract(zip, MaxTextChars, token);
+                else
+                {
+                    var entry = OfficeXmlHelpers.FindEntry(zip, "content.xml");
+                    if (entry is null) return Nothing(ExtractionCoverage.Empty, "office_entry_missing");
+                    if (entry.Length > OfficeXmlHelpers.MaxWorkbookXmlBytes) return Nothing(ExtractionCoverage.Skipped, "office_entry_limit");
+                    var (text, cut) = ExtractOdtText(entry, MaxTextChars, token, drawings: kind == ".odp");
+                    output = new(MaxTextChars);
+                    output.Append(text);
+                    if (cut) output.Cut();
+                }
+            }
+            else if (kind is ".rtf" or ".eml")
+            {
+                byte[] bytes = SharedFile.ReadAllBytes(path);
+                output = kind == ".rtf" ? RtfText.Extract(bytes, MaxTextChars, token) : MailText.Extract(bytes, MaxTextChars, token);
+            }
+            else
+            {
+                using var file = SharedFile.Open(path);
+                Span<byte> start = stackalloc byte[8];
+                int read = file.ReadAtLeast(start, 8, throwOnEndOfStream: false);
+                // Some programs save rich text with the name of Word.
+                if (kind == ".doc" && start[..read].StartsWith("{\\rtf"u8))
+                {
+                    if (file.Length > MaxFileBytes) return Nothing(ExtractionCoverage.Skipped, "file_limit");
+                    output = RtfText.Extract(SharedFile.ReadAllBytes(path), MaxTextChars, token);
+                }
+                else
+                {
+                    using var compound = new CompoundFile(file);
+                    output = kind switch
+                    {
+                        ".doc" => OldOfficeText.Word(compound, MaxTextChars, token),
+                        ".xls" => OldOfficeText.Excel(compound, MaxTextChars, units, token),
+                        ".ppt" => OldOfficeText.PowerPoint(compound, MaxTextChars, units, out pages, token),
+                        _ => OldOfficeText.Outlook(compound, MaxTextChars, token)
+                    };
+                }
+            }
+            token.ThrowIfCancellationRequested();
+            string found = output.ToString();
+            if (string.IsNullOrWhiteSpace(found)) return Nothing(output.Full ? ExtractionCoverage.Partial : ExtractionCoverage.Empty, output.Full ? "char_limit" : "no_text");
+            if (units.Count == 0) units.Add(new("office_document", 0, found.Length));
+            return new(found, profile, version, output.Full ? ExtractionCoverage.Partial : ExtractionCoverage.Complete, output.Full ? "char_limit" : "", units, pages, pages);
+        }
+        catch (DocumentLimitException) { return Nothing(ExtractionCoverage.Skipped, "office_entry_limit"); }
+        catch (DocumentLockedException) { return Nothing(ExtractionCoverage.Skipped, "document_encrypted"); }
+        // Every length in these files comes from the file itself.
+        catch (Exception error) when (error is ArgumentException or OverflowException or IndexOutOfRangeException or FormatException)
+        {
+            throw new InvalidDataException("Documento inválido.", error);
+        }
+    }
+
+    static (string Text, bool Partial) ExtractOdtText(ZipArchiveEntry entry, int maxChars, CancellationToken token, bool drawings = false)
     {
         using var stream = entry.Open();
-        using var xml = XmlReader.Create(stream, OfficeXmlHelpers.CreateXmlSettings(OfficeXmlHelpers.MaxDocumentXmlBytes));
+        using var xml = XmlReader.Create(stream, OfficeXmlHelpers.CreateXmlSettings(OfficeXmlHelpers.MaxWorkbookXmlBytes));
         var output = new StringBuilder(Math.Min(65536, maxChars));
         var textContainerStack = new Stack<bool>(16);
         int paragraphDepth = 0;
@@ -889,7 +990,8 @@ public static class ContentReader
                             if (!xml.IsEmptyElement) skipDepth++;
                             break;
                         }
-                        if (OfficeXmlHelpers.IsOdtSkippedElement(xml.LocalName))
+                        // In a presentation all the text is inside frames and shapes.
+                        if (OfficeXmlHelpers.IsOdtSkippedElement(xml.LocalName) && !(drawings && xml.LocalName is "frame" or "custom-shape" or "g"))
                         {
                             if (!xml.IsEmptyElement) skipDepth = 1;
                             break;
@@ -1249,7 +1351,7 @@ public sealed class ContentReaderSnapshot
     { ArgumentNullException.ThrowIfNull(read);ArgumentNullException.ThrowIfNull(version);ArgumentNullException.ThrowIfNull(readWithProof);this.read=read;this.version=version;this.readWithProof=readWithProof;this.hasMediaReader=hasMediaReader;IsCapturedDefault=true; }
     internal bool ShouldOpenSourceStream(IndexedDocument doc)
     {
-        if (doc.Bytes > ContentReader.MaxFileBytes) return false;
+        if (doc.Bytes > DocumentKinds.Limit(doc.Path)) return false;
         if (ContentReader.SupportsNonMediaExtraction(doc.Path)) return true;
         return hasMediaReader && (MediaFormats.IsImage(doc.Path) || MediaFormats.IsAudioVideo(doc.Path));
     }

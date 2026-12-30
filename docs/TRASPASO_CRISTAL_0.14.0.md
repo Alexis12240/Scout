@@ -629,6 +629,14 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 - **Aprender qué se abre** (`QueryAffinityStore`): viene encendido (`QueryLearningEnabled`) y se enciende una vez en los perfiles que ya existían; quien lo apague después lo conserva apagado (`LearningVersion`). Antes se olvidaba en cuanto cambiaba el contenido del archivo, y nunca subía más de dos lugares. Ahora sigue al archivo aunque se edite, y a la tercera vez abierto con la misma búsqueda sube hasta donde lo dejan el nombre exacto, la frase exacta o tener todas las palabras. Se apaga y se borra en Ajustes, Búsqueda. Solo archivos; las aplicaciones ya se ordenan por uso.
 - **Fechas:** «archivos de hoy», «ayer», «esta semana» y `fecha:` usaban el día de UTC, que en México cambia a las seis de la tarde: desde esa hora, «hoy» dejaba fuera lo hecho durante el día. `SearchQuery.Parse` usa ahora los días de la zona del usuario.
 
+## Más documentos por dentro
+
+- **Qué se lee** (`DocumentKinds.cs`): Word, Excel y PowerPoint 97-2003, los que llevan macros o son plantilla, RTF, hojas y presentaciones de LibreOffice, libros EPUB, correos `.eml`, `.msg` y `.mht`, subtítulos, contactos, calendarios y más textos y código. Los lectores están en `Documentos/`: `CompoundFile`, `OldOfficeText`, `RtfText`, `MailText` y `BookText`, sin bibliotecas nuevas. No se leen `.xlsb` ni los que tienen contraseña (`document_encrypted`).
+- **Word** añade sus notas, comentarios, encabezados y pies al final del texto. Por eso `.docx` pasa a la versión 2 y los que ya estaban se leen otra vez, poco a poco. Ningún otro formato que ya se leía se repite.
+- **Archivos grandes:** Office, LibreOffice y EPUB se leen hasta 200 MB, porque solo se abren sus palabras. Los que una versión anterior dejó fuera por pesar más de 25 MB se piden una sola vez (`ReadLargeOfficeOnce`, esquema 14002).
+- **Vista previa:** los de macros y plantillas se dibujan como los normales; lo demás, como texto. Los `.doc`, `.xls` y `.ppt` siguen usando la vista de Windows cuando hay Office.
+- **Pruebas:** `MoreDocumentChecks.cs`, con muestras en `tests/fixtures`. Además se dañaron al azar unas 280,000 copias de ocho muestras: ninguna cerró el lector ni tardó más de 50 ms. Falta probarlo con archivos hechos por Office y en la laptop.
+
 ## Pendientes, en orden
 
 1. **Que Alexis vea en su pantalla la etapa 1** (tabla de arriba) y lo corregido después de `7eb1ba8`:
