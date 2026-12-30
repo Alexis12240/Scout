@@ -114,6 +114,29 @@ internal static partial class Program
         var racingAdapter=new NativeSemanticEngineAdapter(Options("LlamaCpp","CPU"),_=>Task.FromResult(cpuRuntime),o=>{var b=new FakeBackend("native-device-independent",o.Device){StartupEntered=startupEntered,StartupWait=releaseStartup};racingBackends.Add(b);return b;});using var racingSession=new SemanticEngineSession(Options("LlamaCpp","CPU"),directory,racingAdapter);var racingInfo=racingSession.Info(default);await startupEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));racingSession.Dispose();releaseStartup.SetResult();try{await racingInfo;}catch(OperationCanceledException){}catch(ObjectDisposedException){}
         await racingSession.DisposeAsync();
         Check(racingBackends.Where(b=>b.Starts==1).All(b=>b.Disposed),"A backend completing initialization after session disposal is still disposed and never attached");
+        {
+            // Typing cancels each query. The model start it asked for goes on, and the last query gets that same start.
+            var typingEntered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);var releaseTyping=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);var typingBackends=new List<FakeBackend>();
+            var typingAdapter=new NativeSemanticEngineAdapter(Options("LlamaCpp","CPU"),_=>Task.FromResult(cpuRuntime),o=>{var b=new FakeBackend("native-device-independent",o.Device){StartupEntered=typingEntered,StartupWait=releaseTyping};typingBackends.Add(b);return b;});
+            await using var typing=new SemanticEngineSession(Options("LlamaCpp","CPU"),directory,typingAdapter);
+            for(int key=0;key<4;key++)
+            {
+                using var keystroke=new CancellationTokenSource();var abandoned=typing.InfoForQuery(keystroke.Token);
+                await typingEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));keystroke.Cancel();bool left=false;
+                try{await abandoned.WaitAsync(TimeSpan.FromSeconds(2));}catch(OperationCanceledException){left=true;}
+                Check(left&&typing.RequestActive,"A cancelled query stops waiting at once while the model keeps starting");
+            }
+            string expected=await typing.ExpectedProfile.WaitAsync(TimeSpan.FromSeconds(2));
+            Check(typing.ActiveProfile is null&&typing.StorePath is null&&expected=="native-device-independent","The expected profile is known while the model still loads, without passing for a verified one");
+            var last=typing.InfoForQuery(default);releaseTyping.SetResult();var ready=await last.WaitAsync(TimeSpan.FromSeconds(5));
+            Check(ready.Profile=="native-device-independent"&&typingBackends.Count(b=>b.Starts==1)==1&&typingBackends.Single(b=>b.Starts==1) is {Disposed:false},"Typing several letters while the model loads starts it only once and never discards it");
+            Check(typing.ExpectedStorePath(expected)==typing.StorePath,"The index read ahead is the one the verified session uses");
+        }
+        {
+            var failing=new FakeAdapter("waiting"){Wait=true};var closing=new SemanticEngineSession(Options("LlamaCpp"),directory,failing);var waitingQuery=closing.InfoForQuery(default);
+            await closing.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));bool stopped=false;try{await waitingQuery.WaitAsync(TimeSpan.FromSeconds(2));}catch(OperationCanceledException){stopped=true;}
+            Check(stopped&&failing.Disposed,"Retiring the session still cancels a model start requested by a query");
+        }
         using(var codeSession=new SemanticEngineSession(Options("LlamaCpp"),directory,new FakeAdapter("code-session")))
         {
             await codeSession.Embed(new[]{"fn connection"},"code",default);
