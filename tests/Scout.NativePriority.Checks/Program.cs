@@ -107,6 +107,8 @@ try
     Check(pump.Health.All(h=>!h.Healthy)&&(await journal.SnapshotAsync(512,[root])).Gaps.Any(g=>g.Reason=="usn-baseline-or-gap"),"journal replacement resets native health and records a coverage gap");
     await MetadataDispatchChecks.Run(directory,root,store,Check);
     await SessionAndDiscoveryChecks.Run(directory,Check);
+    UnverifiedChecks.Rules(Check);
+    await UnverifiedChecks.Run(directory,Check);
     Console.WriteLine($"{checks} native-priority contracts passed; NTFS source is synthetic, live Windows remains pending.");
 }
 finally{SqliteConnection.ClearAllPools();Directory.Delete(directory,true);}

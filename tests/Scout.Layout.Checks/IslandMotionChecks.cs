@@ -12,7 +12,32 @@ internal static class IslandMotionChecks
         Check("results",t=>LiquidIslandMotion.Panel(t,panelRest,730),panelRest);
         CheckReturn("player",(t,c)=>LiquidIslandMotion.Player(t,playerRest,c),playerRest);
         CheckReturn("results",(t,c)=>LiquidIslandMotion.Panel(t,panelRest,730,c),panelRest);
+        CheckCapsule();
         Console.WriteLine("PASS islands: joined until the break, neck thins steadily, one break, continuous in both directions, stretch within the reserved room.");
+    }
+
+    /// <summary>The bar opens out of a capsule and closes into it, always centred, inside the window and with time to be seen.</summary>
+    static void CheckCapsule()
+    {
+        var bar=new Size(710,74);
+        Require(CapsuleMotion.Box(0,bar)==new Rect(318,0,74,74)&&CapsuleMotion.Box(1,bar)==new Rect(0,0,710,74),"capsule: from as wide as it is tall to the whole bar");
+        double before=0;bool full=false;
+        for(int i=1;i<=1000;i++)
+        {
+            double open=CapsuleMotion.Open.At(i*0.001);var box=CapsuleMotion.Box(open,bar);
+            Require(Math.Abs(box.X+box.Width/2-355)<1e-9&&box.X>-10,"capsule: centred, and its bounce stays inside the window");
+            Require(Math.Abs(open-before)<0.02,"capsule: opens without a jump");before=open;
+            if(i==200)full=CapsuleMotion.Content(open)>0.9;
+        }
+        Require(full,"capsule: the text is there after 200 ms");
+        foreach(bool swallows in new[]{false,true})
+        {
+            double end=CapsuleMotion.LeaveSeconds(swallows),hold=swallows?CapsuleMotion.SwallowHold:0;
+            Require(end<=0.30&&CapsuleMotion.LeaveOpacity(end,swallows)==0&&CapsuleMotion.LeaveOpacity(end-0.1,swallows)==1,"capsule: whole until it is small, and gone in time");
+            double left=1-CapsuleMotion.Close.At(end-0.05-hold);
+            Require(CapsuleMotion.Box(left,bar).Width<bar.Width*0.35,"capsule: it is already small when it fades");
+        }
+        Require(CapsuleMotion.SwallowSeconds<CapsuleMotion.LeaveSeconds(true)-0.05,"capsule: the drop is inside before the bar goes");
     }
 
     static void Check(string name,Func<double,IslandPose> pose,Rect rest)
