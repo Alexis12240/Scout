@@ -90,9 +90,13 @@ static class UnverifiedChecks
         string fresh = Path.Combine(root, "Fresh"); Directory.CreateDirectory(fresh); File.WriteAllText(Path.Combine(fresh, "arrival.txt"), "a");
         journal.TryRecord(root, fresh); await Pass(); await Pass();
         check(store.SearchNames("arrival").Count == 1, "a folder that arrives with files inside is swept at once, as before");
-        File.Delete(Path.Combine(work, "old-00.txt")); journal.TryRecord(root, work, true);
+        // The temporary folder's own name can answer for "00", so the file itself is looked for.
+        string gone = Path.Combine(work, "old-00.txt");
+        bool Listed() => store.SearchNames("old-00").Any(hit => hit.Path.Equals(gone, StringComparison.OrdinalIgnoreCase));
+        check(Listed(), "a file is found by its name before it goes");
+        File.Delete(gone); journal.TryRecord(root, work, true);
         for (int i = 0; i < 40; i++) await Pass();
-        check(store.SearchNames("old-00").Count == 0, "a folder whose missing file sent no event of its own is still put right");
+        check(!Listed(), "a folder whose missing file sent no event of its own is still put right");
         File.WriteAllText(Path.Combine(work, "old-01.txt"), "longer text than before"); journal.TryRecord(root, work, true); await Pass();
         check((await journal.SnapshotAsync()).Events.Any(e => e.Path == work), "a folder holding a file the catalog knows by another size is not taken as known");
     }
