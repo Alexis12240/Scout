@@ -72,8 +72,9 @@ static class RegistrationChecks
         string binary=ScmArguments.Binary(NewDirectory);
         check(binary=="\""+NewDirectory+"\\Scout.Ntfs.Service.exe\"","binPath is quoted around a path containing spaces");
         check(ScmArguments.Security(Owner)=="D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;LCRP;;;"+Owner+")","service DACL keeps owner at query-status and start only");
-        check(ScmArguments.Create(Name,binary).SequenceEqual(["create",Name,"binPath=",binary,"start=","auto","DisplayName=",ScmArguments.DisplayName]),
+        check(ScmArguments.Create(Name,binary).SequenceEqual(["create",Name,"binPath=",binary,"start=","demand","DisplayName=",ScmArguments.DisplayName]),
             "create passes binPath as one argument, never re-split by a shell");
+        check(ScmArguments.Configure(Name,binary).TakeLast(2).SequenceEqual(["start=","demand"]),"an update takes away the automatic start of an earlier version");
 
         // Fresh installation.
         var fresh=new FakeScm();

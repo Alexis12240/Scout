@@ -8,9 +8,10 @@ namespace Scout.Ntfs.Service;
 /// Pipe server of the NTFS metadata broker. Each client session is isolated: any
 /// failure it causes ends that session only, is reported to the client by exception
 /// type, and releases its slot. Only failures to accept connections at all surface
-/// to SCM, whose recovery policy restarts the service.
+/// to SCM, whose recovery policy restarts the service. With <paramref name="unused"/>, it
+/// ends well, which restarts nothing, once that long goes by without a client.
 /// </summary>
-internal sealed class BrokerServer(Func<NamedPipeServerStream> createPipe,string owner,Func<string,INtfsChangeSource?> openVolume,TimeSpan? acceptRetryDelay=null)
+internal sealed class BrokerServer(Func<NamedPipeServerStream> createPipe,string owner,Func<string,INtfsChangeSource?> openVolume,TimeSpan? acceptRetryDelay=null,TimeSpan? unused=null)
 {
     internal const int MaxConcurrentClients=2;
     internal const int MaxRequestsPerSession=4096;
@@ -32,6 +33,7 @@ internal sealed class BrokerServer(Func<NamedPipeServerStream> createPipe,string
     {
         var sessions=new List<Task>();
         int acceptFailures=0;
+        lastUse=Environment.TickCount64;
         try
         {
             while(!lifetime.IsCancellationRequested)
@@ -41,7 +43,12 @@ internal sealed class BrokerServer(Func<NamedPipeServerStream> createPipe,string
                 try
                 {
                     pipe=createPipe();
-                    await pipe.WaitForConnectionAsync(lifetime);
+                    if(!await ConnectedAsync(pipe,lifetime))
+                    {
+                        pipe.Dispose();
+                        clients.Release();
+                        return;
+                    }
                 }
                 catch(IOException) when(!lifetime.IsCancellationRequested)
                 {
@@ -76,6 +83,39 @@ internal sealed class BrokerServer(Func<NamedPipeServerStream> createPipe,string
         }
     }
 
+    long lastUse;
+
+    /// <summary>False when nobody has come for so long that the service is not needed.</summary>
+    async Task<bool> ConnectedAsync(NamedPipeServerStream pipe,CancellationToken lifetime)
+    {
+        if(unused is not {} limit)
+        {
+            await pipe.WaitForConnectionAsync(lifetime);
+            return true;
+        }
+        using var leaving=CancellationTokenSource.CreateLinkedTokenSource(lifetime);
+        var connection=pipe.WaitForConnectionAsync(leaving.Token);
+        while(true)
+        {
+            // The same wait goes on: starting another one would lose who arrives in between.
+            long idle=Environment.TickCount64-Interlocked.Read(ref lastUse);
+            bool busy=clients.CurrentCount<MaxConcurrentClients-1;
+            if(!busy&&idle>=limit.TotalMilliseconds)
+            {
+                leaving.Cancel();
+                try{await connection;return true;}
+                catch(OperationCanceledException) when(!lifetime.IsCancellationRequested){return false;}
+            }
+            var wait=busy?limit:limit-TimeSpan.FromMilliseconds(idle);
+            if(await Task.WhenAny(connection,Task.Delay(wait,lifetime))==connection)
+            {
+                await connection;
+                return true;
+            }
+            lifetime.ThrowIfCancellationRequested();
+        }
+    }
+
     Task RunSessionAsync(NamedPipeServerStream pipe,CancellationToken lifetime)
     {
         return Task.Run(async()=>
@@ -87,6 +127,7 @@ internal sealed class BrokerServer(Func<NamedPipeServerStream> createPipe,string
             finally
             {
                 pipe.Dispose();
+                Interlocked.Exchange(ref lastUse,Environment.TickCount64);
                 clients.Release();
             }
         },CancellationToken.None);

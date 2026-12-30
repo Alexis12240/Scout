@@ -14706,6 +14706,13 @@
       "en-US": "Install the reading component"
     },
     {
+      "key": "Disk.ComponentUpdate",
+      "field": "DiskComponentUpdate",
+      "scope": "Scout.App",
+      "es-MX": "Actualizar el componente de lectura",
+      "en-US": "Update the reading component"
+    },
+    {
       "key": "Updates.CheckShort",
       "field": "UpdatesCheckShort",
       "scope": "Scout.App",

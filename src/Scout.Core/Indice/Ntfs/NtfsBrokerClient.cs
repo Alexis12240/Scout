@@ -8,7 +8,12 @@ namespace Scout.Core;
 
 public static class NtfsSources
 {
-    /// <summary>The elevated broker (optional, advanced: MFT enumeration), a volume handle
+    /// <summary>To follow the changes. The standard-user journal goes first: it needs no
+    /// other process, so the service does not have to stay awake for it. Always in the same order: each
+    /// source has its own cursor, and passing from one to another checks every folder again.</summary>
+    public static INtfsChangeSource? TryOpenChanges(string root,out string reason,string[]? scope=null,INtfsCatalogNames? names=null)
+        =>UnprivilegedNtfsJournal.TryOpen(root,names,out reason)??TryOpen(root,out reason,scope,names);
+    /// <summary>To list what is in a disk: the elevated broker (optional, advanced: MFT enumeration), a volume handle
     /// when the process itself is elevated, or the standard-user journal, which needs no
     /// administrator rights at all.</summary>
     public static INtfsChangeSource? TryOpen(string root,out string reason,string[]? scope=null,INtfsCatalogNames? names=null)

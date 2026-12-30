@@ -9,9 +9,11 @@ public static class MftDiscovery
 {
     static readonly SemaphoreSlim discovery = new(1, 1);
     static readonly object serviceGate = new();
-    static string? cachedServiceName;
-    static uint cachedServicePid;
+    static NtfsServiceState? cachedService;
     static long cachedServiceTick;
+    /// <summary>A folder the component could not list is not asked for again and again: each time would start it.</summary>
+    static readonly TimeSpan Rest = TimeSpan.FromMinutes(10);
+    static readonly Dictionary<string, long> resting = new(StringComparer.OrdinalIgnoreCase);
 
     public static bool NeedsContinuation(string root, string cache)
     {
@@ -37,30 +39,74 @@ public static class MftDiscovery
             {
             }
         }
-        return CurrentServiceProcess() != 0;
+        lock (serviceGate)
+        {
+            if (resting.TryGetValue(root, out long since) && Environment.TickCount64 - since < Rest.TotalMilliseconds)
+            {
+                return false;
+            }
+        }
+        // Stopped is how it rests: it is started when there is something to list.
+        return Service() is NtfsServiceState.Running or NtfsServiceState.Stopped;
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    static uint CurrentServiceProcess()
+    static string ServiceName() => NtfsBrokerProtocol.Name(System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value);
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    static NtfsServiceState Service()
     {
         long now = Environment.TickCount64;
         lock (serviceGate)
         {
-            if (cachedServiceName is not null && now - cachedServiceTick < 2000)
+            if (cachedService is { } known && now - cachedServiceTick < 2000)
             {
-                return cachedServicePid;
+                return known;
             }
         }
-        string name = NtfsBrokerProtocol.Name(System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value);
-        uint pid = NtfsBrokerClient.ServiceProcess(name);
+        var state = NtfsBrokerClient.ServiceState(ServiceName());
         lock (serviceGate)
         {
-            cachedServiceName = name;
-            cachedServicePid = pid;
+            cachedService = state;
             cachedServiceTick = now;
         }
-        return pid;
+        return state;
     }
+
+    /// <summary>Whether the component is there. It stops by itself when nobody uses it, so it may have to be started.</summary>
+    static bool Wake(CancellationToken token)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+        var state = Service();
+        if (state == NtfsServiceState.Stopped)
+        {
+            NtfsBrokerClient.StartInstalledService(ServiceName(), token);
+            lock (serviceGate)
+            {
+                cachedService = null;
+            }
+        }
+        return state is NtfsServiceState.Running or NtfsServiceState.Stopped;
+    }
+
+    static void Settle(string root, bool listed)
+    {
+        lock (serviceGate)
+        {
+            if (listed)
+            {
+                resting.Remove(root);
+            }
+            else
+            {
+                resting[root] = Environment.TickCount64;
+            }
+        }
+    }
+
     public static IReadOnlyList<string> Seed(string root,CancellationToken token,out string report,string? cache=null)
     {
         if(!discovery.Wait(0,token)){report="MFT: otra continuación está activa";return [];}
@@ -69,11 +115,12 @@ public static class MftDiscovery
     static IReadOnlyList<string> SeedCore(string root,CancellationToken token,out string report,string? cache)
     {
         report="Win32";
+        bool installed=Wake(token),listed=false;
         using var volume=NtfsSources.TryOpen(root,out report);
-        if(volume is null)return [];
+        if(volume is null){if(installed)Settle(root,false);return [];}
         try
         {
-            if(volume is NtfsBrokerClient&&cache is not null)return ScopedMftDiscovery.Seed(root,volume,cache,token,out report);
+            if(volume is NtfsBrokerClient&&cache is not null){var found=ScopedMftDiscovery.Seed(root,volume,cache,token,out report);listed=true;return found;}
             var rootId=NtfsVolume.DirectoryId(root);if(rootId is null)return [];
             var watch=Stopwatch.StartNew();var records=new List<NtfsRecord>();ulong next=0;
             while(true)
@@ -107,6 +154,13 @@ public static class MftDiscovery
         {
             report = "MFT fallback -> Win32: " + error.GetType().Name;
             return [];
+        }
+        finally
+        {
+            if (installed && !token.IsCancellationRequested)
+            {
+                Settle(root, listed);
+            }
         }
     }
 }

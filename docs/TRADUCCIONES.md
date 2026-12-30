@@ -47,8 +47,8 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 ## 4. Inventario completo sincronizado (`translations.json`)
 
 <!-- BEGIN_TRANSLATION_INDEX -->
-**Total de claves sincronizadas:** 2342 (`es-MX` / `en-US`)  
-- `Scout.App`: 1923 claves
+**Total de claves sincronizadas:** 2343 (`es-MX` / `en-US`)  
+- `Scout.App`: 1924 claves
 - `Scout.Core`: 293 claves
 - `Scout.KeyBridge`: 2 claves
 - `Scout.Setup`: 124 claves
@@ -2155,6 +2155,7 @@ Para mostrarlos en pantalla siempre se pasa por su método `Label(...)` o `Displ
 | `Disk.RepairAction` | `Scout.App` | `DiskRepairAction` | Reparar | Repair |
 | `Disk.Check` | `Scout.App` | `DiskCheck` | Comprobar la lectura del disco | Check disk reading |
 | `Disk.Component` | `Scout.App` | `DiskComponent` | Instalar el componente de lectura | Install the reading component |
+| `Disk.ComponentUpdate` | `Scout.App` | `DiskComponentUpdate` | Actualizar el componente de lectura | Update the reading component |
 | `Updates.CheckShort` | `Scout.App` | `UpdatesCheckShort` | Buscar | Check |
 | `Updates.Yours` | `Scout.App` | `UpdatesYours` | Tienes Scout {0}. | You have Scout {0}. |
 | `Updates.IsOut` | `Scout.App` | `UpdatesIsOut` | Scout {0} está disponible | Scout {0} is available |

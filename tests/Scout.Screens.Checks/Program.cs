@@ -516,13 +516,16 @@ internal static class Program
         page.TechnicalDetails.IsExpanded = true; Pump(500); Draw(window, "status-2-details");
         page.TechnicalDetails.BringIntoView(); page.Technical.BringIntoView(); Pump(300); Draw(window, "status-3-technical");
         page.TechnicalDetails.IsExpanded = false;
-        void Disk(NtfsRuntimeState state, UiString says, UiString? does, bool preparing = false, bool component = false)
+        void Disk(NtfsRuntimeState state, UiString says, UiString? does, bool preparing = false, bool component = false, bool brought = true)
         {
-            StatusDisk.Show(page, new(state, 4, 0, state == NtfsRuntimeState.Ready ? 4 : 0, Service: component ? NtfsServiceState.Running : NtfsServiceState.Missing), preparing);
+            StatusDisk.Show(page, new(state, 4, 0, state == NtfsRuntimeState.Ready ? 4 : 0, Service: component ? NtfsServiceState.Running : NtfsServiceState.Missing, PayloadAvailable: brought), preparing);
             Check(page.DiskHeadline.Text == UiText.Get(says) && (page.DiskAction.Visibility == Visibility.Visible) == (does is not null) && (does is null || Equals(page.DiskAction.Content, UiText.Get(does))), $"status: the disk says how it is and only offers what is missing: {state}");
         }
         Disk(NtfsRuntimeState.Ready, UiStrings.DiskReady, null, component: true); Check(page.DiskComponent.Visibility == Visibility.Collapsed, "status: the component is not offered twice");
         Disk(NtfsRuntimeState.Ready, UiStrings.DiskReady, null); Check(page.DiskComponent.Visibility == Visibility.Visible, "status: without the component it is offered with the technical details");
+        StatusDisk.Show(page, new(NtfsRuntimeState.Ready, 4, 0, 4, Service: NtfsServiceState.Stopped), false); Check(page.DiskComponent.Visibility == Visibility.Collapsed, "status: a component at rest is not offered again");
+        StatusDisk.Show(page, new(NtfsRuntimeState.Ready, 4, 0, 4, Service: NtfsServiceState.Running, AlwaysOn: true, PayloadAvailable: true), false); Check(page.DiskComponent.Visibility == Visibility.Visible && Equals(page.DiskComponent.Content, UiText.Get(UiStrings.DiskComponentUpdate)), "status: one that never closes can be brought up to date");
+        Disk(NtfsRuntimeState.Ready, UiStrings.DiskReady, null, brought: false); Check(page.DiskComponent.Visibility == Visibility.Collapsed, "status: a download that does not bring the component does not offer it");
         Disk(NtfsRuntimeState.NoRoots, UiStrings.DiskNoFolders, null); Disk(NtfsRuntimeState.Compatible, UiStrings.DiskCompatible, null); Disk(NtfsRuntimeState.NotChecked, UiStrings.DiskChecking, null);
         Disk(NtfsRuntimeState.AuthorizationRequired, UiStrings.DiskPreparing, null, preparing: true); Disk(NtfsRuntimeState.Faulted, UiStrings.DiskRepair, UiStrings.DiskRepairAction);
         Disk(NtfsRuntimeState.AuthorizationRequired, UiStrings.DiskMissing, UiStrings.DiskPrepareAction); page.DiskCard.BringIntoView(); Pump(400); Draw(window, "status-4-disk");

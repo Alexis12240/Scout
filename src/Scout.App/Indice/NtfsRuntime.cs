@@ -27,8 +27,14 @@ sealed class WindowsNtfsRuntimeHost : INtfsRuntimeHost
             }
             catch(Exception error)when(error is IOException or UnauthorizedAccessException or ArgumentException){result.Add(new(root,NtfsRootKind.Unavailable));}
         }
-        return new NtfsRuntimeInspection(result,NtfsBrokerClient.ServiceState(ServiceName),File.Exists(Path.Combine(AppContext.BaseDirectory,"ntfs-service","Scout.Ntfs.Service.exe")));
+        return new NtfsRuntimeInspection(result,NtfsBrokerClient.ServiceState(ServiceName),File.Exists(Path.Combine(AppContext.BaseDirectory,"ntfs-service","Scout.Ntfs.Service.exe")),AlwaysOn());
     },token);
+    /// <summary>Automatic, which is how it was installed before.</summary>
+    static bool AlwaysOn()
+    {
+        try{using var service=Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\"+ServiceName);return service?.GetValue("Start") is 2;}
+        catch(Exception error)when(error is IOException or UnauthorizedAccessException or System.Security.SecurityException){return false;}
+    }
     public Task<bool> StartAsync(CancellationToken token)=>Task.Run(()=>NtfsBrokerClient.StartInstalledService(ServiceName,token),token);
     public async Task<bool> ProvisionAsync(CancellationToken token)
     {
@@ -38,7 +44,7 @@ sealed class WindowsNtfsRuntimeHost : INtfsRuntimeHost
         }
         catch(Win32Exception error)when(error.NativeErrorCode==1223){return false;}
     }
-    public Task<IReadOnlyList<NtfsRootHealth>> ProbeAsync(IReadOnlyList<string> roots,CancellationToken token)=>Task.Run<IReadOnlyList<NtfsRootHealth>>(()=>
+    public Task<IReadOnlyList<NtfsRootHealth>> ProbeAsync(IReadOnlyList<string> roots,bool component,CancellationToken token)=>Task.Run<IReadOnlyList<NtfsRootHealth>>(()=>
     {
         var result=new List<NtfsRootHealth>();
         foreach(var selected in roots.GroupBy(Path.GetPathRoot,StringComparer.OrdinalIgnoreCase).SelectMany(g=>g.Chunk(32)))
@@ -46,7 +52,7 @@ sealed class WindowsNtfsRuntimeHost : INtfsRuntimeHost
             token.ThrowIfCancellationRequested();bool healthy=false;string reason="component-unavailable";
             try
             {
-                using var source=(INtfsChangeSource?)NtfsBrokerClient.TryOpen(selected,out reason)??UnprivilegedNtfsJournal.TryOpen(selected[0],null,out reason);
+                using var source=component?(INtfsChangeSource?)NtfsBrokerClient.TryOpen(selected,out reason):UnprivilegedNtfsJournal.TryOpen(selected[0],null,out reason);
                 if(source is not null){_ = source.Query();healthy=true;reason=source is UnprivilegedNtfsJournal?"verified-standard-journal":"verified-journal";}
             }
             catch(Exception error)when(error is IOException or UnauthorizedAccessException){reason=error.GetType().Name;}
