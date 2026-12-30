@@ -29,6 +29,8 @@ internal static partial class Program
         {
             foreach(string name in new[]{"quedando sin espacio.txt","respondas a mi voz.txt"})File.WriteAllText(Path.Combine(library,name),"me estoy quedando sin espacio, quiero que respondas a mi voz");
             await store.IndexMetadataAsync([library],null,CancellationToken.None);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256,CancellationToken.None)>0){}
+            // The window may be reading them already, and it leaves the reading for when nobody is using Scout.
+            Check(await Until(()=>store.SearchContent("quiero que respondas a mi voz").Count(one=>one.Title is "quedando sin espacio.txt" or "respondas a mi voz.txt")==2),"meant: both files are read");
             _=IntentGuess.Default;
 
             const string full="me estoy quedando sin espacio";
