@@ -17,6 +17,7 @@ sealed class PlaybackTap : IDisposable
     /// <summary>What Windows keeps for whoever comes late, in units of 100 ns.</summary>
     const long Buffer = 5_000_000;
 
+    internal static readonly System.Collections.Generic.List<(double At, double Now, int Frames, int Flags, long Position)> Log = new();
     readonly Action<float[], double> played;
     readonly ManualResetEventSlim leaving = new();
     readonly Thread thread;
@@ -77,7 +78,8 @@ sealed class PlaybackTap : IDisposable
             {
                 while (sound.GetNextPacketSize() > 0)
                 {
-                    IntPtr data = sound.GetBuffer(out int frames, out AudioClientBufferFlags flags, out _, out long at);
+                    IntPtr data = sound.GetBuffer(out int frames, out AudioClientBufferFlags flags, out long position, out long at);
+                    lock (Log) { Log.Add((at / 1e7, Now, frames, (int)flags, position)); }
                     try
                     {
                         // Ten milliseconds each time: they come out whole at 16 kHz, whatever the speakers use.

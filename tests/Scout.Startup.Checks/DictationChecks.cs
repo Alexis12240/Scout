@@ -207,6 +207,9 @@ internal static partial class Program
         ScoutSettings.ConfigureDataDirectory(Path.Combine(home,"datos"));
         double seconds=ReadWave(wave).Length/16000d;
         async Task Play(){using var player=new System.Media.SoundPlayer(wave);player.Play();await Task.Delay(TimeSpan.FromSeconds(seconds+1));}
+        for(int run=0;run<38;run++)await Lost(run,seconds,Play);
+        throw new Exception("measured");
+#pragma warning disable CS0162
         var original=Spectrum(ReadWave(wave));
         var plain=new List<byte>();
         using(var raw=new NAudio.CoreAudioApi.WasapiCapture())
@@ -260,6 +263,53 @@ internal static partial class Program
             Console.WriteLine($"{name}: {same:0.000}");
             Check(same>=least,$"microphone sound: {name} is the voice that was spoken");
         }
+    }
+
+    static async Task Lost(int run,double seconds,Func<Task> play)
+    {
+        const int Rate=16000;
+        var known=new PlaybackCanceller();lock(PlaybackTap.Log)PlaybackTap.Log.Clear();
+        var given=new List<(double At,double Now,float[] Sound)>();var mic=new List<float>();var clean=new List<float>();var heardAt=new List<(double Now,int Until)>();
+        double from=PlaybackTap.Now;
+        using var done=new CancellationTokenSource();
+        for(int i=0;i<Environment.ProcessorCount;i++)new Thread(()=>{while(!done.IsCancellationRequested)Thread.SpinWait(1000);}){IsBackground=true}.Start();
+        using(new PlaybackTap((sound,at)=>{lock(given)given.Add((at,PlaybackTap.Now,(float[])sound.Clone()));known.Play(sound,at);}))
+        using(var raw=new NAudio.CoreAudioApi.WasapiCapture())
+        {
+            raw.DataAvailable+=(_,e)=>
+            {
+                double now=PlaybackTap.Now;var heard=PcmAudioResampler.ResampleFloat32BytesTo16kMono(e.Buffer.AsSpan(0,e.BytesRecorded),raw.WaveFormat.SampleRate,raw.WaveFormat.Channels);
+                mic.AddRange(heard);heardAt.Add((now,mic.Count));clean.AddRange(known.Hear(heard,now));
+            };
+            raw.StartRecording();await play();await play();raw.StopRecording();
+        }
+        done.Cancel();await Task.Delay(300);
+        double start=heardAt.Min(one=>one.Now-one.Until/(double)Rate);
+        (double At,double Now,float[] Sound)[] pieces;lock(given)pieces=[..given];
+        (double At,double Now,int Frames,int Flags,long Position)[] packets;lock(PlaybackTap.Log)packets=[..PlaybackTap.Log];
+        var line=new float[(int)((seconds*2+8)*Rate)];int out_=0;
+        foreach(var piece in pieces){int at=(int)Math.Round((piece.At-start+1)*Rate);for(int i=0;i<piece.Sound.Length;i++)if(at+i>=0&&at+i<line.Length)line[at+i]=piece.Sound[i];else out_++;}
+        float[] micro=[..mic],left=[..clean];
+        double Loud(float[] sound,int at,int count){double all=0;for(int i=at;i<Math.Min(sound.Length,at+count);i++)all+=sound[i]*sound[i];return all;}
+        var said=new List<string>();int lost=0;
+        for(int half=0;(half+1)*8000<=Math.Min(micro.Length,left.Length);half++)
+        {
+            double was=Loud(micro,half*8000,8000);if(was<1)continue;
+            double less=10*Math.Log10(Math.Max(1e-9,Loud(left,half*8000,8000))/was);if(half>4&&less>-5)lost++;
+            said.Add($"{half}:{less:0}");
+        }
+        Console.WriteLine($"RUN {run} lost {lost} pieces {pieces.Length} packets {packets.Length} outside {out_} flags {string.Join(",",packets.GroupBy(one=>one.Flags).Select(one=>one.Key+"x"+one.Count()))} late {(pieces.Length==0?0:pieces.Max(one=>one.Now-one.At)):0.00} | {string.Join(" ",said)}");
+        if(lost<2&&run>1)return;
+        for(int half=0;(half+1)*8000<=micro.Length;half++)
+        {
+            if(Loud(micro,half*8000,8000)<1)continue;
+            double begin=start+half/2d;int best=0;double like=0;
+            for(int far=-Rate;far<=Rate;far++){double same=0,power=1e-9;int at=half*8000+Rate-far;for(int i=0;i<8000;i+=2)if(at+i>=0&&at+i<line.Length){same+=micro[half*8000+i]*line[at+i];power+=line[at+i]*line[at+i];}same/=Math.Sqrt(power*Loud(micro,half*8000,8000)/2);if(Math.Abs(same)>Math.Abs(like)){like=same;best=far;}}
+            var these=packets.Where(one=>one.At>=begin&&one.At<begin+.5).ToArray();var arrived=pieces.Where(one=>one.At>=begin&&one.At<begin+.5).ToArray();
+            var micros=heardAt.Where(one=>one.Until>=half*8000&&one.Until<(half+1)*8000).Select(one=>one.Now-one.Until/(double)Rate-start).ToArray();
+            Console.WriteLine($"   half {half} heard {best/16d:0.0} ms after played (like {like:0.00}); pieces {arrived.Length} late {(arrived.Length==0?0:arrived.Min(one=>one.Now-one.At)*1000):0}..{(arrived.Length==0?0:arrived.Max(one=>one.Now-one.At)*1000):0} ms; flags {string.Join(",",these.Select(one=>one.Flags).Distinct())}; mic late {(micros.Length==0?0:micros.Min()*1000):0}..{(micros.Length==0?0:micros.Max()*1000):0}");
+        }
+        for(int i=1;i<packets.Length;i++){double gap=(packets[i].At-packets[i-1].At)*1000-packets[i-1].Frames/48d;long moved=packets[i].Position-packets[i-1].Position-packets[i-1].Frames;if(Math.Abs(gap)>3||moved!=0||(packets[i].Flags&5)!=0)Console.WriteLine($"   packet {packets[i].At-start:0.000}: gap {gap:0.0} ms, position {moved}, flags {packets[i].Flags}");}
     }
 
     /// <summary>A program that is in a call: it records and plays until it is closed.</summary>
