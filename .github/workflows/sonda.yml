@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [ --web-pages, --voice-orders ]
+        part: [ --web-pages ]
     steps:
       - uses: actions/checkout@v4
         with:

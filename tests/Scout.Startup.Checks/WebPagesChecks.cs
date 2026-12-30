@@ -265,7 +265,7 @@ internal static partial class Program
             Check(!Fills(),"the page is as large as the panel");
             // The browser only gives the screen to whoever presses in it.
             window.Activate();tabs["scout-front"].Focus();
-            await front.ExecuteScriptAsync("document.body.innerHTML='<h1 style="height:100vh;background:teal">Video</h1>';window.said='';window.drawn=0;const draw=()=>{drawn++;requestAnimationFrame(draw);};draw();for(const kind of ['pointerdown','click','fullscreenchange','fullscreenerror'])addEventListener(kind,()=>said+=kind+' ',true);onclick=()=>document.documentElement.requestFullscreen().then(()=>said+='yes',e=>said+=e);0");
+            await front.ExecuteScriptAsync("document.body.innerHTML='<h1 style=height:100vh;background:teal>Video</h1>';window.said='';window.drawn=0;const draw=()=>{drawn++;requestAnimationFrame(draw);};draw();for(const kind of ['pointerdown','click','fullscreenchange','fullscreenerror'])addEventListener(kind,()=>said+=kind+' ',true);onclick=()=>document.documentElement.requestFullscreen().then(()=>said+='yes',e=>said+=e);0");
             await until(async()=>await front.ExecuteScriptAsync("drawn>5&&performance.getEntriesByType('paint').length>0")=="true","the page in front is drawn",()=>front.ExecuteScriptAsync("drawn+document.visibilityState"));
             // A press of the mouse itself, as the user would.
             GetWindowRect(handle,out var panel);
