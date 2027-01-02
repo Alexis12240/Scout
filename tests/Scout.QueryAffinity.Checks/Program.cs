@@ -24,7 +24,7 @@ try
     Check(!ReferenceEquals(unrelated, hits) && unrelated.SequenceEqual(hits), "zero-affinity fast path returns an independent copy in original order");
     Check(affinity.Reorder("presupuesto",index,[H(0),H(1)]).Select(h=>h.Path).SequenceEqual(new[]{paths[0],paths[1]}),"a remembered path absent from current eligible hits is never inserted");
     for(int i=0;i<20;i++)affinity.RecordSelection("presupuesto",index,paths[3],true);
-    Check(affinity.Reorder("presupuesto",index,[H(0),H(1),H(2),H(3)]).ToList().FindIndex(h=>h.Path==paths[3])>=1,"even repeated selections cannot promote by more than two positions");
+    Check(affinity.Reorder("presupuesto",index,[H(0),H(1),H(2),H(3)]).ToList().FindIndex(h=>h.Path==paths[3])==0,"a file opened again and again for the same search comes first");
     var exact=new[]{H(0,"presupuesto"),H(1),H(3)};
     Check(affinity.Reorder("presupuesto",index,exact).First()==exact[0],"learned preference never crosses an exact-name result");
     var phrase=new[]{H(0,preview:"evidence",phrase:true),H(1),H(3)};
@@ -40,9 +40,9 @@ try
     index.ConfigureAccess([root],[]);
     affinity.Clear();affinity.RecordSelection("revision",index,paths[2],true);
     Sql(index.DatabasePath,"UPDATE files SET content_epoch=content_epoch+1 WHERE name='document-02.txt'");
-    Check(affinity.Reorder("revision",index,hits).SequenceEqual(hits),"same-size same-date epoch change rejects preference belonging to an obsolete source revision");
+    Check(affinity.Reorder("revision",index,hits)[1].Path==paths[2],"a preference survives a change in the contents of its file");
     affinity.RecordSelection("revision",index,paths[2],true);
-    Check(affinity.Reorder("revision",index,hits)[1].Path==paths[2],"opening the newly verified revision can establish its own preference");
+    Check(affinity.Reorder("revision",index,hits)[1].Path==paths[2],"opening the changed file again keeps its preference");
     Sql(database,"UPDATE query_affinity SET file_id='recycled-native-id' WHERE query='REVISION'");
     Check(affinity.Reorder("revision",index,hits).SequenceEqual(hits),"a mismatched physical instance cannot inherit a preference through its reused path");
     affinity.RecordSelection("scope",index,paths[2],true);

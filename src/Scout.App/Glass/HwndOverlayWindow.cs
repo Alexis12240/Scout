@@ -6,6 +6,13 @@ using System.Windows.Media;
 
 namespace Scout.Glass;
 
+/// <summary>A window whose glass must not read the pages over it as part of the desktop.</summary>
+internal interface IPageHolder
+{
+    /// <summary>One of its windows with a page has just been created.</summary>
+    void FollowPages();
+}
+
 /// <summary>
 /// Lightweight non-layered owned <see cref="Window"/> that hosts an <see cref="HwndHost"/> control
 /// (such as <c>WebView2</c> or <c>ShellPreviewHost</c>) pixel-for-pixel over a target
@@ -19,12 +26,16 @@ public sealed class HwndOverlayWindow : Window, IDisposable
 
     const int DwmwaWindowCornerPreference = 33;
     const int DwmwaBorderColor = 34;
+    const int DwmwcpDoNotRound = 1;
     const int DwmwcpRound = 2;
     const int DwmwaColorNone = unchecked((int)0xFFFFFFFE);
 
     const uint SwpNoZOrder = 0x0004;
     const uint SwpNoActivate = 0x0010;
     const uint SwpNoOwnerZOrder = 0x0200;
+
+    static readonly Brush Empty = MakeEmpty();
+    static SolidColorBrush MakeEmpty() { var brush = new SolidColorBrush(Color.FromRgb(32, 32, 34)); brush.Freeze(); return brush; }
 
     readonly Window owner;
     FrameworkElement? targetSlot;
@@ -48,7 +59,8 @@ public sealed class HwndOverlayWindow : Window, IDisposable
         ShowInTaskbar = false;
         ShowActivated = false;
         ResizeMode = ResizeMode.NoResize;
-        Background = Brushes.Transparent;
+        // It cannot be seen through: without a colour of its own it is white until its content draws.
+        Background = Empty;
         WindowStartupLocation = WindowStartupLocation.Manual;
         UseLayoutRounding = true;
         SnapsToDevicePixels = true;
@@ -72,6 +84,18 @@ public sealed class HwndOverlayWindow : Window, IDisposable
 
     /// <summary>The currently tracked target slot inside the owner window, if any.</summary>
     public FrameworkElement? TargetSlot => targetSlot;
+
+    Int32Rect? screen;
+
+    /// <summary>Takes the whole screen given, in its own pixels, or goes back over its slot with null.</summary>
+    public void FillScreen(Int32Rect? whole)
+    {
+        if (disposed || screen.Equals(whole)) return;
+        screen = whole;
+        hasLastBounds = false;
+        if (hwnd != IntPtr.Zero) RoundCorners(hwnd, whole is null);
+        SyncBounds();
+    }
 
     /// <summary>
     /// Attaches <paramref name="content"/> (e.g., <c>WebView2</c> or <c>ShellPreviewHost</c>) to this
@@ -133,11 +157,18 @@ public sealed class HwndOverlayWindow : Window, IDisposable
                 return;
             }
 
+            if (screen is { } whole)
+            {
+                (px, py, pw, ph) = (whole.X, whole.Y, whole.Width, whole.Height);
+            }
+
             TryAttachOwner();
 
-            if (Topmost != owner.Topmost)
+            // Over the taskbar too while it fills the screen.
+            bool above = owner.Topmost || screen is not null;
+            if (Topmost != above)
             {
-                Topmost = owner.Topmost;
+                Topmost = above;
             }
 
             if (!IsVisible)
@@ -149,6 +180,8 @@ public sealed class HwndOverlayWindow : Window, IDisposable
                 Height = dipBounds.Height;
                 Show();
                 hasLastBounds = false;
+                // While it was hidden it did not follow the glass.
+                (owner as IPageHolder)?.FollowPages();
             }
 
             if (hwnd == IntPtr.Zero)
@@ -193,6 +226,11 @@ public sealed class HwndOverlayWindow : Window, IDisposable
     {
         UnsubscribeTargetSlot();
         hasLastBounds = false;
+        if (screen is not null)
+        {
+            screen = null;
+            if (hwnd != IntPtr.Zero) RoundCorners(hwnd, true);
+        }
 
         if (Content is not null)
         {
@@ -243,6 +281,7 @@ public sealed class HwndOverlayWindow : Window, IDisposable
         if (hwnd != IntPtr.Zero)
         {
             ApplyNativeStyles(hwnd);
+            (owner as IPageHolder)?.FollowPages();
         }
     }
 
@@ -371,12 +410,18 @@ public sealed class HwndOverlayWindow : Window, IDisposable
 
         if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
         {
-            int cornerPreference = DwmwcpRound;
-            _ = DwmSetWindowAttribute(handle, DwmwaWindowCornerPreference, ref cornerPreference, sizeof(int));
+            RoundCorners(handle, true);
 
             int borderColor = DwmwaColorNone;
             _ = DwmSetWindowAttribute(handle, DwmwaBorderColor, ref borderColor, sizeof(int));
         }
+    }
+
+    static void RoundCorners(IntPtr handle, bool round)
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) return;
+        int corners = round ? DwmwcpRound : DwmwcpDoNotRound;
+        _ = DwmSetWindowAttribute(handle, DwmwaWindowCornerPreference, ref corners, sizeof(int));
     }
 
     static nint GetWindowLongPtrCompat(IntPtr hWnd, int nIndex) =>

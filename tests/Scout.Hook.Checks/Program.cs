@@ -48,6 +48,28 @@ internal static class Program
    if(key.ProcessKey(0x5B,true,true)||key.ProcessKey(0x5B,false)||taps!=2)throw new Exception("Win with an existing modifier must pass unchanged.");
    Console.WriteLine("PASS lone Win down/up and repeats withheld without input; Win+E replay order and physical releases preserved.");
   }
+  {
+   int opened=0,replays=0;var steps=new List<Scout.Core.WindowsHold>();
+   using var key=new Scout.WindowsKey(()=>opened++,_=>replays++,step=>{lock(steps)steps.Add(step);});
+   int Count(){lock(steps)return steps.Count;}
+   bool Wait(int count){for(int turn=0;turn<150&&Count()<count;turn++)Thread.Sleep(10);return Count()==count;}
+   key.ProcessKey(0x5B,true);Thread.Sleep(200);key.ProcessKey(0x5B,false);Thread.Sleep(500);
+   if(opened!=1||Count()!=0)throw new Exception("A tap of 200 ms must open Scout and never listen.");
+   var watch=System.Diagnostics.Stopwatch.StartNew();
+   key.ProcessKey(0x5B,true);
+   for(int turn=0;turn<10&&Count()==0;turn++){Thread.Sleep(33);key.ProcessKey(0x5B,true);}
+   if(!Wait(1)||steps[0]!=Scout.Core.WindowsHold.Started)throw new Exception("The held key must listen while its repeats arrive.");
+   long started=watch.ElapsedMilliseconds;
+   key.ProcessKey(0x5B,false);
+   if(!Wait(2)||steps[1]!=Scout.Core.WindowsHold.Released||opened!=1||replays!=0)throw new Exception("Letting the held key go must not open Scout nor reach Windows.");
+   if(started<350)throw new Exception($"The key was taken as held after {started} ms.");
+   key.ProcessKey(0x5B,true);if(!Wait(3))throw new Exception("The key can be held again.");
+   key.ProcessKey(0x45,true);key.ProcessKey(0x45,false);key.ProcessKey(0x5B,false);
+   if(!Wait(4)||steps[3]!=Scout.Core.WindowsHold.Broken||replays!=1||opened!=1)throw new Exception("Win+E pressed slowly must reach Windows and stop the listening.");
+   key.ProcessKey(0x5B,true);key.ProcessKey(0x45,true);Thread.Sleep(600);key.ProcessKey(0x45,false);key.ProcessKey(0x5B,false);
+   if(Count()!=4||replays!=2)throw new Exception("A shortcut of Windows must never listen, however long it is held.");
+   Console.WriteLine($"PASS held Windows key: listens after {started} ms, ends when let go, and taps and Win+E stay as they were.");
+  }
   int requests=0;
   using(var key=new Scout.WindowsKey(()=>requests++,_=>throw new InvalidOperationException("controlled replay failure")))
   {

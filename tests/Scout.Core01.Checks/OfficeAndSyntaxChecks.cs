@@ -45,11 +45,11 @@ static class OfficeAndSyntaxChecks
     static void VerifyFormatVersions(Action<bool, string> check)
     {
         check(
-            ContentReader.CurrentVersion("doc.docx") == 1
+            ContentReader.CurrentVersion("doc.docx") == 2
             && ContentReader.CurrentVersion("doc.odt") == 1
             && ContentReader.CurrentVersion("deck.pptx") == 1
             && ContentReader.CurrentVersion("sheet.xlsx") == 1,
-            "Office formats (.docx/.odt/.pptx/.xlsx) advance selectively to version 1");
+            "Word (.docx) advances alone to version 2, and .odt/.pptx/.xlsx stay at 1");
         check(
             ContentReader.CurrentVersion("note.txt") == 0
             && ContentReader.CurrentVersion("readme.md") == 0
@@ -169,7 +169,7 @@ static class OfficeAndSyntaxChecks
         var extraction = ContentReader.ReadDetailed(docxPath);
         check(
             extraction.Coverage == ExtractionCoverage.Complete
-            && extraction.BodyVersion == 1
+            && extraction.BodyVersion == 2
             && extraction.ExtractorProfile == "office-xml-v1",
             "DOCX extraction reports complete office-xml-v1 metadata");
         check(

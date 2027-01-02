@@ -18,7 +18,7 @@ internal static class Program
   foreach(var source in resources.Descendants().Attributes("Source"))source.Value=new Uri(Path.Combine(root,source.Value)).AbsoluteUri;
   resources.Elements(w+"BitmapImage").Remove();resources.Elements(w+"FontFamily").Single().Remove();
   app.Resources=(ResourceDictionary)XamlReader.Parse(resources.ToString());app.Resources["UiFont"]=new FontFamily(new Uri(Path.Combine(root,"Assets/Fonts/")),"./#Inter");
-  var xml=XDocument.Load(Path.Combine(root,"ActionPanel.xaml"));xml.Root!.Attribute(x+"Class")!.Remove();
+  var xml=XDocument.Load(Path.Combine(root,"Piezas","ActionPanel.xaml"));xml.Root!.Attribute(x+"Class")!.Remove();
   foreach(var attribute in xml.Descendants().Attributes().Where(a=>a.Name.LocalName is "PreviewKeyDown" or "MouseLeftButtonUp" or "TextChanged").ToArray())attribute.Remove();
   var panel=(UserControl)XamlReader.Parse(xml.ToString());panel.MaxHeight=360;
   var heading=(TextBlock)panel.FindName("Heading");heading.Text="Scout · Opciones";
