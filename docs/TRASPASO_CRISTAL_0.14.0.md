@@ -660,6 +660,10 @@ hacía revisar todo, y nada espaciaba esas revisiones.
 - Una carpeta que Windows no deja abrir al usuario no tiene nada en el índice, que se hace listando
   carpetas como ese mismo usuario. `NtfsChangePump` lo pregunta ahora (`Inaccessible`), como ya hacía el
   servicio, y no la cuenta como cambio sin ubicar.
+- De lo borrado, Windows solo dice a un usuario normal en qué carpeta estaba. Un archivo borrado junto a
+  una carpeta elegida (por ejemplo, en la carpeta del usuario) se tomaba por un cambio de la carpeta de
+  arriba y pedía revisar todo: medido en Windows, en las 116 lecturas de 10 minutos. Un archivo no puede
+  ser esa carpeta; una carpeta sin nombre queda como cambio sin ubicar.
 - Una carpeta borrada se recuerda (`buried`): el último apunte de un archivo suyo puede llegar después.
 - Lo que siga sin explicación pide revisar todo, pero con descanso: 5 minutos la primera vez, el doble
   cada una, una hora como mucho (`CatalogRefreshPolicy`, motivo `usn-unresolved-rest`). Un cambio que sí
