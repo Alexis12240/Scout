@@ -113,7 +113,7 @@ internal sealed partial class WebWidgetPage : IDisposable
             if(disposed)return;
             made=await environment.CreateCoreWebView2ControllerAsync(host.Handle);
             if(disposed){made.Close();return;}
-            controller=made;
+            controller=made;browserAt=Since;
             made.DefaultBackgroundColor=Ground;
             Listen(made);
             await PagePermission.Sync(made.CoreWebView2);
@@ -468,6 +468,7 @@ internal sealed partial class WebWidgetPage : IDisposable
     {
         if(disposed)return;
         idle.Stop();nap.Stop();
+        if(!awake)seenAt=System.Diagnostics.Stopwatch.GetTimestamp();
         awake=true;SeeAccount().Observe("web-widget-account");used=DateTime.UtcNow;
         News.Seen();Quote=null;NewsChanged?.Invoke(false);
         Tolerate(()=>{if(controller is not null)controller.IsVisible=true;});
