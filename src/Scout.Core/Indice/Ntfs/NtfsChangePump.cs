@@ -401,6 +401,14 @@ public sealed class NtfsChangePump : IDisposable
                             bool hardLinkChange = (record.Reason & 0x00010000) != 0;
                             bool requiresReconcile = hardLinkChange
                                 || (isDirectory && (record.Reason & 0x00013200) != 0);
+                            // A folder gone from inside a root that the catalog never knew (a
+                            // program's temporary one): its parent is compared with the catalog,
+                            // and only a difference there asks for more.
+                            if (isDirectory && !hardLinkChange && present is null && record.Name.Length == 0)
+                            {
+                                requiresReconcile = false;
+                                subtreeReceipted.Add(record.File);
+                            }
                             // A folder inside a root (never a root itself) that was deleted or
                             // renamed is reconciled by exact receipts for its bounded subtree.
                             List<string>? subtree = null;

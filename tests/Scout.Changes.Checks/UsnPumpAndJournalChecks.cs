@@ -325,12 +325,27 @@ static class UsnPumpAndJournalChecks
             check((await journal.SnapshotAsync()).Gaps.Count == 0 && pump.UnresolvedSamples.Count == 0,
                 "a file let go after its folder was gone is placed by that folder");
 
+            // Windows gives a standard user no name for what is gone: only the folder it was in.
+            source.Extra[8] = Path.GetDirectoryName(root)!; source.Extra[9] = Path.GetPathRoot(root)!;
+            await Poll(241, new(80, 8, 240, 0x80000200, 0, ""), new(81, 9, 240, 0x80000200, 0, ""), new(8, 9, 240, 0x80008000, FileAttributes.Directory, "x"));
+            await Poll(242);
+            check((await journal.SnapshotAsync()).Gaps.Count == 0 && pump.UnresolvedSamples.Count == 0,
+                "a file deleted beside a selected folder, or a new date on the folder above, asks for no sweep");
+            await Poll(243, new NtfsRecord(83, 5, 242, 0x80000200, FileAttributes.Directory, ""));
+            var inside = await journal.SnapshotAsync();
+            check(inside.Gaps.Count == 0 && inside.Events.Any(e => e.Path == root), "an unknown folder gone from a selected one has that one compared, without a sweep");
+            await journal.ConfirmAsync(inside, [root]);
+
             // What does matter is still seen: a file brought out of the closed folder into a root.
-            await Poll(250, new NtfsRecord(42, 60, 241, 0x80001000, 0, ""), new NtfsRecord(42, 5, 242, 0x80002000, 0, "a.txt"));
+            await Poll(250, new NtfsRecord(42, 60, 244, 0x80001000, 0, ""), new NtfsRecord(42, 5, 245, 0x80002000, 0, "a.txt"));
             check((await journal.SnapshotAsync()).Events.Any(e => e.Path == Path.Combine(root, "a.txt")), "a file brought from a closed folder into a root is recorded");
 
             // And what nobody can place still ends in a sweep.
-            await Poll(260, new NtfsRecord(95, 96, 251, 0x80000200, 0, "orphan.tmp"));
+            await Poll(255, new NtfsRecord(8, 9, 251, 0x80001000, FileAttributes.Directory, "x"));
+            var moved = await journal.SnapshotAsync();
+            check(moved.Gaps.Count == 1, "a rename of the folder above a selected one still asks for a sweep at once");
+            await journal.ConfirmAsync(moved, [root]);
+            await Poll(260, new NtfsRecord(95, 96, 256, 0x80000200, 0, "orphan.tmp"));
             await Poll(270);
             check((await journal.SnapshotAsync()).Gaps.Single().Reason == "usn-unresolved", "a record with no explanation still asks for a sweep");
             journal.TryGap(root, "usn-namespace-change"); await journal.FlushAsync();
