@@ -58,7 +58,7 @@ internal static partial class Program
             for(int turn=1;turn<=2;turn++)
             {
                 Keep(null);await Measure($"{scene} as it was {turn}",Scroll);
-                Keep(scale);await Measure($"{scene} kept {turn}",Scroll);
+                Keep(1);await Measure($"{scene} kept {turn}",Scroll);
                 if(turn==2)break;
                 foreach(var lens in lenses)lens.Opacity=0;
                 await Measure($"{scene} without glass",Scroll);
@@ -68,6 +68,17 @@ internal static partial class Program
                 await Measure($"{scene} kept, nothing moves",_=>{});
                 Console.WriteLine($"INFO still {scene}: edge {effect?.GetType().Name??"none"}, lens {lenses[1].ActualWidth:F0}x{lenses[1].ActualHeight:F0} {lenses[1].Effect?.GetType().Name}");
             }
+            // A film behind: the glass changes by itself, and keeping it is one more copy.
+            var film=new MovingDesktop();film.Start();
+            foreach(double? size in new double?[]{null,1,null,1})
+            {
+                Keep(size);await Measure($"{scene} over a film{(size is null?"":" kept")}",_=>{});
+                await Measure($"{scene} over a film, scrolling{(size is null?"":" kept")}",Scroll);
+            }
+            film.Stop();await Task.Delay(500);
+            var glass=(FrameworkElement)Get(window,"ResultsGlass")!;
+            foreach(double? size in new double?[]{null,1,null,1}){Keep(size);await Measure($"{scene} growing{(size is null?"":" kept")}",frame=>glass.Margin=new Thickness(0,0,0,Math.Abs(frame*2%200-100)));}
+            glass.Margin=new Thickness(0);
             viewer.ScrollToVerticalOffset(0);
             Keep(null);await Task.Delay(2500);using var before=Shoot(scene+" as it was");
             async Task Same(string how,double? size,bool snap)
@@ -122,7 +133,7 @@ internal static partial class Program
                     var dice=new Random(7);
                     for(int x=0;x<form.Width;x+=40)for(int y=0;y<form.Height;y+=40)using(var brush=new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(dice.Next(256),dice.Next(256),dice.Next(256))))e.Graphics.FillRectangle(brush,x,y,40,40);
                 };
-                form.Shown+=(_,_)=>ready.Set();
+                form.Shown+=(_,_)=>{form.SendToBack();ready.Set();};
                 System.Windows.Forms.Application.Run(form);
             }){IsBackground=true};
             thread.SetApartmentState(ApartmentState.STA);thread.Start();ready.Wait(10000);
