@@ -58,6 +58,7 @@ Check(HybridSearch.Merge("control",[],[a],[]).Single().Preview==a.Preview,"Merge
 Check(HybridSearch.ShouldUseSemantic("cómo funciona el control")&&HybridSearch.ShouldUseSemantic("control")&&HybridSearch.ShouldUseSemantic("ia cpu"),"semantic gate allows meaningful phrases and long single words");
 Check(!HybridSearch.ShouldUseSemantic("de la y")&&!HybridSearch.ShouldUseSemantic("io")&&!HybridSearch.ShouldUseSemantic(""),"semantic gate rejects stopword-only and very short queries");
 Check(!HybridSearch.ShouldUseSemantic(".pdf")&&!HybridSearch.ShouldUseSemantic("https://example.com")&&!HybridSearch.ShouldUseSemantic("example.com")&&!HybridSearch.ShouldUseSemantic(@"C:\notes\report.txt"),"semantic gate excludes extension, URL and path searches");
+Check(HybridSearch.ShouldUseSemantic("mascota")&&HybridSearch.ShouldUseSemantic("fondo")&&!HybridSearch.ShouldUseSemantic("cambiar color de la mascota"),"one everyday word is searched by meaning even if it also opens a page of Scout");
 Check(!HybridSearch.ShouldUseSemantic("acerca de scout"),"semantic gate leaves internal Scout intent to command flow");
 Check(!HybridSearch.ShouldUseSemantic("200*(1+10%)")&&!HybridSearch.ShouldUseSemantic("2+2")&&!HybridSearch.ShouldUseSemantic("=sqrt(144)"),"semantic gate excludes calculator expressions");
 Check(!HybridSearch.ShouldUseSemantic("device man")&&!HybridSearch.ShouldUseSemantic("administrador de dis"),"semantic gate excludes tool queries");
@@ -236,6 +237,8 @@ finally
     Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();Directory.Delete(fixture,true);
 }
 ProjectRankingChecks.Run(Check);
+FileUseChecks.Run(Check);
+await EvidenceChecks.Run(Check);
 Check(Queries.ToFts("hola mundo") == "\"hola\"* AND \"mundo\"*", "Queries.ToFts preserves prefix FTS tokens");
 Check(Queries.ToContentFts("uno dos cuatro") == "\"uno\" AND \"dos\" AND \"cuatro\"*", "Queries.ToContentFts preserves >=4 prefix expansion rule");
 Check(Queries.ToHybridFts("alfa beta") == "(({name path} : (\"alfa\"*)) OR (body : (\"alfa\"*))) AND (({name path} : (\"beta\"*)) OR (body : (\"beta\"*)))", "Queries.ToHybridFts matches expected hybrid expression");
@@ -705,6 +708,11 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
     var extDemoted = HybridSearch.Fuse("notas", [], [notasMsg, notasPdf]);
     Check(extDemoted.Count == 2 && extDemoted[0].Hit.Path == notasPdf.Path,
         "unrequested obscure extension (.msg) ranks below real document (.pdf) for 'notas'");
+
+    var mail = H(@"C:\Users\demo\Renta de enero.msg", "msg") with { Preview = "contrato de renta" };
+    var other = H(@"C:\Users\demo\apuntes.txt", "txt") with { Preview = "contrato de renta" };
+    var byText = HybridSearch.Fuse("contrato de renta", [mail, other], []);
+    Check(byText[0].Hit.Path == mail.Path, "a saved mail found by its text keeps its place");
 }
 
 // --- Deterministic Stress & Boundary Limit Tests (zero flakiness) ---
@@ -981,17 +989,88 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
             $"DigUp calibration: non-code query prefers PDF over .cs: {q}");
     }
 
-    // 8. All-caps acronym / proper noun in filename ("cfe.pdf" on "recibo de luz CFE marzo")
-    //    keeps full name weight instead of being downgraded as a generic stray word.
+    // 8. Proper nouns / distinctive filenames win regardless of casing ("cfe", "CFE", "Telmex", "Hinojosa")
     var cfePdf = H(@"C:\docs\cfe.pdf", "comprobante de servicio electrico");
     var gasPdf = H(@"C:\docs\recibo gas.pdf", "recibo de servicio domestico");
-    var cfeFused = HybridSearch.Fuse(
-        "recibo de luz CFE marzo",
-        lexical: [gasPdf, cfePdf],
-        names: [cfePdf, gasPdf],
-        semantic: [new(cfePdf, 0.65f), new(gasPdf, 0.65f)]);
-    Check(cfeFused[0].Hit.Path == cfePdf.Path,
-        "DigUp calibration: all-caps acronym filename (cfe.pdf) keeps full name weight over generic word match (recibo gas.pdf)");
+    foreach (string q in new[] { "recibo de luz CFE marzo", "recibo de luz cfe marzo" })
+    {
+        var cfeFused = HybridSearch.Fuse(
+            q,
+            lexical: [gasPdf, cfePdf],
+            names: [cfePdf, gasPdf],
+            semantic: [new(cfePdf, 0.65f), new(gasPdf, 0.65f)]);
+        Check(cfeFused[0].Hit.Path == cfePdf.Path,
+            $"DigUp calibration: distinctive stem filename (cfe.pdf) wins regardless of casing: {q}");
+    }
+
+    var telmexPdf = H(@"C:\docs\telmex.pdf", "estado de cuenta internet");
+    var aguaPdf = H(@"C:\docs\factura agua.pdf", "factura servicio municipal");
+    var telmexFused = HybridSearch.Fuse(
+        "factura telmex febrero",
+        lexical: [aguaPdf, telmexPdf],
+        names: [telmexPdf, aguaPdf],
+        semantic: [new(telmexPdf, 0.65f), new(aguaPdf, 0.65f)]);
+    Check(telmexFused[0].Hit.Path == telmexPdf.Path,
+        "DigUp calibration: lowercase proper-noun filename (telmex.pdf) beats generic word match (factura agua.pdf)");
+
+    // 9. 2-word conceptual query ("enfriar motor") with 8 saturated distractors repeating "motor" at 0.68 vs 0.88 semantic doc
+    var eightMotorDistractors = Enumerable.Range(1, 8)
+        .Select(i => H($@"C:\docs\motor_nota_{i}.txt", $"nota breve sobre motor numero {i}"))
+        .ToArray();
+    var coolingDoc = H(@"C:\docs\disipacion_termica_radiador.pdf", "reduccion de temperatura por ventilacion forzada");
+    var twoWordSemList = new List<SemanticHit> { new(coolingDoc, 0.88f) };
+    twoWordSemList.AddRange(eightMotorDistractors.Select(d => new SemanticHit(d, 0.68f)));
+    var twoWordFused = HybridSearch.Fuse(
+        "enfriar motor",
+        lexical: eightMotorDistractors,
+        names: eightMotorDistractors,
+        semantic: twoWordSemList);
+    Check(twoWordFused.Count == 9 && twoWordFused[0].Hit.Path == coolingDoc.Path,
+        "DigUp calibration: 2-word conceptual query ('enfriar motor') ranks 0.88 semantic doc #1 over 8 saturated 'motor' distractors");
+}
+
+// Order by meaning, when the store says how far each file stands out from the rest (SemanticHit.Standout).
+{
+    static Hit F(string name, string text) => new(name, "C:\\docs\\" + name, "docs", text, "Archivo");
+    static SemanticHit M(Hit hit, float score, double? standout) => new(hit, score) { Standout = standout };
+
+    var soup = F("domingo.docx", "remojar el maíz desde la noche anterior y hervir con carne de cerdo");
+    var fence = F("condominio.docx", "cómo hacer una queja por ruido en el condominio");
+    var wall = F("pintura.txt", "resanar los hoyos y lijar");
+    Hit[] words = [fence, wall];
+    var bySoup = HybridSearch.Fuse("cómo hacer pozole", words, [], [M(soup, .52f, 4.1), M(fence, .33f, .9), M(wall, .31f, .6)]);
+    Check(bySoup[0].Hit.Path == soup.Path, "Meaning order: a file that stands out wins over one that shares a loose word");
+    var close = HybridSearch.Fuse("cómo hacer pozole", words, [], [M(soup, .34f, 1.1), M(fence, .33f, .9), M(wall, .31f, .6)]);
+    Check(close[0].Hit.Path == fence.Path, "Meaning order: without a clear lead, the shared word decides");
+
+    var lease = F("contrato renta.docx", "el arrendatario pagará cada mes");
+    var pets = F("perro.txt", "vacunas y croquetas");
+    var byName = HybridSearch.Fuse("contrato renta", [lease], [lease], [M(pets, .6f, 5), M(lease, .4f, 1)]);
+    Check(byName[0].Hit.Path == lease.Path && byName[0].EvidenceTier == 3, "Meaning order: a file's exact name still comes first");
+
+    var resume = F("cv_2026.docx", "ingeniero en mecatrónica");
+    var log = F("CORE01_REANUDACION_2026-10-24.md", "bitácora de 2026");
+    var spaced = HybridSearch.Fuse("cv 2026", [log, resume], [resume], [M(log, .5f, 3)]);
+    Check(spaced[0].Hit.Path == resume.Path && spaced[0].EvidenceTier == 3, "Meaning order: a name typed with spaces is the name with underscores");
+
+    var teacher = F("zamudio.txt", "asesorías los jueves en el cubículo 12");
+    var history = F("tarea historia.docx", "tarea de historia");
+    var named = HybridSearch.Fuse("tarea del profesor zamudio", [history, teacher], [teacher, history], [M(history, .5f, 2.4), M(teacher, .46f, 1.9)]);
+    Check(named[0].Hit.Path == teacher.Path, "Meaning order: a file named after a rare word in the query keeps its lead");
+    var engines = Enumerable.Range(1, 6).Select(i => F($"motor nota {i}.txt", "motor")).Prepend(F("motor.txt", "motor")).ToArray();
+    var cooling = F("apuntes-clase-7.docx", "bajar la temperatura con aletas y un ventilador");
+    var engine = HybridSearch.Fuse("enfriar motor", engines, engines,
+        [M(cooling, .5f, 3.2), .. engines.Select((h, i) => M(h, .44f - .01f * i, 2 - .1 * i))]);
+    Check(engine[0].Hit.Path == cooling.Path, "Meaning order: a common word as a file's name is no lead");
+
+    var photo = F("IMG_2041.jpg", "") with { Media = new MediaEvidence("image", 0, 0) };
+    var beach = F("acapulco.txt", "hotel frente a la costera");
+    var bill = F("recibo.txt", "consumo del mes");
+    var mixed = HybridSearch.Fuse("fotos de la playa", [], [], [M(photo, .3f, null), M(beach, .5f, 3), M(bill, .3f, .2)]);
+    Check(mixed.Take(2).Any(h => h.Hit.Path == photo.Path), "Meaning order: a photo keeps the place its own search gave it");
+    var none = HybridSearch.Fuse("cómo hacer pozole", words, [], [M(soup, .52f, null), M(fence, .33f, null)]);
+    var plain = HybridSearch.Fuse("cómo hacer pozole", words, [], [new(soup, .52f), new(fence, .33f)]);
+    Check(none.Select(h => h.Score).SequenceEqual(plain.Select(h => h.Score)), "Meaning order: without a scale nothing changes");
 }
 
 Console.WriteLine($"{checks}/{checks} checks passed");

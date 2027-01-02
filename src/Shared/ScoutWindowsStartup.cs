@@ -24,7 +24,8 @@ internal static class ScoutWindowsStartup
     internal static void RemoveOwned(string executable,string? profile=null)
     {
         string sid=CurrentUserSid();using var store=new WindowsScoutStartupStore(sid,executable,profile,null);
-        ScoutStartupIntegration.RemoveOwned(store,sid,executable,profile);
+        try{ScoutStartupIntegration.RemoveOwned(store,sid,executable,profile);}
+        finally{ScoutReminderTask.RemoveOwned(executable,profile);}
     }
 }
 

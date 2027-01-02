@@ -1,0 +1,1287 @@
+# Cómo se le piden las cosas a Scout. De aquí aprende IntentGuess a distinguirlas (dotnet run -c Release --project tools/Scout.Learning).
+# [qué es] y debajo una forma por línea. {x} se cambia por cada palabra de la lista @x. Una frase de tests/**/frases-nuevas*.tsv nunca se copia aquí.
+@a Audacity|AutoCAD|Blender|Canva|Chrome|Discord|Edge|Epic Games|Excel|Figma|Firefox|Fortnite|Fotos|GIMP|Illustrator|League of Legends|Minecraft|Notion|OBS|Obsidian|Outlook|Paint|Photoshop|PowerPoint|Premiere|PyCharm|Roblox|Skype|Slack|Steam|Teams|Telegram|Unity|VLC|Valorant|Visual Studio|Visual Studio Code|WhatsApp Desktop|Word|Zoom|el bloc de notas|el correo|el explorador|el explorador de archivos|el navegador|la calculadora|la cámara|la grabadora|la terminal
+@d acta|acta de nacimiento|agenda|alarma|apuntes|archivo|artículo|audio|brillo|canción que compuse|captura|carpeta|carta|certificado|comprobante|constancia|contrato|cotización|currículum|dibujo|documento|ensayo|escaneo|escrito|estado de cuenta|examen|excel|factura|formato|foto|fotos|grabación|grabación de voz|guion|hoja|hoja de cálculo|horario|identificación|imagen|informe|instructivo|libro|licencia|lista|logo|manual|modelo|música|notas|pantalla|pdf|plano|plantilla|presentación|presupuesto|proyecto|póliza|póster|receta|recibo|recibo de luz|reporte|resumen|solicitud|tabla|tarea|temporizador|tesis|título|ventana|video|videos|volumen|zip
+@t 2024|Pedro|agua|almacenamiento|arduino|biología|brillo|el banco|el bautizo|el cliente|el coche|el doctor|el equipo de fútbol|el gato|el juego|el seguro|el terreno|el viaje a Cancún|el volumen de ventas|energía solar|enero de 2023|garantía|garantía de la pantalla|historia de México|incendios|inglés|la abuela|la alarma del edificio|la boda|la casa|la clase del lunes|la empresa|la enciclopedia|la entrevista|la escuela|la graduación|la herencia|la impresora vieja|la junta|la luz|la mudanza|la música del festival|la pantalla nueva|la renta|la segunda guerra|la tienda|la universidad|las plantas|los ajustes de precios|los camiones|los iconos|los modelos de coches|los volcanes|marketing|marzo|matemáticas|mi hermana|mi papá|modelos|música|navidad|nómina|química|recursos humanos|redes sociales|sonido|vacaciones|widgets|wifi
+@p Laura|Ramiro|el abogado|el casero|el contador|la escuela|la maestra|mi jefe|mi mamá|mi perro|mis amigos
+@x Einstein|Frida Kahlo|Messi|Netflix|bitcoin|el Everest|el Quijote|el aguacate|el aguinaldo|el ajedrez|el arroz|el café|el cielo|el dólar|el euro|el mundial|el pan|el pozole|el presidente de Francia|el supermercado|el teléfono|la Mona Lisa|la Revolución Francesa|la Semana Santa|la diabetes|la fotosíntesis|la gripe|la guerra fría|la inflación|la leche|la luna|la película Coco|la torre de Pisa|los mayas|los tacos|un iPhone|un metro|un médico|un perro|un plomero|una hipoteca|una pizza
+@y Argentina|Colombia|Francia|Guadalajara|Japón|Madrid|México|Nueva York|Perú|Tokio
+@z ahorrar dinero|aprender inglés|bajar de peso|cambiar una llanta|cocinar pasta|curar un resfriado|dormir mejor|hacer una fogata|lavar una chamarra|quitar el óxido|sembrar tomates
+@w destinos de playa|juegos para niños|libros|películas de terror|podcasts|restaurantes|series
+
+[scout-storage]
+cuánto espacio tengo libre
+ver el espacio del disco
+se me llenó el disco
+el disco está lleno
+ya no cabe nada en la computadora
+qué ocupa más lugar
+qué archivos pesan más
+liberar espacio
+necesito espacio libre
+cuánto ocupa cada carpeta
+qué tan lleno está mi disco duro
+muéstrame el uso del disco
+limpiar el disco
+borrar cosas que no uso para tener espacio
+ver qué se está comiendo el disco
+cuántos gigas me quedan
+no tengo lugar para guardar más
+encuentra los archivos más pesados
+quiero ver duplicados
+haz espacio en la laptop
+en qué se gastan los gigas
+show disk usage
+almacenamiento
+gestiona el almacenamiento
+la memoria del disco está llena
+quita basura del disco
+hazme lugar en el disco
+qué me quita tanto espacio
+la laptop está llena
+ya casi no hay espacio
+qué borro para ganar espacio
+cuáles son mis carpetas más grandes
+estoy juntando mucha basura en la computadora
+se está acabando el espacio
+qué es lo más pesado que tengo
+cuánto pesa todo
+necesito vaciar el disco
+disco lleno
+revisa mi almacenamiento
+
+[scout-models]
+modelos
+ver los modelos
+descargar un modelo
+qué modelo usas para dictar
+instala el modelo de voz
+borra un modelo
+modelos disponibles para descargar
+cambia de modelo
+cuál modelo tienes activo
+actualiza los modelos
+quiero otro modelo de inteligencia artificial
+enséñame qué modelos hay
+elimina los modelos que no uso
+cuánto pesa el modelo
+baja el modelo que escribe mejor
+qué IA traes instalada
+administra las inteligencias artificiales
+instala Whisper
+pon un modelo más rápido
+el modelo que entiende la voz
+quiero un modelo más chico
+con qué modelo trabajas
+qué modelos puedo bajar
+elimina ese modelo
+ponme el modelo grande
+cuál es el mejor modelo
+el modelo de dictado no sirve
+busca un modelo nuevo
+qué cerebro usas
+cuántos modelos tengo
+
+[scout-appearance]
+apariencia
+cambia la apariencia
+cambia tu aspecto
+quiero cambiar cómo se ve Scout
+ponte en modo oscuro
+ponte en modo claro
+cambia el tema de Scout
+quita la transparencia
+más cristal
+cambia el tipo de letra
+agranda tu letra
+ajusta el vidrio
+quiero la barra más oscura
+hazte más claro
+cambia los iconos de Scout
+quita las animaciones
+cambia el estilo de la barra
+el fondo de Scout se ve muy claro
+modifica tu diseño
+haz la barra menos transparente
+cómo cambio la tipografía
+ponte bonito
+verte más chico
+barra compacta
+te ves muy oscuro
+te ves muy claro
+quiero que te veas mejor
+haz que tu barra se vea distinta
+cambia tu tema a oscuro
+cambia tu tema a claro
+tu letra es muy chica
+la barra se ve fea
+me gustaría otro estilo para la barra
+más transparencia
+menos transparencia
+que se vea lo que hay detrás de la barra
+apaga las animaciones
+la barra es muy grande
+
+[scout-voice]
+voz
+ajustes de voz
+configura el dictado
+entrena mi voz
+no reconoces mi voz
+activa hey scout
+desactiva hey scout
+quiero hablarte
+cambia el micrófono que usas
+el dictado escribe mal
+no me escuchas
+graba mi voz otra vez
+cómo te hablo
+quiero dictar en inglés
+cambia el idioma del dictado
+escúchame siempre
+ya no me escuches
+que me oigas mejor
+perfil de voz
+apaga la escucha
+me entiendes mal cuando dicto
+no me estás entendiendo
+quiero hablar contigo
+deja de oírme
+no quiero que me oigas
+deja de escuchar
+escribe lo que digo
+no captas lo que digo
+cuando hablo no pasa nada
+aprende mi voz
+el micrófono de Scout
+escribes cosas que no dije
+contéstame cuando te hable
+
+[scout-folders]
+carpetas de scout
+qué carpetas revisas
+agrega una carpeta al índice
+quita una carpeta de la búsqueda
+busca también en el disco D
+dónde estás buscando
+elige las carpetas donde buscas
+no busques en esa carpeta
+incluye mis proyectos en la búsqueda
+añade otra carpeta para buscar
+cambia las carpetas que indexas
+que revises mi disco externo
+excluye una carpeta
+qué lugares revisas
+mete esta carpeta en la búsqueda
+revisa también el disco externo
+en dónde buscas mis archivos
+saca esta carpeta de la búsqueda
+quiero elegir dónde buscas
+no revises la carpeta de descargas
+también busca en mis documentos del trabajo
+
+[scout-updates]
+actualizaciones
+busca actualizaciones de scout
+actualízate
+actualiza scout
+tienes una versión nueva
+qué versión tienes
+hay algo nuevo de scout
+instala la última versión de scout
+descarga la nueva versión
+eres la última versión
+cuándo te actualizas
+revisa si hay actualización tuya
+ponte la versión más reciente
+hay nueva versión
+estás en la última versión
+tienes actualización
+quiero la versión nueva de Scout
+qué número de versión eres
+bájate la actualización
+sacaron algo nuevo para ti
+
+[scout-status]
+estado de scout
+cómo estás funcionando
+ya terminaste de indexar
+cuánto te falta para terminar de leer mis archivos
+diagnóstico
+estás trabajando
+te trabaste
+qué error tienes
+por qué no encuentras mis archivos
+sigues indexando
+cómo va la revisión de archivos
+estás fallando
+qué te pasa scout
+cuántos archivos llevas
+funcionas bien
+todo bien contigo
+terminaste de revisar
+cuánto falta del índice
+te quedaste atorado
+estás muy lento scout
+qué estás haciendo
+andas mal
+tienes algún problema
+cuánto llevas indexado
+por qué tardas tanto
+
+[scout-preferences]
+ajustes
+abre tus ajustes
+preferencias
+configuración de scout
+quiero ver tus opciones
+cámbiate la configuración
+ajustes generales de scout
+dónde están tus ajustes
+abre tus preferencias
+modificar opciones de scout
+configúrate
+quiero ajustarte
+entra a tu configuración
+menú de scout
+opciones tuyas
+cómo te configuro
+quiero cambiarte algo
+cómo te ajusto
+dónde te configuro
+personalizar Scout
+quiero dejarte a mi gusto
+muéstrame qué te puedo cambiar
+abre tu menú
+llévame a tu configuración
+
+[scout-identity]
+cambia tu color
+color de scout
+cambia la mascota
+quiero otra mascota
+ponte azul
+ponte morado
+quita la mascota
+personaliza la mascota
+cambia el color de acento
+identidad
+ponte en verde
+quiero que seas de color rosa
+cambia tu dibujo
+cambia tu carita
+no me gusta tu color
+quiero que seas azul
+conviértete en rojo
+otro personaje
+cambia el muñeco
+esconde el monito
+ponle otro dibujo a Scout
+
+[scout-widgets]
+widgets
+abre los widgets
+muestra los widgets
+panel de widgets
+quiero ver mis widgets
+saca los widgets
+enséñame el panel
+ver lo de los widgets
+abre el panel lateral
+dónde están los widgets
+quiero los widgets
+el panel de los widgets
+pásame los widgets
+enseña los widgets
+a ver los widgets
+widgets por favor
+
+[scout-widget-settings]
+ajustes de widgets
+agrega un widget
+quita un widget
+cambia los widgets
+qué widgets hay
+acomoda los widgets
+activa el widget de WhatsApp
+apaga el widget de música
+pon otro widget
+configura las ventanitas
+elimina el widget del calendario
+elegir qué sale en los widgets
+cámbiale el orden a los widgets
+pon el widget de la batería
+no quiero ese widget
+qué puedo poner en los widgets
+quiero otro widget
+editar widgets
+esconde el widget de las notas
+
+[wifi]
+wifi
+abre el wifi
+activa el wifi
+conéctate al wifi
+no tengo internet
+no hay internet
+se fue la red
+cambiar de red
+conectarme a otra red
+qué redes hay
+apaga el wifi
+contraseña del wifi
+el internet no funciona
+ajustes de red
+redes inalámbricas
+conecta la laptop al internet
+no hay señal
+me quedé sin internet
+conéctate a otra red
+no carga nada de internet
+únete a la red de la escuela
+se cayó el internet
+busca una red wifi
+el wifi está muy lento
+quiero conectarme a internet
+cambia de wifi
+
+[bluetooth]
+bluetooth
+activa el bluetooth
+conecta mis audífonos
+empareja el celular
+conectar bocina
+apaga el bluetooth
+vincular un teclado
+mis audífonos no conectan
+conecta el control del xbox
+agregar dispositivo
+conectar los airpods
+quiero usar mis audífonos inalámbricos
+la bocina no aparece
+agrega mi celular
+enlaza el mouse inalámbrico
+conecta el teclado inalámbrico
+no encuentra mis audífonos
+sincroniza el control
+
+[win:background]
+cambia el fondo de pantalla
+fondo de escritorio
+pon otra imagen de fondo
+wallpaper
+quiero otra foto en el escritorio
+cambia el papel tapiz
+pon mi foto de fondo
+fondo negro en el escritorio
+cámbiale la imagen al escritorio
+quiero un fondo distinto
+este fondo ya no me gusta
+pon un paisaje en el escritorio
+cambiar la imagen de atrás
+
+[display]
+ajustes de pantalla
+resolución
+cambia la resolución de la pantalla
+escala de la pantalla
+agranda todo
+letras más grandes en Windows
+todo se ve enorme
+todo se ve borroso
+aumenta el tamaño del texto
+configura el segundo monitor
+gira la pantalla
+la pantalla se ve pequeña
+frecuencia de la pantalla
+haz más grande lo que se ve
+las letras de la computadora están muy chicas
+no alcanzo a leer nada está muy pequeño
+el monitor no aparece
+conecta otra pantalla
+las cosas se ven muy grandes
+todo está muy chico
+la imagen de la pantalla se ve estirada
+la pantalla quedó de lado
+quiero dos pantallas
+
+[win:printers]
+impresoras
+agrega una impresora
+configura la impresora
+la impresora no imprime
+conectar impresora
+ver mis impresoras
+instala la impresora
+quiero imprimir y no sale
+escáner
+no puedo imprimir
+quiero usar la impresora
+busca la impresora
+se atoró la impresora
+necesito imprimir
+
+[win:notifications]
+notificaciones
+quita las notificaciones
+no quiero avisos
+silencia las notificaciones
+ajustes de notificaciones
+me llegan muchas notificaciones
+activa no molestar
+que dejen de salir avisos
+deja de avisarme de todo
+ya no quiero que me avisen
+demasiadas notificaciones
+bloquea los avisos
+que no me interrumpan
+oculta las notificaciones
+cada rato me sale un aviso
+
+[win:apps]
+aplicaciones instaladas
+desinstala un programa
+quitar programas
+elimina una aplicación
+qué programas tengo instalados
+borrar un juego que ya no juego
+desinstalar aplicaciones
+lista de programas
+ver mis aplicaciones instaladas
+elimina este programa
+quiero quitar una app
+bórrame un programa
+qué tengo instalado
+desinstálame un juego
+saca de la compu lo que no uso
+
+[win:startup]
+programas de inicio
+qué arranca con Windows
+quita programas del inicio
+que no se abra al prender la computadora
+aplicaciones que inician solas
+se abren muchas cosas al encender
+desactiva el arranque automático
+inicio automático de programas
+que no se abra solo
+muchos programas se inician solos
+qué programas se prenden solos
+la compu tarda en arrancar por tantos programas
+evita que Teams se abra al encender
+
+[win:signin]
+cambia la contraseña de Windows
+poner un pin
+opciones de inicio de sesión
+quita la contraseña
+usa mi huella
+configura el reconocimiento facial
+cambiar el pin
+olvidé la contraseña de la laptop
+Windows Hello
+entrar con la huella
+cambia mi pin
+quiero ponerle contraseña a la compu
+desbloquear con la cara
+ya no quiero escribir la contraseña al entrar
+
+[win:date]
+fecha y hora
+cambia la fecha
+el reloj está atrasado
+zona horaria
+ajusta el reloj
+la fecha está equivocada
+el reloj de la compu está adelantado
+horario de verano
+corrige la hora
+tiene mal la hora
+la compu dice otra hora
+arregla el reloj
+cambia el horario
+está mal la fecha
+el reloj no está bien
+
+[win:language]
+idioma de Windows
+cambia el teclado a español
+agrega un idioma
+no me salen los acentos
+el teclado está en inglés
+no puedo escribir la eñe
+distribución del teclado
+pon Windows en inglés
+región e idioma
+el teclado escribe otras letras
+pon el teclado en español
+no salen las tildes
+cambia el idioma de la computadora
+las teclas están cambiadas
+
+[win:defaultapps]
+aplicaciones predeterminadas
+pon Chrome como navegador predeterminado
+los pdf se abren con otro programa
+cambia con qué se abren las fotos
+programa predeterminado
+navegador por defecto
+que los enlaces se abran en Firefox
+quiero otro navegador para todo
+abre los pdf siempre con Edge
+que las fotos se abran con otro programa
+cambiar el programa que abre los videos
+deja Chrome como el principal
+
+[sound]
+ajustes de sonido
+sonido
+cambia la salida de audio
+no hay sonido
+no se escucha nada
+usa los audífonos para el sonido
+cambia el micrófono de Windows
+el micrófono no sirve
+no me oyen en las llamadas
+pasa el audio a la tele
+entrada de audio
+configura las bocinas
+se oye por la bocina equivocada
+probar el micrófono
+no salen las voces por los audífonos
+que se oiga en la tele
+cambia a las bocinas
+se oye en otro lado
+no agarra el micrófono
+nadie me escucha en la llamada
+quiero usar otro micrófono en Windows
+pasa el sonido a los audífonos
+
+[win:update]
+windows update
+actualizar Windows
+busca actualizaciones de Windows
+instala las actualizaciones del sistema
+Windows está desactualizado
+pausa las actualizaciones de Windows
+actualiza el sistema
+parches de Windows
+ponle las actualizaciones a Windows
+Windows pide actualizar
+actualiza la computadora
+faltan actualizaciones del sistema
+revisa si Windows tiene actualizaciones
+
+[win:mouse]
+ajustes del mouse
+velocidad del mouse
+el ratón se mueve muy rápido
+cambia el cursor
+agranda el puntero
+configura el ratón
+el cursor no se ve
+botones del mouse
+touchpad
+el panel táctil no funciona
+la flechita es muy pequeña
+el cursor va muy rápido
+la flecha del mouse está muy chica
+no encuentro el cursor
+cambia la flecha
+el ratón está muy sensible
+quiero otro puntero
+
+[volume]
+sube el volumen
+baja el volumen
+más volumen
+menos volumen
+volumen al 50
+súbele al sonido
+bájale al sonido
+está muy fuerte
+está muy bajito
+no se oye bien súbele
+pon el volumen al máximo
+silencio
+silencia
+quita el sonido
+sube tantito el audio
+más alto
+más bajito
+bájale que hay gente dormida
+súbele a la música
+que suene más
+sin sonido
+mute
+pon el volumen en treinta
+volumen al mínimo
+regresa el sonido
+súbele
+bájale
+más fuerte
+más quedito
+no tan alto
+no oigo
+sube el sonido
+a todo volumen
+bájale mucho
+súbele poquito
+está muy fuerte el sonido
+calla eso
+sin ruido
+quítale volumen
+échale más sonido
+pon el sonido a la mitad
+calla la computadora
+hazla callar
+ponlo más bajo
+
+[brightness]
+sube el brillo
+baja el brillo
+más brillo
+menos brillo
+brillo al 30
+la pantalla está muy oscura
+la pantalla brilla mucho
+baja la luz de la pantalla
+pon el brillo al máximo
+casi no se ve la pantalla
+me duelen los ojos con tanta luz
+oscurece la pantalla
+menos luz
+ilumina más la pantalla
+brillo a la mitad
+súbele al brillo
+bájale al brillo
+no se ve la pantalla
+aclara la pantalla
+más luz en la pantalla
+la pantalla deslumbra
+pon la pantalla más oscura
+bájale a la luz
+súbele a la luz de la pantalla
+está muy oscuro no veo la pantalla
+apaga un poco la pantalla
+
+[pause]
+pausa
+pausa la música
+para la música
+detén la canción
+pon pausa
+quita la música
+ya no quiero música
+apaga la música
+para el video
+deja de tocar
+calla la música
+detén la reproducción
+stop
+apaga esa canción
+detén eso que suena
+para la rola
+espera para la música
+ya no quiero oír nada
+frena la canción
+corta la música
+que se calle la música
+párale a la música
+pausa lo que suena
+
+[play]
+reanuda
+sigue con la música
+continúa la canción
+play
+dale play
+quita la pausa
+vuelve a poner la música
+reanuda la canción
+que siga sonando
+continúa donde me quedé en la canción
+síguele con la música
+otra vez la música
+quiero seguir oyendo
+ponle play otra vez
+que vuelva la música
+regresa la música
+dale a la música
+continúa la rola
+
+[next]
+siguiente
+siguiente canción
+salta esta canción
+otra canción
+cambia de canción
+la que sigue
+no me gusta esta
+quita esta canción y pon otra
+pasa a la otra
+adelanta a la siguiente
+cámbiale a esa canción
+no me gusta esta canción
+sáltate esta
+ponme otra
+pasa esta canción
+esta no
+cámbiala
+ya me aburrió esta canción
+brinca a la siguiente
+la próxima
+quiero otra rola
+
+[previous]
+anterior
+canción anterior
+regresa la canción
+la de antes
+vuelve a la canción pasada
+pon la que estaba antes
+regrésale a la otra canción
+repite la que acaba de sonar
+pon la canción de antes
+quiero oír otra vez la anterior
+regrésame a la que sonaba
+la canción pasada
+vuélveme a poner la de hace rato
+
+[music]
+pon una canción de Shakira
+pon música
+reproduce Bohemian Rhapsody
+quiero escuchar a Juan Gabriel
+toca algo de rock
+pon salsa
+pon mi playlist
+música para bailar
+música para correr
+música relajante
+pon reguetón
+escuchar a Café Tacvba
+pon La Bamba
+algo de música clásica
+ponme a Peso Pluma
+canciones de los ochenta
+tócame una de Vicente Fernández
+quiero oír rancheras
+pon el disco nuevo de Karol G
+busca la canción Despacito y ponla
+música de fondo para trabajar
+algo alegre para cocinar
+pon mis favoritas
+reproduce el último disco de Taylor Swift
+una balada romántica
+ponme corridos
+echa unos boleros
+tengo ganas de oír música
+quiero oír a Mon Laferte
+échate una de los Tigres del Norte
+ponte algo de cumbia
+se me antoja oír rock
+música para dormir
+algo tranquilo de música
+música para leer
+canciones tristes
+pon algo suave
+ponte unas rancheras
+música para concentrarse
+ponme una lista para manejar
+quiero bailar pon algo
+un poco de jazz
+algo de Luis Miguel por favor
+
+[timer]
+pon un temporizador de cinco minutos
+temporizador de diez minutos
+cuenta regresiva de un minuto
+avísame en quince minutos
+dime cuando pasen dos horas
+cronometra media hora
+pon tres minutos
+cuenta diez minutos
+avísame en un cuarto de hora
+veinte minutos de siesta
+un minuto para los huevos
+dame media hora
+en una hora me avisas
+mide cuarenta minutos
+cinco minutos
+cuéntame diez minutos
+dame quince minutos
+en veinte minutos avísame
+que suene en cinco minutos
+temporizador
+cronómetro
+me avisas en diez minutos
+dentro de media hora avísame
+cuenta hasta un minuto
+pon cuarenta y cinco minutos
+dos minutos para el té
+
+[remind]
+recuérdame comprar pan
+recuérdame mañana la junta
+recuérdame sacar la basura a las ocho
+pon una alarma a las seis
+despiértame temprano
+acuérdame llamar al doctor
+avísame a las tres que tengo clase
+no me dejes olvidar la cita del dentista
+recordatorio para pagar la renta
+mañana a las diez tengo reunión recuérdamelo
+que no se me pase el cumpleaños de Luis
+alarma a las siete
+pon alarma para mañana
+tengo que ir al banco el lunes avísame
+a las cuatro dime que coma
+el jueves tengo examen
+recuérdame regar las plantas cada semana
+tengo junta a las tres
+tengo que llamar al banco mañana
+a las siete tengo que salir
+dime mañana que lleve el libro
+a las nueve avísame que empiece la clase
+no me dejes olvidar las llaves
+levántame a las cinco
+el lunes tengo que entregar la tarea
+dime a las ocho que saque la ropa
+me toca la medicina a las diez
+no se me vaya a pasar el pago
+mañana temprano despiértame
+el sábado hay fiesta acuérdame
+
+[note]
+toma nota
+anota que hay que comprar huevos
+apunta el teléfono de Pedro
+crea una nota
+escribe una nota
+guarda esta idea
+anota esto
+apúntame lo del seguro
+agrega a mis notas
+nota nueva
+quiero apuntar algo
+anota que debo cien pesos
+que quede apuntado que vino Marta
+guarda este pensamiento
+escribe que hay que pagar el gas
+escríbeme esto
+para que no se me olvide apunta
+tengo una idea
+ve anotando
+apunta: huevos, pan y leche
+hazme una notita
+deja escrito que ya pagué
+guárdame este dato
+lista del súper leche y pan
+anótame la clave del wifi
+
+[screenshot]
+captura de pantalla
+toma una captura
+haz una captura
+screenshot
+saca un pantallazo
+recorta la pantalla
+captura esto
+toma foto de la pantalla
+guarda una imagen de la pantalla
+graba lo que se ve en una imagen
+pantallazo
+guárdame lo que hay en la pantalla
+foto de la pantalla
+quiero una imagen de lo que se ve
+recorte de pantalla
+sácale una foto a la pantalla ahora
+copia lo que se ve en la pantalla
+captura lo que estoy viendo
+
+[desktop]
+muestra el escritorio
+minimiza todo
+ver el escritorio
+esconde todo
+baja todas las ventanas
+quita las ventanas
+quiero ver el escritorio
+oculta todo lo abierto
+despeja la pantalla
+déjame el escritorio limpio
+quítame todas las ventanas de enfrente
+baja todo
+enséñame el escritorio
+guarda todas las ventanas
+minimízalo todo
+
+[window]
+minimiza Chrome
+maximiza Word
+pon Chrome a la derecha
+manda Excel a la izquierda
+pasa la ventana a la otra pantalla
+pon Spotify en grande
+pantalla completa
+acomoda las ventanas
+divide la pantalla con Word y Chrome
+esconde Discord
+baja Chrome
+haz grande la ventana
+restaura la ventana
+mueve Word a la segunda pantalla
+quita Chrome de enfrente
+Excel de un lado y Word del otro
+agranda esta ventana
+haz chica la ventana
+pon Edge en grande
+Chrome a la izquierda
+Excel en la mitad derecha
+Word en pantalla completa
+quiero Word grande
+esconde Spotify
+quita Word de la pantalla
+quita Firefox que no lo quiero ver
+pon Teams y Slack juntos
+dos ventanas una al lado de la otra
+pasa Chrome a la otra pantalla
+haz más grande Excel
+no quiero ver Teams
+
+[close]
+cierra Chrome
+cierra la ventana
+cierra todo
+cierra Word
+sal de Excel
+cierra esta aplicación
+termina el programa
+cierra todo menos esto
+ya no necesito Photoshop ciérralo
+cierra las demás ventanas
+quita ese programa
+fuerza el cierre de Teams
+cierra el juego
+ya acabé con Zoom
+mata Chrome
+ciérralo
+ya no quiero ese programa abierto
+quita todo menos Word
+deja abierto nada más Chrome
+ya acabé con Word
+cierra las ventanas que no uso
+sácame de Teams
+cierra lo que está abierto
+termina con Photoshop
+
+[lock]
+bloquea la computadora
+bloquea la pantalla
+bloquea la sesión
+ya vengo bloquea la laptop
+pon el candado
+que nadie use la computadora
+bloquea
+cierra con llave la compu
+voy por un café bloquéala
+me voy un rato bloquea
+voy a salir bloquea la compu
+que nadie la toque
+ahorita vengo ponle candado
+bloquéala
+bloquéate
+cierra la sesión un momento con llave
+
+[shutdown]
+apaga la computadora
+apágate
+apaga la laptop
+apaga el equipo
+ya terminé apaga la compu
+apaga la pc en diez minutos
+apaga todo
+shutdown
+apágala cuando acabe
+buenas noches apágate
+ya me voy apaga la computadora
+ya acabé apágate
+apágala
+apaga en media hora
+apágate en veinte minutos
+ya es tarde apaga todo
+quiero apagar la laptop
+
+[restart]
+reinicia la computadora
+reinicia la laptop
+vuelve a encender la compu
+reiniciar
+reboot
+apaga y prende la computadora
+reinicia el equipo
+hay que reiniciar
+dale reiniciar
+quiero reiniciar la compu
+apágala y préndela otra vez
+reiníciate
+
+[sleep]
+suspende la computadora
+pon la laptop a dormir
+suspender
+modo reposo
+duerme la compu
+hiberna
+que descanse la laptop
+deja la computadora en reposo
+duérmela
+que duerma la computadora
+ponla a dormir
+déjala descansando
+mándala a dormir un rato
+
+[recycle-empty]
+vacía la papelera
+limpia la papelera
+vaciar papelera de reciclaje
+elimina lo de la papelera
+borra la basura
+deshazte de lo que hay en la basura
+empty trash
+bota la basura de la compu
+saca la basura
+tira lo de la papelera
+borra todo lo de la papelera
+vacía la basura
+limpia el bote de basura
+elimina para siempre lo borrado
+
+[memory]
+qué usa la memoria
+cuánta ram uso
+administrador de tareas
+la computadora va lenta
+qué programa está comiendo memoria
+qué consume tanto procesador
+se está calentando la laptop
+está trabada la compu
+por qué va tan lenta la laptop
+qué está gastando la ram
+todo va muy lento
+qué hace tan lenta a mi compu
+la laptop está lentísima
+qué está usando el procesador
+se traba todo
+el ventilador suena mucho qué lo usa
+qué se está comiendo la memoria
+algo hace lenta la laptop
+está tardando todo mucho
+
+[machine]
+cuánta batería tengo
+cuánta pila queda
+nivel de batería
+cómo está la batería
+estado del equipo
+cuánto me dura la batería
+está cargando la laptop
+porcentaje de batería
+me alcanza la pila
+cuánta carga tiene
+le queda pila
+cuánto dura la pila
+ya se cargó
+cuánta batería le queda a la laptop
+batería
+
+[page]
+abre WhatsApp
+WhatsApp
+mis mensajes de WhatsApp
+abre Spotify
+abre YouTube Music
+abre Google Calendar
+contesta los WhatsApp
+ver mis chats
+abre Apple Music
+tengo mensajes nuevos
+abre mi calendario de Google
+quiero escribirle a alguien por WhatsApp
+entra a Spotify
+mándale un WhatsApp a mi mamá
+quién me mandó mensaje
+quiero contestar mensajes
+tengo WhatsApps nuevos
+leer mis mensajes
+escribirle a mi hermano
+muéstrame mi Spotify
+llévame al calendario de Google
+revisa mi WhatsApp
+
+[app]
+abre {a}
+{a}
+ábreme {a}
+inicia {a}
+lanza {a}
+ejecuta {a}
+quiero abrir {a}
+quiero usar {a}
+necesito {a}
+entra a {a}
+arranca {a}
+pon {a}
+prende {a}
+dame {a}
+sácame {a}
+quiero trabajar en {a}
+quiero jugar {a}
+vamos a {a}
+voy a usar {a}
+métete en {a}
+empieza {a}
+open {a}
+échame {a}
+ábrete {a}
+métete a {a}
+quiero entrar a {a}
+ponme {a}
+préndeme {a}
+quiero dibujar en {a}
+quiero editar algo en {a}
+voy a escribir en {a}
+vamos a jugar {a}
+saca {a}
+ocupo {a}
+ocupo abrir {a}
+necesito hacer algo en {a}
+échate a andar {a}
+dónde está {a}
+usa {a}
+enséñame {a}
+quiero trabajar abre {a}
+
+[file]
+{d} de {t}
+la {d} de {t}
+el {d} de {t}
+busca {d} de {t}
+encuentra el {d} de {t}
+dónde está la {d} de {t}
+{d} {t}
+mi {d} de {t}
+necesito la {d} de {t}
+el {d} que hice sobre {t}
+{d} que me mandaron de {t}
+no encuentro la {d} de {t}
+{d} donde hablo de {t}
+abre el {d} de {t}
+{d} final {t}
+dónde guardé el {d} de {t}
+el {d} que descargué ayer
+la {d} de la semana pasada
+{d}
+{d}s de {t}
+{t}
+busca {t}
+lo que escribí sobre {t}
+lo que hice de {t}
+algo de {t} que guardé
+ese {d} de {t}
+aquella {d} de {t}
+unas {d}s de {t}
+las {d}s de {t}
+los {d}s de {t}
+el {d} que me mandó {p}
+la {d} que le mandé a {p}
+el {d} que firmé con {p}
+ocupo el {d} de {t}
+{d} donde salgo con {p}
+una {d} que tomé ayer
+una {d} con {t}
+{d} viejo de {t}
+qué pasó con mi {d} de {t}
+me falta el {d} de {t}
+{d} para {t}
+{t} {d}
+{t} {t}
+{d} número dos de {t}
+enséñame el {d} de {t}
+quiero ver la {d} de {t}
+quiero ver mis {d}s de {t}
+muéstrame los {d}s de {t}
+
+[web]
+qué es {x}
+quién es {x}
+cuánto cuesta {x}
+dónde está {x}
+cómo se hace {x}
+cuándo fue {x}
+qué significa {x}
+noticias de {x}
+por qué {x} es famoso
+información sobre {x}
+busca en internet {x}
+cuál es la capital de {y}
+cuántos años tiene {x}
+qué hora es en {y}
+clima en {y}
+va a hacer frío en {y}
+qué tiempo hace
+resultado del partido de {y}
+cómo llegar a {y}
+cómo puedo {z}
+cómo {z}
+qué puedo hacer para {z}
+recomiéndame {w}
+cuáles son los mejores {w}
+precio de {x}
+definición de {x}
+quién inventó {x}
+quién escribió {x}
+para qué sirve {x}
+beneficios de {x}
+es verdad que {x} hace daño
+traduce {x} al inglés
+a qué hora abre {x}
+cuánto pesa {x}
+qué causa {x}
+qué dice la gente de {x}
+quién canta {x}
+quién ganó {x}
+cuánto mide {x}
+a cuánto está {x}
+qué día es {x}
+cuándo juega {y}
+qué tan grande es {y}
+en qué año fue {x}
+síntomas de {x}
+receta de {x}
+historia de {x}
+horario de {x}
+teléfono de {x}
+qué me recomiendas para {z}
+qué puedo comer
+va a llover
+va a llover en {y}
+qué temperatura hace
+cuánto cobra {x}
+qué película veo hoy
+dime un chiste
+qué noticias hay
+tráfico a {y}
+cuántos habitantes tiene {y}
+qué idioma hablan en {y}
+quién es el presidente de {y}
+a cuánto equivale un dólar
+cuál es {x} más grande
+es bueno {x}
+dónde venden {x}
+mejores {w} de {y}
+qué diferencia hay entre {x} y {x}
+tengo que tomar algo para {x}
+cómo se escribe {x}
+qué hago si {x} no sirve

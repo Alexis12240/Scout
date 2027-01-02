@@ -50,6 +50,14 @@ jobs:
             if (-not (Test-Path "out/preview/$file")) { throw "Falta $file en la vista previa." }
           }
 
+      # Sin esto, la vista previa no puede poner la tecla Windows delante de una
+      # ventana de administrador. Ajustes lo ofrece; aquí solo se incluye.
+      - name: Add the Windows key helper
+        shell: pwsh
+        run: |
+          dotnet run --project tools/Scout.Build -c Release -- keybridge --out out/preview/keyboard
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Describe preview
         id: describe
         shell: pwsh
@@ -71,6 +79,12 @@ jobs:
           Start-Process $exe -ArgumentList '--data-directory', $data, '--exit' -Wait
           if (-not $scout.WaitForExit(60000)) { $scout.Kill($true); throw 'Scout no atendió --exit.' }
           if ($scout.ExitCode -ne 0) { throw "Scout terminó con código $($scout.ExitCode)." }
+
+      # Como quien lo instala, lo actualiza o baja otra prueba: el saludo sale solo, y una vez.
+      - name: Welcome on a real first open
+        shell: pwsh
+        timeout-minutes: 6
+        run: ./tools/Test-ScoutWelcome.ps1 -Scout out/preview/Scout.exe
 
       - name: Exercise the download script (Windows PowerShell)
         shell: powershell
@@ -103,6 +117,23 @@ jobs:
           path: out/preview
           if-no-files-found: error
           retention-days: 7
+
+      # Cuánto pesa un proceso auxiliar recién abierto, antes de cargar su motor.
+      - name: Measure idle workers
+        shell: pwsh
+        run: ./tools/Measure-ScoutWorkers.ps1 -Scout out/preview/Scout.exe -RequireLight
+
+      # Instala de verdad el auxiliar en la máquina de pruebas, que se desecha.
+      - name: Windows key helper follows the copy that asks
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./tests/Scout.KeyBridge.Checks/Install-And-Move.ps1 -Preview out/preview
+
+      # Instala de verdad el componente del disco: se cierra solo sin uso y vuelve cuando hace falta.
+      - name: NTFS component rests when nobody uses it
+        shell: pwsh
+        timeout-minutes: 12
+        run: ./tests/Scout.Ntfs.Service.Checks/Install-And-Rest.ps1
 
   # Suites de la interfaz. Van en un trabajo aparte para que la vista previa
   # se publique aunque una falle.

@@ -40,6 +40,10 @@ static class HotkeyChecks
         var os=new FakeRegistrar();var hotkeys=new HotkeyRegistrations();hotkeys.Attach(os);
         check(hotkeys.RegisterPrimary(CtrlAlt,Space)&&os.Registered[HotkeyRegistrations.PrimaryId]==(NoRepeat|CtrlAlt,Space),"hotkeys: primary shortcut registers as id 1 with MOD_NOREPEAT");
 
+        os.Registered[HotkeyRegistrations.WindowsKeyId]=(NoRepeat,0x87);
+        hotkeys.HoldEscape(true);hotkeys.HoldEscape(false);
+        check(os.Registered.Remove(HotkeyRegistrations.WindowsKeyId),"hotkeys: letting go of Esc after listening keeps the Windows key");
+
         var favorites=new List<Favorite>{Fav("a",1,65),Fav("none",0,0),Fav("b",2,66)};
         check(hotkeys.ReplaceFavorites(favorites,CtrlAlt,Space)==FavoriteKeysResult.Applied,"hotkeys: favourites with distinct combinations apply");
         check(hotkeys.TryFavorite(100,out var first)&&first.Id=="a"&&hotkeys.TryFavorite(101,out var second)&&second.Id=="b"&&!hotkeys.TryFavorite(102,out _),"hotkeys: favourites without a key are skipped and ids are consecutive from 100");
