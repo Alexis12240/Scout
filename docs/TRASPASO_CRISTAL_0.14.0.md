@@ -573,6 +573,8 @@ Alexis usa Scout un día entero y entrega un solo archivo: Ajustes, Estado, «Gu
 - **Fugas:** `PerformanceSampler` anota cada minuto a la vista y cada cinco oculto la memoria propia, el procesador, los identificadores y la memoria de la tarjeta (`Total Committed`), de la ventana y de cada auxiliar por su función.
 - El archivo lleva también `resumen.txt` y los registros de fallos que ya existían, sin carpetas ni nombres de programas.
 - Un arranque sin `end` se cerró de golpe.
+- **Suspensión:** lo que la computadora durmió se resta de cada tiempo y va aparte en `asleep` (2 de enero, `feature/cristal-registro-2`). Antes, pedir «hiberna» salía como una orden de 14 horas.
+- **Solo lo de Scout:** una aplicación abierta desde Scout nace de su proceso, pero ya no cuenta como auxiliar suyo, ni lo que ella abra. Una herramienta sin nombre propio cuenta solo si está en la carpeta de Scout o en su perfil (`other`).
 - Pruebas: `Scout.Observability.Checks` y `Scout.Startup.Checks -- --measures` (Windows).
 
 ## Dónde está todo

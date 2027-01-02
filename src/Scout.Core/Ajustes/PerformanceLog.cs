@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -31,6 +32,9 @@ public static class PerformanceLog
     static List<string> waiting = [];
     static Timer? timer;
     static string? directory;
+    /// <summary>When the computer slept, by the clock of the measures. The last one has no end while it sleeps.</summary>
+    static readonly List<(long Began, long Ended)> sleeps = [];
+    const int SleepsKept = 64;
 
     public static bool On { get { lock (gate) return directory is not null; } }
 
@@ -55,16 +59,53 @@ public static class PerformanceLog
             timer = null;
             waiting = [];
             counts.Clear();
+            sleeps.Clear();
         }
+    }
+
+    /// <summary>The computer goes to sleep, or wakes up. What was being measured goes on counting meanwhile, and those
+    /// hours are nobody's wait: <see cref="Add"/> takes them away. Windows may say the same twice.</summary>
+    public static void Sleep(bool begins)
+    {
+        lock (gate)
+        {
+            bool asleep = sleeps.Count > 0 && sleeps[^1].Ended == long.MaxValue;
+            if (begins == asleep) return;
+            long now = Stopwatch.GetTimestamp();
+            if (!begins) sleeps[^1] = (sleeps[^1].Began, now);
+            else
+            {
+                if (sleeps.Count == SleepsKept) sleeps.RemoveAt(0);
+                sleeps.Add((now, long.MaxValue));
+            }
+        }
+        Add("sleep", begins ? "begins" : "ends");
+    }
+
+    /// <summary>How much of the last milliseconds the computer was asleep.</summary>
+    public static double Slept(double ms)
+    {
+        if (!(ms > 0) || !double.IsFinite(ms)) return 0;
+        long now = Stopwatch.GetTimestamp();
+        double since = now - ms * Stopwatch.Frequency / 1000, slept = 0;
+        lock (gate)
+            foreach (var (began, ended) in sleeps) slept += Math.Max(0, Math.Min(ended, now) - Math.Max(began, since));
+        return Math.Min(ms, slept * 1000 / Stopwatch.Frequency);
     }
 
     /// <param name="what">What happened, a fixed word.</param>
     /// <param name="kind">Which one, a fixed word: never something the user wrote or a name of theirs.</param>
-    /// <param name="ms">How long it took.</param>
+    /// <param name="ms">How long it took until now. The time the computer slept meanwhile is taken away and told apart.</param>
     /// <param name="detail">Another fixed word.</param>
     public static void Add(string what, string? kind = null, double? ms = null, string? detail = null, params ReadOnlySpan<(string Name, double? Value)> numbers)
     {
         if (!On) return;
+        double slept = ms is { } whole ? Slept(whole) : 0;
+        if (slept > 0)
+        {
+            ms -= slept;
+            numbers = new (string, double?)[] { ("asleep", slept) }.Concat(numbers.ToArray()).ToArray();
+        }
         var now = DateTimeOffset.Now;
         lock (gate)
         {
@@ -91,8 +132,8 @@ public static class PerformanceLog
 
     public readonly struct Timing(string what, string kind, string? detail) : IDisposable
     {
-        readonly long since = System.Diagnostics.Stopwatch.GetTimestamp();
-        public void Dispose() => Add(what, kind, System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalMilliseconds, detail);
+        readonly long since = Stopwatch.GetTimestamp();
+        public void Dispose() => Add(what, kind, Stopwatch.GetElapsedTime(since).TotalMilliseconds, detail);
     }
 
     static string Line(DateTimeOffset at, string what, string? kind, double? ms, string? detail, ReadOnlySpan<(string Name, double? Value)> numbers)

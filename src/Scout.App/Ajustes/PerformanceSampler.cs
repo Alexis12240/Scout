@@ -72,7 +72,7 @@ internal static class PerformanceSampler
     static void Sample()
     {
         long now=Environment.TickCount64;
-        double seconds=lastAt==0?0:(now-lastAt)/1000.0;lastAt=now;
+        double seconds=lastAt==0?0:(now-lastAt-PerformanceLog.Slept(now-lastAt))/1000.0;lastAt=now;
         bool shown;lock(gate)shown=visible;
         card??=new();
         var cards=card.Read();
@@ -87,9 +87,8 @@ internal static class PerformanceSampler
         }
 
         var helpers=new List<(string Role,Reading Reading,double? Share,double? Card)>();
-        foreach(var (id,program) in Tree(Environment.ProcessId))
+        foreach(var (id,read) in Tree(Environment.ProcessId))
         {
-            if(Reading.Of(id,program) is not {} read)continue;
             double? share=Share((id,read.Born),read.Processor),onCard=cards.TryGetValue(id,out double bytes)?bytes/1048576:null;
             if(id!=Environment.ProcessId){helpers.Add((read.Role,read,share,onCard));continue;}
             var own=WindowMemory.Read();var pauses=GC.GetTotalPauseDuration().TotalMilliseconds;
@@ -160,9 +159,13 @@ internal static class PerformanceSampler
         _=>"other",
     };
 
-    static List<(int Id,string Program)> Tree(int root)
+    /// <summary>Scout and the processes it works with. An application opened from Scout is also born from it, but what it
+    /// holds, and what it opens in turn, is not Scout's.</summary>
+    static List<(int Id,Reading Reading)> Tree(int root)
     {
-        var found=new List<(int,string)>{(root,"Scout.exe")};
+        var found=new List<(int Id,Reading Reading)>();
+        if(Reading.Of(root,"Scout.exe") is not {} scout)return found;
+        found.Add((root,scout));
         IntPtr all=CreateToolhelp32Snapshot(2,0);
         if(all==new IntPtr(-1))return found;
         var children=new Dictionary<int,List<(int,string)>>();
@@ -178,11 +181,13 @@ internal static class PerformanceSampler
         finally{CloseHandle(all);}
         var met=new HashSet<int>{root};
         for(int i=0;i<found.Count&&found.Count<64;i++)
-            if(children.TryGetValue(found[i].Item1,out var list))found.AddRange(list.Where(child=>met.Add(child.Item1)));
+            if(children.TryGetValue(found[i].Id,out var list))
+                foreach(var (id,program) in list)
+                    if(met.Add(id)&&Reading.Of(id,program) is {Mine:true} read)found.Add((id,read));
         return found;
     }
 
-    readonly record struct Reading(string Role,long Private,long InUse,long Processor,uint Handles,long Born)
+    readonly record struct Reading(string Role,long Private,long InUse,long Processor,uint Handles,long Born,bool Mine)
     {
         static readonly long Started=BornAt(GetCurrentProcess());
         static long BornAt(IntPtr process)=>GetProcessTimes(process,out long born,out _,out _,out _)?born:0;
@@ -198,9 +203,18 @@ internal static class PerformanceSampler
                 // Windows gives the numbers of processes again: one that is older than Scout was never its helper.
                 if(born<Started)return null;
                 GetProcessHandleCount(process,out uint handles);
-                return new(id==Environment.ProcessId?"window":RoleOf(program,CommandOf(process)),(long)memory.Private,(long)memory.WorkingSet,kernel+user,handles,born);
+                string role=id==Environment.ProcessId?"window":RoleOf(program,CommandOf(process));
+                return new(role,(long)memory.Private,(long)memory.WorkingSet,kernel+user,handles,born,role!="other"||Inside(process));
             }
             finally{CloseHandle(process);}
+        }
+
+        // A tool without a name here is still a helper when it lives with Scout or in its profile. Where it lives is not kept.
+        static bool Inside(IntPtr process)
+        {
+            var path=new System.Text.StringBuilder(1024);int length=path.Capacity;
+            if(!QueryFullProcessImageNameW(process,0,path,ref length))return false;
+            return new[]{AppContext.BaseDirectory,ScoutSettings.DataDirectory}.Any(folder=>path.ToString().StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder))+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase));
         }
 
         // Read only to know which helper it is. It may carry paths, so it goes no further than RoleOf.
@@ -265,6 +279,7 @@ internal static class PerformanceSampler
     struct Counters{public int Size;public uint PageFaults;public nuint PeakWorkingSet,WorkingSet,PeakPaged,Paged,PeakNonPaged,NonPaged,Pagefile,PeakPagefile,Private;}
 
     [DllImport("kernel32.dll")]static extern IntPtr GetCurrentProcess();
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("kernel32.dll",CharSet=CharSet.Unicode)][return:MarshalAs(UnmanagedType.Bool)]static extern bool QueryFullProcessImageNameW(IntPtr process,int flags,System.Text.StringBuilder path,ref int length);
     [DllImport("kernel32.dll",SetLastError=true)]static extern IntPtr OpenProcess(uint access,bool inherit,int id);
     [DllImport("kernel32.dll")]static extern bool CloseHandle(IntPtr handle);
     [DllImport("kernel32.dll")]static extern IntPtr CreateToolhelp32Snapshot(uint what,uint process);
