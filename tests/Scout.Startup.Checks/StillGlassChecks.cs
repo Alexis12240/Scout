@@ -38,16 +38,18 @@ internal static partial class Program
             if(shots is not null){Directory.CreateDirectory(shots);picture.Save(Path.Combine(shots,name+".png"));}
             return picture;
         }
-        void Keep(bool on){foreach(var mask in masks)mask.CacheMode=on?new BitmapCache():null;}
+        double scale=VisualTreeHelper.GetDpi(window).DpiScaleX;
+        void Keep(double? at,bool snap=true){foreach(var mask in masks)mask.CacheMode=at is {} size?new BitmapCache(size){SnapsToDevicePixels=snap}:null;}
+        using var behind=new StillDesktop();
         async Task Measure(string name,Action<int> step)
         {
             await Task.Delay(500);
-            int frames=0;var spans=new List<double>();long last=0;
+            int frames=0;var spans=new List<double>();long last=0;long shown=GraphicsLedger.Shown;
             void Frame(object? s,EventArgs e){long now=Stopwatch.GetTimestamp();if(last!=0)spans.Add(Stopwatch.GetElapsedTime(last,now).TotalMilliseconds);last=now;step(frames++);}
             self.Refresh();var cpu=self.TotalProcessorTime;var watch=Stopwatch.StartNew();
             CompositionTarget.Rendering+=Frame;await Task.Delay(3000);CompositionTarget.Rendering-=Frame;
             self.Refresh();double spent=(self.TotalProcessorTime-cpu).TotalMilliseconds;spans.Sort();
-            Console.WriteLine($"INFO still {name}: {frames/watch.Elapsed.TotalSeconds:F0} frames/s, middle {spans[spans.Count/2]:F1} ms, 95 in {spans[spans.Count*95/100]:F1}, processor {spent/frames:F1} ms each frame, {100*spent/watch.Elapsed.TotalMilliseconds:F0} % of a core");
+            Console.WriteLine($"INFO still {name}: {frames/watch.Elapsed.TotalSeconds:F0} turns/s, {(GraphicsLedger.Shown-shown)/watch.Elapsed.TotalSeconds:F0} frames shown/s, middle {spans[spans.Count/2]:F1} ms, 95 in {spans[spans.Count*95/100]:F1}, processor {spent/Math.Max(1,GraphicsLedger.Shown-shown):F1} ms each frame shown, {100*spent/watch.Elapsed.TotalMilliseconds:F0} % of a core");
         }
         async Task Compare(string scene,ScrollViewer viewer,ScrollViewer? other)
         {
@@ -55,8 +57,8 @@ internal static partial class Program
             var panel=other is null?null:(Panel)VisualTreeHelper.GetParent(Scout.SmoothScroll.Find<ScrollContentPresenter>(viewer)!);
             for(int turn=1;turn<=2;turn++)
             {
-                Keep(false);await Measure($"{scene} as it was {turn}",Scroll);
-                Keep(true);await Measure($"{scene} kept {turn}",Scroll);
+                Keep(null);await Measure($"{scene} as it was {turn}",Scroll);
+                Keep(scale);await Measure($"{scene} kept {turn}",Scroll);
                 if(turn==2)break;
                 foreach(var lens in lenses)lens.Opacity=0;
                 await Measure($"{scene} without glass",Scroll);
@@ -67,26 +69,27 @@ internal static partial class Program
                 Console.WriteLine($"INFO still {scene}: edge {effect?.GetType().Name??"none"}, lens {lenses[1].ActualWidth:F0}x{lenses[1].ActualHeight:F0} {lenses[1].Effect?.GetType().Name}");
             }
             viewer.ScrollToVerticalOffset(0);
-            Keep(false);await Task.Delay(900);using var before=Shoot(scene+" as it was");
-            Keep(true);await Task.Delay(900);using var after=Shoot(scene+" kept");
-            int worst=0,off=0;for(int y=0;y<before.Height;y+=2)for(int x=0;x<before.Width;x+=2){var a=before.GetPixel(x,y);var b=after.GetPixel(x,y);int d=Math.Max(Math.Abs(a.R-b.R),Math.Max(Math.Abs(a.G-b.G),Math.Abs(a.B-b.B)));worst=Math.Max(worst,d);if(d>2)off++;}
-            Console.WriteLine($"INFO still {scene}: kept glass differs by {worst} at most, {off} of {before.Width*before.Height/4} points by more than 2");
+            Keep(null);await Task.Delay(2500);using var before=Shoot(scene+" as it was");
+            async Task Same(string how,double? size,bool snap)
+            {
+                Keep(null);await Task.Delay(200);GraphicsLedger.Restart();Keep(size,snap);await Task.Delay(900);using var after=Shoot(scene+" "+how);
+                int worst=0,off=0;for(int y=0;y<before.Height;y++)for(int x=0;x<before.Width;x++){var a=before.GetPixel(x,y);var b=after.GetPixel(x,y);int d=Math.Max(Math.Abs(a.R-b.R),Math.Max(Math.Abs(a.G-b.G),Math.Abs(a.B-b.B)));worst=Math.Max(worst,d);if(d>2)off++;}
+                Console.WriteLine($"INFO still {scene}: {how} differs by {worst} at most, {off} of {before.Width*before.Height} points by more than 2; {GraphicsLedger.Largest(6)}");
+            }
+            await Same("drawn again",null,false);
+            await Same("kept at 1",1,false);
+            await Same("kept at 1 on its points",1,true);
+            if(scale!=1)await Same("kept at scale",scale,false);
+            if(scale!=1)await Same("kept at scale on its points",scale,true);
         }
         try
         {
             for(int i=0;i<40;i++)File.WriteAllText(Path.Combine(library,$"stillprobe{i:D2}.txt"),string.Join("\n",Enumerable.Range(0,200).Select(n=>$"stillprobe line {n} of {i}")));
             await store.IndexMetadataAsync([library],null,CancellationToken.None);while(await store.ContinueExtractionAsync(TimeSpan.FromSeconds(30),256,CancellationToken.None)>0){}
             window.Width=Math.Max(window.Width,760);
-            foreach(bool large in new[]{false,true})
+            Console.WriteLine($"INFO still scale: {scale}, screen {SystemParameters.PrimaryScreenWidth}x{SystemParameters.PrimaryScreenHeight}");
             {
-                string size=large?" at 150":" at 100";
-                if(large)
-                {
-                    var handle=new WindowInteropHelper(window).Handle;GetWindowRect(handle,out var at);
-                    var wanted=new ScreenArea{Left=0,Top=0,Right=(at.Right-at.Left)*3/2,Bottom=(at.Bottom-at.Top)*3/2};
-                    SendMessage(handle,0x02E0,(IntPtr)(144|(144<<16)),ref wanted);await Task.Delay(1500);
-                    Console.WriteLine($"INFO still scale: {VisualTreeHelper.GetDpi(window).DpiScaleX}");
-                }
+                string size=$" at {100*scale:F0}";
                 query.Text="stillprobe";await Until(()=>Hits(window).Count(h=>h.Kind=="Archivo")>=20,"the results");
                 list.SelectedItem=list.Items.OfType<Scout.ResultItem>().First(item=>item.Hit.Kind=="Archivo");await Task.Delay(2500);
                 await Compare("results"+size,Scout.SmoothScroll.Find<ScrollViewer>(list)!,null);
@@ -103,5 +106,28 @@ internal static partial class Program
         if(faults.Count>0)throw new Exception("still glass: "+string.Join(" | ",faults));
     }
 
-    [DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr window,int message,IntPtr how,ref ScreenArea data);
+
+    /// <summary>A desktop with detail that does not change, so two pictures of the glass can be compared.</summary>
+    sealed class StillDesktop:IDisposable
+    {
+        System.Windows.Forms.Form? form;
+        internal StillDesktop()
+        {
+            var ready=new ManualResetEventSlim();
+            var thread=new Thread(()=>
+            {
+                form=new Quiet{FormBorderStyle=System.Windows.Forms.FormBorderStyle.None,ShowInTaskbar=false,StartPosition=System.Windows.Forms.FormStartPosition.Manual,Bounds=System.Windows.Forms.SystemInformation.VirtualScreen};
+                form.Paint+=(_,e)=>
+                {
+                    var dice=new Random(7);
+                    for(int x=0;x<form.Width;x+=40)for(int y=0;y<form.Height;y+=40)using(var brush=new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(dice.Next(256),dice.Next(256),dice.Next(256))))e.Graphics.FillRectangle(brush,x,y,40,40);
+                };
+                form.Shown+=(_,_)=>ready.Set();
+                System.Windows.Forms.Application.Run(form);
+            }){IsBackground=true};
+            thread.SetApartmentState(ApartmentState.STA);thread.Start();ready.Wait(10000);
+        }
+        public void Dispose(){if(form is {} one)one.BeginInvoke(one.Close);}
+        sealed class Quiet:System.Windows.Forms.Form{protected override bool ShowWithoutActivation=>true;}
+    }
 }

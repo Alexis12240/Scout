@@ -14,7 +14,10 @@ internal static unsafe class GraphicsLedger
     static delegate* unmanaged[Stdcall]<IntPtr,uint,uint,uint,uint,uint,uint,IntPtr*,IntPtr,int> createTexture;
     static delegate* unmanaged[Stdcall]<IntPtr,uint,uint,uint,uint,uint,int,IntPtr*,IntPtr,int> createTarget;
     static delegate* unmanaged[Stdcall]<IntPtr,uint*,IntPtr*,int> createChain;
-    static long made,madeBytes,peak,total;
+    static delegate* unmanaged[Stdcall]<IntPtr,IntPtr,IntPtr,IntPtr,IntPtr,uint,int> present;
+    static long made,madeBytes,peak,total,shown;
+    /// <summary>Frames that reached the screen.</summary>
+    internal static long Shown=>Interlocked.Read(ref shown);
     static readonly ConcurrentDictionary<(string,uint,uint),int> sizes=[];
 
     internal static long Made=>Interlocked.Read(ref made);
@@ -131,10 +134,20 @@ internal static unsafe class GraphicsLedger
         return result;
     }
     [UnmanagedCallersOnly(CallConvs=[typeof(CallConvStdcall)])]
+    static int OnPresent(IntPtr self,IntPtr from,IntPtr to,IntPtr window,IntPtr dirty,uint flags)
+    {
+        Interlocked.Increment(ref shown);return present(self,from,to,window,dirty,flags);
+    }
+    [UnmanagedCallersOnly(CallConvs=[typeof(CallConvStdcall)])]
     static int OnChain(IntPtr self,uint* how,IntPtr* chain)
     {
         int result=createChain(self,how,chain);
-        if(result>=0)Note(*chain,"window",how[0],how[1],how[3],(long)how[0]*how[1]*4*Math.Max(1,how[3]));
+        if(result>=0)
+        {
+            Note(*chain,"window",how[0],how[1],how[3],(long)how[0]*how[1]*4*Math.Max(1,how[3]));
+            var table=*(IntPtr**)*chain;var ours=(IntPtr)(delegate* unmanaged[Stdcall]<IntPtr,IntPtr,IntPtr,IntPtr,IntPtr,uint,int>)&OnPresent;
+            lock(sizes)if(table[3]!=ours)present=(delegate* unmanaged[Stdcall]<IntPtr,IntPtr,IntPtr,IntPtr,IntPtr,uint,int>)Put(table+3,ours);
+        }
         return result;
     }
     [UnmanagedCallersOnly(CallConvs=[typeof(CallConvStdcall)])]

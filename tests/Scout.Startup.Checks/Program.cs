@@ -40,7 +40,7 @@ internal static partial class Program
         if(command.FirstOrDefault()=="--reliability")return RunReliabilityChecks(command);
         if(command.FirstOrDefault()=="--closed-reminders")return RunClosedReminderChecks();
         AllowAnimations(command);
-        if(command.Contains("--graphics-memory"))GraphicsLedger.Open();
+        if(command.Contains("--graphics-memory")||command.Contains("--still-glass"))GraphicsLedger.Open();
         // Select the isolated profile before constructing any WPF Application.
         var root=Path.Combine(Environment.CurrentDirectory,".evaluation","startup-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
