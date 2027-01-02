@@ -1225,6 +1225,8 @@ public partial class MainWindow : Window
             }
             if((QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)&&Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.C&&TryCopySelectedResult()){e.Handled=true;return;}
             if(e.Key==Key.Tab&&QueryBox.IsKeyboardFocusWithin&&(Keyboard.Modifiers==ModifierKeys.None&&completion?.Take()==true||StepFilter())){e.Handled=true;return;}
+            // What is written is what is wanted: if Scout went on listening, it would do it again with the last words.
+            if(e.Key==Key.Enter&&IsDictationActive&&QueryBox.Text.Length>0&&(QueryBox.IsKeyboardFocusWithin||Results.IsKeyboardFocusWithin))CancelDictationSynchronously();
             if(e.Key==Key.Enter && QueryBox.IsKeyboardFocusWithin && AnswerWithLevel(e.IsRepeat)){e.Handled=true;return;}
             if(e.Key==Key.Enter && (QueryBox.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin)){e.Handled=true;if(compact){showSuggestions=true;UpdateLauncherLayout();searchTimer.Stop();await RefreshResults();if(showSuggestions&&!compact&&QueryBox.Text.Length==0)Results.Focus();return;}if(searchTimer.IsEnabled){searchTimer.Stop();await RefreshResults();}if(!e.IsRepeat&&QueryBox.IsKeyboardFocusWithin&&(AnswerWithLevel(false)||await TryWrittenOrder()))return;await ExecuteSelected();}
             else if(StepPhoto(e.Key))e.Handled=true;
@@ -1539,7 +1541,7 @@ public partial class MainWindow : Window
         var options=DictationChoices();
         wakeDictation=fromWakeWord;
         wakeEndRequested=0;wakeNoiseFloor=1f;voiceSeen=false;dictationPause=VoiceOrders.SearchPause;
-        lastWordsTick=0;wakeStartTick=wakeLastVoiceTick=Environment.TickCount64;
+        lastWordsTick=0;wakeStartTick=wakeLastVoiceTick=writingSince=Environment.TickCount64;
         return dictation.StartListeningAsync(options,precedingAudio:fromWakeWord&&wakeWordService is { } listener?listener.SnapshotRecentAudio:null);
     }
     void OnDictationEvent(DictationEvent evt)
@@ -1626,7 +1628,7 @@ public partial class MainWindow : Window
     }
     bool wakeDictation;
     int wakeEndRequested;
-    long wakeStartTick,wakeLastVoiceTick,lastWordsTick;
+    long wakeStartTick,wakeLastVoiceTick,lastWordsTick,writingSince;
     float wakeNoiseFloor;
     bool voiceSeen;
     /// <summary>Nobody has to press Stop: it finishes after a pause, and then the order is understood. Hands-free, after
@@ -1641,6 +1643,9 @@ public partial class MainWindow : Window
         int pause=dictationPause,least=pause==VoiceOrders.SearchPause?2500:1200;
         bool paused=wakeDictation?now-wakeStartTick>least&&now-wakeLastVoiceTick>VoiceOrders.Silence(pause,called:true)
             :voiceSeen?now-wakeStartTick>least&&now-wakeLastVoiceTick>pause:now-wakeStartTick>6000;
+        // A song or a television sounds like a voice that never stops: then it is the words that say when it ends.
+        if(!dictation.IsEngineReady)writingSince=now;
+        else if(!paused&&dictation.WritesLive)paused=lastWordsTick>0?VoiceOrders.OutOfWords(pause,now-lastWordsTick):now-writingSince>VoiceOrders.NothingWritten;
         if((!paused||talkHeld)&&now-wakeStartTick<VoiceOrders.Longest(wakeDictation,now-lastWordsTick))return;
         if(Interlocked.Exchange(ref wakeEndRequested,1)!=0)return;
         dictation.StopAndFinalizeAsync().Observe("dictation-end");

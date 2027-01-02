@@ -43,6 +43,25 @@ static class PerformanceLogChecks
             Check(events.Count(one => one.What == "loop") <= PerformanceLog.MaxPerHour + 500 && events.Any(one => one.What == "after"), "what repeats does not push out the rest");
             Check(events.Count(one => one.What == "loop") >= PerformanceLog.MaxPerHour, "and it is kept up to its limit");
 
+            // The computer sleeps in the middle of one measure. What it slept is nobody's wait.
+            using (PerformanceLog.Time("order", "Hibernate"))
+            {
+                PerformanceLog.Sleep(begins: true);
+                PerformanceLog.Sleep(begins: true);
+                Thread.Sleep(1500);
+                PerformanceLog.Sleep(begins: false);
+                PerformanceLog.Sleep(begins: false);
+                using (PerformanceLog.Time("order", "Later")) Thread.Sleep(60);
+            }
+            PerformanceLog.Flush();
+            events = PerformanceLog.Events(data);
+            var across = events.Single(one => one is { What: "order", Kind: "Hibernate" });
+            var later = events.Single(one => one is { What: "order", Kind: "Later" });
+            Check(across.Ms is >= 55 and < 1000 && across.Numbers["asleep"] >= 1490, $"the time asleep is taken away: {across.Ms}");
+            Check(later.Ms >= 55 && !later.Numbers.ContainsKey("asleep"), "what began after waking up is whole");
+            Check(string.Join(" ", events.Where(one => one.What == "sleep").Select(one => one.Kind)) == "begins ends", "each sleep is told once");
+            Check(PerformanceLog.Slept(0) == 0 && PerformanceLog.Slept(double.NaN) == 0, "nothing slept in no time");
+
             string summary = PerformanceLog.Summary(events);
             Check(summary.Contains("search Typed: 1, 110, 110, 110") && summary.Contains("ventana-hidden: 2, 200, 640, 640"), "the summary says times and memory");
 

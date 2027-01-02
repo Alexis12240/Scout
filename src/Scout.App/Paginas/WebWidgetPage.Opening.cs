@@ -11,7 +11,12 @@ internal sealed partial class WebWidgetPage
 {
     static readonly TimeSpan StepAnswer=TimeSpan.FromSeconds(1);
     int turn,looks,steps;
-    long openingAt;
+    long openingAt,seenAt;
+    /// <summary>What the opening is made of, in milliseconds since it was asked for: the browser ready, the page there, and plainly drawn.</summary>
+    double? browserAt,thereAt,drawnAt;
+    /// <summary>It was shown because the time was over, not because it was ready.</summary>
+    bool limit;
+    double Since=>System.Diagnostics.Stopwatch.GetElapsedTime(openingAt).TotalMilliseconds;
     /// <summary>Asked to go back or forward, and still not known whether that loads the page again.</summary>
     bool stepping;
     /// <summary>The page is there, though it may still be drawing itself.</summary>
@@ -22,11 +27,13 @@ internal sealed partial class WebWidgetPage
     void Set(WebPageState state)
     {
         turn++;looks++;
-        if(state==WebPageState.Opening)openingAt=System.Diagnostics.Stopwatch.GetTimestamp();
+        if(state==WebPageState.Opening){openingAt=System.Diagnostics.Stopwatch.GetTimestamp();browserAt=thereAt=drawnAt=null;limit=false;}
         else if(openingAt!=0)
         {
             // Which of the pages Scout already brings, never an address.
-            PerformanceLog.Add("page",page.Id,System.Diagnostics.Stopwatch.GetElapsedTime(openingAt).TotalMilliseconds,state.ToString(),("in-sight",awake?1:0));
+            // Behind, nobody is waiting for it. What was waited is counted from when it was asked for, or from when it came in sight.
+            PerformanceLog.Add("page",awake?page.Id:page.Id+"-behind",Since,state.ToString(),("waited",awake?Math.Min(Since,System.Diagnostics.Stopwatch.GetElapsedTime(seenAt).TotalMilliseconds):null),
+                ("browser",browserAt),("there",thereAt),("drawn",drawnAt),("limit",limit?1:0));
             openingAt=0;
         }
         State=state;
@@ -64,7 +71,7 @@ internal sealed partial class WebWidgetPage
         if(answer=="\"here\""){wanted=null;Set(WebPageState.Ready);return;}
         if(answer!="\"going\""){Retry();return;}
         wanted=null;
-        arrived=true;
+        arrived=true;thereAt=Since;
         WaitUntilCalm(core).Observe("web-widget-calm");
     }
 
@@ -72,7 +79,7 @@ internal sealed partial class WebWidgetPage
     {
         // On screen it moves on by itself, in sight of the user.
         if(disposed||State is WebPageState.Ready or WebPageState.Refused)return;
-        arrived=true;
+        arrived=true;thereAt??=Since;
         WaitUntilCalm(core).Observe("web-widget-calm");
     }
 
@@ -85,7 +92,7 @@ internal sealed partial class WebWidgetPage
         while(Current())
         {
             var left=end-DateTime.UtcNow;
-            bool ready=left<=TimeSpan.Zero;
+            bool ready=limit=left<=TimeSpan.Zero;
             if(!ready)
             {
                 try
@@ -94,11 +101,12 @@ internal sealed partial class WebWidgetPage
                     {
                         if(PageCalm.Missing(page))return;
                         ready=calm.Look(page);
+                        if(calm.Drew)drawnAt??=Since;
                     }
                     // Smaller to be whole, it draws itself again: a moment more, still out of sight.
                     if(ready&&Current()&&fitter is {} fits&&await fits.Measure().WaitAsync(left))await Task.Delay(PageCalm.Every);
                 }
-                catch(TimeoutException){ready=true;}
+                catch(TimeoutException){ready=true;limit=!calm.Drew;}
                 catch(Exception error) when(error is COMException or InvalidOperationException or ObjectDisposedException){return;}
             }
             // Asleep it does not go on; it is looked at again when it wakes.

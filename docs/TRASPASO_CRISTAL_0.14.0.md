@@ -159,6 +159,7 @@ Rama `feature/cristal-forma`, encima de `feature/cristal-pedir-musica`. Alexis e
   - **Ventanas por su nombre** (`feature/cristal-ventanas-por-nombre`, `MainWindow.Arrange.cs`): «maximiza Chrome», «minimiza Word», «restaura…», «pon Excel a la izquierda» o «a la derecha» y «pasa Chrome a la otra pantalla». Sin abrir pero instalada, la abre y la coloca; minimizar o restaurar hablando dice que no está abierta. Las formas de pedirlo están en `Arrangements` (`WidgetOrders.Commands.cs`). «Cambia a Chrome» ya no encoge una ventana maximizada (`RunningApps.Activate`).
   - **Lo de Scout por su nombre** (`feature/cristal-lo-de-scout`, `ScoutPlaces.cs`): «almacenamiento», «ajustes», «modelos» o «widgets» abren lo de Scout, con lo de Windows debajo; «de Windows» lo cambia. Con el nombre completo no se buscan archivos.
   - **Lo que ninguna regla conoce** (misma rama, `IntentGuess.cs`, `MeantOrder.cs`, `MainWindow.Meant.cs`): una tabla de 862 KB aprendida de ejemplos dice qué se pide y, si duda, se pregunta al modelo de significado si ya está encendido. Escrito sale primero como sugerencia, con los archivos debajo; dictado es la pregunta «Tal vez querías…». Nunca hace nada por su cuenta. En 116 frases que no había visto acierta 105, y 108 con el significado; antes, con reglas, cerca de una de cada cuatro. Para enseñarle otra forma se añade a `tools/Scout.Learning/Ejemplos/ordenes.txt` y se corre `Scout.Learning`; las `frases-nuevas*.tsv` de `LauncherState` solo miden y nunca se copian ahí. Falta la laptop.
+  - **«Pausa» que no paraba** (`feature/cristal-pausa-que-para`, `MainWindow.Playback.cs`, `PagePlayers.cs`): antes de contestar se vuelve a preguntar a Windows qué suena, y en una página que se oye se buscan también los reproductores que no están a la vista. El registro guarda `playback`: lo pedido, la respuesta y, a los 2,5 s, si algo siguió sonando. Falta confirmarlo en la laptop.
   - **Dónde va una ventana, dicho de cualquier forma** (`feature/cristal-a-la-derecha`, `WidgetOrders.Places.cs`): «ponlo a la derecha», «mándala al lado izquierdo», «Chrome del lado derecho», «pon a la derecha Word», «maximízalo», «quiero que lo pongas en la mitad derecha». Sin nombre es la ventana que estaba enfrente; en «abre Chrome y ponlo a la derecha», la que se acaba de abrir. Lo que el dictado suele oír mal está en `MovingSlips`, supuesto y no medido con voz. Una forma nueva se añade primero a `PlaceChecks.cs`. «A la derecha» solo, sin nada más, sigue siendo una búsqueda. «Abre Chrome a la derecha» o «en la otra pantalla» (`feature/cristal-abre-y-coloca`) la abre y la coloca, o mueve la que ya está abierta; una ventanita de Scout solo se abre, en su sitio de siempre.
   - **Correcciones y titubeos al hablar** (`feature/cristal-correcciones`, `SpokenRepair.cs`): «pon a Molotov, no, mejor a Caifanes», «al ochenta, no, al treinta», «eh, este, abre el, abre el Excel». Solo con lo dictado, en las palabras en vivo, en las finales y en las del segundo oído (`DictationController.Meant`). La corrección se acepta solo si lo que queda es una orden que Scout puede hacer, o una búsqueda; si no, las palabras se quedan como se oyeron. Lo que se anota no se toca, y en un recordatorio solo cambia la hora. Una forma nueva, o una frase que no debe tocarse, se añade primero a `RepairChecks.cs`.
   - **«Pon algo de música»** (`feature/cristal-algo-de-musica`, `MusicOrder.Vague`): sin pedir nada en particular, suena algo de sus favoritos en el servicio que diga; en YouTube Music empieza por una canción al azar de las que se ven, en Apple Music y Spotify por donde empiece su botón. Sin decir servicio, primero sigue lo que estaba en pausa. «Pon música» antes regresaba una canción.
@@ -453,6 +454,18 @@ Alexis probó la 75c2706 y a ratos se quedaba detenida. Su informe, con batería
 - **Queda:** con una página abierta la mitad de los cuadros pierde su turno a 144 Hz. El hilo de la ventana está libre, así que apunta al dibujo del cristal grande con batería; sin medir con tarjeta real.
 - Pruebas: `Scout.Startup.Checks -- --window-freeze` (Windows y micrófono lentos a propósito) y `--smoothness`, que ahora abre también Ajustes, Estado, los widgets y el menú.
 
+### Dictar con música (2 de enero): en `feature/cristal-pausa-por-voz`, sin unir y sin verse en la laptop
+
+Alexis dictó «pausa» varias veces con música y falló. Sale de `feature/cristal-version-2`. Que Scout creyera que no sonaba nada va aparte, en `feature/cristal-pausa-que-para`.
+
+- **No dejaba de escuchar:** la música contaba como voz, así que nunca había silencio. Al dictado se le quita ahora lo que suena en Windows, igual que a «Hey Scout» (`AudioCaptureService`). Con seis voces artificiales, diez órdenes y la canción bajada al 15 %, no terminaba en 44 o 45 de 60. Quitándola termina en las 60 si la canción suena más baja que la voz (mediana de 1,6 y 3,2 s) y en 46 si suena más alta (5,9 s); para las otras 14 están las palabras nuevas: con ellas termina 2,2 s después de una orden y 4,2 de una búsqueda, sin cortar ninguna. En 10 de 60 no se escribe nada y termina a los 10 s.
+- También se entiende algo mejor. Palabras mal de Cohere, con la canción más baja, algo más baja y más alta que la voz: de 15, 21 y 31 % a 14, 18 y 27. TinyASR: de 29, 36 y 42 a 28, 31 y 39. Sin música, igual.
+- **Lo que no sale de la computadora** (televisión, otra bocina) no se puede quitar: si no hay palabras nuevas durante la pausa y 1,3 a 2,2 s más, termina (`VoiceOrders.OutOfWords`), y a los 10 s si nunca se escribió nada. Nunca con las teclas pulsadas.
+- **La orden se hacía dos veces** al pulsar Enter mientras Scout escuchaba: una con Enter y otra al terminar. Enter deja de escuchar y hace lo escrito.
+- **Sin nada escrito y con el modelo grande cargando** se decía «no te oí». Ahora se le espera hasta 12 s, si hubo voz.
+- **Carga del modelo grande** (`feature/cristal-carga-agil`): entre 8 y 24 s en la laptop. llama.cpp lee su archivo de 2,1 GB de 4 en 4 KB. Scout lo lee antes en trozos de 4 MB (`CarefulHearing.ReadAhead`) y Windows se lo da ya leído. Con el archivo fuera de la memoria, en cuatro discos de GitHub: de 38 a 5 s, de 65 a 11, de 90 a 6 y de más de 120 a 9. Falta la laptop: «careful-stages» dice ahora también la parte de texto (t) y la lectura (d).
+- En las pruebas donde la voz es lo que suena por el cable, `AudioCaptureService(keepPlayback: true)`.
+
 ### Repaso de todas las transiciones (29 de diciembre): en `feature/cristal-transiciones`, sin unir y sin verse en la laptop
 
 Sale de `feature/cristal-sin-pausas` y la lleva entera. Alexis notó cuadros perdidos al ampliar la ventanita web, un corte sin animación al ampliar la vista previa y toda la interfaz trabada cuando los resultados aparecen de golpe.
@@ -540,6 +553,48 @@ Alexis notó bajones pequeños sin enchufar: al minimizar muchas ventanas de Sco
 - **Varias ventanas a la vez:** al minimizarlas y restaurarlas Scout casi no trabaja (1 a 6 % del tiempo). Al irse, cada ventanita cuesta de 3 a 13 ms. Repartir el cristal una sola vez para todas no mejoró nada y se quitó.
 - Prueba: `Scout.Startup.Checks -- --several`, y con `--hidden` empieza oculta. `WindowPace` dice qué ocupó la ventana más de 15 ms.
 
+### Buscar por significado con un índice grande y abrir un PDF (2 de enero): en `feature/cristal-significado-grande`, sin unir y sin verse en la laptop
+
+El registro de Alexis con la 099dfd1 da de 25 a 28 s por búsqueda con significado, 24 de 26 canceladas, y hasta 3,5 s para un PDF.
+
+- **Búsqueda, causa:** su índice (358 733 fragmentos) pasa de los 256 MiB reservados. Entonces cada búsqueda volvía a contar los fragmentos recorriendo la tabla entera, y cada letra cancelaba y tiraba la copia reducida a medio hacer.
+- **Búsqueda, arreglo:** se pregunta primero por la copia reducida, que ya dice cuántos hay. Hacerla es una tarea aparte que una búsqueda cancelada no detiene, la escriben cuatro lectores en orden de disco, y se adelanta al terminar de leer archivos, enchufada. El modelo, las dimensiones y el índice no cambian.
+- Índice inventado de ese tamaño, en Linux y con el disco frío, dos veces, con los mismos resultados:
+
+| | Antes | Ahora |
+|---|---|---|
+| Primera búsqueda, sin copia reducida | 4,7 y 4,9 s | 1,5 y 1,5 s |
+| Scout recién abierto, con la copia hecha | 3,9 y 3,5 s | 0,46 y 0,50 s |
+| Búsquedas siguientes | 0,69 s | 0,11 a 0,15 s |
+| Después de cuatro letras seguidas | 1,6 s | 0,07 s |
+| Memoria máxima al hacer la copia | 584 MB | 395 MB |
+
+- **PDF, causa:** en cada PDF se leían enteros los 90 MB del lector (131 bibliotecas) para comprobarlo, los pasos iban uno tras otro, y cada página se comprimía como PNG para descomprimirla enseguida. Sin el lector se abría un proceso por página.
+- **PDF, arreglo:** el lector se comprueba entero una vez por sesión y después solo lo que cambie de tamaño o de fecha; los pasos van a la vez; la página llega sin comprimir (`PdfRaster`) y es idéntica punto por punto. Sin el lector, un solo proceso dibuja todas las páginas y se va a los 20 s. Una página escaneada muy ampliada ya no choca con el límite de 16 MB.
+- En Windows de pruebas, hasta ver la primera página, mediana de dos pasadas:
+
+| | Antes | Ahora |
+|---|---|---|
+| Lector de Scout, texto de 120 páginas | 0,94 y 0,94 s | 0,29 y 0,28 s |
+| Lector de Scout, escaneado | 1,46 y 1,49 s | 0,15 y 0,14 s |
+| Sin el lector, texto | 0,53 y 0,57 s | 0,12 y 0,13 s |
+| Sin el lector, escaneado | 0,53 y 0,54 s | 0,07 y 0,08 s |
+
+- El registro anota `pdf-page`: cuánto se esperó de verdad hasta ver la primera página y en qué. El tiempo `preview` de un PDF incluye además buscar el pasaje en todo el documento, con la página ya a la vista.
+- **Falta:** medirlo en la laptop, y cuánto de los 25 s era la revisión continua de carpetas, que se arregla aparte.
+- Pruebas: Retrieval y `--pdf-speed`.
+### Cuadros perdidos con páginas y resultados al lado (2 de enero): en `feature/cristal-cuadros-estables`, sin unir y sin verse en la laptop
+
+Sale de la versión única 099dfd1. En el registro de Alexis se perdían del 24 al 34 % de los cuadros con una página abierta y del 14 al 25 % con un documento al lado; con la barra sola, 5 %. El hilo de la ventana estaba casi libre: lo lento era dibujar.
+
+- **Causa:** WPF vuelve a pasar el sombreador por toda la lente en cada cuadro en que se mueve algo encima (una lista, el cursor del texto, la mascota), aunque el escritorio de atrás no haya cambiado.
+- **Arreglo** (`LiquidBackdropCapture.Surface`): la caja de cada lente guarda su cristal ya dibujado (`BitmapCache`), a la misma resolución que la pantalla. Se vuelve a dibujar en cuanto cambia lo de atrás, el tamaño, el tinte o la luz. Vale para barra, panel, reproductor, widgets y ventanas pequeñas.
+- **Se ve igual:** al 100, 125 y 150 %, una diferencia de 1 sobre 255 como mucho en el cristal, por el redondeo.
+- **Medido en Windows sin tarjeta, al 150 %:** página que se desplaza, de 22 a 37 cuadros por segundo; lista con documento al lado, de 25 a 41. Lo mismo que sin ninguna lente. Al 100 %, la página gasta menos de la mitad de procesador y los cuadros no suben, porque ahí manda acomodar la página. Con una película detrás y mientras el panel crece, igual que antes.
+- **Prueba:** `Scout.Startup.Checks -- --still-glass`; con `SCOUT_GLASS_SHOTS` guarda las fotos. El fondo de prueba tiene que quedar detrás de Scout: por eso también comprueba que sin la lente la foto cambia.
+- **Sin probar:** cuánto mejora en la AMD de la laptop, y si influye la revisión continua de carpetas. Se ve en el siguiente registro («frames»).
+- **No sumar otra capa con efecto encima de todo el panel:** el borde que se disuelve (`ScrollSoftness`) todavía se repite en cada cuadro, y ahí sí cambia lo que dibuja.
+
 ### Mapa de carpetas
 
 Hecho en `feature/cristal-carpetas`: solo se mueven archivos y se corrigen rutas. `App.xaml` se queda en la raíz, porque WPF lo busca ahí. Un archivo nuevo va en la carpeta de su parte, y una ruta a `Assets` desde un XAML empieza por `/`.
@@ -573,6 +628,8 @@ Alexis usa Scout un día entero y entrega un solo archivo: Ajustes, Estado, «Gu
 - **Fugas:** `PerformanceSampler` anota cada minuto a la vista y cada cinco oculto la memoria propia, el procesador, los identificadores y la memoria de la tarjeta (`Total Committed`), de la ventana y de cada auxiliar por su función.
 - El archivo lleva también `resumen.txt` y los registros de fallos que ya existían, sin carpetas ni nombres de programas.
 - Un arranque sin `end` se cerró de golpe.
+- **Suspensión:** lo que la computadora durmió se resta de cada tiempo y va aparte en `asleep` (2 de enero, `feature/cristal-registro-2`). Antes, pedir «hiberna» salía como una orden de 14 horas.
+- **Solo lo de Scout:** una aplicación abierta desde Scout nace de su proceso, pero ya no cuenta como auxiliar suyo, ni lo que ella abra. Una herramienta sin nombre propio cuenta solo si está en la carpeta de Scout o en su perfil (`other`).
 - Pruebas: `Scout.Observability.Checks` y `Scout.Startup.Checks -- --measures` (Windows).
 
 ## Dónde está todo
@@ -650,6 +707,27 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 - **Porcentajes:** `200+10%` daba 200.1 escrito y 220 dictado. Ahora un porcentaje suelto sumado o restado es esa parte de lo que va antes, en los dos: `200-15%` es 170 y «200 más 10 por ciento menos 5 por ciento», 209. `20%` solo sigue siendo 0.2, `200*(1+10%)` 220 y `50%+10%` 0.6.
 - **Aprender qué se abre** (`QueryAffinityStore`): viene encendido (`QueryLearningEnabled`) y se enciende una vez en los perfiles que ya existían; quien lo apague después lo conserva apagado (`LearningVersion`). Antes se olvidaba en cuanto cambiaba el contenido del archivo, y nunca subía más de dos lugares. Ahora sigue al archivo aunque se edite, y a la tercera vez abierto con la misma búsqueda sube hasta donde lo dejan el nombre exacto, la frase exacta o tener todas las palabras. Se apaga y se borra en Ajustes, Búsqueda. Solo archivos; las aplicaciones ya se ordenan por uso.
 - **Fechas:** «archivos de hoy», «ayer», «esta semana» y `fecha:` usaban el día de UTC, que en México cambia a las seis de la tarde: desde esa hora, «hoy» dejaba fuera lo hecho durante el día. `SearchQuery.Parse` usa ahora los días de la zona del usuario.
+
+## La revisión de carpetas que no terminaba (2 de enero)
+
+El registro de la 099dfd1 mostró una vuelta entera a todas las carpetas cada 46 s, también con Scout
+oculto. El lector de cambios de Windows cuenta lo que pasa en todo el disco; lo que no se sabía ubicar
+hacía revisar todo, y nada espaciaba esas revisiones.
+
+- Una carpeta que Windows no deja abrir al usuario no tiene nada en el índice, que se hace listando
+  carpetas como ese mismo usuario. `NtfsChangePump` lo pregunta ahora (`Inaccessible`), como ya hacía el
+  servicio, y no la cuenta como cambio sin ubicar.
+- De lo borrado, Windows solo dice a un usuario normal en qué carpeta estaba. Un archivo borrado junto a
+  una carpeta elegida (por ejemplo, en la carpeta del usuario) se tomaba por un cambio de la carpeta de
+  arriba y pedía revisar todo: medido en Windows, en las 116 lecturas de 10 minutos. Un archivo no puede
+  ser esa carpeta; una carpeta sin nombre queda como cambio sin ubicar.
+- Una carpeta borrada se recuerda (`buried`): el último apunte de un archivo suyo puede llegar después.
+- Lo que siga sin explicación pide revisar todo, pero con descanso: 5 minutos la primera vez, el doble
+  cada una, una hora como mucho (`CatalogRefreshPolicy`, motivo `usn-unresolved-rest`). Un cambio que sí
+  se sabe de una carpeta elegida no espera.
+
+Pruebas: `Scout.Changes.Checks` (en Windows, con una carpeta cerrada de verdad) y
+`Scout.NativePriority.Checks`.
 
 ## Más documentos por dentro
 

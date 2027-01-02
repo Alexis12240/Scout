@@ -57,6 +57,98 @@ public sealed partial class SemanticStore
         next=0;Read(source.Connection,source.Transaction,source.FirstRow,source.LastRow);return next;
     }
 
+    static readonly TimeSpan QuantizedRestAfterFailure=TimeSpan.FromMinutes(10);
+    readonly CancellationTokenSource lifetime=new();
+    Task? quantizedBuild;
+    long quantizedRestUntil;
+
+    bool NeedsQuantizedBuild(SnapshotProbe probe)
+        =>!readOnly&&probe is{Ready:null,IsPreRevision:false,DocumentCount:>0 and <=int.MaxValue,VectorCount:>0 and <=int.MaxValue}&&Environment.TickCount64>=quantizedRestUntil;
+
+    /// <summary>Writes the reduced copy apart from who asked for it: every new letter cancels a search, and an index of a
+    /// gigabyte was read from its beginning each time without ever being finished. The caller holds the search gate.</summary>
+    Task? StartQuantizedBuild(string profile,int dimension)
+    {
+        if(quantizedBuild is {IsCompleted:false} running)return running;
+        if(Volatile.Read(ref disposed)!=0)return null;
+        var token=lifetime.Token;
+        return quantizedBuild=Task.Run(()=>
+        {
+            bool done=false;
+            try{done=BuildQuantized(profile,dimension,token);}
+            catch(Exception error) when(error is OperationCanceledException or SqliteException or InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException){}
+            if(done)Interlocked.Increment(ref quantizedBuilds);
+            else quantizedRestUntil=Environment.TickCount64+(long)QuantizedRestAfterFailure.TotalMilliseconds;
+        });
+    }
+
+    /// <summary>After many documents were read: an index too large to stay in memory gets its reduced copy now, and not when
+    /// somebody is waiting for a search. Nothing is done when the copy still serves or the index fits.</summary>
+    public bool PrepareLargeIndex(string profile,int dimension,CancellationToken token=default)
+    {
+        if(Volatile.Read(ref disposed)!=0||readOnly||searchCacheBudget==0||string.IsNullOrWhiteSpace(profile)||dimension<=0||!searchGate.Wait(0))return false;
+        try
+        {
+            if(Volatile.Read(ref disposed)!=0)return false;
+            using var db=Open();using var transaction=db.BeginTransaction(deferred:true);using var command=db.CreateCommand();command.Transaction=transaction;
+            string identity;long revision;
+            command.CommandText="SELECT identity,revision FROM semantic_search_revision WHERE singleton=1";
+            using(var row=command.ExecuteReader()){if(!row.Read())return false;identity=row.GetString(0);revision=row.GetInt64(1);}
+            if(FindQuantizedHeader(db,transaction,identity,revision,profile,dimension,token,out _) is not null)return false;
+            command.CommandText="SELECT count(*),coalesce(min(rowid),0),coalesce(max(rowid),0) FROM semantic_documents WHERE profile=$profile";
+            command.Parameters.AddWithValue("$profile",profile);SnapshotSource source;
+            using(var row=command.ExecuteReader()){row.Read();source=new(db,transaction,identity,revision,false,profile,dimension,row.GetInt64(0),row.GetInt64(1),row.GetInt64(2));}
+            long vectors=CountSnapshotChunks(source,token);
+            return vectors*(dimension*4L+8)>searchCacheBudget&&NeedsQuantizedBuild(new(identity,revision,false,source.Documents,vectors))&&StartQuantizedBuild(profile,dimension) is not null;
+        }
+        catch(OperationCanceledException){return false;}
+        catch(SqliteException){return false;}
+        finally{searchGate.Release();}
+    }
+
+    bool BuildQuantized(string profile,int dimension,CancellationToken token)
+    {
+        using var db=Open();using var transaction=db.BeginTransaction(deferred:true);
+        using var command=db.CreateCommand();command.Transaction=transaction;using var cancel=token.Register(command.Cancel);
+        string identity;long revision;
+        command.CommandText="SELECT identity,revision FROM semantic_search_revision WHERE singleton=1";
+        using(var row=command.ExecuteReader()){if(!row.Read())return false;identity=row.GetString(0);revision=row.GetInt64(1);}
+        command.CommandText="SELECT rowid,path,root FROM semantic_documents WHERE profile=$profile";
+        command.Parameters.AddWithValue("$profile",profile);
+        var found=new List<(long Row,SemanticQuantizedCache.DocumentMeta Document)>();
+        using(var reader=command.ExecuteReader())while(reader.Read()){token.ThrowIfCancellationRequested();found.Add((reader.GetInt64(0),new(reader.GetString(1),reader.GetString(2))));}
+        if(found.Count==0)return false;
+        found.Sort((a,b)=>a.Row.CompareTo(b.Row));
+        var rows=found.Select(one=>one.Row).ToArray();
+        var source=new SnapshotSource(db,transaction,identity,revision,false,profile,dimension,rows.Length,rows[0],rows[^1]);
+        long most=CountSnapshotChunks(source,token);
+        if(most is <=0 or >int.MaxValue)return false;
+        return SemanticQuantizedCache.TryBuild(SemanticQuantizedCache.GetCachePath(database),identity,revision,profile,dimension,
+            found.Select(one=>one.Document).ToArray(),(int)most,writer=>ReadQuantizedVectors(source,rows,writer,token),token) is not null;
+    }
+
+    /// <summary>The same walk as <see cref="ReadSnapshotVectors"/>, by the rows and with several readers.</summary>
+    void ReadQuantizedVectors(SnapshotSource source,long[] rows,SemanticQuantizedCache.VectorWriter writer,CancellationToken token)
+    {
+        int dimension=source.Dimension;
+        void Read(SqliteConnection connection,SqliteTransaction view,long from,long to)
+        {
+            using var command=SnapshotCommand(connection,view,source,from,to,"SELECT d.rowid,c.ordinal,c.vector"+SnapshotChunks+" AND length(c.vector)=$bytes");
+            command.Parameters.AddWithValue("$bytes",checked(dimension*sizeof(float)));
+            using var cancel=token.Register(command.Cancel);using var reader=command.ExecuteReader();
+            var batch=writer.NewBatch();long current=0;int document=-1;
+            while(reader.Read())
+            {
+                token.ThrowIfCancellationRequested();long row=reader.GetInt64(0);
+                if(document<0||row!=current){document=Array.BinarySearch(rows,row);current=row;}
+                batch.Add(MemoryMarshal.Cast<byte,float>(SQLitePCL.raw.sqlite3_column_blob(reader.Handle!,2)),document,reader.GetInt32(1));
+            }
+            batch.Flush();
+        }
+        if(InPieces(source,Read,token))return;
+        writer.Restart();Read(source.Connection,source.Transaction,source.FirstRow,source.LastRow);
+    }
+
     static SqliteCommand SnapshotCommand(SqliteConnection connection,SqliteTransaction view,SnapshotSource source,long from,long to,string text)
     {
         var command=connection.CreateCommand();command.Transaction=view;command.CommandText=text;

@@ -40,6 +40,26 @@ try
     Check(policy.Decide([root],Native(),gap,evidence) is {Reconcile:true,NativePreferred:false},"journal gap overrides native preference");
     Check(policy.Decide([root],Native(),clean,[new(root,"scan-2","incomplete",1)]).Reconcile,"incomplete baseline cannot become native-only by an optimistic status");
     Check(policy.Decide([root],Native(),clean,evidence,true).Reconcile,"explicit extraction or access-policy changes request reconciliation");
+    // A record of the disk nobody could place asks for a sweep now and then, not one after another.
+    {
+        var resting=new CatalogRefreshPolicy(clock);resting.Started();resting.Finished(true);clock.Advance(TimeSpan.FromSeconds(2));
+        ChangeSnapshot Gap(params string[] reasons)=>new(1,[],reasons.Select((reason,i)=>new ChangeGap(root+i,reason,1)).ToArray());
+        int sweeps=0;
+        for(int second=0;second<4*3600;second+=2)
+        {
+            if(resting.Decide([root],Native(),Gap("usn-unresolved"),evidence).Reconcile){sweeps++;resting.Started();clock.Advance(TimeSpan.FromSeconds(40));resting.Finished(true);}
+            clock.Advance(TimeSpan.FromSeconds(2));
+        }
+        Check(sweeps is >=5 and <=9,$"records nobody can place, without end, ask for a few sweeps in hours ({sweeps})");
+        Check(resting.Decide([root],Native(),Gap("usn-unresolved"),evidence) is {Reconcile:false,Reason:"usn-unresolved-rest"},"meanwhile it says it is resting");
+        Check(resting.Decide([root],Native(),Gap("usn-unresolved","usn-namespace-change"),evidence).Reconcile,"a change known to be in a folder does not wait for that rest");
+        Check(resting.Decide([root],[],Gap("usn-unresolved"),evidence).Reconcile,"without the disk's journal nothing waits for that rest");
+        Check(resting.Decide([root],Native(),Gap("usn-unresolved"),evidence,force:true).Reconcile,"a change of folders in Settings does not wait for that rest");
+        clock.Advance(TimeSpan.FromHours(3));
+        Check(resting.Decide([root],Native(),Gap("usn-unresolved"),evidence).Reconcile,"after the rest it is swept");
+        resting.Started();resting.Finished(true);clock.Advance(CatalogRefreshPolicy.FirstUnplacedRest+TimeSpan.FromSeconds(1));
+        Check(resting.Decide([root],Native(),Gap("usn-unresolved"),evidence).Reconcile,"a disk that went quiet starts over with the short rest");
+    }
     policy.Started();policy.Finished(false);
     Check(!policy.Decide([root],Native(),gap,evidence).Reconcile,"failed scan backs off instead of re-running every timer tick");
     clock.Advance(TimeSpan.FromSeconds(30));Check(policy.Decide([root],Native(),gap,evidence).Reconcile,"failed reconciliation becomes eligible after its retry delay");

@@ -259,7 +259,7 @@ public partial class MainWindow
     void OnSystemPowerChanged(bool suspended)
     {
         if(exiting)return;
-        PerformanceLog.Add("sleep",suspended?"begins":"ends");
+        PerformanceLog.Sleep(begins:suspended);
         if(suspended)
         {
             systemResume.OnSuspend();
