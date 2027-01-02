@@ -54,6 +54,7 @@ try
     using (var stream = File.Create(oversized)) stream.SetLength(ContentReader.MaxFileBytes + 1);
     Check(ContentReader.ReadDetailed(oversized).Coverage == ExtractionCoverage.Skipped && ContentReader.ReadDetailed(oversized).Reason == "file_limit", "file quota distinguished from empty content");
     Check(ContentReader.ReadDetailed(Write("recording.mp3", "fixture")).Coverage == ExtractionCoverage.Unsupported, "audio remains unsupported rather than falsely transcribed");
+    await MoreDocumentChecks.Run(workspace, Check);
     using (var cancel = new CancellationTokenSource())
     {
         cancel.Cancel(); bool cancelled = false;
@@ -165,6 +166,7 @@ try
     await CrossDomainIntegration.Run(root,index,Check);
     await PagingChecks.Run(root,Check);
     await ConcurrencyChecks.Run(root,Check);
+    await LeftWhileReadChecks.Run(workspace,Check);
     await MalformedSourceChecks.Run(workspace,Check);
     await OversizedPdfChecks.Run(workspace,Check);
     await PriorityQueuePlanChecks.Run(workspace,Check);

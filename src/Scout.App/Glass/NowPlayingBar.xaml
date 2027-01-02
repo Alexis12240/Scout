@@ -44,13 +44,7 @@
                     ClipToBounds="True">
                 <Viewbox x:Name="ArtFallback" Width="24" Height="24" Stretch="Uniform" IsHitTestVisible="False">
                     <Canvas Width="24" Height="24">
-                        <Path Data="{DynamicResource MusicIcon}"
-                              Stretch="None"
-                              Stroke="{DynamicResource Ink}"
-                              StrokeThickness="1.75"
-                              StrokeStartLineCap="Round"
-                              StrokeEndLineCap="Round"
-                              StrokeLineJoin="Round"/>
+                        <Path Data="{DynamicResource MusicNoteIcon}" Fill="{DynamicResource Ink}"/>
                     </Canvas>
                 </Viewbox>
             </Border>

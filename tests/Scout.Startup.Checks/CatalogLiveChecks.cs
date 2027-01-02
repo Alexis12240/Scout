@@ -31,6 +31,12 @@ internal static partial class Program
         var source=Activator.CreateInstance(sourceType,BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic,null,[window,session,null],null)!;
         sourceType.GetProperty("RetainedSemanticHits",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(source,new SemanticHit[]{new(new("Guía",retainedFile,"fixture","evidencia semántica guardada","Archivo"),0.8f)});
         IReadOnlyList<Hit> published=[];
+        // As after a real search by meaning: the window keeps the query, and looks at its own controls to know if it still applies.
+        var request=new SearchDocumentRequest("zoomit",null,SearchQuery.Parse("zoomit"));var vector=new float[256];vector[0]=1;
+        var engine=Get(window,"ConfiguredEngineOptions")!;var viewType=typeof(Scout.MainWindow).GetNestedType("SemanticViewRefresh",BindingFlags.NonPublic)!;
+        Set(window,"semanticViewRefresh",Activator.CreateInstance(viewType,BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic,null,
+            [session,new SavedSemanticQuery(request,"perfil",256,vector,"medios",vector),new SemanticStore(Path.Combine(root,"vista-guardada.sqlite")),
+            (string)engine.GetType().GetProperty("Key",BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic)!.GetValue(engine)!,"otra consulta","",0,0L,null,null],null));
         Call(window,"RegisterDocumentRefresh",session,new SearchDocumentRequest("zoomit",null,SearchQuery.Parse("zoomit")),source,true,new Action<IReadOnlyList<Hit>>(hits=>published=hits));
         Set(window,"semanticResultsVisible",true);
         refresh=(Func<Task<bool>>)Get(window,"refreshCurrentDocuments")!;

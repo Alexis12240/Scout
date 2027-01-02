@@ -178,6 +178,16 @@ public static class LiquidIslandMotion
         return pose.Neck.Active && pose.Neck.Retract <= 0.0 ? pose.Neck.Waist * 2.0 : 0.0;
     }
 
+    /// <summary>How much an island and the one above it are one drop, 0 to 1: whole while they touch, and less as the liquid retracts.</summary>
+    internal static double Joining(in IslandPose pose, double upperBottom)
+    {
+        if (!pose.Visible)
+            return 0.0;
+        if (pose.Box.Top <= upperBottom)
+            return 1.0;
+        return pose.Neck.Active ? 1.0 - Smooth(pose.Neck.Retract) : 0.0;
+    }
+
     static double Sat(double t) => Math.Clamp(t, 0.0, 1.0);
     static double Smooth(double t) { t = Sat(t); return t * t * (3.0 - 2.0 * t); }
 }

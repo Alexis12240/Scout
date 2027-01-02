@@ -194,9 +194,12 @@ internal static partial class Program
             && Scout.MainWindow.IsPreviewableFile("a.xls") == Scout.ShellPreviewHost.HasRegisteredHandler(".xls")
             && Scout.MainWindow.IsPreviewableFile("a.ppt") == Scout.ShellPreviewHost.HasRegisteredHandler(".ppt"),
             "MainWindow.IsPreviewableFile recognizes OpenXML/ODT and gates .doc/.xls/.ppt on Shell handler registration");
+        Check(new[]{"a.docm","a.dotx","a.xlsm","a.pptm","a.ppsx","a.rtf","a.epub","a.ods","a.odp","a.eml","a.srt"}.All(Scout.MainWindow.IsPreviewableFile)&&!Scout.MainWindow.IsPreviewableFile("a.xlsb"),"what Scout reads since 0.14.0 is also seen in its preview");
 
         // 6. PreviewView automatic fallback to structured Word viewer when COM activation fails
-        string officeDir = Path.Combine(root, "office-shell-checks");
+        // Inside the folder that Scout has in its settings: anything outside it leaves the index, and stops
+        // being readable, whenever Scout goes through its folders in the background.
+        string officeDir = Path.Combine(library, "office-shell-checks");
         Directory.CreateDirectory(officeDir);
         string syntheticDocx = Path.Combine(officeDir, "presupuesto.docx");
         using (var fs = File.Create(syntheticDocx))
@@ -231,8 +234,9 @@ internal static partial class Program
         string syntheticDoc = Path.Combine(officeDir, "legacy.doc");
         File.WriteAllBytes(syntheticDoc, [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
 
-        store.ConfigureAccess([library, officeDir]);
-        await store.UpdatePathsAsync([syntheticDocx, syntheticPptx, syntheticDoc], [library, officeDir]);
+        await store.UpdatePathsAsync([syntheticDocx, syntheticPptx, syntheticDoc], [library]);
+        // The background pass may come at any moment. Here it always comes, so the documents have to survive it.
+        await store.IndexMetadataAsync([library], null, CancellationToken.None);
 
         var previousOverride = Scout.ShellPreviewHost.ActivationOverrideForTests;
         Scout.ShellPreviewHost.ActivationOverrideForTests = (_, _, _) => Task.FromResult(IntPtr.Zero);
@@ -270,7 +274,7 @@ internal static partial class Program
                 shellSurface.Visibility == Visibility.Collapsed
                 && textPanel.Visibility == Visibility.Visible
                 && docFallbackText.Contains("Resumen legado", StringComparison.Ordinal),
-                "PreviewView falls back gracefully for legacy .doc when Shell handler activation fails");
+                $"PreviewView falls back gracefully for legacy .doc when Shell handler activation fails (shell {shellSurface.Visibility}, text {textPanel.Visibility}, indexed {store.CanAccessPath(syntheticDoc)}: {docFallbackText.Trim()})");
         }
         finally
         {

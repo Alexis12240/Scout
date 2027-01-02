@@ -78,7 +78,7 @@ static class BrokerChecks
         public readonly CancellationTokenSource Lifetime=new();
         public Task Running=Task.CompletedTask;
         public int Created;
-        public Server(string owner,Func<string,INtfsChangeSource?> openVolume,Func<int,bool>? failCreate=null)
+        public Server(string owner,Func<string,INtfsChangeSource?> openVolume,Func<int,bool>? failCreate=null,TimeSpan? unused=null)
         {
             NamedPipeServerStream Create()
             {
@@ -87,7 +87,7 @@ static class BrokerChecks
                     throw new IOException("simulated accept failure "+attempt);
                 return new NamedPipeServerStream(PipeName,PipeDirection.InOut,4,PipeTransmissionMode.Byte,PipeOptions.Asynchronous);
             }
-            Running=new BrokerServer(Create,owner,openVolume,TimeSpan.FromMilliseconds(10)).RunAsync(Lifetime.Token);
+            Running=new BrokerServer(Create,owner,openVolume,TimeSpan.FromMilliseconds(10),unused).RunAsync(Lifetime.Token);
         }
         public async Task<NamedPipeClientStream> ConnectAsync()
         {
@@ -243,6 +243,9 @@ static class BrokerChecks
         await using(var unavailable=new Server(owner,_=>null))
             check((await SendRaw(unavailable,Json("{\"Operation\":\"open-v1\",\"Roots\":[\""+root.Replace("\\","\\\\")+"\"]}"))).Error=="IOException","unavailable volume is reported to the client");
 
+        await using(var closed=new Server(owner,_=>throw new VolumeUnavailableException("volume-access-5")))
+            check((await SendRaw(closed,Json("{\"Operation\":\"open-v1\",\"Roots\":[\""+root.Replace("\\","\\\\")+"\"]}"))).Detail=="volume-access-5","and why it did not open, as a code");
+
         await using(var foreign=new Server("S-1-5-18",_=>volume))
             check((await SendRaw(foreign,Json("{\"Operation\":\"open-v1\",\"Roots\":[\""+root.Replace("\\","\\\\")+"\"]}"))).Error=="UnauthorizedAccessException","caller other than the owner SID is refused under impersonation");
 
@@ -258,6 +261,24 @@ static class BrokerChecks
         catch(IOException){surfaced=true;}
         check(surfaced&&persistent.Created==BrokerServer.MaxConsecutiveAcceptFailures,"persistent accept failure ends the service so SCM recovery restarts it");
         persistent.Lifetime.Dispose();
+
+        // Nobody asks: it ends by itself, and well, so that Windows does not start it again.
+        var forgotten=new Server(owner,_=>volume,unused:TimeSpan.FromMilliseconds(300));
+        await forgotten.Running.WaitAsync(TimeSpan.FromSeconds(10));
+        check(forgotten.Running.IsCompletedSuccessfully&&!forgotten.Lifetime.IsCancellationRequested,"a service nobody uses ends by itself without an error");
+        forgotten.Lifetime.Dispose();
+        var used=new Server(owner,_=>volume,unused:TimeSpan.FromSeconds(1));
+        await using(var client=await used.ConnectAsync())
+        {
+            await Exchange(client,new("open-v1",[root]));
+            await Task.Delay(2500);
+            check(!used.Running.IsCompleted&&(await Exchange(client,new("query"))).Journal?.Next==100,"with a client it waits, however long that client takes");
+        }
+        await using(var next=await used.ConnectAsync())
+            check((await Exchange(next,new("open-v1",[root]))).Key==volume.Key,"and it still answers whoever comes right after");
+        await used.Running.WaitAsync(TimeSpan.FromSeconds(10));
+        check(used.Running.IsCompletedSuccessfully,"after the last client it ends too");
+        used.Lifetime.Dispose();
 
         var stopping=new Server(owner,_=>volume);
         stopping.Lifetime.Cancel();
