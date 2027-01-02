@@ -30,9 +30,10 @@ internal static class ScmArguments
     /// status (LC) and start (RP) its own component, never reconfigure or stop it.</summary>
     internal static string Security(string ownerSid)=>"D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;LCRP;;;"+ownerSid+")";
 
-    internal static string[] Create(string name,string binary)=>["create",name,"binPath=",binary,"start=","auto","DisplayName=",DisplayName];
-    internal static string[] Configure(string name,string binary)=>["config",name,"binPath=",binary,"start=","auto"];
-    // Rollback restores the previous ImagePath verbatim; its start type was never changed by a failed update.
+    // On demand: Scout starts it for listing a disk and it ends by itself. One from before was automatic; Configure changes that.
+    internal static string[] Create(string name,string binary)=>["create",name,"binPath=",binary,"start=","demand","DisplayName=",DisplayName];
+    internal static string[] Configure(string name,string binary)=>["config",name,"binPath=",binary,"start=","demand"];
+    // Rollback restores the previous ImagePath verbatim. It stays on demand: Scout starts it when it needs it.
     internal static string[] RestoreBinary(string name,string binary)=>["config",name,"binPath=",binary];
     internal static string[] SetSecurity(string name,string ownerSid)=>["sdset",name,Security(ownerSid)];
     internal static string[] Recovery(string name)=>["failure",name,"reset=",RecoveryResetSeconds,"actions=",RecoveryActions];

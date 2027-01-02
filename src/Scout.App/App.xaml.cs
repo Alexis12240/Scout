@@ -9,6 +9,7 @@ public partial class App : Application
 
     // The WPF integration host initializes resources and constructs its own window.
     internal static bool SuppressAutomaticStartup {get;set;}
+    public App()=>SharedWebEnvironment.RegisterHtmlPreviewProvider();
     Mutex? instance;
     EventWaitHandle? activation,exitRequest;
     RegisteredWaitHandle? activationWait,exitWait;
@@ -16,8 +17,6 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         if(SuppressAutomaticStartup)return;
-        var workerExit = SettingsFocusWorker.TryRun(e.Args)??NtfsSetup.TryRun(e.Args)??NativeWorkerProtocol.TryRun(e.Args)??Scout.Core.PdfPageTextWorker.TryRun(e.Args)??MediaVisualWorker.TryRun(e.Args)??MediaOcrWorker.TryRun(e.Args)??DictationWorker.TryRun(e.Args);
-        if (workerExit.HasValue) { Shutdown(workerExit.Value); return; }
         Glass.ButtonCapsule.Attach();Glass.LiquidThumb.AttachToAll();
         var dataArgument=Array.IndexOf(e.Args,"--data-directory");
         if(dataArgument>=0)
@@ -58,6 +57,11 @@ public partial class App : Application
             return;
         }
         exitRequest=new EventWaitHandle(false,EventResetMode.AutoReset,mutexName+".Exit");
+        // Only here: the helper processes and the tests measure nothing.
+        Scout.Core.PerformanceLog.Start(Scout.Core.ScoutSettings.DataDirectory);
+        Scout.Core.PerformanceLog.Add("start",Array.IndexOf(e.Args,"--background")>=0?"with-windows":"by-hand",(DateTime.Now-System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds,PerformanceSampler.Word(FailureLog.Version));
+        PerformanceSampler.Start();
+        NativeWorkerBackend.Started=(took,asked)=>Scout.Core.PerformanceLog.Add("engine","meaning",took.TotalMilliseconds,asked?"asked":"ahead");
         StartupReceipt=new(Scout.Core.ScoutSettings.DataDirectory,Array.IndexOf(e.Args,"--background")>=0);
         _=StartupReceipt.RecordAsync("started");
         try
@@ -81,7 +85,12 @@ public partial class App : Application
             MainWindow = window;
             // A background start never shows a frame; the first activation shows it.
             if(background){var started=window.StartHidden();_=StartupReceipt.RecordAsync("background-ready");started.Observe("background-start");}
-            else{window.PrepareInitialLayout();window.Show();}
+            else
+            {
+                // Opened by hand, or by the installer: this is already the first time it is seen.
+                window.ContentRendered+=(_,_)=>window.HandleFirstInteractiveOpen();
+                window.PrepareInitialLayout();window.Show();
+            }
             RenderRecovery.ObserveAsync().Observe("render-recovery");
             exitWait=ThreadPool.RegisterWaitForSingleObject(exitRequest,(_,_)=>
             {
@@ -94,5 +103,5 @@ public partial class App : Application
         }
         catch (Exception ex) { _=StartupReceipt.RecordAsync("startup-failed",ex.GetType().Name);var language=UiText.Configured?UiText.Language:Scout.Core.ScoutLocalization.SystemLanguage();FailureWindow.Show(null,Scout.Core.ScoutLocalization.Text(Scout.Core.UiStrings.AppStartupFailedTitle,language),ex,language); Shutdown(1); }
     }
-    protected override void OnExit(ExitEventArgs e) { exitWait?.Unregister(null);exitRequest?.Dispose();activationWait?.Unregister(null);activation?.Dispose();instance?.Dispose(); base.OnExit(e); }
+    protected override void OnExit(ExitEventArgs e) { PerformanceSampler.Stop();Scout.Core.PerformanceLog.Add("end","closed");Scout.Core.PerformanceLog.Stop();exitWait?.Unregister(null);exitRequest?.Dispose();activationWait?.Unregister(null);activation?.Dispose();instance?.Dispose(); base.OnExit(e); }
 }

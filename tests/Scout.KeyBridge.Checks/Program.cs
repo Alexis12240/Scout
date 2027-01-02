@@ -57,9 +57,10 @@ using(var own=new HwndSource(new HwndSourceParameters("Scout.KeyBridge.Checks"){
  Check(ScoutKeyBridgeProtocol.IsProcessRunningAt(selfName,selfPath)&&!ScoutKeyBridgeProtocol.IsProcessRunningAt(selfName,otherPath),
   "IsProcessRunningAt matches exact executable path instead of blocking all same-named processes");
 }
-Check(Scout.KeyBridge.Program.ShouldReleaseHungClient(false,0,0),"hung UI is released even before pending taps accumulate");
-Check(Scout.KeyBridge.Program.ShouldReleaseHungClient(true,Scout.KeyBridge.Program.UnacknowledgedTapThreshold,0),"unacknowledged tap threshold releases capture even if window pump answers");
-Check(!Scout.KeyBridge.Program.ShouldReleaseHungClient(true,Scout.KeyBridge.Program.UnacknowledgedTapThreshold-1,0),"responsive UI below unacknowledged tap threshold retains capture");
+Check(Scout.KeyBridge.Program.ShouldReleaseHungClient(Scout.KeyBridge.Program.BusyLimit,0,0),"hung UI is released even before pending taps accumulate");
+Check(!Scout.KeyBridge.Program.ShouldReleaseHungClient(TimeSpan.FromSeconds(1),1,0),"a short pause of Scout does not give the Windows key back to Start");
+Check(Scout.KeyBridge.Program.ShouldReleaseHungClient(TimeSpan.Zero,Scout.KeyBridge.Program.UnacknowledgedTapThreshold,0),"unacknowledged tap threshold releases capture even if window pump answers");
+Check(!Scout.KeyBridge.Program.ShouldReleaseHungClient(TimeSpan.Zero,Scout.KeyBridge.Program.UnacknowledgedTapThreshold-1,0),"responsive UI below unacknowledged tap threshold retains capture");
 Check(Installer.ProductVersion()==DeclaredVersion(),"installer reads product version from assembly metadata instead of stale constant");
 using(var top=new HwndSource(new HwndSourceParameters("Scout.Activation.TopLevel"){WindowStyle=unchecked((int)0x80000000)}))
 using(var receiver=new HwndSource(new HwndSourceParameters("Scout.Activation.MessageOnly"){ParentWindow=new IntPtr(-3),WindowStyle=0}))
@@ -97,6 +98,21 @@ if(!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
  bool denied=false;try{Scout.KeyBridge.Program.RequireAdministrator();}catch(UnauthorizedAccessException){denied=true;}
  Check(denied,"non-elevated process cannot install or run privileged helper");
 }
+string clients=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"ScoutBridgeClients-"+Guid.NewGuid().ToString("N"));
+try
+{
+ string Copy(string name,string? marker)
+ {
+  string folder=System.IO.Path.Combine(clients,name),exe=System.IO.Path.Combine(folder,"Scout.exe");System.IO.Directory.CreateDirectory(folder);
+  System.IO.File.WriteAllText(exe,"");if(marker is not null)System.IO.File.WriteAllText(System.IO.Path.Combine(folder,marker),"{}");return exe;
+ }
+ Check(Installer.RecognizedClient(Copy("installed",".scout-installation.json"))&&Installer.RecognizedClient(Copy("preview","scout-preview.json")),"helper serves an installed Scout and a downloaded preview");
+ Check(!Installer.RecognizedClient(Copy("loose",null))&&!Installer.RecognizedClient(System.IO.Path.Combine(clients,"missing","Scout.exe")),"helper refuses an unmarked folder and a missing Scout");
+}
+finally{System.IO.Directory.Delete(clients,true);}
+var otherCopy=new Scout.KeyBridge.Program.Configuration(ScoutKeyBridgeProtocol.Sid,@"C:\Another\Scout.exe");
+Check(Installer.OwnedBy(otherCopy,ScoutKeyBridgeProtocol.Sid),"helper can move between copies of Scout of the same user");
+Check(!Installer.OwnedBy(otherCopy with{Sid="S-1-5-21-0-0-0-1001"},ScoutKeyBridgeProtocol.Sid)&&!Installer.OwnedBy(null,ScoutKeyBridgeProtocol.Sid),"helper of another user is never taken over");
 BackupRetentionChecks.Run(Check);
 Console.WriteLine($"{checks} bridge contracts passed; no task registration, installation or generated input.");
 

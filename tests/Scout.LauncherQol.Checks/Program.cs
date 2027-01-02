@@ -167,7 +167,7 @@ Check(registrations.ChangePrimary(Hotkeys.Alt, Hotkeys.Space, Hotkeys.Control | 
     "HotkeyRegistrations.ChangePrimary switches cleanly to Ctrl+Alt+S");
 
 // 4. ActionPanel.xaml layout & clipping structural invariants
-string actionPanelXaml = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/Scout.App/ActionPanel.xaml"));
+string actionPanelXaml = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/Scout.App/Piezas/ActionPanel.xaml"));
 var doc = XDocument.Load(actionPanelXaml);
 XNamespace w = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
 XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
