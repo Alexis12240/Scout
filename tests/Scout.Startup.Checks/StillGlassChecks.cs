@@ -30,15 +30,16 @@ internal static partial class Program
         System.Drawing.Bitmap Shoot(string name)
         {
             var handle=new WindowInteropHelper(window).Handle;
-            SetWindowDisplayAffinity(handle,0);Thread.Sleep(60);
+            bool above=window.Topmost;window.Topmost=false;window.Topmost=true;SetWindowDisplayAffinity(handle,0);Thread.Sleep(120);
             GetWindowRect(handle,out var at);
             var picture=new System.Drawing.Bitmap(at.Right-at.Left,at.Bottom-at.Top);
             using(var to=System.Drawing.Graphics.FromImage(picture))to.CopyFromScreen(at.Left,at.Top,0,0,picture.Size);
-            SetWindowDisplayAffinity(handle,0x11);
+            SetWindowDisplayAffinity(handle,0x11);window.Topmost=above;
             if(shots is not null){Directory.CreateDirectory(shots);picture.Save(Path.Combine(shots,name+".png"));}
             return picture;
         }
         double scale=VisualTreeHelper.GetDpi(window).DpiScaleX;
+        Check(masks.All(mask=>mask.CacheMode is BitmapCache),"still glass: the glass of the bar and of the panel is kept while it does not change");
         void Keep(double? at,bool snap=true){foreach(var mask in masks)mask.CacheMode=at is {} size?new BitmapCache(size){SnapsToDevicePixels=snap}:null;}
         using var behind=new StillDesktop();
         async Task Measure(string name,Action<int> step)
@@ -57,41 +58,34 @@ internal static partial class Program
             var panel=other is null?null:(Panel)VisualTreeHelper.GetParent(Scout.SmoothScroll.Find<ScrollContentPresenter>(viewer)!);
             for(int turn=1;turn<=2;turn++)
             {
-                Keep(null);await Measure($"{scene} as it was {turn}",Scroll);
+                Keep(null);await Measure($"{scene} drawn each time {turn}",Scroll);
                 Keep(1);await Measure($"{scene} kept {turn}",Scroll);
-                if(turn==2)break;
-                foreach(var lens in lenses)lens.Opacity=0;
-                await Measure($"{scene} without glass",Scroll);
-                foreach(var lens in lenses)lens.Opacity=1;
-                var soft=Scout.SmoothScroll.Find<ScrollContentPresenter>(viewer) is {} content?VisualTreeHelper.GetParent(content) as Panel:null;
-                var effect=soft?.Effect;
-                await Measure($"{scene} kept, nothing moves",_=>{});
-                Console.WriteLine($"INFO still {scene}: edge {effect?.GetType().Name??"none"}, lens {lenses[1].ActualWidth:F0}x{lenses[1].ActualHeight:F0} {lenses[1].Effect?.GetType().Name}");
             }
-            // A film behind: the glass changes by itself, and keeping it is one more copy.
-            var film=new MovingDesktop();film.Start();
-            foreach(double? size in new double?[]{null,1,null,1})
-            {
-                Keep(size);await Measure($"{scene} over a film{(size is null?"":" kept")}",_=>{});
-                await Measure($"{scene} over a film, scrolling{(size is null?"":" kept")}",Scroll);
-            }
-            film.Stop();await Task.Delay(500);
-            var glass=(FrameworkElement)Get(window,"ResultsGlass")!;
-            foreach(double? size in new double?[]{null,1,null,1}){Keep(size);await Measure($"{scene} growing{(size is null?"":" kept")}",frame=>glass.Margin=new Thickness(0,0,0,Math.Abs(frame*2%200-100)));}
-            glass.Margin=new Thickness(0);
             viewer.ScrollToVerticalOffset(0);
             Keep(null);await Task.Delay(2500);using var before=Shoot(scene+" as it was");
-            async Task Same(string how,double? size,bool snap)
+            (int Worst,int Off) Apart(System.Drawing.Bitmap after)
             {
-                Keep(null);await Task.Delay(200);GraphicsLedger.Restart();Keep(size,snap);await Task.Delay(900);using var after=Shoot(scene+" "+how);
-                int worst=0,off=0;for(int y=0;y<before.Height;y++)for(int x=0;x<before.Width;x++){var a=before.GetPixel(x,y);var b=after.GetPixel(x,y);int d=Math.Max(Math.Abs(a.R-b.R),Math.Max(Math.Abs(a.G-b.G),Math.Abs(a.B-b.B)));worst=Math.Max(worst,d);if(d>2)off++;}
-                Console.WriteLine($"INFO still {scene}: {how} differs by {worst} at most, {off} of {before.Width*before.Height} points by more than 2; {GraphicsLedger.Largest(6)}");
+                int worst=0,off=0;
+                for(int y=0;y<before.Height;y++)for(int x=0;x<before.Width;x++)
+                {
+                    var a=before.GetPixel(x,y);var b=after.GetPixel(x,y);int d=Math.Max(Math.Abs(a.R-b.R),Math.Max(Math.Abs(a.G-b.G),Math.Abs(a.B-b.B)));
+                    worst=Math.Max(worst,d);if(d>2)off++;
+                }
+                return (worst,off);
+            }
+            async Task<(int Worst,int Off)> Same(string how,double? size,bool snap)
+            {
+                Keep(null);await Task.Delay(200);Keep(size,snap);await Task.Delay(900);using var after=Shoot(scene+" "+how);var apart=Apart(after);
+                Console.WriteLine($"INFO still {scene}: {how} differs by {apart.Worst} at most, {apart.Off} of {before.Width*before.Height} points by more than 2");
+                return apart;
             }
             await Same("drawn again",null,false);
-            await Same("kept at 1",1,false);
-            await Same("kept at 1 on its points",1,true);
-            if(scale!=1)await Same("kept at scale",scale,false);
-            if(scale!=1)await Same("kept at scale on its points",scale,true);
+            var kept=await Same("kept",1,false);
+            await Same("kept on its points",1,true);
+            foreach(var lens in lenses)lens.Opacity=0;
+            await Task.Delay(300);using(var bare=Shoot(scene+" bare")){var apart=Apart(bare);Check(apart.Off>before.Width*before.Height/20,$"still glass: {scene}, the pictures are of the glass ({apart.Off} points change without it)");}
+            foreach(var lens in lenses)lens.Opacity=1;
+            Check(kept.Worst<=2,$"still glass: {scene}, kept it is the same glass point for point (worst {kept.Worst}, {kept.Off} points)");
         }
         try
         {

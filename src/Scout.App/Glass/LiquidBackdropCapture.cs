@@ -2387,6 +2387,7 @@ public sealed class LiquidBackdropCapture : IDisposable
         public readonly Border Lens;
         readonly bool isPrimary;
         readonly GlassLayers layers;
+        readonly UIElement? room;
 
         NativeDibBuffer? dib;
         WriteableBitmap? pixels;
@@ -2431,6 +2432,12 @@ public sealed class LiquidBackdropCapture : IDisposable
             this.isPrimary = isPrimary;
             layers.Changed += Redraw;
             layers.Watch(true);
+            // WPF bends the whole lens again in each frame where anything over it moves, a list that scrolls or the cursor of the text,
+            // although the desktop behind has not changed. Kept in its own room, already bent and point for point, it is only drawn
+            // again when it does change.
+            room = VisualTreeHelper.GetParent(Lens) as UIElement;
+            if (room is not null)
+                room.CacheMode = new BitmapCache();
         }
 
         void ShareLayers() => layers.LetShaderPaint(Lens.Background is not null && glassEffect is not null
@@ -3361,6 +3368,8 @@ public sealed class LiquidBackdropCapture : IDisposable
             Lens.SizeChanged -= SizeChanged;
             layers.Changed -= Redraw;
             layers.Watch(false);
+            if (room is not null)
+                room.CacheMode = null;
             SuspendSurface("dispose");
         }
     }

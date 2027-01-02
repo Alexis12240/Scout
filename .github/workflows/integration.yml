@@ -39,9 +39,11 @@ jobs:
           try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { echo "resolution: $_" }
           & $exe.FullName --still-glass
           Add-Type -Namespace S -Name P -MemberDefinition '[DllImport("user32.dll")]public static extern bool SystemParametersInfo(uint a,int b,System.IntPtr c,uint d);[DllImport("user32.dll")]public static extern uint GetDpiForSystem();'
-          echo "scale asked: $([S.P]::SystemParametersInfo(0x009F,2,[System.IntPtr]::Zero,1))"
-          Start-Sleep 4
-          & $exe.FullName --still-glass
+          foreach ($step in 1,2) {
+            echo "scale asked: $([S.P]::SystemParametersInfo(0x009F,$step,[System.IntPtr]::Zero,1))"
+            Start-Sleep 4
+            & $exe.FullName --still-glass
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
