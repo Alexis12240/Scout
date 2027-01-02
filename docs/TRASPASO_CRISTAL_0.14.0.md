@@ -540,6 +540,37 @@ Alexis notó bajones pequeños sin enchufar: al minimizar muchas ventanas de Sco
 - **Varias ventanas a la vez:** al minimizarlas y restaurarlas Scout casi no trabaja (1 a 6 % del tiempo). Al irse, cada ventanita cuesta de 3 a 13 ms. Repartir el cristal una sola vez para todas no mejoró nada y se quitó.
 - Prueba: `Scout.Startup.Checks -- --several`, y con `--hidden` empieza oculta. `WindowPace` dice qué ocupó la ventana más de 15 ms.
 
+### Buscar por significado con un índice grande y abrir un PDF (2 de enero): en `feature/cristal-significado-grande`, sin unir y sin verse en la laptop
+
+El registro de Alexis con la 099dfd1 da de 25 a 28 s por búsqueda con significado, 24 de 26 canceladas, y hasta 3,5 s para un PDF.
+
+- **Búsqueda, causa:** su índice (358 733 fragmentos) pasa de los 256 MiB reservados. Entonces cada búsqueda volvía a contar los fragmentos recorriendo la tabla entera, y cada letra cancelaba y tiraba la copia reducida a medio hacer.
+- **Búsqueda, arreglo:** se pregunta primero por la copia reducida, que ya dice cuántos hay. Hacerla es una tarea aparte que una búsqueda cancelada no detiene, la escriben cuatro lectores en orden de disco, y se adelanta al terminar de leer archivos, enchufada. El modelo, las dimensiones y el índice no cambian.
+- Índice inventado de ese tamaño, en Linux y con el disco frío, dos veces, con los mismos resultados:
+
+| | Antes | Ahora |
+|---|---|---|
+| Primera búsqueda, sin copia reducida | 4,7 y 4,9 s | 1,5 y 1,5 s |
+| Scout recién abierto, con la copia hecha | 3,9 y 3,5 s | 0,46 y 0,50 s |
+| Búsquedas siguientes | 0,69 s | 0,11 a 0,15 s |
+| Después de cuatro letras seguidas | 1,6 s | 0,07 s |
+| Memoria máxima al hacer la copia | 584 MB | 395 MB |
+
+- **PDF, causa:** en cada PDF se leían enteros los 90 MB del lector (131 bibliotecas) para comprobarlo, los pasos iban uno tras otro, y cada página se comprimía como PNG para descomprimirla enseguida. Sin el lector se abría un proceso por página.
+- **PDF, arreglo:** el lector se comprueba entero una vez por sesión y después solo lo que cambie de tamaño o de fecha; los pasos van a la vez; la página llega sin comprimir (`PdfRaster`) y es idéntica punto por punto. Sin el lector, un solo proceso dibuja todas las páginas y se va a los 20 s. Una página escaneada muy ampliada ya no choca con el límite de 16 MB.
+- En Windows de pruebas, hasta ver la primera página, mediana de dos pasadas:
+
+| | Antes | Ahora |
+|---|---|---|
+| Lector de Scout, texto de 120 páginas | 0,94 y 0,94 s | 0,29 y 0,28 s |
+| Lector de Scout, escaneado | 1,46 y 1,49 s | 0,15 y 0,14 s |
+| Sin el lector, texto | 0,53 y 0,57 s | 0,12 y 0,13 s |
+| Sin el lector, escaneado | 0,53 y 0,54 s | 0,07 y 0,08 s |
+
+- El registro anota `pdf-page`: cuánto se esperó de verdad hasta ver la primera página y en qué. El tiempo `preview` de un PDF incluye además buscar el pasaje en todo el documento, con la página ya a la vista.
+- **Falta:** medirlo en la laptop, y cuánto de los 25 s era la revisión continua de carpetas, que se arregla aparte.
+- Pruebas: Retrieval y `--pdf-speed`.
+
 ### Mapa de carpetas
 
 Hecho en `feature/cristal-carpetas`: solo se mueven archivos y se corrigen rutas. `App.xaml` se queda en la raíz, porque WPF lo busca ahí. Un archivo nuevo va en la carpeta de su parte, y una ruta a `Assets` desde un XAML empieza por `/`.
