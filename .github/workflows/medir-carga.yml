@@ -1,0 +1,26 @@
+name: Medir la carga
+on:
+  push:
+    branches: [ feature/cristal-medir-carga ]
+jobs:
+  carga:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      matrix: { vez: [1, 2] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - name: Medir
+        shell: pwsh
+        run: |
+          $u='https://huggingface.co/ggml-org/cohere-transcribe-2.0-GGUF/resolve/b26fe47af11efd31155c56ae45299a56840fcfb8/'
+          $d="$env:RUNNER_TEMP\carga"; New-Item -ItemType Directory $d,C:\carga -Force | Out-Null
+          curl.exe -sSL --retry 5 -o "$d\text.gguf" ($u+'cohere-transcribe-2.0-Q8_0.gguf')
+          curl.exe -sSL --retry 5 -o "$d\sound.gguf" ($u+'mmproj-cohere-transcribe-2.0-Q8_0.gguf')
+          curl.exe -sSL --retry 5 -o "$d\l.zip" https://github.com/ggml-org/llama.cpp/releases/download/b13759/llama-b13759-bin-win-vulkan-x64.zip
+          Expand-Archive "$d\l.zip" "$d\l"; Copy-Item "$d\*.gguf" C:\carga
+          Get-PSDrive C,D -ErrorAction SilentlyContinue | Out-String
+          (Get-MpComputerStatus -ErrorAction SilentlyContinue).RealTimeProtectionEnabled
+          dotnet run --project tests/Carga.Medida -c Release -- "$d\l\llama-server.exe" $d C:\carga
