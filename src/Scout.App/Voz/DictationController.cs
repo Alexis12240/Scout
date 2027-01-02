@@ -94,6 +94,8 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
     public int? WorkerProcessId => workerProcess is { HasExited: false } active ? active.Id : null;
     /// <summary>False while the speech engine is still loading: the first words take seconds to appear.</summary>
     public bool IsEngineReady => engineReady;
+    /// <summary>The words appear as they are said, so that none are new means that nobody is saying any.</summary>
+    public bool WritesLive => capture.Untreated;
     /// <summary>The microphone of the latest session, as Windows names it.</summary>
     public string? MicrophoneName => capture.DeviceName;
     /// <summary>How loud the voice is now, before the corrections that make every voice alike.</summary>
@@ -393,6 +395,14 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             }
 
             transcript = Meant(transcript);
+            if (hearing is null && capture.Untreated && transcript.Length == 0 && Volatile.Read(ref voiceAt) >= 0
+                && await Careful.LoadedAsync(WaitForCareful, linkedCts.Token).ConfigureAwait(false))
+            {
+                // There was a voice, and the one that could tell what it said was still loading: that is better than asking again.
+                RecordTiming("waited-careful", finalClock.ElapsedMilliseconds);
+                hearing = Careful.Begin(pcm);
+            }
+
             string? answer = await Careful.AnswerAsync(hearing, linkedCts.Token).ConfigureAwait(false);
             // Said afterwards, so low that only the live engine noticed: what was begun lacks it. Without any sound since
             // then, the words that the live engine has of more are guesses at the last one.
@@ -455,6 +465,8 @@ public sealed class DictationController : IDisposable, IAsyncDisposable
             }
         }
     }
+
+    static readonly TimeSpan WaitForCareful = TimeSpan.FromSeconds(12);
 
     (CarefulHearing.Hearing Hearing, long VoiceAt, string Words, long Began)? TakeAhead()
     {

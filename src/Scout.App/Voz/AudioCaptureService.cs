@@ -20,7 +20,7 @@ internal interface IMicrophoneCapture : IDisposable
     event Action<float>? AudioLevelChanged;
     /// <summary>The device in use, or the last one used.</summary>
     string? DeviceName { get; }
-    /// <summary>How loud the last piece of sound was as Windows gave it, before any correction, in decibels; 0 is the most there can be.</summary>
+    /// <summary>How loud the last piece of sound was without what the computer plays, before any other correction, in decibels; 0 is the most there can be.</summary>
     double Decibels => -90;
     /// <summary>Hand over the sound as Windows gives it, without cleaning the noise. The level is still told as always.</summary>
     bool Untreated { get; set; }
@@ -44,6 +44,10 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
     readonly object sync = new();
     readonly ISpeechEnhancer? speechEnhancer;
     readonly FarFieldAudioFrontEnd farFieldFrontEnd = new();
+    readonly bool keepPlayback;
+    /// <summary>A song that goes on is taken for a voice: Scout never stopped listening, and the words were worse understood.</summary>
+    readonly PlaybackCanceller withoutPlayback = new();
+    PlaybackTap? playing;
     MMDeviceEnumerator? enumerator;
     DeviceNotificationClient? notificationClient;
     MMDevice? device;
@@ -74,8 +78,10 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
         }
     }
 
-    internal AudioCaptureService(ISpeechEnhancer? speechEnhancer = null)
+    /// <param name="keepPlayback">For the tests where the voice itself is what the computer plays.</param>
+    internal AudioCaptureService(ISpeechEnhancer? speechEnhancer = null, bool keepPlayback = false)
     {
+        this.keepPlayback = keepPlayback;
         this.speechEnhancer = speechEnhancer;
     }
 
@@ -179,6 +185,13 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
     {
         lock (sync)
         {
+            if (ringBuffer is not null && !keepPlayback)
+            {
+                float[] last = withoutPlayback.Rest();
+                Keep(last, ringBuffer);
+                CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(last.AsSpan()));
+            }
+
             float[] samples = ringBuffer?.DrainAndZero() ?? [];
             TeardownLocked(clearBuffer: true);
             return samples;
@@ -241,6 +254,7 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
             Monitor.Exit(sync);
         }
 
+        double arrived = PlaybackTap.Now;
         float[]? resampled = null;
         try
         {
@@ -249,22 +263,17 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
                 ? PcmAudioResampler.ResampleFloat32BytesTo16kMono(raw, sampleRate, channels)
                 : PcmAudioResampler.ResampleInt16To16kMono(raw, sampleRate, channels);
 
+            if (!keepPlayback)
+            {
+                float[] clean = withoutPlayback.Hear(resampled, arrived);
+                CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(resampled.AsSpan()));
+                resampled = clean;
+            }
+
             if (resampled.Length > 0)
             {
                 Volatile.Write(ref decibels, 20 * Math.Log10(Math.Max(PcmAudioResampler.ComputeRms(resampled), 0.00003f)));
-                bool untreated = Untreated;
-                if (!untreated)
-                {
-                    farFieldFrontEnd.ProcessInPlace(resampled);
-                }
-
-                if (speechEnhancer is { IsActive: true })
-                {
-                    speechEnhancer.ProcessInPlace(resampled);
-                }
-
-                targetBuffer.Write(resampled);
-                if (untreated)
+                if (Keep(resampled, targetBuffer))
                 {
                     farFieldFrontEnd.ProcessInPlace(resampled); // Only to tell the level.
                 }
@@ -280,6 +289,29 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
                 CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(resampled.AsSpan()));
             }
         }
+    }
+
+    /// <summary>Gives it to whoever writes and keeps it. True when the sound was left untreated.</summary>
+    bool Keep(float[] sound, BoundedPcmRingBuffer buffer)
+    {
+        bool untreated = Untreated;
+        if (sound.Length == 0)
+        {
+            return untreated;
+        }
+
+        if (!untreated)
+        {
+            farFieldFrontEnd.ProcessInPlace(sound);
+        }
+
+        if (speechEnhancer is { IsActive: true })
+        {
+            speechEnhancer.ProcessInPlace(sound);
+        }
+
+        buffer.Write(sound);
+        return untreated;
     }
 
     void OnRecordingStopped(object? sender, StoppedEventArgs e)
@@ -367,6 +399,11 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
         ringBuffer = new BoundedPcmRingBuffer(capacitySamples);
         farFieldFrontEnd.Reset();
         speechEnhancer?.Reset();
+        if (!keepPlayback)
+        {
+            withoutPlayback.Reset();
+            playing ??= new PlaybackTap((sound, at) => withoutPlayback.Play(sound, at));
+        }
 
         notificationClient = new DeviceNotificationClient(this);
         enumerator!.RegisterEndpointNotificationCallback(notificationClient);
@@ -457,6 +494,8 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
     void TeardownLocked(bool clearBuffer)
     {
         OtherSounds.Music.End(this);
+        playing?.Dispose();
+        playing = null;
         if (capture is not null)
         {
             capture.DataAvailable -= OnDataAvailable;
@@ -527,6 +566,7 @@ internal sealed class AudioCaptureService : IMicrophoneCapture
         {
             ringBuffer?.ClearAndZero();
             ringBuffer = null;
+            withoutPlayback.Reset();
             farFieldFrontEnd.Reset();
             speechEnhancer?.Reset();
         }

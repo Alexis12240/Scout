@@ -141,6 +141,18 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
         }
     }
 
+    /// <summary>Waits while it is loading. False when it is not, or it takes longer.</summary>
+    internal async Task<bool> LoadedAsync(TimeSpan limit, CancellationToken token)
+    {
+        server?.Attend(); // Somebody waits for it.
+        for (var clock = Stopwatch.StartNew(); !Ready && state == "loading" && clock.Elapsed < limit;)
+        {
+            await Task.Delay(50, token).ConfigureAwait(false);
+        }
+
+        return Ready;
+    }
+
     /// <summary>A phrase that is being heard again.</summary>
     internal sealed class Hearing(CancellationTokenSource stop)
     {
