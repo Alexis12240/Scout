@@ -653,6 +653,27 @@ Scout.exe --data-directory C:\ruta\de\prueba                 # perfil aislado
 - **Aprender qué se abre** (`QueryAffinityStore`): viene encendido (`QueryLearningEnabled`) y se enciende una vez en los perfiles que ya existían; quien lo apague después lo conserva apagado (`LearningVersion`). Antes se olvidaba en cuanto cambiaba el contenido del archivo, y nunca subía más de dos lugares. Ahora sigue al archivo aunque se edite, y a la tercera vez abierto con la misma búsqueda sube hasta donde lo dejan el nombre exacto, la frase exacta o tener todas las palabras. Se apaga y se borra en Ajustes, Búsqueda. Solo archivos; las aplicaciones ya se ordenan por uso.
 - **Fechas:** «archivos de hoy», «ayer», «esta semana» y `fecha:` usaban el día de UTC, que en México cambia a las seis de la tarde: desde esa hora, «hoy» dejaba fuera lo hecho durante el día. `SearchQuery.Parse` usa ahora los días de la zona del usuario.
 
+## La revisión de carpetas que no terminaba (2 de enero)
+
+El registro de la 099dfd1 mostró una vuelta entera a todas las carpetas cada 46 s, también con Scout
+oculto. El lector de cambios de Windows cuenta lo que pasa en todo el disco; lo que no se sabía ubicar
+hacía revisar todo, y nada espaciaba esas revisiones.
+
+- Una carpeta que Windows no deja abrir al usuario no tiene nada en el índice, que se hace listando
+  carpetas como ese mismo usuario. `NtfsChangePump` lo pregunta ahora (`Inaccessible`), como ya hacía el
+  servicio, y no la cuenta como cambio sin ubicar.
+- De lo borrado, Windows solo dice a un usuario normal en qué carpeta estaba. Un archivo borrado junto a
+  una carpeta elegida (por ejemplo, en la carpeta del usuario) se tomaba por un cambio de la carpeta de
+  arriba y pedía revisar todo: medido en Windows, en las 116 lecturas de 10 minutos. Un archivo no puede
+  ser esa carpeta; una carpeta sin nombre queda como cambio sin ubicar.
+- Una carpeta borrada se recuerda (`buried`): el último apunte de un archivo suyo puede llegar después.
+- Lo que siga sin explicación pide revisar todo, pero con descanso: 5 minutos la primera vez, el doble
+  cada una, una hora como mucho (`CatalogRefreshPolicy`, motivo `usn-unresolved-rest`). Un cambio que sí
+  se sabe de una carpeta elegida no espera.
+
+Pruebas: `Scout.Changes.Checks` (en Windows, con una carpeta cerrada de verdad) y
+`Scout.NativePriority.Checks`.
+
 ## Más documentos por dentro
 
 - **Qué se lee** (`DocumentKinds.cs`): Word, Excel y PowerPoint 97-2003, los que llevan macros o son plantilla, RTF, hojas y presentaciones de LibreOffice, libros EPUB, correos `.eml`, `.msg` y `.mht`, subtítulos, contactos, calendarios y más textos y código. Los lectores están en `Documentos/`: `CompoundFile`, `OldOfficeText`, `RtfText`, `MailText` y `BookText`, sin bibliotecas nuevas. No se leen `.xlsb` ni los que tienen contraseña (`document_encrypted`).

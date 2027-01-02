@@ -92,7 +92,8 @@ public sealed partial class ChangeJournal
 
                 using var upsertGap = db.CreateCommand();
                 upsertGap.Transaction = tx;
-                upsertGap.CommandText = "INSERT INTO change_gaps VALUES($r,$reason,(SELECT generation FROM change_clock)) ON CONFLICT(root) DO UPDATE SET reason=excluded.reason,generation=excluded.generation";
+                // A gap already waiting for a known change stays due at once.
+                upsertGap.CommandText = "INSERT INTO change_gaps VALUES($r,$reason,(SELECT generation FROM change_clock)) ON CONFLICT(root) DO UPDATE SET reason=CASE WHEN excluded.reason='usn-unresolved' THEN change_gaps.reason ELSE excluded.reason END,generation=excluded.generation";
                 var gapRoot = upsertGap.Parameters.Add("$r", SqliteType.Text);
                 upsertGap.Parameters.AddWithValue("$reason", reason);
 

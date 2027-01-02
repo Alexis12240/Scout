@@ -13,6 +13,9 @@ public static class NtfsRecordScope
     const uint Namespace=0x00011200;
 
     const uint DataChange=0x77;
+    /// <summary>What can move or hide the folders above a root: creation, deletion, rename,
+    /// links, permissions and reparse points. A new date on one of them is nothing.</summary>
+    const uint AncestorChange=0x00113B00;
 
     /// <summary>True for a file-content change, the case where a hard link's other
     /// names must be consulted: the record carries only the name it was written through.</summary>
@@ -64,11 +67,19 @@ public static class NtfsRecordScope
     public static Kind Place(NtfsRecord record,string? present,string? prior,IReadOnlyList<string> roots)
     {
         if(present is null&&prior is null)return Kind.Unknown;
+        // Something gone that nobody can name: prior is only the folder it was in. Beside a root,
+        // a file is nothing to it. A folder could have been the one that held the root.
+        if(present is null&&record.Name.Length==0&&!roots.Any(root=>ContentAccessPolicy.IsWithin(prior!,root)))
+            return (record.Attributes&FileAttributes.Directory)!=0&&roots.Any(root=>ContentAccessPolicy.IsWithin(root,prior!))?Kind.Unknown:Kind.Unrelated;
         foreach(var candidate in new[]{present,prior})
         {
             if(candidate is null)continue;
             if(roots.Any(root=>ContentAccessPolicy.IsWithin(candidate,root)))return Kind.Relevant;
-            if(roots.Any(root=>ContentAccessPolicy.IsWithin(root,candidate)))return Kind.RootAncestor;
+            if(roots.Any(root=>ContentAccessPolicy.IsWithin(root,candidate)))
+            {
+                if((record.Reason&AncestorChange)!=0)return Kind.RootAncestor;
+                return Kind.Unrelated;
+            }
         }
         // A namespace change whose previous location is unknown may have left a root.
         if(prior is null&&(record.Reason&Namespace)!=0)return Kind.Unknown;

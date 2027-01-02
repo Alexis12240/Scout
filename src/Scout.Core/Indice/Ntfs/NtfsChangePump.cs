@@ -51,6 +51,11 @@ public sealed class NtfsChangePump : IDisposable
     /// </summary>
     sealed record Skim(ChangeJournal Journal,NtfsCursor Durable,string[] Roots,long ReadFrom,long SavedAt);
     readonly Dictionary<string,Skim> skims=new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Deleted folders already accounted for. A program can still hold a file of a folder
+    /// that is gone, and the file's last record then comes after the folder's, polls later. Ids
+    /// carry a sequence number, so a new folder never answers for an old one.</summary>
+    readonly Dictionary<string,HashSet<ulong>> buried=new(StringComparer.OrdinalIgnoreCase);
+    public const int BuriedLimit=16384;
     public static readonly TimeSpan SkimInterval=TimeSpan.FromMinutes(1);
     /// <summary>Well inside the smallest journal Windows creates (32 MB), so the saved cursor
     /// never falls off its start.</summary>
@@ -246,6 +251,8 @@ public sealed class NtfsChangePump : IDisposable
                 // parent directories do not multiply Win32/pipe round-trips.
                 var resolvedCache = new Dictionary<ulong, string?>();
                 var linkCache = new Dictionary<ulong, IReadOnlyList<string>>();
+                var closed = new Dictionary<ulong, bool>();
+                if (!buried.TryGetValue(source.Key, out var graves)) buried[source.Key] = graves = [];
                 // The poll budget runs on the pump's clock like its other timers: the system
                 // clock in Scout, a controlled one in checks (a wall-clock budget expired early
                 // on a loaded machine and made fixtures nondeterministic).
@@ -269,7 +276,7 @@ public sealed class NtfsChangePump : IDisposable
                 }
                 long readFrom = kept?.ReadFrom ?? skim?.ReadFrom ?? previous.NextUsn;
                 var carried = kept?.Carried ?? new List<NtfsRecord>();
-                var carriedAccounted = kept?.CarriedAccounted ?? new HashSet<ulong>();
+                var carriedAccounted = kept?.CarriedAccounted ?? new HashSet<ulong>(graves);
                 // The broker (protocol 2) carries the records it filters out and reports only
                 // the earliest held USN; it holds the cursor exactly like a carried record.
                 long? brokerHeld = kept?.BrokerHeld;
@@ -363,6 +370,12 @@ public sealed class NtfsChangePump : IDisposable
                                     // updates) is not evidence about the selected roots.
                                     outside.Add(record.File);
                                     continue;
+                                // A folder Windows does not let this user open holds nothing of the
+                                // catalog, which is built by listing folders as the same user. The
+                                // system writes in such folders all day long.
+                                case NtfsRecordScope.Kind.Unknown when parent is null && !cacheOnly && Closed(source, closed, record.Parent):
+                                    outside.Add(record.File);
+                                    continue;
                                 case NtfsRecordScope.Kind.Unknown:
                                     unknown.Add(record);
                                     continue;
@@ -388,6 +401,14 @@ public sealed class NtfsChangePump : IDisposable
                             bool hardLinkChange = (record.Reason & 0x00010000) != 0;
                             bool requiresReconcile = hardLinkChange
                                 || (isDirectory && (record.Reason & 0x00013200) != 0);
+                            // A folder gone from inside a root that the catalog never knew (a
+                            // program's temporary one): its parent is compared with the catalog,
+                            // and only a difference there asks for more.
+                            if (isDirectory && !hardLinkChange && present is null && record.Name.Length == 0)
+                            {
+                                requiresReconcile = false;
+                                subtreeReceipted.Add(record.File);
+                            }
                             // A folder inside a root (never a root itself) that was deleted or
                             // renamed is reconciled by exact receipts for its bounded subtree.
                             List<string>? subtree = null;
@@ -455,6 +476,12 @@ public sealed class NtfsChangePump : IDisposable
                         carriedAccounted.UnionWith(subtreeReceipted);
                         carried.AddRange(unknown);
                         carried = NtfsRecordScope.Settle(carried, r => r, carriedAccounted).Unresolved;
+                        foreach (var record in page.Records)
+                        {
+                            if ((record.Attributes & FileAttributes.Directory) == 0 || (record.Reason & 0x200) == 0 || !carriedAccounted.Contains(record.File)) continue;
+                            if (graves.Count >= BuriedLimit) graves.Clear();
+                            graves.Add(record.File);
+                        }
                     }, token);
                     brokerHeld = page.Held;
                     brokerHeldCount = page.HeldCount;
@@ -539,6 +566,12 @@ public sealed class NtfsChangePump : IDisposable
             cache[id] = links = source.Links(id);
         }
         return links;
+    }
+
+    static bool Closed(INtfsChangeSource source, Dictionary<ulong, bool> cache, ulong folder)
+    {
+        if (!cache.TryGetValue(folder, out bool closed)) cache[folder] = closed = source.Inaccessible(folder);
+        return closed;
     }
 
     static string? ResolveOrNull(INtfsChangeSource source, Dictionary<ulong, string?> cache, ulong id, bool cacheOnly)
