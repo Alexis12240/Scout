@@ -4,19 +4,19 @@ static class RuntimeChecks
     sealed class Host:INtfsRuntimeHost
     {
         public NtfsServiceState Service=NtfsServiceState.Missing;
-        public bool Payload=true,Healthy=true,Accept=true,StartWorks=true,ProvisionRuns=true,StandardJournal;
-        public int Starts,Provisions,Probes,Inspections;
+        public bool Payload=true,Healthy=true,Accept=true,StartWorks=true,ProvisionRuns=true,StandardJournal,AlwaysOn;
+        public int Starts,Provisions,Probes,Inspections,Asked;
         public Func<IReadOnlyList<string>,CancellationToken,Task<NtfsRuntimeInspection>>? Inspect;
         public Func<CancellationToken,Task<bool>>? Prepare;
         public Task<NtfsRuntimeInspection> InspectAsync(IReadOnlyList<string> roots,CancellationToken token)
         {
-            Inspections++;return Inspect is null?Task.FromResult(new NtfsRuntimeInspection(roots.Select(r=>new NtfsRuntimeRoot(r,r.StartsWith("compat")?NtfsRootKind.Compatible:r.StartsWith("offline")?NtfsRootKind.Unavailable:NtfsRootKind.Ntfs)).ToArray(),Service,Payload)):Inspect(roots,token);
+            Inspections++;return Inspect is null?Task.FromResult(new NtfsRuntimeInspection(roots.Select(r=>new NtfsRuntimeRoot(r,r.StartsWith("compat")?NtfsRootKind.Compatible:r.StartsWith("offline")?NtfsRootKind.Unavailable:NtfsRootKind.Ntfs)).ToArray(),Service,Payload,AlwaysOn)):Inspect(roots,token);
         }
         public Task<bool> StartAsync(CancellationToken token){Starts++;if(StartWorks)Service=NtfsServiceState.Running;return Task.FromResult(StartWorks);}
         public async Task<bool> ProvisionAsync(CancellationToken token)
-        {Provisions++;if(Prepare is not null)return await Prepare(token);if(Accept&&ProvisionRuns)Service=NtfsServiceState.Running;return Accept;}
-        public Task<IReadOnlyList<NtfsRootHealth>> ProbeAsync(IReadOnlyList<string> roots,CancellationToken token)
-        {Probes++;return Task.FromResult<IReadOnlyList<NtfsRootHealth>>(roots.Select(r=>new NtfsRootHealth(r,(Service==NtfsServiceState.Running||StandardJournal)&&Healthy&&!r.EndsWith("denied"),DateTimeOffset.UtcNow,"fixture")).ToArray());}
+        {Provisions++;if(Prepare is not null)return await Prepare(token);if(Accept&&ProvisionRuns){Service=NtfsServiceState.Running;AlwaysOn=false;}return Accept;}
+        public Task<IReadOnlyList<NtfsRootHealth>> ProbeAsync(IReadOnlyList<string> roots,bool component,CancellationToken token)
+        {Probes++;if(component)Asked++;return Task.FromResult<IReadOnlyList<NtfsRootHealth>>(roots.Select(r=>new NtfsRootHealth(r,(component?Service==NtfsServiceState.Running:StandardJournal)&&Healthy&&!r.EndsWith("denied"),DateTimeOffset.UtcNow,"fixture")).ToArray());}
     }
     public static async Task Run(Action<bool,string> check)
     {
@@ -34,6 +34,18 @@ static class RuntimeChecks
             var optedIn=await standardRuntime.EnsureAsync(["native","compat-share"],authorize:true);
             check(optedIn is{State:NtfsRuntimeState.Ready,Service:NtfsServiceState.Running}&&standard.Provisions==1,
                 "explicit authorize=true still allows standard-user opt-in to install Scout.Ntfs.Service");
+            // At rest is how it spends the day: neither a check nor the button wakes it or installs it again.
+            standard.Service=NtfsServiceState.Stopped;int asked=standard.Asked;
+            for(int i=0;i<5;i++)await standardRuntime.EnsureAsync(["native"]);
+            var again=await standardRuntime.EnsureAsync(["native"],authorize:true);
+            check(again is{State:NtfsRuntimeState.Ready,Installed:true}&&standard.Starts==0&&standard.Asked==asked&&standard.Provisions==1,
+                "a component at rest stays at rest while the standard-user journal answers");
+            // One from before, which starts with Windows, is only changed when the user asks.
+            standard.Service=NtfsServiceState.Running;standard.AlwaysOn=true;
+            var before=await standardRuntime.EnsureAsync(["native"]);
+            check(before is{State:NtfsRuntimeState.Ready,AlwaysOn:true}&&standard.Provisions==1&&standard.Asked==asked,"an earlier component is recognized without asking Windows for anything");
+            var renewed=await standardRuntime.EnsureAsync(["native"],authorize:true);
+            check(renewed is{State:NtfsRuntimeState.Ready,AlwaysOn:false}&&standard.Provisions==2,"preparing it again leaves it on demand");
         }
         var host=new Host();var runtime=new NtfsRuntimeCoordinator(host);
         check((await runtime.EnsureAsync([])).State==NtfsRuntimeState.NoRoots&&host.Provisions==0,"empty Scout scope never installs an unnecessary NTFS component");

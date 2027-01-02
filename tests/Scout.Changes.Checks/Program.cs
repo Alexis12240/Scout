@@ -74,6 +74,7 @@ try
     }
     await UsnPumpAndJournalChecks.RunAsync(folder, Check);
     UnprivilegedJournalChecks.Run(folder, Check);
+    await UnprivilegedJournalChecks.ClosedFolders(folder, Check);
     {
         var policy = new JournalApplyFailurePolicy();
         bool cancelled = policy.RecordFailure(new OperationCanceledException());
