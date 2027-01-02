@@ -457,7 +457,7 @@ Alexis probó la 75c2706 y a ratos se quedaba detenida. Su informe, con batería
 
 Alexis dictó «pausa» varias veces con música y falló. Sale de `feature/cristal-version-2`. Que Scout creyera que no sonaba nada va aparte, en `feature/cristal-pausa-que-para`.
 
-- **No dejaba de escuchar:** la música contaba como voz, así que nunca había silencio. Al dictado se le quita ahora lo que suena en Windows, igual que a «Hey Scout» (`AudioCaptureService`). Con seis voces artificiales, diez órdenes y la canción bajada al 15 %, no terminaba en 44 o 45 de 60; quitándola termina siempre, entre 1,6 y 5,9 s después.
+- **No dejaba de escuchar:** la música contaba como voz, así que nunca había silencio. Al dictado se le quita ahora lo que suena en Windows, igual que a «Hey Scout» (`AudioCaptureService`). Con seis voces artificiales, diez órdenes y la canción bajada al 15 %, no terminaba en 44 o 45 de 60. Quitándola termina en las 60 si la canción suena más baja que la voz (mediana de 1,6 y 3,2 s) y en 46 si suena más alta (5,9 s); para las otras 14 está lo de las palabras nuevas, sin medir con música.
 - También se entiende algo mejor. Palabras mal de Cohere, con la canción más baja, algo más baja y más alta que la voz: de 15, 21 y 31 % a 14, 18 y 27. TinyASR: de 29, 36 y 42 a 28, 31 y 39. Sin música, igual.
 - **Lo que no sale de la computadora** (televisión, otra bocina) no se puede quitar: si no hay palabras nuevas durante la pausa y 1,3 a 2,2 s más, termina (`VoiceOrders.OutOfWords`), y a los 10 s si nunca se escribió nada. Nunca con las teclas pulsadas.
 - **La orden se hacía dos veces** al pulsar Enter mientras Scout escuchaba: una con Enter y otra al terminar. Enter deja de escuchar y hace lo escrito.
