@@ -2542,10 +2542,16 @@ public sealed class LiquidBackdropCapture : IDisposable
         void SampleBackdrop(Point topLeft, Point bottomRight)
         {
             long now = Environment.TickCount64;
-            if (owner.BackdropSampled is not { } sampled || now - lastSampleTick < SampleIntervalMs)
+            if (owner.BackdropSampled is not { } sampled)
             {
                 return;
             }
+            if (now - lastSampleTick < SampleIntervalMs)
+            {
+                SampleLater();
+                return;
+            }
+            sampleLater?.Stop();
             lastSampleTick = now;
             if (owner.stream?.Sample(Drawing.Rectangle.FromLTRB((int)topLeft.X + owner.aheadX, (int)topLeft.Y + owner.aheadY,
                 (int)bottomRight.X + owner.aheadX, (int)bottomRight.Y + owner.aheadY)) is { } sample)
@@ -2554,8 +2560,28 @@ public sealed class LiquidBackdropCapture : IDisposable
             }
         }
 
+        // The last frame of a change can come too soon after the previous look, and a desktop that stays still sends no other: the
+        // tint would stay as the picture before asked for, too light or too dark for what is behind.
+        DispatcherTimer? sampleLater;
+        void SampleLater()
+        {
+            if (sampleLater is null)
+            {
+                sampleLater = new DispatcherTimer(DispatcherPriority.Render, Lens.Dispatcher) { Interval = TimeSpan.FromMilliseconds(SampleIntervalMs) };
+                sampleLater.Tick += (_, _) =>
+                {
+                    sampleLater.Stop();
+                    if (owner.streaming && owner.softScene is { } scene)
+                        ShowScene(scene, owner.ShownRegion);
+                };
+            }
+            if (!sampleLater.IsEnabled)
+                sampleLater.Start();
+        }
+
         public void SuspendSurface(string? reason = null)
         {
+            sampleLater?.Stop();
             if (sceneBrush is not null)
             {
                 sceneBrush.ImageSource = null;
