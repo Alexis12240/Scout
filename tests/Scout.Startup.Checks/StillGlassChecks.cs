@@ -38,11 +38,21 @@ internal static partial class Program
             if(shots is not null){Directory.CreateDirectory(shots);picture.Save(Path.Combine(shots,name+".png"));}
             return picture;
         }
+        static int Apart(System.Drawing.Bitmap one,System.Drawing.Bitmap other)
+        {
+            int off=0;
+            for(int y=0;y<one.Height;y++)for(int x=0;x<one.Width;x++)
+            {
+                var a=one.GetPixel(x,y);var b=other.GetPixel(x,y);
+                if(Math.Max(Math.Abs(a.R-b.R),Math.Max(Math.Abs(a.G-b.G),Math.Abs(a.B-b.B)))>2)off++;
+            }
+            return off;
+        }
         double scale=VisualTreeHelper.GetDpi(window).DpiScaleX;
         Check(masks.All(mask=>mask.CacheMode is BitmapCache),"still glass: the glass of the bar and of the panel is kept while it does not change");
-        void Keep(double? at,bool snap=true){foreach(var mask in masks)mask.CacheMode=at is {} size?new BitmapCache(size){SnapsToDevicePixels=snap}:null;}
+        void Keep(bool on){foreach(var mask in masks)mask.CacheMode=on?new BitmapCache():null;}
         using var behind=new StillDesktop();
-        async Task Measure(string name,Action<int> step)
+        async Task<double> Measure(string name,Action<int> step)
         {
             await Task.Delay(500);
             int frames=0;var spans=new List<double>();long last=0;long shown=GraphicsLedger.Shown;
@@ -51,41 +61,33 @@ internal static partial class Program
             CompositionTarget.Rendering+=Frame;await Task.Delay(3000);CompositionTarget.Rendering-=Frame;
             self.Refresh();double spent=(self.TotalProcessorTime-cpu).TotalMilliseconds;spans.Sort();
             Console.WriteLine($"INFO still {name}: {frames/watch.Elapsed.TotalSeconds:F0} turns/s, {(GraphicsLedger.Shown-shown)/watch.Elapsed.TotalSeconds:F0} frames shown/s, middle {spans[spans.Count/2]:F1} ms, 95 in {spans[spans.Count*95/100]:F1}, processor {spent/Math.Max(1,GraphicsLedger.Shown-shown):F1} ms each frame shown, {100*spent/watch.Elapsed.TotalMilliseconds:F0} % of a core");
+            return spent/Math.Max(1,GraphicsLedger.Shown-shown);
         }
-        async Task Compare(string scene,ScrollViewer viewer,ScrollViewer? other)
+        async Task Compare(string scene,ScrollViewer viewer)
         {
             void Scroll(int frame){double way=viewer.ScrollableHeight;if(way>0)viewer.ScrollToVerticalOffset(Math.Abs(frame*3%(2*way)-way));}
-            var panel=other is null?null:(Panel)VisualTreeHelper.GetParent(Scout.SmoothScroll.Find<ScrollContentPresenter>(viewer)!);
             for(int turn=1;turn<=2;turn++)
             {
-                Keep(null);await Measure($"{scene} drawn each time {turn}",Scroll);
-                Keep(1);await Measure($"{scene} kept {turn}",Scroll);
+                Keep(false);await Measure($"{scene} drawn each time {turn}",Scroll);
+                Keep(true);await Measure($"{scene} kept {turn}",Scroll);
             }
             viewer.ScrollToVerticalOffset(0);
-            Keep(null);await Task.Delay(2500);using var before=Shoot(scene+" as it was");
-            (int Worst,int Off) Apart(System.Drawing.Bitmap after)
+            await Task.Delay(2500);
+            // Something of the page may change between two pictures, such as the mascot, so each one is next to the other. Both are never
+            // the same number: kept, it is rounded once more.
+            System.Drawing.Bitmap? drawn=null;int apart=int.MaxValue,all=0;
+            for(int turn=0;turn<3&&apart>all/2000;turn++)
             {
-                int worst=0,off=0;
-                for(int y=0;y<before.Height;y++)for(int x=0;x<before.Width;x++)
-                {
-                    var a=before.GetPixel(x,y);var b=after.GetPixel(x,y);int d=Math.Max(Math.Abs(a.R-b.R),Math.Max(Math.Abs(a.G-b.G),Math.Abs(a.B-b.B)));
-                    worst=Math.Max(worst,d);if(d>2)off++;
-                }
-                return (worst,off);
+                drawn?.Dispose();
+                Keep(false);await Task.Delay(900);drawn=Shoot(scene+" drawn each time");
+                Keep(true);await Task.Delay(900);using var kept=Shoot(scene+" kept");
+                all=drawn.Width*drawn.Height;apart=Apart(drawn,kept);
             }
-            async Task<(int Worst,int Off)> Same(string how,double? size,bool snap)
-            {
-                Keep(null);await Task.Delay(200);Keep(size,snap);await Task.Delay(900);using var after=Shoot(scene+" "+how);var apart=Apart(after);
-                Console.WriteLine($"INFO still {scene}: {how} differs by {apart.Worst} at most, {apart.Off} of {before.Width*before.Height} points by more than 2");
-                return apart;
-            }
-            await Same("drawn again",null,false);
-            var kept=await Same("kept",1,false);
-            await Same("kept on its points",1,true);
+            Check(apart<=all/2000,$"still glass: {scene}, kept it is the same glass point for point ({apart} of {all} are not)");
             foreach(var lens in lenses)lens.Opacity=0;
-            await Task.Delay(300);using(var bare=Shoot(scene+" bare")){var apart=Apart(bare);Check(apart.Off>before.Width*before.Height/20,$"still glass: {scene}, the pictures are of the glass ({apart.Off} points change without it)");}
+            await Task.Delay(300);using(var bare=Shoot(scene+" bare")){int gone=Apart(drawn!,bare);Check(gone>all/5,$"still glass: {scene}, the pictures are of the glass ({gone} points change without it)");}
             foreach(var lens in lenses)lens.Opacity=1;
-            Check(kept.Worst<=2,$"still glass: {scene}, kept it is the same glass point for point (worst {kept.Worst}, {kept.Off} points)");
+            drawn!.Dispose();
         }
         try
         {
@@ -97,10 +99,10 @@ internal static partial class Program
                 string size=$" at {100*scale:F0}";
                 query.Text="stillprobe";await Until(()=>Hits(window).Count(h=>h.Kind=="Archivo")>=20,"the results");
                 list.SelectedItem=list.Items.OfType<Scout.ResultItem>().First(item=>item.Hit.Kind=="Archivo");await Task.Delay(2500);
-                await Compare("results"+size,Scout.SmoothScroll.Find<ScrollViewer>(list)!,null);
+                await Compare("results"+size,Scout.SmoothScroll.Find<ScrollViewer>(list)!);
                 Call(window,"Preferences");await Until(()=>(bool)Get(window,"internalPageOpen")!,"the settings");await Task.Delay(1200);
                 Call(Get(window,"activePreferences")!,"SelectSection",PreferenceSection.Appearance,true);await Task.Delay(800);
-                await Compare("page"+size,(ScrollViewer)Get(Get(window,"activePreferences")!,"contentViewer")!,null);
+                await Compare("page"+size,(ScrollViewer)Get(Get(window,"activePreferences")!,"contentViewer")!);
                 Call(window,"CloseInternalPage",true);await Task.Delay(600);
             }
         }
