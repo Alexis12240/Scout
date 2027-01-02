@@ -224,8 +224,8 @@ internal static partial class Program
             var first=Search();
             Check(await PagePlayers.Goes(apple)&&ReferenceEquals(first,Search()),"one music: and not looked for again the next time");
             await apple.CallDevToolsProtocolMethodAsync("Runtime.evaluate","{\"expression\":\"song.pause();window.other=new Audio('tone.wav');other.loop=true;other.play()\",\"awaitPromise\":true,\"userGesture\":true}").WaitAsync(limit);
-            await Task.Delay(500);
-            Check(await PagePlayers.Goes(apple)&&!ReferenceEquals(first,Search()),"one music: a new one, later, is found too");
+            // The browser tells of it once a second.
+            Check(await Until(()=>PagePlayers.Goes(apple))&&!ReferenceEquals(first,Search()),"one music: a new one, later, is found too");
             await apple.ExecuteScriptAsync("other.pause()");
             Check(await Until(async()=>!await PagePlayers.Goes(apple)),"one music: in pause, nothing goes on");
             await Play(apple);

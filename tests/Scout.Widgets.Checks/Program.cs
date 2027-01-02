@@ -540,6 +540,8 @@ Check(hw1 == hw2 && hw1 != (hw2 with { IsMuted = true }), "HardwareLevelsSnapsho
     Check(!log.Events(Told("a", "{\"event\":\"kPlay\"}", "{\"duration\":200.5,\"event\":\"kDurationChanged\"}")) && !log.Playing, "A player with nothing to hear is not a song");
     Check(log.Properties(Tracks("a", "[{\"codec\":\"aac\"}]")) && log is { Playing: true, Longest: 200.5 }, "With sound it starts, whoever plays it");
     Check(!log.Events(Told("a", "{\"event\":\"kPause\"}")) && !log.Playing && log.Longest == 0 && log.Events(Told("a", "{\"event\":\"kPlay\"}")), "It stops and starts again");
+    Check(!log.Events(Told("a", "{\"event\":\"kEnded\"}")) && log.Playing, "A song that repeats reaches its end and goes on");
+    Check(log.Events("{\"playerId\":\"a\",\"events\":[{\"timestamp\":8.2,\"value\":\"{\\\"event\\\":\\\"kPlay\\\"}\"},{\"timestamp\":8.1,\"value\":\"{\\\"event\\\":\\\"kPause\\\"}\"}]}") && log.Playing, "Paused and played again at once, it plays, whatever comes first");
     Check(!log.Properties(Tracks("b", "[]")) && !log.Events(Told("b", "{\"event\":\"kPlay\"}")), "A moving cover is silent");
     Check(!log.Events(Told("a", "{\"event\":\"kWebMediaPlayerDestroyed\"}")) && !log.Playing && !log.Events("not told") && !log.Events("{}"), "One that is gone does not play, and what is not understood is left");
     Check(PageStep.SameSite("https://music.apple.com/mx/home", "https://music.apple.com/library") && !PageStep.SameSite("https://accounts.google.com/", "https://music.youtube.com/") && !PageStep.SameSite(null, "https://music.apple.com/"), "Only inside the same site is a link of the page looked for");

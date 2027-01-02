@@ -7,7 +7,7 @@ namespace Scout;
 /// <summary>What the browser tells of the players of a page. No WPF nor browser, so it can be checked anywhere.</summary>
 internal sealed class PagePlayerLog
 {
-    sealed class Player{internal bool Plays,Sound;internal double Length;}
+    sealed class Player{internal bool Plays,Sound;internal double Length,Last=double.MinValue;}
     readonly Dictionary<string,Player> players=[];
 
     internal bool Playing=>players.Values.Any(player=>player is {Plays:true,Sound:true});
@@ -16,11 +16,15 @@ internal sealed class PagePlayerLog
     /// <summary>True when one with sound has just started.</summary>
     internal bool Events(string told)=>Read(told,"events",(player,item)=>
     {
+        // They come together every second, and not always in the order in which they happened.
+        double at=item.TryGetProperty("timestamp",out var stamp)&&stamp.ValueKind==JsonValueKind.Number?stamp.GetDouble():player.Last;
         using var said=JsonDocument.Parse(item.GetProperty("value").GetString()??"{}");
         switch(said.RootElement.TryGetProperty("event",out var name)?name.GetString():null)
         {
-            case "kPlay":player.Plays=true;return true;
-            case "kPause" or "kEnded" or "kWebMediaPlayerDestroyed":player.Plays=false;return false;
+            case "kPlay":if(at>=player.Last){player.Last=at;player.Plays=true;}return true;
+            // Its end is not one of them: what repeats ends each time and goes on, and what does not is also paused.
+            case "kPause":if(at>=player.Last){player.Last=at;player.Plays=false;}return false;
+            case "kWebMediaPlayerDestroyed":player.Plays=false;return false;
             // Something without an end says it with a word, or with an enormous number.
             case "kDurationChanged":player.Length=said.RootElement.TryGetProperty("duration",out var length)?length.ValueKind==JsonValueKind.Number?length.GetDouble():double.PositiveInfinity:0;return false;
             default:return false;
