@@ -49,15 +49,16 @@ public readonly record struct GlassOptics(double Power, double Dispersion)
 public readonly record struct GlassFrame(IslandGlass Bar, IslandGlass Player, IslandGlass Panel, GlassOptics Optics)
 {
     // Registers of GlassShader.Source.
-    internal const int Units = 0, BarBox = 1, PlayerBox = 2, PanelBox = 3, Radii = 4, Shape = 5, NeckA = 6, NeckB = 7, Tips = 8, Lens = 9, Rims = 10, Ends = 11, Touch = 12, Touched = 13, Registers = 14;
+    internal const int Units = 0, BarBox = 1, PlayerBox = 2, PanelBox = 3, Radii = 4, Shape = 5, NeckA = 6, NeckB = 7, Tips = 8, Lens = 9, Rims = 10, Ends = 11, Touch = 12, Touched = 13, Drop = 14, Registers = 15;
 
     /// <summary>Constants for one still island that fills its own surface.</summary>
-    internal static Point4D[] Still(in IslandGlass island, GlassOptics optics, double pixelsPerDip)
+    /// <param name="host">The surface when it is larger than the island, which starts at its corner and then paints its own outline.</param>
+    internal static Point4D[] Still(in IslandGlass island, GlassOptics optics, double pixelsPerDip, Size? host = null)
     {
         double width = Math.Max(1.0, island.Pose.Box.Width), height = Math.Max(1.0, island.Pose.Box.Height);
         var material = island.Material;
         var c = new Point4D[Registers];
-        c[Units] = new(width, height, pixelsPerDip, 0.0);
+        c[Units] = host is { } room ? new(Math.Max(width, room.Width), Math.Max(height, room.Height), pixelsPerDip, 1.0) : new(width, height, pixelsPerDip, 0.0);
         c[BarBox] = new(width * 0.5, height * 0.5, width * 0.5, height * 0.5);
         c[Radii] = new(Math.Clamp(island.Pose.Radius, 0.0, Math.Min(width, height) * 0.5), 0.0, 0.0, material.Edge);
         c[Shape] = new(0.0, 0.0, optics.Lens * material.Presence.Lens, Math.Clamp(optics.Dispersion, 0.0, 1.0));
@@ -87,6 +88,8 @@ public readonly record struct GlassFrame(IslandGlass Bar, IslandGlass Player, Is
             GlassMaterial.ShadowAtEdge * Bar.Material.Shadow, GlassOptics.HeightLimit);
         c[Rims] = new(Bar.Material.EdgeTop, Panel.Material.EdgeTop, Bar.Material.Presence.Light, Panel.Material.Presence.Light);
         c[Ends] = new(Bar.Material.Sides, Player.Material.Sides, Panel.Material.Sides, 0.0);
+        var (bar, player) = Drops(Bar.Pose, Player.Pose, Panel.Pose);
+        c[Drop] = new(bar.Share, bar.Reach, player.Share, player.Reach);
         // It is the same light on all of them; the one that has most of it knows best where it is.
         var lit = Bar;
         if (Player.Material.Touch.Power > lit.Material.Touch.Power)
@@ -96,6 +99,31 @@ public readonly record struct GlassFrame(IslandGlass Bar, IslandGlass Player, Is
         c[Touch] = new(lit.Pose.Box.X + lit.Material.Touch.At.X + offset.X, lit.Pose.Box.Y + lit.Material.Touch.At.Y + offset.Y, GlassTouch.Reach, 0.0);
         c[Touched] = new(Bar.Material.Touch.Power, Player.Material.Touch.Power, Panel.Material.Touch.Power, 0.0);
         return c;
+    }
+
+    /// <summary>The bar and the player as part of the drop that each one holds: what share of its height is theirs, and how far
+    /// from the middle they are joined to what hangs from them. Their tint is measured on the whole drop there, or it would open
+    /// at their lower edge and close again in the neck. The liquid that retracts leaves each one by itself.</summary>
+    internal static ((double Share, double Reach) Bar, (double Share, double Reach) Player) Drops(in IslandPose bar, in IslandPose player, in IslandPose panel)
+    {
+        if (!player.Visible)
+            return (Hold(bar.Box, panel, panel.Box.Bottom), (1.0, 0.0));
+        var below = Hold(player.Box, panel, panel.Box.Bottom);
+        return (Hold(bar.Box, player, player.Box.Top + player.Box.Height / below.Share), below);
+
+        static (double Share, double Reach) Hold(Rect upper, in IslandPose lower, double end)
+        {
+            double joined = LiquidIslandMotion.Joining(lower, upper.Bottom);
+            if (joined == 0.0)
+                return (1.0, 0.0);
+            double half = lower.Box.Width * 0.5, inside = 1.0;
+            if (lower.Neck.Active)
+            {
+                inside = Math.Clamp((upper.Bottom - lower.Box.Top) / 30.0, 0.0, 1.0);
+                half = half * inside + (lower.Neck.Waist + lower.Neck.Lip) * 0.5 * (1.0 - inside);
+            }
+            return (1.0 + (upper.Height / (Math.Max(end, upper.Bottom) - upper.Top) - 1.0) * joined, half);
+        }
     }
 
     static double Middle(in IslandPose pose, Vector offset) => pose.Box.X + pose.Box.Width * 0.5 + offset.X;

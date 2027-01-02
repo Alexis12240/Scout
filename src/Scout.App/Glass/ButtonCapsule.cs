@@ -8,13 +8,30 @@ using System.Windows.Shapes;
 namespace Scout.Glass;
 
 /// <summary>
-/// Buttons are capsules: their corner is always half of their height. The styles of Theme.xaml give the corner of the height
-/// they are designed for; this keeps it true when a button ends up taller, because of the size of the text or what it holds.
+/// The corner of a button goes by its size and its place. The large ones and the round ones are capsules: half of their
+/// height. The medium ones, of 32, are capsules only inside another round piece, such as the bar or a notice; in panels and
+/// cards they are rectangles with a corner of 9. The styles of Theme.xaml give the corner of the height they are designed
+/// for; this keeps the shape when a button ends up taller, because of the size of the text or what it holds.
 /// It leaves alone the small label, with its corner of 8, and the rows and cards that are also buttons.
 /// </summary>
 internal static class ButtonCapsule
 {
     const string CornerKey = "ButtonCorner", InsetKey = "ButtonInset", FocusKey = "ButtonFocusBrush";
+
+    /// <summary>A round piece says so with this resource, and the buttons it holds are capsules.</summary>
+    internal const string RoundPlace = "RoundButtons";
+
+    /// <summary>What the style of the medium buttons asks for: half of 32.</summary>
+    const double Medium = 16.0;
+
+    /// <summary>Corner of a medium button in a panel, as a part of its height: 9 of 32.</summary>
+    internal const double PanelCorner = 9.0 / 32.0;
+
+    /// <summary>Up to this wide for its height, a button holds an icon and is a circle.</summary>
+    const double Icon = 1.25;
+
+    /// <summary>The corner a button was designed with, before this class wrote its own over it.</summary>
+    static readonly DependencyProperty DesignProperty = DependencyProperty.RegisterAttached("Design", typeof(double), typeof(ButtonCapsule), new PropertyMetadata(double.NaN));
 
     /// <summary>Corners below this one are meant to be corners.</summary>
     const double Capsule = 12.0;
@@ -38,15 +55,26 @@ internal static class ButtonCapsule
 
     static bool Applies(Button button) => button.HorizontalContentAlignment == HorizontalAlignment.Center
         && button.ActualHeight is > 0.0 and <= Tallest
-        && button.TryFindResource(CornerKey) is CornerRadius { TopLeft: >= Capsule };
+        && Design(button) >= Capsule;
 
-    /// <summary>Half of what is drawn, which can be less than what answers to the pointer. Null when it is not a capsule.</summary>
+    static double Design(Button button)
+    {
+        if (button.GetValue(DesignProperty) is double known && !double.IsNaN(known))
+            return known;
+        double corner = button.TryFindResource(CornerKey) is CornerRadius { TopLeft: var designed } ? designed : 0.0;
+        button.SetValue(DesignProperty, corner);
+        return corner;
+    }
+
+    /// <summary>Half of what is drawn, which can be less than what answers to the pointer. Null when this class has no say.</summary>
     internal static double? Corner(Button button)
     {
         if (!Applies(button))
             return null;
         var inset = button.TryFindResource(InsetKey) is Thickness space ? space : default;
-        return Math.Min(button.ActualWidth, button.ActualHeight - inset.Top - inset.Bottom) / 2.0;
+        double height = button.ActualHeight - inset.Top - inset.Bottom;
+        bool panel = Design(button) == Medium && button.ActualWidth > height * Icon && button.TryFindResource(RoundPlace) is not true;
+        return panel ? height * PanelCorner : Math.Min(button.ActualWidth, height) / 2.0;
     }
 
     static void Follow(Button button)

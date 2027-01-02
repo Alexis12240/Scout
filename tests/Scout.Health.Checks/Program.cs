@@ -39,6 +39,8 @@ try
     var (_,_,batterySpeechRows)=ScoutHealth.Evaluate(new HealthFacts(true,100,0,true,false,false,100,100,0,0,"CPU · en batería",false,true,"Whisper base",false,null,null,Array.Empty<(string,int)>(),Array.Empty<UiStall>()),"es-MX");
     var batterySpeechRow=batterySpeechRows.Single(r=>r.Area=="Transcripción de audio y vídeo");
     Check(batterySpeechRow.Level==HealthLevel.Ok&&batterySpeechRow.Action is null,"conservative battery speech without pending recommendation stays informative and never prompts downloading Whisper small");
+    HealthRow Meaning(int pending,int? names)=>ScoutHealth.Evaluate(new HealthFacts(true,100,0,true,false,false,100,100,pending,0,"RTX",true,false,null,false,null,null,Array.Empty<(string,int)>(),Array.Empty<UiStall>(),names),"es-MX").Rows.Single(r=>r.Area=="Búsqueda por significado");
+    Check(Meaning(0,1234) is {Level:HealthLevel.Working} left&&left.Text.Contains(1234.ToString("N0"))&&Meaning(0,0) is {Level:HealthLevel.Ok} all&&all.Text.Contains("nombres")&&Meaning(0,null) is {Level:HealthLevel.Ok} unknown&&!unknown.Text.Contains("nombres")&&Meaning(5,1234).Text.StartsWith("5 "),"the status says how many file names are left, and claims they are complete only when it counted them");
     Check(UiStallSampleFormatter.Format(42,Array.Empty<UiStallSample>()) is null,"empty UI stall samples produce null stack");
     string? formattedStall=UiStallSampleFormatter.Format(42,new[]
     {
