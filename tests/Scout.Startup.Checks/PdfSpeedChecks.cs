@@ -40,12 +40,13 @@ internal static partial class Program
         foreach(bool bundled in new[]{true,false})
         {
             var settings=new ScoutSettings{Roots=[folder],SemanticEnabled=false,SemanticBackend="LlamaCpp",SemanticNativeModelPath=bundled?Path.Combine(tools,"modelo.gguf"):Path.Combine(root,"sin-lector","modelo.gguf")};
-            var preview=new Scout.PreviewView(settings);
-            var host=new Window{Width=1000,Height=800,Content=preview,ShowInTaskbar=false,ShowActivated=false,Opacity=0};host.Show();
-            try
-            {
-                for(int round=0;round<4;round++)
-                    foreach(string file in new[]{text,scanned})
+            for(int round=0;round<4;round++)
+                foreach(string file in new[]{text,scanned})
+                {
+                    // A new view for each document, as Scout does.
+                    var preview=new Scout.PreviewView(settings);
+                    var host=new Window{Width=1000,Height=800,Content=preview,ShowInTaskbar=false,ShowActivated=false,Opacity=0};host.Show();await Task.Delay(300);
+                    try
                     {
                         string kind=(bundled?"reader of Scout":"without it")+", "+Path.GetFileNameWithoutExtension(file);
                         var hit=new Hit(Path.GetFileName(file),file,"","","Archivo");
@@ -66,17 +67,17 @@ internal static partial class Program
                         await loading.WaitAsync(TimeSpan.FromSeconds(40));
                         Console.WriteLine($"MEASURE pdf {kind}, round {round}: seen {seen:F0} ms, all {clock.Elapsed.TotalMilliseconds:F0} ms");
                         if(round>0){if(!times.TryGetValue(kind,out var list))times[kind]=list=[];list.Add(seen);}
+                        if(bundled&&round==3&&file==scanned)await PdfPageIsTheSame(preview,tools,scanned);
                     }
-                if(bundled)await PdfPageIsTheSame(preview,tools,scanned);
-                else
-                {
-                    var worker=((Lazy<Scout.PersistentMediaWorkerClient>)typeof(Scout.NativeMediaReader).GetField("previewWorker",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!).Value;
-                    Check(worker.SpawnCount<=2,$"PDF speed: without the reader, one process draws every page, {worker.SpawnCount}");
-                    for(var end=DateTime.UtcNow.AddSeconds(40);worker.IsRunning&&DateTime.UtcNow<end;)await Task.Delay(500);
-                    Check(!worker.IsRunning,"PDF speed: and it leaves when nothing else is looked at");
+                    finally{preview.Dispose();host.Close();}
                 }
+            if(!bundled)
+            {
+                var worker=((Lazy<Scout.PersistentMediaWorkerClient>)typeof(Scout.NativeMediaReader).GetField("previewWorker",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!).Value;
+                Check(worker.SpawnCount<8,$"PDF speed: without the reader, the same process draws the pages of several documents, {worker.SpawnCount}");
+                for(var end=DateTime.UtcNow.AddSeconds(40);worker.IsRunning&&DateTime.UtcNow<end;)await Task.Delay(500);
+                Check(!worker.IsRunning,"PDF speed: and it leaves when nothing else is looked at");
             }
-            finally{preview.Dispose();host.Close();}
         }
         foreach(var (kind,list) in times)Console.WriteLine($"MEASURE pdf median {kind}: {list.Order().ElementAt(list.Count/2):F0} ms");
     }
