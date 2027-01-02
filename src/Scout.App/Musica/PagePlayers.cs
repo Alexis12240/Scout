@@ -74,7 +74,8 @@ internal sealed class PagePlayers : IAsyncDisposable
 
     /// <summary>Null when the page has nothing to play. The document is looked at first; only when it has nothing, or what it has is
     /// stopped while the page is heard, the browser is asked for the players that some pages keep outside it, which costs more.</summary>
-    internal static async Task<PagePlayers?> Find(CoreWebView2 core,TimeSpan? patience=null)
+    /// <param name="atAnyCost">False when the browser knows of nothing on its way: then the page is not stopped to look for it.</param>
+    internal static async Task<PagePlayers?> Find(CoreWebView2 core,TimeSpan? patience=null,bool atAnyCost=true)
     {
         var sound=PageSound.Of(core);
         var found=new PagePlayers(core);
@@ -84,7 +85,7 @@ internal sealed class PagePlayers : IAsyncDisposable
             found.players=Id(await found.Ask("Runtime.evaluate",new{expression="[...document.querySelectorAll('audio,video')]",objectGroup=found.group}),"result");
             any=(await found.Call(Count)).GetInt32()>0;
             bool near=any;
-            if(!near||(sound.Sounds||sound.Moves)&&!await found.Playing())
+            if((atAnyCost||Knows(core))&&(!near||(sound.Sounds||sound.Moves)&&!await found.Playing()))
             {
                 string document=found.players;
                 try
@@ -111,11 +112,9 @@ internal sealed class PagePlayers : IAsyncDisposable
     /// <summary>Whether something is on its way in the page, also when it is silent for a while. False when it does not answer.</summary>
     internal static async Task<bool> Goes(CoreWebView2 core)
     {
-        // The browser itself knows of nothing on its way, and then the page is left in peace.
-        if(!PageSound.Of(core).Moves)return false;
         try
         {
-            await using var found=await Find(core,Search);
+            await using var found=await Find(core,Search,atAnyCost:PageSound.Of(core).Moves);
             return found is not null&&await found.Playing();
         }
         catch(Exception error) when(error is System.Runtime.InteropServices.COMException or InvalidOperationException or ObjectDisposedException or TimeoutException or JsonException or System.Collections.Generic.KeyNotFoundException){return false;}
