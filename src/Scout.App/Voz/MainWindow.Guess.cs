@@ -14,17 +14,22 @@ public partial class MainWindow
     /// <summary>The question that has no answer yet.</summary>
     (DateTime At,string Said,string Order)? guessAsked;
 
+    bool Unknown(VoiceIntentResult intent)=>VoiceOrders.Outcome(intent)==VoiceOutcome.Leave||intent.Action==VoiceActionKind.OpenApp&&VoiceOrders.Application(intent.Target,apps) is null;
+    string? SaidNow=>Talking?talkOrder:QueryBox.Text.Trim();
+
     /// <summary>Null when it was understood, or when nothing sounds like it.</summary>
     (string Said,string Order)? Guessed(VoiceIntentResult intent)
     {
-        bool unknown=VoiceOrders.Outcome(intent)==VoiceOutcome.Leave||intent.Action==VoiceActionKind.OpenApp&&VoiceOrders.Application(intent.Target,apps) is null;
-        if(!unknown||(Talking?talkOrder:QueryBox.Text.Trim()) is not {Length:>0} said)return null;
-        guesses??=new(text=>Plans.Known(text)&&(WidgetOrders.Parse(text) is null||AskedWidget(text) is not null));
+        if(!Unknown(intent)||SaidNow is not {Length:>0} said)return null;
+        guesses??=new(CanDo);
         string[] names=[..apps.Select(app=>app.Title),..Native.AppWindows().Select(window=>RunningApps.TryReadExecutablePath(window.ProcessId)).OfType<string>().Select(ProgramName),..WebWidgetCatalog.ResolveEnabled(settings.EnabledWebWidgets).Select(page=>page.Title)];
         return guesses.Of(said,names.Distinct(StringComparer.OrdinalIgnoreCase).ToArray()) is {} order?(said,order):null;
     }
 
-    string GuessTitle(string order)=>CreateWidgetOrderItem(order)?.Title??OrderGuess.Asked(order);
+    /// <summary>An order, or a command by its name, that can be done now.</summary>
+    bool CanDo(string text)=>WidgetOrders.Of(text) is not null?AskedWidget(text) is not null:Plans.Known(text)&&(WidgetOrders.Parse(text) is null||AskedWidget(text) is not null);
+
+    string GuessTitle(string order)=>WidgetOrders.Of(order)?.Order==WidgetOrder.Command&&CreateWidgetOrderItem(order)?.Title is {} place&&!place.Contains(' ')?(EnglishLevels?"Open ":"Abrir ")+place:CreateWidgetOrderItem(order)?.Title??OrderGuess.Asked(order);
 
     void AskGuess(string said,string order)
     {

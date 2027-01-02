@@ -52,6 +52,24 @@ internal static class WebSession
     /// <summary>Every site of the page, also the ones another page uses.</summary>
     internal static IReadOnlyList<string> All(string page)=>Sites(page.ToLowerInvariant());
 
+    /// <summary>Where these sites keep things besides their cookies: their pages and the ones where the account signs in.</summary>
+    static readonly string[] Doors=
+    [
+        "web.whatsapp.com","www.whatsapp.com",
+        "music.apple.com","authorize.music.apple.com","auth.music.apple.com","idmsa.apple.com","appleid.apple.com","account.apple.com","www.apple.com",
+        "open.spotify.com","accounts.spotify.com","challenge.spotify.com","www.spotify.com",
+        "calendar.google.com","accounts.google.com","myaccount.google.com","www.google.com",
+        "music.youtube.com","www.youtube.com","accounts.youtube.com",
+        "outlook.live.com","login.live.com","account.live.com","login.microsoftonline.com","account.microsoft.com","www.microsoft.com"
+    ];
+
+    /// <summary>Every address of these sites to empty. One of another site, that another page may still use, is left alone.</summary>
+    /// <param name="page">The address of the page.</param>
+    /// <param name="cookies">The hosts that had left a cookie, which may start with a dot.</param>
+    internal static IReadOnlyList<string> Origins(string page,IReadOnlyList<string> sites,IEnumerable<string> cookies)
+        =>[..Doors.Concat(cookies.Select(host=>host.TrimStart('.').ToLowerInvariant())).Where(host=>Owns(sites,host)).Select(host=>"https://"+host)
+            .Prepend(new Uri(page).GetLeftPart(UriPartial.Authority)).Distinct()];
+
     /// <summary>The other pages that lose their session with this one.</summary>
     internal static IReadOnlyList<WebWidgetDescriptor> Together(string page,IEnumerable<string> on)
         =>[..WebWidgetCatalog.ResolveEnabled(on).Where(other=>!string.Equals(other.Id,page,StringComparison.OrdinalIgnoreCase)&&All(other.Id).Intersect(All(page)).Any())];

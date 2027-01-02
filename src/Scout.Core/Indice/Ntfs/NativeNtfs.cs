@@ -152,10 +152,13 @@ public sealed class NtfsVolume : INtfsChangeSource
         return file.IsInvalid && Marshal.GetLastWin32Error() == 5;
     }
 
-    public IReadOnlyList<string> Links(ulong id)
+    public IReadOnlyList<string> Links(ulong id) => LinksOf(handle, id);
+
+    /// <summary>Any handle of the volume will do.</summary>
+    internal static IReadOnlyList<string> LinksOf(SafeFileHandle volume, ulong id)
     {
         var descriptor = new FileIdDescriptor { Size = 24, Id = id };
-        using var file = OpenFileById(handle, ref descriptor, 0x80, 7, IntPtr.Zero, 0x02200000);
+        using var file = OpenFileById(volume, ref descriptor, 0x80, 7, IntPtr.Zero, 0x02200000);
         if (file.IsInvalid || !GetFileInformationByHandle(file, out var info) || info.NumberOfLinks <= 1)
         {
             return [];

@@ -20,6 +20,16 @@ public sealed class WindowsModifierRouter
     public bool HasWithheldWinHold=>held.Count>0&&!delivered&&!faulted;
     public bool CanRenew(Func<int,bool> isPressed)=>!held.Concat(other).Concat(new[]{0x5B,0x5C,0x10,0x11,0x12}).Distinct().Any(isPressed);
     public void Reset(){held.Clear();other.Clear();failedKeys.Clear();delivered=used=faulted=holding=false;}
+    /// <summary>
+    /// A key let go while Windows did not tell (an administrator window or the lock screen in front) is not still down.
+    /// Counted as down, it would turn the next tap into a shortcut of Windows, and Start would open instead of Scout.
+    /// </summary>
+    public void ForgetLost(Func<int,bool> isPressed)
+    {
+        other.RemoveWhere(key=>!isPressed(key));
+        // While it is withheld nobody else sees the key as down: only the one already given to Windows can be asked for.
+        if(delivered&&held.Count>0&&!held.Exists(key=>isPressed(key))){held.Clear();delivered=used=faulted=holding=false;}
+    }
     /// <summary>The time of a tap has passed and the key is still down, alone. From here its release is not a tap.</summary>
     /// <returns>Whether it counts as held.</returns>
     public bool Hold()

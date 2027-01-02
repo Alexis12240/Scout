@@ -42,7 +42,7 @@ public partial class MainWindow
         if (string.IsNullOrWhiteSpace(path)) return false;
         if (LocalHtmlDocument.Supports(path) || MediaFormats.IsImage(path) || MediaFormats.IsAudioVideo(path) || SearchQuery.IsCode(path))
             return true;
-        var ext = Path.GetExtension(path);
+        var ext = DocumentKinds.Usual(Path.GetExtension(path));
         return ext.Equals(".pdf", StringComparison.OrdinalIgnoreCase)
             || ext.Equals(".ico", StringComparison.OrdinalIgnoreCase)
             || ext.Equals(".docx", StringComparison.OrdinalIgnoreCase)
@@ -51,6 +51,7 @@ public partial class MainWindow
             || ext.Equals(".xlsx", StringComparison.OrdinalIgnoreCase)
             || ext.Equals(".m4v", StringComparison.OrdinalIgnoreCase)
             || PreviewableTextExtensions.Contains(ext)
+            || DocumentKinds.ShownAsText(path)
             || (ShellPreviewHost.IsLegacyBinaryOfficeExtension(ext) && ShellPreviewHost.HasRegisteredHandler(ext));
     }
 

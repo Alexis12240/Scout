@@ -118,17 +118,18 @@ internal static partial class Program
             }
             File.WriteAllText(text,"cocodrilo");File.SetLastWriteTimeUtc(picture,DateTime.UtcNow.AddDays(-3));
             await store.IndexMetadataAsync([library],null,default);
+            // The files just written also reach Scout by their own notice, and that search takes the place of the one awaited here: the last one counts.
             filters.Selected=SearchModes.All;await Search("");
             string[] Files()=>[..Rows().Select(row=>row.Hit.Path).Where(File.Exists)];
             string Seen()=>filters.Selected+": "+string.Join(", ",Rows().Select(row=>row.Group+"/"+row.Hit.Title));
             await Search("busca cocodrilo zz en mis fotos");
-            Check(filters.Selected==SearchModes.Photos&&Files().SequenceEqual([picture]),"request: only that, and only among the photos ("+Seen()+")");
+            Check(await When(()=>filters.Selected==SearchModes.Photos&&Files().SequenceEqual([picture])),"request: only that, and only among the photos ("+Seen()+")");
             await Search("puedes abrir mis fotos");
-            Check(filters.Selected==SearchModes.Photos&&Files() is var all&&Array.IndexOf(all,other)>=0&&Array.IndexOf(all,other)<Array.IndexOf(all,picture),"request: their photos, the last ones first ("+Seen()+")");
+            Check(await When(()=>filters.Selected==SearchModes.Photos&&Files() is var all&&Array.IndexOf(all,other)>=0&&Array.IndexOf(all,other)<Array.IndexOf(all,picture)),"request: their photos, the last ones first ("+Seen()+")");
             await Search("cocodrilo zz");
-            Check(filters.Selected==SearchModes.All&&Files().Contains(text)&&Files().Contains(picture),"request: without saying where, everything again ("+Seen()+")");
+            Check(await When(()=>filters.Selected==SearchModes.All&&Files().Contains(text)&&Files().Contains(picture)),"request: without saying where, everything again ("+Seen()+")");
             await Search("busca cocodrilo zz en mis fotos");filters.Selected=SearchModes.Documents;await Search("busca cocodrilo zz en mis fotos ");
-            Check(filters.Selected==SearchModes.Documents&&Files().SequenceEqual([text]),"request: what is chosen by hand stays ("+Seen()+")");
+            Check(await When(()=>filters.Selected==SearchModes.Documents&&Files().SequenceEqual([text])),"request: what is chosen by hand stays ("+Seen()+")");
             await Search("");filters.Selected=SearchModes.All;
             Check(window.TryWidgetOrder("Busca cocodrilo zz en mis fotos.")&&filters.Selected==SearchModes.Photos,"request: said, it does the same ("+query.Text+", "+filters.Selected+")");
             filters.Selected=SearchModes.All;await Search("");

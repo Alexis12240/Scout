@@ -215,8 +215,9 @@ public sealed class ExtractionCoordinator : IAsyncDisposable
                     var workToken = heartbeat.Token;
                     // Parser payload prediction, not a claim of observed physical RAM.
                     // Oversize sources only produce a bounded coverage record.
-                    long payload = doc.Bytes > ContentReader.MaxFileBytes ? 1024 * 1024
-                        : checked(Math.Max(0, doc.Bytes) * 4 + 4L * 1024 * 1024);
+                    // Of a document larger than that only its words are read, never the whole file.
+                    long payload = doc.Bytes > DocumentKinds.Limit(doc.Path) ? 1024 * 1024
+                        : checked(Math.Clamp(doc.Bytes, 0, ContentReader.MaxFileBytes) * 4 + 4L * 1024 * 1024);
                     long readBytes = Math.Clamp(doc.Bytes, 0, ContentReader.MaxFileBytes);
                     long writeBytes = 0;
                     bool admitted = false;

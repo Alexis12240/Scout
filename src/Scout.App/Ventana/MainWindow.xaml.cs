@@ -62,8 +62,7 @@ public partial class MainWindow : Window
     Task? browserInitialization;
     long browserGeneration;
     string activeWebProfileFolder="WebProfile";
-    static readonly TimeSpan WebIdleTeardownDelay=TimeSpan.FromMinutes(3);
-    readonly DispatcherTimer webIdleTeardownTimer=new(){Interval=WebIdleTeardownDelay};
+    readonly DispatcherTimer webIdleTeardownTimer=new();
     DictationController? dictation;
     ISpeechEnhancer? dictationEnhancer;
     bool dictationEnhancerEnabled;
@@ -72,9 +71,7 @@ public partial class MainWindow : Window
     VoiceEnrollmentView? activeVoiceEnrollmentView;
     WakeWordListenerService? wakeWordService;
     ISpeechEnhancer? wakeWordEnhancer;
-    readonly SemaphoreSlim wakeVerifyGate=new(1,1);
-    System.Diagnostics.Process? wakeVerifyWorker;
-    ProcessResourceJob? wakeVerifyJob;
+    WakePhraseReader? wakeReader;
     SystemMediaWidgetService? mediaWidgetService;
     HardwareSliderService? hardwareSliderService;
     bool nowPlayingUserHidden,nowPlayingUserForced;
@@ -110,7 +107,7 @@ public partial class MainWindow : Window
         PrepareNotices();WatchShadows();IsVisibleChanged+=(_,_)=>{if(!IsVisible&&turningSolid)SolidArrived();};MenuMaterial.Attach();QuietScroll.Attach();
         PrepareFilters();PrepareCompletion();
         fileChangesTimer.Tick+=async(_,_)=>await ApplyFileChanges();
-        webIdleTeardownTimer.Tick+=(_,_)=>TeardownIdleBrowser();
+        webIdleTeardownTimer.Tick+=(_,_)=>LookAtPages().Observe("web-pages-rest");
         updateTimer.Tick+=async(_,_)=>
         {
             try
@@ -199,8 +196,9 @@ public partial class MainWindow : Window
             if(IsVisible)
             {
                 QueueBackdropRefresh();
+                PerformanceSampler.Look(visible:true);
                 if(statusDirtyWhileHidden)UpdateStatusNow();
-                if(webVisible)ResumeBrowserAndCancelTeardown();
+                if(webVisible)ResumeBrowser();
                 UpdatePlayingBars();
             }
             else
@@ -208,7 +206,8 @@ public partial class MainWindow : Window
                 CancelDictationSynchronously();
                 StopPlayingBars(rest:true);
                 pendingSelectAllRevision=0;actionPanel?.Close();widgetsPanel?.Leave(atOnce:true);if(previewOpen)ClosePreview();thumbnailCache=null;thumbnailPath=null;
-                SuspendBrowserAndScheduleTeardown();
+                PagesMoved();
+                MeasureHiding();
             }
         };
         Closing+=(_,e)=>{if(!exiting){e.Cancel=true;pendingSelectAllRevision=0;SaveBounds();Hide();}};
@@ -227,6 +226,7 @@ public partial class MainWindow : Window
     {
         long showStarted=System.Diagnostics.Stopwatch.GetTimestamp();
         CancelBackgroundBootGrace();FinishHiddenPreparation();
+        bool wasAway=!IsVisible;
         var target=Native.Capture();if(Native.ValidExternal(target))previous=target;
         long activation=++shortcutActivationRevision;
         startupVisibilityRequested=true;ShowActivated=true;
@@ -282,7 +282,10 @@ public partial class MainWindow : Window
         {
             Dispatcher.BeginInvoke(DispatcherPriority.Render,new Action(()=>
             {
-                if(!exiting)searchTelemetry.RecordShowWindow(showSyncMs,System.Diagnostics.Stopwatch.GetElapsedTime(showStarted).TotalMilliseconds);
+                if(exiting)return;
+                double paintMs=System.Diagnostics.Stopwatch.GetElapsedTime(showStarted).TotalMilliseconds;
+                searchTelemetry.RecordShowWindow(showSyncMs,paintMs);
+                if(wasAway)MeasureOpening(showSyncMs,paintMs);
             }));
         }
         else searchTelemetry.RecordShowWindow(showSyncMs);
@@ -299,7 +302,7 @@ public partial class MainWindow : Window
     async Task ExitScoutCore()
     {
         if(exiting)return;
-        SaveBounds();exiting=true;
+        SaveBounds();exiting=true;MeasureFrames();
         CancelDictationSynchronously();
         DisposeVoiceAndWidgetServices();
         DisposeLiquidGlassShell();
@@ -1256,7 +1259,7 @@ public partial class MainWindow : Window
         ActionsButton.Visibility=Visibility.Visible;Title="Scout";
 
         UpdateLauncherLayout();ClampWindow();QueryBox.Focus();UpdateStatus();
-        SuspendBrowserAndScheduleTeardown();
+        PagesMoved();
     }
     Rect CurrentWorkArea()
     {
@@ -1273,51 +1276,13 @@ public partial class MainWindow : Window
         Width=wishedWidth.Fit(Width,area.Width);Height=wishedHeight.Fit(Height,area.Height);
         Left=Math.Clamp(Left,area.Left,Math.Max(area.Left,area.Right-Width));Top=Math.Clamp(Top,area.Top,Math.Max(area.Top,area.Bottom-Height));
     }
-    void SuspendBrowserAndScheduleTeardown(bool immediateSuspend = false)
+    void ResumeBrowser()
     {
-        if(exiting||(webVisible&&IsVisible))return;
-        if(browser is null&&browserInitialization is null&&webTabs.Count==0)return;
-        // Never freeze or tear down while any browser/widget tab is actively playing audio.
-        foreach(var tab in webTabs.Values)
-        {
-            if(tab.CoreWebView2 is {IsDocumentPlayingAudio:true})
-            {
-                webIdleTeardownTimer.Stop();
-                return;
-            }
-        }
-        webIdleTeardownTimer.Stop();
-        webIdleTeardownTimer.Start();
-        if(immediateSuspend&&browser?.CoreWebView2 is {IsDocumentPlayingAudio:false} core)_ = SuspendBrowserCoreAsync(core);
-    }
-    async Task SuspendBrowserCoreAsync(CoreWebView2 core)
-    {
-        try
-        {
-            if(core.IsDocumentPlayingAudio)return;
-            await core.TrySuspendAsync();
-            if(!exiting&&webVisible&&IsVisible)core.Resume();
-        }
-        catch(Exception ex)when(ex is System.Runtime.InteropServices.COMException or ObjectDisposedException or InvalidOperationException){}
-    }
-    void ResumeBrowserAndCancelTeardown()
-    {
-        webIdleTeardownTimer.Stop();
+        PagesMoved();
         if(browser?.CoreWebView2 is {} core)
         {
             try{core.Resume();}
             catch(Exception ex)when(ex is System.Runtime.InteropServices.COMException or ObjectDisposedException or InvalidOperationException){}
-        }
-    }
-    void TeardownIdleBrowser()
-    {
-        webIdleTeardownTimer.Stop();
-        if(exiting||(webVisible&&IsVisible))return;
-        // Keep unified browser/widget tabs suspended (~15-25 MiB) instead of destroying
-        // active logins or interrupting any background tab that is actively playing audio.
-        foreach(var tab in webTabs.Values)
-        {
-            if(tab.CoreWebView2 is {IsDocumentPlayingAudio:false} core)_ = SuspendBrowserCoreAsync(core);
         }
     }
     void DisposeBrowser()
@@ -1342,7 +1307,7 @@ public partial class MainWindow : Window
         while(webTabs.Count>=MaxLiveWebTabs)
         {
             string? victim=webTabOrder.FirstOrDefault(id=>!string.Equals(id,incomingTabId,StringComparison.OrdinalIgnoreCase)
-                && webTabs.TryGetValue(id,out var w)&&w.CoreWebView2 is not {IsDocumentPlayingAudio:true});
+                && webTabs.TryGetValue(id,out var w)&&!Plays(w.CoreWebView2));
             if(victim is null)break;
             if(webTabs.Remove(victim,out var disposed))
             {
@@ -1364,6 +1329,7 @@ public partial class MainWindow : Window
             BrowserHost.Children.Clear();
             browserOverlay??=new HwndOverlayWindow(this);
             browserOverlay.AttachTarget(BrowserHost,webView);
+            FitFilm();
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{if(!exiting&&webVisible)browserOverlay?.SyncBounds();}));
         }
         else
@@ -1414,21 +1380,16 @@ public partial class MainWindow : Window
                 SetWebStatus(e.IsSuccess ? "" : UiText.Get(UiStrings.BrowserLoadError,e.WebErrorStatus));
             }
         };
-        core.IsDocumentPlayingAudioChanged+=(_,_)=>
-        {
-            // The next song has started: the silence between the two must not put the page to sleep later.
-            if(core.IsDocumentPlayingAudio){webIdleTeardownTimer.Stop();OnPageHeard(tabId,core);}
-            if(!exiting&&(!webVisible||!IsVisible||!ReferenceEquals(browser,createdBrowser))&&!core.IsDocumentPlayingAudio)
-            {
-                SuspendBrowserAndScheduleTeardown(immediateSuspend:false);
-            }
-        };
+        WatchRest(tabId,core);
+        core.ContainsFullScreenElementChanged+=(_,_)=>{if(ReferenceEquals(browser,createdBrowser))FitFilm();};
         // Fitted by width, so what is made for a wide window is whole here too, and grows back when the panel does.
         var fitter=new PageFitter(core,()=>createdBrowser.ActualWidth,()=>createdBrowser.ZoomFactor,zoom=>createdBrowser.ZoomFactor=zoom,()=>!exiting&&webVisible&&IsVisible&&ReferenceEquals(browser,createdBrowser));
         createdBrowser.ZoomFactorChanged+=(_,_)=>fitter.Zoomed();
         createdBrowser.SizeChanged+=(_,_)=>fitter.Placed();
         createdBrowser.PreviewKeyDown+=(_,e)=>
         {
+            // A film that fills the screen gives it back first; the browser does that by itself.
+            if(e.Key==Key.Escape&&core.ContainsFullScreenElement)return;
             if(e.Key==Key.Escape){e.Handled=true;ReturnToLauncher();return;}
             if((Keyboard.Modifiers&ModifierKeys.Control)!=0)
             {
@@ -1439,7 +1400,7 @@ public partial class MainWindow : Window
             // The page is a window of its own: what it does not use has to be handed to Scout.
             Window_KeyDown(this,e);
         };
-        if(!exiting&&(!webVisible||!IsVisible)&&!core.IsDocumentPlayingAudio)SuspendBrowserAndScheduleTeardown(immediateSuspend:false);
+        PagesMoved();
     }
     async Task Navigate(string url,string profileFolder="WebProfile",string? windowTitle=null,bool reuseSameOrigin=false,string tabId="browser")
     {
@@ -1459,10 +1420,11 @@ public partial class MainWindow : Window
             browser=null;
             browserInitialization=null;
         }
-        ResumeBrowserAndCancelTeardown();UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;BrowserPanel.Visibility=Visibility.Visible;ActionsButton.Visibility=Visibility.Collapsed;if(!string.IsNullOrWhiteSpace(windowTitle))Title="Scout · "+windowTitle;UpdateStatus();ClampWindow();
+        ResumeBrowser();UpdateLauncherLayout();LauncherPanel.Visibility=Visibility.Collapsed;BrowserPanel.Visibility=Visibility.Visible;ActionsButton.Visibility=Visibility.Collapsed;if(!string.IsNullOrWhiteSpace(windowTitle))Title="Scout · "+windowTitle;UpdateStatus();ClampWindow();
         if(browser is not null)
         {
             AttachBrowserHost(browser);
+            BackToPage(browser.CoreWebView2);
             ShowPageAddress(browser.Source?.ToString()??url);
         }
         try
@@ -1514,7 +1476,7 @@ public partial class MainWindow : Window
         if(!WebWidgetCatalog.IsAllowedWidgetUrl(widget.Url))return Task.CompletedTask;
         // Dedicated tab per widget (max 3 live tabs sharing WebProfile) so playing music
         // in YouTube Music / Spotify / Apple Music continues uninterrupted when opening WhatsApp or Calendar.
-        return Navigate(widget.Url,profileFolder:"WebProfile",windowTitle:widget.Title,reuseSameOrigin:true,tabId:widget.Id);
+        return Navigate(leftAt.Remove(widget.Id,out var place)&&!webTabs.ContainsKey(widget.Id)?place:widget.Url,profileFolder:"WebProfile",windowTitle:widget.Title,reuseSameOrigin:true,tabId:widget.Id);
     }
     bool IsDictationActive=>dictation?.State is DictationState.Starting or DictationState.Listening or DictationState.Transcribing;
     void CancelDictationSynchronously()
@@ -1654,7 +1616,7 @@ public partial class MainWindow : Window
         }));
     }
     bool dictationHeard;
-    void RetryDictation(){if(IsVisible)StartDictationAsync().Observe("dictation-retry");else StartTalk();}
+    void RetryDictation(){if(BarInSight)StartDictationAsync().Observe("dictation-retry");else StartTalk();}
     void SayNothingHeard(string? code)
     {
         FailureLog.Record(new InvalidOperationException("dictation"),"dictation",component:"dictation",stateTransition:code??"empty");
@@ -1759,8 +1721,13 @@ public partial class MainWindow : Window
         still??=()=>string.Equals(QueryBox.Text.Trim(),utterance.Trim(),StringComparison.Ordinal);
         try
         {
-            if(TryWidgetOrder(utterance)||TryTimerOrder(utterance)||TrySongOrder(utterance))return;
+            long said=System.Diagnostics.Stopwatch.GetTimestamp();
+            void Understood(string how,string? detail=null)=>PerformanceLog.Add("understood",how,System.Diagnostics.Stopwatch.GetElapsedTime(said).TotalMilliseconds,detail);
+            if(TryWidgetOrder(utterance)){Understood("order");return;}
+            if(TryTimerOrder(utterance)){Understood("timer");return;}
+            if(TrySongOrder(utterance)){Understood("song");return;}
             var intent=await EnsureVoiceIntentEngine().ResolveAsync(utterance,CancellationToken.None).ConfigureAwait(false);
+            Understood(intent.Action.ToString(),intent.Level.ToString());
             if(exiting||Dispatcher.HasShutdownStarted)return;
             _=Dispatcher.BeginInvoke(new Action(()=>
             {
@@ -1787,16 +1754,18 @@ public partial class MainWindow : Window
         }
         var (left,leftEnhancer)=(wakeWordService,wakeWordEnhancer);
         wakeWordService=null;wakeWordEnhancer=null;
-        OnWakeMicrophone(()=>{left?.Dispose();leftEnhancer?.Dispose();StopWakeVerifyWorker();});
+        var leftReader=Interlocked.Exchange(ref wakeReader,null);
+        OnWakeMicrophone(()=>{left?.Dispose();leftEnhancer?.Dispose();leftReader?.Dispose();});
         if(!settings.WakeWordEnabled||string.IsNullOrWhiteSpace(settings.WakeWordProfileJson))return;
         VoiceWakeProfile profile;
         try{profile=VoiceWakeProfile.FromJson(settings.WakeWordProfileJson);}
         catch{return;}
-        var engine=new AcousticWakeWordEngine(profile);
+        var engine=new AcousticWakeWordEngine(profile,templateFloor:WakeWordOptions.VerifiedTemplateFloor);
         wakeWordEnhancer=settings.SpeechEnhancerEnabled?new FastDpdfNetEnhancer(new SpeechEnhancerOptions(Enabled:true)):null;
         var listener=wakeWordService=new WakeWordListenerService(engine,speechEnhancer:wakeWordEnhancer);
         EnsureDictationController();
         var words=dictation;
+        var reader=WakeReader();
         string language=string.IsNullOrWhiteSpace(settings.SpeechLanguage)?"auto":settings.SpeechLanguage;
         wakeWordService.RequireVerification=true;
         wakeWordService.CandidateTailSeconds=0.4;
@@ -1810,7 +1779,7 @@ public partial class MainWindow : Window
             Enabled:true,
             Phrase:profile.Phrase,
             // Whisper confirms every candidate in parallel, so Stage 1 favours recall on CPU.
-            Sensitivity:0.92f,
+            MatchThreshold:WakeWordOptions.VerifiedMatchThreshold,
             PreRollSeconds:WakeWordOptions.DefaultPreRollSeconds,
             DeviceId:string.IsNullOrWhiteSpace(settings.MicrophoneId)?null:settings.MicrophoneId);
         OnWakeMicrophone(()=>
@@ -1828,7 +1797,7 @@ public partial class MainWindow : Window
                 }));
                 return;
             }
-            listener.PhraseVerifier=(pcm16k,ct)=>VerifyWakePhraseWithWhisperAsync(pcm16k,verifyOptions,ct);
+            listener.PhraseVerifier=async(pcm16k,ct)=>WakeWordListenerService.MatchesWakePhraseTranscript(await reader.ReadAsync(pcm16k,verifyOptions.NormalizedLanguage(),ct).ConfigureAwait(false));
             try{listener.Enable(wakeOptions);}
             catch(ObjectDisposedException){} // Scout is closing, or the settings changed again.
         });
@@ -1844,156 +1813,19 @@ public partial class MainWindow : Window
         OnBattery:SemanticPower.OnBattery()==true,
         HasDiscreteGpu:NativeGpuProbe.HasNvidiaGpu(),
         PreferGpu:!string.Equals(settings.SemanticNativeDevice,NativeDevices.Cpu,StringComparison.OrdinalIgnoreCase)));
-    async Task<bool> VerifyWakePhraseWithWhisperAsync(float[] pcm16k,DictationOptions options,CancellationToken ct)
+    WakePhraseReader WakeReader()=>wakeReader??=new(()=>
     {
-        if(exiting||pcm16k.Length==0||!PcmAudioResampler.HasSpeechActivity(pcm16k))return false;
-        bool entered=false;
-        try
-        {
-            await wakeVerifyGate.WaitAsync(ct).ConfigureAwait(false);
-            entered=true;
-            if(exiting)return false;
-            var proc=await EnsureWakeVerifyWorkerLockedAsync(options).ConfigureAwait(false);
-            if(proc is null)return false;
-            byte[] requestBody=DictationFraming.EncodeTranscribe(options.NormalizedLanguage(),pcm16k);
-            try
-            {
-                await DictationFraming.WriteFrameAsync(
-                    proc.StandardInput.BaseStream,
-                    DictationMessageKind.Transcribe,
-                    requestBody,
-                    DictationFraming.MaxTranscribeFrameBytes,
-                    ct).ConfigureAwait(false);
-                var response=await DictationFraming.ReadFrameAsync(
-                    proc.StandardOutput.BaseStream,
-                    DictationFraming.MaxResponseFrameBytes,
-                    ct).ConfigureAwait(false);
-                if(response is null)
-                {
-                    StopWakeVerifyWorkerLocked();
-                    return false;
-                }
-                if(response.Value.Kind!=DictationMessageKind.Transcript)return false;
-                string transcript=DictationFraming.DecodeTranscript(response.Value.Body);
-                return WakeWordListenerService.MatchesWakePhraseTranscript(transcript);
-            }
-            catch(OperationCanceledException)
-            {
-                StopWakeVerifyWorkerLocked();
-                return false;
-            }
-            catch(IOException)
-            {
-                StopWakeVerifyWorkerLocked();
-                return false;
-            }
-            finally
-            {
-                System.Security.Cryptography.CryptographicOperations.ZeroMemory(requestBody);
-            }
-        }
-        catch
-        {
-            return false;
-        }
-        finally
-        {
-            if(entered)wakeVerifyGate.Release();
-        }
-    }
-    async Task<System.Diagnostics.Process?> EnsureWakeVerifyWorkerLockedAsync(DictationOptions options)
-    {
-        // Loading has its own deadline: a phrase timeout must not kill a half-loaded worker, or it never gets warm.
-        if(wakeVerifyWorker is { HasExited: false })return wakeVerifyWorker;
-        StopWakeVerifyWorkerLocked();
         var gpuPolicy=ResolveVoiceGpuPolicy();
-        var effectiveOptions=options with
-        {
-            UseGpu=gpuPolicy.UseGpu,
-            GpuDevice=gpuPolicy.GpuDevice,
-            IdleTimeout=gpuPolicy.IdleTimeout
-        };
-        DictationWorkerInit? init=DictationController.ResolveSpeechAssets(effectiveOptions,speechModelChoice:"whisper-base",dataDirectory:ScoutSettings.DataDirectory);
-        if(init is null)return null;
-        // Loaded on demand on the discrete GPU (or CPU fallback on battery/no-RTX) and unloaded automatically after idle.
-        init=init with { IdleTimeoutSeconds=(int)gpuPolicy.IdleTimeout.TotalSeconds,InitialPrompt=WakeWordListenerService.VerifierPrompt };
-        using var startup=new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var ct=startup.Token;
-        string workerExe=Environment.ProcessPath??Path.Combine(AppContext.BaseDirectory,"Scout.exe");
-        var startInfo=new System.Diagnostics.ProcessStartInfo(workerExe)
-        {
-            UseShellExecute=false,
-            CreateNoWindow=true,
-            RedirectStandardInput=true,
-            RedirectStandardOutput=true,
-            RedirectStandardError=true,
-            WorkingDirectory=Path.GetDirectoryName(workerExe)??AppContext.BaseDirectory
-        };
-        startInfo.ArgumentList.Add("--dictation-worker");
-        var proc=System.Diagnostics.Process.Start(startInfo);
-        if(proc is null)return null;
-        wakeVerifyWorker=proc;
-        try
-        {
-            wakeVerifyJob=new ProcessResourceJob(2L*1024*1024*1024,60);
-            wakeVerifyJob.Assign(proc);
-            WorkerPriority.Yield(proc); // It listens for a phrase that is hardly ever said: the windows go first.
-            _=DrainWakeVerifyStderrAsync(proc.StandardError);
-            byte[] initPayload=DictationFraming.EncodeInit(init);
-            await DictationFraming.WriteFrameAsync(
-                proc.StandardInput.BaseStream,
-                DictationMessageKind.Init,
-                initPayload,
-                DictationFraming.MaxControlFrameBytes,
-                ct).ConfigureAwait(false);
-            var reply=await DictationFraming.ReadFrameAsync(
-                proc.StandardOutput.BaseStream,
-                DictationFraming.MaxResponseFrameBytes,
-                ct).ConfigureAwait(false);
-            if(reply is null||reply.Value.Kind!=DictationMessageKind.Ready)
-            {
-                StopWakeVerifyWorkerLocked();
-                return null;
-            }
-            return proc;
-        }
-        catch
-        {
-            StopWakeVerifyWorkerLocked();
-            return null;
-        }
-    }
-    static async Task DrainWakeVerifyStderrAsync(StreamReader reader)
-    {
-        char[] buf=new char[512];
-        try{while(await reader.ReadAsync(buf.AsMemory()).ConfigureAwait(false)>0){}}
-        catch{}
-    }
-    void StopWakeVerifyWorker()
-    {
-        if(!wakeVerifyGate.Wait(250))
-        {
-            StopWakeVerifyWorkerLocked();
-            return;
-        }
-        try{StopWakeVerifyWorkerLocked();}
-        finally{wakeVerifyGate.Release();}
-    }
-    void StopWakeVerifyWorkerLocked()
-    {
-        var proc=Interlocked.Exchange(ref wakeVerifyWorker,null);
-        if(proc is not null)
-        {
-            try{if(!proc.HasExited)proc.Kill(entireProcessTree:true);}catch{}
-            try{proc.Dispose();}catch{}
-        }
-        var job=Interlocked.Exchange(ref wakeVerifyJob,null);
-        try{job?.Dispose();}catch{}
-    }
+        var options=new DictationOptions(UseGpu:gpuPolicy.UseGpu,GpuDevice:gpuPolicy.GpuDevice,IdleTimeout:gpuPolicy.IdleTimeout);
+        // On demand and for a minute, also on battery: who is not heard at first calls again, and by then it is there.
+        return DictationController.ResolveSpeechAssets(options,speechModelChoice:"whisper-base",dataDirectory:ScoutSettings.DataDirectory) is { } init
+            ?init with { IdleTimeoutSeconds=(int)VoiceGpuPolicy.DefaultAcIdleTimeout.TotalSeconds,InitialPrompt=WakeWordListenerService.VerifierPrompt }:null;
+    },Environment.ProcessPath??Path.Combine(AppContext.BaseDirectory,"Scout.exe"));
     void OnWakeWordDetected(WakeWordCandidateEvent candidate)
     {
         if(exiting||Dispatcher.HasShutdownStarted)return;
         WakeHush.Suspected();
+        wakeReader?.Prepare();
         Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(()=>
         {
             // Only a suspicion: many end in nothing, and Scout would peek out without having been called.
@@ -2024,66 +1856,16 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(new Action(()=>
         {
             if(exiting||IsDictationActive)return;
-            if(!IsVisible){StartTalk(fromWakeWord:true);return;}
+            if(!BarInSight){StartTalk(fromWakeWord:true);return;}
             ShowScout();
             StartDictationAsync(fromWakeWord:true).Observe("wakeword-dictation");
         }));
     }
     async Task<string?> TranscribeEnrollmentSnippetAsync(float[] pcm16k,DictationOptions options,CancellationToken ct)
     {
-        if(exiting||pcm16k.Length==0||!PcmAudioResampler.HasSpeechActivity(pcm16k))return null;
-        bool entered=false;
-        try
-        {
-            await wakeVerifyGate.WaitAsync(ct).ConfigureAwait(false);
-            entered=true;
-            if(exiting)return null;
-            var proc=await EnsureWakeVerifyWorkerLockedAsync(options).ConfigureAwait(false);
-            if(proc is null)return null;
-            byte[] requestBody=DictationFraming.EncodeTranscribe(options.NormalizedLanguage(),pcm16k);
-            try
-            {
-                await DictationFraming.WriteFrameAsync(
-                    proc.StandardInput.BaseStream,
-                    DictationMessageKind.Transcribe,
-                    requestBody,
-                    DictationFraming.MaxTranscribeFrameBytes,
-                    ct).ConfigureAwait(false);
-                var response=await DictationFraming.ReadFrameAsync(
-                    proc.StandardOutput.BaseStream,
-                    DictationFraming.MaxResponseFrameBytes,
-                    ct).ConfigureAwait(false);
-                if(response is null)
-                {
-                    StopWakeVerifyWorkerLocked();
-                    return null;
-                }
-                if(response.Value.Kind!=DictationMessageKind.Transcript)return null;
-                return DictationFraming.DecodeTranscript(response.Value.Body);
-            }
-            catch(OperationCanceledException)
-            {
-                StopWakeVerifyWorkerLocked();
-                return null;
-            }
-            catch(IOException)
-            {
-                StopWakeVerifyWorkerLocked();
-                return null;
-            }
-            finally
-            {
-                System.Security.Cryptography.CryptographicOperations.ZeroMemory(requestBody);
-            }
-        }
-        catch
-        {
-            return null;
-        }
-        finally
-        {
-            if(entered)wakeVerifyGate.Release();
-        }
+        if(exiting)return null;
+        try{return await WakeReader().ReadAsync(pcm16k,options.NormalizedLanguage(),ct).ConfigureAwait(false);}
+        catch(OperationCanceledException){return null;}
     }
     void ShowVoiceEnrollment()
     {
@@ -2374,7 +2156,7 @@ public partial class MainWindow : Window
             wakeWordService=null;
         }
         wakeWordEnhancer?.Dispose();wakeWordEnhancer=null;
-        StopWakeVerifyWorker();
+        Interlocked.Exchange(ref wakeReader,null)?.Dispose();
         NowPlayingStrip?.DetachServices();
         if(mediaWidgetService is not null)
         {

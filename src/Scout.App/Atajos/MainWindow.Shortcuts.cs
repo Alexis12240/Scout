@@ -55,7 +55,7 @@ public partial class MainWindow
     async Task RunShortcut(string id)
     {
         if(exiting)return;
-        bool here=IsVisible&&leaving==0;
+        bool here=BarInSight;
         void Come(){if(!here)ShowScout();}
         switch(id)
         {

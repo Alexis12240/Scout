@@ -16,7 +16,12 @@ namespace Scout;
 /// </summary>
 internal sealed class BrowserPopupWindow : Window
 {
+    /// <summary>Those that are open: what one plays also stops the rest, and is stopped by it.</summary>
+    internal static readonly System.Collections.Generic.List<CoreWebView2> Pages = [];
+    internal static event Action<CoreWebView2>? Heard;
+
     readonly WebView2 webView;
+    CoreWebView2? listed;
     bool closed;
 
     internal BrowserPopupWindow(Window? owner, string title)
@@ -50,6 +55,7 @@ internal sealed class BrowserPopupWindow : Window
         Closed += (_, _) =>
         {
             closed = true;
+            if (listed is not null) Pages.Remove(listed);
             try { webView.Dispose(); } catch { }
         };
     }
@@ -69,6 +75,8 @@ internal sealed class BrowserPopupWindow : Window
             }
 
             var core = webView.CoreWebView2;
+            Pages.Add(listed = core);
+            PageSound.Of(core).Heard += () => { if (!closed) Heard?.Invoke(core); };
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.IsWebMessageEnabled = false;
             PageDialogs.Watch(core, () => closed ? null : this);

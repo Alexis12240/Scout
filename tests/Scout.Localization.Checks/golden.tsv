@@ -549,6 +549,10 @@ K	Command.scout-mode-maximum.Detail	es-MX	Rampa rápida y máximo rendimiento de
 K	Command.scout-mode-maximum.Detail	en-US	Fast ramp and full batch and I/O throughput in llama.cpp.
 K	Command.scout-mode-maximum.Title	es-MX	Activar Máximo rendimiento
 K	Command.scout-mode-maximum.Title	en-US	Enable Maximum performance
+K	Command.scout-models.Detail	es-MX	Los que escriben lo que dictas y leen tus archivos.
+K	Command.scout-models.Detail	en-US	The ones that write what you dictate and read your files.
+K	Command.scout-models.Title	es-MX	Modelos de Scout
+K	Command.scout-models.Title	en-US	Scout models
 K	Command.scout-ntfs.Detail	es-MX	Mira cómo está y dale permiso si le falta.
 K	Command.scout-ntfs.Detail	en-US	See how it is and give it permission if it needs it.
 K	Command.scout-ntfs.Title	es-MX	Lectura rápida del disco
@@ -573,6 +577,10 @@ K	Command.scout-resume.Detail	es-MX	Continuar el índice de archivos y sus actua
 K	Command.scout-resume.Detail	en-US	Continue the file index and its automatic updates.
 K	Command.scout-resume.Title	es-MX	Reanudar indexación local
 K	Command.scout-resume.Title	en-US	Resume local indexing
+K	Command.scout-search-settings.Detail	es-MX	Qué busca Scout y qué recuerda.
+K	Command.scout-search-settings.Detail	en-US	What Scout searches and remembers.
+K	Command.scout-search-settings.Title	es-MX	Ajustes de búsqueda de Scout
+K	Command.scout-search-settings.Title	en-US	Scout search settings
 K	Command.scout-semantic-cancel.Detail	es-MX	Detener el procesamiento conservando los fragmentos guardados.
 K	Command.scout-semantic-cancel.Detail	en-US	Stop processing and keep saved fragments.
 K	Command.scout-semantic-cancel.Title	es-MX	Cancelar tarea semántica
@@ -605,6 +613,14 @@ K	Command.scout-updates.Detail	es-MX	Comprobar nuevas versiones en el canal púb
 K	Command.scout-updates.Detail	en-US	Check new versions on the signed public channel.
 K	Command.scout-updates.Title	es-MX	Buscar actualizaciones de Scout
 K	Command.scout-updates.Title	en-US	Check for Scout updates
+K	Command.scout-voice.Detail	es-MX	«Hey Scout», micrófono e idioma.
+K	Command.scout-voice.Detail	en-US	“Hey Scout”, microphone, and language.
+K	Command.scout-voice.Title	es-MX	Voz y dictado de Scout
+K	Command.scout-voice.Title	en-US	Scout voice and dictation
+K	Command.scout-widget-settings.Detail	es-MX	Qué aparece en los widgets y tus páginas.
+K	Command.scout-widget-settings.Detail	en-US	What the widgets show, and your pages.
+K	Command.scout-widget-settings.Title	es-MX	Ajustes de widgets de Scout
+K	Command.scout-widget-settings.Title	en-US	Scout widget settings
 K	Command.scout-widgets.Detail	es-MX	Temporizador, lo que lees, tu equipo y tus páginas.
 K	Command.scout-widgets.Detail	en-US	Timer, what you are reading, this computer and your pages.
 K	Command.screenshot.Detail	es-MX	Abre la herramienta de recorte de Windows.
@@ -921,6 +937,8 @@ K	Disk.CompatibleWhy	es-MX	Tus carpetas están en unidades que no avisan de los 
 K	Disk.CompatibleWhy	en-US	Your folders are on drives that do not report changes, so Scout goes through them.
 K	Disk.Component	es-MX	Instalar el componente de lectura
 K	Disk.Component	en-US	Install the reading component
+K	Disk.ComponentUpdate	es-MX	Actualizar el componente de lectura
+K	Disk.ComponentUpdate	en-US	Update the reading component
 K	Disk.Declined	es-MX	La última vez no se dio el permiso.
 K	Disk.Declined	en-US	Permission was not given last time.
 K	Disk.Missing	es-MX	Falta prepararla
@@ -1559,6 +1577,14 @@ K	Legal.TextsFailed	es-MX	No se pudo abrir la carpeta de licencias
 K	Legal.TextsFailed	en-US	The licenses folder could not be opened
 K	Legal.Title	es-MX	Términos, privacidad y licencias
 K	Legal.Title	en-US	Terms, privacy and licenses
+K	Log.Save	es-MX	Guardar registro
+K	Log.Save	en-US	Save log
+K	Log.SaveHint	es-MX	Cuánto tarda y cuánta memoria usa Scout. No lleva lo que escribes, dices o abres.
+K	Log.SaveHint	en-US	How long Scout takes and how much memory it uses. It has nothing of what you type, say or open.
+K	Log.Saved	es-MX	Registro guardado en Descargas
+K	Log.Saved	en-US	Log saved in Downloads
+K	Log.Show	es-MX	Ver
+K	Log.Show	en-US	Show
 K	Media.AsrEnginesUnavailable	es-MX	Motores de transcripción no disponibles: {0}
 K	Media.AsrEnginesUnavailable	en-US	Transcription engines unavailable: {0}
 K	Media.AtInstant	es-MX	 · instante {0} s
@@ -2981,16 +3007,24 @@ K	Settings.Integrated	es-MX	Integrada
 K	Settings.Integrated	en-US	Integrated GPU
 K	Settings.IntegratedAuto	es-MX	Auto con integrada
 K	Settings.IntegratedAuto	en-US	Auto with integrated GPU
-K	Settings.KeyBridge	es-MX	Auxiliar de tecla Windows (UAC)
-K	Settings.KeyBridge	en-US	Windows key helper (UAC)
+K	Settings.KeyBridge	es-MX	Tecla Windows sobre ventanas de administrador
+K	Settings.KeyBridge	en-US	Windows key over administrator windows
 K	Settings.KeyBridgeElsewhere	es-MX	Ahora trabaja para otra copia de Scout. Pásalo a esta para usarlo aquí.
 K	Settings.KeyBridgeElsewhere	en-US	It currently works for another copy of Scout. Move it here to use it in this one.
 K	Settings.KeyBridgeFailed	es-MX	No se pudo preparar la tecla Windows. Scout sigue como estaba.
 K	Settings.KeyBridgeFailed	en-US	The Windows key could not be set up. Scout stays as it was.
-K	Settings.KeyBridgeHint	es-MX	Opcional: captura la tecla Windows sola incluso sobre ventanas elevadas.
-K	Settings.KeyBridgeHint	en-US	Optional: captures the standalone Windows key even over elevated windows.
+K	Settings.KeyBridgeHint	es-MX	Para que también abra Scout con el Administrador de tareas delante. Windows te pide permiso.
+K	Settings.KeyBridgeHint	en-US	Opens Scout with Task Manager in front too. Windows asks for your permission.
 K	Settings.KeyBridgeMove	es-MX	Usar aquí
 K	Settings.KeyBridgeMove	en-US	Use here
+K	Settings.KeyBridgeOffer	es-MX	La tecla Windows no abre Scout sobre ventanas de administrador, como el Administrador de tareas.
+K	Settings.KeyBridgeOffer	en-US	The Windows key does not open Scout over administrator windows, such as Task Manager.
+K	Settings.KeyBridgeOfferAccept	es-MX	Activar
+K	Settings.KeyBridgeOfferAccept	en-US	Turn on
+K	Settings.KeyBridgeOfferDone	es-MX	La tecla Windows ya abre Scout también ahí.
+K	Settings.KeyBridgeOfferDone	en-US	The Windows key now opens Scout there too.
+K	Settings.KeyBridgeOfferLate	es-MX	El permiso quedó dado, pero la tecla aún no responde ahí. Vuelve a abrir Scout.
+K	Settings.KeyBridgeOfferLate	en-US	The permission is granted, but the key does not answer there yet. Reopen Scout.
 K	Settings.KeyBridgeOld	es-MX	Actualízalo para hablarle a Scout con la tecla Windows.
 K	Settings.KeyBridgeOld	en-US	Update it to talk to Scout with the Windows key.
 K	Settings.KeyBridgePrepare	es-MX	Preparar
@@ -4587,8 +4621,8 @@ K	Window.Hide	es-MX	Ocultar Scout
 K	Window.Hide	en-US	Hide Scout
 K	Window.HideHint	es-MX	Ocultar · Escape
 K	Window.HideHint	en-US	Hide · Escape
-K	Window.Memory.Hidden	es-MX	La última vez con Scout oculto ({4}): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}
-K	Window.Memory.Hidden	en-US	Last time with Scout hidden ({4}): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}
+K	Window.Memory.Hidden	es-MX	La última vez con Scout oculto ({4}, llevaba {5:F1} min): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}
+K	Window.Memory.Hidden	en-US	Last time with Scout hidden ({4}, for {5:F1} min): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}
 K	Window.Memory.Now	es-MX	Memoria propia de la ventana, ahora ({4}): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}
 K	Window.Memory.Now	en-US	Window's own memory, now ({4}): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}
 K	Window.Move	es-MX	Mover ventana
@@ -6692,6 +6726,13 @@ C	scout-mode-maximum	Category	en-US	Scout
 C	scout-mode-maximum	Detail	es-MX	Rampa rápida y máximo rendimiento de lotes e I/O en llama.cpp.
 C	scout-mode-maximum	Detail	en-US	Fast ramp and full batch and I/O throughput in llama.cpp.
 C	scout-mode-maximum	Aliases	*	maximo rendimiento rapido turbo scout  Enable Maximum performance
+C	scout-models	Title	es-MX	Modelos de Scout
+C	scout-models	Title	en-US	Scout models
+C	scout-models	Category	es-MX	Scout
+C	scout-models	Category	en-US	Scout
+C	scout-models	Detail	es-MX	Los que escriben lo que dictas y leen tus archivos.
+C	scout-models	Detail	en-US	The ones that write what you dictate and read your files.
+C	scout-models	Aliases	*	modelos descargar modelos voz dictado transcribir scout  Scout models
 C	scout-news	Title	es-MX	Novedades de la versión
 C	scout-news	Title	en-US	What's new in this version
 C	scout-news	Category	es-MX	Scout
@@ -7021,6 +7062,13 @@ C	scout-resume	Category	en-US	Scout
 C	scout-resume	Detail	es-MX	Continuar el índice de archivos y sus actualizaciones automáticas.
 C	scout-resume	Detail	en-US	Continue the file index and its automatic updates.
 C	scout-resume	Aliases	*	reanudar continuar indice indexacion local archivos scout  Resume local indexing
+C	scout-search-settings	Title	es-MX	Ajustes de búsqueda de Scout
+C	scout-search-settings	Title	en-US	Scout search settings
+C	scout-search-settings	Category	es-MX	Scout
+C	scout-search-settings	Category	en-US	Scout
+C	scout-search-settings	Detail	es-MX	Qué busca Scout y qué recuerda.
+C	scout-search-settings	Detail	en-US	What Scout searches and remembers.
+C	scout-search-settings	Aliases	*	ajustes de busqueda scout  Scout search settings
 C	scout-semantic-cancel	Title	es-MX	Cancelar tarea semántica
 C	scout-semantic-cancel	Title	en-US	Cancel semantic task
 C	scout-semantic-cancel	Category	es-MX	Scout
@@ -7077,6 +7125,20 @@ C	scout-updates	Category	en-US	Scout
 C	scout-updates	Detail	es-MX	Comprobar nuevas versiones en el canal público firmado.
 C	scout-updates	Detail	en-US	Check new versions on the signed public channel.
 C	scout-updates	Aliases	*	actualizar actualiza actualizaciones comprobar buscar version update updates check scout  Check for Scout updates
+C	scout-voice	Title	es-MX	Voz y dictado de Scout
+C	scout-voice	Title	en-US	Scout voice and dictation
+C	scout-voice	Category	es-MX	Scout
+C	scout-voice	Category	en-US	Scout
+C	scout-voice	Detail	es-MX	«Hey Scout», micrófono e idioma.
+C	scout-voice	Detail	en-US	“Hey Scout”, microphone, and language.
+C	scout-voice	Aliases	*	voz dictado hey scout ajustes hablar  Scout voice and dictation
+C	scout-widget-settings	Title	es-MX	Ajustes de widgets de Scout
+C	scout-widget-settings	Title	en-US	Scout widget settings
+C	scout-widget-settings	Category	es-MX	Scout
+C	scout-widget-settings	Category	en-US	Scout
+C	scout-widget-settings	Detail	es-MX	Qué aparece en los widgets y tus páginas.
+C	scout-widget-settings	Detail	en-US	What the widgets show, and your pages.
+C	scout-widget-settings	Aliases	*	ajustes de widgets paginas scout  Scout widget settings
 C	scout-widgets	Title	es-MX	Widgets
 C	scout-widgets	Title	en-US	Widgets
 C	scout-widgets	Category	es-MX	Scout

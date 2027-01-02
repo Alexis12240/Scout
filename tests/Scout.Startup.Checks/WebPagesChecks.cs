@@ -69,7 +69,19 @@ internal static partial class Program
             await inside.Start().WaitAsync(limit);
             var core=((CoreWebView2Controller)Get(inside,"controller")!).CoreWebView2;
             Check((await core.CookieManager.GetCookiesAsync(site)).Any(cookie=>cookie.Name=="session"&&cookie.Value=="open"),"signing in once is enough for the large panel and the small window");
+            // What the place where the account signs in had kept has to go too, not only what the page had.
+            const string door="login.scout-probe.invalid",kept="document.cookie='trace=1;path=/;secure';localStorage.setItem('account','open');localStorage.length";
+            const string look="location.host+localStorage.length+document.cookie";
+            async Task Visit()
+            {
+                Serve(core,door);
+                await Until(async()=>(await core.ExecuteScriptAsync(look)).StartsWith("\""+door)&&await core.ExecuteScriptAsync("document.title")=="\"Prueba\"","the page where the account signs in",()=>core.ExecuteScriptAsync(look));
+            }
+            await Visit();
+            Check(await core.ExecuteScriptAsync(kept)=="1","signing in leaves something in its own site");
             Check(await inside.Erase(["scout-probe.invalid"]).WaitAsync(limit),"turning a page off erases its session");
+            await Visit();
+            Check(await core.ExecuteScriptAsync(look)==$"\"{door}0\"","and what the place where it signs in had kept");
         }
         finally{small.Finish();}
 
@@ -132,6 +144,8 @@ internal static partial class Program
             }
             finally{talk.Finish();}
             await CheckOpening(window,folder.FullName,limit,Until);
+            await CheckAhead(window,limit,Until);
+            await CheckRest(window,Large,Serve,limit,Until);
         }
         finally
         {
@@ -199,6 +213,99 @@ internal static partial class Program
         finally{open.Finish();}
     }
 
+    /// <summary>Out of sight, a page sleeps and leaves by itself, and one that plays goes on, also through a silence.</summary>
+    static async Task CheckRest(Scout.MainWindow window,Func<string,Task<CoreWebView2>> large,Action<CoreWebView2,string> serve,TimeSpan limit,Func<Func<Task<bool>>,string,Func<Task<string>>?,Task> until)
+    {
+        var tabs=(Dictionary<string,WebView2>)Get(window,"webTabs")!;
+        async Task<CoreWebView2> Film(string id)
+        {
+            var core=await large(id);
+            serve(core,id+".invalid");
+            await until(async()=>await core.ExecuteScriptAsync("location.host+(document.querySelector('audio')?.duration>0)")==$"\"{id}.invalidtrue\"","a page with something to play",null);
+            return core;
+        }
+        var film=await Film("scout-film");
+        // The recording is one of silence: the browser says that nothing sounds, though it is on its way.
+        await film.CallDevToolsProtocolMethodAsync("Runtime.evaluate","{\"expression\":\"document.querySelector('audio').play()\",\"awaitPromise\":true,\"userGesture\":true}").WaitAsync(limit);
+        await Film("scout-paused");
+        await large("scout-idle");
+        var front=await large("scout-front");
+        // Three at most: the one that was least used has left, unless it can be heard.
+        if(!tabs.ContainsKey("scout-film"))
+        {
+            film=await Film("scout-film");
+            await film.CallDevToolsProtocolMethodAsync("Runtime.evaluate","{\"expression\":\"document.querySelector('audio').play()\",\"awaitPromise\":true,\"userGesture\":true}").WaitAsync(limit);
+            front=await large("scout-front");
+        }
+        void Quiet(string id,double minutes,bool played){var rest=Call(window,"RestOf",id)!;Set(rest,"Since",DateTime.UtcNow.AddMinutes(-minutes));Set(rest,"Played",played);}
+        async Task Look()=>await ((Task)Call(window,"LookAtPages")!).WaitAsync(limit);
+
+        Quiet("scout-film",60,true);
+        foreach(string id in tabs.Keys.Where(id=>id is not ("scout-film" or "scout-front")))Quiet(id,5,false);
+        Quiet("scout-front",60,false);
+        await Look();
+        Check(tabs.ContainsKey("scout-film")&&!film.IsSuspended,"what goes on through a silence is neither put to sleep nor closed");
+        Check(tabs.ContainsKey("scout-front")&&!front.IsSuspended,"nor the one on screen");
+        Check(tabs.Count==2,"a page nobody uses leaves by itself, also with another one playing");
+        await film.ExecuteScriptAsync("document.querySelector('audio').pause()");
+        Quiet("scout-film",5,true);
+        await Look();
+        Check(tabs.ContainsKey("scout-film")&&film.IsSuspended,"in pause it sleeps");
+        Quiet("scout-film",20,true);
+        await Look();
+        Check(!tabs.ContainsKey("scout-film")&&tabs.Count==1,"and later it leaves");
+
+        if(Get(window,"browserOverlay") is Scout.Glass.HwndOverlayWindow over)
+        {
+            var handle=new System.Windows.Interop.WindowInteropHelper(over).Handle;
+            var screen=System.Windows.Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(window).Handle).Bounds;
+            bool Fills(){GetWindowRect(handle,out var at);return at.Left==screen.Left&&at.Top==screen.Top&&at.Right==screen.Right&&at.Bottom==screen.Bottom;}
+            serve(front,"scout-front.invalid");
+            await until(async()=>await front.ExecuteScriptAsync("location.host+document.readyState")=="\"scout-front.invalidcomplete\"","the page in front",null);
+            Check(!Fills(),"the page is as large as the panel");
+            // The browser only gives the screen to whoever presses in it.
+            window.Activate();tabs["scout-front"].Focus();
+            await front.ExecuteScriptAsync("document.body.innerHTML='<h1 style=height:100vh;background:teal>Video</h1>';window.said='';window.drawn=0;const draw=()=>{drawn++;requestAnimationFrame(draw);};draw();for(const kind of ['pointerdown','click','fullscreenchange','fullscreenerror'])addEventListener(kind,()=>said+=kind+' ',true);onclick=()=>document.documentElement.requestFullscreen().then(()=>said+='yes',e=>said+=e);0");
+            await until(async()=>await front.ExecuteScriptAsync("drawn>5&&performance.getEntriesByType('paint').length>0")=="true","the page in front is drawn",()=>front.ExecuteScriptAsync("drawn+document.visibilityState"));
+            // A press of the mouse itself, as the user would.
+            GetWindowRect(handle,out var panel);
+            int x=(panel.Left+panel.Right)/2,y=(panel.Top+panel.Bottom)/2;
+            SetCursorPos(x,y);await Task.Delay(200);
+            uint under=0;_=OwnerOf(WindowFromPoint(new(){X=x,Y=y}),out under);
+            mouse_event(2,0,0,0,0);await Task.Delay(60);mouse_event(4,0,0,0,0);
+            await until(()=>Task.FromResult(Fills()),"a film asked to fill the screen fills it",async()=>front.ContainsFullScreenElement+$" at {x},{y}, under it {under}, browser {front.BrowserProcessId}, "+await front.ExecuteScriptAsync("said+' '+drawn+document.visibilityState+innerWidth+'x'+innerHeight+document.elementFromPoint(60,60)?.tagName+' '+!!document.fullscreenElement+' '+document.hasFocus()"));
+            await front.ExecuteScriptAsync("document.exitFullscreen()");
+            await until(()=>Task.FromResult(!Fills()),"and goes back to the panel",null);
+        }
+        else Console.WriteLine("  no separate window for the page here: nothing to fill the screen with");
+    }
+
+    /// <summary>A page of music loads behind its welcome, unseen, and having loaded is not having been in it.</summary>
+    static async Task CheckAhead(Scout.MainWindow window,TimeSpan limit,Func<Func<Task<bool>>,string,Func<Task<string>>?,Task> until)
+    {
+        var page=new WebWidgetDescriptor("apple-music-web","Apple Music","https://scout-ahead.invalid/","music",WebWidgetCatalog.DefaultUnloadAfterIdleSeconds,true);
+        var open=(Scout.WebWidgetWindow)Call(window,"WebWindowFor",page)!;
+        try
+        {
+            void Open()=>open.Open(null,System.Windows.Media.Brushes.Black,1);
+            Open();
+            Check((bool)Get(open,"welcoming")!,"a page of music starts with its welcome");
+            var inside=(Scout.WebWidgetPage)Get(open,"page")!;
+            await until(()=>Task.FromResult(inside.Started),"the page loads behind the welcome",()=>Task.FromResult($"paused {Scout.WebWidgetPage.Paused}, visible {open.IsVisible}"));
+            await inside.Start().WaitAsync(limit);
+            Check(!IsWindowVisible(inside.Handle),"and is not seen yet");
+            open.Leave(atOnce:true);
+            Check(!((CoreWebView2Controller)Get(inside,"controller")!).IsVisible,"closing the welcome puts it to sleep");
+            Open();
+            Check((bool)Get(open,"welcoming")!&&ReferenceEquals(Get(open,"page"),inside),"opened again it is still the welcome, with the same page behind");
+            Call(open,"Enter",(object?)null);
+            Check(((CoreWebView2Controller)Get(inside,"controller")!).IsVisible,"going in uses the page that was loading");
+            open.Leave(atOnce:true);Open();
+            Check(!(bool)Get(open,"welcoming")!,"and once the user has been in it, it opens as it was left");
+        }
+        finally{open.Finish();}
+    }
+
     /// <summary>A page read as part of the desktop would make the glass blur and draw everything again with each of its frames.</summary>
     static void CheckPageOutOfGlass(Scout.MainWindow window)
     {
@@ -239,6 +346,11 @@ internal static partial class Program
         Check(Same(default),"what lies past the end of each row does not count");
     }
 
+    struct ScreenSpot{public int X,Y;}
+    [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool SetCursorPos(int x,int y);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]static extern IntPtr WindowFromPoint(ScreenSpot at);
+    [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="GetWindowThreadProcessId")]static extern uint OwnerOf(IntPtr window,out uint process);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]static extern void mouse_event(uint what,int x,int y,uint data,nuint extra);
     [System.Runtime.InteropServices.DllImport("user32.dll",SetLastError=true)]
     static extern bool GetWindowDisplayAffinity(IntPtr window,out uint affinity);
 }

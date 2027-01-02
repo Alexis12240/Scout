@@ -11,6 +11,7 @@ internal sealed partial class WebWidgetPage
 {
     static readonly TimeSpan StepAnswer=TimeSpan.FromSeconds(1);
     int turn,looks,steps;
+    long openingAt;
     /// <summary>Asked to go back or forward, and still not known whether that loads the page again.</summary>
     bool stepping;
     /// <summary>The page is there, though it may still be drawing itself.</summary>
@@ -21,8 +22,16 @@ internal sealed partial class WebWidgetPage
     void Set(WebPageState state)
     {
         turn++;looks++;
+        if(state==WebPageState.Opening)openingAt=System.Diagnostics.Stopwatch.GetTimestamp();
+        else if(openingAt!=0)
+        {
+            // Which of the pages Scout already brings, never an address.
+            PerformanceLog.Add("page",page.Id,System.Diagnostics.Stopwatch.GetElapsedTime(openingAt).TotalMilliseconds,state.ToString(),("in-sight",awake?1:0));
+            openingAt=0;
+        }
         State=state;
         if(state==WebPageState.Opening){arrived=false;latest=null;Expect();}
+        else Prepared();
         StateChanged?.Invoke(state);
     }
 
@@ -81,7 +90,7 @@ internal sealed partial class WebWidgetPage
             {
                 try
                 {
-                    if(PageCalm.Read(await core.ExecuteScriptAsync(PageCalm.Script).WaitAsync(left)) is {} page)
+                    if(PageCalm.Read(await core.ExecuteScriptAsync(PageCalm.Script).WaitAsync(calm.Drew&&PageCalm.Answer<left?PageCalm.Answer:left)) is {} page)
                     {
                         if(PageCalm.Missing(page))return;
                         ready=calm.Look(page);

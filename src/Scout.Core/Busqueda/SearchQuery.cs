@@ -108,11 +108,11 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
         ["text"] = [".txt", ".md", ".rst", ".log", ".csv"],
         ["audio"] = [".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac", ".wma", ".opus"],
         ["video"] = [".mp4", ".mkv", ".mov", ".avi", ".webm", ".wmv", ".m4v"],
-        ["document"] = [".pdf", ".txt", ".doc", ".docx", ".rtf", ".odt", ".md", ".tex", ".csv", ".xls", ".xlsx", ".ods", ".ppt", ".pptx", ".odp", ".epub"],
+        ["document"] = [".pdf", ".txt", ".doc", ".docx", ".rtf", ".odt", ".md", ".tex", ".csv", ".xls", ".xlsx", ".ods", ".ppt", ".pptx", ".odp", ".epub", ".docm", ".dotx", ".xlsm", ".pptm", ".ppsx", ".pps", ".markdown", ".eml", ".msg"],
         ["pdf"] = [".pdf"],
-        ["word"] = [".doc", ".docx", ".odt", ".rtf"],
-        ["excel"] = [".xls", ".xlsx", ".ods", ".csv"],
-        ["powerpoint"] = [".ppt", ".pptx", ".odp"],
+        ["word"] = [".doc", ".docx", ".odt", ".rtf", ".docm", ".dotx"],
+        ["excel"] = [".xls", ".xlsx", ".ods", ".csv", ".xlsm", ".xltx"],
+        ["powerpoint"] = [".ppt", ".pptx", ".odp", ".pptm", ".ppsx", ".pps"],
         ["markdown"] = [".md", ".markdown"]
     };
 
@@ -259,7 +259,31 @@ public sealed partial record SearchQuery(string Text, IReadOnlyList<SearchFilter
         Types["code"].Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
     public static SearchQuery Parse(string input) =>
-        Parse(input, DateOnly.FromDateTime(DateTime.UtcNow));
+        Parse(input, DateTime.UtcNow, TimeZoneInfo.Local);
+
+    /// <summary>With the days of the user. In Mexico the UTC day changes at six in the evening: from then on, «archivos de hoy»
+    /// left out everything done during the day.</summary>
+    public static SearchQuery Parse(string input, DateTime nowUtc, TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        var parsed = Parse(input, DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(nowUtc, zone)));
+        long Utc(long ticks)
+        {
+            if (ticks < DateTime.MinValue.Ticks || ticks > DateTime.MaxValue.Ticks) return ticks;
+            return Math.Clamp(ticks - zone.GetUtcOffset(new DateTime(ticks, DateTimeKind.Unspecified)).Ticks, DateTime.MinValue.Ticks, DateTime.MaxValue.Ticks);
+        }
+        if (parsed.HasDateFilters)
+        {
+            parsed = parsed with
+            {
+                Filters = parsed.Filters.Select(filter => filter.Kind is "modified-from" or "modified-before" && long.TryParse(filter.Value, NumberStyles.None, CultureInfo.InvariantCulture, out long ticks)
+                    ? filter with { Value = Utc(ticks).ToString(CultureInfo.InvariantCulture) } : filter).ToList().AsReadOnly()
+            };
+        }
+        return parsed.SoftHints.ApproximateDate is { } near
+            ? parsed with { SoftHints = parsed.SoftHints with { ApproximateDate = near with { CenterUtcTicks = Utc(near.CenterUtcTicks) } } }
+            : parsed;
+    }
 
     /// <summary>Parses structured filters and unambiguous Spotlight-style natural queries against a fixed UTC calendar day.</summary>
     public static SearchQuery Parse(string input, DateOnly todayUtc)

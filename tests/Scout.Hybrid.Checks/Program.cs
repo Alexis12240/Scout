@@ -708,6 +708,11 @@ foreach (string sample in new[] { "informe anual", "control", "ia cpu", "cpu cpu
     var extDemoted = HybridSearch.Fuse("notas", [], [notasMsg, notasPdf]);
     Check(extDemoted.Count == 2 && extDemoted[0].Hit.Path == notasPdf.Path,
         "unrequested obscure extension (.msg) ranks below real document (.pdf) for 'notas'");
+
+    var mail = H(@"C:\Users\demo\Renta de enero.msg", "msg") with { Preview = "contrato de renta" };
+    var other = H(@"C:\Users\demo\apuntes.txt", "txt") with { Preview = "contrato de renta" };
+    var byText = HybridSearch.Fuse("contrato de renta", [mail, other], []);
+    Check(byText[0].Hit.Path == mail.Path, "a saved mail found by its text keeps its place");
 }
 
 // --- Deterministic Stress & Boundary Limit Tests (zero flakiness) ---

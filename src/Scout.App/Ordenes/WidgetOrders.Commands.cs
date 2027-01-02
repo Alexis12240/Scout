@@ -114,6 +114,14 @@ internal static partial class WidgetOrders
     /// <summary>The longest jump that makes sense inside a song or a long recording.</summary>
     const int LongestJump=3600;
 
+    /// <summary>«Almacenamiento», «muéstrame los modelos», «tus ajustes»: something of Scout by its name, or the page of Windows when «de Windows» is said.</summary>
+    static Asked? ParsePlaceOfScout(string text)=>ScoutPlaces.Find(text) switch
+    {
+        null=>null,
+        {Command:ScoutPlaces.Widgets}=>new(WidgetOrder.Widgets),
+        {Command:var command,Firm:var firm}=>new(WidgetOrder.Command,Value:command,Firm:firm)
+    };
+
     static Asked? ParseCommand(string said)
     {
         foreach(var (command,says) in Commands)if(says.IsMatch(said))return new(WidgetOrder.Command,Value:command);

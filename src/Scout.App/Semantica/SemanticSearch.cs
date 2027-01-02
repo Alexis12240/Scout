@@ -191,11 +191,27 @@ public partial class MainWindow
     DateTime idleCachesClearedFor=DateTime.MinValue;
     /// <summary>Last reading with Scout hidden: with Estado open, it no longer is.</summary>
     WindowMemory? hiddenMemory;
+    TimeSpan hiddenMemoryAfter;
+    long documentsReleasedFor=-1;
+    /// <summary>A minute after hiding, what was looked at leaves the memory: up to 64 MB of PDFs and the remains of the previews.
+    /// It does not depend on having searched by meaning: opening Scout only to look at a document counts too.</summary>
+    void ReleaseSeenDocuments()
+    {
+        long used=Math.Max(ForegroundUse.HiddenAt,PdfiumNative.LastUsed);
+        if(exiting||IsVisible||documentsReleasedFor==used||Environment.TickCount64-used<60_000)return;
+        documentsReleasedFor=used;
+        _=backendActivities.RunAsync(()=>Task.Run(()=>
+        {
+            PdfiumNative.ClearDocumentCache();
+            GC.Collect(GC.MaxGeneration,GCCollectionMode.Forced,blocking:false);
+        }));
+    }
     async void ReleaseIdleModel()
     {
         try
         {
-            if(!IsVisible)hiddenMemory=WindowMemory.Read();
+            if(!IsVisible){hiddenMemory=WindowMemory.Read();hiddenMemoryAfter=TimeSpan.FromMilliseconds(Environment.TickCount64-ForegroundUse.HiddenAt);}
+            ReleaseSeenDocuments();
             var idle=DateTime.UtcNow-semanticLastUse;
         // Called every 2 s by the running-apps timer. Once the model is unloaded and
         // the caches were cleared for this period of disuse, there is nothing to do
@@ -220,7 +236,7 @@ public partial class MainWindow
         if(!exiting&&!clearingIdleSearchCaches&&!semanticBusy&&!queryBusy&&resultRefresh.ForegroundSearches==0&&backgroundSearchReads==0
             &&!checkingSemanticProfile&&DateTime.UtcNow-cacheUse>cacheIdleWindow)
         {
-            clearingIdleSearchCaches=true;var clearedFor=cacheUse;bool hiddenAtClear=!IsVisible;
+            clearingIdleSearchCaches=true;var clearedFor=cacheUse;
             var stores=legacySearchStores.Values.Concat(semanticStore is null?Array.Empty<SemanticStore>():new[]{semanticStore}).Distinct().ToArray();
             // Clear UI-owned references only at admission. A query may start while
             // the worker waits for a search gate, and its new state must survive.
@@ -232,11 +248,6 @@ public partial class MainWindow
                     foreach(var cached in stores){cached.ClearSearchCache();cached.ClearConnectionPool();}
                     ClearResidentMultimodalSearchCache();
                     Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-                    if(hiddenAtClear)
-                    {
-                        // Up to 64 MB of the last PDFs looked at, kept to turn their pages quickly.
-                        PdfiumNative.ClearDocumentCache();
-                    }
                     // Never compacting nor giving every page back to Windows: the key can be pressed at any moment, and the
                     // window would stop for half a second, and then again to bring back all it draws with.
                     GC.Collect(GC.MaxGeneration,GCCollectionMode.Forced,blocking:false);
@@ -927,8 +938,8 @@ public partial class MainWindow
     string SemanticSummary()=>queryBusy?UiText.Get(UiStrings.SemanticSummarySearching):semanticBusy?(semanticPaused?UiText.Get(UiStrings.SemanticSummaryPaused):semanticTotal==0?semanticStatus:UiText.Get(UiStrings.SemanticSummaryBatch,Percentage(semanticDone,semanticTotal))):semanticStatus;
     string WindowMemoryReport()
     {
-        static string Line(UiString text,WindowMemory memory)=>UiText.Get(text,memory.Private/1048576.0,memory.Data/1048576.0,memory.Reserved/1048576.0,memory.Rest/1048576.0,memory.At.ToString("T"));
-        return Line(UiStrings.WindowMemoryNow,WindowMemory.Read())+(hiddenMemory is {} hidden?"\n"+Line(UiStrings.WindowMemoryHidden,hidden):"");
+        static string Line(UiString text,WindowMemory memory,TimeSpan hiddenFor=default)=>UiText.Get(text,memory.Private/1048576.0,memory.Data/1048576.0,memory.Reserved/1048576.0,memory.Rest/1048576.0,memory.At.ToString("T"),hiddenFor.TotalMinutes);
+        return Line(UiStrings.WindowMemoryNow,WindowMemory.Read())+(hiddenMemory is {} hidden?"\n"+Line(UiStrings.WindowMemoryHidden,hidden,hiddenMemoryAfter):"");
     }
     string SemanticDetails(string treeMemory)=>resourceProtectionReport+"\n"+semanticRelocationReport+"\n"+SemanticDetailsCore(treeMemory);
     string SemanticDetailsCore(string treeMemory)

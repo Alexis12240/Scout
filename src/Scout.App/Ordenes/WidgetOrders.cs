@@ -17,8 +17,9 @@ internal static partial class WidgetOrders
     const int Beginning=4;
 
     /// <param name="Whole">False while only the beginning of a name has been written.</param>
+    /// <param name="Firm">False when it is only the name of something of Scout, which may also be a file.</param>
     /// <param name="Value">The command, the folder, the application or the seconds, with their sign.</param>
-    internal sealed record Asked(WidgetOrder Order,WebWidgetDescriptor? Page=null,bool Whole=true,string? Value=null);
+    internal sealed record Asked(WidgetOrder Order,WebWidgetDescriptor? Page=null,bool Whole=true,string? Value=null,bool Firm=true);
 
     const string Open=@"(?:(?:abre(?:me)?|abrir|abras|ens[e]na(?:me)?|muestra(?:me)?|mostrar|mu[e]strame|ver|ve a|ir a|entra(?:r)? a|quiero ver|open|show(?: me)?|go to) )?",
         Mine=@"(?:(?:el|la|los|las|mi|mis|the|my) )?",Song=@"(?:cancion|musica|pista|rola|tema|song|track|music)",
@@ -39,7 +40,7 @@ internal static partial class WidgetOrders
         (WidgetOrder.TimerRemove,new($"^(?:quita(?:r)?|cancela(?:r)?|borra(?:r)?|elimina(?:r)?|apaga(?:r)?|cancel|remove|delete|turn off) {Mine}{Clock}$",Plain)),
         // «posa la canción» is how the dictation sometimes hears it.
         (WidgetOrder.Pause,new($"^(?:(?:pausa(?:r|la)?|pon(?:le|er|la)?(?: en)? pausa|pause)(?: (?:a )?{Mine}(?:{Song}|reproduccion))?|(?:para(?:r)?|deten(?:er)?|stop|posa) {Mine}(?:{Song}|reproduccion))$",Plain)),
-        (WidgetOrder.Play,new($"^(?:(?:reanuda(?:r|la)?|resume|play|dale play|pon(?:le|er)? play|unpause|quita(?:r)? la pausa)(?: (?:a )?{Mine}(?:{Song}|reproduccion))?|(?:continua(?:r)?|sigue(?: con)?) {Mine}(?:{Song}|reproduccion)|reproducir(?: {Mine}musica)?)$",Plain)),
+        (WidgetOrder.Play,new($"^(?:(?:reanuda(?:r|la)?|resume|play|dale play|pon(?:le|er)? play|unpause|quita(?:r)? la pausa)(?: (?:a )?{Mine}(?:{Song}|reproduccion))?|(?:continua(?:r)?|sigue(?: con)?) {Mine}(?:{Song}|reproduccion)|reproducir(?: {Mine}musica)?|(?:pon(?:er|me)?|reproduce(?:me)?|reproducir|toca(?:r|me)?|(?:quiero )?(?:escuchar|oir)|play) (?:(?:algo|un poco) de |some )?(?:musica|music))$",Plain)),
         (WidgetOrder.Next,new($"^(?:{Mine}siguiente(?: {Song})?|{Mine}proxima {Song}|(?:pon(?:er|me)?|pasa(?:r)? a) {Mine}siguiente(?: {Song})?|(?:pasa|salta|cambia|adelanta|quita)(?:r|la)?(?: (?:de )?{Mine}{Song})|pasala|saltala|(?:otra|cambiar) {Song}|{Mine}next(?: {Song})?|skip(?: {Mine}{Song})?|play next)$",Plain)),
         (WidgetOrder.Previous,new($"^(?:{Mine}anterior(?: {Song})?|{Mine}{Song} (?:anterior|pasada)|(?:pon(?:er|me)?|regresa(?:r)?(?: a)?|vuelve a|volver a) {Mine}(?:anterior(?: {Song})?|{Song}(?: anterior)?)|{Mine}previous(?: {Song})?)$",Plain)),
         (WidgetOrder.Next,new($"^{Mine}{Song} (?:siguiente|que sigue)$",Plain)),
@@ -75,6 +76,8 @@ internal static partial class WidgetOrders
         if(text.Length>80)return Question();
         string said=Spoken(text);
         if(said.Length==0)return null;
+        // Before the rest: it is one look at a table.
+        if(ParsePlaceOfScout(text) is {} own)return own;
         foreach(var (order,says) in Phrases)if(says.IsMatch(said))return new(order);
         if(ParseCommand(Misheard(said)) is {} usual)return usual;
         if(ParseFiles(said,text) is {} files)return files;

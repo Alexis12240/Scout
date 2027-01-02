@@ -18,6 +18,7 @@
     <Compile Include="../../src/Scout.App/Ordenes/OrderPlan.cs" Link="OrderPlan.cs" />
     <Compile Include="../../src/Scout.App/Ordenes/SpokenRepair.cs" Link="SpokenRepair.cs" />
     <Compile Include="../../src/Scout.App/Ordenes/OrderGuess.cs" Link="OrderGuess.cs" />
+    <Compile Include="../../src/Scout.App/Ordenes/MeantOrder.cs" Link="MeantOrder.cs" />
     <Compile Include="../../src/Scout.App/Ordenes/OrderFollow.cs" Link="OrderFollow.cs" />
     <Compile Include="../../src/Scout.App/Ordenes/OrderModes.cs" Link="OrderModes.cs" />
     <Compile Include="../../src/Scout.App/Ordenes/Reminders.cs" Link="Reminders.cs" />
@@ -36,4 +37,5 @@
     <Compile Include="../../src/Scout.App/Glass/TrackLine.cs" Link="TrackLine.cs" />
     <Compile Include="../../src/Scout.App/Glass/Spring.cs" Link="Spring.cs" />
   </ItemGroup>
+  <ItemGroup><Content Include="frases-nuevas*.tsv" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>

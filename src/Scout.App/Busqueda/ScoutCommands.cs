@@ -31,6 +31,10 @@ public partial class MainWindow
             case "scout-favorites":await ManageFavorites();return true;
             case "scout-ntfs":ShowNtfsSettings();return true;
             case "scout-storage":OpenPreferences(PreferenceSection.Storage);return true;
+            case ScoutPlaces.Models:ShowModelsSettings();return true;
+            case ScoutPlaces.Voice:OpenPreferences(PreferenceSection.Voice);return true;
+            case ScoutPlaces.Search:OpenPreferences(PreferenceSection.Search);return true;
+            case ScoutPlaces.WidgetSettings:OpenPreferences(PreferenceSection.Widgets);return true;
             case "scout-center":WindowState=WindowState.Normal;var area=CurrentWorkArea();Width=Math.Min(Width,area.Width);Height=Math.Min(Height,area.Height);Left=area.Left+(area.Width-Width)/2;Top=area.Top+(area.Height-Height)/2;return true;
             case "scout-folders":await ChooseFolders();return true;
             case "scout-index":case "scout-resume":paused=false;UpdateStatus();await IndexNow();return true;

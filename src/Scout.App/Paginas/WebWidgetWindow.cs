@@ -184,7 +184,7 @@ internal sealed partial class WebWidgetWindow : Window
         Prepare();
         if(!visible)ChooseWelcome(address);
         else if(welcoming&&address is not null){ShowGlass(live,material,edge);Activate();Enter(address);return;}
-        if(!welcoming)sizes.MarkOpened(Page.Id);
+        if(!welcoming){unasked=false;sizes.MarkOpened(Page.Id);}
         if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;
         ShowGlass(live,material,edge);
         var size=new Size(Width-Room*2,Height-Room*2);
@@ -227,7 +227,7 @@ internal sealed partial class WebWidgetWindow : Window
         if(page is not null)reading.Follow(page.Handle);
     }
 
-    void Landed(){ShowState();TakeBack();page?.Focus();}
+    void Landed(){ShowState();TakeBack();page?.Focus();LoadAhead();}
 
     void ShowState()
     {

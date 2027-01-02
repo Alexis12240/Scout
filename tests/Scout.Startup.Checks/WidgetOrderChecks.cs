@@ -312,6 +312,9 @@ internal static partial class Program
         Check(await type("pausa") is {IsBest:true} file&&file.Title=="pausa.txt","orders: with nothing playing, the file called «pausa» goes first ("+seen()+")");
         Check(await type("pausar") is {IsBest:true,Title:"Pausar la música"},"orders: and «pausar» is the music, not the index ("+seen()+")");
         await enter();Check(said(UiText.Get(UiStrings.VoiceNothingPlaying)),"orders: it says that nothing is playing");
+        Check(await type("Pon algo de música en YouTube Music") is {IsBest:true,Title:"Algo de tus favoritos",Subtitle:"Reproducir en YouTube Music"},"any music: it is the order, and not a search of videos ("+seen()+")");
+        await Task.Delay(300);DrawRow((ListBox)Get(window,"Results")!,"order-any-music.png");
+        Check(await type("pon música") is {IsBest:true,Title:"Algo de tus favoritos"},"any music: with nothing to go on with, something they like ("+seen()+")");
 
         var folder=Directory.CreateTempSubdirectory("scout-orders-");
         try
@@ -338,6 +341,7 @@ internal static partial class Program
             await enter();
             Check(await Paused(true),"orders: Enter pauses it");
             Check(await until(()=>!media.CurrentSnapshot.IsPlaying),"orders: and Windows knows");
+            Check(await type("pon algo de música") is {IsBest:true,Title:"Reanudar la música"},"any music: with a song paused, it goes on ("+seen()+")");
             await type("reanudar");await enter();
             Check(await Paused(false),"orders: «reanudar» plays it again");
             Check(await until(()=>media.CurrentSnapshot.IsPlaying),"orders: it plays");

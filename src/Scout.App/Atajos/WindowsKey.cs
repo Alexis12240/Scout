@@ -65,6 +65,7 @@ internal sealed class WindowsKey : IDisposable
             }
         };
         using var ready=new ManualResetEventSlim();
+        // Windows drops a hook that is late to answer: this thread does next to nothing, and goes first when the computer is busy.
         thread=new Thread(()=>
         {
             try
@@ -81,7 +82,7 @@ internal sealed class WindowsKey : IDisposable
             finally{ready.Set();}
             try{if(startupError is null)Dispatcher.Run();}
             finally{healthTimer?.Stop();holdTimer?.Stop();RemoveHooks();lock(stateLock){state.Reset();}}
-        }){IsBackground=true,Name="Scout Windows key"};
+        }){IsBackground=true,Name="Scout Windows key",Priority=ThreadPriority.Highest};
         thread.Start();ready.Wait();
         if(startupError is not null){Dispose();throw startupError;}
         // Register SessionSwitch off the caller/UI dispatcher so in-flight power or lock transitions never stall the UI thread.
@@ -161,6 +162,7 @@ internal sealed class WindowsKey : IDisposable
                         if(down||up)
                         {
                             bool modifier=down&&(k.Key is 0x5B or 0x5C)&&(IsPhysicalKeyPressed(0x10)||IsPhysicalKeyPressed(0x11)||IsPhysicalKeyPressed(0x12));
+                            if(down&&k.Key is 0x5B or 0x5C)lock(stateLock)state.ForgetLost(IsPhysicalKeyPressed);
                             if(ProcessPhysicalKey(k,down,modifier))return new IntPtr(1);
                         }
                     }

@@ -1927,15 +1927,15 @@
       "key": "Settings.KeyBridge",
       "field": "SettingsKeyBridge",
       "scope": "Scout.App",
-      "es-MX": "Auxiliar de tecla Windows (UAC)",
-      "en-US": "Windows key helper (UAC)"
+      "es-MX": "Tecla Windows sobre ventanas de administrador",
+      "en-US": "Windows key over administrator windows"
     },
     {
       "key": "Settings.KeyBridgeHint",
       "field": "SettingsKeyBridgeHint",
       "scope": "Scout.App",
-      "es-MX": "Opcional: captura la tecla Windows sola incluso sobre ventanas elevadas.",
-      "en-US": "Optional: captures the standalone Windows key even over elevated windows."
+      "es-MX": "Para que también abra Scout con el Administrador de tareas delante. Windows te pide permiso.",
+      "en-US": "Opens Scout with Task Manager in front too. Windows asks for your permission."
     },
     {
       "key": "Settings.KeyBridgePrepare",
@@ -1978,6 +1978,34 @@
       "scope": "Scout.App",
       "es-MX": "No se pudo preparar la tecla Windows. Scout sigue como estaba.",
       "en-US": "The Windows key could not be set up. Scout stays as it was."
+    },
+    {
+      "key": "Settings.KeyBridgeOffer",
+      "field": "KeyBridgeOffer",
+      "scope": "Scout.App",
+      "es-MX": "La tecla Windows no abre Scout sobre ventanas de administrador, como el Administrador de tareas.",
+      "en-US": "The Windows key does not open Scout over administrator windows, such as Task Manager."
+    },
+    {
+      "key": "Settings.KeyBridgeOfferAccept",
+      "field": "KeyBridgeOfferAccept",
+      "scope": "Scout.App",
+      "es-MX": "Activar",
+      "en-US": "Turn on"
+    },
+    {
+      "key": "Settings.KeyBridgeOfferDone",
+      "field": "KeyBridgeOfferDone",
+      "scope": "Scout.App",
+      "es-MX": "La tecla Windows ya abre Scout también ahí.",
+      "en-US": "The Windows key now opens Scout there too."
+    },
+    {
+      "key": "Settings.KeyBridgeOfferLate",
+      "field": "KeyBridgeOfferLate",
+      "scope": "Scout.App",
+      "es-MX": "El permiso quedó dado, pero la tecla aún no responde ahí. Vuelve a abrir Scout.",
+      "en-US": "The permission is granted, but the key does not answer there yet. Reopen Scout."
     },
     {
       "key": "Settings.Shortcut",
@@ -8469,6 +8497,62 @@
       "en-US": "Application, indexes, and models."
     },
     {
+      "key": "Command.scout-models.Title",
+      "field": "CommandScoutModelsTitle",
+      "scope": "Scout.Core",
+      "es-MX": "Modelos de Scout",
+      "en-US": "Scout models"
+    },
+    {
+      "key": "Command.scout-models.Detail",
+      "field": "CommandScoutModelsDetail",
+      "scope": "Scout.Core",
+      "es-MX": "Los que escriben lo que dictas y leen tus archivos.",
+      "en-US": "The ones that write what you dictate and read your files."
+    },
+    {
+      "key": "Command.scout-voice.Title",
+      "field": "CommandScoutVoiceTitle",
+      "scope": "Scout.Core",
+      "es-MX": "Voz y dictado de Scout",
+      "en-US": "Scout voice and dictation"
+    },
+    {
+      "key": "Command.scout-voice.Detail",
+      "field": "CommandScoutVoiceDetail",
+      "scope": "Scout.Core",
+      "es-MX": "«Hey Scout», micrófono e idioma.",
+      "en-US": "“Hey Scout”, microphone, and language."
+    },
+    {
+      "key": "Command.scout-search-settings.Title",
+      "field": "CommandScoutSearchTitle",
+      "scope": "Scout.Core",
+      "es-MX": "Ajustes de búsqueda de Scout",
+      "en-US": "Scout search settings"
+    },
+    {
+      "key": "Command.scout-search-settings.Detail",
+      "field": "CommandScoutSearchDetail",
+      "scope": "Scout.Core",
+      "es-MX": "Qué busca Scout y qué recuerda.",
+      "en-US": "What Scout searches and remembers."
+    },
+    {
+      "key": "Command.scout-widget-settings.Title",
+      "field": "CommandScoutWidgetSettingsTitle",
+      "scope": "Scout.Core",
+      "es-MX": "Ajustes de widgets de Scout",
+      "en-US": "Scout widget settings"
+    },
+    {
+      "key": "Command.scout-widget-settings.Detail",
+      "field": "CommandScoutWidgetSettingsDetail",
+      "scope": "Scout.Core",
+      "es-MX": "Qué aparece en los widgets y tus páginas.",
+      "en-US": "What the widgets show, and your pages."
+    },
+    {
       "key": "Command.scout-center.Title",
       "field": "CommandScoutCenterTitle",
       "scope": "Scout.Core",
@@ -10397,8 +10481,8 @@
       "key": "Window.Memory.Hidden",
       "field": "WindowMemoryHidden",
       "scope": "Scout.App",
-      "es-MX": "La última vez con Scout oculto ({4}): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}",
-      "en-US": "Last time with Scout hidden ({4}): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}"
+      "es-MX": "La última vez con Scout oculto ({4}, llevaba {5:F1} min): {0:F0} MB = datos {1:F0} + reserva de .NET {2:F0} + dibujo, controladores y páginas {3:F0}",
+      "en-US": "Last time with Scout hidden ({4}, for {5:F1} min): {0:F0} MB = data {1:F0} + .NET reserve {2:F0} + drawing, drivers and pages {3:F0}"
     },
     {
       "key": "Backdrop.NotRequested",
@@ -14405,6 +14489,34 @@
       "en-US": "Smoothness: no data yet"
     },
     {
+      "key": "Log.Save",
+      "field": "LogSave",
+      "scope": "Scout.App",
+      "es-MX": "Guardar registro",
+      "en-US": "Save log"
+    },
+    {
+      "key": "Log.SaveHint",
+      "field": "LogSaveHint",
+      "scope": "Scout.App",
+      "es-MX": "Cuánto tarda y cuánta memoria usa Scout. No lleva lo que escribes, dices o abres.",
+      "en-US": "How long Scout takes and how much memory it uses. It has nothing of what you type, say or open."
+    },
+    {
+      "key": "Log.Saved",
+      "field": "LogSaved",
+      "scope": "Scout.App",
+      "es-MX": "Registro guardado en Descargas",
+      "en-US": "Log saved in Downloads"
+    },
+    {
+      "key": "Log.Show",
+      "field": "LogShow",
+      "scope": "Scout.App",
+      "es-MX": "Ver",
+      "en-US": "Show"
+    },
+    {
       "key": "Status.CopyReport",
       "field": "StatusCopyReport",
       "scope": "Scout.App",
@@ -14704,6 +14816,13 @@
       "scope": "Scout.App",
       "es-MX": "Instalar el componente de lectura",
       "en-US": "Install the reading component"
+    },
+    {
+      "key": "Disk.ComponentUpdate",
+      "field": "DiskComponentUpdate",
+      "scope": "Scout.App",
+      "es-MX": "Actualizar el componente de lectura",
+      "en-US": "Update the reading component"
     },
     {
       "key": "Updates.CheckShort",

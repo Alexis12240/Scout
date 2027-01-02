@@ -44,6 +44,7 @@ public partial class MainWindow
             RefreshSmallGlass();
         };
         var (live,material,rim)=SmallGlass(capsule);
+        MeasureTalk(capsule);
         capsule.Open(live,material,rim);
         RefreshSmallGlass();
         return capsule;
@@ -63,11 +64,37 @@ public partial class MainWindow
         return edge?new(screen.Left+screen.Width/2.0,screen.Bottom):new(middle.X,Math.Clamp(middle.Y,screen.Top,Math.Max(screen.Top,screen.Bottom-TalkCapsule.GlassHeight*scale)));
     }
 
+    /// <summary>The bar is on screen and the user can see it. Without the keyboard it stays open, and other windows cover it.</summary>
+    bool BarInSight
+    {
+        get
+        {
+            if(!IsVisible||leaving!=0||preparingHidden)return false;
+            if(ScoutOwnsForeground||BarIsland.ActualWidth<=0||source is null)return true;
+            if(WindowState==WindowState.Minimized)return false;
+            int seen=0;
+            foreach(double part in new[]{0.1,0.5,0.9})
+            {
+                var at=BarIsland.PointToScreen(new Point(BarIsland.ActualWidth*part,BarIsland.ActualHeight/2));
+                if(GetAncestor(WindowFromPoint(new ScreenPoint{X=(int)at.X,Y=(int)at.Y}),RootWindow)==source.Handle)seen++;
+            }
+            return seen>=2;
+        }
+    }
+    const uint RootWindow=2;
+    [StructLayout(LayoutKind.Sequential)]struct ScreenPoint{public int X,Y;}
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll")]static extern IntPtr WindowFromPoint(ScreenPoint point);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)][DllImport("user32.dll")]static extern IntPtr GetAncestor(IntPtr window,uint which);
+
     /// <summary>Listens in the capsule. It is on screen before the microphone opens, so nobody has to wait to see it.</summary>
     void StartTalk(bool fromWakeWord=false)
     {
         if(exiting||IsDictationActive)return;
+        PerformanceLog.Add("talk",fromWakeWord?"called":"asked");
         CancelBackgroundBootGrace();
+        // A bar that nobody sees would take the words, or cancel them as it finishes leaving.
+        FinishHiddenPreparation();
+        if(IsVisible){Hide();StopLeaving();}
         var target=Native.Capture();if(Native.ValidExternal(target))previous=target;
         bool fresh=talk is not {Leaving:false};
         var capsule=OpenTalk();
@@ -142,7 +169,7 @@ public partial class MainWindow
     /// <summary>The order itself. While it runs, however long it takes, the capsule stays.</summary>
     async Task ObeyVoice(VoiceIntentResult intent)
     {
-        if(Guessed(intent) is {} meant){AskGuess(meant.Said,meant.Order);return;}
+        if((Guessed(intent)??await Understood(intent)) is {} meant){AskGuess(meant.Said,meant.Order);return;}
         bool mine=Talking;
         if(mine)answeringTalk=true;
         try{await RunVoiceOrder(intent);}
@@ -187,6 +214,7 @@ public partial class MainWindow
                 BrandMascot.Listen();
                 if(capsule.Heard.Length>0){QueryBox.Text=capsule.Heard;QueryBox.CaretIndex=capsule.Heard.Length;}
             }
+            PerformanceLog.Add("talk","to-bar");
             capsule.Leave(toBar:true);
         };
         Closed+=(_,_)=>talk?.Leave(atOnce:true);

@@ -27,8 +27,10 @@ public sealed record QuickCalculation(
 }
 
 /// <summary>Bounded arithmetic and closed-table unit conversions, never a script evaluator.
-/// Comma and dot are decimal marks (no thousands separators); functions separate arguments
-/// with ';'. Percent is postfix division by 100 (200*(1+10%)=220, 200+10%=200.1), and
+/// Comma and dot are decimal marks, except where they can only group thousands («1,250», «1.234,50»,
+/// see <see cref="SpokenSum.Plain"/>); functions separate arguments
+/// with ';'. Percent is postfix division by 100 (200*(1+10%)=220); added to or taken from a number it is
+/// that part of the number, as said aloud (200+10%=220, 200-15%=170), and
 /// "% de/% of" multiplies that fraction by the following term (15% de 200=30). Powers
 /// associate right, bind above unary minus, and every operation must produce a finite double.</summary>
 public static partial class QuickCalculator
@@ -47,13 +49,14 @@ public static partial class QuickCalculator
     [GeneratedRegex(@"^\s*(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})\s*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: 25)]
     private static partial Regex CreateDateRegex();
 
-    [GeneratedRegex(@"^(?<num>[+-]?\d+(?:[.,]\d+)?)\s*(?<from>°?\p{L}+(?:/\p{L}+)?)\s+(?:to|in|into|a|en)\s+(?<to>°?\p{L}+(?:/\p{L}+)?)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?<num>[+-]?\d+(?:[.,]\d+)*)\s*(?<from>°?\p{L}+(?:/\p{L}+)?)\s+(?:to|in|into|a|en)\s+(?<to>°?\p{L}+(?:/\p{L}+)?)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex UnitConversionRegex();
 
     enum UnitDimension
     {
         Length,
         Mass,
+        Volume,
         Time,
         Data,
         Speed,
@@ -73,6 +76,16 @@ public static partial class QuickCalculator
         ["meter"] = new(UnitDimension.Length, 1.0),
         ["meters"] = new(UnitDimension.Length, 1.0),
         ["km"] = new(UnitDimension.Length, 1000.0),
+        ["kilometro"] = new(UnitDimension.Length, 1000.0),
+        ["kilometros"] = new(UnitDimension.Length, 1000.0),
+        ["kilometer"] = new(UnitDimension.Length, 1000.0),
+        ["kilometers"] = new(UnitDimension.Length, 1000.0),
+        ["centimetro"] = new(UnitDimension.Length, 0.01),
+        ["centimetros"] = new(UnitDimension.Length, 0.01),
+        ["centimeter"] = new(UnitDimension.Length, 0.01),
+        ["centimeters"] = new(UnitDimension.Length, 0.01),
+        ["milimetro"] = new(UnitDimension.Length, 0.001),
+        ["milimetros"] = new(UnitDimension.Length, 0.001),
         ["in"] = new(UnitDimension.Length, 0.0254),
         ["inch"] = new(UnitDimension.Length, 0.0254),
         ["inches"] = new(UnitDimension.Length, 0.0254),
@@ -102,6 +115,12 @@ public static partial class QuickCalculator
         ["gramo"] = new(UnitDimension.Mass, 1.0),
         ["gramos"] = new(UnitDimension.Mass, 1.0),
         ["kg"] = new(UnitDimension.Mass, 1000.0),
+        ["kilo"] = new(UnitDimension.Mass, 1000.0),
+        ["kilos"] = new(UnitDimension.Mass, 1000.0),
+        ["kilogramo"] = new(UnitDimension.Mass, 1000.0),
+        ["kilogramos"] = new(UnitDimension.Mass, 1000.0),
+        ["kilogram"] = new(UnitDimension.Mass, 1000.0),
+        ["kilograms"] = new(UnitDimension.Mass, 1000.0),
         ["t"] = new(UnitDimension.Mass, 1_000_000.0),
         ["tonne"] = new(UnitDimension.Mass, 1_000_000.0),
         ["tonnes"] = new(UnitDimension.Mass, 1_000_000.0),
@@ -118,6 +137,21 @@ public static partial class QuickCalculator
         ["pounds"] = new(UnitDimension.Mass, 453.59237),
         ["libra"] = new(UnitDimension.Mass, 453.59237),
         ["libras"] = new(UnitDimension.Mass, 453.59237),
+
+        // Volume (base: liter; the gallon is the American one)
+        ["l"] = new(UnitDimension.Volume, 1.0),
+        ["litro"] = new(UnitDimension.Volume, 1.0),
+        ["litros"] = new(UnitDimension.Volume, 1.0),
+        ["liter"] = new(UnitDimension.Volume, 1.0),
+        ["liters"] = new(UnitDimension.Volume, 1.0),
+        ["ml"] = new(UnitDimension.Volume, 0.001),
+        ["mililitro"] = new(UnitDimension.Volume, 0.001),
+        ["mililitros"] = new(UnitDimension.Volume, 0.001),
+        ["gal"] = new(UnitDimension.Volume, 3.785411784),
+        ["galon"] = new(UnitDimension.Volume, 3.785411784),
+        ["galones"] = new(UnitDimension.Volume, 3.785411784),
+        ["gallon"] = new(UnitDimension.Volume, 3.785411784),
+        ["gallons"] = new(UnitDimension.Volume, 3.785411784),
 
         // Time (base: second)
         ["ms"] = new(UnitDimension.Time, 0.001),
@@ -147,6 +181,10 @@ public static partial class QuickCalculator
         ["days"] = new(UnitDimension.Time, 86400.0),
         ["dia"] = new(UnitDimension.Time, 86400.0),
         ["dias"] = new(UnitDimension.Time, 86400.0),
+        ["semana"] = new(UnitDimension.Time, 604800.0),
+        ["semanas"] = new(UnitDimension.Time, 604800.0),
+        ["week"] = new(UnitDimension.Time, 604800.0),
+        ["weeks"] = new(UnitDimension.Time, 604800.0),
 
         // Data (base: byte; SI decimal vs IEC binary kept explicit)
         ["bit"] = new(UnitDimension.Data, 0.125),
@@ -187,6 +225,8 @@ public static partial class QuickCalculator
         string input = query?.Trim() ?? "";
         bool explicitRequest = input.StartsWith('=');
         string expression = explicitRequest ? input[1..].Trim() : input;
+        // The equals sign that a pocket calculator asks for at the end.
+        if (expression.Length > 1 && expression.EndsWith('=')) expression = expression[..^1].TrimEnd();
         if (expression.Length > MaximumCharacters)
         {
             return new(QuickCalculationStatus.Invalid, expression[..MaximumCharacters], ErrorCode: QuickCalculationError.LimitExceeded);
@@ -257,7 +297,12 @@ public static partial class QuickCalculator
             return false;
         }
 
-        string normalizedNumber = match.Groups["num"].Value.Replace(',', '.');
+        string? normalizedNumber = SpokenSum.Plain(match.Groups["num"].Value);
+        if (normalizedNumber is null)
+        {
+            calculation = new(QuickCalculationStatus.Invalid, expression, ErrorCode: QuickCalculationError.Syntax);
+            return true;
+        }
         if (!double.TryParse(normalizedNumber, NumberStyles.Float, CultureInfo.InvariantCulture, out double amount) || !double.IsFinite(amount))
         {
             calculation = new(QuickCalculationStatus.Invalid, expression, ErrorCode: QuickCalculationError.NumberOutOfRange);
@@ -523,16 +568,16 @@ public static partial class QuickCalculator
             Enter();
             try
             {
-                double value = Term();
+                double value = Term(out bool percents);
                 while (true)
                 {
                     if (Take('+'))
                     {
-                        value = Checked(value + Term());
+                        value = Checked(value + Share(value, ref percents));
                     }
                     else if (Take('-') || Take('−'))
                     {
-                        value = Checked(value - Term());
+                        value = Checked(value - Share(value, ref percents));
                     }
                     else
                     {
@@ -546,9 +591,23 @@ public static partial class QuickCalculator
             }
         }
 
-        double Term()
+        /// <summary>The next term; a lone percentage is that part of what comes before. «50% + 10%» has nothing before to
+        /// take a part of, and stays 60%.</summary>
+        double Share(double whole, ref bool percents)
+        {
+            double value = Term(out bool percent);
+            if (percent && !percents)
+            {
+                return Checked(whole * value);
+            }
+            percents &= percent;
+            return value;
+        }
+
+        double Term(out bool percent)
         {
             double value = Unary(out bool hadPercent);
+            percent = hadPercent;
             while (true)
             {
                 if (hadPercent && TakePercentMultiplierKeyword())
@@ -572,6 +631,7 @@ public static partial class QuickCalculator
                 {
                     return value;
                 }
+                percent = false;
             }
         }
 
@@ -656,7 +716,6 @@ public static partial class QuickCalculator
             Space();
             int start = position;
             bool digits = false;
-            bool decimalMark = false;
             while (position < input.Length)
             {
                 char c = input[position];
@@ -667,11 +726,6 @@ public static partial class QuickCalculator
                 }
                 else if (c is '.' or ',')
                 {
-                    if (decimalMark)
-                    {
-                        throw new ParseFailure(QuickCalculationError.Syntax);
-                    }
-                    decimalMark = true;
                     position++;
                 }
                 else
@@ -683,6 +737,8 @@ public static partial class QuickCalculator
             {
                 throw Syntax();
             }
+            string written = SpokenSum.Plain(input[start..position]) ?? throw new ParseFailure(QuickCalculationError.Syntax);
+            int mantissa = position;
             if (position < input.Length && input[position] is 'e' or 'E')
             {
                 position++;
@@ -700,7 +756,7 @@ public static partial class QuickCalculator
                     throw Syntax();
                 }
             }
-            string token = input[start..position].Replace(',', '.');
+            string token = written + input[mantissa..position];
             if (!double.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) || !double.IsFinite(value))
             {
                 throw new ParseFailure(QuickCalculationError.NumberOutOfRange);

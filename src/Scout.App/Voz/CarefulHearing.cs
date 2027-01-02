@@ -32,6 +32,8 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
     /// <summary>After being late this many times in a row, only what is already there is used, until it is on time again.</summary>
     const int LateToHurry = 2;
     static readonly TimeSpan Hurried = TimeSpan.FromMilliseconds(400);
+    /// <summary>Plugged in and on the graphics card it waits longer for the next dictation: loading it again took 19 s on a computer.</summary>
+    static readonly TimeSpan UnusedPluggedIn = TimeSpan.FromMinutes(20);
     static readonly TimeSpan Unused = TimeSpan.FromMinutes(5), StartLimit = TimeSpan.FromSeconds(90), RestAfterFailure = TimeSpan.FromMinutes(2), RestWhenSlow = TimeSpan.FromHours(6);
     static readonly HttpClient Client = new(new SocketsHttpHandler { UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
 
@@ -266,8 +268,13 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
     async Task StartAsync(ModelStore store, CancellationToken token)
     {
         var loading = Stopwatch.StartNew();
+        // For the report, by when each thing was done: unpacked, card chosen, begun, read, listening (h) and first answer.
+        var stages = new StringBuilder();
+        void Stage(string name) { lock (stages) stages.Append(name).Append(loading.ElapsedMilliseconds).Append('-'); }
         string folder = Unpack(store, token);
+        Stage("u");
         string chosen = Device = device ?? (fastest ??= await FastestDeviceAsync(folder, token).ConfigureAwait(false));
+        Stage("c");
         int port;
         using (var free = new TcpListener(System.Net.IPAddress.Loopback, 0))
         {
@@ -293,8 +300,18 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
         {
             start.ArgumentList.Add("--no-mmproj-offload");
         }
+        else
+        {
+            // The graphics card has its own copy: Windows would keep the file in this process too, almost 2 GB, as long as it lives.
+            start.ArgumentList.Add("--load-mode");
+            start.ArgumentList.Add("none");
+        }
 
-        server = new OwnedLlamaProcess(start, null, MemoryLimitBytes, CpuPercent);
+        server = new OwnedLlamaProcess(start, line =>
+        {
+            if (line.Contains("loading model", StringComparison.Ordinal)) Stage("b");
+            else if (line.Contains("loaded multimodal", StringComparison.Ordinal)) Stage("r");
+        }, MemoryLimitBytes, CpuPercent);
         server.Yield();
         while (true)
         {
@@ -319,13 +336,20 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
             await Task.Delay(100, token).ConfigureAwait(false);
         }
 
+        Stage("h");
         // The graphics card prepares its programs on the first use: now, and not with the first phrase.
         await AskAsync(new float[SampleRate], StartLimit, token).ConfigureAwait(false);
+        Stage("f");
         // A computer that cannot answer in time would make every order wait for nothing: there, it is not used.
         var clock = Stopwatch.StartNew();
         await AskAsync(new float[3 * SampleRate], StartLimit, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         Record("careful-loaded", loading.ElapsedMilliseconds, FormattableString.Invariant($"{chosen}-3s-in-{clock.ElapsedMilliseconds}ms"));
+        lock (stages)
+        {
+            Record("careful-stages", loading.ElapsedMilliseconds, stages.ToString().TrimEnd('-'));
+        }
+
         if (clock.Elapsed > Patience)
         {
             throw new TimeoutException(TooSlow);
@@ -440,8 +464,24 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
     /// <summary>It takes memory of the graphics card: after a while without orders it is given back.</summary>
     void KeepLoaded(TimeSpan unused)
     {
-        var next = new Timer(_ => _ = ReleaseAsync(), null, unused, Timeout.InfiniteTimeSpan);
+        long since = Environment.TickCount64;
+        Timer? next = null;
+        next = new Timer(_ =>
+        {
+            // Looked at every minute: unplugged meanwhile, or with a game that needs the graphics card, it goes.
+            if (unused >= Unused && Device != "none" && SemanticPower.OnBattery() == false && !GpuContention.Process.Stressed
+                && Environment.TickCount64 - since < UnusedPluggedIn.TotalMilliseconds)
+            {
+                try { next!.Change(TimeSpan.FromMinutes(1), Timeout.InfiniteTimeSpan); }
+                catch (ObjectDisposedException) { } // Another dictation counts from now.
+                return;
+            }
+
+            _ = ReleaseAsync();
+        }, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         Interlocked.Exchange(ref idle, next)?.Dispose();
+        try { next.Change(unused, Timeout.InfiniteTimeSpan); }
+        catch (ObjectDisposedException) { } // The same.
     }
 
     /// <summary>Unloads it; the next dictation loads it again.</summary>

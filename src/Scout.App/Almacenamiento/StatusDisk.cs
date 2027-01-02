@@ -7,7 +7,7 @@ internal static class StatusDisk
 {
     internal static void Show(StatusView page, NtfsRuntimeSnapshot now, bool preparing)
     {
-        bool component = now.State == NtfsRuntimeState.Ready && now.Service == NtfsServiceState.Running;
+        bool component = now.Installed && !now.AlwaysOn;
         bool repair = now.State is NtfsRuntimeState.Degraded or NtfsRuntimeState.Faulted;
         bool missing = now.State is NtfsRuntimeState.AuthorizationRequired or NtfsRuntimeState.ComponentMissing;
         bool working = preparing || now.State is NtfsRuntimeState.Preparing or NtfsRuntimeState.Checking or NtfsRuntimeState.NotChecked;
@@ -29,7 +29,10 @@ internal static class StatusDisk
         object label = UiText.Get(repair ? UiStrings.DiskRepairAction : UiStrings.DiskPrepareAction);
         if (!Equals(page.DiskAction.Content, label)) page.DiskAction.Content = label;
         // Reading the changes already works without the component: it is only offered with the technical details.
-        page.DiskComponent.Visibility = now.State == NtfsRuntimeState.Ready && !component ? Visibility.Visible : Visibility.Collapsed;
+        // A test download does not bring it, and then the button would do nothing.
+        object install = UiText.Get(now.AlwaysOn ? UiStrings.DiskComponentUpdate : UiStrings.DiskComponent);
+        if (!Equals(page.DiskComponent.Content, install)) page.DiskComponent.Content = install;
+        page.DiskComponent.Visibility = now.State == NtfsRuntimeState.Ready && now.PayloadAvailable && !component ? Visibility.Visible : Visibility.Collapsed;
         page.DiskComponent.IsEnabled = page.DiskCheck.IsEnabled = !preparing;
     }
 }

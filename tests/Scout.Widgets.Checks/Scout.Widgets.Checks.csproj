@@ -13,6 +13,7 @@
     <Compile Include="../../src/Scout.App/Widgets/ScoutTimer.cs" Link="ScoutTimer.cs" />
     <Compile Include="../../src/Scout.App/Musica/MusicOrder.cs" Link="MusicOrder.cs" />
     <Compile Include="../../src/Scout.App/Musica/OwnMusic.cs" Link="OwnMusic.cs" />
+    <Compile Include="../../src/Scout.App/Musica/PagePlayerLog.cs" Link="PagePlayerLog.cs" />
     <Compile Include="../../src/Scout.App/Musica/PlayingPages.cs" Link="PlayingPages.cs" />
     <Compile Include="../../src/Scout.App/Musica/SongWait.cs" Link="SongWait.cs" />
     <Compile Include="../../src/Scout.App/Paginas/WebAccounts.cs" Link="WebAccounts.cs" />

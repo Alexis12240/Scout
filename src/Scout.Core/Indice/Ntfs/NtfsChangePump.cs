@@ -202,7 +202,7 @@ public sealed class NtfsChangePump : IDisposable
                 bool reusedSession = source is not null;
                 if (source is null)
                 {
-                    var opened=await Task.Run(()=>{if(open is not null)return open(group.Key);var fresh=NtfsSources.TryOpen(group.Key,out var reason,selected,catalogNames);return(Source:fresh,Reason:reason);},token);
+                    var opened=await Task.Run(()=>{if(open is not null)return open(group.Key);var fresh=NtfsSources.TryOpenChanges(group.Key,out var reason,selected,catalogNames);return(Source:fresh,Reason:reason);},token);
                     source=opened.Source;
                     if(source is null){Observe(group,false,opened.Reason);Defer(group.Key,opened.Reason);continue;}
                 }

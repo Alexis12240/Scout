@@ -69,6 +69,7 @@ internal static partial class MusicOrder
         var named=Opened().Match(said);
         if(Own(named.Success?named:Theirs().Match(said)) is {} own)return own;
         if(!named.Success)named=Named().Match(said);
+        if((named.Success?named:Overheard().Match(said)) is {Success:true} vague&&Something(vague)&&PageOf(vague) is {} where)return new("",where,Own:new(null,Any:true));
         if(!named.Success)
         {
             named=Overheard().Match(said);
@@ -85,6 +86,21 @@ internal static partial class MusicOrder
         free=Performed().Match(said);
         return free.Success&&Artist(free) is {} artist?new(artist,null):null;
     }
+
+    /// <summary>«Algo de música», «cualquier cosa»: to sound, and nothing in particular. «La música» is the one that was playing.</summary>
+    [GeneratedRegex(@"^(?:(?:un poco|algo|cualquier(?:a| cosa)?|lo que (?:sea|quieras)|some|any|something|anything|una?s?|algun[ao]s?)(?:\s+de)?(?:\s+|$))?(?:(?:m?[uú]sica|canci[oó]n(?:es)?|rolas?|music|songs?)(?:\s+(?:de|del|que (?:sea|quieras)))?(?:\s+|$))?(?:(?:buen[oa]s?|chid[oa]s?|bonit[oa]s?|good|nice))?$",Loose)]
+    private static partial Regex Vague();
+    static bool Something(Match match)
+        =>match.Groups["song"].Value.Trim(Around) is {Length:>0} song&&song.ToLowerInvariant() is not ("un" or "una" or "unos" or "unas" or "de")&&match.Groups["verb"].Value.ToLowerInvariant() is {Length:>0} verb&&verb is not ("una" or "por" or "de" or "la" or "se produce")&&Vague().IsMatch(song);
+
+    [GeneratedRegex(Start+"(?:"+Play+@")\s+(?<song>.+?)"+End,Loose)]
+    private static partial Regex Bare();
+    /// <summary>«Pon música», with no page: what was paused goes on, and with nothing to go on with, <see cref="Anywhere"/>.</summary>
+    internal static bool Anything(string? text)=>text is {Length:<Longest}&&Bare().Match(VoiceIntentPolicy.ExtractCommandAfterWakePhrase(text).Trim(Around)) is {Success:true} bare&&bare.Groups["song"].Value is var song
+        &&Vague().IsMatch(song)&&Sounds().IsMatch(song);
+    [GeneratedRegex(@"\b(?:m?[uú]sica|canci[oó]n(?:es)?|rolas?|music|songs?)\b",Loose)]
+    private static partial Regex Sounds();
+    internal static Asked Anywhere=>new("",null,Own:new(null,Any:true));
 
     static Asked? Own(Match match)
     {

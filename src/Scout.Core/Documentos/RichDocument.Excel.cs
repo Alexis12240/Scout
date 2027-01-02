@@ -49,9 +49,9 @@ public sealed record WorkbookModel(
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         token.ThrowIfCancellationRequested();
         var info = new FileInfo(path);
-        if (!info.Exists || info.Length > ContentReader.MaxFileBytes)
+        if (!info.Exists || info.Length > DocumentKinds.MaxContainerBytes)
         {
-            return new([], info.Exists && info.Length > ContentReader.MaxFileBytes);
+            return new([], info.Exists && info.Length > DocumentKinds.MaxContainerBytes);
         }
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         return ParseXlsx(stream, maxSheets, maxRowsPerSheet, maxColsPerRow, maxChars, token);

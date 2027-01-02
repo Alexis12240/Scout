@@ -194,6 +194,7 @@ internal static partial class Program
             && Scout.MainWindow.IsPreviewableFile("a.xls") == Scout.ShellPreviewHost.HasRegisteredHandler(".xls")
             && Scout.MainWindow.IsPreviewableFile("a.ppt") == Scout.ShellPreviewHost.HasRegisteredHandler(".ppt"),
             "MainWindow.IsPreviewableFile recognizes OpenXML/ODT and gates .doc/.xls/.ppt on Shell handler registration");
+        Check(new[]{"a.docm","a.dotx","a.xlsm","a.pptm","a.ppsx","a.rtf","a.epub","a.ods","a.odp","a.eml","a.srt"}.All(Scout.MainWindow.IsPreviewableFile)&&!Scout.MainWindow.IsPreviewableFile("a.xlsb"),"what Scout reads since 0.14.0 is also seen in its preview");
 
         // 6. PreviewView automatic fallback to structured Word viewer when COM activation fails
         // Inside the folder that Scout has in its settings: anything outside it leaves the index, and stops

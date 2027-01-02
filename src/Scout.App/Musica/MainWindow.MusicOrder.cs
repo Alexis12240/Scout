@@ -19,13 +19,16 @@ public partial class MainWindow
     readonly ConditionalWeakTable<ResultItem,MusicOrder.Asked> songOffers=[];
 
     MusicOrder.Asked? AskedSong(string text)
-        =>MusicOrder.Parse(text) is not {} asked?null:asked with{Page=asked.Page??MusicOrder.Usual(lastMusicPage.Id,settings.EnabledWebWidgets)};
+        =>(MusicOrder.Parse(text)??(NothingToResume(text)?MusicOrder.Anywhere:null)) is not {} asked?null:asked with{Page=asked.Page??MusicOrder.Usual(lastMusicPage.Id,settings.EnabledWebWidgets)};
+    /// <summary>«Pon música» goes on with what was paused; without anything, it is something they like.</summary>
+    bool NothingToResume(string text)=>mediaWidgetService?.CurrentSnapshot is not {IsAvailable:true}&&MusicOrder.Anything(text);
 
     /// <summary>The tall first row that offers to look for the song and, when no page was named, one more for each of the others
     /// that are on. None when no song was asked for or there is nowhere to look.</summary>
     IReadOnlyList<ResultItem> CreateSongItems(string text)
     {
-        if(mode!=SearchModes.All||AskedSong(text) is not {Page:{} page} asked)return [];
+        if(AskedSong(text) is not {} asked)return CreateMeantItems(text.Trim());
+        if(mode!=SearchModes.All||asked.Page is not {} page)return [];
         var others=MusicOrder.Parse(text)?.Page is null?MusicOrder.Others(page,settings.EnabledWebWidgets):[];
         pageIcons.Load([page,..others]);
         return [Offer(page,ResultGroups.BestMatch),..others.Select(other=>Offer(other,ResultGroups.AlsoIn))];
@@ -115,13 +118,13 @@ public partial class MainWindow
                     continue;
                 }
                 if(DateTime.UtcNow-pressed<SongPress.Again)continue;
-                if(presses>0&&core.IsDocumentPlayingAudio)return;
+                if(presses>0&&Plays(core))return;
                 if(presses==SongPress.Presses(page.Id))continue;
                 bool outside=SongPress.Account(page.Id) is {} account&&await Answer(core,account)!="in";
                 if(signIn&&outside)continue;
                 string answer=await Answer(core,SongPress.Press(page.Id,to));
                 // It says that it plays before it sounds.
-                if(answer=="going"&&(core.IsDocumentPlayingAudio||SongPress.Account(page.Id) is null))return;
+                if(answer=="going"&&(Plays(core)||SongPress.Account(page.Id) is null))return;
                 if(answer!="pressed")continue;
                 pressed=DateTime.UtcNow;
                 if(outside)
@@ -151,7 +154,7 @@ public partial class MainWindow
     async Task PlayOwn(MusicOrder.Asked asked,WebWidgetDescriptor page,string home,int mine)
     {
         bool english=EnglishLevels,told=false,away=false;
-        string? find=SongPress.Find(page.Id,asked.Own!),lead=SongPress.Lead(page.Id),to=find is null?home:null;
+        string? find=SongPress.Find(page.Id,asked.Own!),lead=SongPress.Lead(page.Id,asked.Own!.Any),to=find is null?home:null;
         int presses=0;
         DateTime end=DateTime.UtcNow+SongPress.Longest+ListPatience,looking=default,pressed=default;
         while(DateTime.UtcNow<end)
@@ -190,6 +193,7 @@ public partial class MainWindow
                     }
                     if(found.Length==0||!SongPress.Leads(page.Id,found))
                     {
+                        if(asked.Own!.Any&&found.Length==0){Notify(english?$"You have no favorites in {page.Title} yet. Tell me a song or an artist":$"Todavía no tienes favoritos en {page.Title}. Dime una canción o un artista");return;}
                         string name=asked.Own!.Playlist??(english?"Favorite Songs":"Canciones favoritas");
                         Notify(found=="many"?english?$"Several playlists fit “{name}”. Choose one":$"Hay varias playlists con «{name}». Elige una"
                             :english?$"I can't find “{name}” among your playlists":$"No encuentro «{name}» entre tus playlists");
@@ -207,10 +211,10 @@ public partial class MainWindow
                     return;
                 }
                 if(DateTime.UtcNow-pressed<SongPress.Again)continue;
-                if(presses>0&&core.IsDocumentPlayingAudio)return;
+                if(presses>0&&Plays(core))return;
                 if(presses==SongPress.Presses(page.Id))continue;
                 string answer=await Answer(core,SongPress.PressList(page.Id,to));
-                if(answer=="going"&&core.IsDocumentPlayingAudio)return;
+                if(answer=="going"&&Plays(core))return;
                 if(answer=="pressed"){pressed=DateTime.UtcNow;presses++;}
             }
             catch(Exception error) when(Gone(error)||error is TimeoutException or JsonException){}

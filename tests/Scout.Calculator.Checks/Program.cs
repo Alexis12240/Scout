@@ -8,7 +8,7 @@ void Value(string expression,double expected)
     var result=QuickCalculator.Evaluate(expression);
     Check(result.Status==QuickCalculationStatus.Success&&result.Value is {} value&&Math.Abs(value-expected)<=Math.Max(1e-12,Math.Abs(expected)*1e-13),expression+" produces the expected mathematical result");
 }
-foreach(var (expression,expected) in new(string,double)[]{("2+2",4),("2+3*4",14),("(2+3)*4",20),("(1250*1.16)/3",1450.0/3),("2^3^2",512),("-2^2",-4),("(-2)^2",4),("2^-3",0.125),("--2+1",3),("5×3−2÷2",14),("1,5+2.5",4),("=1e3+2E-2",1000.02),("20%",0.2),("200*(1+10%)",220),("200+10%",200.1),("=sqrt(144)",12),("abs(-4)+floor(1.9)+ceil(1.1)",7),("round(2,345;2)",2.35),("round(-2.5)",-3),("ln(e)",1),("log(1000)",3),("pi*2",Math.PI*2),("π*2",Math.PI*2),("=.5+0,5",1),("0.1+0.2",0.3),("=123",123)})Value(expression,expected);
+foreach(var (expression,expected) in new(string,double)[]{("2+2",4),("2+3*4",14),("(2+3)*4",20),("(1250*1.16)/3",1450.0/3),("2^3^2",512),("-2^2",-4),("(-2)^2",4),("2^-3",0.125),("--2+1",3),("5×3−2÷2",14),("1,5+2.5",4),("=1e3+2E-2",1000.02),("20%",0.2),("200*(1+10%)",220),("200+10%",220),("=sqrt(144)",12),("abs(-4)+floor(1.9)+ceil(1.1)",7),("round(2,3456;2)",2.35),("round(-2.5)",-3),("ln(e)",1),("log(1000)",3),("pi*2",Math.PI*2),("π*2",Math.PI*2),("=.5+0,5",1),("0.1+0.2",0.3),("=123",123)})Value(expression,expected);
 foreach(string query in new[]{"device manager","invoice-2026.pdf","C:/work/2+2.txt","C:\\Windows\\System32","2026-10-27","27/10/2026","27-10-2026","16-11-2026","1-2-2026","2026/10/27","123456","budget 2+2","https://example.com/2+2","sqrt manual","2026報告","", "calc.exe", "pi", "e"})
     Check(QuickCalculator.Evaluate(query).Status==QuickCalculationStatus.NotExpression,"ordinary search remains a search: "+query);
 var slowRegex=new System.Text.RegularExpressions.Regex(@"^(\d+)+$",System.Text.RegularExpressions.RegexOptions.None,TimeSpan.FromMilliseconds(1));
@@ -18,7 +18,7 @@ try{slowRegex.IsMatch(timeoutInput);}catch(System.Text.RegularExpressions.RegexM
 Check(threwTimeout&&QuickCalculator.Evaluate(timeoutInput,slowRegex).Status==QuickCalculationStatus.NotExpression,"regex match timeout falls back to NotExpression");
 foreach(string input in new[]{"2+","(2+3","sqrt(","=","2^","=1e-"})
     Check(QuickCalculator.Evaluate(input).Status==QuickCalculationStatus.Incomplete,"unfinished typing remains incomplete: "+input);
-foreach(var (input,error) in new[]{("2/0",QuickCalculationError.DivisionByZero),("sqrt(-1)",QuickCalculationError.Domain),("log(0)",QuickCalculationError.Domain),("(-2)^0.5",QuickCalculationError.Domain),("1e309+1",QuickCalculationError.NumberOutOfRange),("=1.234,56",QuickCalculationError.Syntax),("=1 000+2",QuickCalculationError.Syntax),("=sqrt(1;2)",QuickCalculationError.Syntax),("=round(1;1.5)",QuickCalculationError.Domain),("=round(1;20)",QuickCalculationError.Domain),("=System.IO.File.Delete('x')",QuickCalculationError.Syntax),("=pow(2;3)",QuickCalculationError.Syntax),("2^10001",QuickCalculationError.LimitExceeded)})
+foreach(var (input,error) in new[]{("2/0",QuickCalculationError.DivisionByZero),("sqrt(-1)",QuickCalculationError.Domain),("log(0)",QuickCalculationError.Domain),("(-2)^0.5",QuickCalculationError.Domain),("1e309+1",QuickCalculationError.NumberOutOfRange),("=1,23,4+1",QuickCalculationError.Syntax),("=1.2.3+1",QuickCalculationError.Syntax),("=1.234,56,7",QuickCalculationError.Syntax),("=1 000+2",QuickCalculationError.Syntax),("=sqrt(1;2)",QuickCalculationError.Syntax),("=round(1;1.5)",QuickCalculationError.Domain),("=round(1;20)",QuickCalculationError.Domain),("=System.IO.File.Delete('x')",QuickCalculationError.Syntax),("=pow(2;3)",QuickCalculationError.Syntax),("2^10001",QuickCalculationError.LimitExceeded)})
 {
     var result=QuickCalculator.Evaluate(input);Check(result.Status==QuickCalculationStatus.Invalid&&result.ErrorCode==error,"invalid arithmetic stays a typed error: "+input);
 }
@@ -31,7 +31,7 @@ Check(localized.Format(CultureInfo.GetCultureInfo("es-MX"))=="2.5"&&localized.Fo
 Check(QuickCalculator.Evaluate("0.1+0.2").InvariantText=="0.3"&&QuickCalculator.Evaluate("=-0").InvariantText=="0","readable formatting avoids floating point noise and negative zero");
 foreach (var (expression, expected) in new (string, double)[]
 {
-    ("200 + 15%", 200.15),
+    ("200 + 15%", 230), ("200-15%", 170), ("200 + 10% - 10%", 198), ("2*100+10%", 220), ("50% + 10%", 0.6), ("100 + -10%", 90), ("200*10%", 20), ("200/10%", 2000), ("1,500 + 16%", 1740), ("100+(10%)", 100.1), ("(200+10%)*2", 440), ("20%", 0.2),
     ("15% de 200", 30),
     ("15% of 200", 30),
     ("200 + 15% de 200", 230),
@@ -67,11 +67,19 @@ Check(QuickCalculator.Evaluate("-300 c to k").Status == QuickCalculationStatus.I
 Check(QuickCalculator.Evaluate("-300 °C to K").Status == QuickCalculationStatus.Invalid && QuickCalculator.Evaluate("-300 °C to K").ErrorCode == QuickCalculationError.Domain, "sub-absolute-zero degree conversion fails with Domain error");
 Check(QuickCalculator.Evaluate("=10 km to kg").Status == QuickCalculationStatus.Invalid && QuickCalculator.Evaluate("=10 km to kg").ErrorCode == QuickCalculationError.Domain, "explicit incompatible unit conversion fails with Domain error");
 Check(QuickCalculator.Evaluate("=10 °C to kg").Status == QuickCalculationStatus.Invalid && QuickCalculator.Evaluate("=10 °C to kg").ErrorCode == QuickCalculationError.Domain, "explicit incompatible degree conversion fails with Domain error");
+// Money as it is written in Mexico, and the same number typed or said.
+foreach (var (written, expected) in new (string, double)[]
+{
+    ("1,500*2", 3000), ("12,000 / 3", 4000), ("1,500,000/12", 125000), ("1,234.50*2", 2469), ("1.234,50*2", 2469), ("=1.234,56", 1234.56), ("1.234.567+1", 1234568),
+    ("1.500*2", 3), ("0,125*8", 1), ("1,5*2", 3), ("12,50+1", 13.5), ("1500,5+1", 1501.5), ("=1,500e2", 150000), ("round(2,345;2)", 2345), ("5*3=", 15), ("5*3 =", 15),
+    ("1,500 kg a lb", 1500000 / 453.59237), ("10 kilómetros a millas", 10000 / 1609.344), ("5 kilos a libras", 5000 / 453.59237), ("2 litros a ml", 2000), ("1 galón a litros", 3.785411784), ("2 semanas a días", 14)
+})
+    Value(written, expected);
 foreach (var (said, expected) in new (string, double)[]
 {
     ("¿Cuánto es 240 por 12?", 2880), ("240 por 12", 2880), ("cuánto es 240 x 12", 2880), ("cuánto es doscientos cuarenta por doce", 2880),
     ("el 15 por ciento de 320", 48), ("¿cuánto es el 15% de 320?", 48), ("quince por ciento de trescientos veinte", 48), ("cuánto es el quince por ciento de mil doscientos", 180),
-    ("cuánto es dos por ciento veinte", 240), ("cuánto es 200 más 15 por ciento", 230), ("cuánto es 200 menos 10%", 180),
+    ("cuánto es dos por ciento veinte", 240), ("cuánto es 200 más 15 por ciento", 230), ("cuánto es 200 menos 10%", 180), ("200 más 10 por ciento", 220), ("cuánto es doscientos más diez por ciento", 220), ("cuánto es 200 más 10 por ciento menos 5 por ciento", 209), ("cuánto es 50 más 50 más 10 por ciento", 110), ("cuánto es mil quinientos más dieciséis por ciento", 1740),
     ("120 entre 4", 30), ("120 dividido entre 4", 30), ("cuánto es ciento veinte entre cuatro", 30), ("cuánto es 7 más 8 menos 3", 12), ("cuánto es 2 más 3 por 4", 14),
     ("cuánto es 1,250 por 3", 3750), ("cuánto es 1,5 por 2", 3), ("cuánto es 20 mil entre 8", 2500), ("cuánto es treinta y cinco mil cuatrocientos doce más uno", 35413), ("cuánto es tres punto cinco por dos", 7), ("cuánto es dos punto cinco por dos", 5),
     ("cuánto es la mitad de 90", 45), ("cuánto es el doble de cuarenta y cinco", 90), ("cuánto es la raíz cuadrada de 144", 12), ("cuánto es 12 al cuadrado", 144),

@@ -787,6 +787,21 @@ VoiceWakeProfile enrolledProfile;
     float singleTemplateScore = FeedInChunks(mixedEngine, SynthesizeHeyScout(seed: 504));
     Check(singleTemplateScore < defaultOpts.EffectiveMatchThreshold, $"fp_rejects_single_template_spike (score={singleTemplateScore:F3}, threshold={defaultOpts.EffectiveMatchThreshold:F3})");
 
+    // 9f-bis. What Scout listens with, because every suspicion is read afterwards: more likeness is let through, noise is not.
+    var verified = new WakeWordOptions(Enabled: true, MatchThreshold: WakeWordOptions.VerifiedMatchThreshold);
+    Check(verified.EffectiveMatchThreshold == WakeWordOptions.VerifiedMatchThreshold && verified.EffectiveMatchThreshold < new WakeWordOptions(Sensitivity: 0.99f).EffectiveMatchThreshold, $"verified_threshold_is_lower ({verified.EffectiveMatchThreshold:F3})");
+    var verifiedEngine = new AcousticWakeWordEngine(engine.ActiveProfile, templateFloor: WakeWordOptions.VerifiedTemplateFloor);
+    foreach (var (name, sound) in new[] { ("white_noise", SynthesizeWhiteNoise(24000, gain: 0.20f, seed: 611)), ("quiet_white_noise", SynthesizeWhiteNoise(24000, gain: 0.02f, seed: 612)), ("pink_noise", SynthesizePinkNoise(24000, gain: 0.22f, seed: 614)) })
+    {
+        verifiedEngine.Reset();
+        float noise = FeedInChunks(verifiedEngine, sound);
+        Check(noise < verified.EffectiveMatchThreshold, $"verified_rejects_{name} (score={noise:F3})");
+    }
+
+    verifiedEngine.Reset();
+    float called = FeedInChunks(verifiedEngine, SynthesizeHeyScout(seed: 613));
+    Check(called >= verified.EffectiveMatchThreshold, $"verified_hears_the_call (score={called:F3})");
+
     // 9g. High recall preserved on genuine enrolled "Hey Scout" across pitch/rate/gain variations
     engine.Reset();
     float fastMatch = FeedInChunks(engine, SynthesizeHeyScout(gain: 0.18f, pitchShift: 1.03f, durationScale: 0.88f, noiseLevel: 0.003f, seed: 601));

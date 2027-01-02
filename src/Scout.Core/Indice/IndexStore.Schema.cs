@@ -80,7 +80,7 @@ public sealed partial class IndexStore
             """);
     }
 
-    const int CurrentSchemaVersion = 14001;
+    const int CurrentSchemaVersion = 14002;
 
     void MigrateSchema(SqliteConnection db)
     {
@@ -93,7 +93,8 @@ public sealed partial class IndexStore
         // schema markers in sqlite_master (<0.2 ms) so manual schema drift or
         // legacy test fixtures still fall through to the full migration ladder
         // without paying the ~100 ms cost of building ExpectedSchema on normal runs.
-        if(Convert.ToInt64(Scalar(db,null,"PRAGMA user_version")??0L)==CurrentSchemaVersion
+        long stored=Convert.ToInt64(Scalar(db,null,"PRAGMA user_version")??0L);
+        if(stored==CurrentSchemaVersion
             && HasCurrentSchemaMarkers(db))
         {
             foldersAvailable=true;
@@ -110,10 +111,23 @@ public sealed partial class IndexStore
             // These helpers open their own transactions; they compare trigger
             // text first and change nothing when it already matches.
             FileCatalog.MigrateChangeLog(db);
+        }
+        if(stored!=CurrentSchemaVersion)
+        {
+            ReadLargeOfficeOnce(db);
             Execute(db,null,$"PRAGMA user_version={CurrentSchemaVersion}");
         }
         foldersAvailable=HasFolderSchema(db);
     }
+
+    // Until 14002 an Office file over 25 MB was left out for its size, and nothing would look at it again. Only those are
+    // asked for: raising the version of the format would read every document of the computer again.
+    static void ReadLargeOfficeOnce(SqliteConnection db)
+        =>Execute(db,null,$"""
+            UPDATE files SET body_stamp=-1
+            WHERE extension IN ('.docx','.odt','.pptx','.xlsx') AND bytes>{ContentReader.MaxFileBytes} AND bytes<={DocumentKinds.MaxContainerBytes} AND body_stamp=stamp
+              AND path IN (SELECT path FROM catalog_extraction WHERE reason='file_limit')
+            """);
 
     static bool HasCurrentSchemaMarkers(SqliteConnection db)
     {

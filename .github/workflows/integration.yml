@@ -29,23 +29,16 @@ jobs:
         run: |
           dotnet build tests/Scout.Startup.Checks -c Release -v q
           dotnet tool install --global dotnet-trace
-      - name: One --several
+      - name: still glass
         shell: pwsh
         continue-on-error: true
         timeout-minutes: 9
         run: |
+          $env:SCOUT_GLASS_SHOTS = "$env:RUNNER_TEMP/page-turn"
           $exe = Get-ChildItem tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
-          echo "MEASURE One --several"
-          & $exe.FullName --several
-          echo "MEASURE HIDDEN"
-          & $exe.FullName --several --hidden
-      - name: Two --several
-        shell: pwsh
-        continue-on-error: true
-        timeout-minutes: 9
-        run: |
-          $exe = Get-ChildItem tests/Scout.Startup.Checks/bin/Release -Recurse -Filter Scout.Startup.Checks.exe | Select-Object -First 1
-          echo "MEASURE Two --several"
-          & $exe.FullName --several
-          echo "MEASURE HIDDEN"
-          & $exe.FullName --several --hidden
+          & $exe.FullName --still-glass
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: page-turn
+          path: ${{ runner.temp }}/page-turn

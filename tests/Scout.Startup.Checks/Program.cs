@@ -125,11 +125,13 @@ internal static partial class Program
                 if(command.Contains("--storage-surface"))await RunStorageSurfaceChecks(window,root);
                 if(command.Contains("--daily-0135"))await RunDailyUsabilityChecks(window,store,library,root);
                 if(command.Contains("--web-pages")){await RunPinnedPageChecks(window);await RunWebPagesChecks(window);await RunLeftoverWindowChecks(window);}
+                if(command.Contains("--processes"))await RunProcessChecks(window,root);
                 if(command.Contains("--fragile-flows"))await RunFragileFlowChecks(window);
                 if(command.Contains("--shortcuts"))await RunShortcutChecks(window);
                 if(command.Contains("--page-turn"))await RunPageTurnChecks(window);
                 if(command.Contains("--smoothness"))await RunSmoothnessChecks(window,store,library);
                 if(command.Contains("--reopen"))await RunReopenChecks(window);
+                if(command.Contains("--still-glass"))await RunStillGlassChecks(window,store,library);
                 if(command.Contains("--several"))await RunSeveralWindowsChecks(window,command.Contains("--hidden"));
                 if(command.Contains("--graphics-memory"))await RunGraphicsMemoryChecks(window);
                 if(command.Contains("--transitions"))await RunTransitionChecks(window,store,library);
@@ -139,11 +141,13 @@ internal static partial class Program
                 if(command.Contains("--quiet-notices"))await RunQuietNoticeChecks(window);
                 if(command.Contains("--entrance"))await RunEntranceChecks(window);
                 if(command.Contains("--first-run"))await RunFirstRunChecks(window);
-                if(command.Contains("--voice-orders")){await RunLevelChecks(window);await RunVoiceOrderChecks(window);await RunWidgetOrderChecks(window,store,library);}
+                if(command.Contains("--voice-orders")){await RunLevelChecks(window);await RunVoiceOrderChecks(window);await RunWidgetOrderChecks(window,store,library);await RunMeantChecks(window,store,library);}
                 if(command.Contains("--key-bridge"))await RunKeyBridgeChecks(window);
                 if(command.Contains("--incident-ui")||command.Contains("--incident-hidden"))await RunIncidentUiChecks(window,root);
                 if(command.Contains("--quiet-engine"))await RunQuietEngineChecks(window,store,library);
                 if(command.Contains("--quiet-engine"))await RunWindowMemoryChecks(window);
+                if(command.Contains("--seen-documents"))await RunSeenDocumentsChecks(window,root);
+                if(command.Contains("--measures"))await RunMeasureChecks(window);
                 if(command.Contains("--catalog-live"))await RunCatalogLiveChecks(window,store,library,root);
                 if(command.Contains("--watcher-burst"))await RunWatcherBurstChecks(window,root);
                 if(command.Contains("--startup-receipts"))await RunStartupReceiptChecks(root);

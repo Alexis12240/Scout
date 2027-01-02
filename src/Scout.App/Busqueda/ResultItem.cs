@@ -177,7 +177,7 @@ internal sealed partial class ResultItem : System.ComponentModel.INotifyProperty
     internal void RefreshIcon(){if(iconRequested)LoadIcon();}
     async void LoadIcon()
     {
-        try { var custom=OverridePath?.Invoke(Hit.Path);icon=custom is not null?FileIcons.Custom(custom):null;if(icon is null)icon=await FileIcons.GetAsync(Hit.Path); }
+        try { var custom=OverridePath?.Invoke(Hit.Path);icon=custom is not null?FileIcons.Custom(custom):null;if(icon is null)icon=await FileIcons.GetAsync(Hit.Path,Hit.Kind==HitKinds.Folder); }
         catch(Exception error) when(error is System.IO.IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException or System.Runtime.InteropServices.COMException) { icon=null; }
         PropertyChanged?.Invoke(this,new(nameof(Icon)));PropertyChanged?.Invoke(this,new(nameof(FallbackVisibility)));
     }
@@ -208,7 +208,7 @@ internal sealed partial class ResultItem : System.ComponentModel.INotifyProperty
         if(hit.Kind==HitKinds.App)IsRunning=Running?.Invoke(hit.Path)==true;
         if(command is not null&&QuickToggles.ShowsState(command.Id))LoadState(command.Id);
         iconWanted=hit.Kind==HitKinds.App || hit.Kind==HitKinds.File || hit.Kind==HitKinds.Folder;
-        if(iconWanted&&OverridePath?.Invoke(hit.Path) is null&&FileIcons.TryGetCached(hit.Path) is{} cached)
+        if(iconWanted&&OverridePath?.Invoke(hit.Path) is null&&FileIcons.TryGetCached(hit.Path,hit.Kind==HitKinds.Folder) is{} cached)
         {
             icon=cached;
             iconRequested=true;

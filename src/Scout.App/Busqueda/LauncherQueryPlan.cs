@@ -20,7 +20,8 @@ internal sealed record LauncherQueryPlan(
     bool LocalUtility,
     bool Observed,
     bool ShouldUseSemantic = false,
-    AssistantIntent? AssistantIntent = null)
+    AssistantIntent? AssistantIntent = null,
+    bool OwnPlace = false)
 {
     bool Launcher => Mode is not (SearchModes.Semantic or SearchModes.Web);
     bool CalculationSuppressesResults => Calculation.Status is QuickCalculationStatus.Success or QuickCalculationStatus.Invalid;
@@ -32,7 +33,8 @@ internal sealed record LauncherQueryPlan(
     public bool Applications => Launcher && Mode is SearchModes.All or SearchModes.Apps;
     public bool Commands => Launcher && Mode is SearchModes.All or SearchModes.System;
     /// <summary>A completed or invalid calculation answers the query by itself; incomplete typing keeps files visible.</summary>
-    public bool Documents => Launcher && !CalculationSuppressesResults && Mode is SearchModes.All or SearchModes.Files
+    /// <summary>When Scout is asked to open something of its own, there is no file to look for.</summary>
+    public bool Documents => Launcher && !OwnPlace && !CalculationSuppressesResults && Mode is SearchModes.All or SearchModes.Files
         && (Query.Length > 0 || Filter.HasFilters);
     public bool TrailingWeb => Launcher && !CalculationSuppressesResults && Mode == SearchModes.All && Query.Length > 0;
 
@@ -119,6 +121,8 @@ internal sealed record LauncherQueryPlan(
                 isCalculatorExpression: evaluatedQuery && !customEvaluator ? calculation.IsExpression : null,
                 hasSystemIntent: hasSystemIntent,
                 hasScoutIntent: hasScoutIntent);
-        return new(query, filter, selected, settingsQuery, calculation, localUtility, observed, shouldUseSemantic, assistantIntent);
+        bool ownPlace = selected == SearchModes.All && !filter.HasFilters && ScoutPlaces.Find(input) is { Firm: true };
+        shouldUseSemantic &= !ownPlace;
+        return new(query, filter, selected, settingsQuery, calculation, localUtility, observed, shouldUseSemantic, assistantIntent, ownPlace);
     }
 }

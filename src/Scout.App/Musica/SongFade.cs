@@ -42,21 +42,34 @@ internal static class SongFade
         """;
 
     /// <summary>Several pages keep their players outside the document, so the browser is asked for all of them. Ends when the page is
-    /// silent, and what it returns tells later whether it was played again before <paramref name="watch"/> went by.</summary>
-    internal static async Task<Task<bool>> Out(CoreWebView2 core,TimeSpan watch)
+    /// silent. It says whether something was stopped, and later whether it was played again before <paramref name="watch"/> went by.</summary>
+    internal static async Task<(bool Found,Task<bool> Again)> Out(CoreWebView2 core,TimeSpan watch)
     {
         string group="scout-song-fade-"+ ++rounds;
         bool watching=false;
         try
         {
-            string players=Id(await Ask("Runtime.evaluate",new{expression="HTMLMediaElement.prototype",objectGroup=group}),"result");
-            string all=Id(await Ask("Runtime.queryObjects",new{prototypeObjectId=players,objectGroup=group}),"objects");
-            string stopped=Id(await Ask("Runtime.callFunctionOn",new{objectId=all,functionDeclaration=Script,arguments=new[]{new{value=Length.TotalMilliseconds}},awaitPromise=true,objectGroup=group}),"result");
+            // What is in the document is stopped first: asking for the rest makes the browser go through all its memory.
+            string near=Id(await Ask("Runtime.evaluate",new{expression="[...document.querySelectorAll('audio,video')]",objectGroup=group}),"result");
+            var (stopped,found)=await Stop(near);
+            if(!found)(stopped,found)=await Stop(await Everywhere());
             var again=Again(stopped);
             watching=true;
-            return again;
+            return (found,again);
         }
         finally{if(!watching)Release();}
+
+        async Task<string> Everywhere()
+        {
+            string players=Id(await Ask("Runtime.evaluate",new{expression="HTMLMediaElement.prototype",objectGroup=group}),"result");
+            return Id(await Ask("Runtime.queryObjects",new{prototypeObjectId=players,objectGroup=group}),"objects");
+        }
+        async Task<(string Stopped,bool Found)> Stop(string all)
+        {
+            string stopped=Id(await Ask("Runtime.callFunctionOn",new{objectId=all,functionDeclaration=Script,arguments=new[]{new{value=Length.TotalMilliseconds}},awaitPromise=true,objectGroup=group}),"result");
+            using var said=JsonDocument.Parse(await Ask("Runtime.callFunctionOn",new{objectId=stopped,functionDeclaration="function(){return this.length;}",returnByValue=true}));
+            return (stopped,said.RootElement.GetProperty("result").GetProperty("value").GetInt32()>0);
+        }
 
         async Task<bool> Again(string stopped)
         {
