@@ -212,6 +212,10 @@ jobs:
         if: always()
         timeout-minutes: 6
         run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --graphics-memory
+      - name: The glass that does not change is not drawn again, and looks the same
+        if: always()
+        timeout-minutes: 6
+        run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --still-glass
       - name: Every movement is drawn
         if: always()
         timeout-minutes: 6

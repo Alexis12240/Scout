@@ -40,7 +40,7 @@ internal static partial class Program
         if(command.FirstOrDefault()=="--reliability")return RunReliabilityChecks(command);
         if(command.FirstOrDefault()=="--closed-reminders")return RunClosedReminderChecks();
         AllowAnimations(command);
-        if(command.Contains("--graphics-memory"))GraphicsLedger.Open();
+        if(command.Contains("--graphics-memory")||command.Contains("--still-glass"))GraphicsLedger.Open();
         // Select the isolated profile before constructing any WPF Application.
         var root=Path.Combine(Environment.CurrentDirectory,".evaluation","startup-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -131,6 +131,7 @@ internal static partial class Program
                 if(command.Contains("--page-turn"))await RunPageTurnChecks(window);
                 if(command.Contains("--smoothness"))await RunSmoothnessChecks(window,store,library);
                 if(command.Contains("--reopen"))await RunReopenChecks(window);
+                if(command.Contains("--still-glass"))await RunStillGlassChecks(window,store,library);
                 if(command.Contains("--several"))await RunSeveralWindowsChecks(window,command.Contains("--hidden"));
                 if(command.Contains("--graphics-memory"))await RunGraphicsMemoryChecks(window);
                 if(command.Contains("--transitions"))await RunTransitionChecks(window,store,library);

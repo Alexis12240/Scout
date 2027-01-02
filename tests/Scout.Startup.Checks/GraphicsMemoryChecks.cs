@@ -134,7 +134,7 @@ internal static partial class Program
                 form.Paint+=(_,e)=>{int high=form.Height/shades.Length+1;for(int i=0;i<shades.Length;i++)using(var brush=new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(shades[i],shades[i],shades[i])))e.Graphics.FillRectangle(brush,0,i*high,form.Width,high);};
                 var timer=new System.Windows.Forms.Timer{Interval=33};
                 timer.Tick+=(_,_)=>{for(int i=0;i<shades.Length;i++){if(Math.Abs(shades[i]-aims[i])<9)aims[i]=dice.Next(256);shades[i]+=Math.Sign(aims[i]-shades[i])*8;shades[i]=Math.Clamp(shades[i],0,255);}form.Invalidate();};
-                form.Shown+=(_,_)=>{timer.Start();ready.Set();};
+                form.Shown+=(_,_)=>{form.SendToBack();timer.Start();ready.Set();};
                 System.Windows.Forms.Application.Run(form);
             }){IsBackground=true};
             thread.SetApartmentState(ApartmentState.STA);thread.Start();ready.Wait(10000);
