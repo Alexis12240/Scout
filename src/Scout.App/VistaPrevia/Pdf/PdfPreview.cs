@@ -57,7 +57,10 @@ internal sealed class PdfPageItem : INotifyPropertyChanged
 }
 public partial class PreviewView
 {
-    NativeMediaReader? nativePdfPreview;
+    /// <summary>The reader of PDFs that comes with Scout, once it is known to be whole; nothing when it is missing.</summary>
+    Task<NativeMediaReader?> pdfReader=Task.FromResult<NativeMediaReader?>(null);
+    /// <summary>Told once, when the first page of the document is drawn: until then lasts the wait that is felt.</summary>
+    Action? pdfFirstSeen;
     PdfEvidencePage? evidence;
     int? pdfMatchedPage;
     readonly List<PdfPageItem> pdfItems=[];
@@ -135,20 +138,20 @@ public partial class PreviewView
         EnsurePdfCaches();
         ShowSurface(PreviewSurface.Pdf);Note.Text=UiText.Get(UiStrings.LoadingLocalPDF);
         OpenFind(query,(typed,token)=>FindInPdfAsync(hit,query,typed,token));
-        var token=cancellation.Token;long stamp=await PdfStampOf(hit.Path);token.ThrowIfCancellationRequested();
+        var token=cancellation.Token;long asked=System.Diagnostics.Stopwatch.GetTimestamp();
+        // Nothing of this needs the rest, and each one reads the disk: together they take what the slowest takes.
+        var reader=pdfReader=Task.Run(()=>OpenPdfReader(token),token);reader.Observe("pdf-reader");
+        var sizes=ReadPdfGeometryAsync(hit.Path,token);sizes.Observe("pdf-sizes");
+        var place=hit.Media?.Page is int known?Task.FromResult<int?>(known):MediaChannels.IsPdfCoveragePreview(hit.Preview,hit.Media?.Channel)?Task.FromResult<int?>(null):Task.Run(()=>store.IndexedPageOf(hit.Path,hit.Preview,query,token),token);place.Observe("pdf-place");
+        long stamp=await PdfStampOf(hit.Path);token.ThrowIfCancellationRequested();
         pdfPath=hit.Path;pdfStamp=stamp;
-        pdfMatchedPage=hit.Media?.Page??(MediaChannels.IsPdfCoveragePreview(hit.Preview,hit.Media?.Channel)?null:await Task.Run(()=>store.IndexedPageOf(hit.Path,hit.Preview,query,token),token));
+        pdfMatchedPage=await place;double placed=Elapsed();
         token.ThrowIfCancellationRequested();
         if(hit.Media is {Page:int ocrPage,Region:MediaRegion region})evidence=new(ocrPage,region.BitmapWidth,region.BitmapHeight,[new(region.X,region.Y,region.Width,region.Height)],UiText.Get(UiStrings.OCRPage)+ocrPage);
-        var tools=preferences is null?null:await Task.Run(()=>NativeMediaTools.Load(NativeSemanticEngineAdapter.ResolveRuntimePaths(new SemanticEngineOptions(preferences.SemanticBackend,preferences.SemanticDevice,preferences.SemanticNativeDevice,preferences.SemanticNativeRuntimePath,preferences.SemanticNativeModelPath,preferences.SemanticMode),AppContext.BaseDirectory).ModelPath),cancellation.Token);
-        if(tools?.Pdf is not null)
-        {
-            nativePdfPreview=new NativeMediaReader(new MediaOptions(),Environment.ProcessPath!,tools.Ffmpeg,tools.Ffprobe,tools.Pdf);
-            await nativePdfPreview.VerifyPdfTools(cancellation.Token);
-        }
         // Never load Windows.Data.Pdf in the WPF UI process: use CPU-only PDFium,
         // pure managed PdfPig, or the out-of-proc visual worker as last fallback.
-        List<double> geometry=await ReadPdfGeometryAsync(hit.Path,cancellation.Token);
+        List<double> geometry=await sizes;token.ThrowIfCancellationRequested();double sized=Elapsed();
+        double Elapsed()=>System.Diagnostics.Stopwatch.GetElapsedTime(asked).TotalMilliseconds;
         foreach(double aspect in geometry)pdfItems.Add(new(){Number=pdfItems.Count+1,Aspect=aspect});
         PdfPages.ItemsSource=pdfItems;PdfThumbnails.ItemsSource=pdfItems;
         ShowFact(Counted(pdfItems.Count,UiStrings.PreviewOnePage,UiStrings.PreviewPages));
@@ -165,6 +168,8 @@ public partial class PreviewView
         double fraction=pdfMatchedPage is not null||saved?.Stamp!=pdfStamp?0:saved?.Fraction??0;
         JumpPdf(target,fraction);
         Note.Text=UiText.Get(UiStrings.DocumentViewScrollRead);
+        bool bundled=await reader is not null;double opened=Elapsed();
+        pdfFirstSeen=()=>PerformanceLog.Add("pdf-page",bundled?"reader":"worker",Elapsed(),null,("place",placed),("sizes",sized),("reader",opened),("pages",pdfItems.Count));
         await RenderVisiblePdf();
         // Text matching can inspect hundreds of pages. Never block the first raster on it.
         double initialOffset=pdfViewer?.VerticalOffset??0;int movesBefore=moves;
@@ -188,6 +193,14 @@ public partial class PreviewView
         pdfKeepsPlace=moves!=movesBefore&&Math.Abs((pdfViewer?.VerticalOffset??0)-initialOffset)>=1;
         // Another word may have been written while the document was opening.
         SearchDocument(find.Term);
+    }
+    async Task<NativeMediaReader?> OpenPdfReader(System.Threading.CancellationToken token)
+    {
+        if(preferences is null)return null;
+        var tools=NativeMediaTools.Load(NativeSemanticEngineAdapter.ResolveRuntimePaths(new SemanticEngineOptions(preferences.SemanticBackend,preferences.SemanticDevice,preferences.SemanticNativeDevice,preferences.SemanticNativeRuntimePath,preferences.SemanticNativeModelPath,preferences.SemanticMode),AppContext.BaseDirectory).ModelPath);
+        if(tools?.Pdf is null)return null;
+        var reader=new NativeMediaReader(new MediaOptions(),Environment.ProcessPath!,tools.Ffmpeg,tools.Ffprobe,tools.Pdf);
+        await reader.VerifyPdfTools(token).ConfigureAwait(false);return reader;
     }
     /// <summary>The page that the index says is read first, and alone. Only when the passage is not in it are the others read.</summary>
     static PdfEvidencePage LocatePdfPassage(string path,string fragment,string query,int? page,bool guessed,System.Threading.CancellationToken token)
@@ -310,46 +323,41 @@ public partial class PreviewView
         if(isThumb&&thumbBitmapCache!.TryGet(index,out var cachedThumb))return cachedThumb;
         if(!isThumb&&pageBitmapCache!.TryGet((index,width),out var cachedPage))return cachedPage;
 
-        BitmapSource decoded;
-        if(nativePdfPreview is not null)
-        {
-            string work=Path.Combine(Path.GetTempPath(),"Scout-pdf-preview-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(work);
-            try
-            {
-                if(await PdfStampOf(pdfPath)!=pdfStamp)throw new IOException(UiText.Get(UiStrings.PDFChangedReopenPreview));
-                var reader=nativePdfPreview;
-                var rendering=reader.RenderPdfPage(pdfPath,index,work,pdfItems.Count,cancellation.Token,(int)width,preview:true,aspect:pdfItems[index].Aspect);pdfPhysicalRenders.Add(rendering);
-                try{await rendering;}finally{pdfPhysicalRenders.Remove(rendering);}
-                byte[] png=await File.ReadAllBytesAsync(Path.Combine(work,"image.png"),cancellation.Token);
-                if(await PdfStampOf(pdfPath)!=pdfStamp)throw new IOException(UiText.Get(UiStrings.PDFChangedDuringPreview));
-                decoded=await Task.Run(()=>{using var input=new MemoryStream(png);var image=new BitmapImage();image.BeginInit();image.CacheOption=BitmapCacheOption.OnLoad;image.StreamSource=input;image.EndInit();image.Freeze();return (BitmapSource)image;},cancellation.Token);
-            }
-            finally{try{File.Delete(Path.Combine(work,"image.png"));Directory.Delete(work);}catch(IOException){}catch(UnauthorizedAccessException){}}
-        }
-        else
-        {
-            // Windows' PDF codec must not share a Direct3D device lifetime with
-            // WPF. Run the fallback in the existing supervised visual worker too.
-            string isolated=Path.Combine(Path.GetTempPath(),"Scout-pdf-preview-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(isolated);
-            try
-            {
-                var reader=new NativeMediaReader(new MediaOptions(),Environment.ProcessPath!,new MediaArtifact(),new MediaArtifact());
-                if(await PdfStampOf(pdfPath)!=pdfStamp)throw new IOException(UiText.Get(UiStrings.PdfChanged));
-                var rendering=reader.RenderWindowsPdfPreview(pdfPath,index,isolated,(int)width,cancellation.Token);pdfPhysicalRenders.Add(rendering);
-                try{await rendering;}finally{pdfPhysicalRenders.Remove(rendering);}
-                byte[] png=await File.ReadAllBytesAsync(Path.Combine(isolated,"image.png"),cancellation.Token);
-                if(await PdfStampOf(pdfPath)!=pdfStamp)throw new IOException(UiText.Get(UiStrings.PdfChanged));
-                decoded=await Task.Run(()=>{using var input=new MemoryStream(png);var image=new BitmapImage();image.BeginInit();image.CacheOption=BitmapCacheOption.OnLoad;image.StreamSource=input;image.EndInit();image.Freeze();return (BitmapSource)image;},cancellation.Token);
-            }
-            finally
-            {
-                foreach(string name in new[]{"request.json","response.json","image.png"})try{File.Delete(Path.Combine(isolated,name));}catch(IOException){}catch(UnauthorizedAccessException){}
-                try{Directory.Delete(isolated);}catch(IOException){}catch(UnauthorizedAccessException){}
-            }
-        }
+        BitmapSource decoded;var token=cancellation.Token;string path=pdfPath;double aspect=pdfItems[index].Aspect;
+        var bundledReader=await pdfReader;token.ThrowIfCancellationRequested();
+        var rendering=DrawAsync(bundledReader);pdfPhysicalRenders.Add(rendering);
+        try{decoded=await rendering;}finally{pdfPhysicalRenders.Remove(rendering);}
+        // Another document may be there by now, with pages of the same number.
+        token.ThrowIfCancellationRequested();
         if(isThumb)thumbBitmapCache!.Put(index,decoded);
         else pageBitmapCache!.Put((index,width),decoded);
         return decoded;
+
+        async Task<BitmapSource> DrawAsync(NativeMediaReader? bundled)
+        {
+            if(await PdfStampOf(path)!=pdfStamp)throw new IOException(UiText.Get(UiStrings.PDFChangedReopenPreview));
+            BitmapSource page;
+            if(bundled is null)
+            {
+                // Windows' PDF codec must not share a Direct3D device lifetime with
+                // WPF. Run the fallback in the supervised visual worker too.
+                var reader=new NativeMediaReader(new MediaOptions(),Environment.ProcessPath!,new MediaArtifact(),new MediaArtifact());
+                var(reply,data)=await reader.DrawWindowsPdfPage(path,index,(int)width,token);
+                page=await Task.Run(()=>PdfRaster.FromWorker(reply,data),token);
+            }
+            else
+            {
+                string work=Path.Combine(Path.GetTempPath(),"Scout-pdf-preview-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(work);
+                try
+                {
+                    string drawn=await bundled.DrawPdfPage(path,index,work,(int)width,aspect,token);
+                    page=await Task.Run(()=>PdfRaster.ReadPpm(drawn,bundled.MaxPixels),token);
+                }
+                finally{try{Directory.Delete(work,true);}catch(IOException){}catch(UnauthorizedAccessException){}}
+            }
+            if(await PdfStampOf(path)!=pdfStamp)throw new IOException(UiText.Get(UiStrings.PDFChangedDuringPreview));
+            return page;
+        }
     }
     async Task RenderVisiblePdf()
     {
@@ -387,6 +395,7 @@ public partial class PreviewView
                     var bitmap=await asked;
                     if(cancellation.IsCancellationRequested||generation!=pdfGeneration)return;
                     item.Image=bitmap;item.RenderWidth=renderWidth;item.Error=null;ShowPdfMatches(item);
+                    pdfFirstSeen?.Invoke();pdfFirstSeen=null;
                 }
                 catch(OperationCanceledException){}
                 catch(Exception ex)
@@ -477,7 +486,7 @@ public partial class PreviewView
             try{double fraction=PdfFraction(pageIndex);preferences.PdfPositions.Remove(pdfPath);preferences.PdfPositions[pdfPath]=new(pdfStamp,pageIndex,Math.Clamp(fraction,0,.99),zoom,sidebar,pdfItems.Count,DateTime.UtcNow);while(preferences.PdfPositions.Count>100)preferences.PdfPositions.Remove(preferences.PdfPositions.Keys.First());preferences.Save();}
             catch(Exception error){FailureLog.RecordTolerated(error,"pdf-position-save");}
         }
-        ForgetPdfMatches();evidence=null;pdfMatchedPage=null;pdfJumpRevision++;pdfRenderTimer.Stop();pdfSizeTimer.Stop();pdfSmooth?.Dispose();pdfSmooth=null;pdfGeneration++;nativePdfPreview=null;
+        ForgetPdfMatches();evidence=null;pdfMatchedPage=null;pdfJumpRevision++;pdfRenderTimer.Stop();pdfSizeTimer.Stop();pdfSmooth?.Dispose();pdfSmooth=null;pdfGeneration++;pdfReader=Task.FromResult<NativeMediaReader?>(null);pdfFirstSeen=null;
         pageBitmapCache?.Clear();thumbBitmapCache?.Clear();
         foreach(var page in pdfItems){page.Image=null;page.Thumbnail=null;}PdfPages.ItemsSource=null;PdfThumbnails.ItemsSource=null;PdfBookmarks.ItemsSource=null;pdfItems.Clear();pageOffsets=[];
     }
