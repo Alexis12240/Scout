@@ -21,7 +21,7 @@ internal static partial class Program
 
     /// <summary>How long a PDF takes to be seen, from asking for it to having its first page drawn, with the real view and the two
     /// real readers: the one that comes with Scout and the one that is left when that one is missing.</summary>
-    static async Task RunPdfSpeedChecks(Scout.MainWindow owner,IndexStore store,string root)
+    static async Task RunPdfSpeedChecks(Scout.MainWindow owner,IndexStore store,string library,string root)
     {
         string tools=await PdfReader(Path.Combine(root,"lector"));
         var pdfium=new RuntimeProvisioner(Path.Combine(root,"runtimes"));
@@ -31,9 +31,10 @@ internal static partial class Program
         Environment.SetEnvironmentVariable("SCOUT_PDFIUM_DIR",pdfium.PdfiumDirectory);Scout.PdfiumNative.ResetProbe();
         Check(Scout.PdfiumNative.IsAvailable,"PDF speed: the sizes of the pages are read with the real reader");
 
-        string folder=Path.Combine(root,"pdf-rapidos");Directory.CreateDirectory(folder);
+        string folder=Path.Combine(library,"pdf-rapidos");Directory.CreateDirectory(folder);
         string text=Path.Combine(folder,"texto.pdf"),scanned=Path.Combine(folder,"escaneado.pdf");
         TextPdf(text,120);ScannedPdf(scanned,6);
+        await store.UpdatePathsAsync([text,scanned],[library]);
 
         var times=new Dictionary<string,List<double>>();
         foreach(bool bundled in new[]{true,false})
@@ -50,11 +51,16 @@ internal static partial class Program
                         var hit=new Hit(Path.GetFileName(file),file,"","","Archivo");
                         var clock=Stopwatch.StartNew();var loading=(Task)Call(preview,"Load",hit,store,"")!;
                         double seen=0;
-                        while(seen==0&&clock.Elapsed<TimeSpan.FromSeconds(40))
+                        while(seen==0&&!loading.IsFaulted&&clock.Elapsed<TimeSpan.FromSeconds(40))
                         {
                             await Task.Delay(5);
                             var items=(System.Collections.IList)Get(preview,"pdfItems")!;
                             if(items.Count>0&&items[0]!.GetType().GetProperty("Image")!.GetValue(items[0]) is BitmapSource)seen=clock.Elapsed.TotalMilliseconds;
+                        }
+                        if(seen==0)
+                        {
+                            var left=(System.Collections.IList)Get(preview,"pdfItems")!;
+                            Console.WriteLine($"PDF not seen: {loading.Status}, {loading.Exception?.GetBaseException()}, {left.Count} pages, {(left.Count>0?left[0]!.GetType().GetProperty("Error")!.GetValue(left[0]):"")}, {((System.Windows.Controls.TextBlock)preview.FindName("Note")).Text}");
                         }
                         Check(seen>0,$"PDF speed: {kind}: the first page is seen");
                         await loading.WaitAsync(TimeSpan.FromSeconds(40));
