@@ -457,12 +457,12 @@ Alexis probó la 75c2706 y a ratos se quedaba detenida. Su informe, con batería
 
 Alexis dictó «pausa» varias veces con música y falló. Sale de `feature/cristal-version-2`. Que Scout creyera que no sonaba nada va aparte, en `feature/cristal-pausa-que-para`.
 
-- **No dejaba de escuchar:** la música contaba como voz, así que nunca había silencio. Al dictado se le quita ahora lo que suena en Windows, igual que a «Hey Scout» (`AudioCaptureService`). Con seis voces artificiales, diez órdenes y la canción bajada al 15 %, no terminaba en 44 o 45 de 60. Quitándola termina en las 60 si la canción suena más baja que la voz (mediana de 1,6 y 3,2 s) y en 46 si suena más alta (5,9 s); para las otras 14 está lo de las palabras nuevas, sin medir con música.
+- **No dejaba de escuchar:** la música contaba como voz, así que nunca había silencio. Al dictado se le quita ahora lo que suena en Windows, igual que a «Hey Scout» (`AudioCaptureService`). Con seis voces artificiales, diez órdenes y la canción bajada al 15 %, no terminaba en 44 o 45 de 60. Quitándola termina en las 60 si la canción suena más baja que la voz (mediana de 1,6 y 3,2 s) y en 46 si suena más alta (5,9 s); para las otras 14 están las palabras nuevas: con ellas termina 2,2 s después de una orden y 4,2 de una búsqueda, sin cortar ninguna. En 10 de 60 no se escribe nada y termina a los 10 s.
 - También se entiende algo mejor. Palabras mal de Cohere, con la canción más baja, algo más baja y más alta que la voz: de 15, 21 y 31 % a 14, 18 y 27. TinyASR: de 29, 36 y 42 a 28, 31 y 39. Sin música, igual.
 - **Lo que no sale de la computadora** (televisión, otra bocina) no se puede quitar: si no hay palabras nuevas durante la pausa y 1,3 a 2,2 s más, termina (`VoiceOrders.OutOfWords`), y a los 10 s si nunca se escribió nada. Nunca con las teclas pulsadas.
 - **La orden se hacía dos veces** al pulsar Enter mientras Scout escuchaba: una con Enter y otra al terminar. Enter deja de escuchar y hace lo escrito.
 - **Sin nada escrito y con el modelo grande cargando** se decía «no te oí». Ahora se le espera hasta 12 s, si hubo voz.
-- **Queda:** el modelo grande tarda entre 8 y 24 s en cargar en la laptop; casi todo es leer su archivo de 2,3 GB.
+- **Carga del modelo grande** (`feature/cristal-carga-agil`): entre 8 y 24 s en la laptop. llama.cpp lee su archivo de 2,1 GB de 4 en 4 KB. Scout lo lee antes en trozos de 4 MB (`CarefulHearing.ReadAhead`) y Windows se lo da ya leído. Con el archivo fuera de la memoria, en cuatro discos de GitHub: de 38 a 5 s, de 65 a 11, de 90 a 6 y de más de 120 a 9. Falta la laptop: «careful-stages» dice ahora también la parte de texto (t) y la lectura (d).
 - En las pruebas donde la voz es lo que suena por el cable, `AudioCaptureService(keepPlayback: true)`.
 
 ### Repaso de todas las transiciones (29 de diciembre): en `feature/cristal-transiciones`, sin unir y sin verse en la laptop

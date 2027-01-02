@@ -125,6 +125,15 @@ internal static partial class Program
         // One of these machines took 1.3 s and another more than 2.5: a computer that slow does without it.
         await using(var hurried=new CarefulHearing(()=>store){Patience=TimeSpan.FromMilliseconds(20)})
             Check(!await hurried.PrepareAsync(default)&&!hurried.Ready&&hurried.ProcessId is null&&await hurried.HearAsync(voice[..48000],default) is null,"careful hearing: where it cannot answer in time, it is unloaded and nobody waits for it");
+        // As on the first dictation of the day, with the file out of memory: the engine reads it in such small pieces that it took 40 to 90 s here.
+        string large=store.PathOf(ModelCatalog.CarefulHearing);
+        using(File.OpenHandle(large,FileMode.Open,FileAccess.Read,FileShare.Read,(FileOptions)0x20000000)){} // Opened without cache, Windows lets go of what it kept of it.
+        await using(var cold=new CarefulHearing(()=>store){Patience=TimeSpan.FromSeconds(20)})
+        {
+            clock.Restart();Check(await cold.PrepareAsync(default),"careful hearing: it starts with its file out of memory");
+            double took=clock.Elapsed.TotalSeconds;Console.WriteLine($"careful hearing: loaded in {took:0.0}s with its file out of memory");
+            Check(took<25,$"careful hearing: and soon, because it is read ahead ({took:0.0} s)");
+        }
         // Loaded in case somebody speaks, and nobody does: its memory comes back soon, also if Scout comes out again meanwhile.
         await using(var ahead=new CarefulHearing(()=>store){Patience=TimeSpan.FromSeconds(20),UnusedAhead=TimeSpan.FromSeconds(4)})
         {

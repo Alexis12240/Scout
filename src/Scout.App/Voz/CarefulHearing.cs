@@ -280,9 +280,50 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
     async Task StartAsync(ModelStore store, CancellationToken token)
     {
         var loading = Stopwatch.StartNew();
-        // For the report, by when each thing was done: unpacked, card chosen, begun, read, listening (h) and first answer.
+        // For the report, by when each thing was done: unpacked, card chosen, begun, its text part (t), read, listening (h) and first answer; and when it was all read ahead from the disk (d).
         var stages = new StringBuilder();
         void Stage(string name) { lock (stages) stages.Append(name).Append(loading.ElapsedMilliseconds).Append('-'); }
+        using var failed = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var reading = Task.Run(() => { ReadAhead(store.PathOf(ModelCatalog.CarefulHearing), failed.Token); Stage("d"); }, CancellationToken.None);
+        try
+        {
+            await StartAsync(store, loading, stages, Stage, token).ConfigureAwait(false);
+        }
+        finally
+        {
+            failed.Cancel();
+            await reading.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>llama.cpp reads the large file 4 KB at a time, and with the file out of memory that takes ten times what the disk needs.
+    /// This reads it before, in large pieces that nobody keeps: Windows has it at hand for a while, in memory that it gives
+    /// to whoever asks for it.</summary>
+    internal static void ReadAhead(string path, CancellationToken token)
+    {
+        try
+        {
+            using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            long length = RandomAccess.GetLength(file), next = 0;
+            void Read()
+            {
+                byte[] piece = GC.AllocateUninitializedArray<byte>(4 << 20);
+                for (long at; !token.IsCancellationRequested && (at = Interlocked.Add(ref next, piece.Length) - piece.Length) < length;)
+                {
+                    RandomAccess.Read(file, piece, at);
+                }
+            }
+
+            Parallel.Invoke(Read, Read);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or AggregateException)
+        {
+            // The engine reads it by itself, and says what is wrong if it cannot.
+        }
+    }
+
+    async Task StartAsync(ModelStore store, Stopwatch loading, StringBuilder stages, Action<string> Stage, CancellationToken token)
+    {
         string folder = Unpack(store, token);
         Stage("u");
         string chosen = Device = device ?? (fastest ??= await FastestDeviceAsync(folder, token).ConfigureAwait(false));
@@ -322,6 +363,7 @@ internal sealed class CarefulHearing(Func<ModelStore> models, string? device = n
         server = new OwnedLlamaProcess(start, line =>
         {
             if (line.Contains("loading model", StringComparison.Ordinal)) Stage("b");
+            else if (line.Contains("threadpool init", StringComparison.Ordinal)) Stage("t");
             else if (line.Contains("loaded multimodal", StringComparison.Ordinal)) Stage("r");
         }, MemoryLimitBytes, CpuPercent);
         server.Yield();
