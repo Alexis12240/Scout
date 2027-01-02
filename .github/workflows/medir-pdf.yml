@@ -1,0 +1,21 @@
+name: Medir PDF
+on:
+  push:
+    branches: [ feature/cristal-medir-pdf ]
+permissions:
+  contents: read
+jobs:
+  medir:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - run: dotnet run --project tests/Scout.Startup.Checks -c Release -- --pdf-speed
+      - if: always()
+        run: dotnet run --no-build --project tests/Scout.Startup.Checks -c Release -- --pdf-speed
