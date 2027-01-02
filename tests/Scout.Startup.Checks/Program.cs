@@ -131,6 +131,7 @@ internal static partial class Program
                 if(command.Contains("--page-turn"))await RunPageTurnChecks(window);
                 if(command.Contains("--smoothness"))await RunSmoothnessChecks(window,store,library);
                 if(command.Contains("--reopen"))await RunReopenChecks(window);
+                if(command.Contains("--still-glass"))await RunStillGlassChecks(window,store,library);
                 if(command.Contains("--several"))await RunSeveralWindowsChecks(window,command.Contains("--hidden"));
                 if(command.Contains("--graphics-memory"))await RunGraphicsMemoryChecks(window);
                 if(command.Contains("--transitions"))await RunTransitionChecks(window,store,library);
