@@ -76,12 +76,12 @@ internal static partial class Program
             // Something of the page may change between two pictures, such as the mascot, so each one is next to the other. Both are never
             // the same number: kept, it is rounded once more.
             System.Drawing.Bitmap? drawn=null;int apart=int.MaxValue,all=0;
-            for(int turn=0;turn<3&&apart>all/2000;turn++)
+            for(int turn=0;turn<8;turn++)
             {
                 drawn?.Dispose();
-                Keep(false);await Task.Delay(900);drawn=Shoot(scene+" drawn each time");
+                Keep(false);await Task.Delay(900);{var l=Get(window,"panelLegibility")!;Console.WriteLine($"INFO still {scene} turn {turn} before: levels {string.Join("/",((double[])Get(l,"levels")!).Select(v=>v.ToString("F0")))}");}drawn=Shoot(scene+" drawn each time");
                 Keep(true);await Task.Delay(900);using var kept=Shoot(scene+" kept");
-                all=drawn.Width*drawn.Height;apart=Apart(drawn,kept);
+                all=drawn.Width*drawn.Height;apart=Apart(drawn,kept);var l=Get(window,"panelLegibility")!;Console.WriteLine($"INFO still {scene} turn {turn}: apart {apart}, levels {string.Join("/",((double[])Get(l,"levels")!).Select(v=>v.ToString("F0")))} aims {string.Join("/",((double[])Get(l,"targetLevels")!).Select(v=>v.ToString("F0")))} settled {Get(l,"Settled")}");
             }
             Check(apart<=all/2000,$"still glass: {scene}, kept it is the same glass point for point ({apart} of {all} are not)");
             foreach(var lens in lenses)lens.Opacity=0;
