@@ -76,18 +76,26 @@ internal static partial class Program
             // Something of the page may change between two pictures, such as the mascot, so each one is next to the other. Both are never
             // the same number: kept, it is rounded once more.
             System.Drawing.Bitmap? drawn=null;int apart=int.MaxValue,all=0;
-            for(int turn=0;turn<8;turn++)
+            for(int turn=0;turn<3&&apart>all/2000;turn++)
             {
                 drawn?.Dispose();
-                Keep(false);await Task.Delay(900);{var l=Get(window,"panelLegibility")!;Console.WriteLine($"INFO still {scene} turn {turn} before: levels {string.Join("/",((double[])Get(l,"levels")!).Select(v=>v.ToString("F0")))}");}drawn=Shoot(scene+" drawn each time");
+                Keep(false);await Task.Delay(900);drawn=Shoot(scene+" drawn each time");
                 Keep(true);await Task.Delay(900);using var kept=Shoot(scene+" kept");
-                all=drawn.Width*drawn.Height;apart=Apart(drawn,kept);var m=Get(window,"panelLegibility")!;Console.WriteLine($"INFO still {scene} turn {turn}: apart {apart}, levels {string.Join("/",((double[])Get(m,"levels")!).Select(v=>v.ToString("F0")))} aims {string.Join("/",((double[])Get(m,"targetLevels")!).Select(v=>v.ToString("F0")))}");
+                all=drawn.Width*drawn.Height;apart=Apart(drawn,kept);
             }
             Check(apart<=all/2000,$"still glass: {scene}, kept it is the same glass point for point ({apart} of {all} are not)");
             foreach(var lens in lenses)lens.Opacity=0;
             await Task.Delay(300);using(var bare=Shoot(scene+" bare")){int gone=Apart(drawn!,bare);Check(gone>all/5,$"still glass: {scene}, the pictures are of the glass ({gone} points change without it)");}
             foreach(var lens in lenses)lens.Opacity=1;
             drawn!.Dispose();
+            // Another desktop behind while it is kept: the glass has to be that of the new one.
+            Keep(true);await Task.Delay(900);using(var old=Shoot(scene+" kept, old desktop"))
+            {
+                behind.Change();await Task.Delay(900);using var fresh=Shoot(scene+" kept, new desktop");
+                Keep(false);await Task.Delay(900);using var right=Shoot(scene+" drawn each time, new desktop");
+                int changed=Apart(old,fresh),late=Apart(fresh,right);
+                Check(changed>all/5&&late<=all/2000,$"still glass: {scene}, kept it follows the desktop behind ({changed} points change with it, {late} are late)");
+            }
         }
         try
         {
@@ -118,6 +126,8 @@ internal static partial class Program
     sealed class StillDesktop:IDisposable
     {
         System.Windows.Forms.Form? form;
+        int seed=7;
+        internal void Change(){seed++;form?.BeginInvoke(form.Invalidate);}
         internal StillDesktop()
         {
             var ready=new ManualResetEventSlim();
@@ -126,7 +136,7 @@ internal static partial class Program
                 form=new Quiet{FormBorderStyle=System.Windows.Forms.FormBorderStyle.None,ShowInTaskbar=false,StartPosition=System.Windows.Forms.FormStartPosition.Manual,Bounds=System.Windows.Forms.SystemInformation.VirtualScreen};
                 form.Paint+=(_,e)=>
                 {
-                    var dice=new Random(7);
+                    var dice=new Random(seed);
                     for(int x=0;x<form.Width;x+=40)for(int y=0;y<form.Height;y+=40)using(var brush=new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(dice.Next(256),dice.Next(256),dice.Next(256))))e.Graphics.FillRectangle(brush,x,y,40,40);
                 };
                 form.Shown+=(_,_)=>{form.SendToBack();ready.Set();};
