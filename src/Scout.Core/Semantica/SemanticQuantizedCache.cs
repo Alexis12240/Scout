@@ -3,7 +3,6 @@ using System.IO.MemoryMappedFiles;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
-using Microsoft.Data.Sqlite;
 
 namespace Scout.Core;
 
@@ -252,66 +251,75 @@ internal sealed class SemanticQuantizedCache
         }
     }
 
+    /// <summary>Receives the vectors of several readers at once. Each batch takes its own place in the file.</summary>
+    internal sealed class VectorWriter(Microsoft.Win32.SafeHandles.SafeFileHandle file, long start, int dimension, int capacity)
+    {
+        internal readonly int[] Documents = new int[capacity], Ordinals = new int[capacity];
+        internal readonly float[] Scales = new float[capacity];
+        int count;
+        internal int Count => count;
+        internal void Restart() => count = 0;
+        internal Batch NewBatch() => new(this);
+
+        internal sealed class Batch(VectorWriter writer)
+        {
+            const int Rows = 256;
+            readonly sbyte[] vectors = new sbyte[checked(Rows * writer.Dimension)];
+            readonly int[] documents = new int[Rows], ordinals = new int[Rows];
+            readonly float[] scales = new float[Rows];
+            int rows;
+
+            internal void Add(ReadOnlySpan<float> vector, int document, int ordinal)
+            {
+                scales[rows] = QuantizeVector(vector, vectors.AsSpan(rows * writer.Dimension, writer.Dimension));
+                documents[rows] = document;
+                ordinals[rows] = ordinal;
+                if (++rows == Rows) Flush();
+            }
+
+            internal void Flush()
+            {
+                if (rows == 0) return;
+                int first = Interlocked.Add(ref writer.count, rows) - rows;
+                if (first + rows > writer.Documents.Length) throw new InvalidOperationException("La copia reducida excede su reserva.");
+                RandomAccess.Write(writer.File, MemoryMarshal.AsBytes(vectors.AsSpan(0, rows * writer.Dimension)), writer.Start + (long)first * writer.Dimension);
+                documents.AsSpan(0, rows).CopyTo(writer.Documents.AsSpan(first));
+                ordinals.AsSpan(0, rows).CopyTo(writer.Ordinals.AsSpan(first));
+                scales.AsSpan(0, rows).CopyTo(writer.Scales.AsSpan(first));
+                rows = 0;
+            }
+        }
+
+        int Dimension => dimension;
+        long Start => start;
+        Microsoft.Win32.SafeHandles.SafeFileHandle File => file;
+    }
+
+    /// <param name="capacity">The most vectors there can be: those of another dimension are not written.</param>
     public static Header? TryBuild(
-        SqliteConnection db,
-        SqliteTransaction transaction,
         string cachePath,
         string identity,
         long revision,
         string profile,
         int dimension,
-        int expectedDocCount,
-        long expectedVectorCount,
+        DocumentMeta[] docs,
+        int capacity,
+        Action<VectorWriter> fill,
         CancellationToken token)
     {
-        if (expectedDocCount <= 0 || expectedVectorCount <= 0 || expectedVectorCount > int.MaxValue || dimension <= 0)
+        int docCount = docs.Length;
+        if (docCount == 0 || capacity <= 0 || dimension <= 0)
         {
             return null;
         }
 
+        RemoveAbandoned(cachePath);
         string tempPath = $"{cachePath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
         try
         {
-            using var command = db.CreateCommand();
-            command.Transaction = transaction;
-            using var cancel = token.Register(command.Cancel);
-
-            var docs = new DocumentMeta[expectedDocCount];
-            var index = new Dictionary<string, int>(expectedDocCount, StringComparer.Ordinal);
-            Dictionary<string, int>? aliases = null;
-
-            command.CommandText = "SELECT path, root FROM semantic_documents WHERE profile=$profile";
-            command.Parameters.AddWithValue("$profile", profile);
-            int docCount = 0;
-            using (var rows = command.ExecuteReader())
-            {
-                while (rows.Read())
-                {
-                    token.ThrowIfCancellationRequested();
-                    if (docCount >= docs.Length)
-                    {
-                        Array.Resize(ref docs, Math.Max(docs.Length * 2, docCount + 1));
-                    }
-                    string path = rows.GetString(0);
-                    string root = rows.GetString(1);
-                    docs[docCount] = new DocumentMeta(path, root);
-                    index[path] = docCount;
-                    docCount++;
-                }
-            }
-            if (docCount == 0)
-            {
-                return null;
-            }
-
             byte[] identityBytes = Encoding.UTF8.GetBytes(identity);
             byte[] profileBytes = Encoding.UTF8.GetBytes(profile);
             long docsOffset = Align16(FixedHeaderBytes + identityBytes.Length + profileBytes.Length);
-
-            int maxRows = (int)expectedVectorCount;
-            var docIndices = new int[maxRows];
-            var ordinals = new int[maxRows];
-            var scales = new float[maxRows];
 
             using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 65536))
             {
@@ -324,52 +332,13 @@ internal sealed class SemanticQuantizedCache
                 long vectorsOffset = Align16(fs.Position);
                 WritePadding(fs, vectorsOffset - fs.Position);
 
-                command.CommandText = "SELECT c.path, c.ordinal, c.vector FROM semantic_documents d JOIN semantic_chunks c ON c.path COLLATE NOCASE = d.path WHERE d.profile=$profile AND length(c.vector)=$bytes";
-                command.Parameters.AddWithValue("$bytes", checked(dimension * sizeof(float)));
-
-                int expectedBytes = checked(dimension * sizeof(float));
-                var quantizedBuf = new sbyte[dimension];
-                var quantizedBytes = MemoryMarshal.AsBytes(quantizedBuf.AsSpan());
-                int actualRows = 0;
-
-                using (var rows = command.ExecuteReader())
-                {
-                    while (rows.Read())
-                    {
-                        token.ThrowIfCancellationRequested();
-                        string path = rows.GetString(0);
-                        if (!index.TryGetValue(path, out int docIdx))
-                        {
-                            aliases ??= BuildAsciiAliasMap(index);
-                            if (!aliases.TryGetValue(path, out docIdx))
-                            {
-                                continue;
-                            }
-                        }
-
-                        var rawBytes = (byte[])rows.GetValue(2);
-                        if (rawBytes.Length != expectedBytes)
-                        {
-                            continue;
-                        }
-
-                        if (actualRows >= docIndices.Length)
-                        {
-                            int nextCap = Math.Max(docIndices.Length * 2, actualRows + 1);
-                            Array.Resize(ref docIndices, nextCap);
-                            Array.Resize(ref ordinals, nextCap);
-                            Array.Resize(ref scales, nextCap);
-                        }
-
-                        var vecSpan = MemoryMarshal.Cast<byte, float>(rawBytes.AsSpan());
-                        float scale = QuantizeVector(vecSpan, quantizedBuf);
-                        docIndices[actualRows] = docIdx;
-                        ordinals[actualRows] = rows.GetInt32(1);
-                        scales[actualRows] = scale;
-                        fs.Write(quantizedBytes);
-                        actualRows++;
-                    }
-                }
+                fs.Flush();
+                var written = new VectorWriter(fs.SafeFileHandle, vectorsOffset, dimension, capacity);
+                fill(written);
+                int actualRows = written.Count;
+                int[] docIndices = written.Documents, ordinals = written.Ordinals;
+                float[] scales = written.Scales;
+                fs.Seek(vectorsOffset + (long)actualRows * dimension, SeekOrigin.Begin);
 
                 long docIndicesOffset = Align16(fs.Position);
                 WritePadding(fs, docIndicesOffset - fs.Position);
@@ -383,6 +352,7 @@ internal sealed class SemanticQuantizedCache
 
                 fs.Write(TrailerMagic);
                 long totalBytes = fs.Position;
+                fs.SetLength(totalBytes);
 
                 // Patch header at offset 0.
                 fs.Seek(0, SeekOrigin.Begin);
@@ -422,7 +392,7 @@ internal sealed class SemanticQuantizedCache
                     scalesOffset,
                     totalBytes)
                 {
-                    CachedDocuments = docCount == docs.Length ? docs : docs[..docCount]
+                    CachedDocuments = docs
                 };
 
                 fs.Dispose();
@@ -733,32 +703,19 @@ internal sealed class SemanticQuantizedCache
         }
     }
 
-    static Dictionary<string, int> BuildAsciiAliasMap(Dictionary<string, int> exact)
+    /// <summary>What a Scout that was closed by force left half written, as large as the copy itself.</summary>
+    static void RemoveAbandoned(string cachePath)
     {
-        var map = new Dictionary<string, int>(exact.Count, AsciiPathComparer.Instance);
-        foreach (var pair in exact)
+        try
         {
-            map.TryAdd(pair.Key, pair.Value);
+            string full = Path.GetFullPath(cachePath);
+            foreach (string left in Directory.EnumerateFiles(Path.GetDirectoryName(full)!, Path.GetFileName(full) + ".*.tmp"))
+            {
+                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(left) > TimeSpan.FromHours(1)) CleanupTemp(left);
+            }
         }
-        return map;
-    }
-
-    sealed class AsciiPathComparer : IEqualityComparer<string>
-    {
-        public static readonly AsciiPathComparer Instance = new();
-        static char Fold(char c) => c is >= 'A' and <= 'Z' ? (char)(c + 32) : c;
-        public bool Equals(string? a, string? b)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            if (ReferenceEquals(a, b)) return true;
-            if (a is null || b is null || a.Length != b.Length) return false;
-            for (int i = 0; i < a.Length; i++) if (Fold(a[i]) != Fold(b[i])) return false;
-            return true;
-        }
-        public int GetHashCode(string value)
-        {
-            var hash = new HashCode();
-            foreach (char c in value) hash.Add(Fold(c));
-            return hash.ToHashCode();
         }
     }
 
