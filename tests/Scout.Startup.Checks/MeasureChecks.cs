@@ -28,6 +28,8 @@ internal static partial class Program
             Call(window,"ShowScout");await Wait(()=>Kinds("open").Length>1);
             Check(Kinds("open").SequenceEqual(new[]{"first","again"}),"measures: the first opening is told apart: "+string.Join(", ",Kinds("open")));
             Check(All().Where(one=>one.What=="open").All(one=>one.Ms>0&&one.Numbers.ContainsKey("window")),"measures: each opening says how long it took to be seen");
+            await window.SetPlayback(false);
+            Check(All().Last(one=>one.What=="playback") is {Kind:"pause",Detail:"Nothing",Ms:>=0},"measures: what was asked of the music, and what it answered");
             Call(window,"LeaveScout");await Wait(()=>!window.IsVisible);
             var capsule=(TalkCapsule)Call(window,"OpenTalk")!;
             await Wait(()=>Kinds("talk").Contains("look"));

@@ -173,7 +173,8 @@ internal sealed class SystemMediaWidgetService : IDisposable
             bool handled = playing
                 ? await s.TryPlayAsync().AsTask().ConfigureAwait(false)
                 : await s.TryPauseAsync().AsTask().ConfigureAwait(false);
-            return handled || await s.TryTogglePlayPauseAsync().AsTask().ConfigureAwait(false);
+            // The other way round of what is already as it was asked for would undo it.
+            return handled || IsPlaying(s) != playing && await s.TryTogglePlayPauseAsync().AsTask().ConfigureAwait(false);
         }, cancellationToken);
 
     /// <summary>Pauses the music applications that are playing. Windows offers no way to lower them little by little.</summary>
@@ -346,18 +347,18 @@ internal sealed class SystemMediaWidgetService : IDisposable
     static GlobalSystemMediaTransportControlsSession? Heard(GlobalSystemMediaTransportControlsSessionManager manager)
     {
         var current = manager.GetCurrentSession();
-        if (current is null || Playing(current))
+        if (current is null || IsPlaying(current))
             return current;
         foreach (var other in manager.GetSessions())
-            if (Playing(other))
+            if (IsPlaying(other))
                 return other;
         return current;
+    }
 
-        static bool Playing(GlobalSystemMediaTransportControlsSession session)
-        {
-            try { return session.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; }
-            catch (Exception ex) when (IsRecoverableMediaError(ex)) { return false; }
-        }
+    static bool IsPlaying(GlobalSystemMediaTransportControlsSession session)
+    {
+        try { return session.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; }
+        catch (Exception ex) when (IsRecoverableMediaError(ex)) { return false; }
     }
 
     /// <summary>Another one may be playing now, without Windows having said so.</summary>

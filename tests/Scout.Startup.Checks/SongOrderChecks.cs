@@ -218,6 +218,18 @@ internal static partial class Program
             Check(answers&&await Until(()=>Says(spotify,"song.paused")),"one music: and it stops when it answers");
             Check(await Until(()=>Task.FromResult(!spotify.IsMuted))&&await Says(apple,"!song.paused"),"one music: with its sound back for the next time, and the other goes on");
 
+            // Looking for what plays outside the document stops the page for a while: once is enough, until something new plays.
+            object? Search()=>PagePlayers.Searched(apple);
+            Check(await PagePlayers.Goes(apple),"one music: a player outside the document is found");
+            var first=Search();
+            Check(await PagePlayers.Goes(apple)&&ReferenceEquals(first,Search()),"one music: and not looked for again the next time");
+            await apple.CallDevToolsProtocolMethodAsync("Runtime.evaluate","{\"expression\":\"song.pause();window.other=new Audio('tone.wav');other.loop=true;other.play()\",\"awaitPromise\":true,\"userGesture\":true}").WaitAsync(limit);
+            // The browser tells of it once a second.
+            Check(await Until(()=>PagePlayers.Goes(apple))&&!ReferenceEquals(first,Search()),"one music: a new one, later, is found too");
+            await apple.ExecuteScriptAsync("other.pause()");
+            Check(await Until(async()=>!await PagePlayers.Goes(apple)),"one music: in pause, nothing goes on");
+            await Play(apple);
+
             // Any page, not only those of music: a film in the large panel.
             WriteTone(folder.FullName,20,"film.wav");
             File.WriteAllText(Path.Combine(folder.FullName,"film.html"),"<title>Video</title><script>const levels=[];window.song=document.createElement('video');song.src='film.wav';song.volume=0.8;document.documentElement.append(song)</script>");
