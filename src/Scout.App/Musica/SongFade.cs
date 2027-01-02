@@ -52,18 +52,16 @@ internal static class SongFade
             // What is in the document is stopped first: asking for the rest makes the browser go through all its memory.
             string near=Id(await Ask("Runtime.evaluate",new{expression="[...document.querySelectorAll('audio,video')]",objectGroup=group}),"result");
             var (stopped,found)=await Stop(near);
-            if(!found)(stopped,found)=await Stop(await Everywhere());
+            // What is known of outside it costs nothing; only when it is none of those is it looked for again.
+            bool known=PagePlayers.Knows(core);
+            if(!found)(stopped,found)=await Stop(await PagePlayers.Apart(core,group,again:false,Answer));
+            if(!found&&known&&PageSound.Of(core).Moves)(stopped,found)=await Stop(await PagePlayers.Apart(core,group,again:true,Answer));
             var again=Again(stopped);
             watching=true;
             return (found,again);
         }
         finally{if(!watching)Release();}
 
-        async Task<string> Everywhere()
-        {
-            string players=Id(await Ask("Runtime.evaluate",new{expression="HTMLMediaElement.prototype",objectGroup=group}),"result");
-            return Id(await Ask("Runtime.queryObjects",new{prototypeObjectId=players,objectGroup=group}),"objects");
-        }
         async Task<(string Stopped,bool Found)> Stop(string all)
         {
             string stopped=Id(await Ask("Runtime.callFunctionOn",new{objectId=all,functionDeclaration=Script,arguments=new[]{new{value=Length.TotalMilliseconds}},awaitPromise=true,objectGroup=group}),"result");
