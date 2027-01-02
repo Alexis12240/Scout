@@ -24,17 +24,18 @@ internal sealed class PagePlayers : IAsyncDisposable
 
     PagePlayers(CoreWebView2 core)=>this.core=core;
 
-    /// <summary>Null when the page has nothing to play. The document is looked at first; only when it has nothing, the browser is
-    /// asked for the players that some pages keep outside it, which costs more.</summary>
+    /// <summary>Null when the page has nothing to play. The document is looked at first; only when it has nothing, or what it has is
+    /// stopped while the page is heard, the browser is asked for the players that some pages keep outside it, which costs more.</summary>
     internal static async Task<PagePlayers?> Find(CoreWebView2 core)
     {
+        var sound=PageSound.Of(core);
         var found=new PagePlayers(core);
         bool any=false;
         try
         {
             found.players=Id(await found.Ask("Runtime.evaluate",new{expression="[...document.querySelectorAll('audio,video')]",objectGroup=found.group}),"result");
             any=(await found.Call(Count)).GetInt32()>0;
-            if(!any)
+            if(!any||(sound.Sounds||sound.Moves)&&!await found.Playing())
             {
                 string kind=Id(await found.Ask("Runtime.evaluate",new{expression="HTMLMediaElement.prototype",objectGroup=found.group}),"result");
                 found.players=Id(await found.Ask("Runtime.queryObjects",new{prototypeObjectId=kind,objectGroup=found.group}),"objects");
