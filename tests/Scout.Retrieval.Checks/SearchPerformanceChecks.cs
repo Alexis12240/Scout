@@ -1415,6 +1415,31 @@ internal static class SearchPerformanceChecks
             && afterWrap.Any(h => h.Hit.Path == newDoc.Path && h.Hit.Preview == "sq8-new-exact"),
             "SQ8 mmap cache detects wrapped change log and rebuilds sidecar atomically");
 
+        // Each letter cancels the search before: what it began to prepare is finished for the next one.
+        sq8Store.ClearSearchCache();
+        File.Delete(cacheFile);
+        using (var letter = new CancellationTokenSource())
+        {
+            var typed = Task.Run(() => sq8Store.Search(query, profile, dim, directory, letter.Token, limit: 10));
+            letter.Cancel();
+            bool stopped = false;
+            try { typed.GetAwaiter().GetResult(); } catch (OperationCanceledException) { stopped = true; }
+            check(stopped, "a search stopped by the next letter ends as stopped");
+        }
+        check(sq8Store.PrepareLargeIndex(profile, dim) || File.Exists(cacheFile) || sq8Store.QuantizedCacheState.QuantizedBuilds == 3, "a large index is prepared ahead");
+        using (var late = new CancellationTokenSource())
+        {
+            late.Cancel();
+            try { sq8Store.Search(query, profile, dim, directory, late.Token, limit: 10); } catch (OperationCanceledException) { }
+        }
+        for (int i = 0; i < 400 && sq8Store.QuantizedCacheState.QuantizedBuilds < 3; i++) Thread.Sleep(25);
+        check(sq8Store.QuantizedCacheState.QuantizedBuilds == 3 && File.Exists(cacheFile), "and nobody waiting for it does not stop it");
+        check(sq8Store.Search(query, profile, dim, directory, CancellationToken.None, limit: 10).SequenceEqual(exactAfterWrap)
+            && sq8Store.QuantizedCacheState.QuantizedBuilds == 3 && sq8Store.LastSearchTiming is { SnapshotReused: true },
+            "the next search takes it ready, with the same results");
+        check(!sq8Store.PrepareLargeIndex(profile, dim), "a copy that still serves is not written again");
+        check(Directory.GetFiles(directory, "*.sq8.cache.*.tmp").Length == 0, "nothing half written is left behind");
+
         // Verify searchCacheBytes == 0 stays strictly streaming with no .sq8.cache created.
         string streamOnlyPath = Path.Combine(directory, "perf-stream-only.sqlite");
         using var streamOnly = new SemanticStore(streamOnlyPath, searchCacheBytes: 0);

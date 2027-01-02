@@ -16,8 +16,8 @@ internal static class MediaVisualWorker
 {
     internal delegate bool PdfiumPageRenderer(string path, int pageIndex, int maxPixels, int? previewWidth, out int totalPages, out int width, out int height, out byte[] bgraPixels);
     internal static PdfiumPageRenderer? PdfiumRenderer { get; set; }
-    internal sealed record Request(string Path, long Bytes, long Stamp, int Page, int MaxPixels, int? PreviewWidth = null, bool GeometryOnly = false);
-    internal sealed record Reply(int Total, int Width, int Height, bool Normalized = false, double[]? Aspects = null);
+    internal sealed record Request(string Path, long Bytes, long Stamp, int Page, int MaxPixels, int? PreviewWidth = null, bool GeometryOnly = false, bool Raw = false);
+    internal sealed record Reply(int Total, int Width, int Height, bool Normalized = false, double[]? Aspects = null, bool Raw = false);
 
     internal static int? TryRun(string[] args)
     {
@@ -68,6 +68,9 @@ internal static class MediaVisualWorker
                 : ex.Message;
         return $"visual-decode:{ex.GetType().Name}:0x{ex.HResult:X8}: {message[..Math.Min(512, message.Length)]}";
     }
+
+    /// <summary>Largest page that is answered as its pixels: with its reply it has to fit in a message.</summary>
+    const int MaxRawBytes = MediaWorkerFraming.MaxResponseBytes - 64 * 1024;
 
     static bool IsValidRequest(Request request) =>
         Path.IsPathFullyQualified(request.Path)
@@ -297,6 +300,19 @@ internal static class MediaVisualWorker
         {
             bitmap.Dispose();
             throw new InvalidDataException("El códec no respetó el límite de píxeles del derivado.");
+        }
+
+        int raw = checked(bitmap.PixelWidth * bitmap.PixelHeight * 4);
+        if (request.Raw && raw <= MaxRawBytes)
+        {
+            using (bitmap)
+            {
+                var pixels = new byte[raw];
+                bitmap.CopyToBuffer(pixels.AsBuffer());
+                return IsCurrent(request)
+                    ? (0, new Reply(total, bitmap.PixelWidth, bitmap.PixelHeight, normalizedPage, Raw: true), pixels, null)
+                    : (7, null, null, "El derivado superó el tamaño máximo o la fuente cambió.");
+            }
         }
 
         using (bitmap)

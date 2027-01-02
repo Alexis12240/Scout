@@ -345,7 +345,9 @@ public sealed partial class SemanticStore : IDisposable
             if(Volatile.Read(ref disposed)!=0)return false;
             using var db=Open();
             using var tx=db.BeginTransaction(deferred:true);
-            return GetSearchSnapshot(db,tx,profile,dimension,token,out _) is not null;
+            if(GetSearchSnapshot(db,tx,profile,dimension,token,out var probe) is not null||probe.Ready is not null)return true;
+            // Too large to stay in memory: its reduced copy is written meanwhile, and the search joins it.
+            return NeedsQuantizedBuild(probe)&&StartQuantizedBuild(profile,dimension) is not null;
         }
         catch(OperationCanceledException){return false;}
         catch(SqliteException){return false;}
@@ -362,11 +364,16 @@ public sealed partial class SemanticStore : IDisposable
     public void Dispose()
     {
         if(Interlocked.Exchange(ref disposed,1)!=0)return;
+        lifetime.Cancel();
         lock(pathSignatureGate){pathSignatureCache=null;currentPathsCache=null;}
         searchGate.Wait();
-        try{searchSnapshot=null;quantizedHeader=null;nameVectors=null;}
+        try
+        {
+            searchSnapshot=null;quantizedHeader=null;nameVectors=null;
+            quantizedBuild?.Wait(); // It never fails: it has just been told to stop.
+        }
         finally{searchGate.Release();}
-        searchGate.Dispose();
+        searchGate.Dispose();lifetime.Dispose();
     }
     public void ClearConnectionPool(){using var db=new SqliteConnection(ConnectionString());SqliteConnection.ClearPool(db);}
     public SemanticSearchTiming? LastSearchTiming {get;private set;}
@@ -915,7 +922,8 @@ public sealed partial class SemanticStore : IDisposable
         var file=new FileInfo(path);
         return file.Exists?file.Length+"-"+file.LastWriteTimeUtc.Ticks:"none";
     }
-    readonly record struct SnapshotProbe(string Identity,long Revision,bool IsPreRevision,long DocumentCount,long VectorCount);
+    /// <param name="Ready">The reduced copy on disk already serves: nothing had to be counted nor read.</param>
+    readonly record struct SnapshotProbe(string Identity,long Revision,bool IsPreRevision,long DocumentCount,long VectorCount,SemanticQuantizedCache.Header? Ready=null,HashSet<string>? Delta=null);
     SearchSnapshot? GetSearchSnapshot(SqliteConnection db,SqliteTransaction transaction,string profile,int dimension,CancellationToken token,out SnapshotProbe probe)
     {
         probe=default;
@@ -943,6 +951,14 @@ public sealed partial class SemanticStore : IDisposable
             var refreshed=RefreshSearchSnapshot(db,transaction,previous,revision,token);
             if(refreshed is not null){searchSnapshot=refreshed;return refreshed;}
         }
+        // An index that did not fit still does not: with its reduced copy at hand, counting it again meant walking the
+        // whole file of the index in every search, half a second with it in memory and many more from the disk.
+        if(!isPreRevision&&FindQuantizedHeader(db,transaction,identity,revision,profile,dimension,token,out var delta) is {} ready
+            &&ready.VectorCount*(dimension*4L+8)>searchCacheBudget)
+        {
+            searchSnapshot=null;Interlocked.Increment(ref quantizedHits);
+            probe=new(identity,revision,isPreRevision,ready.DocCount,ready.VectorCount,ready,delta);return null;
+        }
         // Release our previous ownership before allocating a replacement. No two
         // searches/builds on this store run concurrently or retain old snapshots.
         searchSnapshot=null;
@@ -957,6 +973,12 @@ public sealed partial class SemanticStore : IDisposable
         // excess or a vector of another dimension needs the exact number.
         long count=CountSnapshotChunks(source,token);
         long SnapshotBytes()=>checked(count*(dimension*4L+8)+metadata+((count+BlockRows-1)/BlockRows)*256+dimension*4L+4096);
+        if(SnapshotBytes()>searchCacheBudget&&!readOnly&&!isPreRevision)
+        {
+            // Writing the reduced copy reads every vector once and discards those of another dimension by itself.
+            probe=new(identity,revision,isPreRevision,documents,count);
+            return null;
+        }
         if(SnapshotBytes()>searchCacheBudget)
         {
             command.CommandText="SELECT count(*) FROM semantic_documents d JOIN semantic_chunks c ON c.path COLLATE NOCASE=d.path WHERE d.profile=$profile AND length(c.vector)=$bytes";
@@ -997,10 +1019,23 @@ public sealed partial class SemanticStore : IDisposable
         query=SemanticMath.Normalize(query,dimension);
         if(eligiblePaths is {Count:0})return [];
         searchGate.Wait(token);
-        try{return SearchCore(query,profile,dimension,root,token,eligiblePaths,limit,canAdmit);}
+        try
+        {
+            // What an earlier search left half done is finished, not begun again.
+            quantizedBuild?.Wait(token);
+            var found=SearchCore(query,profile,dimension,root,token,eligiblePaths,limit,canAdmit,mayBuild:true);
+            if(found is not null)return found;
+            var waited=Stopwatch.StartNew();
+            StartQuantizedBuild(profile,dimension)?.Wait(token);
+            double waitedMs=waited.Elapsed.TotalMilliseconds;
+            found=SearchCore(query,profile,dimension,root,token,eligiblePaths,limit,canAdmit,mayBuild:false)!;
+            if(LastSearchTiming is {} timing)LastSearchTiming=timing with{SnapshotMs=timing.SnapshotMs+waitedMs,SnapshotReused=false};
+            return found;
+        }
         finally{searchGate.Release();}
     }
-    List<SemanticHit> SearchCore(float[] query,string profile,int dimension,string? root,CancellationToken token,IReadOnlySet<string>? eligiblePaths,int limit,Func<string,bool>? canAdmit)
+    /// <returns>Null only with <paramref name="mayBuild"/>: the index needs its reduced copy written first.</returns>
+    List<SemanticHit>? SearchCore(float[] query,string profile,int dimension,string? root,CancellationToken token,IReadOnlySet<string>? eligiblePaths,int limit,Func<string,bool>? canAdmit,bool mayBuild)
     {
         static int CompareMatch(string pathA,float scoreA,int ordA,string pathB,float scoreB,int ordB)
         {
@@ -1015,12 +1050,13 @@ public sealed partial class SemanticStore : IDisposable
             using var transaction=db.BeginTransaction(deferred:true);
             var phase=Stopwatch.StartNew();long buildsBefore=snapshotBuilds,refreshesBefore=SearchSnapshotRefreshes;
             var resident=GetSearchSnapshot(db,transaction,profile,dimension,token,out var probe);
-            SemanticQuantizedCache.Header? quantized=null;
-            HashSet<string>? quantizedDeltaPaths=null;
-            bool quantizedReused=false;
-            if(resident is null&&searchCacheBudget>0&&probe.DocumentCount>0&&probe.VectorCount>0&&!probe.IsPreRevision)
+            var quantized=probe.Ready;
+            var quantizedDeltaPaths=probe.Delta;
+            if(resident is null&&quantized is null&&probe is{DocumentCount:>0,VectorCount:>0,IsPreRevision:false})
             {
-                quantized=GetOrBuildQuantizedHeader(db,transaction,probe,profile,dimension,token,out quantizedReused,out quantizedDeltaPaths);
+                quantized=FindQuantizedHeader(db,transaction,probe.Identity,probe.Revision,profile,dimension,token,out quantizedDeltaPaths);
+                if(quantized is not null)Interlocked.Increment(ref quantizedHits);
+                else if(mayBuild&&NeedsQuantizedBuild(probe))return null;
             }
             double snapshotMs=phase.Elapsed.TotalMilliseconds;phase.Restart();
             double scoringMs=0,sortingMs=0,accessMs=0,detailsMs=0;
@@ -1453,8 +1489,7 @@ public sealed partial class SemanticStore : IDisposable
             }
             token.ThrowIfCancellationRequested();
             bool snapshotReused = usedQuantized
-                ? quantizedReused
-                : resident is not null && snapshotBuilds == buildsBefore && SearchSnapshotRefreshes == refreshesBefore;
+                || resident is not null && snapshotBuilds == buildsBefore && SearchSnapshotRefreshes == refreshesBefore;
             scale.Apply(hits);
             LastSearchTiming=new(snapshotMs,scoringMs,sortingMs,accessMs,detailsMs,accessChecks,documentsScored,snapshotReused,SearchSnapshotRefreshes!=refreshesBefore);
             return hits;
@@ -1533,42 +1568,29 @@ public sealed partial class SemanticStore : IDisposable
         return changed;
     }
 
-    SemanticQuantizedCache.Header? GetOrBuildQuantizedHeader(
-        SqliteConnection db,
-        SqliteTransaction transaction,
-        SnapshotProbe probe,
-        string profile,
-        int dimension,
-        CancellationToken token,
-        out bool reused,
-        out HashSet<string>? deltaPaths)
+    /// <summary>The reduced copy of the index that still serves this revision, in memory or on disk, with the documents that
+    /// changed since. Null when it has to be written again.</summary>
+    SemanticQuantizedCache.Header? FindQuantizedHeader(SqliteConnection db,SqliteTransaction transaction,string identity,long revision,string profile,int dimension,CancellationToken token,out HashSet<string>? deltaPaths)
     {
-        reused = false;
         deltaPaths = null;
         long failedDeltaRevision = -1;
-        string cachePath = SemanticQuantizedCache.GetCachePath(database);
         if (quantizedHeader is { } existing
-            && existing.Identity == probe.Identity
+            && existing.Identity == identity
             && existing.Profile == profile
             && existing.Dimension == dimension)
         {
             var info = new FileInfo(existing.CachePath);
             if (info.Exists && info.Length == existing.TotalFileBytes)
             {
-                if (existing.Revision == probe.Revision)
+                if (existing.Revision == revision)
                 {
-                    reused = true;
-                    Interlocked.Increment(ref quantizedHits);
                     return existing;
                 }
-                if (probe.Revision > existing.Revision)
+                if (revision > existing.Revision)
                 {
-                    var delta = TryReadQuantizedDeltaPaths(db, transaction, existing.Revision, probe.Revision, token);
-                    if (delta is not null)
+                    deltaPaths = TryReadQuantizedDeltaPaths(db, transaction, existing.Revision, revision, token);
+                    if (deltaPaths is not null)
                     {
-                        reused = true;
-                        deltaPaths = delta;
-                        Interlocked.Increment(ref quantizedHits);
                         return existing;
                     }
                     failedDeltaRevision = existing.Revision;
@@ -1577,52 +1599,20 @@ public sealed partial class SemanticStore : IDisposable
             quantizedHeader = null;
         }
 
-        var opened = SemanticQuantizedCache.TryOpenExisting(cachePath, probe.Identity, probe.Revision, profile, dimension, allowOlderRevision: true);
-        if (opened is not null)
-        {
-            if (opened.Revision == probe.Revision)
-            {
-                quantizedHeader = opened;
-                reused = true;
-                Interlocked.Increment(ref quantizedHits);
-                return opened;
-            }
-            if (probe.Revision > opened.Revision && opened.Revision != failedDeltaRevision)
-            {
-                var delta = TryReadQuantizedDeltaPaths(db, transaction, opened.Revision, probe.Revision, token);
-                if (delta is not null)
-                {
-                    quantizedHeader = opened;
-                    reused = true;
-                    deltaPaths = delta;
-                    Interlocked.Increment(ref quantizedHits);
-                    return opened;
-                }
-            }
-        }
-
-        if (readOnly || probe.DocumentCount > int.MaxValue || probe.VectorCount > int.MaxValue)
+        var opened = SemanticQuantizedCache.TryOpenExisting(SemanticQuantizedCache.GetCachePath(database), identity, revision, profile, dimension, allowOlderRevision: true);
+        if (opened is null)
         {
             return null;
         }
-
-        var built = SemanticQuantizedCache.TryBuild(
-            db,
-            transaction,
-            cachePath,
-            probe.Identity,
-            probe.Revision,
-            profile,
-            dimension,
-            (int)probe.DocumentCount,
-            probe.VectorCount,
-            token);
-        if (built is not null)
+        if (opened.Revision != revision)
         {
-            quantizedHeader = built;
-            Interlocked.Increment(ref quantizedBuilds);
+            deltaPaths = opened.Revision == failedDeltaRevision ? null : TryReadQuantizedDeltaPaths(db, transaction, opened.Revision, revision, token);
+            if (deltaPaths is null)
+            {
+                return null;
+            }
         }
-        return built;
+        return quantizedHeader = opened;
     }
 
     bool TrySearchQuantized(
