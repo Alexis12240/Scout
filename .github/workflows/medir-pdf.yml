@@ -1,7 +1,7 @@
 name: Medir PDF
 on:
   push:
-    branches: [ feature/cristal-medir-pdf ]
+    branches: [ feature/cristal-medir-pdf-2 ]
 permissions:
   contents: read
 jobs:

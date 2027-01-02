@@ -638,6 +638,8 @@ public partial class MainWindow
                 passAutomatic?AutomaticNameBudget:null,token);
                 if(names.Remaining>0){namesLeft=true;RecordSemanticProgress(RequestAutomaticSemantics);}
             }
+            // Hours of reading on the wall leave a large index ready; on battery, the next search does it.
+            if(passUsedEngine&&SemanticPower.OnBattery()!=true)_=backendActivities.RunAsync(()=>Task.Run(()=>vectorStore.PrepareLargeIndex(profile,SemanticModelContract.Dimension)));
             semanticStatus=mediaPreparationPending?UiText.Get(UiStrings.PassCompletedFilesSaved,semanticDone-semanticDeferred-semanticErrors):automaticSemanticRunning&&automaticSemanticRequested?UiText.Get(UiStrings.BatchSavedFileTasks,Percentage(semanticDone,semanticTotal)):semanticDeferred>0?UiText.Get(UiStrings.PassCompletedSavedFiles,semanticDone-semanticErrors-semanticDeferred,semanticDeferred):UiText.Get(UiStrings.SemanticIndexReadyFiles,semanticDone,semanticTotal,semanticErrors);if(!automaticSemanticRunning)Notify(semanticStatus);
         }
         catch(OperationCanceledException){semanticStatus=UiText.Get(UiStrings.TaskStoppedSavedDocuments);Notify(semanticStatus);}

@@ -28,8 +28,9 @@ internal sealed class NativeMediaReader
     internal string Detail{get;private set;}="";
     internal NativeMediaReader(MediaOptions options,string executable,MediaArtifact ffmpeg,MediaArtifact ffprobe,NativePdfTools? pdfTools=null,PersistentMediaWorkerClient? visualWorker=null)
     {this.options=options;this.executable=executable;this.ffmpeg=ffmpeg;this.ffprobe=ffprobe;this.pdfTools=pdfTools;this.visualWorker=visualWorker;}
+    /// <summary>In the preview, a page that breaks the worker does not make the next document wait.</summary>
     internal static PersistentMediaWorkerClient CreateVisualWorker(string executable,bool interactive=false)=>
-        new(executable,["--media-visual-worker","--server"],Path.GetTempPath(),(interactive?384L:768L)*1024*1024,interactive?50:20,TimeSpan.FromSeconds(90),TimeSpan.FromSeconds(20));
+        new(executable,["--media-visual-worker","--server"],Path.GetTempPath(),768L*1024*1024,interactive?50:20,TimeSpan.FromSeconds(90),TimeSpan.FromSeconds(20),interactive?TimeSpan.Zero:null);
     internal static string Contract(MediaOptions o,MediaArtifact ffmpeg,MediaArtifact ffprobe)=>
         "decode-v1:"+Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new{o.MaxPages,o.MaxPixels,o.MaxSeconds,ffmpeg.Sha256,Probe=ffprobe.Sha256,ImageSide=1280,AudioWindow=30,AudioHop=25,FrameStep=5,FrameLimit=120}))).ToLowerInvariant();
     internal async IAsyncEnumerable<NativeMediaPiece> Read(IndexedDocument doc,[System.Runtime.CompilerServices.EnumeratorCancellation]CancellationToken token,int firstPage=0,int? knownTotal=null,double firstSeconds=0,bool continueTimeline=false)
@@ -242,20 +243,31 @@ internal sealed class NativeMediaReader
 #endif
     }
 
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string,(long Bytes,long Stamp,string Sha256)> verifiedPdfFiles=new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The reader of PDFs is read whole the first time. After that, only what has another size or another date.</summary>
+    static async Task<bool> PdfFileMatches(string path,string sha256,CancellationToken token)
+    {
+        var file=new FileInfo(path);if(!file.Exists)return false;
+        var now=(file.Length,file.LastWriteTimeUtc.Ticks,sha256);
+        if(verifiedPdfFiles.TryGetValue(path,out var known)&&known==now)return true;
+        await using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,128*1024,true);
+        if(!Convert.ToHexString(await SHA256.HashDataAsync(stream,token).ConfigureAwait(false)).Equals(sha256,StringComparison.OrdinalIgnoreCase)){verifiedPdfFiles.TryRemove(path,out _);return false;}
+        verifiedPdfFiles[path]=now;return true;
+    }
     internal async Task VerifyPdfTools(CancellationToken token)
     {
         var tools=pdfTools??throw new IOException("Falta el lector PDF alternativo.");
         if(tools.Rasterizer is null||tools.Info is null||tools.Libraries is null)throw new IOException("Manifiesto del lector PDF incompleto.");
         string folder=Path.GetDirectoryName(tools.Rasterizer.Path)??"";
         if(tools.Libraries.Count is <1 or >256||!string.Equals(folder,Path.GetDirectoryName(tools.Info.Path),StringComparison.OrdinalIgnoreCase)||
-            !await tools.Rasterizer.VerifyAsync(token)||!await tools.Info.VerifyAsync(token))throw new IOException("Lector PDF alternativo no coincide con sus artefactos verificados.");
+            !tools.Rasterizer.IsConfigured||!tools.Info.IsConfigured||
+            !await PdfFileMatches(tools.Rasterizer.Path,tools.Rasterizer.Sha256,token).ConfigureAwait(false)||!await PdfFileMatches(tools.Info.Path,tools.Info.Sha256,token).ConfigureAwait(false))throw new IOException("Lector PDF alternativo no coincide con sus artefactos verificados.");
         var actual=Directory.EnumerateFiles(folder,"*.dll").Select(Path.GetFileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if(!actual.SetEquals(tools.Libraries.Keys))throw new IOException("Las bibliotecas del lector PDF cambiaron.");
         foreach(var library in tools.Libraries)
         {
             if(Path.GetFileName(library.Key)!=library.Key||library.Value.Length!=64||!library.Value.All(Uri.IsHexDigit))throw new IOException("Manifiesto PDF inválido.");
-            await using var stream=File.OpenRead(Path.Combine(folder,library.Key));
-            if(!Convert.ToHexString(await SHA256.HashDataAsync(stream,token)).Equals(library.Value,StringComparison.OrdinalIgnoreCase))throw new IOException("Biblioteca PDF no coincide con su hash: "+library.Key);
+            if(!await PdfFileMatches(Path.Combine(folder,library.Key),library.Value,token).ConfigureAwait(false))throw new IOException("Biblioteca PDF no coincide con su hash: "+library.Key);
         }
     }
     internal async Task<List<double>> ReadWindowsPdfGeometryAsync(string path,CancellationToken token)
@@ -278,16 +290,29 @@ internal sealed class NativeMediaReader
             try{Directory.Delete(work);}catch(IOException){}catch(UnauthorizedAccessException){}
         }
     }
-    internal async Task<MediaVisualWorker.Reply> RenderWindowsPdfPreview(string path,int page,string work,int width,CancellationToken token)
+    /// <summary>The worker that draws pages for the preview when the reader of PDFs is missing. One for everything that is seen,
+    /// instead of one per page: it leaves by itself after twenty seconds without being asked for anything.</summary>
+    static readonly Lazy<PersistentMediaWorkerClient> previewWorker=new(()=>CreateVisualWorker(Environment.ProcessPath!,interactive:true));
+    internal async Task<(MediaVisualWorker.Reply Reply,byte[] Data)> DrawWindowsPdfPage(string path,int page,int width,CancellationToken token)
     {
-        var file=new FileInfo(path);string request=Path.Combine(work,"request.json"),response=Path.Combine(work,"response.json");
-        await File.WriteAllTextAsync(request,JsonSerializer.Serialize(new MediaVisualWorker.Request(path,file.Length,file.LastWriteTimeUtc.Ticks,page,options.MaxPixels,Math.Clamp(width,112,4800))),token);
-        await Run(executable,new[]{"--media-visual-worker",request,response},work,token,interactive:true);
-        var reply=JsonSerializer.Deserialize<MediaVisualWorker.Reply>(await File.ReadAllTextAsync(response,token))??throw new InvalidDataException("Missing PDF worker reply.");
+        var file=new FileInfo(path);
+        byte[] request=JsonSerializer.SerializeToUtf8Bytes(new MediaVisualWorker.Request(path,file.Length,file.LastWriteTimeUtc.Ticks,page,options.MaxPixels,Math.Clamp(width,112,4800),Raw:true));
+        byte[] frame=await RunUnderDecoderGateAsync(()=>previewWorker.Value.RequestAsync(request,token),token,interactive:true).ConfigureAwait(false);
+        var(status,primary,data)=MediaWorkerFraming.DecodeReplyEnvelope(frame);
+        if(status!=0)throw new InvalidDataException(primary.Length==0?"Invalid PDF worker reply.":System.Text.Encoding.UTF8.GetString(primary).Trim());
+        var reply=JsonSerializer.Deserialize<MediaVisualWorker.Reply>(primary)??throw new InvalidDataException("Missing PDF worker reply.");
         if(reply.Width<1||reply.Height<1||(long)reply.Width*reply.Height>options.MaxPixels||reply.Total<=page)throw new InvalidDataException("Invalid PDF worker dimensions.");
-        return reply;
+        return(reply,data);
     }
-    internal async Task<MediaVisualWorker.Reply> RenderPdfPage(string path,int page,string work,int? knownPages,CancellationToken token,int maxSide=1280,bool preview=false,double aspect=1)
+    /// <summary>Draws a page for the preview in <c>image.ppm</c>, with its pixels as they are.</summary>
+    internal async Task<string> DrawPdfPage(string path,int page,string work,int width,double aspect,CancellationToken token)
+    {
+        int side=Math.Min(Math.Clamp(width,112,4800),(int)Math.Sqrt(options.MaxPixels/Math.Max(.1,aspect)));string number=(page+1).ToString(CultureInfo.InvariantCulture);
+        await Run(pdfTools!.Rasterizer.Path,new[]{"-f",number,"-l",number,"-scale-to-x",side.ToString(CultureInfo.InvariantCulture),"-scale-to-y","-1","-singlefile",path,Path.Combine(work,"image")},work,token,interactive:true).ConfigureAwait(false);
+        return Path.Combine(work,"image.ppm");
+    }
+    internal int MaxPixels=>options.MaxPixels;
+    internal async Task<MediaVisualWorker.Reply> RenderPdfPage(string path,int page,string work,int? knownPages,CancellationToken token,int maxSide=1280)
     {
         var tools=pdfTools!;int total;
         if(knownPages is int count)total=count;
@@ -299,9 +324,8 @@ internal sealed class NativeMediaReader
         }
         if(page>=total)throw new IOException("Página PDF fuera del documento.");
         string target=Path.Combine(work,"image"),number=(page+1).ToString(CultureInfo.InvariantCulture);
-        int side=preview?Math.Min(Math.Clamp(maxSide,112,4800),(int)Math.Sqrt(options.MaxPixels/Math.Max(.1,aspect))):Math.Min(Math.Clamp(maxSide,112,1600),(int)Math.Sqrt(options.MaxPixels));
-        var scale=preview?new[]{"-scale-to-x",side.ToString(CultureInfo.InvariantCulture),"-scale-to-y","-1"}:new[]{"-scale-to",side.ToString(CultureInfo.InvariantCulture)};
-        await Run(tools.Rasterizer.Path,new[]{"-f",number,"-l",number}.Concat(scale).Concat(new[]{"-singlefile","-png",path,target}).ToArray(),work,token,interactive:preview);
+        int side=Math.Min(Math.Clamp(maxSide,112,1600),(int)Math.Sqrt(options.MaxPixels));
+        await Run(tools.Rasterizer.Path,new[]{"-f",number,"-l",number,"-scale-to",side.ToString(CultureInfo.InvariantCulture),"-singlefile","-png",path,target},work,token);
         byte[] bytes=await Bounded(target+".png",token);
         if(bytes.Length<24||bytes[0]!=137||bytes[1]!=80||bytes[2]!=78||bytes[3]!=71)throw new IOException("El lector PDF no produjo PNG válido.");
         int width=checked((int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(16,4))),height=checked((int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(20,4)));

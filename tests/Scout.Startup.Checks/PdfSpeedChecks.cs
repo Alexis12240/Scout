@@ -61,10 +61,40 @@ internal static partial class Program
                         Console.WriteLine($"MEASURE pdf {kind}, round {round}: seen {seen:F0} ms, all {clock.Elapsed.TotalMilliseconds:F0} ms");
                         if(round>0){if(!times.TryGetValue(kind,out var list))times[kind]=list=[];list.Add(seen);}
                     }
+                if(bundled)await PdfPageIsTheSame(preview,tools,scanned);
+                else
+                {
+                    var worker=((Lazy<Scout.PersistentMediaWorkerClient>)typeof(Scout.NativeMediaReader).GetField("previewWorker",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!).Value;
+                    Check(worker.SpawnCount<=2,$"PDF speed: without the reader, one process draws every page, {worker.SpawnCount}");
+                    for(var end=DateTime.UtcNow.AddSeconds(40);worker.IsRunning&&DateTime.UtcNow<end;)await Task.Delay(500);
+                    Check(!worker.IsRunning,"PDF speed: and it leaves when nothing else is looked at");
+                }
             }
             finally{preview.Dispose();host.Close();}
         }
         foreach(var (kind,list) in times)Console.WriteLine($"MEASURE pdf median {kind}: {list.Order().ElementAt(list.Count/2):F0} ms");
+    }
+
+    /// <summary>The page is taken without packing it, and it has to be the very same picture.</summary>
+    static async Task PdfPageIsTheSame(Scout.PreviewView preview,string tools,string file)
+    {
+        static byte[] Pixels(BitmapSource picture){var same=new FormatConvertedBitmap(picture,PixelFormats.Bgr32,null,0);var all=new byte[same.PixelWidth*4*same.PixelHeight];same.CopyPixels(all,same.PixelWidth*4,0);return all;}
+        // The first page is the scanned one, the last document that was opened.
+        var shown=await (Task<BitmapSource>)Call(preview,"PdfBitmap",0,900u)!;
+        string bin=Path.GetDirectoryName(Directory.GetFiles(tools,"pdftoppm.exe",SearchOption.AllDirectories).Single())!,packed=Path.Combine(tools,"igual");
+        using(var process=Process.Start(new ProcessStartInfo(Path.Combine(bin,"pdftoppm.exe"),["-f","1","-l","1","-scale-to-x","900","-scale-to-y","-1","-singlefile","-png",file,packed]){CreateNoWindow=true})!)await process.WaitForExitAsync();
+        var before=BitmapFrame.Create(new Uri(packed+".png"),BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
+        Check(shown.PixelWidth==before.PixelWidth&&shown.PixelHeight==before.PixelHeight&&Pixels(shown).AsSpan().SequenceEqual(Pixels(before)),"PDF speed: the page is the same picture, pixel by pixel");
+        var large=await (Task<BitmapSource>)Call(preview,"PdfBitmap",0,3400u)!;
+        Check(large.PixelWidth==3400,"PDF speed: a scanned page is drawn also when it is made very large");
+
+        var reader=await (Task<Scout.NativeMediaReader?>)Get(preview,"pdfReader")!;
+        var clock=Stopwatch.StartNew();await reader!.VerifyPdfTools(default);Console.WriteLine($"MEASURE pdf reader known: {clock.Elapsed.TotalMilliseconds:F0} ms");
+        string library=Directory.GetFiles(bin,"*.dll").OrderBy(p=>new FileInfo(p).Length).First();byte[] original=File.ReadAllBytes(library);
+        var changed=(byte[])original.Clone();changed[^1]^=1;File.WriteAllBytes(library,changed);
+        bool refused=false;try{await reader.VerifyPdfTools(default);}catch(IOException){refused=true;}
+        Check(refused,"PDF speed: a reader that changed is not used, even if it was good before");
+        File.WriteAllBytes(library,original);await reader.VerifyPdfTools(default);
     }
 
     /// <summary>The same package that Scout installs, with its manifest next to a model that is not there.</summary>
