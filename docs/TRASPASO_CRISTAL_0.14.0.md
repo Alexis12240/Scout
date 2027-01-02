@@ -540,6 +540,18 @@ Alexis notó bajones pequeños sin enchufar: al minimizar muchas ventanas de Sco
 - **Varias ventanas a la vez:** al minimizarlas y restaurarlas Scout casi no trabaja (1 a 6 % del tiempo). Al irse, cada ventanita cuesta de 3 a 13 ms. Repartir el cristal una sola vez para todas no mejoró nada y se quitó.
 - Prueba: `Scout.Startup.Checks -- --several`, y con `--hidden` empieza oculta. `WindowPace` dice qué ocupó la ventana más de 15 ms.
 
+### Cuadros perdidos con páginas y resultados al lado (2 de enero): en `feature/cristal-cuadros-estables`, sin unir y sin verse en la laptop
+
+Sale de la versión única 099dfd1. En el registro de Alexis se perdían del 24 al 34 % de los cuadros con una página abierta y del 14 al 25 % con un documento al lado; con la barra sola, 5 %. El hilo de la ventana estaba casi libre: lo lento era dibujar.
+
+- **Causa:** WPF vuelve a pasar el sombreador por toda la lente en cada cuadro en que se mueve algo encima (una lista, el cursor del texto, la mascota), aunque el escritorio de atrás no haya cambiado.
+- **Arreglo** (`LiquidBackdropCapture.Surface`): la caja de cada lente guarda su cristal ya dibujado (`BitmapCache`), a la misma resolución que la pantalla. Se vuelve a dibujar en cuanto cambia lo de atrás, el tamaño, el tinte o la luz. Vale para barra, panel, reproductor, widgets y ventanas pequeñas.
+- **Se ve igual:** al 100, 125 y 150 %, una diferencia de 1 sobre 255 como mucho en el cristal, por el redondeo.
+- **Medido en Windows sin tarjeta, al 150 %:** página que se desplaza, de 22 a 37 cuadros por segundo; lista con documento al lado, de 25 a 41. Lo mismo que sin ninguna lente. Al 100 %, la página gasta menos de la mitad de procesador y los cuadros no suben, porque ahí manda acomodar la página. Con una película detrás y mientras el panel crece, igual que antes.
+- **Prueba:** `Scout.Startup.Checks -- --still-glass`; con `SCOUT_GLASS_SHOTS` guarda las fotos. El fondo de prueba tiene que quedar detrás de Scout: por eso también comprueba que sin la lente la foto cambia.
+- **Sin probar:** cuánto mejora en la AMD de la laptop, y si influye la revisión continua de carpetas. Se ve en el siguiente registro («frames»).
+- **No sumar otra capa con efecto encima de todo el panel:** el borde que se disuelve (`ScrollSoftness`) todavía se repite en cada cuadro, y ahí sí cambia lo que dibuja.
+
 ### Mapa de carpetas
 
 Hecho en `feature/cristal-carpetas`: solo se mueven archivos y se corrigen rutas. `App.xaml` se queda en la raíz, porque WPF lo busca ahí. Un archivo nuevo va en la carpeta de su parte, y una ruta a `Assets` desde un XAML empieza por `/`.
