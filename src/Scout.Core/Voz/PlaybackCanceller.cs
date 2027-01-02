@@ -167,48 +167,81 @@ public sealed class PlaybackCanceller
                 }
             }
 
-            var clean = new float[blocks * Hop];
-            for (int b = 0; b < blocks; b++)
+            return Clean(blocks);
+        }
+    }
+
+    /// <summary>What was still waiting, when the microphone closes: the end of the last word.</summary>
+    public float[] Rest()
+    {
+        lock (sync)
+        {
+            int left = waitingCount, blocks = (left + Hop - 1) / Hop;
+            if (left == 0 || start is null)
             {
-                var into = clean.AsSpan(b * Hop, Hop);
-                waiting.AsSpan(b * Hop, Hop).CopyTo(into);
-                long at = start!.Value + taken + Ahead - shift;
-                taken += Hop;
-                if (at > soundUntil + (Parts * Hop))
-                {
-                    continue; // Nothing is playing, nor still sounding in the room.
-                }
-
-                Take(at, reference);
-                into.CopyTo(Moved(wide));
-                Subtract(into);
-                if (Astray(at) is var away and not 0)
-                {
-                    shift += away;
-                    settled = shift;
-                    known = false;
-                    Forget();
-                    Remember(at - away);
-                    continue;
-                }
-
-                if (++looked >= LookEvery)
-                {
-                    looked = 0;
-                    if (Jumped(at) is var far and not 0)
-                    {
-                        shift += far;
-                        Follow(at - far);
-                    }
-                }
+                return [];
             }
 
-            int used = blocks * Hop;
-            waiting.AsSpan(used, waitingCount - used).CopyTo(waiting);
-            waitingCount -= used;
-            waiting.AsSpan(waitingCount, used).Clear();
+            if (waiting.Length < blocks * Hop)
+            {
+                var larger = new float[blocks * Hop];
+                waiting.AsSpan(0, left).CopyTo(larger);
+                CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(waiting.AsSpan()));
+                waiting = larger;
+            }
+
+            waiting.AsSpan(left, (blocks * Hop) - left).Clear();
+            waitingCount = blocks * Hop;
+            float[] clean = Clean(blocks);
+            Array.Resize(ref clean, left);
             return clean;
         }
+    }
+
+    /// <summary>The first blocks that wait, without what was playing.</summary>
+    float[] Clean(int blocks)
+    {
+        var clean = new float[blocks * Hop];
+        for (int b = 0; b < blocks; b++)
+        {
+            var into = clean.AsSpan(b * Hop, Hop);
+            waiting.AsSpan(b * Hop, Hop).CopyTo(into);
+            long at = start!.Value + taken + Ahead - shift;
+            taken += Hop;
+            if (at > soundUntil + (Parts * Hop))
+            {
+                continue; // Nothing is playing, nor still sounding in the room.
+            }
+
+            Take(at, reference);
+            into.CopyTo(Moved(wide));
+            Subtract(into);
+            if (Astray(at) is var away and not 0)
+            {
+                shift += away;
+                settled = shift;
+                known = false;
+                Forget();
+                Remember(at - away);
+                continue;
+            }
+
+            if (++looked >= LookEvery)
+            {
+                looked = 0;
+                if (Jumped(at) is var far and not 0)
+                {
+                    shift += far;
+                    Follow(at - far);
+                }
+            }
+        }
+
+        int used = blocks * Hop;
+        waiting.AsSpan(used, waitingCount - used).CopyTo(waiting);
+        waitingCount -= used;
+        waiting.AsSpan(waitingCount, used).Clear();
+        return clean;
     }
 
     /// <summary>What was playing from that moment.</summary>

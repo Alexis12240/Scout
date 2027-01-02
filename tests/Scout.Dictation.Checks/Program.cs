@@ -720,11 +720,13 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
         jumped[i] = i < rate * 4 ? heard[i] : Echo(i < rate * 9 ? -160 : 27) + voice[i] + noise;
     }
 
+    float[]? closed = null;
     float[] Run(bool told, bool busy = false, float[]? microphone = null)
     {
         var canceller = new PlaybackCanceller();
         var late = new Random(3);
         List<float> clean = [];
+        closed = null;
         int givenMicrophone = 0, givenSong = 0;
         for (int i = 0; i < song.Length; i += 160)
         {
@@ -741,6 +743,8 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
             givenMicrophone += 800;
         }
 
+        closed = canceller.Rest();
+        Check(clean.Count + closed.Length == givenMicrophone && canceller.Rest().Length == 0, "all_that_was_heard_comes_out_when_it_closes");
         return [.. clean];
     }
 
@@ -751,7 +755,7 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
         return 10 * Math.Log10(left / was);
     }
 
-    float[] without = Run(told: true), untouched = Run(told: false);
+    float[] without = Run(told: true), untouched = Run(told: false), last = closed!;
     Check(Left(without, 4, 5.8) < -12, $"song_is_taken_away ({Left(without, 4, 5.8):0.0} dB)");
     Check(Left(without, 10, 11) < -12, $"song_is_taken_away_after_a_pause ({Left(without, 10, 11):0.0} dB)");
     float[] busy = Run(told: true, busy: true);
@@ -771,6 +775,8 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
     for (int i = rate * 11; i < rate * 12; i++) { same += without[i] * voice[i]; own += voice[i] * voice[i]; given += without[i] * without[i]; }
     Check(same / Math.Sqrt(own * given) > .9 && same / own is > .8 and < 1.2, $"voice_over_the_song_stays ({same / Math.Sqrt(own * given):0.00}, {same / own:0.00})");
     Check(untouched.AsSpan().SequenceEqual(heard.AsSpan(0, untouched.Length)) && untouched.Length > heard.Length - 1100, "with_nothing_playing_the_microphone_is_not_touched");
+    Check(last.AsSpan().SequenceEqual(heard.AsSpan(untouched.Length, last.Length)) && last.Length >= 768, "the_end_of_the_last_word_is_not_lost");
+    Check(VoiceOrders.OutOfWords(VoiceOrders.WholePause, 2100) && !VoiceOrders.OutOfWords(VoiceOrders.WholePause, 1900) && !VoiceOrders.OutOfWords(VoiceOrders.UnfinishedPause, 5000), "no_new_words_ends_it");
 }
 
 Console.WriteLine($"Scout.Dictation.Checks: {passed}/{passed} passed.");

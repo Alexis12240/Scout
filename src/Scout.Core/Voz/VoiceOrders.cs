@@ -57,6 +57,14 @@ public static class VoiceOrders
     /// a phrase that was left halfway asks for more than a search and gets it either way.</summary>
     public static int Silence(int pause, bool called) => called && pause <= SearchPause ? Math.Min(pause, CalledPause) : pause;
 
+    /// <summary>With a television or a song that does not play in this computer there is never silence. While something sounds
+    /// and no new word is written for this long, whoever was talking has finished.</summary>
+    /// <param name="sinceWords">Milliseconds since the last new word.</param>
+    public static bool OutOfWords(int pause, long sinceWords) => sinceWords > pause + (pause <= WholePause ? 1300 : 2200);
+
+    /// <summary>Sound, and nothing that could be written: nobody is talking to Scout.</summary>
+    public const int NothingWritten = 10000;
+
     /// <summary>How long it may listen at most. With «Hey Scout» it is short because of the noise of the room, but whoever is
     /// still saying words is not cut in the middle.</summary>
     /// <param name="sinceWords">Milliseconds since the last new word.</param>

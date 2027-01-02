@@ -91,7 +91,7 @@ public partial class MainWindow
         switch(evt.State)
         {
             case DictationState.Listening:
-                if(evt.Text.Length>0){dictationHeard=true;voiceSeen=true;wakeLastVoiceTick=Environment.TickCount64;}
+                if(evt.Text.Length>0){dictationHeard=true;voiceSeen=true;wakeLastVoiceTick=lastWordsTick=Environment.TickCount64;}
                 dictationPause=OrderGuess.Answer(evt.Text) is null?VoiceOrders.SearchPause:VoiceOrders.WholePause;
                 return true;
             case DictationState.Finalized when string.IsNullOrWhiteSpace(evt.Text):

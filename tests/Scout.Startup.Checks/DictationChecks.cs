@@ -137,7 +137,11 @@ internal static partial class Program
         await using(var careful=new CarefulHearing(()=>store){Patience=TimeSpan.FromSeconds(20)})
         {
             Check(await careful.HearAsync(voice,default) is null,"careful hearing: until it is loaded, nobody waits for it");
-            clock.Restart();Check(await careful.PrepareAsync(default)&&careful.Ready,"careful hearing: it starts");
+            Check(!await careful.LoadedAsync(TimeSpan.FromSeconds(5),default),"careful hearing: nobody waits for what is not loading");
+            clock.Restart();var starting=careful.PrepareAsync(default);
+            for(int wait=0;careful.State!="loading"&&!careful.Ready&&wait<100;wait++)await Task.Delay(20);
+            Check(await careful.LoadedAsync(TimeSpan.FromMinutes(3),default)&&careful.Ready,"careful hearing: while it loads it can be waited for");
+            Check(await starting&&careful.Ready,"careful hearing: it starts");
             Console.WriteLine($"careful hearing: loaded in {clock.Elapsed.TotalSeconds:0.0}s on {careful.Device}");
             int? server=careful.ProcessId;string? again=null;
             for(int i=0;i<3;i++){clock.Restart();string? heard=await careful.HearAsync(voice[..Math.Min(voice.Length,48000)],default);Console.WriteLine($"careful hearing: {clock.Elapsed.TotalSeconds:0.00}s «{heard}»");again??=heard;}
@@ -219,7 +223,7 @@ internal static partial class Program
         foreach(bool clean in new[]{false,true})
         {
             using var enhancer=clean?new FastDpdfNetEnhancer(new SpeechEnhancerOptions(Enabled:true)):null;
-            using var alone=new AudioCaptureService(enhancer);
+            using var alone=new AudioCaptureService(enhancer,keepPlayback:true);
             alone.Start(null,60);await Play();
             Compare(clean?"scout":"scout-plain",alone.StopAndDrain(),.88);
         }
@@ -252,6 +256,16 @@ internal static partial class Program
             if(!busy)Check(before>1&&less<-15,$"microphone sound: what Windows plays is taken away ({less:0.0} dB, {before:0.0})");
             else Check(halves.Length>=10&&halves.Count(half=>half<-15)>=halves.Length*.8,$"microphone sound: what Windows plays is taken away with the computer busy ({halves.Count(half=>half<-15)} of {halves.Length} half seconds)");
         }
+        // The same with the microphone that dictates: a song that plays is not a voice, neither for what is written nor for the silence.
+        double Loud(bool keep)
+        {
+            using var dictating=new AudioCaptureService(null,keep){Untreated=true};
+            dictating.Start(null,60);Task.Run(async()=>{await Play();await Play();}).GetAwaiter().GetResult();
+            var all=dictating.StopAndDrain();Check(Math.Abs(all.Length/16000d-2*(seconds+1))<2.5,$"dictation microphone: all of it arrives ({all.Length/16000d:0.0} s)");
+            var second=all.Skip((int)(16000*(seconds+2))).ToArray();return PcmAudioResampler.ComputeRms(second);
+        }
+        double with=Loud(true),taken=20*Math.Log10(Math.Max(Loud(false),1e-7)/with);
+        Check(with>.005&&taken<-15,$"dictation microphone: what the computer plays is taken away ({taken:0.0} dB)");
         await MusicGoesDown(wave);
         void Compare(string name,float[] heard,double least)
         {
@@ -368,7 +382,7 @@ internal static partial class Program
         foreach(var one in DictationController.EnumerateMicrophones())Console.WriteLine($"Microphone: {one.FriendlyName} default={one.IsDefault}");
         DictationWorkerInit? Assets(DictationOptions options)=>DictationController.ResolveSpeechAssets(options,appBase:home,localAppData:Path.Combine(home,"none"),modelsDirectory:Path.Combine(home,"models"));
         using var enhancer=new FastDpdfNetEnhancer(new SpeechEnhancerOptions(Enabled:true));
-        using var dictation=new DictationController(Assets,scout,speechEnhancer:enhancer);
+        using var dictation=new DictationController(tap=>new AudioCaptureService(tap,keepPlayback:true),Assets,scout,speechEnhancer:enhancer); // The voice is played.
         var clock=Stopwatch.StartNew();float loudest=0;bool live=false;
         dictation.AudioLevelChanged+=level=>loudest=Math.Max(loudest,level);
         dictation.EventRaised+=e=>{live|=e is {State:DictationState.Listening,Text.Length:>0};Console.WriteLine($"{clock.Elapsed.TotalSeconds,6:0.0}s {e.State} {e.ErrorCode} {e.Text}");};
