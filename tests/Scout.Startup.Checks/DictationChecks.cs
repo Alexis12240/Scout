@@ -292,14 +292,16 @@ internal static partial class Program
     {
         const int Rate=16000;var known=new PlaybackCanceller();var mic=new List<float>();var clean=new List<float>();
         using var done=new CancellationTokenSource();
+        using var tape=new BinaryWriter(File.Create(Path.Combine(home,$"cinta{run}{(busy?"o":"")}.wav")));
+        void Note(byte kind,double at,float[] sound){lock(tape){tape.Write(kind);tape.Write(at);tape.Write(sound.Length);foreach(float one in sound)tape.Write(one);}}
         if(busy)for(int i=0;i<Environment.ProcessorCount;i++)new Thread(()=>{while(!done.IsCancellationRequested)Thread.SpinWait(1000);}){IsBackground=true}.Start();
-        using(new PlaybackTap((sound,at)=>known.Play(sound,at)))
+        using(new PlaybackTap((sound,at)=>{Note(1,at,sound);known.Play(sound,at);}))
         using(var raw=new NAudio.CoreAudioApi.WasapiCapture())
         {
             raw.DataAvailable+=(_,e)=>
             {
                 double now=PlaybackTap.Now;var heard=PcmAudioResampler.ResampleFloat32BytesTo16kMono(e.Buffer.AsSpan(0,e.BytesRecorded),raw.WaveFormat.SampleRate,raw.WaveFormat.Channels);
-                mic.AddRange(heard);clean.AddRange(known.Hear(heard,now));
+                Note(2,now,heard);mic.AddRange(heard);clean.AddRange(known.Hear(heard,now));
             };
             raw.StartRecording();await play();await play();raw.StopRecording();
         }
