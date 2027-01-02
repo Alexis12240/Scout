@@ -136,3 +136,4 @@ sealed class PlaybackTap : IDisposable
         // Without waiting: it may be giving a piece to whoever closes it, and Windows can take long to let go of the speakers.
     }
 }
+// medida

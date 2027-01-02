@@ -220,6 +220,9 @@ internal static partial class Program
         ScoutSettings.ConfigureDataDirectory(Path.Combine(home,"datos"));
         double seconds=ReadWave(wave).Length/16000d;
         async Task Play(){using var player=new System.Media.SoundPlayer(wave);player.Play();await Task.Delay(TimeSpan.FromSeconds(seconds+1));}
+        for(int run=0;run<14;run++)await Onset(run,run%4==3,seconds,Play,home);
+        throw new Exception("measured");
+#pragma warning disable CS0162
         var original=Spectrum(ReadWave(wave));
         var plain=new List<byte>();
         using(var raw=new NAudio.CoreAudioApi.WasapiCapture())
@@ -283,6 +286,32 @@ internal static partial class Program
             Console.WriteLine($"{name}: {same:0.000}");
             Check(same>=least,$"microphone sound: {name} is the voice that was spoken");
         }
+    }
+
+    static async Task Onset(int run,bool busy,double seconds,Func<Task> play,string home)
+    {
+        const int Rate=16000;var known=new PlaybackCanceller();var mic=new List<float>();var clean=new List<float>();
+        using var done=new CancellationTokenSource();
+        if(busy)for(int i=0;i<Environment.ProcessorCount;i++)new Thread(()=>{while(!done.IsCancellationRequested)Thread.SpinWait(1000);}){IsBackground=true}.Start();
+        using(new PlaybackTap((sound,at)=>known.Play(sound,at)))
+        using(var raw=new NAudio.CoreAudioApi.WasapiCapture())
+        {
+            raw.DataAvailable+=(_,e)=>
+            {
+                double now=PlaybackTap.Now;var heard=PcmAudioResampler.ResampleFloat32BytesTo16kMono(e.Buffer.AsSpan(0,e.BytesRecorded),raw.WaveFormat.SampleRate,raw.WaveFormat.Channels);
+                mic.AddRange(heard);clean.AddRange(known.Hear(heard,now));
+            };
+            raw.StartRecording();await play();await play();raw.StopRecording();
+        }
+        done.Cancel();clean.AddRange(known.Rest());float[] m=[..mic],c=[..clean];
+        double Loud(float[] s,double from,double to){double all=0;for(int i=(int)(from*Rate);i<Math.Min(s.Length,(int)(to*Rate));i++)all+=s[i]*s[i];return all;}
+        double Less(double from,double to)=>10*Math.Log10(Math.Max(1e-9,Loud(c,from,to))/Math.Max(1e-9,Loud(m,from,to)));
+        double Begins(double after){for(double t=after;t<m.Length/(double)Rate;t+=.02)if(Loud(m,t,t+.02)>.02)return t;return 99;}
+        double one=Begins(0),two=Begins(one+seconds+.3),window=seconds+2;
+        string Steps(double at)=>string.Join(" ",Enumerable.Range(0,20).Select(i=>Loud(m,at+i*.1,at+i*.1+.1)<.05?"-":Less(at+i*.1,at+i*.1+.1).ToString("0")));
+        Console.WriteLine($"RUN {run}{(busy?" busy":"")} begins {one:0.00} {two:0.00} (counted from {window:0.00}) total {Less(window,99):0.0} first half {Less(window,window+.5):0} rest {Less(window+.5,99):0.0}");
+        Console.WriteLine($"   first {Steps(one)}");Console.WriteLine($"   second {Steps(two)}");
+        Console.WriteLine($"   halves {string.Join(" ",Enumerable.Range(0,(int)(m.Length/8000d)).Select(h=>Loud(m,h/2d,h/2d+.5)<1?"-":Less(h/2d,h/2d+.5).ToString("0")))}");
     }
 
     /// <summary>A program that is in a call: it records and plays until it is closed.</summary>
