@@ -431,21 +431,33 @@ internal static partial class Program
             Check(said==MainWindow.PlaybackAnswer.Nothing&&await Paused(),$"playback: «pausa» with the song already stopped leaves it so ({said}, {await State()})");
         }
         await Script(normal);
-        // Another application starts while Windows goes on naming the page, which is stopped.
-        string tone=Path.Combine(Path.GetTempPath(),"scout-other-"+Guid.NewGuid().ToString("N")[..8]);Directory.CreateDirectory(tone);WriteTone(tone,30);
-        using(var another=new Windows.Media.Playback.MediaPlayer{IsLoopingEnabled=true,Source=Windows.Media.Core.MediaSource.CreateFromUri(new Uri(Path.Combine(tone,"tone.wav")))})
+        // Another application starts while Windows goes on naming the page, which is stopped: a browser of its own, with a film.
+        string other=Directory.CreateTempSubdirectory("scout-other-").FullName;
+        WriteTone(other,30);
+        File.WriteAllText(Path.Combine(other,"film.html"),"<title>Otra cosa</title><script>const film=new Audio('tone.wav');film.loop=true;navigator.mediaSession.metadata=new MediaMetadata({title:'Otra cosa'});film.play()</script>");
+        var manager=await Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+        bool Sounding()=>manager.GetSessions().Any(one=>one.GetPlaybackInfo()?.PlaybackStatus==Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing);
+        string Sessions()=>string.Join(", ",manager.GetSessions().Select(one=>one.SourceAppUserModelId+" "+one.GetPlaybackInfo()?.PlaybackStatus))+"; Windows names "+manager.GetCurrentSession()?.SourceAppUserModelId+"; Scout knew "+media.CurrentSnapshot.SourceAppId+" "+media.CurrentSnapshot.PlaybackState;
+        Check(await Reaches(()=>Task.FromResult(!Sounding())),"playback: nothing plays before the other application ("+Sessions()+")");
+        var start=new System.Diagnostics.ProcessStartInfo("msedge.exe"){UseShellExecute=true};
+        foreach(string one in new[]{"--user-data-dir="+Path.Combine(other,"profile"),"--autoplay-policy=no-user-gesture-required","--no-first-run","--no-default-browser-check","--new-window",new Uri(Path.Combine(other,"film.html")).AbsoluteUri})start.ArgumentList.Add(one);
+        using(var browser=System.Diagnostics.Process.Start(start)!)
+        try
         {
-            bool Sounding()=>another.PlaybackSession.PlaybackState==Windows.Media.Playback.MediaPlaybackState.Playing;
-            another.Play();
-            Check(await Reaches(()=>Task.FromResult(Sounding())),"playback: another application plays");
+            bool began=false;for(var end=DateTime.UtcNow.AddSeconds(30);!(began=Sounding())&&DateTime.UtcNow<end;)await Task.Delay(50);
+            Check(began,"playback: another application plays ("+Sessions()+")");
             await Task.Delay(1500);
-            var manager=await Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
-            string sessions=string.Join(", ",manager.GetSessions().Select(one=>one.SourceAppUserModelId+" "+one.GetPlaybackInfo()?.PlaybackStatus))+"; names "+manager.GetCurrentSession()?.SourceAppUserModelId+"; Scout knew "+media.CurrentSnapshot.SourceAppId+" "+media.CurrentSnapshot.PlaybackState;
+            string before=Sessions();Console.WriteLine("INFO playback: "+before);
             var said=await window.SetPlayback(false);
-            Check(await Reaches(()=>Task.FromResult(!Sounding()))&&said==MainWindow.PlaybackAnswer.Paused,$"playback: «pausa» stops the other application ({said}; {sessions})");
-            Console.WriteLine("INFO playback: "+sessions);
+            Check(await Reaches(()=>Task.FromResult(!Sounding()))&&said==MainWindow.PlaybackAnswer.Paused,$"playback: «pausa» stops the other application ({said}; before {before}; after {Sessions()})");
         }
-        try{Directory.Delete(tone,true);}catch(IOException){}
+        finally
+        {
+            try{browser.Kill(entireProcessTree:true);browser.WaitForExit(5000);}catch(InvalidOperationException){}
+            await Task.Delay(500);try{Directory.Delete(other,true);}catch(Exception error) when(error is IOException or UnauthorizedAccessException){}
+        }
+        // The page is again the one that Windows knows of.
+        Check(await Reaches(()=>Task.FromResult(media.CurrentSnapshot.Title=="Noche de verano")),"playback: the other one is gone ("+Sessions()+")");
         await Try("half a word is enough",true,"",async()=>{Check(await type("paus") is {IsBest:true,Title:"Pausar la música"},"playback: «paus» already offers to pause");await enter();});
         await Try("two presses in a row are two orders",true,"",async()=>{await Island();await Island();await Task.Delay(1500);Check(!await Paused(),"playback: paused and on again");await Island();});
         await Try("goes on with the usual command, asleep",false,"",()=>Asleep(()=>Row("reproduc")));
