@@ -771,6 +771,20 @@ async Task CheckThrowsAsync<TException>(Func<Task> action, string name) where TE
         Check(Left(found, 4.8, 5.8) < -12 && Left(found, 10, 10.8) < -12, $"song_heard_before_its_time_{name} ({Left(found, 4.8, 5.8):0.0} dB, {Left(found, 10, 10.8):0.0} dB)");
     }
 
+    // After a silence it comes back just where it was. The room is known: learning it again, two seconds of the song were half left.
+    float[] again = new float[song.Length];
+    for (int i = 0; i < again.Length; i++) for (int d = 500; d < room.Length && d <= i; d++) again[i] += song[i - d] * room[d];
+    var back = new PlaybackCanceller();
+    List<float> rest = [];
+    for (int i = 0; i + 160 <= song.Length; i += 160)
+    {
+        if (i < rate * 6 || i >= rate * 8) back.Play(song.AsSpan(i, 160), 100 + (i / (double)rate));
+        rest.AddRange(back.Hear(again.AsSpan(i, 160), 100 + ((i + 160) / (double)rate)));
+    }
+
+    double soon = Left([.. rest], 8.4, 8.8);
+    Check(soon < -20, $"song_that_comes_back_where_it_was_is_known_at_once ({soon:0.0} dB)");
+
     double same = 0, own = 0, given = 0;
     for (int i = rate * 11; i < rate * 12; i++) { same += without[i] * voice[i]; own += voice[i] * voice[i]; given += without[i] * without[i]; }
     Check(same / Math.Sqrt(own * given) > .9 && same / own is > .8 and < 1.2, $"voice_over_the_song_stays ({same / Math.Sqrt(own * given):0.00}, {same / own:0.00})");

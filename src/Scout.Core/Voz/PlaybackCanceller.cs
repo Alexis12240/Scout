@@ -20,8 +20,8 @@ public sealed class PlaybackCanceller
     /// that could not be learnt. What plays is taken this much before its time.</summary>
     const int Ahead = 160;
     /// <summary>When a program plays again, or the computer chokes, the song jumps some milliseconds. That is looked for in the
-    /// last eighth of a second, up to this far, and what was learnt of the room is kept.</summary>
-    const int Jump = 480, Looked = 2048, LookEvery = 4;
+    /// last eighth of a second, up to this far (50 ms were measured), and what was learnt of the room is kept.</summary>
+    const int Jump = 800, Looked = 2048, LookEvery = 2;
     /// <summary>When nothing is taken away for half a second, the song is looked for further, in the last half second: heard before
     /// Windows says that it was played, it can never be learnt.</summary>
     const int Wide = 8192, Before = 3200, After = 4800, Stuck = 32;
@@ -61,7 +61,7 @@ public sealed class PlaybackCanceller
     /// <summary>The room as it was the last time that almost nothing of the song was left.</summary>
     readonly Complex[][] well = New();
     readonly float[][] wellDoubt = [.. Enumerable.Range(0, Parts).Select(_ => new float[Bins])];
-    bool known;
+    bool known, forgot;
     int looked, seen;
     readonly float[] wide = new float[Wide];
     Complex[]? wideSearch;
@@ -229,7 +229,7 @@ public sealed class PlaybackCanceller
             if (++looked >= LookEvery)
             {
                 looked = 0;
-                if (Jumped(at) is var far and not 0)
+                if (Jumped(at) is { } far)
                 {
                     shift += far;
                     Follow(at - far);
@@ -253,11 +253,13 @@ public sealed class PlaybackCanceller
         }
     }
 
-    /// <summary>How many samples later than expected the song is heard now, or 0: what is heard looks like what was expected, moved.</summary>
-    int Jumped(long at)
+    /// <summary>How many samples later than expected the song is heard now: what is heard looks like what was expected, moved. Null when
+    /// there is nothing to change; 0 when it comes back after a silence to where it was, and only the room has to be remembered.</summary>
+    int? Jumped(long at)
     {
         if (powerIn > 1e-4f && powerOut < powerIn * .05f)
         {
+            forgot = false;
             for (int p = 0; p < Parts; p++)
             {
                 path[p].CopyTo(well[p], 0);
@@ -270,7 +272,7 @@ public sealed class PlaybackCanceller
         if (!known || powerIn < 1e-4f || powerOut < powerIn * .1f)
         {
             seen = 0;
-            return 0;
+            return null;
         }
 
         // What would be heard now with the room as it was when it was well known.
@@ -313,7 +315,7 @@ public sealed class PlaybackCanceller
         if (heard < .001 || expected < heard * .2 || expected > heard * 2.5)
         {
             seen = 0;
-            return 0; // Not enough of it yet, or somebody talks louder.
+            return null; // Not enough of it yet, or somebody talks louder.
         }
 
         int size = search.Length;
@@ -328,11 +330,17 @@ public sealed class PlaybackCanceller
         }
 
         double like = search[(best + size) % size].Real / whole, still = search[0].Real / whole;
+        if (forgot && like > .5 && Math.Abs(best) <= 2)
+        {
+            seen = 0;
+            return best;
+        }
+
         best = like > .3 && Math.Abs(best) > 2 && like > still * 1.5 ? best : 0;
         // Very clear, or twice in the same place: a note alone also looks like itself a little later.
         bool sure = best != 0 && ((like > .5 && like > still * 3) || Math.Abs(best - seen) <= 2);
         seen = sure ? 0 : best;
-        return sure ? best : 0;
+        return sure ? best : null;
     }
 
     /// <summary>How much two sounds, one in each half of the complex numbers, are alike at each distance. Returns what it would be if they were the same.</summary>
@@ -428,6 +436,7 @@ public sealed class PlaybackCanceller
             wellDoubt[p].CopyTo(doubt[p], 0);
         }
 
+        forgot = false;
         Remember(at);
         Array.Clear(voice);
         powerIn = powerOut = 0;
@@ -500,6 +509,7 @@ public sealed class PlaybackCanceller
             Array.Clear(part);
         }
 
+        forgot = true;
         Array.Clear(voice);
         powerIn = powerOut = 0;
         foreach (float[] part in doubt)

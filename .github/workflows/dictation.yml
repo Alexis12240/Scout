@@ -7,6 +7,7 @@ on:
       - .github/workflows/dictation.yml
       - src/Scout.App/Voz/**
       - src/Scout.Core/Voz/SecondHearing.cs
+      - src/Scout.Core/Voz/PlaybackCanceller.cs
       - src/Scout.Core/Voz/SteadyWords.cs
       - src/Scout.Core/Voz/VoiceLeadIn.cs
       - native/tinyasr/**

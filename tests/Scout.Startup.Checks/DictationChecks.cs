@@ -237,8 +237,9 @@ internal static partial class Program
             Compare(clean?"scout":"scout-plain",alone.StopAndDrain(),.88);
         }
         // The cable takes to the microphone what plays, so without what plays almost nothing must be left.
-        // Also with every processor busy, when what plays arrives late. Then Windows itself loses pieces of the sound and it jumps:
-        // each time there is a moment until it is followed, so what counts is in how many of the half seconds it is taken away.
+        // Also with every processor busy, when what plays arrives late. Windows itself loses pieces of the sound and it jumps (in 5 of
+        // 84 recordings, busy or not): each time there is a moment until it is followed, so what counts is in how many of the half
+        // seconds it is taken away. The sum of them all failed for one jump, and passed with two seconds of song badly taken away.
         foreach(bool busy in new[]{false,true})
         {
             var known=new PlaybackCanceller();double before=0,left=0;var was=new Dictionary<int,double>();var stays=new Dictionary<int,double>();int cleaned=0;
@@ -262,8 +263,8 @@ internal static partial class Program
             double less=10*Math.Log10(left/Math.Max(before,1e-9));Console.WriteLine($"microphone without what plays: {less:0.0} dB{(busy?", with the computer busy":"")}");
             var halves=was.Where(half=>half.Key>2*(seconds+2)&&half.Value>1&&stays.ContainsKey(half.Key)).Select(half=>10*Math.Log10(stays[half.Key]/half.Value)).ToArray();
             Console.WriteLine($"each half second: {string.Join(" ",halves.Select(half=>half.ToString("0")))}");
-            if(!busy)Check(before>1&&less<-15,$"microphone sound: what Windows plays is taken away ({less:0.0} dB, {before:0.0})");
-            else Check(halves.Length>=10&&halves.Count(half=>half<-15)>=halves.Length*.8,$"microphone sound: what Windows plays is taken away with the computer busy ({halves.Count(half=>half<-15)} of {halves.Length} half seconds)");
+            double most=halves.Order().Skip(halves.Length/2).FirstOrDefault();
+            Check(before>1&&most<-25&&halves.Length>=10&&halves.Count(half=>half<-15)>=halves.Length*.8,$"microphone sound: what Windows plays is taken away{(busy?" with the computer busy":"")} ({halves.Count(half=>half<-15)} of {halves.Length} half seconds)");
         }
         // The same with the microphone that dictates: a song that plays is not a voice, neither for what is written nor for the silence.
         double Loud(bool keep)
