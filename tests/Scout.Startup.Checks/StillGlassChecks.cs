@@ -88,6 +88,14 @@ internal static partial class Program
             await Task.Delay(300);using(var bare=Shoot(scene+" bare")){int gone=Apart(drawn!,bare);Check(gone>all/5,$"still glass: {scene}, the pictures are of the glass ({gone} points change without it)");}
             foreach(var lens in lenses)lens.Opacity=1;
             drawn!.Dispose();
+            // Another desktop behind while it is kept: the glass has to be that of the new one.
+            Keep(true);await Task.Delay(900);using(var old=Shoot(scene+" kept, old desktop"))
+            {
+                behind.Change();await Task.Delay(900);using var fresh=Shoot(scene+" kept, new desktop");
+                Keep(false);await Task.Delay(900);using var right=Shoot(scene+" drawn each time, new desktop");
+                int changed=Apart(old,fresh),late=Apart(fresh,right);
+                Check(changed>all/5&&late<=all/2000,$"still glass: {scene}, kept it follows the desktop behind ({changed} points change with it, {late} are late)");
+            }
         }
         try
         {
@@ -118,6 +126,8 @@ internal static partial class Program
     sealed class StillDesktop:IDisposable
     {
         System.Windows.Forms.Form? form;
+        int seed=7;
+        internal void Change(){seed++;form?.BeginInvoke(form.Invalidate);}
         internal StillDesktop()
         {
             var ready=new ManualResetEventSlim();
@@ -126,7 +136,7 @@ internal static partial class Program
                 form=new Quiet{FormBorderStyle=System.Windows.Forms.FormBorderStyle.None,ShowInTaskbar=false,StartPosition=System.Windows.Forms.FormStartPosition.Manual,Bounds=System.Windows.Forms.SystemInformation.VirtualScreen};
                 form.Paint+=(_,e)=>
                 {
-                    var dice=new Random(7);
+                    var dice=new Random(seed);
                     for(int x=0;x<form.Width;x+=40)for(int y=0;y<form.Height;y+=40)using(var brush=new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(dice.Next(256),dice.Next(256),dice.Next(256))))e.Graphics.FillRectangle(brush,x,y,40,40);
                 };
                 form.Shown+=(_,_)=>{form.SendToBack();ready.Set();};
