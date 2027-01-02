@@ -28,8 +28,10 @@ internal static class Program
         security.AddAccessRule(new(new SecurityIdentifier(Owner),PipeAccessRights.ReadWrite|PipeAccessRights.Synchronize,AccessControlType.Allow));
         return NamedPipeServerStreamAcl.Create(NtfsBrokerProtocol.Name(Owner),PipeDirection.InOut,3,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,65536,65536,security);
     }
+    /// <summary>Scout only needs it to list a disk; it starts it again when it does.</summary>
+    static readonly TimeSpan Unused=TimeSpan.FromMinutes(2);
     static Task Serve(CancellationToken lifetime)
-        =>new BrokerServer(CreatePipe,Owner,OpenVolume).RunAsync(lifetime);
+        =>new BrokerServer(CreatePipe,Owner,OpenVolume,unused:Unused).RunAsync(lifetime);
     static INtfsChangeSource? OpenVolume(string drive)
-        =>NtfsVolume.TryOpen(drive,out _);
+        =>NtfsVolume.TryOpen(drive,out string reason)??throw new VolumeUnavailableException(reason);
 }

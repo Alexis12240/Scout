@@ -487,6 +487,38 @@ foreach (string ignored in new[]
     Check(Asked("volumen al 60", 20) == 60 && Hear("volumen al 60").CommandId is null && Asked("volumen al 50", 20) == 50 && Asked("brillo al 0", 20) == 0, "the level is the one asked for, not the nearest command");
     Check(Asked("sube el volumen", 20) == 30 && Asked("sube el volumen", 95) == 100 && Asked("baja el volumen", 4) == 0 && Asked("baja el brillo", 60) == 50, "up and down move one step and stop at the ends");
 
+    // The level in words, the ways of asking and the ends that the dictation loses
+    foreach (var (phrase, level) in new[]
+    {
+        ("Sube el brillo al cien por ciento", 100), ("Sube el brillo al cien por cien.", 100), ("Baja el brillo a la mitad", 50), ("Pon el brillo al setenta y cinco por ciento", 75), ("Sube el brillo al máximo", 100),
+        ("Baja el brillo al mínimo", 0), ("Baja el brillo, a la mita", 50), ("Súbele el brillo al máxi", 100), ("Con el brillo al setenta y cinco por ciento", 75), ("Baja el volumen a veinte", 20),
+        ("Pon el volumen a treinta y cinco", 35), ("Pone el volumen a treinta y", 30), ("Sube el volumen un veinte por ciento", 60), ("Quiero que subas el brillo", 50), ("Baja el brío a la mitad", 50), ("Sube el bri", 50), ("Baja el bolumen al veinte", 20), ("¿Puedes subirle al brillo?", 50),
+        ("Más brillo, por favor", 50), ("Baja un poco el volumen", 30), ("Sube todo el brillo", 100), ("Set the brightness to fifty percent", 50), ("Turn the volume up", 50), ("Oye Scout, me subes el volumen", 50)
+    })
+        Check(VoiceOrders.Outcome(Hear(phrase)) == VoiceOutcome.Run && Asked(phrase, 40) == level, $"the level of '{phrase}' is {level} (was {Asked(phrase, 40)})");
+    foreach (var (phrase, outcome, action) in new[]
+    {
+        ("Quiero que abras Spotify", VoiceOutcome.Run, VoiceActionKind.OpenApp), ("¿Me abres Spotify, por favor?", VoiceOutcome.Run, VoiceActionKind.OpenApp), ("¿Puedes apagar el wifi?", VoiceOutcome.Run, VoiceActionKind.ToggleWifi),
+        ("Quiero que pongas el modo oscuro", VoiceOutcome.Run, VoiceActionKind.ToggleTheme), ("Abra Spotify", VoiceOutcome.Run, VoiceActionKind.OpenApp), ("Quita el sonido", VoiceOutcome.Run, VoiceActionKind.ToggleMute), ("Por favor bloquea la pantalla", VoiceOutcome.Run, VoiceActionKind.LockScreen),
+        ("Quiero que apagues la computadora", VoiceOutcome.Ask, VoiceActionKind.Shutdown), ("Necesito que cierres esta ventana", VoiceOutcome.Ask, VoiceActionKind.CloseWindow)
+    })
+        Check(Hear(phrase).Action == action && VoiceOrders.Outcome(Hear(phrase)) == outcome, $"asked another way '{phrase}' -> {outcome} {action} (was {Hear(phrase).Action})");
+    // Text to look for, even with the same words
+    foreach (string phrase in new[] { "Manga volumen 3", "Harry Potter volumen 7", "Informe del brillo", "Brillo solar", "Cierre de mes", "Subir de nivel", "Por qué baja el volumen", "Cómo subir el brillo", "Qué es el brillo",
+        "Quiero aprender a cocinar", "Baja el volumen de ventas", "El volumen de un cilindro", "Volumen y brillo", "Más allá del brillo", "No subas el brillo", "Busca el brillo de las estrellas", "Sube el archivo al drive", "Baja el video", "Sube el vino al cuarto", "Tarea para mañana" })
+        Check(VoiceOrders.Outcome(Hear(phrase)) == VoiceOutcome.Leave, $"'{phrase}' stays as a search (was {Hear(phrase).Action})");
+    Check(AssistantIntentResolver.Resolve("sube el brillo al cien por ciento")?.CommandId == "brightness-100" && AssistantIntentResolver.Resolve("baja el volumen a la mitad")?.CommandId == "volume-50", "written in words, the level has its row");
+
+    // Folders and tools of Windows are opened, not looked for as an application
+    foreach (var (phrase, command) in new[] { ("Puedes abrir documentos", "documents"), ("Abre documentos", "documents"), ("¿Puedes abrir mis descargas?", "downloads"), ("Abre descargas", "downloads"), ("Abre el administrador de tareas", "taskmgr") })
+        Check(Hear(phrase) is { Action: VoiceActionKind.OpenSettings } opened && opened.CommandId == command && VoiceOrders.Outcome(opened) == VoiceOutcome.Run, $"'{phrase}' opens {command} (was {Hear(phrase).Action} {Hear(phrase).Target})");
+
+    // «Al» is misheard more than any other word
+    foreach (string phrase in new[] { "Sube el volumen de setenta", "Sube el volumen del setenta", "Pon el volumen hay setenta", "Sube el volumen al setenta", "Sube el volumen asetenta", "Con el volumen del setenta por ciento" })
+        Check(VoiceOrders.Outcome(Hear(phrase)) == VoiceOutcome.Run && VoiceOrders.Level(Hear(phrase), 40) == 70, $"'{phrase}' sets the volume to 70 (was {Hear(phrase).Value})");
+    foreach (string phrase in new[] { "Calcula el volumen de 20", "Sube el volumen de 20 archivos", "El volumen de 20", "Sube el volumen no setenta" })
+        Check(VoiceOrders.Outcome(Hear(phrase)) == VoiceOutcome.Leave, $"'{phrase}' is not a level");
+
     // A resemblance is not enough to do something, and never to turn off what was not named
     VoiceOutcome Near(VoiceActionKind action, float likeness, string? value = null) => VoiceOrders.Outcome(new(action, null, value, likeness, VoiceIntentLevel.Semantic, VoiceIntentPolicy.RequiresConfirmation(action, likeness), VoiceIntentPolicy.DefaultCommandId(action, value)));
     Check(Near(VoiceActionKind.Shutdown, .7f) == VoiceOutcome.Leave && Near(VoiceActionKind.Shutdown, .9f) == VoiceOutcome.Ask && Near(VoiceActionKind.DeleteFile, .7f) == VoiceOutcome.Leave, "a distant resemblance stays as a search");
@@ -498,6 +530,22 @@ foreach (string ignored in new[]
     var installed = new[] { App("Visual Studio Code"), App("Visual Studio"), App("Google Chrome"), App("Calculadora") };
     Check(VoiceOrders.Application("visual studio", installed)?.Title == "Visual Studio" && VoiceOrders.Application("Chrome", installed)?.Title == "Google Chrome"
         && VoiceOrders.Application("chrom", installed) is null && VoiceOrders.Application("archivo tarea", installed) is null, "only an installed application that was named is opened");
+    Hit[] split = [App("Antigravity"), App("Power BI")];
+    Check(new[] { "Antigravity", "anti gravity", "anti-gravity", "Anti Gravity." }.All(name => VoiceOrders.Application(name.TrimEnd('.'), split)?.Title == "Antigravity") && VoiceOrders.Application("gravity", split) is null, "a name heard in two words opens the same application");
+
+    Hit[] similar = [App("Word"), App("WordPad"), App("Visual Studio"), App("Visual Studio Code"), App("Google Chrome"), App("Antigravity")];
+    foreach (var (heard, pause) in new[]
+    {
+        ("Abre Antigravity", VoiceOrders.WholePause), ("Abre Chrome", VoiceOrders.WholePause), ("Sube el brillo al cien por ciento", VoiceOrders.WholePause), ("Siguiente canción", VoiceOrders.WholePause), ("Apaga el wifi", VoiceOrders.WholePause),
+        ("Abre Word", VoiceOrders.OpenEndedPause), ("Abre Visual Studio", VoiceOrders.OpenEndedPause), ("Abre Google", VoiceOrders.OpenEndedPause), ("Sube el brillo", VoiceOrders.OpenEndedPause), ("Sube el volumen al dos", VoiceOrders.OpenEndedPause),
+        ("Abre Antig", VoiceOrders.SearchPause), ("Busca fotos de cocodrilo", VoiceOrders.SearchPause), ("Presupuesto 2026", VoiceOrders.SearchPause), ("Apaga la computadora", VoiceOrders.SearchPause)
+    })
+        Check(VoiceOrders.Pause(Hear(heard), similar) == pause, $"after '{heard}' the silence that ends it is {pause} ms (was {VoiceOrders.Pause(Hear(heard), similar)})");
+
+    foreach (string heard in new[] { "Abre", "Abre.", "Busca.", "Oye, busca", "Hey Scout, abre", "Pon", "¿Puedes abrir", "Anota que", "Anota que..", "Apunta", "Recuérdame", "Recuérdame que", "Sube el volumen al", "Abre la carpeta de", "Pon música de", "Pon pausa y", "Muéstrame las" })
+        Check(OrderText.Halfway(heard), $"'{heard}' was left halfway");
+    foreach (string heard in new[] { "", "Scout", "Pausa", "Pon pausa", "Silencia", "Sigue", "Para", "Baja el volumen", "Baja el volumen al veinte", "Pon música de Caifanes", "Abre Word", "Siguiente canción", "Anota comprar pan", "Mejor a las 9", "Más", "No", "Sí", "Por qué", "Presupuesto para", "Contrato de la casa", "Apaga la computadora", "Cierra", "Maximiza" })
+        Check(!OrderText.Halfway(heard), $"'{heard}' is not left halfway");
 
     // Low confidence or unknown action from LLM must require confirmation or be rejected
     Check(VoiceIntentGrammar.TryParseLlmJson("""{"action":"OpenApp","target":"Spotify","value":null,"confidence":0.52}""", out var lowConf)

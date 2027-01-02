@@ -1,0 +1,206 @@
+me estoy quedando sin espacio	scout-storage
+qué está llenando mi disco	scout-storage
+quiero saber en qué se me va el disco	scout-storage
+por qué tengo el disco tan lleno	scout-storage
+enséñame cuánto pesan mis cosas	scout-storage
+a ver qué tanto espacio me queda	scout-storage
+quiero hacer limpieza de la compu	scout-storage
+dónde veo los modelos que descargaste	scout-models
+qué modelos tienes puestos	scout-models
+quiero bajar otro modelo para dictar	scout-models
+necesito cambiar el modelo de voz	scout-models
+quita el modelo grande	scout-models
+enséñame las inteligencias que usas	scout-models
+quiero que te veas diferente	scout-appearance
+no me gusta cómo te ves	scout-appearance
+ponte más transparente	scout-appearance
+cámbiale el diseño a Scout	scout-appearance
+quiero otra letra	scout-appearance
+hazte más oscuro	scout-appearance
+no me entiendes cuando hablo	scout-voice
+quiero configurar cómo te hablo	scout-voice
+deja de escucharme	scout-voice
+cámbiale el micrófono al dictado	scout-voice
+quiero que respondas a mi voz	scout-voice
+en qué carpetas buscas	scout-folders
+agrega una carpeta para que la revises	scout-folders
+quiero que también busques en otra carpeta	scout-folders
+hay una versión nueva de Scout	scout-updates
+estás actualizado	scout-updates
+ponte al día	scout-updates
+cómo vas con el índice	scout-status
+sigues revisando mis archivos	scout-status
+algo anda mal contigo	scout-status
+quiero configurarte	scout-preferences
+dónde te cambio las opciones	scout-preferences
+quiero mover cosas de Scout	scout-preferences
+déjame personalizarte	scout-preferences
+quiero cambiar tu color	scout-identity
+ponte de otro color	scout-identity
+cámbiame el monito	scout-identity
+sácame el panel de los widgets	scout-widgets
+enséñame el temporizador y lo demás	scout-widgets
+quiero agregar un widget nuevo	scout-widget-settings
+quita el calendario de los widgets	scout-widget-settings
+quiero conectarme al internet de mi casa	win:wifi|toggle-wifi|win:network
+no me agarra el wifi	win:wifi|toggle-wifi|win:network
+búscame redes	win:wifi|toggle-wifi|win:network
+quiero conectar mis audífonos	win:bluetooth|toggle-bluetooth
+empareja mi control	win:bluetooth|toggle-bluetooth
+quiero cambiar la foto de fondo del escritorio	win:background
+ponle otro fondo de pantalla a la laptop	win:background
+se ve muy chiquito todo	win:display-scale|win:display|win:textsize
+haz las letras de Windows más grandes	win:display-scale|win:display|win:textsize
+quiero cambiar la resolución	win:display-resolution|win:display
+necesito agregar una impresora	win:printers
+mi impresora no aparece	win:printers
+quiero que no me lleguen tantos avisos	win:notifications
+apágame las notificaciones	win:notifications
+quiero desinstalar un programa	win:apps
+quítame una aplicación que ya no uso	win:apps
+qué se abre solo cuando prendo la compu	win:startup
+hay demasiadas cosas arrancando con Windows	win:startup
+quiero cambiar mi contraseña	win:signin
+ponle pin a la laptop	win:signin
+cambia la hora de la computadora	win:date
+la hora está mal	win:date
+quiero otro idioma en el teclado	win:language
+quiero cambiar el navegador de siempre	win:defaultapps
+no se oye nada	win:sound|mute|volume
+quiero que el sonido salga por las bocinas	win:sound-output|win:sound
+no me funciona el micrófono	win:sound-input|win:microphone|win:sound
+actualiza Windows	win:update
+hay actualizaciones de Windows pendientes	win:update
+quiero cambiar el puntero	win:mouse
+el mouse va muy lento	win:mouse
+hazlo más fuerte	volume
+no escucho bien, súbele	volume
+está muy alto	volume
+bájale tantito	volume
+quítale el sonido	mute|volume
+calla la compu	mute|volume
+ponlo a la mitad de volumen	volume
+la pantalla está muy brillante	brightness
+me lastima la luz de la pantalla	brightness
+aclárame la pantalla	brightness
+súbele a la luz	brightness
+no veo nada, dale más brillo	brightness
+espérame, para la canción	pause
+detén lo que está sonando	pause
+dale otra vez a la música	play
+que siga la música	play
+esta canción no me gusta	next
+brinca esta	next
+ponme la de antes	previous
+me gustó la anterior, regrésala	previous
+échame una de Bad Bunny	music
+quiero oír algo de Luis Miguel	music
+ponte unas cumbias	music
+se me antoja escuchar jazz	music
+música para estudiar	music
+pon algo tranquilo para dormir	music
+avísame cuando pasen diez minutos	timer
+cuenta veinte minutos	timer
+en media hora dime que ya	timer
+dame cinco minutos	timer
+que no se me olvide llamar a mi mamá mañana	remind
+acuérdame de pagar la luz el viernes	remind
+tengo que tomar la pastilla a las nueve	remind
+dime a las seis que salga por los niños	remind
+despiértame a las siete	remind
+ponme una alarma para las cinco y media	remind
+apunta que falta comprar leche	note
+escribe que la junta se movió al martes	note
+no quiero que se me olvide esta idea: un regalo para Ana	note
+sácale foto a la pantalla	screenshot
+quiero guardar lo que se ve en la pantalla	screenshot
+hazme un recorte de la pantalla	screenshot
+quita todo de enfrente	desktop
+déjame ver el escritorio	desktop
+esconde todas las ventanas	desktop
+ya no quiero ver Chrome	minimize|close
+quita Spotify de la pantalla	minimize|close
+cierra esto	close
+mata Word	close
+deja solo una ventana	close-others
+pon Word y Chrome lado a lado	arrange
+quiero ver Excel en grande	arrange
+pásame Chrome al otro monitor	arrange
+bloquéame la compu	lock
+me voy a levantar, bloquea	lock
+ya me voy a dormir, apaga todo	shutdown
+apágate en una hora	turnofflater|shutdown
+dale un reinicio a la laptop	restart
+ponla a descansar	sleep
+tira la basura	recycle-empty
+borra lo que está en la papelera	recycle-empty
+qué es lo que está usando tanta memoria	memory|taskmgr
+la compu está bien lenta	taskmgr|memory
+cuánta pila le queda	machine
+necesito escribir un documento nuevo en Word	app:word
+métete a Chrome	app:chrome
+quiero entrar a Discord	app:discord
+necesito Excel	app:excel
+ponme Photoshop	app:photoshop
+échate a andar el Steam	app:steam
+vamos a jugar Minecraft	app:minecraft
+préndeme el Zoom	app:zoom
+ábrete la calculadora	app:calculadora
+dame el bloc de notas	app:bloc de notas
+quiero ver mis mensajes de WhatsApp	page
+quién me escribió por WhatsApp	page
+llévame a mi Spotify	page
+necesito sumar unas cosas, saca la calculadora	app:calculadora
+quiero dibujar algo en Paint	app:paint
+quiero programar, abre Visual Studio	app:visual studio
+la factura de la luz de marzo	file
+el contrato que firmé con la inmobiliaria	file
+necesito el pdf de la tarea de historia	file
+dónde dejé mi currículum	file
+la presentación que hice para la junta	file
+ese archivo de Excel de los gastos	file
+fotos de la playa del año pasado	file
+el trabajo que me mandó el profe	file
+no encuentro mi acta de nacimiento	file
+lo que escribí sobre los volcanes	file
+el documento donde hablo de la herencia	file
+ocupo la identificación escaneada	file
+el video del cumpleaños de mi sobrino	file
+apuntes de química	file
+la lista de invitados de la boda	file
+recibos de nómina	file
+una captura que tomé ayer	file
+el zip de los iconos	file
+el manual de la lavadora	file
+la receta del pastel de mi abuela	file
+notas de la clase del lunes	file
+la foto donde salgo con mi perro	file
+el proyecto de arduino	file
+presupuesto de la cocina	file
+guion del video de almacenamiento	file
+modelos de contrato de renta	file
+ajustes de nómina de diciembre	file
+música que compuse yo	file
+alarma contra incendios plano	file
+volumen dos de la enciclopedia	file
+pantalla rota garantía	file
+historia clínica	file
+tesis final corregida	file
+el logo en blanco y negro	file
+carta de recomendación de la maestra	file
+cuánto mide la torre Eiffel	web
+a cómo está el dólar	web
+quién ganó el partido de ayer	web
+va a llover mañana	web
+cómo se hace el arroz rojo	web
+qué significa resiliencia	web
+dónde queda Oaxaca	web
+cuándo es el día de las madres	web
+en qué año nació Frida Kahlo	web
+qué película me recomiendas	web
+cómo le hago para quitar una mancha de vino	web
+cuántos habitantes tiene México	web
+por qué el cielo es azul	web
+noticias de hoy	web
+cuáles son los síntomas de la gripe	web
+horario del banco	web

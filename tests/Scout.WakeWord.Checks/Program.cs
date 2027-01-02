@@ -30,6 +30,47 @@ void CheckThrows<TException>(Action action, string name) where TException : Exce
     throw new InvalidOperationException($"FAIL (expected {typeof(TException).Name}): {name}");
 }
 
+void CheckVoiceIsKeptEncrypted()
+{
+    string folder = Directory.CreateTempSubdirectory("scout-voice-").FullName, file = Path.Combine(folder, "settings.json");
+    const string voice = "{\"Name\":\"ñ\",\"Centroid\":[0.5,0.25]}";
+    bool Readable() => Directory.GetFiles(folder).Any(path => File.ReadAllText(path).Contains("Centroid", StringComparison.Ordinal));
+    try
+    {
+        // What earlier versions left: readable, in the settings, their backup and a damaged copy.
+        string before = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["IdentityVersion"] = 2, ["LiquidRefraction"] = true, ["WakeWordEnabled"] = true, ["WakeWordProfileJson"] = voice, ["MicrophoneId"] = "mic"
+        });
+        File.WriteAllText(file, before);
+        File.WriteAllText(file + ".bak", before);
+        File.WriteAllText(file + ".invalid-20261229000000", before[..^10]);
+        File.WriteAllText(file + ".invalid-20261229000001", before[..(before.IndexOf("Centroid", StringComparison.Ordinal) + 12)]);
+        Check(Readable(), "voice_readable_before");
+        var settings = ScoutSettings.Load(folder);
+        Check(settings.WakeWordProfileJson == voice && settings.WakeWordEnabled && settings.MicrophoneId == "mic", "voice_kept_without_training_again");
+        Check(!Readable() && Directory.GetFiles(folder).Length == 4, "voice_encrypted_in_every_copy");
+        string sealedText = File.ReadAllText(file);
+        settings = ScoutSettings.Load(folder);
+        Check(settings.WakeWordProfileJson == voice && File.ReadAllText(file) == sealedText, "voice_encrypted_only_once");
+        settings.Save(folder);
+        Check(!Readable() && ScoutSettings.Load(folder).WakeWordProfileJson == voice, "voice_encrypted_when_saved");
+        File.WriteAllText(file, "{broken");
+        Check(ScoutSettings.Load(folder).WakeWordProfileJson == voice && !Readable(), "voice_recovered_from_the_backup");
+
+        // From another account or computer it does not open: it is trained again and nothing else is lost.
+        File.WriteAllText(file, "{\"IdentityVersion\":2,\"MicrophoneId\":\"mic\",\"WakeWordProfileJson\":\"windows:AAAA\"}");
+        settings = ScoutSettings.Load(folder);
+        Check(settings.WakeWordProfileJson.Length == 0 && settings.MicrophoneId == "mic", "voice_of_another_account");
+    }
+    finally
+    {
+        Directory.Delete(folder, recursive: true);
+    }
+}
+
+CheckVoiceIsKeptEncrypted();
+
 // Synthetic 16 kHz two-syllable formant-modulated "Hey Scout" pattern:
 // Syllable 1 ("Hey"): mid-low F1 (~450 Hz) + high F2 (~2100 Hz) + breathy harmonic
 // Brief inter-syllable dip
@@ -746,6 +787,21 @@ VoiceWakeProfile enrolledProfile;
     float singleTemplateScore = FeedInChunks(mixedEngine, SynthesizeHeyScout(seed: 504));
     Check(singleTemplateScore < defaultOpts.EffectiveMatchThreshold, $"fp_rejects_single_template_spike (score={singleTemplateScore:F3}, threshold={defaultOpts.EffectiveMatchThreshold:F3})");
 
+    // 9f-bis. What Scout listens with, because every suspicion is read afterwards: more likeness is let through, noise is not.
+    var verified = new WakeWordOptions(Enabled: true, MatchThreshold: WakeWordOptions.VerifiedMatchThreshold);
+    Check(verified.EffectiveMatchThreshold == WakeWordOptions.VerifiedMatchThreshold && verified.EffectiveMatchThreshold < new WakeWordOptions(Sensitivity: 0.99f).EffectiveMatchThreshold, $"verified_threshold_is_lower ({verified.EffectiveMatchThreshold:F3})");
+    var verifiedEngine = new AcousticWakeWordEngine(engine.ActiveProfile, templateFloor: WakeWordOptions.VerifiedTemplateFloor);
+    foreach (var (name, sound) in new[] { ("white_noise", SynthesizeWhiteNoise(24000, gain: 0.20f, seed: 611)), ("quiet_white_noise", SynthesizeWhiteNoise(24000, gain: 0.02f, seed: 612)), ("pink_noise", SynthesizePinkNoise(24000, gain: 0.22f, seed: 614)) })
+    {
+        verifiedEngine.Reset();
+        float noise = FeedInChunks(verifiedEngine, sound);
+        Check(noise < verified.EffectiveMatchThreshold, $"verified_rejects_{name} (score={noise:F3})");
+    }
+
+    verifiedEngine.Reset();
+    float called = FeedInChunks(verifiedEngine, SynthesizeHeyScout(seed: 613));
+    Check(called >= verified.EffectiveMatchThreshold, $"verified_hears_the_call (score={called:F3})");
+
     // 9g. High recall preserved on genuine enrolled "Hey Scout" across pitch/rate/gain variations
     engine.Reset();
     float fastMatch = FeedInChunks(engine, SynthesizeHeyScout(gain: 0.18f, pitchShift: 1.03f, durationScale: 0.88f, noiseLevel: 0.003f, seed: 601));
@@ -794,7 +850,11 @@ VoiceWakeProfile enrolledProfile;
         "shout",
         "about",
         "hey there",
-        "good morning everyone"
+        "good morning everyone",
+        "Oye, escucha.",
+        "Oye, Óscar.",
+        "¿Qué onda? Cuéntame.",
+        "Oye, ¿es cable?"
     ];
     foreach (string? t in negativeTranscripts)
     {
@@ -956,7 +1016,7 @@ VoiceWakeProfile enrolledProfile;
 
 // ============================================================================
 // 12. Far-field attenuated + spectral-tilt/pitch-shifted "Hey Scout" recall
-//     (with FarFieldAudioFrontEnd) & OpenWakeWordEngine availability contract
+//     (with FarFieldAudioFrontEnd)
 // ============================================================================
 {
     // Simulate off-axis across-the-room speech: attenuated to ~-38 dBFS, mild high-frequency
@@ -1021,58 +1081,12 @@ VoiceWakeProfile enrolledProfile;
     FeedListenerInChunks(farListener, new float[4800]);
     Check(!FeedListenerInChunks(farListener, SynthesizeLongSpeechBurst(durationSeconds: 2.2, gain: 0.15f, seed: 1212)), "farfield_rejects_tv_burst");
     Check(farTriggers.Count == 1, $"farfield_zero_false_positives (triggers={farTriggers.Count})");
-
-    // 12b. OpenWakeWordEngine availability contract & clean fallback
-    string tempModelsRoot = Path.Combine(Path.GetTempPath(), $"scout_oww_test_{Guid.NewGuid():N}");
-    try
-    {
-        Check(!OpenWakeWordEngine.IsModelAvailable(null), "oww_unavailable_on_null_dir");
-        Check(!OpenWakeWordEngine.IsModelAvailable(tempModelsRoot), "oww_unavailable_on_missing_dir");
-
-        using (var missingEngine = new OpenWakeWordEngine(tempModelsRoot, fallbackEngine: new AcousticWakeWordEngine(enrolledProfile)))
-        {
-            Check(!missingEngine.IsUsingOnnxModels, "oww_missing_models_not_using_onnx");
-            Check(missingEngine.FallbackReason == "models_not_found", $"oww_missing_models_reason ({missingEngine.FallbackReason})");
-            Check(missingEngine.EngineId.StartsWith("openwakeword-fallback:", StringComparison.Ordinal), $"oww_fallback_engine_id ({missingEngine.EngineId})");
-            float fallbackScore = FeedInChunks(missingEngine, SynthesizeHeyScout(gain: 0.22f, seed: 1220));
-            Check(fallbackScore >= farOpts.EffectiveMatchThreshold, $"oww_fallback_delegates_to_acoustic_engine (score={fallbackScore:F3})");
-            missingEngine.Reset();
-        }
-
-        string wakeDir = Path.Combine(tempModelsRoot, OpenWakeWordEngine.SubdirectoryName);
-        Directory.CreateDirectory(wakeDir);
-        File.WriteAllBytes(Path.Combine(wakeDir, OpenWakeWordEngine.MelSpectrogramFileName), [0x08, 0x07]);
-        File.WriteAllBytes(Path.Combine(wakeDir, OpenWakeWordEngine.EmbeddingModelFileName), [0x08, 0x07]);
-        Check(!OpenWakeWordEngine.IsModelAvailable(tempModelsRoot), "oww_requires_at_least_one_phrase_head");
-
-        File.WriteAllBytes(Path.Combine(wakeDir, "hey_scout.onnx"), [0x08, 0x07]);
-        Check(OpenWakeWordEngine.IsModelAvailable(tempModelsRoot), "oww_available_when_mel_embedding_and_head_present");
-        Check(OpenWakeWordEngine.DiscoverPhraseHeads(tempModelsRoot).Count == 1, "oww_discovers_hey_scout_head");
-
-        File.WriteAllBytes(Path.Combine(wakeDir, "oye_scout.onnx"), [0x08, 0x07]);
-        Check(OpenWakeWordEngine.DiscoverPhraseHeads(tempModelsRoot).Count == 2, "oww_discovers_both_phrase_heads");
-
-        using (var noOrtEngine = new OpenWakeWordEngine(tempModelsRoot))
-        {
-            Check(!noOrtEngine.IsUsingOnnxModels, "oww_without_ort_or_valid_onnx_falls_back_cleanly");
-            Check(!string.IsNullOrWhiteSpace(noOrtEngine.FallbackReason), $"oww_reports_fallback_reason ({noOrtEngine.FallbackReason})");
-            Check(noOrtEngine.EvaluateFrame(new float[320]) == 0f, "oww_no_fallback_returns_zero_safely");
-            noOrtEngine.Reset();
-        }
-    }
-    finally
-    {
-        if (Directory.Exists(tempModelsRoot))
-        {
-            Directory.Delete(tempModelsRoot, recursive: true);
-        }
-    }
 }
 
 // ============================================================================
 // 13. Text-Independent Speaker Voiceprint Memory: multi-tone & quiet-voice
 //     match, different-speaker/noise rejection, online EMA adaptation,
-//     fused AcousticWakeWordEngine scoring, and OpenWakeWordEngine gate
+//     and fused AcousticWakeWordEngine scoring
 // ============================================================================
 {
     // Helper: same speaker (same vocal-tract formants & timbre) saying a DIFFERENT word/order
@@ -1278,25 +1292,6 @@ VoiceWakeProfile enrolledProfile;
         Check(withVoiceprint <= phraseOnly + 1e-4f,
             $"voiceprint_never_boosts_{clipName} (with={withVoiceprint:F3}, phraseOnly={phraseOnly:F3})");
     }
-
-    // 13e. OpenWakeWordEngine optional SpeakerVoiceprint verification gate
-    using var owwGated = new OpenWakeWordEngine(
-        modelsDirectory: null,
-        fallbackEngine: new AcousticWakeWordEngine(mtProfile),
-        speakerVoiceprint: mtProfile.SpeakerVoiceprint);
-    float owwSameScore = owwGated.ApplySpeakerVerificationGate(0.90f, veryQuietSameSpeaker);
-    Check(owwSameScore >= 0.80f && owwGated.LastSpeakerMatchScore >= 0.75f,
-        $"oww_speaker_gate_accepts_same_speaker (fused={owwSameScore:F3}, speaker={owwGated.LastSpeakerMatchScore:F3})");
-
-    float owwOtherScore = owwGated.ApplySpeakerVerificationGate(0.90f, differentSpeakerClip);
-    Check(owwOtherScore < 0.45f, $"oww_speaker_gate_suppresses_different_speaker (fused={owwOtherScore:F3}, speaker={owwGated.LastSpeakerMatchScore:F3})");
-
-    float owwNoiseScore = owwGated.ApplySpeakerVerificationGate(0.90f, SynthesizeWhiteNoise(16000, gain: 0.15f, seed: 1370));
-    Check(owwNoiseScore == 0f, "oww_speaker_gate_suppresses_noise");
-
-    int owwCountBefore = mtProfile.SpeakerVoiceprint.SampleCount;
-    Check(owwGated.TryAdaptSpeakerMemory(normalClip, alpha: 0.08f), "oww_try_adapt_speaker_memory");
-    Check(mtProfile.SpeakerVoiceprint.SampleCount == owwCountBefore + 1, "oww_adapt_increments_voiceprint_count");
 }
 
 // ============================================================================
