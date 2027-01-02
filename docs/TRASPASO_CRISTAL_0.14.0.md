@@ -592,6 +592,7 @@ Sale de la versión única 099dfd1. En el registro de Alexis se perdían del 24 
 - **Se ve igual:** al 100, 125 y 150 %, una diferencia de 1 sobre 255 como mucho en el cristal, por el redondeo.
 - **Medido en Windows sin tarjeta, al 150 %:** página que se desplaza, de 22 a 37 cuadros por segundo; lista con documento al lado, de 25 a 41. Lo mismo que sin ninguna lente. Al 100 %, la página gasta menos de la mitad de procesador y los cuadros no suben, porque ahí manda acomodar la página. Con una película detrás y mientras el panel crece, igual que antes.
 - **Prueba:** `Scout.Startup.Checks -- --still-glass`; con `SCOUT_GLASS_SHOTS` guarda las fotos. El fondo de prueba tiene que quedar detrás de Scout: por eso también comprueba que sin la lente la foto cambia.
+- **El tinte se quedaba atrás:** mira el fondo cada 48 ms como mucho. Si el fondo cambiaba y se detenía antes de ese plazo, la última mirada se perdía y el tinte quedaba como pedía la imagen anterior, hasta el siguiente cambio. Ahora esa mirada se hace al cumplirse el plazo (`SampleLater`). Ya pasaba antes de guardar el cristal; lo encontró `--still-glass`, que también comprueba que el cristal guardado sigue al fondo nuevo.
 - **Sin probar:** cuánto mejora en la AMD de la laptop, y si influye la revisión continua de carpetas. Se ve en el siguiente registro («frames»).
 - **No sumar otra capa con efecto encima de todo el panel:** el borde que se disuelve (`ScrollSoftness`) todavía se repite en cada cuadro, y ahí sí cambia lo que dibuja.
 

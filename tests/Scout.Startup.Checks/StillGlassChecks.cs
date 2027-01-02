@@ -38,13 +38,13 @@ internal static partial class Program
             if(shots is not null){Directory.CreateDirectory(shots);picture.Save(Path.Combine(shots,name+".png"));}
             return picture;
         }
-        static int Apart(System.Drawing.Bitmap one,System.Drawing.Bitmap other)
+        static int Apart(System.Drawing.Bitmap one,System.Drawing.Bitmap other,int over=2)
         {
             int off=0;
             for(int y=0;y<one.Height;y++)for(int x=0;x<one.Width;x++)
             {
                 var a=one.GetPixel(x,y);var b=other.GetPixel(x,y);
-                if(Math.Max(Math.Abs(a.R-b.R),Math.Max(Math.Abs(a.G-b.G),Math.Abs(a.B-b.B)))>2)off++;
+                if(Math.Max(Math.Abs(a.R-b.R),Math.Max(Math.Abs(a.G-b.G),Math.Abs(a.B-b.B)))>over)off++;
             }
             return off;
         }
@@ -88,12 +88,13 @@ internal static partial class Program
             await Task.Delay(300);using(var bare=Shoot(scene+" bare")){int gone=Apart(drawn!,bare);Check(gone>all/5,$"still glass: {scene}, the pictures are of the glass ({gone} points change without it)");}
             foreach(var lens in lenses)lens.Opacity=1;
             drawn!.Dispose();
-            // Another desktop behind while it is kept: the glass has to be that of the new one.
+            // Another desktop behind while it is kept: the glass has to be that of the new one. The tint does not answer to small
+            // differences and keeps a trace of what it saw before, up to 4 of 255; an old desktop is far more than that.
             Keep(true);await Task.Delay(900);using(var old=Shoot(scene+" kept, old desktop"))
             {
                 behind.Change();await Task.Delay(900);using var fresh=Shoot(scene+" kept, new desktop");
                 Keep(false);await Task.Delay(900);using var right=Shoot(scene+" drawn each time, new desktop");
-                int changed=Apart(old,fresh),late=Apart(fresh,right);
+                int changed=Apart(old,fresh,8),late=Apart(fresh,right,8);
                 Check(changed>all/5&&late<=all/2000,$"still glass: {scene}, kept it follows the desktop behind ({changed} points change with it, {late} are late)");
             }
         }
