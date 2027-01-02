@@ -40,6 +40,31 @@ internal static partial class Program
         Check(Ends(true,VoiceOrders.SearchPause,1500,6000,1500)&&!Ends(false,VoiceOrders.SearchPause,1500,6000,1500)&&Ends(false,VoiceOrders.SearchPause,1900,6000,1900),"voice: a search ends after its silence, a little sooner with «Hey Scout»");
         Check(!Ends(true,3000,2600,6000,2600)&&Ends(true,3000,3100,6000,3100)&&!Ends(false,3000,2600,6000,2600),"voice: a phrase left halfway is waited for, also with «Hey Scout»");
         Check(!Ends(true,VoiceOrders.SearchPause,300,16000,300)&&Ends(true,VoiceOrders.SearchPause,300,16000,9000)&&Ends(true,VoiceOrders.SearchPause,300,31000,300),"voice: with «Hey Scout», whoever is still talking is not cut at 15 s, and the noise of the room is");
+        // With a song or a television there is always a voice: no new words end it. With the keys held, never.
+        bool EndsInNoise(int pause,int since,int? words,bool ready=true,bool live=true,bool held=false)
+        {
+            object heard=Get(window,"dictation")!,microphone=Get(heard,"capture")!;long now=Environment.TickCount64;
+            Set(heard,"engineReady",ready);((IMicrophoneCapture)microphone).Untreated=live;
+            Set(window,"talkHeld",held);Set(window,"wakeDictation",false);Set(window,"dictationPause",pause);Set(window,"voiceSeen",true);Set(window,"wakeNoiseFloor",.001f);Set(window,"wakeEndRequested",0);
+            Set(window,"wakeStartTick",now-since);Set(window,"writingSince",now-since);Set(window,"wakeLastVoiceTick",now);Set(window,"lastWordsTick",words is {} ago?now-ago:0L);
+            Call(window,"EndDictationOnSilence",.2f);
+            bool ended=(int)Get(window,"wakeEndRequested")! is 1;
+            Set(window,"wakeEndRequested",0);Set(window,"talkHeld",false);Set(window,"dictationPause",VoiceOrders.SearchPause);Set(heard,"engineReady",false);((IMicrophoneCapture)microphone).Untreated=false;
+            return ended;
+        }
+        Check(EndsInNoise(VoiceOrders.WholePause,4000,2300)&&!EndsInNoise(VoiceOrders.WholePause,4000,1500)&&EndsInNoise(VoiceOrders.SearchPause,8000,4300)&&!EndsInNoise(VoiceOrders.SearchPause,8000,3500),"voice: with a song it ends when there are no new words");
+        Check(EndsInNoise(VoiceOrders.SearchPause,11000,null)&&!EndsInNoise(VoiceOrders.SearchPause,9000,null)&&!EndsInNoise(VoiceOrders.SearchPause,20000,null,ready:false),"voice: sound that nothing is written of ends, but not while the engine loads");
+        Check(!EndsInNoise(VoiceOrders.WholePause,9000,6000,held:true)&&!EndsInNoise(VoiceOrders.WholePause,9000,6000,live:false),"voice: not with the keys held, nor with an engine that does not write live");
+        // Enter does what is written. If Scout went on listening, the same order would be done again when it finished.
+        {
+            await Quiet();
+            var listening=(DictationController)Get(window,"dictation")!;var gate=(DictationRevisionGate)Get(listening,"gate")!;
+            gate.TryAdvance(gate.BeginSession().SessionId,DictationState.Listening,out _);
+            box.Focus();box.Text="volumen";box.CaretIndex=7;
+            box.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,PresentationSource.FromVisual(box)!,Environment.TickCount,System.Windows.Input.Key.Enter){RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent});
+            Check(listening.State==DictationState.Cancelled&&box.Text=="volumen",$"voice: Enter stops listening and keeps what is written ({listening.State})");
+            await Task.Delay(300);box.Text="";await Task.Delay(300);
+        }
         // As it was found: the bar says something else while an engine is not loaded yet.
         if(unused){((IDisposable)Get(window,"dictation")!).Dispose();Set(window,"dictation",null!);}
         bool Said(string text)=>host.Visibility==Visibility.Visible&&notice.Text==text;
