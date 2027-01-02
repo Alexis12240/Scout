@@ -292,6 +292,53 @@ static class UsnPumpAndJournalChecks
                 "a record still unplaceable on the next poll becomes the conservative usn-unresolved gap and the cursor moves on");
         }
 
+        // 2c-bis. What the system writes in folders this user cannot open is not evidence about
+        // the roots, and neither is the last record of a file whose folder went polls ago.
+        {
+            var clock = new FakeClock();
+            var source = new MockNtfsSource(root);
+            source.Extra[7] = Path.Combine(folder, "outside-cache");
+            source.Denied.Add(60);
+            await using var journal = new ChangeJournal(Path.Combine(folder, "usn-closed-folder.sqlite"));
+            await journal.CommitNtfsAsync(null, new(source.Key, "000000000000000A", 100), [], [root]);
+            await journal.ConfirmAsync(await journal.SnapshotAsync(), [root]);
+            var pump = new NtfsChangePump(_ => (source, "fixture"), clock);
+            async Task Poll(long next, params NtfsRecord[] records)
+            {
+                source.Pages[source.State.Next] = new((ulong)next, records);
+                source.State = new(10, 0, next, 0);
+                clock.Advance(TimeSpan.FromSeconds(6));
+                await pump.PollAsync([root], journal);
+            }
+            for (long at = 100; at < 200; at += 10)
+                await Poll(at + 10, new(61, 60, at + 1, 0x02, 0, ""), new(62, 60, at + 2, 0x80000200, 0, ""));
+            check((await journal.SnapshotAsync()).Gaps.Count == 0 && pump.UnresolvedSamples.Count == 0,
+                "files written in a folder this user cannot open never ask for a sweep");
+
+            // A whole tree deleted in there, child first.
+            await Poll(210, new(64, 63, 201, 0x80000200, 0, ""), new(63, 60, 202, 0x80000200, FileAttributes.Directory, ""));
+            check(pump.UnresolvedSamples.Count == 0, "a folder deleted inside a closed one is placed with its files");
+
+            await Poll(220, new NtfsRecord(70, 7, 211, 0x80000200, FileAttributes.Directory, "tmp"));
+            await Poll(230, new NtfsRecord(71, 70, 221, 0x80000200, 0, "late.tmp"));
+            await Poll(240);
+            check((await journal.SnapshotAsync()).Gaps.Count == 0 && pump.UnresolvedSamples.Count == 0,
+                "a file let go after its folder was gone is placed by that folder");
+
+            // What does matter is still seen: a file brought out of the closed folder into a root.
+            await Poll(250, new NtfsRecord(42, 60, 241, 0x80001000, 0, ""), new NtfsRecord(42, 5, 242, 0x80002000, 0, "a.txt"));
+            check((await journal.SnapshotAsync()).Events.Any(e => e.Path == Path.Combine(root, "a.txt")), "a file brought from a closed folder into a root is recorded");
+
+            // And what nobody can place still ends in a sweep.
+            await Poll(260, new NtfsRecord(95, 96, 251, 0x80000200, 0, "orphan.tmp"));
+            await Poll(270);
+            check((await journal.SnapshotAsync()).Gaps.Single().Reason == "usn-unresolved", "a record with no explanation still asks for a sweep");
+            journal.TryGap(root, "usn-namespace-change"); await journal.FlushAsync();
+            await Poll(280, new NtfsRecord(97, 98, 271, 0x80000200, 0, "orphan.tmp"));
+            await Poll(290);
+            check((await journal.SnapshotAsync()).Gaps.Single().Reason == "usn-namespace-change", "a gap with a known reason keeps it");
+        }
+
         // 2d. Through the service (protocol 2) unplaced records never reach the client: the
         // page carries only the earliest held USN. It holds the cursor like a carried record,
         // becomes a gap only after a second poll, and the diagnostics sample shows both.
@@ -469,6 +516,8 @@ static class UsnPumpAndJournalChecks
         public Dictionary<long, NtfsPage> Pages = new();
         public Dictionary<ulong, int> ResolveCalls = new();
         public Exception? QueryException;
+        public HashSet<ulong> Denied = [];
+        public bool Inaccessible(ulong id) => Denied.Contains(id);
         public Exception? ReadException;
         public int ResolveDelayMs;
         /// <summary>When set, a resolution delay advances this clock instead of sleeping.</summary>
