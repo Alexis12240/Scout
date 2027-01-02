@@ -81,7 +81,7 @@ internal static partial class Program
                 drawn?.Dispose();
                 Keep(false);await Task.Delay(900);{var l=Get(window,"panelLegibility")!;Console.WriteLine($"INFO still {scene} turn {turn} before: levels {string.Join("/",((double[])Get(l,"levels")!).Select(v=>v.ToString("F0")))}");}drawn=Shoot(scene+" drawn each time");
                 Keep(true);await Task.Delay(900);using var kept=Shoot(scene+" kept");
-                all=drawn.Width*drawn.Height;apart=Apart(drawn,kept);var l=Get(window,"panelLegibility")!;Console.WriteLine($"INFO still {scene} turn {turn}: apart {apart}, levels {string.Join("/",((double[])Get(l,"levels")!).Select(v=>v.ToString("F0")))} aims {string.Join("/",((double[])Get(l,"targetLevels")!).Select(v=>v.ToString("F0")))} settled {Get(l,"Settled")}");
+                all=drawn.Width*drawn.Height;apart=Apart(drawn,kept);var m=Get(window,"panelLegibility")!;Console.WriteLine($"INFO still {scene} turn {turn}: apart {apart}, levels {string.Join("/",((double[])Get(m,"levels")!).Select(v=>v.ToString("F0")))} aims {string.Join("/",((double[])Get(m,"targetLevels")!).Select(v=>v.ToString("F0")))} settled {Get(m,"Settled")}");
             }
             Check(apart<=all/2000,$"still glass: {scene}, kept it is the same glass point for point ({apart} of {all} are not)");
             foreach(var lens in lenses)lens.Opacity=0;
